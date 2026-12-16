@@ -148,11 +148,25 @@ async def check_entry(hass, root, manifest):
     assert flow["type"] == "form" and flow["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"],
-        {"use_bluetooth": False, "use_local_wifi": False, "collector_enabled": False},
+        {
+            "use_bluetooth": False,
+            "use_ha_signal_strength": False,
+            "use_local_wifi": False,
+            "collector_enabled": False,
+        },
     )
     assert result["type"] == "create_entry", result["type"]
     entry = result["result"]
     assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+    assert "hassio" not in hass.config.components
+    runtime = entry.runtime_data
+    assert runtime.managed_signals is None and runtime.wifi_hardware is None
+    [disabled_path] = [
+        r
+        for r in runtime.snapshot()["receiver_paths"]["rows"]
+        if r["kind"] == "ha_signal"
+    ]
+    assert disabled_path["state"] == "disabled" and disabled_path["source"] is None
     module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]
     assert Path(module.__file__) == root / COMPONENT / "config_flow.py"
     panel = hass.data[frontend.DATA_PANELS][PANEL]

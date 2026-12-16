@@ -30,11 +30,11 @@
   const stateName = state => stateNames[state] ?? 'Unknown';
   const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
-  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input']]);
+  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor']]);
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['rf_power', 'Fixed-band RF power'],
-    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'HA signal strength'],
   ]);
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
@@ -42,7 +42,7 @@
     ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No HA Bluetooth scanner'],
     ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'],
   ]);
-  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended']]);
+  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
@@ -739,9 +739,10 @@
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const source = element('td', row.source ?? pathScope.get(row.scope));
-        if (row.scope === 'relay' && row.source) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+        if (row.source && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         const evidence = element('td', pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
+        if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

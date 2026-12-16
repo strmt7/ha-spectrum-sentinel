@@ -15,8 +15,17 @@ concurrency:
 
 jobs:
   verification:
-    name: Python, sidebar and isolated Home Assistant
-    runs-on: ubuntu-24.04
+    name: Python, sidebar and isolated Home Assistant (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
       contents: read
@@ -46,6 +55,9 @@ jobs:
       - name: Exercise the actual Home Assistant integration
         run: |
           docker pull "$HA_IMAGE"
+          image_arch=$(docker image inspect --format '{{.Architecture}}' "$HA_IMAGE")
+          printf 'Core image architecture: %s\n' "$image_arch"
+          test "$image_arch" = '${{ matrix.arch }}'
           docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
             --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \

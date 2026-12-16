@@ -17,6 +17,7 @@ from .receiver_health import EXPECTED_RECEIVERS, parse_receiver_ids
 
 NAME = "Spectrum Observatory"
 BLE = "use_bluetooth"
+HA_SIGNAL = "use_ha_signal_strength"
 WIFI = "use_local_wifi"
 ENABLE_FEED = "collector_enabled"
 KEY = "collector_key"
@@ -35,6 +36,7 @@ def _schema(current):
     return vol.Schema(
         {
             vol.Required(BLE, default=current.get(BLE, True)): bool,
+            vol.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
             vol.Required(WIFI, default=current.get(WIFI, False)): bool,
             vol.Required(ENABLE_FEED, default=bool(current.get(DIGEST))): bool,
             vol.Optional(KEY): TextSelector(
@@ -46,7 +48,12 @@ def _schema(current):
 
 
 def _validate(user_input, current):
-    result = {BLE: user_input[BLE], WIFI: user_input[WIFI], DIGEST: ""}
+    result = {
+        BLE: user_input[BLE],
+        HA_SIGNAL: user_input.get(HA_SIGNAL, current.get(HA_SIGNAL, True)),
+        WIFI: user_input[WIFI],
+        DIGEST: "",
+    }
     errors = {}
     try:
         result[EXPECTED_RECEIVERS] = list(

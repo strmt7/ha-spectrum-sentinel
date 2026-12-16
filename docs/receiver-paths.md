@@ -29,6 +29,9 @@ not an inventory of the host's Bluetooth hardware.
 - **Radio metrics:** A relay's reported protocol or medium and observation
   time. An unfamiliar medium is accepted through the same existing schema.
   A reported metric does not establish RF coverage or a diagnosis.
+- **HA signal strength:** An anonymous report from an existing HA sensor in
+  dBm. Its age is based on the HA report, not a physical sample time. It has
+  no inferred frequency or medium. See [HA reports](ha-signal-strength.md).
 
 **As of** distinguishes a local cache/driver check, a reported relay check,
 measurement time, and the end of a survey. These times are not interchangeable.

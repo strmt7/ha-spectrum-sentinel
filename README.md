@@ -24,6 +24,8 @@ passive behavior.
 The [Receiver paths](docs/receiver-paths.md) table shows what each input
 actually reported and when. Use it to distinguish a visible driver or empty
 cache from a current sample, stale relay, or receiver that never reported.
+[HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
+existing sensors without opening a device or assuming what medium they observed.
 
 ## What each source can measure
 
@@ -85,6 +87,8 @@ For an install without copying files, see the
 [Home Assistant Marketplace custom repository](docs/marketplace-install.md).
 The integration is listed as **Spectrum Sentinel** in Marketplace and
 **Spectrum Observatory** in Home Assistant setup.
+See [installation modes](docs/installation-modes.md) for HA OS, Container,
+existing legacy installs, and how to route dedicated or remote receivers.
 
 ### Manual fallback
 
@@ -99,8 +103,9 @@ Assistant instance:
 2. Restart **that test instance**. In **Settings → Devices & services → Add
    integration**, select **Spectrum Observatory**. The sidebar is visible to
    administrators only; no Lovelace or `panel_custom` YAML is needed.[1]
-3. Start with the default existing Bluetooth cache only. To check Linux Wi-Fi,
-   enable **Read the Wi-Fi cache visible to Home Assistant Core**. The sidebar
+3. Start with the default existing Bluetooth cache and HA signal reports.
+   To check Linux Wi-Fi, enable **Read the Wi-Fi cache visible to Home
+   Assistant Core**. The sidebar
    reports which backend it used. If it reports **No Wi-Fi interface** or **Not
    accessible**, don't change permissions or networking on a working instance; a
    separate Linux collector may have the needed visibility. An empty or stale

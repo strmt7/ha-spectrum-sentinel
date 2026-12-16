@@ -106,7 +106,7 @@ def _power_paths(sources, health, enabled):
             yield _path("rf_power", "relay", _state(row["state"]), source=row["id"])
 
 
-def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled):
+def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signals=()):
     """Versioned admin view of bounded, already-admitted source summaries."""
     ble = snapshot["ble"]
     rows = [
@@ -162,5 +162,17 @@ def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled):
             medium=row["medium"],
         )
         for row in snapshot["radio_sources"]
+    )
+    rows.extend(
+        _path(
+            "ha_signal",
+            "ha_entity",
+            _state(row["state"]),
+            source=row.get("source"),
+            at=row.get("reported_at"),
+            basis="ha_report",
+            **({"signal_dbm": row["signal_dbm"]} if row["state"] == "reported" else {}),
+        )
+        for row in ha_signals
     )
     return {"version": 1, "rows": rows}

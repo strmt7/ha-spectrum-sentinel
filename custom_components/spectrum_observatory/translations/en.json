@@ -9,6 +9,7 @@
           "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
           "collector_enabled": "Accept reports from external collectors",
           "collector_key": "Collector key (required only when enabling the feed)",
+          "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
           "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
         }
       }
@@ -29,6 +30,7 @@
           "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
           "collector_enabled": "Accept reports from external collectors",
           "collector_key": "New collector key",
+          "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
           "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
         }
       }

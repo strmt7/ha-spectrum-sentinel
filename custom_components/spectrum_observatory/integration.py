@@ -21,7 +21,8 @@ from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .config_flow import BLE, DIGEST, KEY_FORMAT, NAME, WIFI, preferences
+from .config_flow import BLE, DIGEST, HA_SIGNAL, KEY_FORMAT, NAME, WIFI, preferences
+from .ha_signal_source import ManagedSignalSource
 from .observations import BluetoothCache, read_wifi_cache, run_iw
 from .power import (
     DOMAIN,
@@ -77,6 +78,9 @@ class Runtime:
         self.sweeps = SweepFeed()
         self.remote_wifi = RemoteWifiFeed()
         self.radio_telemetry = RadioTelemetry()
+        self.managed_signals = (
+            ManagedSignalSource(hass) if self.options.get(HA_SIGNAL, True) else None
+        )
         self.wifi = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
@@ -208,6 +212,8 @@ class Runtime:
             )
         self.async_publish()
         self.async_schedule_receiver_timer()
+        if self.managed_signals is not None:
+            self.managed_signals.async_tick()
 
     async def async_refresh(self):
         if self.options.get(BLE) and "bluetooth" in self.hass.config.components:
@@ -300,6 +306,11 @@ class Runtime:
             local_wifi=local_wifi,
             wifi_relays=relays,
             wifi_enabled=self.wifi_hardware is not None,
+            ha_signals=(
+                (self.managed_signals.summary(steady) or ({"state": "waiting"},))
+                if self.managed_signals is not None
+                else ({"state": "disabled"},)
+            ),
         )
         return data
 
@@ -478,12 +489,15 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.13.0",
+            module_url=f"{ASSET}?v=0.14.0",
             require_admin=True,
             embed_iframe=False,
         )
         registered = True
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if runtime.managed_signals is not None:
+            runtime.managed_signals.async_start()
+            entry.async_on_unload(runtime.managed_signals.async_stop)
     except (Exception, asyncio.CancelledError):
         runtime.async_cancel_receiver_timer()
         if registered:

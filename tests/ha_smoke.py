@@ -89,6 +89,212 @@ def write_sigmf_fixture(root, captured):
     return meta
 
 
+HA_SIGNAL_ATTRS = {"device_class": "signal_strength", "unit_of_measurement": "dBm"}
+
+
+def signal_fixture(
+    hass, name, value="-64", *, extras=None, disabled=False, before_registration=False
+):
+    earlier = time.time() - 1
+    registry = entity_registry.async_get(hass)
+    item = registry.async_get_or_create(
+        "sensor",
+        "fixture_radio",
+        name,
+        suggested_object_id=name,
+        disabled_by=entity_registry.RegistryEntryDisabler.USER if disabled else None,
+    )
+    hass.states.async_set(
+        item.entity_id,
+        value,
+        {**HA_SIGNAL_ATTRS, **(extras or {})},
+        timestamp=earlier if before_registration else None,
+    )
+    return item.entity_id
+
+
+def managed_paths(snapshot):
+    return [r for r in snapshot["receiver_paths"]["rows"] if r["kind"] == "ha_signal"]
+
+
+def check_managed_budgets(hass, observer):
+    source = sys.modules[f"custom_components.{DOMAIN}.ha_signal_source"]
+    batch = source.DISCOVERY_BATCH
+    budget = source.ADDED_PER_TICK
+    inspected = 0
+
+    def larger_registry():
+        nonlocal inspected
+        for _ in range(3 * batch):
+            inspected += 1
+            yield SimpleNamespace(domain="light")
+
+    registry_type = type(entity_registry.async_get(hass).entities)
+    with (
+        patch.object(registry_type, "values", side_effect=larger_registry) as values,
+        patch.object(observer, "_entries", None),
+        patch.object(observer, "_examined", 0),
+        patch.object(observer, "_next_discovery", None),
+    ):
+        observer.async_tick()
+        assert inspected == batch
+        observer.async_tick()
+        assert inspected == 2 * batch
+        values.assert_called_once_with()
+
+    walked = []
+
+    class CountingEntry:
+        def __init__(self, index):
+            self.index = index
+
+        @property
+        def domain(self):
+            walked.append(self.index)
+            return "light"
+
+    changing = {i: CountingEntry(i) for i in range(4 * batch)}
+    with (
+        patch.object(registry_type, "values", side_effect=changing.values),
+        patch.object(observer, "_entries", None),
+        patch.object(observer, "_examined", 0),
+        patch.object(observer, "_next_discovery", None),
+    ):
+        observer.async_tick()
+        for index in range(4 * batch, 4 * batch + 2):
+            changing[index] = CountingEntry(index)
+            observer.async_tick()
+            observer.async_tick()
+        assert walked == list(range(3 * batch)), (
+            "Repeated registry changes blocked discovery progress"
+        )
+
+    with patch.object(observer, "_consider", wraps=observer._consider) as checked:
+        event = SimpleNamespace(data={"entity_id": "sensor.fixture_not_registered"})
+        for _ in range(2 * budget):
+            observer._async_added(event)
+        assert checked.call_count == budget
+
+
+def check_managed_registry_reassignment(hass, observer_type):
+    registry = entity_registry.async_get(hass)
+    other = registry.async_get_or_create("sensor", "fixture_radio", "fixture_new_owner")
+    entity_id = signal_fixture(hass, "fixture_reused_name")
+    cached = hass.states.get(entity_id)
+    old = registry.async_get(entity_id)
+    observer = observer_type(hass)
+    observer.async_start()
+    try:
+        observer.async_tick()
+        [initial] = observer.summary(time.monotonic())
+        registry.async_update_entity(entity_id, name="Fixture display name")
+        observer.async_tick()
+        assert observer.summary(time.monotonic()) == [initial]
+
+        registry.async_remove(entity_id)
+        hass.states.async_remove(entity_id)
+        replacement = registry.async_update_entity(
+            other.entity_id, new_entity_id=entity_id
+        )
+        assert replacement.id != old.id
+        assert replacement.created_at <= cached.last_reported < replacement.modified_at
+        # Core requires the ID to be unoccupied at rename time. Model a
+        # delayed write after reassignment which carries the original time.
+        hass.states.async_set(
+            entity_id,
+            cached.state,
+            cached.attributes,
+            timestamp=cached.last_reported.timestamp(),
+        )
+        assert hass.states.get(entity_id).last_reported == cached.last_reported
+        observer.async_tick()
+        assert not observer.summary(time.monotonic()), (
+            "Reassigned registry ID accepted a delayed old write"
+        )
+        hass.states.async_set(entity_id, "-47", HA_SIGNAL_ATTRS)
+        with patch.object(observer, "_next_discovery", None):
+            observer.async_tick()
+        [fresh] = observer.summary(time.monotonic())
+        assert fresh["signal_dbm"] == -47 and fresh["source"] != initial["source"]
+    finally:
+        observer.async_stop()
+        hass.states.async_remove(entity_id)
+        registry.async_remove(entity_id)
+
+
+async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
+    with (
+        patch.object(
+            type(hass.states),
+            "async_all",
+            side_effect=AssertionError("Discovery materialized all entity states"),
+        ),
+        patch.object(runtime.managed_signals, "_next_discovery", None),
+    ):
+        runtime.managed_signals.async_tick()
+    [row] = managed_paths(initial)
+    alias = row["source"]
+    first = hass.states.get(entity_id)
+    assert row == {
+        "kind": "ha_signal",
+        "scope": "ha_entity",
+        "source": alias,
+        "state": "reported",
+        "at": first.last_reported.timestamp(),
+        "basis": "ha_report",
+        "signal_dbm": -64,
+    }, row
+    assert alias.startswith("HA signal ") and entity_id not in json.dumps(initial)
+    assert "hidden-fixture-label" not in json.dumps(initial)
+    assert not initial["radio_sources"] and initial["alarm"] is None
+
+    old_change = first.last_changed
+    hass.states.async_set(entity_id, "-64", first.attributes)
+    updated = hass.states.get(entity_id)
+    assert (
+        updated.last_changed == old_change
+        and updated.last_reported.timestamp() > row["at"]
+    )
+    runtime.managed_signals.async_tick()
+    refreshed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    [latest] = managed_paths(refreshed)
+    assert latest == {**row, "at": updated.last_reported.timestamp()}
+    repeated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    assert managed_paths(repeated) == [latest]
+
+    added = signal_fixture(hass, "fixture_late_sensor", "0")
+    await hass.async_block_till_done()
+    late = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    assert sorted(r["signal_dbm"] for r in managed_paths(late)) == [-64, 0]
+    assert (
+        added not in json.dumps(late)
+        and late["alarm"] is None
+        and not late["radio_sources"]
+    )
+
+    hass.states.async_set(added, "unavailable", HA_SIGNAL_ATTRS)
+    runtime.managed_signals.async_tick()
+    unavailable = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    [unavailable_path] = [r for r in managed_paths(unavailable) if r["source"] != alias]
+    assert (
+        unavailable_path["state"] == "unavailable"
+        and "signal_dbm" not in unavailable_path
+    )
+    entity_registry.async_get(hass).async_update_entity(
+        entity_id, disabled_by=entity_registry.RegistryEntryDisabler.USER
+    )
+    hass.states.async_remove(added)
+    runtime.managed_signals.async_tick()
+    cleared = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    [waiting] = managed_paths(cleared)
+    assert waiting["state"] == "waiting" and waiting["source"] is None, waiting
+    check_managed_budgets(hass, runtime.managed_signals)
+    check_managed_registry_reassignment(hass, type(runtime.managed_signals))
+    print(
+        "PASS: managed signal states are private, passive and separate from RF alerts"
+    )
+
+
 async def check_bluetooth_paths(hass, admin, ids, entry):
     """Use a fake HA cache, but exercise the actual refresh, entity and snapshot."""
     runtime = entry.runtime_data
@@ -229,6 +435,16 @@ async def run(config_dir):
     await hass.async_start()
     try:
         assert hass.state is CoreState.running
+        existing_signal = signal_fixture(
+            hass,
+            "fixture_preexisting_sensor",
+            extras={"friendly_name": "hidden-fixture-label"},
+        )
+        signal_fixture(hass, "fixture_wrong_unit", extras={"unit_of_measurement": "dB"})
+        signal_fixture(hass, "fixture_disabled", disabled=True)
+        signal_fixture(hass, "fixture_restored", extras={"restored": True})
+        signal_fixture(hass, "fixture_before_registry_owner", before_registration=True)
+        hass.states.async_set("sensor.fixture_unregistered", "-50", HA_SIGNAL_ATTRS)
         key = secrets.token_urlsafe(32)
         flow = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -309,14 +525,22 @@ async def run(config_dir):
                     assert empty["receiver_health"]["fault"] is None
                     paths = empty["receiver_paths"]
                     assert paths["version"] == 1, paths
+                    assert managed_paths(empty), (
+                        "Pre-existing HA signal sensor was not discovered"
+                    )
                     assert {(row["scope"], row["kind"]) for row in paths["rows"]} == {
                         ("core", "wifi_inventory"),
                         ("core", "wifi_cache"),
                         ("core", "wifi_link"),
                         ("ha", "ble_cache"),
+                        ("ha_entity", "ha_signal"),
                         ("relay", "rf_power"),
                     }, paths
-                    assert all(row["state"] != "reported" for row in paths["rows"])
+                    assert all(
+                        row["state"] != "reported"
+                        for row in paths["rows"]
+                        if row["kind"] != "ha_signal"
+                    )
                     [local_wifi] = empty["wifi_sources"]
                     assert local_wifi["backend"] == (
                         "iw" if shutil.which("iw") else "nl80211"
@@ -345,6 +569,9 @@ async def run(config_dir):
                     assert all(
                         row["state"] != "reported" for row in local_links["links"]
                     ), local_links
+                    await check_managed_signals(
+                        hass, admin, admin_ids, runtime, empty, existing_signal
+                    )
                     await check_bluetooth_paths(hass, admin, admin_ids, entry)
                     kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
                     link_reader = runtime.wifi_link
@@ -1118,6 +1345,10 @@ async def run(config_dir):
                     assert pending_inventory.cancelled()
                     assert pending_links.cancelled()
                     assert runtime.receiver_timer is None and active_timer.cancelled()
+                    assert not runtime.managed_signals.active
+                    signal_fixture(hass, "fixture_after_unload")
+                    await hass.async_block_till_done()
+                    assert runtime.managed_signals.summary(time.monotonic()) == []
                     async with client.post(
                         endpoint, json=payload, headers=auth
                     ) as disabled:

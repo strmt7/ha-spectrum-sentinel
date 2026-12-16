@@ -1,0 +1,253 @@
+"""Bounded, anonymous reports of HA signal-strength writes."""
+
+import unittest
+from collections import UserString
+from enum import StrEnum
+
+from custom_components.spectrum_observatory.managed_signals import (
+    MAX_TRACKED,
+    REPORT_TTL_S,
+    SignalReports,
+)
+
+NOW = 1_800_000_000.0
+STEADY = 500.0
+KEY = "sensor.private_name"
+ATTRS = {"device_class": "signal_strength", "unit_of_measurement": "dBm"}
+
+
+class SignalReportTests(unittest.TestCase):
+    def setUp(self):
+        self.book = SignalReports()
+
+    def write(self, key=KEY, **changes):
+        data = {
+            "owner": ("private-registry-id", key),
+            "attributes": ATTRS,
+            "value": "-61.5",
+            "report_at": NOW,
+            "now": NOW,
+            "steady": STEADY,
+            **changes,
+        }
+        self.book.consider(key, **data)
+
+    def test_only_alias_and_report_fields_leave_the_book(self):
+        class Metadata(StrEnum):
+            SIGNAL = "signal_strength"
+            UNIT = "dBm"
+
+        self.write(
+            attributes={
+                "device_class": Metadata.SIGNAL,
+                "unit_of_measurement": Metadata.UNIT,
+                "restored": False,
+                "friendly_name": "private room",
+                "extra": object(),
+            },
+            owner=object(),
+        )
+        self.assertEqual(self.book.ids(), (KEY,))
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(
+            row,
+            {
+                "source": "HA signal 1",
+                "state": "reported",
+                "reported_at": NOW,
+                "signal_dbm": -61.5,
+            },
+        )
+        row.clear()
+        self.assertEqual(self.book.summary(STEADY)[0]["signal_dbm"], -61.5)
+
+    def test_exact_metadata_required_even_for_a_known_key(self):
+        for attributes in (
+            {},
+            {"device_class": "signal_strength"},
+            {"unit_of_measurement": "dBm"},
+            {**ATTRS, "device_class": "power"},
+            {**ATTRS, "device_class": UserString("signal_strength")},
+            {**ATTRS, "unit_of_measurement": UserString("dBm")},
+            {**ATTRS, "unit_of_measurement": "dB"},
+            {**ATTRS, "unit_of_measurement": "dbm"},
+            {**ATTRS, "restored": True},
+        ):
+            with self.subTest(attributes=attributes):
+                self.book.clear()
+                self.write()
+                self.assertEqual(self.book.ids(), (KEY,))
+                self.write(attributes=attributes)
+                self.assertEqual(self.book.ids(), ())
+                self.write(attributes=attributes)
+                self.assertEqual(self.book.summary(STEADY), [])
+
+    def test_only_bounded_finite_numeric_strings_in_range(self):
+        for value in (
+            None,
+            True,
+            0,
+            -60.5,
+            "",
+            "unknown",
+            "unavailable",
+            "-60 dBm",
+            "nan",
+            "inf",
+            "-inf",
+            "1e999",
+            "-200.01",
+            "100.01",
+            "0" * 1000,
+        ):
+            with self.subTest(value=value):
+                self.write(value=value)
+                self.assertEqual(self.book.ids(), ())
+        for value in ("-200", "0", "100"):
+            self.write(value, value=value)
+        self.assertEqual(
+            [row["signal_dbm"] for row in self.book.summary(STEADY)], [-200, 0, 100]
+        )
+
+    def test_invalid_times_and_already_expired_writes_cannot_admit(self):
+        self.assertEqual(REPORT_TTL_S, 120)
+        for at in (0.0, -1.0, 10.001, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(at=at):
+                self.write(report_at=at, now=10.0)
+                self.assertEqual(self.book.ids(), ())
+        self.write(report_at=NOW - REPORT_TTL_S)
+        self.write(now=float("nan"))
+        self.write(steady=float("inf"))
+        self.assertEqual(self.book.summary(STEADY), [])
+
+    def test_initial_age_and_wall_rollback_cannot_redate_a_write(self):
+        at = NOW - 119.5
+        self.write(report_at=at)
+        for replay in (at, at - 1):
+            self.write(report_at=replay, now=at, steady=STEADY + 0.25, value="-10")
+        self.assertEqual(self.book.summary(STEADY + 0.49)[0]["signal_dbm"], -61.5)
+        self.write(report_at=at, now=at, steady=STEADY + 0.5)
+        self.assertEqual(
+            self.book.summary(STEADY + 0.5),
+            [{"source": "HA signal 1", "state": "stale", "reported_at": at}],
+        )
+        self.write(report_at=NOW, steady=STEADY + 1)
+        [renewed] = self.book.summary(STEADY + 1)
+        self.assertEqual(renewed["source"], "HA signal 1")
+        self.assertEqual(renewed["state"], "reported")
+        self.assertEqual(renewed["reported_at"], NOW)
+        self.assertEqual(renewed["signal_dbm"], -61.5)
+
+    def test_unavailable_hides_value_and_only_a_later_write_recovers(self):
+        self.write(report_at=NOW - 5)
+        self.write(value="unavailable", report_at=NOW - 1)
+        unavailable = {
+            "source": "HA signal 1",
+            "state": "unavailable",
+            "reported_at": NOW - 5,
+        }
+        for at in (NOW - 5, NOW - 2, NOW - 1):
+            self.write(report_at=at)
+            self.assertEqual(self.book.summary(STEADY), [unavailable])
+        self.write(value="0")
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(row["source"], "HA signal 1")
+        self.assertEqual(row["signal_dbm"], 0)
+        self.write(value="nan")
+        self.assertEqual(self.book.summary(STEADY)[0]["state"], "unavailable")
+
+    def test_owner_change_discards_history_before_validation_or_replay_checks(self):
+        self.write()
+        self.write(owner="replacement")
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(owner="replacement")
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(
+            owner="replacement", report_at=NOW + 1, now=NOW + 1, steady=STEADY + 1
+        )
+        self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 2")
+        self.write(owner="another", value="unavailable")
+        self.assertEqual(self.book.ids(), ())
+        self.write(owner="another")
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(owner="another", report_at=NOW + 2, now=NOW + 2, steady=STEADY + 2)
+        self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 3")
+
+    def test_full_book_only_reclaims_stale_or_unavailable_for_fresh_data(self):
+        self.assertEqual(MAX_TRACKED, 8)
+        keys = tuple(f"sensor.private_{i}" for i in range(MAX_TRACKED))
+        for key in keys:
+            self.assertTrue(self.book.can_admit(STEADY))
+            self.write(key, report_at=NOW - 119 if key == keys[3] else NOW)
+        self.assertFalse(self.book.can_admit(STEADY))
+        self.write("new")
+        self.assertEqual(self.book.ids(), keys)
+        later = STEADY + 1
+        self.assertTrue(self.book.can_admit(later))
+        self.write("new", steady=later, value="unknown")
+        self.write("new", steady=later, report_at=NOW - REPORT_TTL_S)
+        self.assertEqual(self.book.ids(), keys)
+        self.write("new", steady=later)
+        self.assertCountEqual(self.book.ids(), (*keys[:3], *keys[4:], "new"))
+        self.assertFalse(self.book.can_admit(later))
+        self.write(keys[5], steady=later, value="unavailable")
+        self.assertTrue(self.book.can_admit(later))
+        self.write("next", steady=later)
+        self.assertFalse(self.book.can_admit(later))
+        self.assertNotIn(keys[5], self.book.ids())
+        self.assertEqual(
+            [row["source"] for row in self.book.summary(later)],
+            [f"HA signal {i}" for i in (1, 2, 3, 5, 7, 8, 9, 10)],
+        )
+
+    def test_evicted_stale_report_does_not_resurrect_after_clock_rollback(self):
+        self.write()
+        younger = NOW + REPORT_TTL_S - 1
+        for i in range(MAX_TRACKED - 1):
+            self.write(
+                f"sensor.fixture_{i}",
+                report_at=younger,
+                now=younger,
+                steady=STEADY + REPORT_TTL_S - 1,
+            )
+        expiry = STEADY + REPORT_TTL_S
+        self.write(
+            "sensor.replacement", report_at=younger + 1, now=younger + 1, steady=expiry
+        )
+        self.assertNotIn(KEY, self.book.ids())
+        self.book.forget("sensor.replacement")
+        self.write(report_at=NOW, now=NOW + 1, steady=expiry + 1)
+        self.assertNotIn(KEY, self.book.ids())
+        self.write(report_at=NOW + 2, now=NOW + 3, steady=expiry + 2)
+        self.assertIn(KEY, self.book.ids())
+
+    def test_invalidated_expired_slot_does_not_resurrect_after_clock_rollback(self):
+        self.write()
+        expiry = STEADY + REPORT_TTL_S
+        self.write(attributes={**ATTRS, "restored": True}, steady=expiry)
+        self.assertNotIn(KEY, self.book.ids())
+        self.write(now=NOW + 1, steady=expiry + 1)
+        self.assertNotIn(KEY, self.book.ids())
+
+    def test_early_forget_and_later_churn_cannot_make_a_replay_current(self):
+        self.write()
+        self.book.forget(KEY)
+        # Fill more than a whole set of bounded retirement fences.
+        for i in range(MAX_TRACKED + 1):
+            other = f"sensor.fixture_retired_{i}"
+            t = NOW + i + 1
+            self.write(other, report_at=t, now=t, steady=STEADY + i + 1)
+            self.book.forget(other)
+        self.write(now=NOW + 1, steady=STEADY + REPORT_TTL_S + 1)
+        self.assertEqual(self.book.summary(STEADY + REPORT_TTL_S + 1), [])
+
+    def test_forget_and_clear_do_not_recycle_runtime_aliases(self):
+        self.write()
+        self.book.forget(KEY)
+        self.book.forget(KEY)
+        self.assertEqual(self.book.ids(), ())
+        self.write(report_at=NOW + 1, now=NOW + 1, steady=STEADY + 1)
+        self.book.clear()
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write()
+        self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 3")

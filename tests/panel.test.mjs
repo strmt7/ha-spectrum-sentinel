@@ -279,6 +279,40 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {
+  const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
+  let paths = pathView(report);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const rows = root.querySelector('#coverage-rows');
+  assert.equal(root.querySelector('#paths-table').hidden, false);
+  const [source, evidence, state, when] = rows.firstElementChild.cells;
+  assert.equal(source.firstChild.textContent, 'HA signal 1');
+  assert.equal(source.querySelector('.muted').textContent, 'HA sensor');
+  assert.equal(evidence.firstChild.textContent, 'HA signal strength');
+  assert.equal(evidence.querySelector('.muted').textContent, '-67 dBm');
+  assert.equal(state.textContent, 'Reported');
+  assert.equal(when.textContent, 'HA reported 3 s ago');
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(root.querySelector('#trace path.current'), null);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum.*monitoring unavailable/);
+
+  paths = pathView(
+    { ...report, state: 'stale', method: 'iw' },
+    { ...report, source: null, state: 'unavailable', signal_dbm: -81 },
+    { ...report, source: 'HA signal 2', signal_dbm: '-72' },
+    { ...report, source: 'HA signal 3', signal_dbm: Infinity },
+  );
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(rows.childElementCount, 4);
+  assert.match(rows.children[0].textContent, /Stale/);
+  assert.equal(rows.children[1].cells[0].textContent, 'HA sensor');
+  assert.match(rows.children[1].textContent, /Not accessible/);
+  for (const row of rows.children) assert.equal(row.cells[1].textContent, 'HA signal strength');
+  assert.doesNotMatch(rows.textContent, /-67|-81|-72|Infinity|dBm|Measured|MHz/);
+});
+
 test('receiver paths clear on connection loss and return keyboard focus after a retry', async t => {
   const paths = pathView({ kind: 'ble_cache', scope: 'ha', source: null, state: 'no_scanner', at: empty.at, basis: 'check' });
   let fail = false;

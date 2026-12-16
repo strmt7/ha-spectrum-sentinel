@@ -1,0 +1,129 @@
+"""Observe signal reports already in Home Assistant's in-memory state machine."""
+
+from itertools import islice
+from time import monotonic, time
+
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry
+from homeassistant.helpers.event import async_track_state_added_domain
+
+from .managed_signals import SignalReports
+from .power import DOMAIN
+
+DISCOVERY_INTERVAL_S = 60
+DISCOVERY_BATCH = 128
+DISCOVERY_RESUME_LIMIT = 4096
+ADDED_PER_TICK = 32
+
+
+class ManagedSignalSource:
+    """Track a fixed number of existing sensors without polling their devices."""
+
+    def __init__(self, hass):
+        self._hass = hass
+        self._registry = entity_registry.async_get(hass)
+        self._reports = SignalReports()
+        self._unsubscribe = None
+        self._next_discovery = None
+        self._entries = None
+        self._examined = 0
+        self._added_budget = ADDED_PER_TICK
+
+    @property
+    def active(self):
+        return self._unsubscribe is not None
+
+    @callback
+    def async_start(self):
+        if not self.active:
+            self._unsubscribe = async_track_state_added_domain(
+                self._hass, "sensor", self._async_added
+            )
+
+    @callback
+    def async_stop(self):
+        unsubscribe, self._unsubscribe = self._unsubscribe, None
+        if unsubscribe is not None:
+            unsubscribe()
+        self._reports.clear()
+        self._next_discovery = None
+        self._entries = None
+        self._examined = 0
+        self._added_budget = ADDED_PER_TICK
+
+    def summary(self, steady):
+        return self._reports.summary(steady)
+
+    @callback
+    def _async_added(self, event):
+        if not self.active or not self._added_budget:
+            return
+        self._added_budget -= 1
+        steady = monotonic()
+        if self._reports.can_admit(steady):
+            # Use current memory, not an event's potentially superseded State.
+            self._consider(event.data["entity_id"], now=time(), steady=steady)
+
+    def _consider(self, entity_id, *, now, steady, entry=None):
+        if entry is None:
+            entry = self._registry.async_get(entity_id)
+        if (
+            entry is None
+            or entry.domain != "sensor"
+            or entry.disabled
+            or entry.platform == DOMAIN
+        ):
+            self._reports.forget(entity_id)
+            return
+        state = self._hass.states.get(entity_id)
+        if state is None or state.last_reported < entry.created_at:
+            # Ordinary registry edits can follow a valid write. Compare with
+            # creation here; SignalReports fences a tracked change of owner.
+            self._reports.forget(entity_id)
+            return
+        self._reports.consider(
+            entity_id,
+            owner=entry.id,
+            attributes=state.attributes,
+            value=state.state,
+            report_at=state.last_reported.timestamp(),
+            now=now,
+            steady=steady,
+        )
+
+    @callback
+    def async_tick(self):
+        if not self.active:
+            return
+        self._added_budget = ADDED_PER_TICK
+        now, steady = time(), monotonic()
+        for entity_id in self._reports.ids():
+            self._consider(entity_id, now=now, steady=steady)
+        if (
+            self._next_discovery is not None and steady < self._next_discovery
+        ) or not self._reports.can_admit(steady):
+            return
+        # Use a values view, not a copy of every state. On invalidation retry
+        # the cursor next tick without re-reading the already examined states.
+        if self._entries is None:
+            self._entries = islice(
+                self._registry.entities.values(), self._examined, None
+            )
+        for _ in range(DISCOVERY_BATCH):
+            try:
+                entry = next(self._entries, None)
+            except RuntimeError:
+                self._entries = None
+                if self._examined > DISCOVERY_RESUME_LIMIT:
+                    self._examined = 0
+                return
+            if entry is None:
+                self._entries = None
+                self._examined = 0
+                self._next_discovery = steady + DISCOVERY_INTERVAL_S
+                break
+            self._examined += 1
+            if entry.domain == "sensor":
+                self._consider(entry.entity_id, now=now, steady=steady, entry=entry)
+            if not self._reports.can_admit(steady):
+                break

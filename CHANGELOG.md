@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+- Discover existing enabled Home Assistant signal-strength sensors that report
+  dBm. Show anonymous reports and age separately from RF spectrum and alerts.
+  Keep discovery and retained reports bounded, with no device polling.
+- Verify Core integration and Marketplace install and reinstall on amd64 and
+  arm64 CI. Document installation modes and opt-in direct receiver provisioning.
+
 ## 0.13.0
 
 - Add a vendor-neutral receiver architecture and an offline capability and

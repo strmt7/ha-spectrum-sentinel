@@ -45,6 +45,13 @@ panel registration, then removes the entry, uninstalls and checks a clean file
 reinstall. The catalog fixture is not a default listing. This does not use
 live GitHub, OAuth, **Add from link**, or a browser. No receiver is attached.
 
+CI runs both smoke tests on native amd64 and arm64 runners, verifies the
+selected Core image architecture, and tests loading without Supervisor.
+The Marketplace setup fixture also disables optional observation paths,
+independent of the main smoke test's default-on managed signal observer.
+The main smoke checks bounded discovery, unchanged HA report freshness,
+owner eligibility, and cleanup without touching a radio.
+
 The Python suite checks the per-source model, FFT bin positioning and peak hold
 with generated I/Q, and streaming control using a driver stand-in (partial
 transfers, MTU limits, overflows, timestamp breaks, shutdown, and a blocked
