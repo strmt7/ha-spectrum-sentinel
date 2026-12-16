@@ -28,10 +28,18 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 Native amd64 and arm64 CI builds verify the image architecture and
 non-root user, check the real Python/Soapy ABI and installed module inventory,
-load the packaged plugins in an isolated test, then exercise negative selection
-and a generated I/Q FFT through a driver double. Those isolated runs have no
-radio mappings or network and a read-only root filesystem. Plugin loadability
-is not proof of device support or RF performance.[4]
+and load the packaged plugins in an isolated test. The ordinary Python tests
+exercise a driver double. A separate CI-only C++ module exercises the actual
+SoapySDR loader, Python binding and packaged `snapshot` command. It generates
+`CF32` and `CS16` samples with two window amplitudes to check mean power and
+peak hold separately. It returns short reads and terminates one burst early to
+verify that the collector closes the stream without publishing a frame. The
+I/Q layouts and per-channel element counts follow the native API.[7]
+
+The test module is built separately, then mounted as one read-only file. No
+compiler or test module is installed in the receiver image. These receiver
+tests have no radio mappings or network and a read-only root filesystem.
+They do not qualify a physical adapter, firmware, or RF performance.[4]
 
 ## One authorized receive snapshot
 
@@ -94,3 +102,5 @@ Keep availability unknown until those checks have observed it.
 [5] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/python/SoapySDR.in.i>
 
 [6] <https://raw.githubusercontent.com/docker-library/repo-info/master/repos/debian/remote/trixie-slim.md>
+
+[7] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/include/SoapySDR/Device.hpp>

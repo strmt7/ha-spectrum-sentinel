@@ -10,6 +10,7 @@ on:
       - 'custom_components/spectrum_observatory/power.py'
       - 'deploy/soapy/**'
       - 'tests/soapy_image_smoke.py'
+      - 'tests/soapy_native/**'
       - 'tests/test_soapy*.py'
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - 'custom_components/spectrum_observatory/power.py'
       - 'deploy/soapy/**'
       - 'tests/soapy_image_smoke.py'
+      - 'tests/soapy_native/**'
       - 'tests/test_soapy*.py'
   workflow_dispatch:
 
@@ -51,7 +53,12 @@ jobs:
           persist-credentials: false
       - name: Build native collector image
         run: docker build --file deploy/soapy/Dockerfile --tag spectrum-sentinel-soapy:ci .
+      - name: Compile and export the CI-only native RX fixture
+        run: |
+          docker buildx build --output "type=local,dest=$RUNNER_TEMP/spectrum-soapy-fixture" tests/soapy_native
       - name: Verify the actual collector image without hardware
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-        run: python3 -B tests/soapy_image_smoke.py --image spectrum-sentinel-soapy:ci --arch "$TARGET_ARCH"
+        run: |
+          python3 -B tests/soapy_image_smoke.py --image spectrum-sentinel-soapy:ci --arch "$TARGET_ARCH" \
+            --native-fixture "$RUNNER_TEMP/spectrum-soapy-fixture/libSpectrumSentinelFixture.so"
