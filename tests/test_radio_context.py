@@ -1,0 +1,154 @@
+"""The history joins only explicitly reported time and frequency ranges."""
+
+import unittest
+
+from custom_components.spectrum_observatory import radio_telemetry
+
+NOW = 1_800_000_000
+STEADY = 500
+CENTER = 2_440_000_000
+WIDTH = 2_000_000
+
+
+def packet(**updates):
+    return {
+        "kind": "radio_telemetry",
+        "version": 1,
+        "source": "fixture-radio",
+        "medium": "example-fsk",
+        "measured_at": NOW,
+        "center_hz": CENTER,
+        "bandwidth_hz": WIDTH,
+        "window_s": 10,
+        "metrics": {"snr_db": 14, "loss_pct": 3},
+        **updates,
+    }
+
+
+class RadioContextTests(unittest.TestCase):
+    def setUp(self):
+        self.feed = radio_telemetry.RadioTelemetry()
+
+    def test_requires_both_reported_window_and_span(self):
+        self.feed.accept(packet(), NOW, STEADY)
+        for invalid in (
+            packet(source="unknown-span", bandwidth_hz=None),
+            packet(source="unknown-window", window_s=None, metrics={"rssi_dbm": -70}),
+            packet(source="other-band", center_hz=CENTER + WIDTH),
+            packet(source="other-time", measured_at=NOW - 16),
+        ):
+            self.feed.accept(invalid, NOW, STEADY)
+        [related] = self.feed.matching_rise(NOW - 9, CENTER, now=NOW, steady=STEADY)
+        self.assertEqual(related["id"], "fixture-radio")
+        self.assertEqual(related["metrics"], {"snr_db": 14.0, "loss_pct": 3.0})
+        related["metrics"].clear()
+        self.assertEqual(len(self.feed.summary(STEADY)[0]["metrics"]), 2)
+
+    def test_nonoverlapping_edges_do_not_get_rounded_into_the_report(self):
+        self.feed.accept(packet(), NOW, STEADY)
+        for at, frequency in (
+            (NOW - 10, CENTER),
+            (NOW + 1, CENTER),
+            (NOW, CENTER + WIDTH // 2),
+            (NOW, CENTER - WIDTH // 2 - 1),
+        ):
+            with self.subTest(at=at, frequency=frequency):
+                self.assertFalse(
+                    self.feed.matching_rise(
+                        at, frequency, now=NOW + 1, steady=STEADY + 1
+                    )
+                )
+        self.assertEqual(
+            len(
+                self.feed.matching_rise(
+                    NOW, CENTER - WIDTH // 2, now=NOW, steady=STEADY
+                )
+            ),
+            1,
+        )
+
+    def test_late_report_is_visible_only_after_its_window_ends(self):
+        self.feed.accept(packet(measured_at=NOW + 2), NOW, STEADY)
+        self.assertEqual(
+            self.feed.matching_rise(NOW, CENTER, now=NOW + 1, steady=STEADY + 1), []
+        )
+        [related] = self.feed.matching_rise(NOW, CENTER, now=NOW + 2, steady=STEADY + 2)
+        self.assertEqual(related["measured_at"], NOW + 2)
+
+    def test_replaces_latest_observation_without_replacing_the_context(self):
+        self.feed.accept(packet(), NOW, STEADY)
+        self.feed.accept(
+            packet(measured_at=NOW + 3, center_hz=CENTER + WIDTH), NOW + 3, STEADY + 3
+        )
+        [related] = self.feed.matching_rise(
+            NOW, CENTER, now=NOW + 60, steady=STEADY + 60
+        )
+        self.assertEqual(related["measured_at"], NOW)
+        self.assertEqual(self.feed.summary(STEADY + 60)[0]["state"], "stale")
+        ttl = radio_telemetry.CONTEXT_TTL
+        self.assertEqual(
+            self.feed.matching_rise(NOW, CENTER, now=NOW + 60, steady=STEADY + ttl), []
+        )
+
+    def test_picks_narrowest_observation_window_for_a_source(self):
+        self.feed.accept(packet(window_s=2), NOW, STEADY)
+        self.feed.accept(packet(measured_at=NOW + 1, window_s=10), NOW + 1, STEADY + 1)
+        [related] = self.feed.matching_rise(
+            NOW - 1, CENTER, now=NOW + 1, steady=STEADY + 1
+        )
+        self.assertEqual(related["window_s"], 2)
+        self.assertEqual(related["measured_at"], NOW)
+
+    def test_caps_context_per_source_without_evicting_another_sources_history(self):
+        self.feed.accept(packet(source="quiet"), NOW, STEADY)
+        for i in range(radio_telemetry.CONTEXT_REPORTS + 1):
+            self.feed.accept(
+                packet(measured_at=NOW + i, window_s=1), NOW + i, STEADY + i
+            )
+        [related] = self.feed.matching_rise(NOW, CENTER, now=NOW + i, steady=STEADY + i)
+        self.assertEqual(related["id"], "quiet")
+        [oldest] = self.feed.matching_rise(
+            NOW + 1, CENTER, now=NOW + i, steady=STEADY + i
+        )
+        self.assertEqual(oldest["id"], "fixture-radio")
+        self.assertEqual(oldest["measured_at"], NOW + 1)
+
+    def test_source_eviction_retires_only_its_context(self):
+        self.feed.accept(packet(source="retired"), NOW, STEADY)
+        for i in range(radio_telemetry.RADIO_SOURCE_LIMIT - 1):
+            self.feed.accept(packet(source=f"other-{i}"), NOW, STEADY)
+        gap = radio_telemetry.RADIO_TTL + 1
+        self.feed.accept(
+            packet(source="new", measured_at=NOW + gap), NOW + gap, STEADY + gap
+        )
+        matches = self.feed.matching_rise(
+            NOW, CENTER, now=NOW + gap, steady=STEADY + gap
+        )
+        self.assertEqual(
+            {row["id"] for row in matches},
+            {f"other-{i}" for i in range(radio_telemetry.RADIO_SOURCE_LIMIT - 1)},
+        )
+
+    def test_retains_fractional_edges_of_an_integer_bandwidth(self):
+        self.feed.accept(packet(bandwidth_hz=1), NOW, STEADY)
+        self.assertTrue(
+            self.feed.matching_rise(NOW, CENTER - 0.5, now=NOW, steady=STEADY)
+        )
+        self.assertFalse(
+            self.feed.matching_rise(NOW, CENTER + 0.5, now=NOW, steady=STEADY)
+        )
+
+    def test_rejects_invalid_spans(self):
+        for changes in (
+            {"bandwidth_hz": True},
+            {"bandwidth_hz": 0},
+            {"bandwidth_hz": 1.5},
+            {"center_hz": None},
+            {"center_hz": 1},
+            {"center_hz": 10**12},
+        ):
+            with (
+                self.subTest(changes=changes),
+                self.assertRaisesRegex(ValueError, "bandwidth"),
+            ):
+                self.feed.accept(packet(**changes), NOW, STEADY)

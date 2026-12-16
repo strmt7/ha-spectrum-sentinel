@@ -99,6 +99,14 @@ Unit tests cover expiry, rate windows and capacity. DOM tests verify per-metric
 units and removal of stale values. These fixtures exercise the transport;
 they do not certify the producing radios.
 
+Radio-context tests verify open and closed interval edges, require explicit
+bandwidth and a valid time window, suppress future observations and expire
+bounded per-source history. The isolated HA smoke posts an in-band and an
+out-of-band report after a real RF event; only the in-band window appears in
+history, and neither changes the event or alarm. The DOM regression tests
+the disclosure and its stability as context arrives. No receiver is opened
+to perform the join.
+
 The Wi-Fi fallback tests validate actual Netlink message framing against a real
 unprivileged Linux control-family dump. Binary fixtures cover BSS signal units,
 expiry, signed noise, survey counter deltas, interrupted dumps, denied requests,

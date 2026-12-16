@@ -136,6 +136,7 @@ not the time the relay forwards it.
   "medium": "ieee802154",
   "measured_at": 1800000000,
   "center_hz": 2440000000,
+  "bandwidth_hz": 2000000,
   "window_s": 10,
   "metrics": {"rssi_dbm": -74, "lqi": 170, "retry_pct": 3}
 }
@@ -144,6 +145,9 @@ not the time the relay forwards it.
 Use an anonymous source and medium label (letters, digits, hyphens and
 underscores, at most 32 characters each; start with a letter or digit). The
 optional `center_hz` is a **reported channel**, not measured bandwidth.
+The optional `bandwidth_hz` is the full width of that reported channel. Send
+it only with a center, and only when the producer knows the width. Both fields
+are integer Hz. The integration does not infer a width from the medium.
 Send a nonempty subset of `rssi_dbm`, `snr_db`, `noise_dbm`, `lqi`,
 `busy_pct`, `retry_pct` and `loss_pct`. Percentages require a `window_s`
 between 0.001 and 300 seconds. Compare LQI and vendor-estimated noise only
@@ -153,11 +157,30 @@ payloads, SSIDs, MAC addresses or raw samples through this input.
 Keep reports infrequent, for example every 5–10 seconds if new data exists.
 The telemetry endpoint accepts bodies of at most 2 KiB and has its own
 eight-request-per-second limit, separate from the RF spectrum input. The
-integration retains one aggregate per source for up to eight sources.
+integration shows one current aggregate per source for up to eight sources.
 It rejects replay while the source is retained and hides values once the
 observation is 45 seconds old. Zero is a reading; stale or absent is not.
 This data appears under **Radio telemetry**, separately from spectrum, surveys,
 and sustained-power advisories.
+
+### Reported overlap with recent RF rises
+
+**Radio context** shows a report only if the strongest sustained RF bin center
+is inside its declared channel and the RF measurement timestamp is inside its
+observation window. Start of the time window is exclusive and end is
+inclusive. The lower frequency edge is inclusive and upper edge is exclusive.
+Use synchronized producer clocks; admission tolerance does not correct skew.
+The join uses the reported timestamp, not an inferred start time or the length
+of the RF rise. A report without an explicit width or window remains valid
+telemetry but never matches a rise.
+
+Context is bounded in memory to 32 usable reports for each active source ID.
+A report stops matching 180 seconds after receipt and a retired source loses
+its history. At most one report per source is shown: the shortest matching
+window, then the earliest end in a tie. Late reports can add context to a
+past event. This does not modify the automation event, re-fire it, or change
+the RF alarm. Overlap is not evidence of cause; no retained overlap does not
+mean a channel is clear.
 
 ## Optional collectors
 

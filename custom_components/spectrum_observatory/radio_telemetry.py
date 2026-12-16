@@ -1,11 +1,15 @@
 """Bounded aggregate observations from receivers this integration does not drive."""
 
+from collections import deque
 from dataclasses import dataclass
 
 from .power import MAX_SOURCES, SOURCE_ID, _number
 
 RADIO_TTL = 45
 RADIO_SOURCE_LIMIT = MAX_SOURCES
+CONTEXT_TTL = 180
+CONTEXT_REPORTS = 32
+MAX_FREQUENCY_HZ = 10**12
 _FIELDS = {
     "kind",
     "version",
@@ -13,6 +17,7 @@ _FIELDS = {
     "medium",
     "measured_at",
     "center_hz",
+    "bandwidth_hz",
     "window_s",
     "metrics",
 }
@@ -39,16 +44,32 @@ class _Reading:
     medium: str
     measured_at: float
     deadline: float
+    context_deadline: float
     center_hz: int | None
+    bandwidth_hz: int | None
     window_s: float | None
     metrics: dict[str, float]
 
+    def describe(self, source: str, *, show_metrics: bool = True) -> dict:
+        row = {
+            "id": source,
+            "medium": self.medium,
+            "measured_at": self.measured_at,
+            "center_hz": self.center_hz,
+            "window_s": self.window_s,
+            "metrics": dict(self.metrics) if show_metrics else {},
+        }
+        if self.bandwidth_hz is not None:
+            row["bandwidth_hz"] = self.bandwidth_hz
+        return row
+
 
 class RadioTelemetry:
-    """One validated sample per source. No polling, hardware I/O or history."""
+    """Latest telemetry and a bounded set of reports eligible for context."""
 
     def __init__(self):
         self._readings: dict[str, _Reading] = {}
+        self._context: dict[str, deque[_Reading]] = {}
 
     def accept(self, data: dict, now: float, steady: float) -> None:
         version = data.get("version")
@@ -72,9 +93,17 @@ class RadioTelemetry:
             raise ValueError("Radio telemetry is not newer than the last report")
         center = data.get("center_hz")
         if center is not None and (
-            type(center) is not int or not 1 <= center <= 10**12
+            type(center) is not int or not 1 <= center <= MAX_FREQUENCY_HZ
         ):
             raise ValueError("Invalid reported channel center")
+        width = data.get("bandwidth_hz")
+        if width is not None and (
+            type(width) is not int
+            or width <= 0
+            or center is None
+            or not 0 < 2 * center - width < 2 * center + width <= 2 * MAX_FREQUENCY_HZ
+        ):
+            raise ValueError("Invalid reported channel bandwidth")
         window = data.get("window_s")
         if window is not None:
             window = _number(window, 0.001, 300, "reporting window")
@@ -101,9 +130,49 @@ class RadioTelemetry:
             if oldest is None:
                 raise ValueError("Radio telemetry source limit reached")
             del self._readings[oldest]
-        self._readings[source] = _Reading(
-            medium, at, steady + remaining, center, window, values
+            self._context.pop(oldest, None)
+        reading = _Reading(
+            medium=medium,
+            measured_at=at,
+            deadline=steady + remaining,
+            context_deadline=steady + CONTEXT_TTL,
+            center_hz=center,
+            bandwidth_hz=width,
+            window_s=window,
+            metrics=values,
         )
+        self._readings[source] = reading
+        if width is not None and window is not None:
+            self._context.setdefault(source, deque(maxlen=CONTEXT_REPORTS)).append(
+                reading
+            )
+
+    def matching_rise(
+        self, at: float, frequency_hz: float, *, now: float, steady: float
+    ) -> list[dict]:
+        """One report per source covering the rise timestamp and strongest bin center."""
+        matches = []
+        frequency_twice = 2 * frequency_hz
+        for source, reports in sorted(self._context.items()):
+            best = None
+            best_key = (float("inf"), float("inf"))
+            for row in reports:
+                center, width, window = row.center_hz, row.bandwidth_hz, row.window_s
+                if center is None or width is None or window is None:
+                    continue
+                end = row.measured_at
+                if not (
+                    steady < row.context_deadline
+                    and end - window < at <= end <= now
+                    and 2 * center - width <= frequency_twice < 2 * center + width
+                ):
+                    continue
+                key = (window, end)
+                if key < best_key:
+                    best, best_key = row, key
+            if best is not None:
+                matches.append(best.describe(source))
+        return matches
 
     def summary(self, steady: float) -> list[dict]:
         readings = []
@@ -111,13 +180,8 @@ class RadioTelemetry:
             fresh = steady < row.deadline
             readings.append(
                 {
-                    "id": source,
-                    "medium": row.medium,
-                    "measured_at": row.measured_at,
-                    "center_hz": row.center_hz,
-                    "window_s": row.window_s,
+                    **row.describe(source, show_metrics=fresh),
                     "state": "fresh" if fresh else "stale",
-                    "metrics": dict(row.metrics) if fresh else {},
                 }
             )
         return readings

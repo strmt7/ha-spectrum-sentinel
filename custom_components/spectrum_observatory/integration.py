@@ -219,7 +219,18 @@ class Runtime:
             "power_sources": sources,
             "power": self.power.detail(source, steady),
             "receiver_health": self.receiver_health(steady),
-            "recent_rises": list(self.recent_rises),
+            "recent_rises": [
+                {
+                    **rise,
+                    "radio_context": self.radio_telemetry.matching_rise(
+                        rise["measured_at"],
+                        rise["frequency_hz"],
+                        now=now,
+                        steady=steady,
+                    ),
+                }
+                for rise in self.recent_rises
+            ],
             "sweep_sources": self.sweeps.summary(now),
             "sweep": self.sweeps.detail(sweep_source, now),
             "wifi_sources": self.wifi_sources(now),
@@ -381,7 +392,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.9.0",
+            module_url=f"{ASSET}?v=0.10.0",
             require_admin=True,
             embed_iframe=False,
         )

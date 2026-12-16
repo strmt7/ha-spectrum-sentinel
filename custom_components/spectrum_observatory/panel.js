@@ -24,6 +24,11 @@
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
     ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
   ];
+  const metricText = values => radioMetrics.filter(([key]) => Number.isFinite(values[key])).map(([key, label, unit]) => `${label} ${num(values[key])}${unit}`).join(' · ');
+  const eventTime = at => {
+    const time = new Date(at * 1000);
+    return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
+  };
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -64,6 +69,11 @@
       td:first-child{overflow-wrap:anywhere}.ap-meter{height:3px;min-width:18px;background:var(--wash);margin-top:3px}.ap-meter span{display:block;height:3px;background:var(--wave)}
       .ble-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 0}.ble-stats dt{font-size:.8rem;color:var(--muted)}.ble-stats dd{font-size:1.18rem;font-weight:620;margin:1px 0 0}
       .coverage{margin-top:16px}.coverage .scroller{max-height:280px}.foot{margin:14px 4px;color:var(--muted);font-size:.8rem}.chart-instructions{line-height:1.35}
+      #rises-rows details{min-width:9rem}
+      #rises-rows summary{cursor:pointer;font-weight:620}
+      #rises-rows summary:focus-visible{outline:2px solid var(--wave);outline-offset:3px}
+      #rises-rows ul{list-style:none;margin:8px 0 0;padding:0;line-height:1.5;overflow-wrap:anywhere}
+      #rises-rows li+li{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
       @media(max-width:760px){.paired{grid-template-columns:minmax(0,1fr)}.sheet{border-radius:12px}}
       @media(max-width:410px){header{gap:6px;padding-inline:8px}header strong{font-size:.94rem}.sheet{padding:11px}.reading{grid-template-columns:1fr}.reading output{text-align:left}.section-top .control{width:100%}}
       @media(prefers-reduced-motion:no-preference){button,select{transition:background-color .16s ease-out}}
@@ -143,10 +153,10 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Recent RF rises</h2><p class="muted subtle">Per-receiver evidence since startup. These readings do not identify a transmitter or an intrusion.</p>
-        <p id="rises-empty" class="empty muted">No sustained rises recorded in this session.</p>
+        <h2 id="rises-title">Recent RF rises</h2><p class="muted subtle">Per-receiver evidence since startup. Overlapping reports show context, not evidence of cause or intrusion.</p>
+        <p id="rises-empty" class="empty muted" tabindex="-1">No sustained rises recorded in this session.</p>
         <div class="scroller" id="rises-table" tabindex="0" aria-label="Recent sustained RF rises" hidden>
-          <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th></tr></thead><tbody id="rises-rows"></tbody></table>
+          <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th></tr></thead><tbody id="rises-rows"></tbody></table>
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
@@ -210,6 +220,7 @@
     #sweepBand = '';
     #sweepKey;
     #wifiSelection = '';
+    #risesKey;
     #lastSource;
 
     constructor() {
@@ -423,7 +434,7 @@
       this.$('radio-telemetry').hidden = !rows.length;
       this.$('radio-rows').replaceChildren(...rows.map(row => {
         const fresh = row.state === 'fresh';
-        const observations = fresh ? radioMetrics.filter(([key]) => Number.isFinite(row.metrics[key])).map(([key, label, unit]) => `${label} ${num(row.metrics[key])}${unit}`).join(' · ') : '—';
+        const observations = fresh ? metricText(row.metrics) : '—';
         const last = [stateName(row.state), age(row.measured_at, now)];
         if (fresh && Number.isFinite(row.window_s)) last.push(`${duration(row.window_s)} window`);
         const tr = element('tr', '');
@@ -449,17 +460,49 @@
 
     #rises(rises, online) {
       const rows = rises ?? [];
-      this.$('rises-table').hidden = !rows.length;
-      this.$('rises-empty').hidden = !!rows.length;
-      this.#text('rises-empty', online ? 'No sustained rises recorded in this session.' : 'History is unavailable while the connection is down.');
-      this.$('rises-rows').replaceChildren(...rows.map(row => {
+      const key = JSON.stringify([online, rows]);
+      if (this.#risesKey === key) return;
+      this.#risesKey = key;
+      const table = this.$('rises-table');
+      const empty = this.$('rises-empty');
+      const body = this.$('rises-rows');
+      const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
+      const active = this.shadowRoot.activeElement;
+      const fromTable = table.contains(active);
+      const fromEmpty = active === empty;
+      const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
+      table.hidden = !rows.length;
+      empty.hidden = !!rows.length;
+      empty.textContent = online ? 'No sustained rises recorded in this session.' : 'History is unavailable while the connection is down.';
+      let restoreFocus;
+      body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const coverage = { fault: 'Receiver missing', reporting: 'Expected receivers reporting', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
-        const when = new Date(row.measured_at * 1000);
-        const measured = Number.isFinite(when.getTime()) ? eventClock.format(when) : '—';
-        tr.append(...[measured, row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
+        tr.append(...[eventTime(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
+        const reports = row.radio_context ?? [];
+        const cell = element('td', reports.length ? '' : 'No retained overlap');
+        if (reports.length) {
+          const eventId = JSON.stringify([row.source, row.measured_at]);
+          const details = element('details', '');
+          details.dataset.riseKey = eventId;
+          details.open = open.has(eventId);
+          const summary = element('summary', `${num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
+          const list = element('ul', '');
+          for (const report of reports) {
+            const item = element('li', '');
+            const band = `${mhz(report.center_hz - report.bandwidth_hz / 2)} – ${mhz(report.center_hz + report.bandwidth_hz / 2)}`;
+            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${eventTime(report.measured_at)} · ${duration(report.window_s)} window · ${band}`), element('div', metricText(report.metrics)));
+            list.append(item);
+          }
+          details.append(summary, list);
+          cell.append(details);
+          if (eventId === focused) restoreFocus = summary;
+        }
+        tr.append(cell);
         return tr;
       }));
+      if (!rows.length && fromTable) empty.focus({ preventScroll: true });
+      else if (rows.length && (focused || fromEmpty)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
     #coverage(data) {

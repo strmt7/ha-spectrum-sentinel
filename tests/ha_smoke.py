@@ -622,9 +622,10 @@ async def run(config_dir):
                         evidence["hot_end_hz"] == 2_400_020_000
                         and evidence["measured_at"] == payload["measured_at"]
                     ), evidence
-                    assert evidence["receiver_coverage"] == "reporting" and snap[
-                        "recent_rises"
-                    ] == [evidence], snap
+                    assert evidence["receiver_coverage"] == "reporting", evidence
+                    assert snap["recent_rises"] == [
+                        {**evidence, "radio_context": []}
+                    ], snap
                     await asyncio.wait_for(notified.wait(), timeout=3)
                     [notice] = advisory_calls
                     assert notice["title"] == "RF change after a contact opened", notice
@@ -713,6 +714,44 @@ async def run(config_dir):
                     )
                     print(
                         "PASS: actual Home Assistant event carried one measured rise with receiver and frequency evidence"
+                    )
+
+                    late = {
+                        "kind": "radio_telemetry",
+                        "version": 1,
+                        "source": "window-fixture",
+                        "medium": "example-fsk",
+                        "measured_at": time.time(),
+                        "window_s": 15,
+                        "center_hz": 2_400_010_000,
+                        "bandwidth_hz": 1_000_000,
+                        "metrics": {"loss_pct": 6},
+                    }
+                    conflicting = {
+                        **late,
+                        "source": "other-band-fixture",
+                        "center_hz": 915_000_000,
+                    }
+                    before_link = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot"
+                    )
+                    for report in (late, conflicting):
+                        async with client.post(
+                            telemetry, json=report, headers=auth
+                        ) as link:
+                            assert link.status == 202, (link.status, await link.text())
+                    linked = await ws_call(admin, next(admin_ids), DOMAIN + "/snapshot")
+                    [related] = linked["recent_rises"][0]["radio_context"]
+                    assert related["id"] == "window-fixture" and related["metrics"] == {
+                        "loss_pct": 6
+                    }, related
+                    assert related["measured_at"] == late["measured_at"], related
+                    assert linked["alarm"] == before_link["alarm"] and rises == [
+                        evidence
+                    ], linked
+                    assert "radio_context" not in evidence
+                    print(
+                        "PASS: late overlapping telemetry added historical context without changing the RF event or alarm"
                     )
 
                     remote = {

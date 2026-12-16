@@ -21,9 +21,12 @@ feed has gone stale. The coverage text does not replace or announce a power-rise
 status.
 
 The recent-RF-rises table lists each episode's measurement time, receiver,
-increase above baseline, frequency and coverage at receipt. It is history, not
-live alarm state. A connection failure explicitly hides it rather than
-suggesting an empty history.
+increase above baseline, frequency and coverage at receipt. Each row can
+disclose bounded radio reports whose stated time and channel contain the RF
+measurement. The disclosure preserves its open state while new context comes
+in, and lists source, window and units. A lack of retained matches does not
+imply a clear channel. This is history, not a cause or live alarm. A connection
+failure explicitly hides it rather than suggesting an empty history.
 
 Below the fixed-band trace, a separate survey sheet labels recorded I/Q-derived
 power and sequential sweeps by source type. Each segment has its own trace;

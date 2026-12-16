@@ -213,6 +213,53 @@ test('shows past RF evidence without turning it into a current alarm', async t =
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
 });
 
+test('puts reported overlap behind a stable disclosure without changing RF state', async t => {
+  const rise = { source: 'sdr', measured_at: empty.at - 1, frequency_hz: 2440000000, rise_db: 24, receiver_coverage: 'reporting' };
+  const link = { id: '<svg onload=x>', medium: 'example-fsk', measured_at: empty.at, window_s: 10, center_hz: 2440000000, bandwidth_hz: 2000000, metrics: { loss_pct: 6, snr_db: 15 } };
+  let reports = [link];
+  let hasRise = true;
+  const { root } = mount(t, () => ({ ...empty, recent_rises: hasRise ? [{ ...rise, radio_context: reports }] : [] }));
+  await tick();
+  const rows = root.querySelector('#rises-rows');
+  const disclosure = rows.querySelector('details');
+  assert.match(disclosure.querySelector('summary').textContent, /1 report/i);
+  assert.match(disclosure.textContent, /<svg onload=x>.*Loss 6%/);
+  assert.equal(rows.querySelectorAll('svg').length, 0);
+  assert.match(root.querySelector('#rises-title').parentElement.textContent, /not evidence of cause/i);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
+  disclosure.open = true;
+  disclosure.querySelector('summary').focus();
+  assert.equal(root.activeElement, disclosure.querySelector('summary'));
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(rows.querySelector('details'), disclosure);
+  assert.equal(root.activeElement, disclosure.querySelector('summary'));
+
+  reports = [{ ...link, metrics: { loss_pct: 7 } }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(rows.querySelector('details').open, true);
+  assert.equal(root.activeElement, rows.querySelector('summary'));
+  assert.match(rows.textContent, /Loss 7%/);
+
+  reports = [];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(rows.textContent, /no retained overlap/i);
+  assert.doesNotMatch(rows.textContent, /Loss/);
+  assert.equal(root.activeElement, root.querySelector('#rises-table'));
+
+  hasRise = false;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.activeElement, root.querySelector('#rises-empty'));
+
+  hasRise = true;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.activeElement, root.querySelector('#rises-table'));
+});
+
 test('bus errors hide stale readings and can be retried', async t => {
   let canRead = false;
   const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; });

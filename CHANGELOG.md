@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Show radio reports alongside a recent RF rise only when their reported band
+  and time window include the rise's peak bin and timestamp.
+- Bound per-source context without changing alarm state or automation events.
+
 ## 0.9.0
 
 - Accept bounded, versioned telemetry from existing radio receivers that the
