@@ -131,3 +131,12 @@ the bundled example automation with and without a recent contact opening, and
 confirms that expired telemetry and repeated reports do not emit duplicate RF
 events. It uses test measurements and an in-memory contact state, not a
 production system.
+
+The evidence export test verifies access with a real admin and a non-admin
+Home Assistant session. It compares the trigger's power bins, reference,
+peak hold and acquisition metadata before and after the receiver returns on a
+different grid. Only retained overlapping telemetry may change between exports;
+neither the original automation event nor the detector state changes as a
+result. Unload and reload make the old evidence ID unavailable. DOM tests
+verify the local JSON blob, a separate save action, keyboard focus, and
+discarding an obsolete response. They do not validate browser download UX.

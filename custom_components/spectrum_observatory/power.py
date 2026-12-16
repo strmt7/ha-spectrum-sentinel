@@ -135,6 +135,71 @@ class SpectrumFrame:
         i, value = max(enumerate(self.values_db), key=lambda pair: pair[1])
         return self.start_hz + self.step_hz * i, value
 
+    def capture_summary(self, missing_windows: int) -> dict:
+        acquisition = self.acquisition
+        return {
+            "capture_mode": acquisition.mode if acquisition else None,
+            "capture_seconds": acquisition.duration if acquisition else None,
+            "report_interval_s": acquisition.report_interval if acquisition else None,
+            "missing_windows": missing_windows
+            if acquisition and acquisition.sequence is not None
+            else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PowerRise:
+    """Retain immutable data from the decision, not from a later track lookup."""
+
+    frame: SpectrumFrame
+    reference_db: tuple[float, ...]
+    index: int
+    region: tuple[int, int]
+    missing_windows: int
+
+    def event_data(self) -> dict:
+        frame = self.frame
+        left, right = self.region
+        baseline = self.reference_db[self.index]
+        power = frame.values_db[self.index]
+        return {
+            "source": frame.source,
+            "measured_at": frame.measured_at,
+            "frequency_hz": frame.start_hz + self.index * frame.step_hz,
+            "hot_start_hz": frame.start_hz + left * frame.step_hz,
+            "hot_end_hz": frame.start_hz + right * frame.step_hz,
+            "step_hz": frame.step_hz,
+            "rise_db": round(power - baseline, 3),
+            "power_db": power,
+            "baseline_db": baseline,
+            "unit": frame.unit,
+            "held_frames": HOLD_FRAMES,
+            **frame.capture_summary(self.missing_windows),
+        }
+
+    def spectrum_data(self) -> dict:
+        frame = self.frame
+        capture = frame.acquisition
+        return {
+            "start_hz": frame.start_hz,
+            "step_hz": frame.step_hz,
+            "unit": frame.unit,
+            "values_db": list(frame.values_db),
+            "reference_db": list(self.reference_db),
+            "peak_hold_db": None
+            if frame.peak_hold_db is None
+            else list(frame.peak_hold_db),
+            "acquisition": None
+            if capture is None
+            else {
+                "mode": capture.mode,
+                "window_s": capture.duration,
+                "session": capture.session,
+                "sequence": capture.sequence,
+                "report_interval_s": capture.report_interval,
+            },
+        }
+
 
 class _Track:
     def __init__(self, frame, deadline):
@@ -222,40 +287,14 @@ class _Track:
     def stale(self, now):
         return now >= self.deadline
 
-    def rise_evidence(self):
+    def rise_evidence(self) -> PowerRise | None:
         """Describe the strongest sustained change, not the loudest raw bin."""
         index = self.rise_index
         if index is None or self.rise_region is None or self.reference is None:
             return None
-        frame = self.latest
-        i, j = self.rise_region
-        baseline = self.reference[index]
-        power = frame.values_db[index]
-        return {
-            "source": frame.source,
-            "measured_at": frame.measured_at,
-            "frequency_hz": frame.start_hz + index * frame.step_hz,
-            "hot_start_hz": frame.start_hz + i * frame.step_hz,
-            "hot_end_hz": frame.start_hz + j * frame.step_hz,
-            "step_hz": frame.step_hz,
-            "rise_db": round(power - baseline, 3),
-            "power_db": power,
-            "baseline_db": baseline,
-            "unit": frame.unit,
-            "held_frames": HOLD_FRAMES,
-            **self.capture_summary(),
-        }
-
-    def capture_summary(self):
-        acquisition = self.latest.acquisition
-        return {
-            "capture_mode": acquisition.mode if acquisition else None,
-            "capture_seconds": acquisition.duration if acquisition else None,
-            "report_interval_s": acquisition.report_interval if acquisition else None,
-            "missing_windows": self.missing_windows
-            if acquisition and acquisition.sequence is not None
-            else None,
-        }
+        return PowerRise(
+            self.latest, self.reference, index, self.rise_region, self.missing_windows
+        )
 
 
 class PowerFeed:
@@ -267,7 +306,7 @@ class PowerFeed:
 
     def accept(
         self, frame: SpectrumFrame, now: float, *, steady_now=None
-    ) -> dict | None:
+    ) -> PowerRise | None:
         """Update one receiver; return evidence only when it enters elevated state."""
         remaining = frame.freshness_s - max(0, now - frame.measured_at)
         if remaining <= 0:
@@ -363,7 +402,7 @@ class PowerFeed:
                     "peak_hz": None if state == "stale" else peak_hz,
                     "peak_db": None if state == "stale" else peak_db,
                     "baseline_frames": min(BASELINE_FRAMES, len(track.baseline)),
-                    **track.capture_summary(),
+                    **frame.capture_summary(track.missing_windows),
                 }
             )
         return rows
@@ -390,7 +429,7 @@ class PowerFeed:
             "peak_hold_db": None
             if frame.peak_hold_db is None
             else list(frame.peak_hold_db),
-            **track.capture_summary(),
+            **frame.capture_summary(track.missing_windows),
             "baseline_db": None if track.reference is None else list(track.reference),
             "waterfall": [
                 {"at": at, "values_db": list(values), "missing_before": missing}

@@ -13,15 +13,17 @@ const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
   trends: [{ at: 1799999990, wifi: 1, ble: 3 }, { at: 1800000000, wifi: 2, ble: 4 }] };
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 10));
+const adminViewer = { id: 'fixture-admin', is_admin: true };
 function mount(t, response) {
   const dom = new JSDOM('<!doctype html>', { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   dom.window.eval(source);
   const node = dom.window.document.createElement('spectrum-observatory-panel');
   const requests = [];
-  node.hass = { callWS: async request => { requests.push(request); return response(request); } };
+  const setViewer = user => { node.hass = { user, callWS: async request => { requests.push(request); return response(request, user); } }; };
+  setViewer(adminViewer);
   dom.window.document.body.append(node);
-  return { dom, node, root: node.shadowRoot, requests };
+  return { dom, node, root: node.shadowRoot, requests, setViewer };
 }
 
 test('empty data never implies protection or draws a fake spectrum', async t => {
@@ -258,6 +260,143 @@ test('puts reported overlap behind a stable disclosure without changing RF state
   root.querySelector('#refresh').click();
   await tick();
   assert.equal(root.activeElement, root.querySelector('#rises-table'));
+});
+
+const exportId = 'a'.repeat(32);
+const exportRise = { evidence_id: exportId, source: 'receiver-1', measured_at: empty.at, rise_db: 24,
+  frequency_hz: 2440000000, receiver_coverage: 'reporting', radio_context: [] };
+const exportFile = { kind: 'rf_rise_evidence', version: 1, evidence_id: exportId, rise: exportRise,
+  spectrum: { start_hz: 2440000000, step_hz: 10000, unit: 'dBFS', values_db: [-43, -41], reference_db: [-67, -67] }, radio_context: [] };
+
+test('prepares only the requested rise and provides an explicit local JSON download', async t => {
+  let finish;
+  const { dom, node, root, requests } = mount(t, request => {
+    if (request.type.endsWith('/snapshot')) return { ...empty, recent_rises: [exportRise] };
+    return new Promise(resolve => { finish = resolve; });
+  });
+  let file;
+  const revoked = [];
+  dom.window.URL.createObjectURL = blob => { file = blob; return 'blob:test-evidence'; };
+  dom.window.URL.revokeObjectURL = value => revoked.push(value);
+  await tick();
+  assert.equal(requests.length, 1);
+  const prepare = root.querySelector('#rises-rows button');
+  assert.match(prepare.getAttribute('aria-label'), /Prepare JSON for receiver-1/);
+  prepare.focus();
+  prepare.click();
+  prepare.click();
+  assert.deepEqual(requests.slice(1).map(request => ({ ...request })), [{ type: 'spectrum_observatory/export_rise', evidence_id: exportId }]);
+  const save = root.querySelector('#evidence-save');
+  assert.equal(save.hidden, true);
+  assert.match(root.querySelector('#evidence-status').textContent, /Preparing JSON/);
+  finish(exportFile);
+  await tick();
+  assert.equal(save.hidden, false);
+  assert.equal(root.activeElement, save);
+  assert.equal(save.getAttribute('href'), 'blob:test-evidence');
+  assert.equal(save.download, `spectrum-sentinel-rf-rise-${exportId}.json`);
+  assert.equal(file.type, 'application/json');
+  const reader = new dom.window.FileReader();
+  const bytes = await new Promise((resolve, reject) => {
+    reader.addEventListener('load', () => resolve(reader.result));
+    reader.addEventListener('error', reject);
+    reader.readAsText(file);
+  });
+  assert.deepEqual(JSON.parse(bytes), exportFile);
+  assert.match(root.querySelector('#evidence-tools').textContent, /keep it private/i);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
+  node.remove();
+  assert.deepEqual(revoked, ['blob:test-evidence']);
+  assert.equal(save.hasAttribute('href'), false);
+});
+
+test('rejects a mismatched export and ignores a late response after the row is gone', async t => {
+  let hasRise = true;
+  let finish;
+  const { dom, root } = mount(t, request => {
+    if (request.type.endsWith('/snapshot')) return { ...empty, recent_rises: hasRise ? [exportRise] : [] };
+    return new Promise(resolve => { finish = resolve; });
+  });
+  let created = 0;
+  dom.window.URL.createObjectURL = () => { created += 1; return 'blob:unexpected'; };
+  await tick();
+  const prepare = root.querySelector('#rises-rows button');
+  prepare.click();
+  finish({ ...exportFile, evidence_id: 'b'.repeat(32) });
+  await tick();
+  assert.match(root.querySelector('#evidence-status').textContent, /Could not prepare JSON/);
+  assert.equal(root.querySelector('#evidence-save').hidden, true);
+  prepare.focus();
+  prepare.click();
+  hasRise = false;
+  root.querySelector('#refresh').click();
+  await tick();
+  finish(exportFile);
+  await tick();
+  assert.equal(root.activeElement, root.querySelector('#rises-empty'));
+  assert.equal(root.querySelector('#evidence-tools').hidden, true);
+  assert.equal(created, 0);
+});
+
+test('losing admin rights for the same user revokes a prepared file and restores focus', async t => {
+  const { dom, root, setViewer } = mount(t, (request, viewer) => {
+    if (!viewer.is_admin) throw { code: 'unauthorized' };
+    return request.type.endsWith('/snapshot') ? { ...empty, recent_rises: [exportRise] } : exportFile;
+  });
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:admin-evidence';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  await tick();
+  const prepare = root.querySelector('#rises-rows button');
+  const save = root.querySelector('#evidence-save');
+  prepare.focus();
+  prepare.click();
+  await tick();
+  assert.equal(root.activeElement, save);
+  setViewer({ ...adminViewer, is_admin: false });
+  assert.equal(root.activeElement, root.querySelector('#rises-empty'));
+  assert.equal(save.hidden, true);
+  assert.equal(save.hasAttribute('href'), false);
+  assert.equal(save.hasAttribute('download'), false);
+  assert.deepEqual(revoked, ['blob:admin-evidence']);
+  await tick();
+  assert.equal(root.querySelector('#rises-rows button'), null);
+});
+
+test('clears a timed-out row status on eviction and ignores its late reply during a new export', async t => {
+  const nextId = 'c'.repeat(32);
+  const other = { ...exportRise, evidence_id: nextId, source: 'receiver-2' };
+  let rows = [exportRise, other];
+  const finishes = [];
+  const { dom, root } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: rows }
+    : new Promise(resolve => finishes.push(resolve)));
+  await tick();
+  const setTimeout = dom.window.setTimeout.bind(dom.window);
+  let timeout;
+  dom.window.setTimeout = (handler, delay, ...args) => {
+    if (delay === 8000) timeout = handler;
+    return setTimeout(handler, delay, ...args);
+  };
+  let created = 0;
+  dom.window.URL.createObjectURL = () => `blob:evidence-${++created}`;
+  dom.window.URL.revokeObjectURL = () => {};
+  root.querySelector('#rises-rows button').click();
+  timeout();
+  const status = root.querySelector('#evidence-status');
+  assert.match(status.textContent, /did not respond/);
+  rows = [other];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(status.textContent, '');
+  root.querySelector('#rises-rows button').click();
+  finishes[1]({ ...exportFile, evidence_id: nextId, rise: other });
+  await tick();
+  finishes[0](exportFile);
+  await tick();
+  assert.equal(created, 1);
+  assert.match(status.textContent, /Ready to save: receiver-2/);
+  assert.match(root.querySelector('#evidence-save').download, new RegExp(nextId));
 });
 
 test('bus errors hide stale readings and can be retried', async t => {

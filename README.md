@@ -184,6 +184,32 @@ past event. This does not modify the automation event, re-fire it, or change
 the RF alarm. Overlap is not evidence of cause; no retained overlap does not
 mean a channel is clear.
 
+### Export one RF rise
+
+In **Recent RF rises**, choose **Prepare JSON** on a row, then **Save JSON**.
+Home Assistant admins can export one of the latest 24 rises kept in memory.
+Reloading the integration clears that history. Preparing a file reads only
+existing data: there is no additional sampling, server file, or cloud upload.
+Treat the downloaded file as private; it contains source labels and times.
+
+The export uses the versioned `rf_rise_evidence` format. `rise` is the original
+automation payload, and `spectrum` contains the admitted mean-power bins and
+the detector's per-bin median reference when the event fired. Both arrays use
+the same unit and bin centers (`start_hz + index * step_hz`, zero-based).
+Reported peak hold and acquisition metadata are separate and may be `null`.
+This is the triggering frame, not a raw I/Q recording or every frame in the
+sustained rise. It cannot recreate the full detection history.
+
+`radio_context` includes only the overlap reports still retained at export
+time, using the time and bin-center rule above. Late reports can appear in a
+later export of the same rise, and aged or evicted context can disappear.
+This is observational evidence for analysis, not a labeled interference event
+or proof that a nearby transmitter caused a link problem.
+
+The admin WebSocket command is `spectrum_observatory/export_rise`, with an
+`evidence_id` taken from `recent_rises` in the admin snapshot. Snapshots and
+automation events do not include the full evidence arrays for historical rises.
+
 ## Optional collectors
 
 Run these commands from the extracted project directory, on a separate collector

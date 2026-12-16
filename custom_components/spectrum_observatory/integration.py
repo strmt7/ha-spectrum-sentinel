@@ -5,11 +5,13 @@ import json
 import logging
 import time
 from collections import deque
+from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from importlib import import_module
 from pathlib import Path
+from uuid import uuid4
 
 import voluptuous as vol
 from aiohttp import web
@@ -21,7 +23,14 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .config_flow import BLE, DIGEST, KEY_FORMAT, NAME, WIFI, preferences
 from .observations import bluetooth_summary, read_wifi_cache, run_iw
-from .power import DOMAIN, EVENT_POWER_RISE, SOURCE_ID, PowerFeed, SpectrumFrame
+from .power import (
+    DOMAIN,
+    EVENT_POWER_RISE,
+    SOURCE_ID,
+    PowerFeed,
+    PowerRise,
+    SpectrumFrame,
+)
 from .radio_telemetry import RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
 from .remote_wifi import RemoteWifiFeed
@@ -36,6 +45,21 @@ MAX_TELEMETRY_BODY = 2 * 1024
 TELEMETRY_REQUESTS_PER_SECOND = 8
 RECENT_RISES = 24
 _LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _RecordedRise:
+    evidence_id: str
+    detection: PowerRise
+    received_at: float
+    receiver_coverage: str
+
+    def event_data(self) -> dict:
+        return {
+            **self.detection.event_data(),
+            "received_at": self.received_at,
+            "receiver_coverage": self.receiver_coverage,
+        }
 
 
 class Runtime:
@@ -60,7 +84,7 @@ class Runtime:
             "scanners": None,
         }
         self.trends = deque(maxlen=120)
-        self.recent_rises = deque(maxlen=RECENT_RISES)
+        self.recent_rises: deque[_RecordedRise] = deque(maxlen=RECENT_RISES)
         self.listeners = set()
         self.requests = deque(maxlen=32)
         self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
@@ -86,14 +110,45 @@ class Runtime:
                 _LOGGER.exception("A Spectrum Observatory entity failed to update")
 
     @callback
-    def async_record_power_rise(self, evidence, received_at):
-        payload = {
-            **evidence,
-            "received_at": received_at,
-            "receiver_coverage": self.receiver_health()["state"],
+    def async_record_power_rise(self, evidence: PowerRise, received_at: float) -> dict:
+        record = _RecordedRise(
+            uuid4().hex, evidence, received_at, self.receiver_health()["state"]
+        )
+        self.recent_rises.appendleft(record)
+        return record.event_data()
+
+    def _rise_context(self, event, now, steady):
+        return self.radio_telemetry.matching_rise(
+            event["measured_at"], event["frequency_hz"], now=now, steady=steady
+        )
+
+    def _rise_summary(self, record, now, steady):
+        event = record.event_data()
+        return {
+            **event,
+            "evidence_id": record.evidence_id,
+            "radio_context": self._rise_context(event, now, steady),
         }
-        self.recent_rises.appendleft(payload)
-        return payload
+
+    def export_rise(self, evidence_id: str) -> dict | None:
+        record = next(
+            (row for row in self.recent_rises if row.evidence_id == evidence_id), None
+        )
+        if record is None:
+            return None
+        now = time.time()
+        steady = time.monotonic()
+        event = record.event_data()
+        return {
+            "kind": "rf_rise_evidence",
+            "version": 1,
+            "evidence_id": record.evidence_id,
+            "exported_at": now,
+            "rise": event,
+            "spectrum": record.detection.spectrum_data(),
+            "context_basis": "reported_timestamp_and_bin_center",
+            "radio_context": self._rise_context(event, now, steady),
+        }
 
     def receiver_health(self, steady=None):
         now = time.monotonic() if steady is None else steady
@@ -220,16 +275,7 @@ class Runtime:
             "power": self.power.detail(source, steady),
             "receiver_health": self.receiver_health(steady),
             "recent_rises": [
-                {
-                    **rise,
-                    "radio_context": self.radio_telemetry.matching_rise(
-                        rise["measured_at"],
-                        rise["frequency_hz"],
-                        now=now,
-                        steady=steady,
-                    ),
-                }
-                for rise in self.recent_rises
+                self._rise_summary(record, now, steady) for record in self.recent_rises
             ],
             "sweep_sources": self.sweeps.summary(now),
             "sweep": self.sweeps.detail(sweep_source, now),
@@ -362,6 +408,30 @@ def async_snapshot(hass, connection, message):
         )
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/export_rise",
+        vol.Required("evidence_id"): vol.Match(r"[0-9a-f]{32}\Z"),
+    }
+)
+@websocket_api.require_admin
+@callback
+def async_export_rise(hass, connection, message):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None or not runtime.ready:
+        connection.send_error(
+            message["id"], "not_loaded", "Spectrum Observatory is not configured"
+        )
+        return
+    export = runtime.export_rise(message["evidence_id"])
+    if export is None:
+        connection.send_error(
+            message["id"], "not_found", "RF evidence is no longer retained"
+        )
+        return
+    connection.send_result(message["id"], export)
+
+
 async def async_register(hass):
     hass.http.register_view(CollectorView(hass))
     hass.http.register_view(RadioTelemetryView(hass))
@@ -373,6 +443,7 @@ async def async_register(hass):
         ]
     )
     websocket_api.async_register_command(hass, async_snapshot)
+    websocket_api.async_register_command(hass, async_export_rise)
 
 
 async def _reload(hass, entry):
@@ -392,7 +463,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.10.0",
+            module_url=f"{ASSET}?v=0.11.0",
             require_admin=True,
             embed_iframe=False,
         )

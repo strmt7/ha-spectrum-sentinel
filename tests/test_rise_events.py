@@ -44,7 +44,7 @@ class TestRiseEvidence(unittest.TestCase):
         self.warm("receiver-a")
         self.assertIsNone(self.submit("receiver-a", 9, HIGH))
         self.assertIsNone(self.submit("receiver-a", 10, HIGH))
-        hit = self.submit("receiver-a", 11, HIGH)
+        hit = self.submit("receiver-a", 11, HIGH).event_data()
         self.assertEqual(hit["source"], "receiver-a")
         self.assertEqual(hit["measured_at"], T0 + 11)
         self.assertEqual(hit["frequency_hz"], CENTER + STEP * 3)
@@ -60,6 +60,32 @@ class TestRiseEvidence(unittest.TestCase):
         self.assertEqual(hit["step_hz"], STEP)
         self.assertEqual(hit["capture_mode"], "continuous")
 
+    def test_preserves_admitted_bins_and_reference_after_receiver_grid_changes(self):
+        self.warm("receiver-a")
+        self.submit("receiver-a", 9, HIGH)
+        self.submit("receiver-a", 10, HIGH)
+        values = [*HIGH[:3], -49.987654, *HIGH[4:]]
+        hit = self.submit("receiver-a", 11, values, peaks=[-4] * len(HIGH))
+        self.assertIsNone(self.submit("receiver-a", 12, BASELINE, step=2 * STEP))
+        self.assertEqual(
+            hit.spectrum_data(),
+            {
+                "start_hz": CENTER,
+                "step_hz": STEP,
+                "unit": "dBFS",
+                "values_db": values,
+                "reference_db": BASELINE,
+                "peak_hold_db": [-4] * len(HIGH),
+                "acquisition": {
+                    "mode": "continuous",
+                    "window_s": 1,
+                    "report_interval_s": 1,
+                    "session": "fixture",
+                    "sequence": 11,
+                },
+            },
+        )
+
     def test_two_receivers_get_separate_edges_even_when_alarm_is_already_on(self):
         self.warm("receiver-a")
         self.warm("receiver-b")
@@ -68,11 +94,11 @@ class TestRiseEvidence(unittest.TestCase):
             self.assertIsNone(
                 self.submit("receiver-b", number, BASELINE if number == 9 else HIGH)
             )
-        self.assertEqual(self.submit("receiver-a", 11, HIGH)["source"], "receiver-a")
+        self.assertEqual(self.submit("receiver-a", 11, HIGH).frame.source, "receiver-a")
         self.assertTrue(self.feed.alarm(T0 + 11))
         self.assertIsNone(self.submit("receiver-b", 11, HIGH))
         self.assertIsNone(self.submit("receiver-a", 12, HIGH))
-        self.assertEqual(self.submit("receiver-b", 12, HIGH)["source"], "receiver-b")
+        self.assertEqual(self.submit("receiver-b", 12, HIGH).frame.source, "receiver-b")
 
     def test_only_a_new_excursion_rearms_that_receiver(self):
         self.warm("receiver-a")

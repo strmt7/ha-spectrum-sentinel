@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
+- Export a retained RF rise as admin-only JSON with its original triggering
+  power bins, reference, and any currently retained time-and-band context.
+  No additional capture or server-side export file is created.
 - Add an offline link-loss benchmark with a real held-out NIST topology.
   The learned baseline did not improve on persistence and is not deployed.
 

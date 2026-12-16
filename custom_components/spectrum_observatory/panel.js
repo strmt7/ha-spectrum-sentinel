@@ -29,6 +29,7 @@
     const time = new Date(at * 1000);
     return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
   };
+  const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -74,6 +75,9 @@
       #rises-rows summary:focus-visible{outline:2px solid var(--wave);outline-offset:3px}
       #rises-rows ul{list-style:none;margin:8px 0 0;padding:0;line-height:1.5;overflow-wrap:anywhere}
       #rises-rows li+li{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+      .evidence-tools{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin-top:10px}
+      .evidence-tools p{overflow-wrap:anywhere}.evidence-tools a{display:inline-flex;align-items:center;min-height:40px;color:var(--wave);text-underline-offset:3px;font-weight:620}
+      .evidence-tools a:hover{color:var(--ink)}.prepare-evidence{white-space:nowrap}
       @media(max-width:760px){.paired{grid-template-columns:minmax(0,1fr)}.sheet{border-radius:12px}}
       @media(max-width:410px){header{gap:6px;padding-inline:8px}header strong{font-size:.94rem}.sheet{padding:11px}.reading{grid-template-columns:1fr}.reading output{text-align:left}.section-top .control{width:100%}}
       @media(prefers-reduced-motion:no-preference){button,select{transition:background-color .16s ease-out}}
@@ -154,9 +158,14 @@
       </section>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Recent RF rises</h2><p class="muted subtle">Per-receiver evidence since startup. Overlapping reports show context, not evidence of cause or intrusion.</p>
+        <div id="evidence-tools" class="evidence-tools" hidden>
+          <div><p id="evidence-privacy" class="muted subtle">JSON includes receiver labels and timestamps. Keep it private.</p>
+          <p id="evidence-status" class="subtle" role="status"></p></div>
+          <a id="evidence-save" hidden>Save JSON</a>
+        </div>
         <p id="rises-empty" class="empty muted" tabindex="-1">No sustained rises recorded in this session.</p>
         <div class="scroller" id="rises-table" tabindex="0" aria-label="Recent sustained RF rises" hidden>
-          <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th></tr></thead><tbody id="rises-rows"></tbody></table>
+          <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th><th id="evidence-column" scope="col" hidden>Evidence</th></tr></thead><tbody id="rises-rows"></tbody></table>
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
@@ -221,6 +230,8 @@
     #sweepKey;
     #wifiSelection = '';
     #risesKey;
+    #evidenceViewer;
+    #exportState;
     #lastSource;
 
     constructor() {
@@ -262,9 +273,13 @@
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
     set hass(value) {
       const first = !this.#hass;
+      const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
+      const changedViewer = viewer !== this.#evidenceViewer;
+      this.#evidenceViewer = viewer;
       this.#hass = value;
       this.$('menu').hass = value;
-      if (first && this.isConnected) this.#refresh();
+      if (changedViewer && !first) this.#rises([], false);
+      if ((first || changedViewer) && this.isConnected) this.#refresh();
     }
     set narrow(value) { this.$('menu').narrow = value; }
 
@@ -279,6 +294,7 @@
     disconnectedCallback() {
       clearInterval(this.#timer);
       this.#observer?.disconnect();
+      this.#clearExport();
     }
 
     async #refresh(urgent = true) {
@@ -288,17 +304,18 @@
       this.$('refresh').disabled = true;
       const wanted = this.#selected;
       const wantedSweep = this.#sweepSource;
+      const viewer = this.#evidenceViewer;
       const cutoff = setTimeout(() => {
-        if (this.isConnected) this.#unavailable('The Home Assistant connection did not respond.');
+        if (this.isConnected && viewer === this.#evidenceViewer) this.#unavailable('The Home Assistant connection did not respond.');
       }, 8000);
       try {
         const request = { type: 'spectrum_observatory/snapshot' };
         if (wanted) request.source = wanted;
         if (wantedSweep) request.sweep_source = wantedSweep;
         const data = await this.#hass.callWS(request);
-        if (this.isConnected && wanted === this.#selected && wantedSweep === this.#sweepSource) this.#render(data);
+        if (this.isConnected && viewer === this.#evidenceViewer && wanted === this.#selected && wantedSweep === this.#sweepSource) this.#render(data);
       } catch {
-        if (this.isConnected) this.#unavailable('Check the connection and confirm the integration is loaded.');
+        if (this.isConnected && viewer === this.#evidenceViewer) this.#unavailable('Check the connection and confirm the integration is loaded.');
       } finally {
         clearTimeout(cutoff);
         this.#busy = false;
@@ -458,9 +475,59 @@
       this.#text('receiver-watch', `Coverage · ${coverage}${detail}`);
     }
 
+    #clearExport() {
+      if (this.#exportState) {
+        clearTimeout(this.#exportState.timer);
+        if (this.#exportState.url) URL.revokeObjectURL(this.#exportState.url);
+        this.#exportState = undefined;
+      }
+      const save = this.$('evidence-save');
+      save.hidden = true;
+      save.removeAttribute('href');
+      save.removeAttribute('download');
+      this.#text('evidence-status', '');
+    }
+
+    async #prepareExport(row) {
+      if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
+      this.#clearExport();
+      const state = { id: row.evidence_id, pending: true };
+      this.#exportState = state;
+      const label = `${row.source} · ${eventTime(row.measured_at)}`;
+      this.#text('evidence-status', `Preparing JSON for ${label}…`);
+      state.timer = setTimeout(() => {
+        if (this.#exportState !== state) return;
+        state.pending = false;
+        this.#text('evidence-status', 'Home Assistant did not respond. Try again.');
+      }, 8000);
+      try {
+        const file = await this.#hass.callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
+        if (this.#exportState !== state || !state.pending) return;
+        if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
+          throw new Error('Unexpected evidence response');
+        }
+        state.url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2), '\n'], { type: 'application/json' }));
+        const save = this.$('evidence-save');
+        save.href = state.url;
+        save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
+        save.hidden = false;
+        this.#text('evidence-status', `Ready to save: ${label}`);
+        if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
+      } catch (error) {
+        if (this.#exportState !== state || !state.pending) return;
+        this.#text('evidence-status', error?.code === 'not_found'
+          ? 'This rise is no longer retained. Refresh history.'
+          : 'Could not prepare JSON. Check the connection and try again.');
+      } finally {
+        clearTimeout(state.timer);
+        state.pending = false;
+      }
+    }
+
     #rises(rises, online) {
       const rows = rises ?? [];
-      const key = JSON.stringify([online, rows]);
+      const showExport = online && !!this.#evidenceViewer && rows.some(hasEvidence);
+      const key = JSON.stringify([online, showExport, rows]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
       const table = this.$('rises-table');
@@ -471,18 +538,24 @@
       const fromTable = table.contains(active);
       const fromEmpty = active === empty;
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
+      const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
+      const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
+      const lostSave = clearExport && active === this.$('evidence-save');
+      if (clearExport) this.#clearExport();
+      this.$('evidence-tools').hidden = !showExport;
+      this.$('evidence-column').hidden = !showExport;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
-      empty.textContent = online ? 'No sustained rises recorded in this session.' : 'History is unavailable while the connection is down.';
+      empty.textContent = online ? 'No sustained rises recorded in this session.' : 'RF history is unavailable.';
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
+        const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at]);
         const coverage = { fault: 'Receiver missing', reporting: 'Expected receivers reporting', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
         tr.append(...[eventTime(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
         const cell = element('td', reports.length ? '' : 'No retained overlap');
         if (reports.length) {
-          const eventId = JSON.stringify([row.source, row.measured_at]);
           const details = element('details', '');
           details.dataset.riseKey = eventId;
           details.open = open.has(eventId);
@@ -499,10 +572,25 @@
           if (eventId === focused) restoreFocus = summary;
         }
         tr.append(cell);
+        if (showExport) {
+          const action = element('td', '');
+          if (hasEvidence(row)) {
+            const button = element('button', 'Prepare JSON');
+            button.className = 'prepare-evidence';
+            button.type = 'button';
+            button.dataset.evidenceId = row.evidence_id;
+            button.setAttribute('aria-label', `Prepare JSON for ${row.source}, ${eventTime(row.measured_at)}`);
+            button.setAttribute('aria-describedby', 'evidence-privacy');
+            button.addEventListener('click', () => this.#prepareExport(row));
+            action.append(button);
+            if (row.evidence_id === focusedEvidence) restoreFocus = button;
+          }
+          tr.append(action);
+        }
         return tr;
       }));
-      if (!rows.length && fromTable) empty.focus({ preventScroll: true });
-      else if (rows.length && (focused || fromEmpty)) (restoreFocus ?? table).focus({ preventScroll: true });
+      if (!rows.length && (fromTable || lostSave)) empty.focus({ preventScroll: true });
+      else if (rows.length && (focused || focusedEvidence || fromEmpty || lostSave)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
     #coverage(data) {

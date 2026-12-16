@@ -25,6 +25,8 @@ from homeassistant.runner import RuntimeConfig
 
 DOMAIN = "spectrum_observatory"
 RF_EVENT = f"{DOMAIN}_power_rise"
+EVIDENCE_COMMAND = f"{DOMAIN}/export_rise"
+ABSENT_EVIDENCE = "0" * 32
 ORIGIN = "http://127.0.0.1:8123"
 SRC = Path(__file__).resolve().parents[1]
 
@@ -83,6 +85,56 @@ def write_sigmf_fixture(root, captured):
         encoding="utf-8",
     )
     return meta
+
+
+async def check_rise_retention(admin, ids, runtime):
+    """Populate real detections without a wall-clock wait between fixtures."""
+    frame_type = sys.modules[f"custom_components.{DOMAIN}.power"].SpectrumFrame
+    now, steady = time.time(), time.monotonic()
+    oldest = None
+    edges = 0
+    windows = 8 + 25 * 4
+    for index in range(windows):
+        at = now - (windows - 1 - index) / 8
+        quiet = index < 8 or (index - 8) % 4 == 0
+        frame = frame_type.from_json(
+            {
+                "source": "isolated",
+                "measured_at": at,
+                "start_hz": 2_400_000_000,
+                "step_hz": 10_000,
+                "unit": "dB relative",
+                "values_db": [-83, -81] if quiet else [-51, -53],
+            },
+            now,
+        )
+        if (rise := runtime.power.accept(frame, now, steady_now=steady)) is not None:
+            runtime.async_record_power_rise(rise, now)
+            edges += 1
+            if oldest is None:
+                first = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                [row] = first["recent_rises"]
+                oldest = row["evidence_id"]
+    assert edges == 25 and oldest is not None
+    history = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    retained = [row["evidence_id"] for row in history["recent_rises"]]
+    assert len(retained) == len(set(retained)) == 24 and oldest not in retained
+    await ws_call(
+        admin, next(ids), EVIDENCE_COMMAND, error="not_found", evidence_id=oldest
+    )
+    export = await ws_call(admin, next(ids), EVIDENCE_COMMAND, evidence_id=retained[0])
+    assert export["spectrum"] == {
+        "start_hz": 2_400_000_000,
+        "step_hz": 10_000,
+        "unit": "dB relative",
+        "values_db": [-51, -53],
+        "reference_db": [-83, -81],
+        "peak_hold_db": None,
+        "acquisition": None,
+    }, export
+    print(
+        "PASS: exactly 24 rises retained; evicted ID rejected and unreported capture metadata stays null"
+    )
 
 
 async def run(config_dir):
@@ -154,6 +206,27 @@ async def run(config_dir):
                         )
                     await ws_call(
                         ordinary, 1, DOMAIN + "/snapshot", error="unauthorized"
+                    )
+                    await ws_call(
+                        ordinary,
+                        2,
+                        EVIDENCE_COMMAND,
+                        error="unauthorized",
+                        evidence_id=ABSENT_EVIDENCE,
+                    )
+                    await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        error="not_found",
+                        evidence_id=ABSENT_EVIDENCE,
+                    )
+                    await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        error="invalid_format",
+                        evidence_id=ABSENT_EVIDENCE + "\n",
                     )
                     empty = await ws_call(admin, next(admin_ids), DOMAIN + "/snapshot")
                     assert empty["alarm"] is None and not empty["power_sources"]
@@ -574,12 +647,13 @@ async def run(config_dir):
                         payload["measured_at"] = (
                             final_measurement - len(sequences) + 1 + i
                         )
-                        payload["acquisition"] = {
+                        acquisition = {
                             "mode": "continuous",
                             "window_s": 1,
                             "sequence": sequence,
                             "session": "smoke-test",
                         }
+                        payload["acquisition"] = acquisition
                         payload["values_db"] = (
                             [-80, -80, -80, -80] if i < 8 else [-80, -50, -50, -80]
                         )
@@ -623,9 +697,52 @@ async def run(config_dir):
                         and evidence["measured_at"] == payload["measured_at"]
                     ), evidence
                     assert evidence["receiver_coverage"] == "reporting", evidence
+                    assert (
+                        not {"evidence_id", "spectrum", "radio_context"}
+                        & evidence.keys()
+                    )
+                    [history_row] = snap["recent_rises"]
+                    evidence_id = history_row["evidence_id"]
+                    assert len(evidence_id) == 32 and evidence_id != ABSENT_EVIDENCE
                     assert snap["recent_rises"] == [
-                        {**evidence, "radio_context": []}
+                        {**evidence, "evidence_id": evidence_id, "radio_context": []}
                     ], snap
+                    first_export = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        evidence_id=evidence_id,
+                    )
+                    assert first_export == {
+                        "kind": "rf_rise_evidence",
+                        "version": 1,
+                        "evidence_id": evidence_id,
+                        "exported_at": first_export["exported_at"],
+                        "rise": evidence,
+                        "spectrum": {
+                            "start_hz": payload["start_hz"],
+                            "step_hz": payload["step_hz"],
+                            "unit": "dBFS",
+                            "values_db": payload["values_db"],
+                            "reference_db": [-80] * 4,
+                            "peak_hold_db": payload["peak_hold_db"],
+                            "acquisition": {**acquisition, "report_interval_s": None},
+                        },
+                        "context_basis": "reported_timestamp_and_bin_center",
+                        "radio_context": [],
+                    }, first_export
+                    assert (
+                        evidence["received_at"]
+                        <= first_export["exported_at"]
+                        <= time.time()
+                    )
+                    await ws_call(
+                        ordinary,
+                        3,
+                        EVIDENCE_COMMAND,
+                        error="unauthorized",
+                        evidence_id=evidence_id,
+                    )
                     await asyncio.wait_for(notified.wait(), timeout=3)
                     [notice] = advisory_calls
                     assert notice["title"] == "RF change after a contact opened", notice
@@ -699,6 +816,8 @@ async def run(config_dir):
                         )  # No duplicate, replay, or outage alert.
                         payload["acquisition"]["sequence"] = 17
                         payload["measured_at"] = time.time()
+                        payload["start_hz"] = 2_401_000_000
+                        payload["values_db"] = [-82, -63, -59, -84]
                         async with client.post(
                             endpoint, json=payload, headers=auth
                         ) as recovered:
@@ -753,6 +872,25 @@ async def run(config_dir):
                     print(
                         "PASS: late overlapping telemetry added historical context without changing the RF event or alarm"
                     )
+                    second_export = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        evidence_id=evidence_id,
+                    )
+                    assert (
+                        linked["power"]["start_hz"]
+                        != first_export["spectrum"]["start_hz"]
+                    )
+                    assert second_export == {
+                        **first_export,
+                        "exported_at": second_export["exported_at"],
+                        "radio_context": [related],
+                    }, second_export
+                    assert first_export["exported_at"] < second_export["exported_at"]
+                    print(
+                        "PASS: admin-only JSON export preserved the original spectrum and reference after receiver recovery"
+                    )
 
                     remote = {
                         "kind": "wifi_cache",
@@ -802,6 +940,23 @@ async def run(config_dir):
                         assert disabled.status == 404
                     panels = await ws_call(admin, next(admin_ids), "get_panels")
                     assert "spectrum-observatory" not in panels
+                    await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        error="not_loaded",
+                        evidence_id=evidence_id,
+                    )
+                    assert await hass.config_entries.async_setup(entry.entry_id)
+                    await ws_call(
+                        admin,
+                        next(admin_ids),
+                        EVIDENCE_COMMAND,
+                        error="not_found",
+                        evidence_id=evidence_id,
+                    )
+                    await check_rise_retention(admin, admin_ids, entry.runtime_data)
+                    assert await hass.config_entries.async_unload(entry.entry_id)
                     print(
                         "PASS: remote Wi-Fi ingest; clean unload removes panel and revokes ingestion"
                     )
