@@ -1,0 +1,28 @@
+# Optional example only. It does not install or enable itself.
+# Replace the example entity with an independent contact sensor.
+- alias: Spectrum Observatory - corroborated RF advisory
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.example_entry_contact
+      from: "off"
+      to: "on"
+  actions:
+    - wait_for_trigger:
+        - trigger: event
+          event_type: spectrum_observatory_power_rise
+      timeout: "00:00:15"
+      continue_on_timeout: false
+    - condition: template
+      value_template: >-
+        {% set measured = wait.trigger.event.data.measured_at | float(0) %}
+        {% set opened = as_timestamp(trigger.to_state.last_changed, 0) %}
+        {{ is_state(trigger.entity_id, 'on') and 0 <= measured - opened <= 15
+           and -5 <= as_timestamp(now()) - measured <= 15 }}
+    - action: persistent_notification.create
+      data:
+        title: RF change after a contact opened
+        message: >-
+          {{ wait.trigger.event.data.source }} measured +{{ wait.trigger.event.data.rise_db }} dB
+          near {{ (wait.trigger.event.data.frequency_hz / 1000000) | round(3) }} MHz.
+          This is an advisory. Check independent evidence; it does not establish intrusion.

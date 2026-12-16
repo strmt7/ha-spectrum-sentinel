@@ -1,0 +1,38 @@
+# Sidebar design
+
+The sidebar is an extension of Home Assistant, not a separate visual theme. It
+inherits HA background, surface, text, accent and warning tokens and uses native
+buttons, selects, tables, and the HA sidebar toggle. No fonts, icons, or scripts
+are loaded from the internet.
+
+A single status strip leads into the full-width spectrum sheet. Mean power, the
+dashed reference and the optional dotted peak-hold trace share a scale. The
+native peak-hold checkbox changes the plot, not the measurement or the alert.
+The heat map uses an independent labeled 50 dB display scale and marks known
+missing windows with horizontal dashed lines instead of inventing rows. The
+keyboard-operable frequency cursor marks the same frequency in both plots and
+exposes exact mean and peak values as text. Amber marks a sustained rise at a
+frequency; text and line patterns carry meaning independently of color.
+
+If expected receivers are configured, a separate coverage line under the RF
+status shows the number reporting and names unreported sources. The coverage
+table distinguishes a receiver that has never reported from one whose signal
+feed has gone stale. The coverage text does not replace or announce a power-rise
+status.
+
+The recent-RF-rises table lists each episode's measurement time, receiver,
+increase above baseline, frequency and coverage at receipt. It is history, not
+live alarm state. A connection failure explicitly hides it rather than
+suggesting an empty history.
+
+Below the fixed-band trace, a separate survey sheet labels sequential power
+measurements. It plots each measured segment independently; the coverage strip
+uses the measured union and leaves gaps blank. A range selector zooms to a
+measured band without changing the alert state. Total span and measured
+bandwidth are labeled separately. Wi-Fi channels, BLE statistics, and
+observation-count trends use their own units. The Wi-Fi sheet names the
+cache-reading method for the selected observer and separates an empty cache from
+an inaccessible one. The receiver table reports capability, state and freshness.
+On a narrow viewport sections stack; wide tables scroll inside their own labeled
+regions. The empty view never substitutes demo readings for missing data. Traces
+are removed if their receiver goes stale or a snapshot request fails.

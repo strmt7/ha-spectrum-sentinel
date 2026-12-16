@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+
+const source = readFileSync(new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url), 'utf8');
+const frame = { id: 'sdr', measured_at: 1800000000, start_hz: 2437000000, step_hz: 20000, unit: 'dBFS', peak_hz: 2437020000, peak_db: -42, rise_hz: 2437020000, values_db: [-73, -42, -58, -76], baseline_db: [-75, -76, -77, -78], waterfall: [{ at: 1799999997, values_db: [-75, -76, -77, -78] }, { at: 1800000000, values_db: [-73, -42, -58, -76] }] };
+const empty = { at: 1800000000, alarm: null, feed_enabled: false, power_sources: [], wifi_sources: [], ble: { state: 'no_scanner', scanners: 0, count: null }, trends: [], power: null };
+const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
+  power_sources: [{ id: 'sdr', state: 'elevated', measured_at: frame.measured_at, start_hz: frame.start_hz, end_hz: 2437060000, unit: 'dBFS' }, { id: 'garage', state: 'stale', measured_at: 1799999930, start_hz: 900e6, end_hz: 901e6, unit: 'dBFS' }],
+  wifi_sources: [{ id: '<img src=x onerror=alert(1)>', state: 'fresh', count: 2, interfaces: [{ name: 'wifi0', state: 'fresh', channels: [{ band: '2.4 GHz', channel: 1, frequency_mhz: 2412, count: 2, median_dbm: -60, strongest_dbm: -56 }], survey: [{ frequency_mhz: 2412, noise_dbm: -95, busy_pct: 23.2 }] }] }],
+  ble: { state: 'fresh', count: 4, scanners: 2, median_dbm: -70 },
+  trends: [{ at: 1799999990, wifi: 1, ble: 3 }, { at: 1800000000, wifi: 2, ble: 4 }] };
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 10));
+function mount(t, response) {
+  const dom = new JSDOM('<!doctype html>', { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  dom.window.eval(source);
+  const node = dom.window.document.createElement('spectrum-observatory-panel');
+  const requests = [];
+  node.hass = { callWS: async request => { requests.push(request); return response(request); } };
+  dom.window.document.body.append(node);
+  return { dom, node, root: node.shadowRoot, requests };
+}
+
+test('empty data never implies protection or draws a fake spectrum', async t => {
+  const { root } = mount(t, () => empty);
+  await tick();
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#rf-empty').textContent, /collector|receiver/i);
+});
+
+test('renders independent power, waterfall, channel and BLE statistics safely', async t => {
+  const { dom, root } = mount(t, () => live);
+  await tick();
+  assert.match(root.querySelector('#signal-status').textContent, /Sustained power rise/);
+  assert.equal(root.querySelector('#rf-body').hidden, false);
+  assert.ok(root.querySelector('#trace path.current'));
+  assert.ok(root.querySelector('#waterfall path.heat'));
+  assert.match(root.querySelector('#wifi-rows').textContent, /2\.4 GHz/);
+  assert.match(root.querySelector('#wifi-survey').textContent, /23[.,]2% busy/);
+  assert.match(root.querySelector('#ble-count').textContent, /4/);
+  assert.equal(root.querySelectorAll('img').length, 0);
+  const cursor = root.querySelector('#bin');
+  cursor.value = '1';
+  cursor.dispatchEvent(new dom.window.Event('input'));
+  assert.match(cursor.getAttribute('aria-valuetext'), /-42(?:[.,]0)? dBFS/);
+});
+
+test('labels direct kernel collection without presenting missing cache as a clean channel', async t => {
+  const snapshot = { ...empty, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'radio-3', state: 'waiting', channels: [] }] }] };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  assert.match(root.querySelector('#wifi-method').textContent, /Direct Linux kernel cache.*no scan/i);
+  assert.match(root.querySelector('#wifi-empty').textContent, /no fresh/i);
+  assert.equal(root.querySelector('#wifi-table').hidden, true);
+});
+
+test('receiver select changes the snapshot scope and makes stale data explicit', async t => {
+  const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live);
+  await tick();
+  const select = root.querySelector('#receiver');
+  select.value = 'garage';
+  select.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  assert.equal(requests.at(-1).source, 'garage');
+  assert.match(root.querySelector('#rf-empty').textContent, /stale/i);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+});
+
+test('shows peak hold and known coverage gaps independently of the sustained alert', async t => {
+  const streaming = { ...frame, peak_hold_db: [-62, -24, -50, -73], capture_mode: 'continuous', capture_seconds: 1, missing_windows: 2,
+    waterfall: [frame.waterfall[0], { ...frame.waterfall[1], missing_before: 2 }] };
+  const { root } = mount(t, () => ({ ...live, alarm: false, power: streaming }));
+  await tick();
+  assert.ok(root.querySelector('#trace path.peak-hold'));
+  assert.ok(root.querySelector('#waterfall .capture-gap'));
+  assert.match(root.querySelector('#capture-summary').textContent, /2 missing windows/);
+  assert.match(root.querySelector('#signal-status').textContent, /no sustained rise/);
+  assert.match(root.querySelector('#bin').getAttribute('aria-valuetext'), /peak -24 dBFS/);
+  root.querySelector('#peak-toggle').click();
+  assert.equal(root.querySelector('#trace path.peak-hold'), null);
+  assert.doesNotMatch(root.querySelector('#bin').getAttribute('aria-valuetext'), /peak/);
+});
+
+test('draws only measured sweep intervals and can zoom to a band', async t => {
+  const overview = { id: 'wideband', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 3, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 4e6, band_count: 2, bin_count: 4 };
+  const survey = { ...overview, peak_db: -60, peak_hz: 111.5e6, bands_hz: [[90e6, 92e6], [110e6, 112e6]], segments: [[90e6, 92e6, empty.at - 3, [-82, -76]], [110e6, 112e6, empty.at, [-70, -60]]] };
+  const { dom, root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: survey }));
+  await tick();
+  assert.equal(root.querySelector('#sweep-body').hidden, false);
+  assert.match(root.querySelector('#sweep-width').textContent, /4 MHz/);
+  const trace = () => root.querySelector('#sweep-chart .sweep-trace').getAttribute('d');
+  assert.equal((trace().match(/M/g) ?? []).length, 2);
+  const select = root.querySelector('#sweep-band');
+  select.value = '1';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal((trace().match(/M/g) ?? []).length, 1);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
+});
+
+test('does not display a stale or unavailable sweep as live', async t => {
+  const { root } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'old_sweep', state: 'stale' }], sweep: null }));
+  await tick();
+  assert.equal(root.querySelector('#sweep-body').hidden, true);
+  assert.match(root.querySelector('#sweep-empty').textContent, /stale/i);
+});
+
+test('distinguishes receiver coverage loss from elevated RF power', async t => {
+  const coverage = { state: 'fault', fault: true, expected: 2, reporting: 1,
+    receivers: [{ id: 'sdr', state: 'reporting', measured_at: empty.at }, { id: 'unheard', state: 'missing', measured_at: null }] };
+  const { root } = mount(t, () => ({ ...live, alarm: false, receiver_health: coverage }));
+  await tick();
+  assert.equal(root.querySelector('#receiver-watch').hidden, false);
+  assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 expected receivers reporting/);
+  assert.match(root.querySelector('#coverage-rows').textContent, /unheard.*Never reported/);
+  assert.match(root.querySelector('#signal-status').textContent, /no sustained rise/);
+});
+
+test('shows past RF evidence without turning it into a current alarm', async t => {
+  const rises = [{ source: '<img src=x>', measured_at: empty.at - 120, frequency_hz: 2412010000,
+    hot_start_hz: 2412000000, hot_end_hz: 2412020000, rise_db: 21.4, receiver_coverage: 'fault' }];
+  const { root } = mount(t, () => ({ ...empty, recent_rises: rises }));
+  await tick();
+  const rows = root.querySelector('#rises-rows');
+  assert.match(rows.textContent, /<img src=x>/);
+  assert.match(rows.textContent, /21[.,]4 dB/);
+  assert.match(rows.textContent, /Receiver missing/);
+  assert.equal(rows.querySelectorAll('img').length, 0);
+  assert.equal(root.querySelector('#rises-empty').hidden, true);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
+});
+
+test('bus errors hide stale readings and can be retried', async t => {
+  let canRead = false;
+  const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; });
+  await tick();
+  assert.match(root.querySelector('#signal-status').textContent, /Unavailable/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  canRead = true;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.querySelector('#rf-body').hidden, false);
+});

@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.6.0
+
+- Emit a Home Assistant event for each receiver's sustained RF power rise,
+  containing baseline, delta, frequency and coverage evidence.
+- Show recent RF events in the sidebar and include an optional
+  contact-correlated notification example.
+- Run Python, sidebar and isolated Home Assistant verification in GitHub
+  Actions.
+
+## 0.5.0
+
+- Read the Linux Wi-Fi cache directly through `nl80211` when `iw` is not
+  installed. Label the collection method and distinguish an empty cache from
+  inaccessible data.
+
+## 0.4.0
+
+- Add cadence-aware freshness checks, expected receiver monitoring and a
+  separate coverage diagnostic in Home Assistant.
+
+## 0.3.0
+
+- Import RTL-SDR and HackRF wideband CSV surveys. Show measured frequency ranges
+  and actual gaps without using sweeps as live alert input.
+
+## 0.2.0
+
+- Add continuous SoapySDR receive windows, per-bin peak hold and visible capture
+  gaps. Reset the sustained-rise streak after a gap.
+
+## 0.1.0
+
+- Initial native sidebar, Home Assistant Bluetooth observations, read-only Linux
+  Wi-Fi cache, fixed-band RF data ingestion and sustained-rise entity.

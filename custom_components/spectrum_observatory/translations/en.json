@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Spectrum Observatory",
+        "description": "Read existing observations without changing scanner settings. Wi-Fi uses the Linux scan cache only. A separate receiver is needed for spectrum power.",
+        "data": {
+          "use_bluetooth": "Read Home Assistant’s existing Bluetooth observations",
+          "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
+          "collector_enabled": "Accept reports from external collectors",
+          "collector_key": "Collector key (required only when enabling the feed)",
+          "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
+      "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
+    },
+    "abort": { "already_configured": "Spectrum Observatory is already configured." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Monitor sources",
+        "description": "Leave the collector key blank to retain the current key. Disabling the feed removes the saved key.",
+        "data": {
+          "use_bluetooth": "Read Home Assistant’s existing Bluetooth observations",
+          "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
+          "collector_enabled": "Accept reports from external collectors",
+          "collector_key": "New collector key",
+          "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
+      "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
+    }
+  }
+}

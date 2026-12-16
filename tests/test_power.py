@@ -1,0 +1,140 @@
+"""Contract tests for spectrum measurements and anomaly state."""
+
+import unittest
+
+from custom_components.spectrum_observatory.power import (
+    POWER_TTL,
+    PowerFeed,
+    SpectrumFrame,
+)
+
+NOW = 1_800_000_000
+
+
+def payload(at=NOW, values=None, **changes):
+    return {
+        "source": "receiver_upstairs",
+        "measured_at": at,
+        "start_hz": 2_440_000_000,
+        "step_hz": 20_000,
+        "unit": "dBFS",
+        "values_db": [-80.0] * 8 if values is None else values,
+        **changes,
+    }
+
+
+class FrameTests(unittest.TestCase):
+    def test_frequency_grid_and_peak(self):
+        frame = SpectrumFrame.from_json(payload(values=[-90, -50, -80]), NOW)
+        self.assertEqual(frame.grid, (2_440_000_000, 20_000, 3, "dBFS"))
+        self.assertEqual(frame.peak, (2_440_020_000, -50))
+
+    def test_rejects_bad_input(self):
+        for changes in (
+            {"source": "../../receiver"},
+            {"values_db": [-80, float("nan")]},
+            {"values_db": [-80, True]},
+            {"values_db": [-80, 10**400]},
+            {"values_db": [-80] * 513},
+            {"step_hz": 0},
+            {"start_hz": 100_000_000_000},
+            {"unit": "percent"},
+            {"measured_at": NOW - POWER_TTL - 1},
+            {"measured_at": NOW + 6},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                SpectrumFrame.from_json(payload(**changes), NOW)
+
+
+class FeedTests(unittest.TestCase):
+    def setUp(self):
+        self.feed = PowerFeed()
+
+    def submit(self, at, values=None, **changes):
+        frame = SpectrumFrame.from_json(payload(at, values, **changes), at)
+        self.feed.accept(frame, at)
+
+    def status(self, now, source="receiver_upstairs"):
+        return next(
+            row["state"] for row in self.feed.summary(now) if row["id"] == source
+        )
+
+    def warm(self):
+        for i in range(8):
+            self.submit(NOW + i)
+
+    def test_requires_consecutive_rise_on_same_bins(self):
+        self.warm()
+        self.assertEqual(self.status(NOW + 7), "observing")
+        rise = [-80, -80, -55, -52, -80, -80, -80, -80]
+        for i in (8, 9):
+            self.submit(NOW + i, rise)
+            self.assertEqual(self.status(NOW + i), "candidate")
+        self.submit(NOW + 10, rise)
+        self.assertEqual(self.status(NOW + 10), "elevated")
+        self.assertTrue(self.feed.alarm(NOW + 10))
+        detail = self.feed.detail("receiver_upstairs", NOW + 10)
+        self.assertEqual(detail["baseline_db"][3], -80.0)
+        self.assertEqual(detail["peak_hz"], 2_440_060_000)
+        self.submit(NOW + 11)
+        self.assertFalse(self.feed.alarm(NOW + 11))
+
+    def test_moving_rise_does_not_trigger(self):
+        self.warm()
+        for i, start in enumerate((0, 2, 4, 0, 2, 4), start=8):
+            self.submit(
+                NOW + i, [-55 if start <= j < start + 2 else -80 for j in range(8)]
+            )
+        self.assertFalse(self.feed.alarm(NOW + 13))
+
+    def test_empty_stale_or_learning_is_not_a_negative_alarm(self):
+        self.assertIsNone(self.feed.alarm(NOW))
+        self.submit(NOW)
+        self.assertIsNone(self.feed.alarm(NOW))
+        self.warm_from(NOW + 1)
+        self.assertIsNone(self.feed.alarm(NOW + 7 + POWER_TTL + 1))
+        self.assertEqual(self.status(NOW + 7 + POWER_TTL + 1), "stale")
+
+    def warm_from(self, at):
+        for i in range(7):
+            self.submit(at + i)
+
+    def test_changed_grid_or_gap_restarts_baseline(self):
+        self.warm()
+        self.submit(NOW + 8, step_hz=25_000)
+        self.assertEqual(self.status(NOW + 8), "learning")
+        detail = self.feed.detail("receiver_upstairs", NOW + 8)
+        self.assertEqual(len(detail["waterfall"]), 1)
+        self.submit(NOW + 8 + POWER_TTL + 1, step_hz=25_000)
+        self.assertEqual(
+            len(
+                self.feed.detail("receiver_upstairs", NOW + 8 + POWER_TTL + 1)[
+                    "waterfall"
+                ]
+            ),
+            1,
+        )
+
+    def test_replay_and_source_flood_are_bounded(self):
+        self.warm()
+        with self.assertRaises(ValueError):
+            self.submit(NOW + 7)
+        for i in range(7):
+            self.submit(NOW + 8, source=f"receiver_{i}")
+        with self.assertRaises(ValueError):
+            self.submit(NOW + 9, source="ninth")
+        self.submit(NOW + 8 + POWER_TTL + 1, source="ninth")
+        self.assertEqual(len(self.feed.summary(NOW + 8 + POWER_TTL + 1)), 8)
+
+    def test_history_is_bounded_and_sources_are_isolated(self):
+        for i in range(100):
+            self.submit(NOW + i)
+        self.submit(NOW + 100, source="garage", values=[-55, -55])
+        detail = self.feed.detail("receiver_upstairs", NOW + 100)
+        self.assertLessEqual(len(detail["waterfall"]), 48)
+        self.assertEqual(detail["values_db"], [-80.0] * 8)
+        self.assertEqual(self.status(NOW + 100, "garage"), "learning")
+
+
+if __name__ == "__main__":
+    unittest.main()

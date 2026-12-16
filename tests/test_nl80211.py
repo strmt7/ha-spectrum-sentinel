@@ -1,0 +1,215 @@
+"""Read-only Generic Netlink: wire layout, cache data and fallback behavior."""
+
+import errno
+import struct
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+from custom_components.spectrum_observatory import nl80211
+from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
+from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
+
+FAMILY = 42
+
+
+def attr(kind, value=b""):
+    length = len(value) + 4
+    return struct.pack("=HH", length, kind) + value + bytes((-length) % 4)
+
+
+def genl(command, *attrs):
+    return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
+
+
+def number(kind, value, fmt="I"):
+    return attr(kind, struct.pack("=" + fmt, value))
+
+
+def packet(kind, payload=b"", *, flags=0, seq=12):
+    length = len(payload) + 16
+    return (
+        struct.pack("=IHHII", length, kind, flags, seq, 1234)
+        + payload
+        + bytes((-length) % 4)
+    )
+
+
+def bss(freq, dbm, age):
+    return genl(
+        34,
+        attr(
+            0x8000 | 47,
+            b"".join(
+                [
+                    attr(1, bytes.fromhex("aabbccddeeff")),
+                    number(2, freq),
+                    number(7, dbm, "i"),
+                    number(10, age),
+                    attr(6, b"private_identifier"),
+                ]
+            ),
+        ),
+    )
+
+
+class KernelFixture:
+    def __init__(self):
+        self.calls = []
+        self.permitted = True
+        self.active, self.busy = 1000, 400
+
+    def dump(self, family, cmd, ifindex, _deadline):
+        self.calls.append((family, cmd, ifindex))
+        if (family, cmd) == (16, 3):
+            return [genl(1, number(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
+        if (family, cmd) == (FAMILY, 5):
+            return [genl(7, number(3, 8), attr(4, b"private_interface\0"))]
+        if (family, cmd, ifindex) == (FAMILY, 32, 8):
+            if not self.permitted:
+                raise PermissionError(errno.EPERM, "test: cache not accessible")
+            return [
+                bss(2412, -5400, 15),
+                bss(2412, -6200, 42),
+                bss(5955, -6000, 120_001),
+            ]
+        if (family, cmd, ifindex) == (FAMILY, 50, 8):
+            values = b"".join(
+                [
+                    number(1, 2412),
+                    number(2, -95, "b"),
+                    attr(3),
+                    number(4, self.active, "Q"),
+                    number(5, self.busy, "Q"),
+                ]
+            )
+            return [genl(51, attr(84, values))]
+        raise AssertionError(self.calls)
+
+
+class NetlinkTests(unittest.TestCase):
+    def test_only_queries_registered_family_interfaces_and_cached_records(self):
+        kernel = KernelFixture()
+        snapshots = nl80211.read_snapshot(dump=kernel.dump)
+        self.assertEqual(
+            kernel.calls,
+            [(16, 3, None), (FAMILY, 5, None), (FAMILY, 32, 8), (FAMILY, 50, 8)],
+        )
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual(snapshots[0].index, 8)
+        self.assertEqual(snapshots[0].records[0], (2412, -54, 15))
+        self.assertEqual(snapshots[0].survey, (2412, -95, 1000, 400))
+        self.assertNotIn("private", repr(snapshots))
+
+    def test_no_registered_family_returns_no_interfaces_without_probing_again(self):
+        operations = []
+
+        def dump(family, cmd, ifindex, _deadline):
+            operations.append((family, cmd, ifindex))
+            return [genl(1, number(1, 16, "H"), attr(2, b"nlctrl\0"))]
+
+        self.assertEqual(nl80211.read_snapshot(dump=dump), [])
+        self.assertEqual(operations, [(16, 3, None)])
+
+    def test_denied_scan_dump_does_not_hide_available_survey(self):
+        kernel = KernelFixture()
+        kernel.permitted = False
+        snapshots = nl80211.read_snapshot(dump=kernel.dump)
+        self.assertIsNone(snapshots[0].records)
+        self.assertEqual(snapshots[0].survey[1], -95)
+
+    def test_multipart_only_accepts_matching_sequence_and_handles_done(self):
+        raw = (
+            packet(FAMILY, b"wrong", seq=11)
+            + packet(FAMILY, b"first")
+            + packet(FAMILY, b"second")
+            + packet(3, struct.pack("=i", 0))
+        )
+        self.assertEqual(
+            nl80211._dump_packet(raw, FAMILY, 12), ([b"first", b"second"], True)
+        )
+
+    def test_interrupted_failed_and_truncated_dumps_are_not_readings(self):
+        for raw in (
+            packet(FAMILY, b"data", flags=0x10),
+            packet(3, struct.pack("=i", -5)),
+            packet(2, struct.pack("=i", -1)),
+            packet(4),
+            packet(FAMILY, b"partial")[:18],
+        ):
+            with self.subTest(raw=raw), self.assertRaises(OSError):
+                nl80211._dump_packet(raw, FAMILY, 12)
+
+    def test_native_transport_refuses_commands_that_modify_radio_state(self):
+        with self.assertRaises(ValueError):
+            nl80211._kernel_dump(FAMILY, 33, 8, time.monotonic() + 1)
+        with self.assertRaises(ValueError):
+            nl80211._kernel_dump(FAMILY, 32, None, time.monotonic() + 1)
+        with self.assertRaises(ValueError):
+            nl80211._kernel_dump(16, 3, 8, time.monotonic() + 1)
+
+    @unittest.skipUnless(
+        sys.platform == "linux", "real Generic Netlink socket requires Linux"
+    )
+    def test_kernel_control_dump_completes_without_an_iw_binary(self):
+        got = nl80211._kernel_dump(16, 3, None, time.monotonic() + 3)
+        self.assertTrue(any(b"nlctrl\0" in msg for msg in got))
+
+
+class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    @patch("custom_components.spectrum_observatory.observations.sys.platform", "linux")
+    @patch(
+        "custom_components.spectrum_observatory.observations.asyncio.create_subprocess_exec",
+        side_effect=FileNotFoundError,
+    )
+    async def test_missing_iw_switches_to_native_reports_with_same_aging_and_survey(
+        self, _spawn
+    ):
+        real_read = nl80211.read_snapshot
+        kernel = KernelFixture()
+        counters = {}
+        with patch.object(
+            nl80211, "read_snapshot", side_effect=lambda: real_read(dump=kernel.dump)
+        ):
+            first = await read_wifi_cache(run_iw, counters)
+            kernel.active, kernel.busy = 2000, 650
+            second = await read_wifi_cache(run_iw, counters)
+        self.assertEqual(first["backend"], "nl80211")
+        self.assertEqual(first["state"], "fresh")
+        self.assertEqual(first["count"], 2)
+        self.assertEqual(first["interfaces"][0]["name"], "radio-8")
+        self.assertEqual(first["interfaces"][0]["channels"][0]["median_dbm"], -58)
+        self.assertIsNone(first["interfaces"][0]["survey"][0]["busy_pct"])
+        self.assertEqual(second["interfaces"][0]["survey"][0]["busy_pct"], 25)
+
+    @patch("custom_components.spectrum_observatory.observations.sys.platform", "linux")
+    @patch(
+        "custom_components.spectrum_observatory.observations.asyncio.create_subprocess_exec",
+        side_effect=FileNotFoundError,
+    )
+    async def test_connection_error_is_unavailable_not_zero_activity(self, _spawn):
+        with patch.object(nl80211, "read_snapshot", side_effect=PermissionError):
+            result = await read_wifi_cache(run_iw)
+        self.assertEqual(result["backend"], "nl80211")
+        self.assertEqual(result["state"], "unavailable")
+        self.assertIsNone(result["count"])
+
+
+class RelayTests(unittest.TestCase):
+    def test_preserves_only_known_backend_labels(self):
+        feed = RemoteWifiFeed()
+        base = {
+            "source": "linux_collector",
+            "measured_at": 2000,
+            "state": "no_interface",
+            "interfaces": [],
+        }
+        feed.accept({**base, "backend": "nl80211"}, 2000)
+        self.assertEqual(feed.summary(2000)[0]["backend"], "nl80211")
+        with self.assertRaisesRegex(ValueError, "backend"):
+            feed.accept(
+                {**base, "measured_at": 2001, "backend": "arbitrary label"}, 2001
+            )
+        feed.accept({**base, "measured_at": 2002}, 2002)
+        self.assertIsNone(feed.summary(2002)[0]["backend"])

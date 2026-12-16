@@ -1,0 +1,12 @@
+{
+  "domain": "spectrum_observatory",
+  "name": "Spectrum Observatory",
+  "version": "0.6.0",
+  "codeowners": [],
+  "config_flow": true,
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "after_dependencies": ["bluetooth"],
+  "requirements": []
+}

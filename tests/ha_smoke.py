@@ -1,0 +1,499 @@
+"""End-to-end smoke check to run inside a network-isolated HA Core container."""
+
+import asyncio
+import json
+import os
+import secrets
+import shutil
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from itertools import count
+from pathlib import Path
+
+from aiohttp import ClientSession, ClientWSTimeout
+from homeassistant import config_entries
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.bootstrap import async_setup_hass
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
+from homeassistant.core import CoreState, callback
+from homeassistant.runner import RuntimeConfig
+
+DOMAIN = "spectrum_observatory"
+RF_EVENT = f"{DOMAIN}_power_rise"
+ORIGIN = "http://127.0.0.1:8123"
+SRC = Path(__file__).resolve().parents[1]
+
+
+async def ws_call(ws, number, command, *, error=None, **fields):
+    await ws.send_json({"id": number, "type": command, **fields})
+    response = await ws.receive_json(timeout=6)
+    assert response["id"] == number, response
+    if error is not None:
+        assert response["success"] is False and response["error"]["code"] == error, (
+            response
+        )
+        return None
+    assert response["success"], response
+    return response["result"]
+
+
+async def login_ws(client, hass, group):
+    user = await hass.auth.async_create_user("Isolated smoke test", group_ids=[group])
+    refresh = await hass.auth.async_create_refresh_token(user, ORIGIN)
+    token = hass.auth.async_create_access_token(refresh)
+    ws = await client.ws_connect(
+        ORIGIN + "/api/websocket", timeout=ClientWSTimeout(ws_close=5)
+    )
+    assert (await ws.receive_json())["type"] == "auth_required"
+    await ws.send_json({"type": "auth", "access_token": token})
+    assert (await ws.receive_json())["type"] == "auth_ok"
+    return ws
+
+
+async def run(config_dir):
+    root = Path(config_dir)
+    shutil.copytree(
+        SRC / "custom_components",
+        root / "custom_components",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    shutil.copyfile(
+        SRC / "examples/corroborated_rf_advisory.yaml", root / "test_automation.yaml"
+    )
+    (root / "configuration.yaml").write_text(
+        "homeassistant:\n  name: Spectrum smoke\nhttp:\n  server_host: 127.0.0.1\nfrontend:\n"
+        "automation: !include test_automation.yaml\npersistent_notification:\n",
+        encoding="utf-8",
+    )
+    runtime = RuntimeConfig(config_dir=str(root), skip_pip=True)
+    hass = await async_setup_hass(runtime)
+    assert hass is not None
+    await hass.async_start()
+    try:
+        assert hass.state is CoreState.running
+        key = secrets.token_urlsafe(32)
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert flow["type"] == "form", flow
+        settings = {
+            "use_bluetooth": True,
+            "use_local_wifi": True,
+            "collector_enabled": True,
+            "collector_key": key,
+        }
+        invalid = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {**settings, "expected_receivers": "isolated,isolated"}
+        )
+        assert (
+            invalid["type"] == "form"
+            and invalid["errors"].get("expected_receivers") == "invalid_receivers"
+        )
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {**settings, "expected_receivers": "isolated"},
+        )
+        assert result["type"] == "create_entry", result["type"]
+        entry = result["result"]
+        assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+        assert key not in json.dumps(dict(entry.data))
+        if entry.runtime_data.refresh_task is not None:
+            await asyncio.wait_for(
+                asyncio.shield(entry.runtime_data.refresh_task), timeout=9
+            )
+        print("PASS: installable config flow; collector credential stored as digest")
+        async with ClientSession() as client:
+            async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+                async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
+                    admin_ids = count(1)
+                    panels = await ws_call(admin, next(admin_ids), "get_panels")
+                    assert panels["spectrum-observatory"]["require_admin"] is True, (
+                        panels
+                    )
+                    async with client.get(
+                        ORIGIN + "/spectrum_observatory/panel.js"
+                    ) as asset:
+                        assert (
+                            asset.status == 200
+                            and "spectrum-observatory-panel" in await asset.text()
+                        )
+                    await ws_call(
+                        ordinary, 1, DOMAIN + "/snapshot", error="unauthorized"
+                    )
+                    empty = await ws_call(admin, next(admin_ids), DOMAIN + "/snapshot")
+                    assert empty["alarm"] is None and not empty["power_sources"]
+                    assert empty["receiver_health"]["state"] == "waiting"
+                    assert empty["receiver_health"]["fault"] is None
+                    [local_wifi] = empty["wifi_sources"]
+                    assert local_wifi["backend"] == (
+                        "iw" if shutil.which("iw") else "nl80211"
+                    ), local_wifi
+                    assert (
+                        local_wifi["state"] in {"no_interface", "unavailable"}
+                        and local_wifi["count"] is None
+                    ), local_wifi
+                    print(
+                        f"PASS: HA Wi-Fi used {local_wifi['backend']} and did not invent activity without a visible adapter"
+                    )
+                    print(
+                        "PASS: admin-only panel and WebSocket; first-run states are not all-clear"
+                    )
+
+                    endpoint = ORIGIN + "/api/spectrum_observatory/power"
+                    auth = {"X-Spectrum-Key": key}
+                    seen_rise = asyncio.Event()
+                    rises = []
+
+                    @callback
+                    def on_rise(event):
+                        rises.append(dict(event.data))
+                        seen_rise.set()
+
+                    hass.bus.async_listen(RF_EVENT, on_rise)
+                    async with client.post(endpoint, json={}) as denied:
+                        assert denied.status == 403, denied.status
+                    async with client.post(
+                        endpoint, data="{}", headers=auth
+                    ) as wrong_type:
+                        assert wrong_type.status == 415, wrong_type.status
+                    async with client.post(
+                        endpoint,
+                        data=b"x" * 131073,
+                        headers={**auth, "Content-Type": "application/json"},
+                    ) as too_big:
+                        assert too_big.status == 413, too_big.status
+                    now = time.time()
+                    survey = {
+                        "kind": "sweep",
+                        "backend": "external",
+                        "source": "wideband",
+                        "unit": "dB relative",
+                        "segments": [
+                            [90e6, 92e6, now - 1, [-72, -10]],
+                            [110e6, 112e6, now, [-20, -5]],
+                        ],
+                    }
+                    async with client.post(
+                        endpoint, json=survey, headers=auth
+                    ) as response:
+                        assert response.status == 202, (
+                            response.status,
+                            await response.text(),
+                        )
+                    swept = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        sweep_source="wideband",
+                    )
+                    assert (
+                        swept["sweep"]["covered_hz"] == 4e6
+                        and swept["sweep"]["span_hz"] == 22e6
+                    ), swept
+                    assert len(swept["sweep"]["bands_hz"]) == 2, swept
+                    assert swept["alarm"] is None and not swept["power_sources"], swept
+                    async with client.post(
+                        endpoint, json=survey, headers=auth
+                    ) as replay:
+                        assert replay.status == 400
+                    captured = datetime.fromtimestamp(now, timezone.utc)
+                    hackrf = captured.strftime("%Y-%m-%d, %H:%M:%S.%f")
+                    rtl = captured.strftime("%Y-%m-%d, %H:%M:%S")
+                    fixtures = {
+                        "hackrf_sweep": (
+                            10,
+                            f"{hackrf}, 88100000, 93100000, 1000000.00, 20, -70, -68, -63, -67, -72\n"
+                            f"{hackrf}, 98100000, 103100000, 1000000.00, 20, -80, -78, -76, -82, -79\n",
+                        ),
+                        "rtl_power": (
+                            4,
+                            f"{rtl}, 88100000, 92100000, 1000000.00, 128, -70, -68, -63, -67, -67\n",
+                        ),
+                    }
+                    for dialect, (bin_count, csv) in fixtures.items():
+                        bridge = await asyncio.create_subprocess_exec(
+                            sys.executable,
+                            "-m",
+                            "collectors.sweep_csv",
+                            "--format",
+                            dialect,
+                            "--source",
+                            dialect,
+                            "--utc-offset",
+                            "Z",
+                            "--ha-url",
+                            ORIGIN,
+                            "--allow-insecure-loopback",
+                            cwd=SRC,
+                            env={**os.environ, "SPECTRUM_COLLECTOR_KEY": key},
+                            stdin=asyncio.subprocess.PIPE,
+                            stderr=asyncio.subprocess.PIPE,
+                        )
+                        try:
+                            async with asyncio.timeout(8):
+                                _, errors = await bridge.communicate(
+                                    csv.encode("ascii")
+                                )
+                        except TimeoutError:
+                            if bridge.returncode is None:
+                                bridge.kill()
+                                await bridge.communicate()
+                            raise
+                        assert bridge.returncode == 0, errors.decode(errors="replace")
+                        imported = await ws_call(
+                            admin,
+                            next(admin_ids),
+                            DOMAIN + "/snapshot",
+                            sweep_source=dialect,
+                        )
+                        assert (
+                            imported["sweep"]["backend"] == dialect
+                            and imported["sweep"]["bin_count"] == bin_count
+                        ), imported
+                        assert imported["alarm"] is None, imported
+                    print(
+                        "PASS: wideband gaps and replay protection; survey cannot trip the live alert"
+                    )
+                    print(
+                        "PASS: stock RTL-SDR and HackRF CSV inputs uploaded via the packaged CLI"
+                    )
+                    payload = {
+                        "source": "isolated",
+                        "unit": "dBFS",
+                        "start_hz": 2_400_000_000,
+                        "step_hz": 10_000,
+                        "peak_hold_db": [-72, -32, -32, -72],
+                    }
+                    advisory_calls = []
+                    notified = asyncio.Event()
+
+                    @callback
+                    def on_advisory(event):
+                        if (event.data["domain"], event.data["service"]) == (
+                            "persistent_notification",
+                            "create",
+                        ):
+                            advisory_calls.append(dict(event.data["service_data"]))
+                            notified.set()
+
+                    hass.bus.async_listen(EVENT_CALL_SERVICE, on_advisory)
+                    contact_id = "binary_sensor.example_entry_contact"
+                    for previous in ("unavailable", "unknown"):
+                        hass.states.async_set(
+                            contact_id, previous, {"device_class": "opening"}
+                        )
+                        hass.states.async_set(
+                            contact_id, "on", {"device_class": "opening"}
+                        )
+                        hass.bus.async_fire(
+                            RF_EVENT,
+                            {
+                                "source": "fixture",
+                                "measured_at": time.time(),
+                                "rise_db": 30,
+                                "frequency_hz": 2_400_010_000,
+                            },
+                        )
+                        await hass.async_block_till_done()
+                        assert not advisory_calls, advisory_calls
+                    rises.clear()
+                    seen_rise.clear()
+                    hass.states.async_set(
+                        contact_id, "off", {"device_class": "opening"}
+                    )
+                    hass.states.async_set(contact_id, "on", {"device_class": "opening"})
+                    await asyncio.sleep(0)  # Let the state-triggered automation arm.
+                    final_measurement = time.time()
+                    sequences = [*range(1, 11), 13, 14, 15]
+                    for i, sequence in enumerate(sequences):
+                        payload["measured_at"] = (
+                            final_measurement - len(sequences) + 1 + i
+                        )
+                        payload["acquisition"] = {
+                            "mode": "continuous",
+                            "window_s": 1,
+                            "sequence": sequence,
+                            "session": "smoke-test",
+                        }
+                        payload["values_db"] = (
+                            [-80, -80, -80, -80] if i < 8 else [-80, -50, -50, -80]
+                        )
+                        async with client.post(
+                            endpoint, json=payload, headers=auth
+                        ) as response:
+                            assert response.status == 202, (
+                                response.status,
+                                await response.text(),
+                            )
+                        if sequence in {8, 13}:
+                            partial = await ws_call(
+                                admin,
+                                next(admin_ids),
+                                DOMAIN + "/snapshot",
+                                source="isolated",
+                            )
+                            assert partial["alarm"] is False, partial
+                            assert partial["power"]["missing_windows"] == (
+                                2 if sequence == 13 else 0
+                            ), partial
+                    snap = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot", source="isolated"
+                    )
+                    assert snap["alarm"] and len(snap["power"]["waterfall"]) == len(
+                        sequences
+                    ), snap
+                    assert (
+                        snap["power"]["peak_hold_db"][1] == -32
+                        and snap["power"]["waterfall"][-3]["missing_before"] == 2
+                    ), snap
+                    await asyncio.wait_for(seen_rise.wait(), timeout=3)
+                    [evidence] = rises
+                    assert evidence["source"] == "isolated", evidence
+                    assert (
+                        evidence["rise_db"] == 30
+                        and evidence["frequency_hz"] == 2_400_010_000
+                    ), evidence
+                    assert (
+                        evidence["hot_end_hz"] == 2_400_020_000
+                        and evidence["measured_at"] == payload["measured_at"]
+                    ), evidence
+                    assert evidence["receiver_coverage"] == "reporting" and snap[
+                        "recent_rises"
+                    ] == [evidence], snap
+                    await asyncio.wait_for(notified.wait(), timeout=3)
+                    [notice] = advisory_calls
+                    assert notice["title"] == "RF change after a contact opened", notice
+                    assert "2400.01 MHz" in notice["message"], notice
+                    hass.states.async_set(
+                        contact_id, "off", {"device_class": "opening"}
+                    )
+                    hass.bus.async_fire(
+                        RF_EVENT, {**evidence, "measured_at": time.time()}
+                    )
+                    await hass.async_block_till_done()
+                    assert advisory_calls == [notice], advisory_calls
+                    assert rises[-1]["source"] == "isolated"
+                    rises.pop()  # Discard only the test-injected no-contact fixture from the listener log.
+                    print(
+                        "PASS: shipped example notified after a contact opened and ignored RF alone"
+                    )
+                    async with client.post(
+                        endpoint, json=payload, headers=auth
+                    ) as replay:
+                        assert replay.status == 400, replay.status
+                    entity = next(
+                        s
+                        for s in hass.states.async_all("binary_sensor")
+                        if "sustained_power_rise" in s.entity_id
+                    )
+                    assert entity.state == "on", entity
+                    print(
+                        "PASS: authenticated bounded ingestion, peak hold, gap-broken streak, replay rejection, automation entity"
+                    )
+
+                    watch_id = next(
+                        s.entity_id
+                        for s in hass.states.async_all("binary_sensor")
+                        if "expected_rf_receiver_not_reporting" in s.entity_id
+                    )
+                    assert hass.states.get(watch_id).state == "off"
+                    went_offline = asyncio.Event()
+
+                    @callback
+                    def on_state(event):
+                        if (
+                            event.data["entity_id"] == watch_id
+                            and event.data["new_state"] is not None
+                            and event.data["new_state"].state == "on"
+                        ):
+                            went_offline.set()
+
+                    unsub = hass.bus.async_listen(EVENT_STATE_CHANGED, on_state)
+                    try:
+                        payload["acquisition"].update(sequence=16, report_interval_s=1)
+                        start = time.monotonic()
+                        payload["measured_at"] = time.time()
+                        async with client.post(
+                            endpoint, json=payload, headers=auth
+                        ) as received:
+                            assert received.status == 202, await received.text()
+                        await asyncio.wait_for(went_offline.wait(), timeout=7)
+                        elapsed = time.monotonic() - start
+                        assert 3.8 <= elapsed < 7, elapsed
+                        expired = await ws_call(
+                            admin, next(admin_ids), DOMAIN + "/snapshot"
+                        )
+                        assert (
+                            expired["receiver_health"]["fault"] is True
+                            and expired["alarm"] is None
+                        ), expired
+                        assert hass.states.get(entity.entity_id).state == "unavailable"
+                        assert len(rises) == 1, (
+                            rises
+                        )  # No duplicate, replay, or outage alert.
+                        payload["acquisition"]["sequence"] = 17
+                        payload["measured_at"] = time.time()
+                        async with client.post(
+                            endpoint, json=payload, headers=auth
+                        ) as recovered:
+                            assert recovered.status == 202, await recovered.text()
+                        assert hass.states.get(watch_id).state == "off"
+                        assert (
+                            hass.states.get(entity.entity_id).state == "unavailable"
+                        )  # baseline warming again
+                    finally:
+                        unsub()
+                    print(
+                        f"PASS: cadence watchdog reported lost coverage after {elapsed:.2f} s and cleared on recovery; RF alert stayed independent"
+                    )
+                    print(
+                        "PASS: actual Home Assistant event carried one measured rise with receiver and frequency evidence"
+                    )
+
+                    remote = {
+                        "kind": "wifi_cache",
+                        "source": "remote-wifi",
+                        "measured_at": time.time(),
+                        "backend": "nl80211",
+                        "state": "waiting",
+                        "interfaces": [
+                            {"name": "wlan0", "state": "waiting", "channels": []}
+                        ],
+                    }
+                    async with client.post(
+                        endpoint, json=remote, headers=auth
+                    ) as response:
+                        assert response.status == 202, (
+                            response.status,
+                            await response.text(),
+                        )
+                    snap = await ws_call(admin, next(admin_ids), DOMAIN + "/snapshot")
+                    remote_snapshot = next(
+                        row
+                        for row in snap["wifi_sources"]
+                        if row["id"] == "remote-wifi"
+                    )
+                    assert remote_snapshot["backend"] == "nl80211", remote_snapshot
+                    runtime = entry.runtime_data
+                    active_timer = runtime.receiver_timer
+                    assert active_timer is not None
+                    assert await hass.config_entries.async_unload(entry.entry_id)
+                    assert runtime.receiver_timer is None and active_timer.cancelled()
+                    async with client.post(
+                        endpoint, json=payload, headers=auth
+                    ) as disabled:
+                        assert disabled.status == 404
+                    panels = await ws_call(admin, next(admin_ids), "get_panels")
+                    assert "spectrum-observatory" not in panels
+                    print(
+                        "PASS: remote Wi-Fi ingest; clean unload removes panel and revokes ingestion"
+                    )
+    finally:
+        await hass.async_stop(force=True)
+
+
+if __name__ == "__main__":
+    # The disposable container removes its tmpfs; HA instruments filesystem calls.
+    sys.exit(asyncio.run(run(tempfile.mkdtemp(prefix="spectrum-ha-"))))

@@ -1,0 +1,178 @@
+"""Bounded, sequential sweep reports. A sweep is never used as a live alarm input."""
+
+from dataclasses import dataclass
+
+from .power import MAX_SOURCES, POWER_UNITS, SOURCE_ID, _number
+
+SWEEP_TTL = 120
+MAX_SWEEP_SEGMENTS = 1536
+MAX_SWEEP_BINS = 4096
+BACKENDS = ("external", "rtl_power", "hackrf_sweep")
+
+
+@dataclass(frozen=True, slots=True)
+class Segment:
+    low: float
+    high: float
+    at: float
+    powers: tuple[float, ...]
+
+    def wire(self):
+        return [self.low, self.high, self.at, list(self.powers)]
+
+
+@dataclass(frozen=True, slots=True)
+class Sweep:
+    source: str
+    backend: str
+    unit: str
+    segments: tuple[Segment, ...]
+    bands: tuple[tuple[float, float], ...]
+    bin_count: int
+    first_at: float
+    measured_at: float
+    peak_hz: float
+    peak_db: float
+
+    @classmethod
+    def from_json(cls, data, now):
+        if not isinstance(data, dict) or data.get("kind") != "sweep":
+            raise ValueError("Expected a sweep report")
+        source = data.get("source")
+        if not isinstance(source, str) or not SOURCE_ID.fullmatch(source):
+            raise ValueError("Invalid sweep source id")
+        unit, backend = data.get("unit"), data.get("backend", "external")
+        if unit not in POWER_UNITS or backend not in BACKENDS:
+            raise ValueError("Unsupported sweep unit or backend")
+        raw = data.get("segments")
+        if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_SWEEP_SEGMENTS:
+            raise ValueError(f"Expected 1–{MAX_SWEEP_SEGMENTS} sweep segments")
+        parts = []
+        known = set()
+        count = 0
+        for entry in raw:
+            if not isinstance(entry, list) or len(entry) != 4:
+                raise ValueError(
+                    "Expected [low, high, observed_at, powers] in each sweep segment"
+                )
+            low, high, at, values = entry
+            _number(low, 1_000, 100e9 - 1, "lower sweep edge")
+            _number(high, low + 1, 100e9, "upper sweep edge")
+            at = _number(at, now - SWEEP_TTL, now + 5, "segment timestamp")
+            if (
+                not isinstance(values, list)
+                or not 1 <= len(values) <= MAX_SWEEP_BINS - count
+            ):
+                raise ValueError(
+                    f"A sweep may contain at most {MAX_SWEEP_BINS} power bins in total"
+                )
+            if len(values) > high - low:
+                raise ValueError("Invalid sweep bin spacing")
+            if (low, high) in known:
+                raise ValueError("Duplicate sweep segment: provide one sweep at a time")
+            known.add((low, high))
+            count += len(values)
+            powers = tuple(_number(value, -250, 100, "sweep power") for value in values)
+            parts.append(Segment(low, high, at, powers))
+        parts.sort(key=lambda part: (part.low, part.high))
+        bands = []
+        peak_hz = peak_db = None
+        for part in parts:
+            if bands and part.low <= bands[-1][1]:
+                bands[-1] = (bands[-1][0], max(bands[-1][1], part.high))
+            else:
+                bands.append((part.low, part.high))
+            idx, value = max(enumerate(part.powers), key=lambda item: item[1])
+            if peak_db is None or value > peak_db:
+                peak_db = value
+                peak_hz = part.low + (idx + 0.5) * (part.high - part.low) / len(
+                    part.powers
+                )
+        return cls(
+            source,
+            backend,
+            unit,
+            tuple(parts),
+            tuple(bands),
+            count,
+            min(part.at for part in parts),
+            max(part.at for part in parts),
+            peak_hz,
+            peak_db,
+        )
+
+    def stale(self, now):
+        # One recent segment must not make an entire older sweep look recent.
+        return now - self.first_at > SWEEP_TTL
+
+    def report(self):
+        return {
+            "kind": "sweep",
+            "source": self.source,
+            "backend": self.backend,
+            "unit": self.unit,
+            "segments": [part.wire() for part in self.segments],
+        }
+
+    def summary(self, now):
+        lo, hi = self.bands[0][0], self.bands[-1][1]
+        return {
+            "id": self.source,
+            "backend": self.backend,
+            "unit": self.unit,
+            "state": "stale" if self.stale(now) else "fresh",
+            "first_at": self.first_at,
+            "measured_at": self.measured_at,
+            "low_hz": lo,
+            "high_hz": hi,
+            "span_hz": hi - lo,
+            "covered_hz": sum(high - low for low, high in self.bands),
+            "band_count": len(self.bands),
+            "bin_count": self.bin_count,
+        }
+
+    def detail(self, now):
+        return {
+            **self.summary(now),
+            "peak_hz": self.peak_hz,
+            "peak_db": self.peak_db,
+            "bands_hz": [list(band) for band in self.bands],
+            "segments": [part.wire() for part in self.segments],
+        }
+
+
+class SweepFeed:
+    """Latest sweep per source, independent of the real-time power detector."""
+
+    def __init__(self):
+        self._latest: dict[str, Sweep] = {}
+
+    def accept(self, data, now):
+        sweep = Sweep.from_json(data, now)
+        previous = self._latest.get(sweep.source)
+        if previous is not None and sweep.measured_at <= previous.measured_at:
+            raise ValueError("Sweep is not newer than the last report")
+        if previous is None and len(self._latest) >= MAX_SOURCES:
+            oldest = min(self._latest.values(), key=lambda entry: entry.first_at)
+            if not oldest.stale(now):
+                raise ValueError("Sweep source limit reached")
+            del self._latest[oldest.source]
+        self._latest[sweep.source] = sweep
+
+    def summary(self, now):
+        return [sweep.summary(now) for _, sweep in sorted(self._latest.items())]
+
+    def detail(self, source, now):
+        if source is None:
+            selected = max(
+                (s for s in self._latest.values() if not s.stale(now)),
+                key=lambda s: (s.measured_at, s.source),
+                default=None,
+            )
+        else:
+            selected = self._latest.get(source)
+        return (
+            selected.detail(now)
+            if selected is not None and not selected.stale(now)
+            else None
+        )

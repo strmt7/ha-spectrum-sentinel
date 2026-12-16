@@ -1,0 +1,88 @@
+# Isolated verification
+
+Run these from the extracted project directory. Do not mount a live HA config,
+publish a port, attach a physical receiver, or point the test clients at a
+running Home Assistant instance.
+
+```sh
+python -m unittest discover -s tests -v  # NumPy installed in the test environment
+npm ci --ignore-scripts && npm test     # isolated DOM; no Chromium/browser launch
+node --check custom_components/spectrum_observatory/panel.js
+```
+
+Use the official Home Assistant image for the integration smoke test. The
+command below uses Unix shell syntax; for Git Bash with native Docker on
+Windows, use `$(pwd -W)` as the bind mount source. Run
+`docker pull ghcr.io/home-assistant/home-assistant:2026.12.2` in the test
+environment if it is not already present.
+
+```sh
+docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
+  --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+  --env PYTHONDONTWRITEBYTECODE=1 \
+  --mount "type=bind,source=$(pwd),target=/src,readonly" \
+  --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.2 \
+  /src/tests/ha_smoke.py
+```
+
+The smoke script creates and removes its own disposable environment: its runtime
+files are confined to the container's temporary filesystem, its users and
+credentials are test-only, and its requests stay on the container's loopback.
+The test checks the config flow, static module delivery, authorization, empty
+and elevated snapshots, bounded input, replay protection, automation entity
+state, Wi-Fi relay input, and unload. Because the container has no external
+interface, built-in HA components such as Analytics and Marketplace may log
+multicast/network initialization errors; the test does not turn on networking to
+satisfy those unrelated components. HA also logs a denied WebSocket request when
+the test checks its non-admin account.
+
+The Python suite checks the per-source model, FFT bin positioning and peak hold
+with generated I/Q, and streaming control using a driver stand-in (partial
+transfers, MTU limits, overflows, timestamp breaks, shutdown, and a blocked
+uploader). It also checks channel handling, read-only command allowlisting, RSSI
+and aging, survey counter resets, and remote validation. The frontend suite
+exercises the sidebar in a DOM without a browser, including the peak toggle, gap
+markers, receiver selection, keyboard cursor, Wi-Fi/Bluetooth statistics, stale
+and error states, and safe rendering of source names. The HA smoke additionally
+checks that a skipped report interrupts the sustained-rise streak and that a
+later consecutive run switches the actual HA entity on. This is not a visual
+browser pass, a live adapter test, or a real-world detection accuracy/latency
+benchmark.
+
+The wideband tests cover both stock CSV dialects, interleaving, bin geometry,
+aging from the oldest segment, and bandwidth as a union rather than a span. The
+DOM check verifies that the plot has no connecting segments across frequency
+gaps and that range zoom works. The real HA smoke starts the bundled CSV bridge
+as a child process and verifies the resulting report over the container's
+authenticated WebSocket. It checks that even strong sweep data leaves the live
+power alarm unavailable when no fixed-band source has reported. The CSV input is
+a test fixture; it does not come from a connected RF receiver.
+
+The receiver-watch tests check never-seen startup grace, exact IDs, slot
+reservations, older collector compatibility, delayed and future-dated samples,
+and recovery. The isolated HA smoke supplies one-second-cadence test frames,
+stops sending them, and waits for the real `state_changed` event before the
+ten-second observation tick. It checks that lost coverage switches on without
+reporting increased RF power, that a returning receiver clears the watchdog
+while its new baseline warms, and that an active deadline is canceled on unload.
+This is software timing evidence, not a measurement of over-the-air detection
+latency.
+
+The Wi-Fi fallback tests validate actual Netlink message framing against a real
+unprivileged Linux control-family dump. Binary fixtures cover BSS signal units,
+expiry, signed noise, survey counter deltas, interrupted dumps, denied requests,
+and the read-only command allowlist. The isolated HA smoke enables the built-in
+Wi-Fi observer on a Core image without `iw` and checks the authenticated
+snapshot for the native backend, no invented observations, and relay
+compatibility. These checks do not trigger a Wi-Fi scan or imply that the test
+container has a physical adapter.
+
+The RF evidence tests exercise the largest change above baseline, contiguous
+frequency boundaries, separate simultaneous receiver episodes, rearming, and
+rejection of interrupted or peak-only sequences as alert inputs. The isolated HA
+test listens for the real event, checks its authenticated history entry, tests
+the bundled example automation with and without a recent contact opening, and
+confirms that expired telemetry and repeated reports do not emit duplicate RF
+events. It uses test measurements and an in-memory contact state, not a
+production system.

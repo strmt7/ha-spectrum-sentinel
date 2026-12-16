@@ -1,0 +1,376 @@
+"""Home Assistant lifecycle, authenticated transport and sidebar registration."""
+
+import asyncio
+import json
+import logging
+import time
+from collections import deque
+from datetime import timedelta
+from hashlib import sha256
+from hmac import compare_digest
+from importlib import import_module
+from pathlib import Path
+
+import voluptuous as vol
+from aiohttp import web
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
+from homeassistant.const import Platform
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_interval
+
+from .config_flow import BLE, DIGEST, KEY_FORMAT, NAME, WIFI, preferences
+from .observations import bluetooth_summary, read_wifi_cache, run_iw
+from .power import DOMAIN, EVENT_POWER_RISE, SOURCE_ID, PowerFeed, SpectrumFrame
+from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
+from .remote_wifi import RemoteWifiFeed
+from .sweeps import SweepFeed
+
+PANEL = "spectrum-observatory"
+ASSET = f"/{DOMAIN}/panel.js"
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+MAX_BODY = 128 * 1024
+RECENT_RISES = 24
+_LOGGER = logging.getLogger(__name__)
+
+
+class Runtime:
+    def __init__(self, hass, entry):
+        self.hass = hass
+        self.entry = entry
+        self.options = preferences(entry)
+        self.ready = False
+        expected = self.options.get(EXPECTED_RECEIVERS, ())
+        self.power = PowerFeed(expected=expected)
+        self.watch = ReceiverWatch(expected, started=time.monotonic())
+        self.receiver_timer = None
+        self.sweeps = SweepFeed()
+        self.remote_wifi = RemoteWifiFeed()
+        self.wifi = None
+        self.survey_counters = {}
+        self.ble = {
+            "state": "not_setup" if self.options.get(BLE) else "disabled",
+            "count": None,
+            "scanners": None,
+        }
+        self.trends = deque(maxlen=120)
+        self.recent_rises = deque(maxlen=RECENT_RISES)
+        self.listeners = set()
+        self.requests = deque(maxlen=32)
+        self.refresh_task = None
+        self.bluetooth = None
+
+    @property
+    def digest(self):
+        return self.options.get(DIGEST, "")
+
+    @callback
+    def async_listen(self, listener):
+        self.listeners.add(listener)
+        return lambda: self.listeners.discard(listener)
+
+    @callback
+    def async_publish(self):
+        for listener in tuple(self.listeners):
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("A Spectrum Observatory entity failed to update")
+
+    @callback
+    def async_record_power_rise(self, evidence, received_at):
+        payload = {
+            **evidence,
+            "received_at": received_at,
+            "receiver_coverage": self.receiver_health()["state"],
+        }
+        self.recent_rises.appendleft(payload)
+        return payload
+
+    def receiver_health(self, steady=None):
+        now = time.monotonic() if steady is None else steady
+        return self.watch.snapshot(self.power, now, enabled=bool(self.digest))
+
+    @callback
+    def async_cancel_receiver_timer(self):
+        if self.receiver_timer is not None:
+            self.receiver_timer.cancel()
+            self.receiver_timer = None
+
+    @callback
+    def async_schedule_receiver_timer(self):
+        self.async_cancel_receiver_timer()
+        now = time.monotonic()
+        deadlines = (
+            self.power.next_expiry(now),
+            self.watch.deadline(self.power, now, enabled=bool(self.digest)),
+        )
+        deadline = min(
+            (value for value in deadlines if value is not None), default=None
+        )
+        if deadline is not None:
+            delay = max(0.001, deadline - time.monotonic())
+            self.receiver_timer = self.hass.loop.call_later(
+                delay, self._async_receiver_expired
+            )
+
+    @callback
+    def _async_receiver_expired(self):
+        self.receiver_timer = None
+        self.async_publish()
+        self.async_schedule_receiver_timer()
+
+    @callback
+    def async_tick(self, _=None):
+        if self.refresh_task is None or self.refresh_task.done():
+            self.refresh_task = self.entry.async_create_background_task(
+                self.hass, self.async_refresh(), f"{DOMAIN} refresh"
+            )
+        self.async_publish()
+        self.async_schedule_receiver_timer()
+
+    async def async_refresh(self):
+        if self.options.get(BLE) and "bluetooth" in self.hass.config.components:
+            if self.bluetooth is None:
+                self.bluetooth = await self.hass.async_add_executor_job(
+                    import_module, "homeassistant.components.bluetooth"
+                )
+            self.ble = {
+                **bluetooth_summary(
+                    self.bluetooth.async_discovered_service_info(
+                        self.hass, connectable=False
+                    ),
+                    self.bluetooth.async_scanner_count(self.hass, connectable=False),
+                    time.monotonic(),
+                ),
+                "measured_at": time.time(),
+            }
+        elif self.options.get(BLE):
+            self.ble = {"state": "not_setup", "count": None, "scanners": None}
+        if self.options.get(WIFI):
+            self.wifi = {
+                "id": "Home Assistant",
+                **await read_wifi_cache(run_iw, self.survey_counters),
+                "measured_at": time.time(),
+            }
+        now = time.time()
+        self.trends.append(
+            {"at": now, "wifi": self.wifi_count(now), "ble": self.ble["count"]}
+        )
+        self.async_publish()
+
+    def wifi_sources(self, now):
+        local = []
+        if self.wifi is not None:
+            local = [
+                self.wifi
+                if now - self.wifi["measured_at"] <= 40
+                else {
+                    **self.wifi,
+                    "state": "stale",
+                    "interfaces": [],
+                    "count": None,
+                }
+            ]
+        return local + self.remote_wifi.summary(now)
+
+    def wifi_count(self, now):
+        counts = [
+            row["count"] for row in self.wifi_sources(now) if row["count"] is not None
+        ]
+        return sum(counts) if counts else None
+
+    def snapshot(self, source=None, sweep_source=None):
+        now = time.time()
+        steady = time.monotonic()
+        sources = self.power.summary(steady)
+        if source is None:
+            source = next(
+                (
+                    row["id"]
+                    for state in ("elevated", "candidate", "observing", "learning")
+                    for row in sources
+                    if row["state"] == state
+                ),
+                None,
+            )
+        return {
+            "at": now,
+            "alarm": self.power.alarm(steady),
+            "feed_enabled": bool(self.digest),
+            "power_sources": sources,
+            "power": self.power.detail(source, steady),
+            "receiver_health": self.receiver_health(steady),
+            "recent_rises": list(self.recent_rises),
+            "sweep_sources": self.sweeps.summary(now),
+            "sweep": self.sweeps.detail(sweep_source, now),
+            "wifi_sources": self.wifi_sources(now),
+            "ble": self.ble,
+            "trends": list(self.trends),
+        }
+
+    def admit(self):
+        now = time.monotonic()
+        if len(self.requests) == self.requests.maxlen and now - self.requests[0] < 1:
+            return False
+        self.requests.append(now)
+        return True
+
+
+class CollectorView(HomeAssistantView):
+    url = f"/api/{DOMAIN}/power"
+    name = f"api:{DOMAIN}:power"
+    requires_auth = False  # Dedicated collector authentication; no HA account token.
+    max_body_size = MAX_BODY
+
+    def __init__(self, hass):
+        self.hass = hass
+
+    async def post(self, request):
+        runtime = self.hass.data.get(DOMAIN)
+        if runtime is None or not runtime.ready or not runtime.digest:
+            raise web.HTTPNotFound()
+        key = request.headers.get("X-Spectrum-Key", "")
+        if not KEY_FORMAT.fullmatch(key) or not compare_digest(
+            sha256(key.encode("ascii")).hexdigest(), runtime.digest
+        ):
+            # A wrong collector key must not count as a failed HA login or ban the observer's IP.
+            raise web.HTTPForbidden()
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        if request.content_length is not None and request.content_length > MAX_BODY:
+            raise web.HTTPRequestEntityTooLarge(
+                max_size=MAX_BODY, actual_size=request.content_length
+            )
+        if not runtime.admit():
+            raise web.HTTPTooManyRequests(headers={"Retry-After": "1"})
+        try:
+            async with asyncio.timeout(3):
+                content = await request.read()
+        except TimeoutError as err:
+            raise web.HTTPRequestTimeout() from err
+        # The entry or key may have been removed while the request body was in flight.
+        if self.hass.data.get(DOMAIN) is not runtime or not runtime.ready:
+            raise web.HTTPNotFound()
+        evidence = None
+        try:
+            data = json.loads(content)
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object")
+            now = time.time()
+            kind = data.get("kind", "power")
+            if kind == "wifi_cache":
+                runtime.remote_wifi.accept(data, now)
+            elif kind == "power":
+                evidence = runtime.power.accept(
+                    SpectrumFrame.from_json(data, now), now, steady_now=time.monotonic()
+                )
+                runtime.async_schedule_receiver_timer()
+            elif kind == "sweep":
+                runtime.sweeps.accept(data, now)
+            else:
+                raise ValueError("Unsupported measurement kind")
+        except (ValueError, RecursionError) as err:
+            # Do not return the input itself, even for JSON parse failures.
+            detail = (
+                "Invalid or outdated measurement"
+                if isinstance(err, (json.JSONDecodeError, UnicodeError, RecursionError))
+                else str(err)
+            )
+            return web.json_response({"error": detail}, status=400)
+        event = None
+        if evidence is not None:
+            event = runtime.async_record_power_rise(evidence, now)
+        runtime.async_publish()
+        if event is not None:
+            self.hass.bus.async_fire(EVENT_POWER_RISE, dict(event))
+        return web.json_response({"accepted": True}, status=202)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/snapshot",
+        vol.Optional("source"): vol.Match(SOURCE_ID),
+        vol.Optional("sweep_source"): vol.Match(SOURCE_ID),
+    }
+)
+@websocket_api.require_admin
+@callback
+def async_snapshot(hass, connection, message):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None or not runtime.ready:
+        connection.send_error(
+            message["id"], "not_loaded", "Spectrum Observatory is not configured"
+        )
+    else:
+        connection.send_result(
+            message["id"],
+            runtime.snapshot(message.get("source"), message.get("sweep_source")),
+        )
+
+
+async def async_register(hass):
+    hass.http.register_view(CollectorView(hass))
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                ASSET, str(Path(__file__).with_name("panel.js")), cache_headers=False
+            )
+        ]
+    )
+    websocket_api.async_register_command(hass, async_snapshot)
+
+
+async def _reload(hass, entry):
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_add_entry(hass, entry):
+    if DOMAIN in hass.data:
+        return False
+    runtime = Runtime(hass, entry)
+    hass.data[DOMAIN] = entry.runtime_data = runtime
+    registered = False
+    try:
+        await panel_custom.async_register_panel(
+            hass,
+            PANEL,
+            "spectrum-observatory-panel",
+            sidebar_title=NAME,
+            sidebar_icon="mdi:chart-bell-curve-cumulative",
+            module_url=f"{ASSET}?v=0.6.0",
+            require_admin=True,
+            embed_iframe=False,
+        )
+        registered = True
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except (Exception, asyncio.CancelledError):
+        runtime.async_cancel_receiver_timer()
+        if registered:
+            frontend.async_remove_panel(hass, PANEL)
+        hass.data.pop(DOMAIN, None)
+        raise
+    entry.async_on_unload(entry.add_update_listener(_reload))
+    entry.async_on_unload(runtime.async_cancel_receiver_timer)
+    entry.async_on_unload(
+        async_track_time_interval(hass, runtime.async_tick, timedelta(seconds=10))
+    )
+    runtime.ready = True
+    runtime.async_tick()
+    return True
+
+
+async def async_remove_entry(hass, entry):
+    runtime = entry.runtime_data
+    runtime.ready = False
+    unloaded = False
+    try:
+        unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    finally:
+        if not unloaded:
+            runtime.ready = True
+    if not unloaded:
+        return False
+    hass.data.pop(DOMAIN, None)
+    frontend.async_remove_panel(hass, PANEL)
+    return True
