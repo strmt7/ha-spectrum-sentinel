@@ -72,6 +72,10 @@ The [offline loss benchmark](offline-loss-benchmark.md) is an initial check
 of one predictability question with real measured outcomes. It is not an
 interference classifier. Its learned table did not beat persistence on the
 held-out topology and is not promoted to the live path.
+The [multi-radio pilot](offline-multi-radio-pilot.md) measures whether combined
+Wi-Fi link and application observations help predict near-term goodput. It
+compares single-radio and multi-radio models with persistence on a held-out
+recording day and keeps model parameters and aggregate results offline.
 
 Train and calibrate offline on separate labeled recordings, and evaluate on
 held-out sites, time periods and receiver families. Fit calibration on data

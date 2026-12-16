@@ -80,6 +80,9 @@ See [comparison and diagnostic benchmarks](docs/diagnostics-quality.md) for
 other projects and the criteria for claiming better performance.
 The [offline loss benchmark](docs/offline-loss-benchmark.md) tests one small
 predictor on public lab measurements without deploying it or opening a radio.
+The [multi-radio pilot](docs/offline-multi-radio-pilot.md) combines measured
+link, application and peer-radio observations. It was not enabled as a live
+diagnostic because it did not beat persistence on the held-out recordings.
 
 ## Install on a test instance first
 
