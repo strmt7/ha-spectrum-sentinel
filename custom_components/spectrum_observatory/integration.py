@@ -25,6 +25,7 @@ from .power import DOMAIN, EVENT_POWER_RISE, SOURCE_ID, PowerFeed, SpectrumFrame
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
 from .remote_wifi import RemoteWifiFeed
 from .sweeps import SweepFeed
+from .wifi_hardware import WifiHardware
 
 PANEL = "spectrum-observatory"
 ASSET = f"/{DOMAIN}/panel.js"
@@ -47,6 +48,7 @@ class Runtime:
         self.sweeps = SweepFeed()
         self.remote_wifi = RemoteWifiFeed()
         self.wifi = None
+        self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.survey_counters = {}
         self.ble = {
             "state": "not_setup" if self.options.get(BLE) else "disabled",
@@ -58,6 +60,7 @@ class Runtime:
         self.listeners = set()
         self.requests = deque(maxlen=32)
         self.refresh_task = None
+        self.wifi_hardware_task = None
         self.bluetooth = None
 
     @property
@@ -126,6 +129,15 @@ class Runtime:
             self.refresh_task = self.entry.async_create_background_task(
                 self.hass, self.async_refresh(), f"{DOMAIN} refresh"
             )
+        # A pending driver inventory must not occupy the observation slot.
+        if self.wifi_hardware is not None and (
+            self.wifi_hardware_task is None or self.wifi_hardware_task.done()
+        ):
+            self.wifi_hardware_task = self.entry.async_create_background_task(
+                self.hass,
+                self.wifi_hardware.async_refresh(),
+                f"{DOMAIN} Wi-Fi driver inventory",
+            )
         self.async_publish()
         self.async_schedule_receiver_timer()
 
@@ -147,10 +159,11 @@ class Runtime:
             }
         elif self.options.get(BLE):
             self.ble = {"state": "not_setup", "count": None, "scanners": None}
-        if self.options.get(WIFI):
+        if self.wifi_hardware is not None:
+            cache = await read_wifi_cache(run_iw, self.survey_counters)
             self.wifi = {
                 "id": "Home Assistant",
-                **await read_wifi_cache(run_iw, self.survey_counters),
+                **cache,
                 "measured_at": time.time(),
             }
         now = time.time()
@@ -205,6 +218,9 @@ class Runtime:
             "sweep_sources": self.sweeps.summary(now),
             "sweep": self.sweeps.detail(sweep_source, now),
             "wifi_sources": self.wifi_sources(now),
+            "wifi_hardware": self.wifi_hardware.snapshot(steady)
+            if self.wifi_hardware is not None
+            else None,
             "ble": self.ble,
             "trends": list(self.trends),
         }
@@ -338,7 +354,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.7.0",
+            module_url=f"{ASSET}?v=0.8.0",
             require_admin=True,
             embed_iframe=False,
         )

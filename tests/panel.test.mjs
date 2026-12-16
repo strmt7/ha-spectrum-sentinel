@@ -30,6 +30,7 @@ test('empty data never implies protection or draws a fake spectrum', async t => 
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#rf-empty').textContent, /collector|receiver/i);
+  assert.equal(root.querySelector('#wifi-hardware').hidden, true);
 });
 
 test('renders independent power, waterfall, channel and BLE statistics safely', async t => {
@@ -56,6 +57,52 @@ test('labels direct kernel collection without presenting missing cache as a clea
   assert.match(root.querySelector('#wifi-method').textContent, /Direct Linux kernel cache.*no scan/i);
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh/i);
   assert.equal(root.querySelector('#wifi-table').hidden, true);
+});
+
+test('shows driver frequencies even with an empty cache, without implying RF coverage', async t => {
+  const source = { id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [] };
+  const bands = [
+    { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 0 },
+    { phy: 0, band: '6 GHz', low_khz: 5955000, high_khz: 6115000, reported: 9, disabled: 9 },
+  ];
+  const snapshot = { ...empty, wifi_sources: [source], wifi_hardware: { state: 'reported', checked_at: empty.at - 4, bands } };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  assert.equal(root.querySelector('#wifi-hardware').hidden, false);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /not measured/i);
+  assert.match(root.querySelector('#wifi-hardware-rows').textContent, /6 GHz.*9.*9/);
+  assert.match(root.querySelector('#wifi-empty').textContent, /no fresh/i);
+  assert.equal(root.querySelector('#wifi-table').hidden, true);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#signal-status').textContent, /monitoring unavailable/);
+});
+
+test('separates an unavailable hardware query from a zero-frequency assertion', async t => {
+  const snapshot = { ...empty, wifi_hardware: { state: 'unavailable', checked_at: empty.at, bands: [] } };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  assert.equal(root.querySelector('#wifi-hardware').hidden, false);
+  assert.equal(root.querySelector('#wifi-hardware-table').hidden, true);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /could not read/i);
+});
+
+test('keeps the driver inventory local and removes its rows when stale', async t => {
+  const relay = { ...live.wifi_sources[0], id: 'relay-fixture', backend: 'iw' };
+  const band = { phy: 0, band: '6 GHz', low_khz: 5955000, high_khz: 5955000, reported: 1, disabled: 1 };
+  let inventory = { state: 'reported', checked_at: empty.at, bands: [band] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [relay], wifi_hardware: inventory }));
+  await tick();
+  assert.match(root.querySelector('#wifi-select').selectedOptions[0].textContent, /relay-fixture/);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /Home Assistant runtime/);
+  assert.equal(root.querySelector('#wifi-hardware-rows').children.length, 1);
+
+  inventory = { ...inventory, state: 'stale', bands: [] };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /stale/i);
+  assert.equal(root.querySelector('#wifi-hardware-table').hidden, true);
+  assert.equal(root.querySelector('#wifi-hardware-rows').children.length, 0);
+  assert.equal(root.querySelector('#wifi-table').hidden, false);
 });
 
 test('receiver select changes the snapshot scope and makes stale data explicit', async t => {

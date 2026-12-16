@@ -6,7 +6,8 @@ Bluetooth observations**. The sidebar shows a learned baseline, the live trace,
 peak hold, a waterfall, coverage and recent rises. Home Assistant automations
 can trigger on sustained changes and use the measured frequency and power rise
 in their actions. The Wi-Fi observer falls back to the Linux kernel cache
-without `iw`. The integration ID remains `spectrum_observatory`.
+without `iw`, and can show driver-reported bands even when there are no
+recent observations. The integration ID remains `spectrum_observatory`.
 
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does
@@ -83,6 +84,29 @@ Assistant instance:
 4. To remove it, delete the integration entry first. A later restart after
    removing its directory clears its registered asset/API paths. No radios,
    drivers, or network settings are changed by installation or removal.
+
+## Local driver channel inventory
+
+With the local Wi-Fi observer enabled, **Driver-reported Wi-Fi bands** reads
+the kernel's PHY inventory directly from the Home Assistant runtime. The
+split `nl80211` metadata query does not need `iw`, trigger a scan, retune the
+adapter, or change its mode.[24] The integration checks at most once a minute
+and hides overdue inventories rather than keeping an old result on screen.
+
+Each row shows the lowest and highest reported channel centers, the number
+of distinct centers, and how many the driver marked disabled. Centers are
+grouped by actual frequency rather than assuming the driver's band label is
+accurate. For example, centers in the 5.925–7.125 GHz range appear in the
+6 GHz group.[25] Unmapped centers are shown individually under their driver
+band IDs. A center marked disabled by any duplicate driver entry is counted
+as disabled. These groups are for display, not a regulatory ruling or
+a claim of continuous bandwidth. A reported frequency does not mean it was
+monitored, can be tuned by the integration, or is clear of interference.
+
+The inventory is separate from the Wi-Fi cache, live spectrum, and RF alert.
+It describes adapters visible to Home Assistant Core, not adapters attached
+to an external Wi-Fi relay. If the kernel returns no frequencies or access
+fails, the sidebar states that rather than displaying zero activity.
 
 ## Optional collectors
 
@@ -467,3 +491,7 @@ own HA server on container loopback and submits labeled test measurements. See
 [22] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/python/SoapySDR.in.i>
 
 [23] <https://raw.githubusercontent.com/pothosware/SoapySDR/640ac414f7c8bd77a581661d5d99372cd79419f3/swig/python/SoapySDR.in.i>
+
+[24] <https://raw.githubusercontent.com/torvalds/linux/v6.18/Documentation/netlink/specs/nl80211.yaml>
+
+[25] <https://docs.fcc.gov/public/attachments/fcc-20-51a1.pdf>

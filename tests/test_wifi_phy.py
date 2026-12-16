@@ -1,0 +1,141 @@
+"""Synthetic nl80211 PHY inventory replies; no hardware scan is performed."""
+
+import errno
+import struct
+import time
+import unittest
+from unittest.mock import MagicMock, patch
+
+from custom_components.spectrum_observatory import nl80211
+
+FAMILY = 42
+NESTED = 0x8000
+
+
+def attr(kind, body=b""):
+    size = 4 + len(body)
+    return struct.pack("=HH", size, kind) + body + bytes((-size) % 4)
+
+
+def u32(kind, value):
+    return attr(kind, struct.pack("=I", value))
+
+
+def genl(command, *fields):
+    return struct.pack("=BBH", command, 1, 0) + b"".join(fields)
+
+
+def bands(index, *rows):
+    encoded = []
+    for i, (mhz, disabled, offset) in enumerate(rows, 1):
+        fields = u32(1, mhz)
+        if disabled:
+            fields += attr(2)
+        if offset:
+            fields += u32(20, offset)
+        encoded.append(attr(NESTED | i, fields))
+    return attr(NESTED | index, attr(NESTED | 1, b"".join(encoded)))
+
+
+def phy(index, *items):
+    return genl(
+        3,
+        u32(1, index),
+        attr(2, b"fixture-name-not-exposed\0"),
+        attr(NESTED | 22, b"".join(items)),
+    )
+
+
+class PhyFixture:
+    def __init__(self, replies, *, family=True):
+        self.replies = replies
+        self.family = family
+        self.calls = []
+
+    def dump(self, family, command, index, deadline):
+        self.calls.append((family, command, index))
+        assert deadline > time.monotonic()
+        if (family, command, index) == (16, 3, None):
+            return (
+                [genl(1, attr(1, struct.pack("=H", FAMILY)), attr(2, b"nl80211\0"))]
+                if self.family
+                else []
+            )
+        if (family, command, index) == (FAMILY, 1, None):
+            return self.replies
+        raise AssertionError(self.calls)
+
+
+class PhyWireTests(unittest.TestCase):
+    def test_split_dump_merges_frequencies_per_phy_and_remembers_disabled(self):
+        fixture = PhyFixture(
+            [
+                phy(2, bands(0, (2412, False, 0), (2484, True, 0))),
+                phy(3, bands(3, (5955, True, 0), (5975, True, 0))),
+                phy(2, bands(0, (2412, True, 0)), bands(4, (902, False, 500))),
+            ]
+        )
+        channels = nl80211.read_phy_channels(dump=fixture.dump)
+        self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
+        self.assertEqual(
+            [(row.phy, row.band, row.frequency_khz, row.disabled) for row in channels],
+            [
+                (2, 0, 2412000, True),
+                (2, 0, 2484000, True),
+                (2, 4, 902500, False),
+                (3, 3, 5955000, True),
+                (3, 3, 5975000, True),
+            ],
+        )
+        self.assertNotIn("fixture-name", repr(channels))
+
+    def test_no_registered_family_does_not_look_it_up_or_probe_a_radio(self):
+        fixture = PhyFixture([], family=False)
+        self.assertEqual(nl80211.read_phy_channels(dump=fixture.dump), ())
+        self.assertEqual(fixture.calls, [(16, 3, None)])
+
+    def test_metadata_only_fragments_are_not_fake_frequency_rows(self):
+        fixture = PhyFixture([genl(3, u32(1, 1), attr(2, b"not-a-frequency\0"))])
+        self.assertEqual(nl80211.read_phy_channels(dump=fixture.dump), ())
+
+    def test_invalid_nested_fields_cannot_be_partial_success(self):
+        malformed_freq = attr(
+            NESTED | 0, attr(NESTED | 1, attr(NESTED | 1, attr(1, b"\x01")))
+        )
+        for replies in (
+            [phy(1, bands(0, (2412, False, 0))), phy(1, malformed_freq)],
+            [genl(3, attr(NESTED | 22, bands(0, (2412, False, 0))))],
+            [phy(2, bands(4, (902, False, 1000)))],
+        ):
+            with self.subTest(replies=replies), self.assertRaises(OSError) as failed:
+                nl80211.read_phy_channels(dump=PhyFixture(replies).dump)
+            self.assertEqual(failed.exception.errno, errno.EPROTO)
+
+    def test_transport_sends_only_split_get_wiphy_without_interface_or_scan(self):
+        sock = MagicMock()
+        sock.__enter__.return_value = sock
+        sock.getsockname.return_value = (123, 0)
+        sock.recvmsg.return_value = (
+            struct.pack("=IHHII", 16, 3, 0, 1, 0),
+            [],
+            0,
+            (0, 0),
+        )
+        with (
+            patch.object(nl80211.socket, "AF_NETLINK", 16, create=True),
+            patch.object(nl80211.socket, "MSG_TRUNC", 32, create=True),
+            patch.object(nl80211.socket, "socket", return_value=sock),
+        ):
+            deadline = time.monotonic() + 1
+            self.assertEqual(nl80211._kernel_dump(FAMILY, 1, None, deadline), [])
+            with self.assertRaises(ValueError):
+                nl80211._kernel_dump(FAMILY, 1, 8, deadline)
+            with self.assertRaises(ValueError):
+                nl80211._kernel_dump(FAMILY, 2, None, deadline)
+        sock.sendto.assert_called_once()
+        request, target = sock.sendto.call_args.args
+        self.assertEqual(target, (0, 0))
+        self.assertEqual(
+            struct.unpack_from("=IHHII", request), (24, FAMILY, 0x301, 1, 123)
+        )
+        self.assertEqual(request[16:], genl(1, attr(174)))

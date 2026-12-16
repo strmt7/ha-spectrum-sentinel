@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 from itertools import count
 from pathlib import Path
+from unittest.mock import patch
 
 from aiohttp import ClientSession, ClientWSTimeout
 from homeassistant import config_entries
@@ -131,10 +132,10 @@ async def run(config_dir):
         entry = result["result"]
         assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
         assert key not in json.dumps(dict(entry.data))
-        if entry.runtime_data.refresh_task is not None:
-            await asyncio.wait_for(
-                asyncio.shield(entry.runtime_data.refresh_task), timeout=9
-            )
+        runtime = entry.runtime_data
+        for task in (runtime.refresh_task, runtime.wifi_hardware_task):
+            assert task is not None
+            await asyncio.wait_for(asyncio.shield(task), timeout=9)
         print("PASS: installable config flow; collector credential stored as digest")
         async with ClientSession() as client:
             async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
@@ -168,6 +169,91 @@ async def run(config_dir):
                     ), local_wifi
                     print(
                         f"PASS: HA Wi-Fi used {local_wifi['backend']} and did not invent activity without a visible adapter"
+                    )
+                    hardware = empty["wifi_hardware"]
+                    assert hardware["state"] in {"not_reported", "unavailable"}, (
+                        hardware
+                    )
+                    assert hardware["bands"] == [] and hardware["checked_at"] > 0, (
+                        hardware
+                    )
+                    kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
+                    inventory = entry.runtime_data.wifi_hardware
+                    inventory._next_due = None
+                    with patch.object(
+                        kernel,
+                        "read_phy_channels",
+                        return_value=(
+                            kernel.PhyChannel(0, 0, 2412000, False),
+                            kernel.PhyChannel(0, 3, 5955000, True),
+                        ),
+                    ) as query:
+                        await inventory.async_refresh()
+                        await inventory.async_refresh()
+                        query.assert_called_once_with()
+                    snapshot = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot"
+                    )
+                    assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
+                    assert [
+                        (row["band"], row["reported"], row["disabled"])
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [("2.4 GHz", 1, 0), ("6 GHz", 1, 1)], snapshot
+                    assert snapshot["wifi_sources"][0]["count"] is None, snapshot
+                    assert (
+                        snapshot["alarm"] is None and not snapshot["power_sources"]
+                    ), snapshot
+                    print(
+                        "PASS: driver bands and disabled frequencies live outside activity and alert state"
+                    )
+                    runtime = entry.runtime_data
+                    integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+                    prior_wifi = runtime.wifi
+                    started, release = asyncio.Event(), asyncio.Event()
+
+                    async def delayed_inventory():
+                        started.set()
+                        await release.wait()
+
+                    async def quick_cache(_run, _counters):
+                        return {
+                            key: prior_wifi[key]
+                            for key in ("state", "backend", "interfaces", "count")
+                        }
+
+                    with (
+                        patch.object(integration, "read_wifi_cache", new=quick_cache),
+                        patch.object(inventory, "async_refresh", new=delayed_inventory),
+                    ):
+                        runtime.async_tick()
+                        first_refresh = runtime.refresh_task
+                        try:
+                            await asyncio.wait_for(started.wait(), 3)
+                            first_inventory = runtime.wifi_hardware_task
+                            assert (
+                                first_inventory is not None
+                                and not first_inventory.done()
+                            )
+                            assert runtime.wifi is not prior_wifi, (
+                                "Wi-Fi cache waited for the PHY query"
+                            )
+                            first_reading = runtime.wifi
+                            runtime.async_tick()
+                            assert runtime.refresh_task is not first_refresh, (
+                                "The pending PHY query suppressed the next cache poll"
+                            )
+                            assert runtime.wifi_hardware_task is first_inventory
+                            await asyncio.wait_for(runtime.refresh_task, 3)
+                            assert runtime.wifi is not first_reading
+                            latest_reading = runtime.wifi
+                        finally:
+                            release.set()
+                            await asyncio.wait_for(first_refresh, 3)
+                            if pending := runtime.wifi_hardware_task:
+                                await asyncio.wait_for(pending, 3)
+                    assert runtime.wifi is latest_reading, runtime.wifi
+                    print(
+                        "PASS: a pending driver inventory did not suppress cache polls or re-date their observations"
                     )
                     print(
                         "PASS: admin-only panel and WebSocket; first-run states are not all-clear"
@@ -561,9 +647,22 @@ async def run(config_dir):
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
                     runtime = entry.runtime_data
-                    active_timer = runtime.receiver_timer
-                    assert active_timer is not None
-                    assert await hass.config_entries.async_unload(entry.entry_id)
+                    started.clear()
+                    release.clear()
+                    with patch.object(
+                        inventory, "async_refresh", new=delayed_inventory
+                    ):
+                        runtime.async_tick()
+                        await asyncio.wait_for(started.wait(), 3)
+                        active_timer = runtime.receiver_timer
+                        pending_inventory = runtime.wifi_hardware_task
+                        assert active_timer is not None
+                        assert (
+                            pending_inventory is not None
+                            and not pending_inventory.done()
+                        )
+                        assert await hass.config_entries.async_unload(entry.entry_id)
+                    assert pending_inventory.cancelled()
                     assert runtime.receiver_timer is None and active_timer.cancelled()
                     async with client.post(
                         endpoint, json=payload, headers=auth

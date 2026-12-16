@@ -80,6 +80,16 @@ while its new baseline warms, and that an active deadline is canceled on unload.
 This is software timing evidence, not a measurement of over-the-air detection
 latency.
 
+The driver inventory tests validate split `GET_WIPHY` request framing and
+synthetic multipart replies, including duplicate frequencies, disabled flags,
+fractional MHz offsets and mixed driver band labels. The actual isolated HA
+snapshot proves that an empty inventory stays empty and that driver metadata
+cannot become activity or affect the RF alarm. A delayed inventory query
+does not block subsequent Wi-Fi cache reads or re-date their results, and
+unloading the entry cancels the pending inventory task. Fixture data is not
+hardware evidence. A read-only comparison with `iw phy` can validate a
+physical driver without installing or running the integration on that system.
+
 The Wi-Fi fallback tests validate actual Netlink message framing against a real
 unprivileged Linux control-family dump. Binary fixtures cover BSS signal units,
 expiry, signed noise, survey counter deltas, interrupted dumps, denied requests,

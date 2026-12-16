@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Show driver-reported Wi-Fi channel centers and disabled counts directly
+  from the Linux kernel, without `iw` or an active scan.
+- Group driver entries by actual frequency and keep the hardware inventory
+  separate from Wi-Fi observations and live RF alerts.
+
 ## 0.7.0
 
 - Add receiver-independent SigMF import for 14 complex sample encodings, with

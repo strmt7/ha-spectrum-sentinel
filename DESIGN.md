@@ -32,7 +32,10 @@ zooms to a measured band without changing the alert state. Total span and measur
 bandwidth are labeled separately. Wi-Fi channels, BLE statistics, and
 observation-count trends use their own units. The Wi-Fi sheet names the
 cache-reading method for the selected observer and separates an empty cache from
-an inaccessible one. The receiver table reports capability, state and freshness.
+an inaccessible one. A separate table under that sheet shows driver-reported
+centers and disabled counts for the Home Assistant runtime. Its caption makes
+clear that the inventory does not measure activity. The receiver table reports
+capability, state and freshness.
 On a narrow viewport sections stack; wide tables scroll inside their own labeled
 regions. The empty view never substitutes demo readings for missing data. Traces
 are removed if their receiver goes stale or a snapshot request fails.

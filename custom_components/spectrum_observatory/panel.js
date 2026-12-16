@@ -45,6 +45,7 @@
       h1,h2,h3,p,figure{margin:0} h1{font-size:clamp(1.42rem,2.5vw,1.8rem);font-weight:650;letter-spacing:-.03em}h2{font-size:1.22rem;font-weight:650;letter-spacing:-.02em}h3{font-size:.98rem;font-weight:650}
       p{max-width:72ch}.section-top p{font-size:.88rem;margin-top:4px} .control{display:grid;gap:4px;font-size:.82rem;font-weight:600;min-width:0}.control select{max-width:100%;min-width:min(160px,100%);font-size:.91rem;font-weight:500}
       #rf-empty,.empty{padding:20px 14px;margin-top:14px;background:var(--wash);border-radius:9px;font-size:.93rem}
+      .wifi-hardware{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
       .metrics{display:flex;gap:clamp(12px,3.8vw,38px);margin:14px 0 6px;padding:0 0 9px;border-bottom:1px solid var(--line);flex-wrap:wrap}
       .metrics div{min-width:90px;min-width:min(90px,100%);overflow-wrap:anywhere}.metrics dt{font-size:.76rem;color:var(--muted)}.metrics dd{font-size:.97rem;font-weight:630;margin:0}
       .plot{width:100%;display:block;color:var(--muted);overflow:visible;min-height:124px}.plot text{fill:currentColor;font-size:11px;font-variant-numeric:tabular-nums}.gridline{stroke:var(--line);stroke-width:1}.current{stroke:var(--wave);stroke-width:2;fill:none}.reference{stroke:var(--ref);stroke-width:1.4;stroke-dasharray:4 5;fill:none}.cursor{stroke:var(--wave);stroke-width:1;stroke-dasharray:3 3}.hot{stroke:var(--alert);stroke-width:1.5;stroke-dasharray:3 4}.trend-ble{stroke:var(--ble)}
@@ -111,6 +112,13 @@
           <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
             <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median RSSI</th><th scope="col">Peak RSSI</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
+          <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
+            <h3 id="wifi-hardware-title">Driver-reported Wi-Fi bands</h3>
+            <p id="wifi-hardware-status" class="muted subtle"></p>
+            <div class="scroller" id="wifi-hardware-table" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
+              <table><thead><tr><th scope="col">PHY</th><th scope="col">Band</th><th scope="col">Lowest to highest center</th><th scope="col">Reported</th><th scope="col">Disabled</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+            </div>
+          </section>
         </section>
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
@@ -339,6 +347,7 @@
       }
       this.#sweep(data, online);
       this.#wifi(data.wifi_sources);
+      this.#wifiHardware(data.wifi_hardware, data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Existing Home Assistant discovery cache.`);
       for (const [id, value] of [['ble-count', num(data.ble.count)], ['ble-scanners', num(data.ble.scanners)], ['ble-median', dbm(data.ble.median_dbm)], ['ble-peak', dbm(data.ble.strongest_dbm)]]) this.#text(id, value);
       this.#coverage(data);
@@ -373,6 +382,28 @@
         meter.append(fill);
         count.append(meter);
         tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, element('td', dbm(row.median_dbm)), element('td', dbm(row.strongest_dbm)));
+        return tr;
+      }));
+    }
+
+    #wifiHardware(hardware, now) {
+      const bands = hardware?.state === 'reported' ? hardware.bands : [];
+      const status = {
+        waiting: 'Waiting for the local driver inventory.',
+        not_reported: 'No local Wi-Fi frequencies were reported by the driver.',
+        unavailable: 'Could not read the local driver frequency inventory.',
+        stale: 'Driver inventory is stale. Waiting for a new check.',
+        unsupported: 'Local driver inventory requires Linux.',
+      };
+      this.$('wifi-hardware').hidden = !hardware;
+      this.$('wifi-hardware-table').hidden = !bands.length;
+      this.#text('wifi-hardware-status', bands.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
+      this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
+        const tr = element('tr', '');
+        const low = mhz(band.low_khz * 1000);
+        const high = mhz(band.high_khz * 1000);
+        const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
+        tr.append(...[`PHY ${band.phy}`, band.band, span, num(band.reported), num(band.disabled)].map(value => element('td', value)));
         return tr;
       }));
     }

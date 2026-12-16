@@ -1,4 +1,4 @@
-"""Read Linux Wi-Fi caches with known Generic Netlink dump commands only."""
+"""Read Linux Wi-Fi caches and PHY metadata with allowlisted Netlink dumps."""
 
 import errno
 import os
@@ -12,10 +12,14 @@ NETLINK_GENERIC = 16
 GENL_ID_CTRL = 16
 CTRL_GET_FAMILY = 3
 CTRL_NEW_FAMILY = 1
+GET_WIPHY, NEW_WIPHY = 1, 3
 GET_INTERFACE, NEW_INTERFACE = 5, 7
 GET_SCAN, NEW_SCAN_RESULTS = 32, 34
 GET_SURVEY, NEW_SURVEY_RESULTS = 50, 51
 IFINDEX, BSS, SURVEY_INFO = 3, 47, 84
+WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
+BAND_FREQS = 1
+FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET = 1, 2, 20
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SEEN_MS_AGO = 2, 7, 10
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
 NLM_F_REQUEST_DUMP = 0x301
@@ -23,6 +27,8 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
+MAX_PHY_BANDS = 128
+MAX_PHY_CHANNELS = 4096
 MAX_DATAGRAM = 64 * 1024
 MAX_DUMP_BYTES = 1024 * 1024
 TOTAL_TIMEOUT = 3.5
@@ -39,6 +45,14 @@ class InterfaceSnapshot:
     index: int
     records: tuple[tuple[int, float, int], ...] | None
     survey: tuple[int, int | None, int | None, int | None] | None
+
+
+@dataclass(frozen=True, slots=True)
+class PhyChannel:
+    phy: int
+    band: int
+    frequency_khz: int
+    disabled: bool
 
 
 def _align4(length):
@@ -92,20 +106,23 @@ def _timeout(sock, deadline):
 def _kernel_dump(family, command, ifindex, deadline):
     control = family == GENL_ID_CTRL and command == CTRL_GET_FAMILY and ifindex is None
     interfaces = family > GENL_ID_CTRL and command == GET_INTERFACE and ifindex is None
+    phy_inventory = family > GENL_ID_CTRL and command == GET_WIPHY and ifindex is None
     cached = (
         family > GENL_ID_CTRL
         and command in (GET_SCAN, GET_SURVEY)
         and type(ifindex) is int
         and 0 < ifindex <= 0x7FFFFFFF
     )
-    if not (control or interfaces or cached):
+    if not (control or interfaces or cached or phy_inventory):
         raise ValueError(
-            "Only read-only interface, scan-cache and survey dumps are allowed"
+            "Only read-only PHY, interface, scan-cache and survey dumps are allowed"
         )
     if not hasattr(socket, "AF_NETLINK"):
         raise OSError(errno.EAFNOSUPPORT, "Generic Netlink requires Linux")
     data = _GENL.pack(command, 2 if control else 1, 0)
-    if ifindex is not None:
+    if phy_inventory:
+        data += _NLA.pack(_NLA.size, SPLIT_WIPHY_DUMP)
+    elif ifindex is not None:
         data += _NLA.pack(_NLA.size + _U32.size, IFINDEX) + _U32.pack(ifindex)
     seq = 1  # A fresh, unicast-only socket per dump.
     total = 0
@@ -140,10 +157,8 @@ def _kernel_dump(family, command, ifindex, deadline):
                 return messages
 
 
-def _attrs(payload, fields):
-    """Read only selected attributes; don't decode names, BSSIDs, or beacon contents."""
+def _attr_items(payload):
     payload = memoryview(payload)
-    selected = {}
     offset = 0
     while offset < len(payload):
         if len(payload) - offset < _NLA.size:
@@ -151,11 +166,13 @@ def _attrs(payload, fields):
         length, kind = _NLA.unpack_from(payload, offset)
         if length < _NLA.size or length > len(payload) - offset:
             raise OSError(errno.EPROTO, "Invalid Netlink attribute length")
-        key = kind & KEY_MASK
-        if key in fields:
-            selected[key] = payload[offset + _NLA.size : offset + length]
+        yield kind & KEY_MASK, payload[offset + _NLA.size : offset + length]
         offset += _align4(length)
-    return selected
+
+
+def _attrs(payload, fields):
+    """Read only selected attributes; don't decode names, BSSIDs, or beacon contents."""
+    return {key: value for key, value in _attr_items(payload) if key in fields}
 
 
 def _reply(payload, command, fields):
@@ -208,9 +225,8 @@ def _survey(messages):
     return None
 
 
-def read_snapshot(*, dump=_kernel_dump):
-    """Return cached readings and optional survey counters, without opening radios."""
-    until = time.monotonic() + TOTAL_TIMEOUT
+def _requester(dump, budget):
+    until = time.monotonic() + budget
 
     def request(family, cmd, ifindex=None):
         deadline = min(until, time.monotonic() + DUMP_TIMEOUT)
@@ -218,15 +234,25 @@ def read_snapshot(*, dump=_kernel_dump):
             raise TimeoutError("Wi-Fi inventory timed out")
         return dump(family, cmd, ifindex, deadline)
 
+    return request
+
+
+def _find_family(request):
     # Dump registered families: no lookup by name which could request module loading.
-    family = None
     for reply in request(GENL_ID_CTRL, CTRL_GET_FAMILY):
         attrs = _reply(reply, CTRL_NEW_FAMILY, (1, 2))
         if attrs.get(2) == b"nl80211\0":
             family = _scalar(attrs, 1, _U16)
             if family is None or family <= GENL_ID_CTRL:
                 raise OSError(errno.EPROTO, "Invalid nl80211 family identifier")
-            break
+            return family
+    return None
+
+
+def read_snapshot(*, dump=_kernel_dump):
+    """Return cached readings and optional survey counters, without opening radios."""
+    request = _requester(dump, TOTAL_TIMEOUT)
+    family = _find_family(request)
     if family is None:
         return []
     indexes = set()
@@ -247,3 +273,41 @@ def read_snapshot(*, dump=_kernel_dump):
             survey = None
         snapshots.append(InterfaceSnapshot(index, records, survey))
     return snapshots
+
+
+def _phy_channels(messages):
+    """Merge fragments of split dumps without interpreting vendor attributes."""
+    channels = {}
+    groups = set()
+    for message in messages:
+        root = _reply(message, NEW_WIPHY, (WIPHY, WIPHY_BANDS))
+        phy = _scalar(root, WIPHY, _U32)
+        if phy is None:
+            raise OSError(errno.EPROTO, "PHY inventory fragment lacks an identifier")
+        for band, attrs in _attr_items(root.get(WIPHY_BANDS, b"")):
+            frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
+            for _, raw in _attr_items(frequencies):
+                info = _attrs(raw, (FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET))
+                mhz = _scalar(info, FREQ_MHZ, _U32)
+                offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
+                disabled = info.get(FREQ_DISABLED)
+                if mhz is None or offset is None or not 0 <= offset < 1000 or disabled:
+                    raise OSError(errno.EPROTO, "Malformed PHY frequency data")
+                khz = mhz * 1000 + offset
+                if not 100_000 <= khz <= 100_000_000:
+                    raise OSError(errno.EPROTO, "Out-of-range PHY frequency")
+                groups.add((phy, band))
+                key = (phy, band, khz)
+                channels[key] = channels.get(key, False) or disabled is not None
+                if len(groups) > MAX_PHY_BANDS or len(channels) > MAX_PHY_CHANNELS:
+                    raise OSError(errno.E2BIG, "PHY inventory limit exceeded")
+    return tuple(
+        PhyChannel(*key, disabled) for key, disabled in sorted(channels.items())
+    )
+
+
+def read_phy_channels(*, dump=_kernel_dump):
+    """Return driver-reported channel centers, not actual activity or RF power."""
+    request = _requester(dump, 2 * DUMP_TIMEOUT)
+    family = _find_family(request)
+    return () if family is None else _phy_channels(request(family, GET_WIPHY))
