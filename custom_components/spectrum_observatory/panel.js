@@ -123,13 +123,21 @@
       </section>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
-          <div class="section-top"><div><h2 id="wifi-title">Wi-Fi channel observations</h2><p class="muted">Recently cached access points, not airtime.</p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select"></select></label></div>
+          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted">Recently cached access points, not airtime.</p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-survey" class="muted subtle" style="margin-top:12px" hidden></p>
           <p id="wifi-empty" class="muted empty">No Wi-Fi observer is reporting.</p>
           <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
             <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median RSSI</th><th scope="col">Peak RSSI</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
+          <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
+            <h3 id="wifi-link-title">Local Wi-Fi links</h3>
+            <p class="muted subtle">Driver counters from existing connections, not packet loss or RF power.</p>
+            <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
+            <div class="scroller" id="wifi-link-table" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
+              <table><thead><tr><th scope="col">Radio</th><th scope="col">Received signal</th><th scope="col">TX counters</th></tr></thead><tbody id="wifi-link-rows"></tbody></table>
+            </div>
+          </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title">Driver-reported Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
@@ -385,6 +393,7 @@
       }
       this.#sweep(data, online);
       this.#wifi(data.wifi_sources);
+      this.#wifiLinks(data.wifi_link);
       this.#wifiHardware(data.wifi_hardware, data.at);
       this.#radio(data.radio_sources ?? [], data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Existing Home Assistant discovery cache.`);
@@ -423,6 +432,52 @@
         tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, element('td', dbm(row.median_dbm)), element('td', dbm(row.strongest_dbm)));
         return tr;
       }));
+    }
+
+    #wifiLinks(report) {
+      const section = this.$('wifi-link');
+      const table = this.$('wifi-link-table');
+      const status = this.$('wifi-link-status');
+      const active = this.shadowRoot.activeElement;
+      const fromTable = table.contains(active);
+      const rows = report?.state === 'checked' ? report.links : [];
+      section.hidden = !report;
+      table.hidden = !rows.length;
+      const messages = {
+        waiting: 'Waiting for the local driver check.',
+        no_interface: 'No managed Wi-Fi interface is visible to Home Assistant.',
+        unavailable: 'Local driver readings are unavailable.',
+        unsupported: 'Direct Wi-Fi link counters require Linux.',
+        stale: 'Local Wi-Fi check is overdue.',
+        checked: `Linux driver checked at ${fmtTime(report?.checked_at)}.`,
+      };
+      this.#text('wifi-link-status', messages[report?.state] ?? '');
+      const linkStates = {
+        reported: 'Reported', no_metrics: 'No metrics reported', no_association: 'No cached association',
+        ambiguous: 'Ambiguous or multi-link association', unavailable: 'Not accessible',
+      };
+      const txSummary = (retries, failures) => [Number.isFinite(retries) ? `${num(retries)} retries` : '', Number.isFinite(failures) ? `${num(failures)} failures` : ''].filter(Boolean).join(' · ');
+      this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
+        const tr = element('tr', '');
+        const radio = element('td', row.id);
+        const note = element('div', linkStates[row.state] ?? 'Unknown');
+        note.className = 'muted';
+        radio.append(note);
+        const signal = [Number.isFinite(row.signal_dbm) ? `Last ${dbm(row.signal_dbm)}` : '', Number.isFinite(row.signal_avg_dbm) ? `Avg ${dbm(row.signal_avg_dbm)}` : ''].filter(Boolean).join(' · ');
+        const totals = txSummary(row.tx_retries, row.tx_failed);
+        const counters = element('td', totals ? `Total: ${totals}` : '—');
+        const delta = txSummary(row.retry_delta, row.failed_delta);
+        if (delta && Number.isFinite(row.window_s)) {
+          const interval = element('div', `${delta} in ${duration(row.window_s)}`);
+          interval.className = 'muted';
+          counters.append(interval);
+        }
+        tr.append(radio, element('td', signal || '—'), counters);
+        return tr;
+      }));
+      if (!report && section.contains(active)) this.$('wifi-title').focus({ preventScroll: true });
+      else if (report && !rows.length && fromTable) status.focus({ preventScroll: true });
+      else if (rows.length && active === status) table.focus({ preventScroll: true });
     }
 
     #wifiHardware(hardware, now) {

@@ -1,11 +1,12 @@
-"""Read Linux Wi-Fi caches and PHY metadata with allowlisted Netlink dumps."""
+"""Read Linux Wi-Fi caches, PHY metadata and associated link counters."""
 
 import errno
 import os
 import socket
 import struct
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import blake2s
 
 # Linux UAPI: include/uapi/linux/{netlink,genetlink,nl80211}.h.
 NETLINK_GENERIC = 16
@@ -14,15 +15,28 @@ CTRL_GET_FAMILY = 3
 CTRL_NEW_FAMILY = 1
 GET_WIPHY, NEW_WIPHY = 1, 3
 GET_INTERFACE, NEW_INTERFACE = 5, 7
+GET_STATION, NEW_STATION = 17, 19
 GET_SCAN, NEW_SCAN_RESULTS = 32, 34
 GET_SURVEY, NEW_SURVEY_RESULTS = 50, 51
 IFINDEX, BSS, SURVEY_INFO = 3, 47, 84
+IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
+IFTYPE_STATION = 2
 WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET = 1, 2, 20
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SEEN_MS_AGO = 2, 7, 10
+BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
+BSS_MLO_LINK_ID, BSS_MLD_ADDR = 21, 22
+BSS_ASSOCIATED = 1
+STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
+    7,
+    11,
+    12,
+    13,
+    42,
+)
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
-NLM_F_REQUEST_DUMP = 0x301
+NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
 NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
@@ -38,6 +52,7 @@ _HEADER = struct.Struct("=IHHII")
 _GENL = struct.Struct("=BBH")
 _NLA = struct.Struct("=HH")
 _S8, _U16, _U32, _I32, _U64 = map(struct.Struct, ("=b", "=H", "=I", "=i", "=Q"))
+_ASSOCIATION_KEY = os.urandom(16)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +70,18 @@ class PhyChannel:
     disabled: bool
 
 
+@dataclass(frozen=True, slots=True)
+class StationLink:
+    index: int
+    state: str
+    cache_frequency_khz: int | None = field(default=None, repr=False)
+    signal_dbm: int | None = None
+    signal_avg_dbm: int | None = None
+    tx_retries: int | None = None
+    tx_failed: int | None = None
+    association: bytes | None = field(default=None, repr=False)
+
+
 def _align4(length):
     return (length + 3) & ~3
 
@@ -69,7 +96,7 @@ def _status_error(payload):
         raise OSError(errno.EPROTO, "Invalid Netlink status")
 
 
-def _dump_packet(packet, family, sequence):
+def _dump_packet(packet, family, sequence, *, single=False):
     messages = []
     done = False
     offset = 0
@@ -92,6 +119,8 @@ def _dump_packet(packet, family, sequence):
                 _status_error(body)
             done = True
         elif kind == family and not done:
+            if single and (flags & NLM_F_MULTI or messages):
+                raise OSError(errno.EPROTO, "Unexpected multipart station reply")
             messages.append(body)
     return messages, done
 
@@ -103,19 +132,24 @@ def _timeout(sock, deadline):
     sock.settimeout(remaining)
 
 
-def _kernel_dump(family, command, ifindex, deadline):
+def _unicast_mac(peer):
+    return type(peer) is bytes and len(peer) == 6 and any(peer) and not peer[0] & 1
+
+
+def _kernel_dump(family, command, ifindex, deadline, *, peer=None):
     control = family == GENL_ID_CTRL and command == CTRL_GET_FAMILY and ifindex is None
     interfaces = family > GENL_ID_CTRL and command == GET_INTERFACE and ifindex is None
     phy_inventory = family > GENL_ID_CTRL and command == GET_WIPHY and ifindex is None
-    cached = (
-        family > GENL_ID_CTRL
-        and command in (GET_SCAN, GET_SURVEY)
-        and type(ifindex) is int
-        and 0 < ifindex <= 0x7FFFFFFF
+    indexed = (
+        family > GENL_ID_CTRL and type(ifindex) is int and 0 < ifindex <= 0x7FFFFFFF
     )
-    if not (control or interfaces or cached or phy_inventory):
+    cached = indexed and command in (GET_SCAN, GET_SURVEY)
+    station = indexed and command == GET_STATION and _unicast_mac(peer)
+    if not (
+        station or (peer is None and (control or interfaces or cached or phy_inventory))
+    ):
         raise ValueError(
-            "Only read-only PHY, interface, scan-cache and survey dumps are allowed"
+            "Only read-only Wi-Fi dumps and targeted station queries are allowed"
         )
     if not hasattr(socket, "AF_NETLINK"):
         raise OSError(errno.EAFNOSUPPORT, "Generic Netlink requires Linux")
@@ -124,7 +158,10 @@ def _kernel_dump(family, command, ifindex, deadline):
         data += _NLA.pack(_NLA.size, SPLIT_WIPHY_DUMP)
     elif ifindex is not None:
         data += _NLA.pack(_NLA.size + _U32.size, IFINDEX) + _U32.pack(ifindex)
-    seq = 1  # A fresh, unicast-only socket per dump.
+    if peer is not None:
+        size = _NLA.size + len(peer)
+        data += _NLA.pack(size, MAC) + peer + bytes(_align4(size) - size)
+    seq = 1  # A fresh, unicast-only socket per request.
     total = 0
     messages = []
     with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_GENERIC) as sock:
@@ -133,7 +170,7 @@ def _kernel_dump(family, command, ifindex, deadline):
             _HEADER.pack(
                 _HEADER.size + len(data),
                 family,
-                NLM_F_REQUEST_DUMP,
+                NLM_F_REQUEST if station else NLM_F_REQUEST_DUMP,
                 seq,
                 sock.getsockname()[0],
             )
@@ -151,7 +188,11 @@ def _kernel_dump(family, command, ifindex, deadline):
                 raise OSError(
                     errno.EMSGSIZE, "Empty, oversized or truncated Netlink dump"
                 )
-            chunk, done = _dump_packet(packet, family, seq)
+            chunk, done = _dump_packet(packet, family, seq, single=station)
+            if station and (chunk or done):
+                if done or len(chunk) != 1:
+                    raise OSError(errno.EPROTO, "Invalid station reply")
+                return chunk
             messages.extend(chunk)
             if done:
                 return messages
@@ -171,7 +212,7 @@ def _attr_items(payload):
 
 
 def _attrs(payload, fields):
-    """Read only selected attributes; don't decode names, BSSIDs, or beacon contents."""
+    """Decode only the attributes required by a particular read path."""
     return {key: value for key, value in _attr_items(payload) if key in fields}
 
 
@@ -228,10 +269,12 @@ def _survey(messages):
 def _requester(dump, budget):
     until = time.monotonic() + budget
 
-    def request(family, cmd, ifindex=None):
+    def request(family, cmd, ifindex=None, *, peer=None):
         deadline = min(until, time.monotonic() + DUMP_TIMEOUT)
         if deadline <= time.monotonic():
             raise TimeoutError("Wi-Fi inventory timed out")
+        if peer is not None:
+            return dump(family, cmd, ifindex, deadline, peer=peer)
         return dump(family, cmd, ifindex, deadline)
 
     return request
@@ -311,3 +354,127 @@ def read_phy_channels(*, dump=_kernel_dump):
     request = _requester(dump, 2 * DUMP_TIMEOUT)
     family = _find_family(request)
     return () if family is None else _phy_channels(request(family, GET_WIPHY))
+
+
+def _associated_bss(messages, index, wdev):
+    associated = set()
+    for message in messages:
+        attrs = _reply(message, NEW_SCAN_RESULTS, (IFINDEX, WDEV, BSS))
+        cache_wdev = _scalar(attrs, WDEV, _U64)
+        if _scalar(attrs, IFINDEX, _U32) != index or (
+            wdev is not None and cache_wdev != wdev
+        ):
+            raise OSError(errno.EPROTO, "Scan cache belongs to another interface")
+        info = _attrs(
+            attrs.get(BSS, b""),
+            (
+                BSS_STATUS,
+                BSS_BSSID,
+                BSS_FREQUENCY,
+                BSS_FREQUENCY_OFFSET,
+                BSS_MLO_LINK_ID,
+                BSS_MLD_ADDR,
+            ),
+        )
+        if _scalar(info, BSS_STATUS, _U32) != BSS_ASSOCIATED:
+            continue
+        if BSS_MLO_LINK_ID in info or BSS_MLD_ADDR in info:
+            # An MLD can aggregate station counters over other frequencies.
+            return None
+        peer = bytes(info.get(BSS_BSSID, b""))
+        mhz = _scalar(info, BSS_FREQUENCY, _U32)
+        offset = (
+            _scalar(info, BSS_FREQUENCY_OFFSET, _U32)
+            if BSS_FREQUENCY_OFFSET in info
+            else 0
+        )
+        if (
+            not _unicast_mac(peer)
+            or mhz is None
+            or offset is None
+            or not 0 <= offset < 1000
+        ):
+            raise OSError(errno.EPROTO, "Invalid cached association")
+        khz = mhz * 1000 + offset
+        if not 100_000 <= khz <= 100_000_000:
+            raise OSError(errno.EPROTO, "Invalid association frequency")
+        associated.add((peer, khz))
+    return associated
+
+
+def _station_link(messages, index, wdev, peer, frequency_khz):
+    if len(messages) != 1:
+        raise OSError(errno.EPROTO, "Expected one station reply")
+    attrs = _reply(messages[0], NEW_STATION, (IFINDEX, MAC, STA_INFO))
+    if (
+        _scalar(attrs, IFINDEX, _U32) != index
+        or attrs.get(MAC) != peer
+        or STA_INFO not in attrs
+    ):
+        raise OSError(errno.EPROTO, "Station response does not match the queried peer")
+    info = _attrs(
+        attrs[STA_INFO],
+        (STA_SIGNAL, STA_SIGNAL_AVG, STA_TX_RETRIES, STA_TX_FAILED, STA_ASSOC_AT_BOOT),
+    )
+    metrics = (
+        _scalar(info, STA_SIGNAL, _S8),
+        _scalar(info, STA_SIGNAL_AVG, _S8),
+        _scalar(info, STA_TX_RETRIES, _U32),
+        _scalar(info, STA_TX_FAILED, _U32),
+    )
+    started = _scalar(info, STA_ASSOC_AT_BOOT, _U64)
+    association = None
+    if wdev is not None and started:
+        # Compare consecutive reads without keeping the raw peer or boot time.
+        association = blake2s(
+            _U64.pack(wdev) + peer + _U64.pack(started),
+            key=_ASSOCIATION_KEY,
+            digest_size=16,
+        ).digest()
+    return StationLink(
+        index,
+        "reported" if any(m is not None for m in metrics) else "no_metrics",
+        frequency_khz,
+        *metrics,
+        association,
+    )
+
+
+def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
+    """Query only the single cached associated AP of managed interfaces."""
+    request = _requester(dump, TOTAL_TIMEOUT)
+    family = _find_family(request)
+    if family is None:
+        return ()
+    interfaces = {}
+    for message in request(family, GET_INTERFACE):
+        info = _reply(message, NEW_INTERFACE, (IFINDEX, IFTYPE, WDEV))
+        index = _scalar(info, IFINDEX, _U32)
+        if (
+            index is not None
+            and 0 < index <= 0x7FFFFFFF
+            and _scalar(info, IFTYPE, _U32) == IFTYPE_STATION
+        ):
+            interfaces[index] = _scalar(info, WDEV, _U64)
+    links = []
+    for index in sorted(interfaces)[:MAX_INTERFACES]:
+        wdev = interfaces[index]
+        try:
+            peers = _associated_bss(request(family, GET_SCAN, index), index, wdev)
+            if peers is None or len(peers) > 1:
+                link = StationLink(index, "ambiguous")
+            elif peers:
+                ((peer, frequency_khz),) = peers
+                response = request(family, GET_STATION, index, peer=peer)
+                link = _station_link(response, index, wdev, peer, frequency_khz)
+                after = _associated_bss(request(family, GET_SCAN, index), index, wdev)
+                if after != peers:
+                    raise OSError(
+                        errno.EAGAIN, "Association changed during station read"
+                    )
+            else:
+                link = StationLink(index, "no_association")
+        except OSError:
+            link = StationLink(index, "unavailable")
+        links.append(link)
+    return tuple(links)

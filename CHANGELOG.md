@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Read Linux Wi-Fi station signal and transmit counters for a confirmed local
+  association, without asking the radio to scan or retune. Show counter deltas
+  only across comparable polls, separately from RF power and alarms.
+
 ## 0.11.0
 
 - Export a retained RF rise as admin-only JSON with its original triggering

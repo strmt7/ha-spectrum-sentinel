@@ -399,6 +399,36 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
   assert.match(root.querySelector('#evidence-save').download, new RegExp(nextId));
 });
 
+test('shows passive driver link counts and hides stale readings without assigning a loss rate', async t => {
+  let data = { state: 'checked', checked_at: empty.at, links: [
+    { id: '<img src=x>', state: 'reported', frequency_khz: 5955125, signal_dbm: -64, signal_avg_dbm: -69,
+      tx_retries: 21, tx_failed: 3, retry_delta: 7, failed_delta: 0, window_s: 20 },
+    { id: 'radio-9', state: 'no_association' },
+  ] };
+  const { root } = mount(t, () => ({ ...empty, wifi_link: data }));
+  await tick();
+  const section = root.querySelector('#wifi-link');
+  const table = root.querySelector('#wifi-link-table');
+  const status = root.querySelector('#wifi-link-status');
+  assert.equal(section.hidden, false);
+  assert.match(section.textContent, /driver counters.*not packet loss/is);
+  assert.doesNotMatch(table.textContent, /MHz|Primary frequency/);
+  assert.match(table.textContent, /-64 dBm.*-69 dBm/);
+  assert.match(table.textContent, /7 retries.*0 failures.*20 s/);
+  assert.match(table.textContent, /no cached association/i);
+  assert.equal(table.querySelector('img'), null);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
+  table.focus();
+  assert.equal(root.activeElement, table);
+  data = { state: 'stale', checked_at: empty.at, links: [] };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.hidden, true);
+  assert.doesNotMatch(table.textContent, /-64|7 retries/);
+  assert.match(status.textContent, /local Wi-Fi check is overdue/i);
+  assert.equal(root.activeElement, status);
+});
+
 test('bus errors hide stale readings and can be retried', async t => {
   let canRead = false;
   const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; });

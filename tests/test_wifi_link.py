@@ -1,0 +1,125 @@
+"""A passive link report never invents missing metrics or joins across a roam."""
+
+import errno
+import unittest
+from dataclasses import replace
+from unittest.mock import patch
+
+from custom_components.spectrum_observatory import wifi_link
+from custom_components.spectrum_observatory.nl80211 import StationLink
+
+IDENTITY = bytes(range(16))
+FIRST = StationLink(8, "reported", 2_437_000, -64, -68, 21, 4, IDENTITY)
+
+
+class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_counter_delta_with_same_association_includes_real_zero(self):
+        source = wifi_link.WifiLinks()
+        self.assertEqual(
+            source.snapshot(0), {"state": "waiting", "checked_at": None, "links": []}
+        )
+        newer = replace(FIRST, tx_retries=28)
+        with (
+            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 12, 30, 31]),
+            patch.object(wifi_link, "time", side_effect=[100, 120]),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_links",
+                side_effect=[(FIRST,), (newer,)],
+            ) as query,
+        ):
+            await source.async_refresh()
+            [initial] = source.snapshot(11)["links"]
+            self.assertIsNone(initial["window_s"])
+            await source.async_refresh()
+            query.assert_called_once_with()
+            await source.async_refresh()
+        self.assertEqual(
+            source.snapshot(31),
+            {
+                "state": "checked",
+                "checked_at": 120,
+                "links": [
+                    {
+                        "id": "radio-8",
+                        "state": "reported",
+                        "signal_dbm": -64,
+                        "signal_avg_dbm": -68,
+                        "tx_retries": 28,
+                        "tx_failed": 4,
+                        "retry_delta": 7,
+                        "failed_delta": 0,
+                        "window_s": 20,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(
+            source.snapshot(71), {"state": "stale", "checked_at": 120, "links": []}
+        )
+
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_refuses_delta_across_reassociation_retune_reset_or_missing_identity(
+        self,
+    ):
+        newer = replace(FIRST, tx_retries=28, tx_failed=7)
+        for next_read in (
+            replace(newer, association=bytes(reversed(IDENTITY))),
+            replace(newer, association=None),
+            replace(newer, cache_frequency_khz=5_955_000),
+            replace(newer, tx_failed=0),
+        ):
+            with self.subTest(next_read=next_read):
+                source = wifi_link.WifiLinks()
+                with (
+                    patch.object(
+                        wifi_link.nl80211,
+                        "read_station_links",
+                        side_effect=[(FIRST,), (next_read,)],
+                    ),
+                    patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31]),
+                ):
+                    await source.async_refresh()
+                    await source.async_refresh()
+                [row] = source.snapshot(31)["links"]
+                self.assertIsNone(row["window_s"])
+                self.assertIsNone(row["retry_delta"])
+                self.assertIsNone(row["failed_delta"])
+                self.assertEqual(row["tx_retries"], next_read.tx_retries)
+
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_failure_hides_readings_and_breaks_the_next_comparison(self):
+        source = wifi_link.WifiLinks()
+        expected = replace(FIRST, tx_retries=22)
+        with (
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_links",
+                side_effect=[
+                    (FIRST,),
+                    PermissionError(errno.EPERM, "fixture denied"),
+                    (expected,),
+                ],
+            ),
+            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31, 50, 51]),
+        ):
+            await source.async_refresh()
+            await source.async_refresh()
+            failed = source.snapshot(31)
+            self.assertEqual((failed["state"], failed["links"]), ("unavailable", []))
+            await source.async_refresh()
+        [row] = source.snapshot(51)["links"]
+        self.assertIsNone(row["retry_delta"])
+
+    @patch.object(wifi_link.sys, "platform", "win32")
+    async def test_non_linux_does_not_try_netlink(self):
+        source = wifi_link.WifiLinks()
+        with (
+            patch.object(wifi_link.nl80211, "read_station_links") as query,
+            patch.object(wifi_link, "monotonic", side_effect=[10, 11]),
+        ):
+            await source.async_refresh()
+        query.assert_not_called()
+        self.assertEqual(source.snapshot(11)["state"], "unsupported")
+        self.assertEqual(source.snapshot(10_000)["state"], "unsupported")

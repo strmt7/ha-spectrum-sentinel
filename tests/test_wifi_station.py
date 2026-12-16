@@ -1,0 +1,198 @@
+"""Synthetic UAPI frames for passive, association-scoped station readings."""
+
+import errno
+import struct
+import time
+import unittest
+from unittest.mock import MagicMock, patch
+
+from custom_components.spectrum_observatory import nl80211
+
+FAMILY = 42
+INDEX = 8
+WDEV = 12
+PEER = bytes((2, 0, 0, 0, 0, 1))
+OTHER_PEER = bytes((2, 0, 0, 0, 0, 2))
+
+
+def attr(key, body=b""):
+    length = 4 + len(body)
+    return struct.pack("=HH", length, key) + body + bytes((-length) % 4)
+
+
+def n(key, value, fmt="I"):
+    return attr(key, struct.pack("=" + fmt, value))
+
+
+def message(command, *attrs):
+    return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
+
+
+def interface(index=INDEX, mode=2):
+    return message(7, n(3, index), n(5, mode), n(153, WDEV, "Q"))
+
+
+def bss(
+    peer=PEER, status=1, *, mhz=5955, offset=125, index=INDEX, mlo=False, wdev=WDEV
+):
+    info = attr(1, peer) + n(2, mhz) + n(9, status) + n(20, offset)
+    if mlo:
+        info += n(21, 0, "B")
+    device = n(153, wdev, "Q") if wdev is not None else b""
+    return message(34, n(3, index), device, attr(47, info))
+
+
+def station(peer=PEER, index=INDEX, *, fields=None):
+    if fields is None:
+        fields = (
+            n(7, -64, "b") + n(13, -69, "b") + n(11, 0) + n(12, 4) + n(42, 123_456, "Q")
+        )
+    return message(19, n(3, index), attr(6, peer), attr(21, fields))
+
+
+class Kernel:
+    def __init__(self):
+        self.interfaces = [interface(), interface(9, 3), interface(12, 6)]
+        self.cache = [bss(), bss(OTHER_PEER, status=0)]
+        self.cache_after: list[bytes] | None = None
+        self.reply: list[bytes] | OSError = [station()]
+        self.calls = []
+
+    def query(self, family, cmd, index, _deadline, *, peer=None):
+        self.calls.append((family, cmd, index, peer))
+        if (family, cmd, index, peer) == (16, 3, None, None):
+            return [message(1, n(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
+        if (family, cmd, index, peer) == (FAMILY, 5, None, None):
+            return self.interfaces
+        if (family, cmd, index, peer) == (FAMILY, 32, INDEX, None):
+            if self.cache_after is not None and any(
+                call[1] == 17 for call in self.calls
+            ):
+                return self.cache_after
+            return self.cache
+        if (family, cmd, index, peer) == (FAMILY, 17, INDEX, PEER):
+            if isinstance(self.reply, OSError):
+                raise self.reply
+            return self.reply
+        raise AssertionError(self.calls)
+
+
+class StationTests(unittest.TestCase):
+    def test_only_looks_up_one_cached_infrastructure_peer_and_keeps_exact_units(self):
+        kernel = Kernel()
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(
+            kernel.calls,
+            [
+                (16, 3, None, None),
+                (FAMILY, 5, None, None),
+                (FAMILY, 32, INDEX, None),
+                (FAMILY, 17, INDEX, PEER),
+                (FAMILY, 32, INDEX, None),
+            ],
+        )
+        self.assertEqual(link.state, "reported")
+        self.assertEqual(link.cache_frequency_khz, 5_955_125)
+        self.assertEqual((link.signal_dbm, link.signal_avg_dbm), (-64, -69))
+        self.assertEqual((link.tx_retries, link.tx_failed), (0, 4))
+        identity = link.association
+        assert isinstance(identity, bytes)
+        self.assertEqual(len(identity), 16)
+        self.assertNotIn(repr(PEER), repr(link))
+
+    def test_cached_channel_or_peer_change_during_query_hides_metrics(self):
+        for newer in ([bss(mhz=5975)], [bss(OTHER_PEER)], [], [bss(wdev=None)]):
+            with self.subTest(newer=newer):
+                kernel = Kernel()
+                kernel.cache_after = newer
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "unavailable")
+                self.assertIsNone(link.signal_dbm)
+                self.assertIsNone(link.association)
+
+    def test_known_device_id_requires_the_same_scope_before_station_lookup(self):
+        kernel = Kernel()
+        kernel.cache = [bss(wdev=None)]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "unavailable")
+        self.assertFalse(any(call[1] == 17 for call in kernel.calls))
+
+    def test_unassociated_or_ambiguous_cache_never_queries_a_peer(self):
+        for cache, state in (
+            ([bss(status=0)], "no_association"),
+            ([bss(), bss(OTHER_PEER)], "ambiguous"),
+            ([bss(mlo=True)], "ambiguous"),
+        ):
+            with self.subTest(state=state):
+                kernel = Kernel()
+                kernel.cache = cache
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, state)
+                self.assertIsNone(link.signal_dbm)
+                self.assertFalse(any(call[1] == 17 for call in kernel.calls))
+
+    def test_denied_malformed_and_wrong_peer_are_not_link_metrics(self):
+        for reply in (
+            PermissionError(errno.EPERM, "fixture denied"),
+            [station(OTHER_PEER)],
+            [station(index=13)],
+            [station(), station()],
+        ):
+            with self.subTest(reply=reply):
+                kernel = Kernel()
+                kernel.reply = reply
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "unavailable")
+                self.assertIsNone(link.tx_retries)
+
+    def test_missing_metrics_are_not_zero(self):
+        kernel = Kernel()
+        kernel.reply = [station(fields=n(42, 123_456, "Q"))]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "no_metrics")
+        self.assertIsNone(link.tx_retries)
+        self.assertIsNone(link.signal_dbm)
+
+    def test_station_request_is_unicast_not_dump_and_uses_only_index_and_peer(self):
+        def frame(payload, flags=0):
+            return (
+                struct.pack("=IHHII", 16 + len(payload), FAMILY, flags, 1, 0) + payload
+            )
+
+        fake = MagicMock()
+        fake.__enter__.return_value = fake
+        fake.getsockname.return_value = (321, 0)
+        fake.recvmsg.return_value = (frame(station()), [], 0, (0, 0))
+        with (
+            patch.object(nl80211.socket, "AF_NETLINK", 16, create=True),
+            patch.object(nl80211.socket, "MSG_TRUNC", 0x20, create=True),
+            patch.object(nl80211.socket, "socket", return_value=fake),
+        ):
+            got = nl80211._kernel_dump(
+                FAMILY, 17, INDEX, time.monotonic() + 1, peer=PEER
+            )
+            self.assertEqual(got, [station()])
+            [(request, destination)] = [
+                call.args for call in fake.sendto.call_args_list
+            ]
+            self.assertEqual(destination, (0, 0))
+            self.assertEqual(
+                struct.unpack_from("=IHHII", request), (len(request), FAMILY, 1, 1, 321)
+            )
+            self.assertEqual(request[16:], message(17, n(3, INDEX), attr(6, PEER)))
+            fake.recvmsg.return_value = (frame(station(), flags=2), [], 0, (0, 0))
+            with self.assertRaises(OSError):
+                nl80211._kernel_dump(FAMILY, 17, INDEX, time.monotonic() + 1, peer=PEER)
+
+    def test_address_never_expands_the_allowlist(self):
+        for cmd, peer in (
+            (17, None),
+            (17, bytes(6)),
+            (17, bytes([255]) * 6),
+            (18, PEER),
+            (32, PEER),
+        ):
+            with self.subTest(cmd=cmd, peer=peer), self.assertRaises(ValueError):
+                nl80211._kernel_dump(
+                    FAMILY, cmd, INDEX, time.monotonic() + 1, peer=peer
+                )

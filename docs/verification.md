@@ -90,6 +90,13 @@ unloading the entry cancels the pending inventory task. Fixture data is not
 hardware evidence. A read-only comparison with `iw phy` can validate a
 physical driver without installing or running the integration on that system.
 
+The Wi-Fi link tests use synthetic Netlink data for signed dBm, cumulative
+counters, exact station-lookup framing, and rejected mismatched or ambiguous
+associations. They check that a roam, channel change, failed check, or counter
+reset breaks comparison, and that zero readings remain visible. Isolated
+Core exercises the no-interface state, admin snapshot, independent scheduler,
+and cancellation on unload. No test drives a working adapter.
+
 Passive relay fixtures use two distinct radio-medium labels. The HTTP and
 admin WebSocket smoke prove that the payload reaches the sidebar snapshot,
 that replay is rejected, and that it does not produce spectrum or an RF alert.

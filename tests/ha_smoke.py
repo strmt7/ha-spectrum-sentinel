@@ -138,6 +138,8 @@ async def check_rise_retention(admin, ids, runtime):
 
 
 async def run(config_dir):
+    if sys.platform != "linux":
+        raise RuntimeError("Use the network-isolated Linux Home Assistant image")
     root = Path(config_dir)
     shutil.copytree(
         SRC / "custom_components",
@@ -185,7 +187,11 @@ async def run(config_dir):
         assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
         assert key not in json.dumps(dict(entry.data))
         runtime = entry.runtime_data
-        for task in (runtime.refresh_task, runtime.wifi_hardware_task):
+        for task in (
+            runtime.refresh_task,
+            runtime.wifi_hardware_task,
+            runtime.wifi_link_task,
+        ):
             assert task is not None
             await asyncio.wait_for(asyncio.shield(task), timeout=9)
         print("PASS: installable config flow; collector credential stored as digest")
@@ -250,7 +256,61 @@ async def run(config_dir):
                     assert hardware["bands"] == [] and hardware["checked_at"] > 0, (
                         hardware
                     )
+                    local_links = empty["wifi_link"]
+                    assert local_links["state"] in {
+                        "no_interface",
+                        "unavailable",
+                        "checked",
+                    }, local_links
+                    assert local_links["checked_at"] > 0
+                    assert all(
+                        row["state"] != "reported" for row in local_links["links"]
+                    ), local_links
                     kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
+                    link_reader = runtime.wifi_link
+                    link_reader._next_due = None
+                    with patch.object(
+                        kernel,
+                        "read_station_links",
+                        return_value=(
+                            kernel.StationLink(
+                                3,
+                                "reported",
+                                2_437_000,
+                                -63,
+                                -66,
+                                41,
+                                0,
+                                bytes(range(16)),
+                            ),
+                        ),
+                    ) as read_links:
+                        runtime.async_tick()
+                        await asyncio.wait_for(runtime.wifi_link_task, 3)
+                        read_links.assert_called_once_with()
+                    own_link = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot"
+                    )
+                    assert own_link["wifi_link"]["state"] == "checked", own_link
+                    assert own_link["wifi_link"]["links"] == [
+                        {
+                            "id": "radio-3",
+                            "state": "reported",
+                            "signal_dbm": -63,
+                            "signal_avg_dbm": -66,
+                            "tx_retries": 41,
+                            "tx_failed": 0,
+                            "retry_delta": None,
+                            "failed_delta": None,
+                            "window_s": None,
+                        }
+                    ], own_link
+                    assert (
+                        own_link["alarm"] is None and not own_link["radio_sources"]
+                    ), own_link
+                    print(
+                        "PASS: bounded local link telemetry reached the admin snapshot without RF power or peer identifiers"
+                    )
                     inventory = entry.runtime_data.wifi_hardware
                     inventory._next_due = None
                     with patch.object(
@@ -283,10 +343,15 @@ async def run(config_dir):
                     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
                     prior_wifi = runtime.wifi
                     started, release = asyncio.Event(), asyncio.Event()
+                    link_started, link_release = asyncio.Event(), asyncio.Event()
 
                     async def delayed_inventory():
                         started.set()
                         await release.wait()
+
+                    async def delayed_links():
+                        link_started.set()
+                        await link_release.wait()
 
                     async def quick_cache(_run, _counters):
                         return {
@@ -297,12 +362,15 @@ async def run(config_dir):
                     with (
                         patch.object(integration, "read_wifi_cache", new=quick_cache),
                         patch.object(inventory, "async_refresh", new=delayed_inventory),
+                        patch.object(link_reader, "async_refresh", new=delayed_links),
                     ):
                         runtime.async_tick()
                         first_refresh = runtime.refresh_task
                         try:
                             await asyncio.wait_for(started.wait(), 3)
+                            await asyncio.wait_for(link_started.wait(), 3)
                             first_inventory = runtime.wifi_hardware_task
+                            first_links = runtime.wifi_link_task
                             assert (
                                 first_inventory is not None
                                 and not first_inventory.done()
@@ -316,13 +384,20 @@ async def run(config_dir):
                                 "The pending PHY query suppressed the next cache poll"
                             )
                             assert runtime.wifi_hardware_task is first_inventory
+                            assert (
+                                runtime.wifi_link_task is first_links
+                                and not first_links.done()
+                            )
                             await asyncio.wait_for(runtime.refresh_task, 3)
                             assert runtime.wifi is not first_reading
                             latest_reading = runtime.wifi
                         finally:
                             release.set()
+                            link_release.set()
                             await asyncio.wait_for(first_refresh, 3)
                             if pending := runtime.wifi_hardware_task:
+                                await asyncio.wait_for(pending, 3)
+                            if pending := runtime.wifi_link_task:
                                 await asyncio.wait_for(pending, 3)
                     assert runtime.wifi is latest_reading, runtime.wifi
                     print(
@@ -919,20 +994,27 @@ async def run(config_dir):
                     runtime = entry.runtime_data
                     started.clear()
                     release.clear()
-                    with patch.object(
-                        inventory, "async_refresh", new=delayed_inventory
+                    link_started.clear()
+                    link_release.clear()
+                    with (
+                        patch.object(inventory, "async_refresh", new=delayed_inventory),
+                        patch.object(link_reader, "async_refresh", new=delayed_links),
                     ):
                         runtime.async_tick()
                         await asyncio.wait_for(started.wait(), 3)
+                        await asyncio.wait_for(link_started.wait(), 3)
                         active_timer = runtime.receiver_timer
                         pending_inventory = runtime.wifi_hardware_task
+                        pending_links = runtime.wifi_link_task
                         assert active_timer is not None
                         assert (
                             pending_inventory is not None
                             and not pending_inventory.done()
                         )
+                        assert pending_links is not None and not pending_links.done()
                         assert await hass.config_entries.async_unload(entry.entry_id)
                     assert pending_inventory.cancelled()
+                    assert pending_links.cancelled()
                     assert runtime.receiver_timer is None and active_timer.cancelled()
                     async with client.post(
                         endpoint, json=payload, headers=auth

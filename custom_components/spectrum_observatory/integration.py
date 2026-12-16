@@ -36,6 +36,7 @@ from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
 from .remote_wifi import RemoteWifiFeed
 from .sweeps import SweepFeed
 from .wifi_hardware import WifiHardware
+from .wifi_link import WifiLinks
 
 PANEL = "spectrum-observatory"
 ASSET = f"/{DOMAIN}/panel.js"
@@ -77,6 +78,7 @@ class Runtime:
         self.radio_telemetry = RadioTelemetry()
         self.wifi = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
+        self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
         self.survey_counters = {}
         self.ble = {
             "state": "not_setup" if self.options.get(BLE) else "disabled",
@@ -90,6 +92,7 @@ class Runtime:
         self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
         self.refresh_task = None
         self.wifi_hardware_task = None
+        self.wifi_link_task = None
         self.bluetooth = None
 
     @property
@@ -198,6 +201,14 @@ class Runtime:
                 self.wifi_hardware.async_refresh(),
                 f"{DOMAIN} Wi-Fi driver inventory",
             )
+        if self.wifi_link is not None and (
+            self.wifi_link_task is None or self.wifi_link_task.done()
+        ):
+            self.wifi_link_task = self.entry.async_create_background_task(
+                self.hass,
+                self.wifi_link.async_refresh(),
+                f"{DOMAIN} Wi-Fi link counters",
+            )
         self.async_publish()
         self.async_schedule_receiver_timer()
 
@@ -282,6 +293,9 @@ class Runtime:
             "wifi_sources": self.wifi_sources(now),
             "wifi_hardware": self.wifi_hardware.snapshot(steady)
             if self.wifi_hardware is not None
+            else None,
+            "wifi_link": self.wifi_link.snapshot(steady)
+            if self.wifi_link is not None
             else None,
             "radio_sources": self.radio_telemetry.summary(steady),
             "ble": self.ble,
@@ -463,7 +477,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.11.0",
+            module_url=f"{ASSET}?v=0.12.0",
             require_admin=True,
             embed_iframe=False,
         )

@@ -115,6 +115,14 @@ It describes adapters visible to Home Assistant Core, not adapters attached
 to an external Wi-Fi relay. If the kernel returns no frequencies or access
 fails, the sidebar states that rather than displaying zero activity.
 
+## Local Wi-Fi links
+
+The local Wi-Fi observer also shows driver-reported signal, retry counts and
+failed-transmit counts for managed Wi-Fi connections. This works without `iw`
+where the Linux driver supplies the data. It uses existing associations, does
+not start a scan, and never exports AP addresses. See
+[local link readings](docs/local-wifi-links.md) for counter semantics and limits.
+
 ## Passive telemetry from other radios
 
 An existing receiver, hub or authorized bridge can push an aggregate it already
