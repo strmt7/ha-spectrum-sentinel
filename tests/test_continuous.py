@@ -1,13 +1,14 @@
 """Exercise the DSP and streaming control without opening a hardware device."""
 
 import unittest
-from itertools import islice
+from itertools import chain, islice, repeat
 from threading import Event
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
-from collectors.continuous import LatestPublisher, continuous_frames
+from collectors.continuous import LatestPublisher, continuous_frames, read_burst
 from collectors.soapy_rx import make_frame
 
 API = SimpleNamespace(
@@ -125,6 +126,173 @@ class ContinuousTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "consecutive"):
             next(generator)
         self.assertIn(("stop", "rx"), driver.calls)
+
+    def test_native_clock_must_advance_over_repeated_single_sample_reads(self):
+        class StalledClock(SampleDriver):
+            def readStream(self, stream, buffers, size, timeoutUs):
+                result = super().readStream(stream, buffers, size, timeoutUs)
+                result.timeNs = 0
+                return result
+
+        driver = StalledClock(repeat((1, API.SOAPY_SDR_HAS_TIME, 0)), sample_rate=1024)
+        gaps = []
+        frames = continuous_frames(
+            API,
+            driver,
+            "rx",
+            "dish",
+            100_000_000,
+            driver.rate,
+            128,
+            0.5,
+            on_gap=gaps.append,
+        )
+        try:
+            with self.assertRaisesRegex(OSError, "consecutive incomplete windows"):
+                next(frames)
+        finally:
+            frames.close()
+        self.assertTrue(gaps)
+        self.assertTrue(all("timestamp" in str(gap) for gap in gaps))
+
+    def test_native_clock_preserves_anchor_across_untimestamped_reads(self):
+        statuses = chain(
+            ((73, API.SOAPY_SDR_HAS_TIME, 0), (73, 0, 0)),
+            repeat((73, API.SOAPY_SDR_HAS_TIME, 2_000_000)),
+        )
+        driver = SampleDriver(statuses)
+        gaps = []
+        frames = continuous_frames(
+            API,
+            driver,
+            "rx",
+            "dish",
+            100_000_000,
+            driver.rate,
+            128,
+            0.5,
+            on_gap=gaps.append,
+        )
+        try:
+            frame = next(frames)
+        finally:
+            frames.close()
+        self.assertEqual(frame["acquisition"]["sequence"], 2)
+        [gap] = gaps
+        self.assertIn("timestamp", str(gap))
+
+    def test_burst_cannot_read_past_the_end_of_an_incomplete_burst(self):
+        blocks = np.empty((1, 128), dtype=np.complex64)
+        driver = SampleDriver(((63, API.SOAPY_SDR_END_BURST, 0),))
+        with self.assertRaisesRegex(OSError, "Discontinuous RX read"):
+            read_burst(API, driver, "rx", blocks)
+        self.assertEqual(driver.offset, 63)
+        self.assertIn(("stop", "rx"), driver.calls)
+
+    def test_burst_can_end_exactly_after_the_final_requested_sample(self):
+        blocks = np.empty((1, 128), dtype=np.complex64)
+        driver = SampleDriver(((128, API.SOAPY_SDR_END_BURST, 0),))
+        read_burst(API, driver, "rx", blocks)
+        self.assertEqual(driver.offset, 128)
+        self.assertIn(("stop", "rx"), driver.calls)
+
+    def test_sustained_slow_reads_exhaust_cumulative_slack(self):
+        now = 0.0
+
+        class SlowDriver(SampleDriver):
+            def readStream(self, stream, buffers, size, timeoutUs):
+                nonlocal now
+                result = super().readStream(stream, buffers, size, timeoutUs)
+                now += 2.1 * result.ret / self.rate
+                return result
+
+        driver = SlowDriver(sample_rate=1024)
+        gaps = []
+        clock = SimpleNamespace(monotonic=lambda: now, time=lambda: 1_800_000_000 + now)
+        with patch("collectors.continuous.time", clock):
+            frames = continuous_frames(
+                API,
+                driver,
+                "rx",
+                "dish",
+                100_000_000,
+                driver.rate,
+                128,
+                0.5,
+                on_gap=gaps.append,
+            )
+            try:
+                sequence = [
+                    frame["acquisition"]["sequence"] for frame in islice(frames, 7)
+                ]
+            finally:
+                frames.close()
+        self.assertTrue(gaps, sequence)
+        self.assertTrue(all(isinstance(error, TimeoutError) for error in gaps))
+        self.assertGreater(sequence[-1], len(sequence))
+
+    def test_reports_actual_cadence_when_fft_block_duration_does_not_divide_request(
+        self,
+    ):
+        driver = SampleDriver(sample_rate=127_950)
+        frames = continuous_frames(
+            API, driver, "rx", "dish", 100_000_000, driver.rate, 128, 0.5
+        )
+        try:
+            frame = next(frames)["acquisition"]
+        finally:
+            frames.close()
+        self.assertEqual(frame["report_interval_s"], frame["window_s"])
+        self.assertEqual(frame["report_interval_s"], driver.offset / driver.rate)
+        self.assertGreater(frame["report_interval_s"], 0.5)
+
+    def test_fast_buffered_windows_cannot_bank_time_for_a_later_stall(self):
+        now = 0.0
+        ready_windows = 8
+        rate = 1024
+        loaded = ready_windows * (rate // 2)
+
+        class BufferedThenStalled(SampleDriver):
+            stalled = False
+
+            def readStream(self, stream, buffers, size, timeoutUs):
+                nonlocal now
+                buffered = self.offset < loaded
+                result = super().readStream(stream, buffers, size, timeoutUs)
+                if not buffered:
+                    if not self.stalled:
+                        self.stalled = True
+                        now += 2.75
+                    else:
+                        now += result.ret / self.rate
+                return result
+
+        driver = BufferedThenStalled(sample_rate=rate)
+        clock = SimpleNamespace(monotonic=lambda: now, time=lambda: 1_800_000_000 + now)
+        gaps = []
+        with patch("collectors.continuous.time", clock):
+            frames = continuous_frames(
+                API,
+                driver,
+                "rx",
+                "dish",
+                100_000_000,
+                rate,
+                128,
+                0.5,
+                on_gap=gaps.append,
+            )
+            try:
+                seq = [
+                    frame["acquisition"]["sequence"]
+                    for frame in islice(frames, ready_windows + 1)
+                ]
+            finally:
+                frames.close()
+        self.assertEqual(seq[:-1], list(range(1, ready_windows + 1)))
+        self.assertEqual(seq[-1], ready_windows + 2)
+        [gap] = gaps
+        self.assertIsInstance(gap, TimeoutError)
 
     def test_slow_output_replaces_pending_frame_not_measurement_thread(self):
         entered, resume = Event(), Event()

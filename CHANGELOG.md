@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Add receiver-independent SigMF import for 14 complex sample encodings, with
+  capture and channel selection, FFT power, and original acquisition time.
+- Accept advertised SoapySDR `CF64`, `CS8`, `CS16`, and `CS32` live RX buffers
+  when `CF32` is not offered. Use native full scale when it is exposed.
+- Check receive timestamps against cumulative samples, bound lag between
+  windows, and use actual complete-FFT window duration for receiver cadence.
+- Label recording and sweep sources in the sidebar without treating them as
+  live alert input.
+
 ## 0.6.0
 
 - Emit a Home Assistant event for each receiver's sustained RF power rise,

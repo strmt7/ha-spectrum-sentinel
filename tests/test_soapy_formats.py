@@ -1,0 +1,305 @@
+"""Exercise real DSP and the CLI with a native-format-only RX driver double."""
+
+import io
+import json
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+
+from collectors import soapy_rx
+from collectors.continuous import continuous_frames
+
+
+class NativeStreamFormat(SimpleNamespace):
+    pass
+
+
+API = SimpleNamespace(
+    SOAPY_SDR_RX=1,
+    SOAPY_SDR_CF32="CF32",
+    SOAPY_SDR_END_BURST=2,
+    SOAPY_SDR_HAS_TIME=4,
+    SOAPY_SDR_END_ABRUPT=8,
+    NativeStreamFormat=NativeStreamFormat,
+)
+LEGACY = SimpleNamespace(
+    **{name: value for name, value in vars(API).items() if name != "NativeStreamFormat"}
+)
+FFT = 128
+RATE = 128_000
+CENTER = 100_000_000
+
+
+class NativeDevice:
+    def __init__(self, formats=("CS16",), native=("CS16", 2048.0)):
+        self.formats = formats
+        self.native = native
+        self.native_calls = 0
+        self.cursor = 0
+        self.frequency = CENTER
+        self.rate = RATE
+        self.format = None
+        self.closed = False
+        self.stops = 0
+
+    def getNumChannels(self, direction):
+        assert direction == API.SOAPY_SDR_RX
+        return 1
+
+    def getStreamFormats(self, direction, channel):
+        assert (direction, channel) == (API.SOAPY_SDR_RX, 0)
+        return self.formats
+
+    def getNativeStreamFormat(self, direction, channel):
+        assert (direction, channel) == (API.SOAPY_SDR_RX, 0)
+        self.native_calls += 1
+        name, scale = self.native
+        return NativeStreamFormat(format=name, fullScale=scale)
+
+    def hasGainMode(self, direction, channel):
+        return False
+
+    def setFrequency(self, direction, channel, value):
+        self.frequency = value
+
+    def setSampleRate(self, direction, channel, value):
+        self.rate = value
+
+    def setGain(self, direction, channel, gain):
+        assert (direction, channel, gain) == (API.SOAPY_SDR_RX, 0, 10.0)
+
+    def getFrequency(self, direction, channel):
+        return self.frequency
+
+    def getSampleRate(self, direction, channel):
+        return self.rate
+
+    def setupStream(self, direction, format_name, channels):
+        assert (direction, channels) == (API.SOAPY_SDR_RX, [0])
+        assert format_name == self.native[0]
+        self.format = format_name
+        return "fixture-rx"
+
+    def closeStream(self, stream):
+        assert stream == "fixture-rx"
+        self.closed = True
+
+    def activateStream(self, stream):
+        assert stream == "fixture-rx"
+        return 0
+
+    def deactivateStream(self, stream):
+        assert stream == "fixture-rx"
+        self.stops += 1
+        return 0
+
+    def getStreamMTU(self, stream):
+        return 61
+
+    def readStream(self, stream, buffers, size, timeoutUs):
+        assert stream == "fixture-rx"
+        [buffer] = buffers
+        assert size <= self.getStreamMTU(stream) and timeoutUs > 0
+        assert (
+            buffer.dtype
+            == {
+                "CS8": np.dtype("i1"),
+                "CS16": np.dtype("i2"),
+                "CS32": np.dtype("i4"),
+                "CF64": np.dtype("f8"),
+            }[self.native[0]]
+        )
+        assert buffer.flags.c_contiguous and buffer.shape == (size * 2,)
+        count = min(47, size)
+        idx = np.arange(self.cursor, self.cursor + count)
+        iq = 0.5 * self.native[1] * np.exp(2j * np.pi * 13 * idx / FFT)
+        stamp = round(self.cursor * 1e9 / self.rate)
+        pairs = np.c_[iq.real, iq.imag]
+        buffer[: 2 * count] = (
+            np.rint(pairs) if buffer.dtype.kind == "i" else pairs
+        ).ravel()
+        self.cursor += count
+        return SimpleNamespace(ret=count, flags=API.SOAPY_SDR_HAS_TIME, timeNs=stamp)
+
+
+def assert_tone(test, frame):
+    index = int(np.argmax(frame["values_db"]))
+    test.assertEqual(
+        frame["start_hz"] + index * frame["step_hz"], CENTER + 13 * RATE / FFT
+    )
+    test.assertAlmostEqual(frame["values_db"][index], -6.02, delta=0.13)
+
+
+class SoapyFormatTests(unittest.TestCase):
+    def test_blank_device_selector_never_enumerates_or_tunes(self):
+        class Device:
+            @staticmethod
+            def enumerate(_selector):
+                raise AssertionError("Blank selector reached device enumeration")
+
+        library = SimpleNamespace(**vars(API), Device=Device)
+        argv = [
+            "soapy_rx",
+            "--device",
+            "   ",
+            "--source",
+            "fixture",
+            "--center-hz",
+            str(CENTER),
+            "--rate-hz",
+            str(RATE),
+            "--gain-db",
+            "10",
+            "--stdout",
+        ]
+        with (
+            patch.dict(sys.modules, {"SoapySDR": library}),
+            patch.object(sys, "argv", argv),
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            with self.assertRaises(SystemExit) as stopped:
+                soapy_rx.main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("explicit receiver selector", errors.getvalue())
+
+    def test_missing_optional_bindings_get_actionable_error(self):
+        argv = [
+            "soapy_rx",
+            "--device",
+            "fixture",
+            "--source",
+            "fixture",
+            "--center-hz",
+            str(CENTER),
+            "--rate-hz",
+            str(RATE),
+            "--gain-db",
+            "10",
+            "--stdout",
+        ]
+        with (
+            patch.dict(sys.modules, {"SoapySDR": None}),
+            patch.object(sys, "argv", argv),
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            with self.assertRaises(SystemExit) as stopped:
+                soapy_rx.main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("Install the SoapySDR Python bindings", errors.getvalue())
+
+    def test_cf32_is_preferred_and_preserves_legacy_unadvertised_path(self):
+        for formats in (("CS16", "CF32"), ()):
+            with self.subTest(formats=formats):
+                device = NativeDevice(formats=formats)
+                fmt = soapy_rx.choose_rx_format(API, device, API.SOAPY_SDR_RX, 0)
+                self.assertEqual(fmt.name, "CF32")
+                self.assertIsNone(fmt.component_dtype)
+                self.assertEqual(device.native_calls, 0)
+
+    def test_native_scale_and_layout_are_not_guessed(self):
+        for formats, native in (
+            (("CS12",), ("CS12", 2048.0)),
+            (("CS16",), ("CS16", 0.0)),
+            (("CS16",), ("CS16", float("nan"))),
+            (("CS16",), ("CS16", 65536.0)),
+        ):
+            with self.subTest(formats=formats, native=native):
+                device = NativeDevice(formats, native)
+                with self.assertRaises(ValueError):
+                    soapy_rx.choose_rx_format(API, device, API.SOAPY_SDR_RX, 0)
+                self.assertIsNone(device.format)
+
+    def test_legacy_bindings_use_advertised_encoding_storage_scale(self):
+        result = soapy_rx.choose_rx_format(LEGACY, NativeDevice(), API.SOAPY_SDR_RX, 0)
+        self.assertEqual(
+            (result.name, result.scale, result.unit), ("CS16", 32768.0, "dB relative")
+        )
+        floats = NativeDevice(("CF64",), ("CF64", 1.0))
+        relative = soapy_rx.choose_rx_format(LEGACY, floats, API.SOAPY_SDR_RX, 0)
+        self.assertEqual(
+            (relative.name, relative.scale, relative.unit), ("CF64", 1.0, "dB relative")
+        )
+        self.assertEqual(floats.native_calls, 0)
+
+    def test_nonpacked_alternative_is_available_even_with_a_packed_native_format(self):
+        receiver = NativeDevice(("CS12", "CS16"), ("CS12", 2048.0))
+        fmt = soapy_rx.choose_rx_format(API, receiver, API.SOAPY_SDR_RX, 0)
+        self.assertEqual((fmt.name, fmt.scale), ("CS16", 32768.0))
+
+    def test_continuous_capture_accepts_native_sized_partial_buffers(self):
+        for kind, scale in (
+            ("CS8", 128.0),
+            ("CS16", 2048.0),
+            ("CS32", 2**20),
+            ("CF64", 1.0),
+        ):
+            with self.subTest(kind=kind):
+                device = NativeDevice((kind,), (kind, scale))
+                fmt = soapy_rx.choose_rx_format(API, device, API.SOAPY_SDR_RX, 0)
+                stream = device.setupStream(API.SOAPY_SDR_RX, fmt.name, [0])
+                frames = continuous_frames(
+                    API,
+                    device,
+                    stream,
+                    "fixture",
+                    CENTER,
+                    RATE,
+                    FFT,
+                    0.5,
+                    sample_format=fmt,
+                )
+                try:
+                    frame = next(frames)
+                    self.assertEqual(frame["acquisition"]["sequence"], 1)
+                    self.assertEqual(device.cursor, RATE // 2)
+                    assert_tone(self, frame)
+                finally:
+                    frames.close()
+                self.assertEqual(device.stops, 1)
+
+    def test_burst_cli_uses_native_capture_when_cf32_is_not_advertised(self):
+        dev = NativeDevice()
+
+        class Device:
+            @staticmethod
+            def enumerate(selector):
+                return [{"driver": selector}]
+
+            def __new__(cls, args):
+                assert args == {"driver": "fixture"}
+                return dev
+
+        library = SimpleNamespace(**vars(API), Device=Device)
+        argv = [
+            "soapy_rx",
+            "--device",
+            "fixture",
+            "--source",
+            "fixture",
+            "--center-hz",
+            str(CENTER),
+            "--rate-hz",
+            str(RATE),
+            "--gain-db",
+            "10",
+            "--fft-size",
+            str(FFT),
+            "--averages",
+            "2",
+            "--once",
+            "--stdout",
+        ]
+        with (
+            patch.dict(sys.modules, {"SoapySDR": library}),
+            patch.object(sys, "argv", argv),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(soapy_rx.main(), 0)
+        self.assertEqual(dev.format, "CS16")
+        self.assertTrue(dev.closed)
+        self.assertEqual(dev.stops, 1)
+        assert_tone(self, json.loads(output.getvalue()))

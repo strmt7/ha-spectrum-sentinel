@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+import math
 import os
 import secrets
 import shutil
+import struct
 import sys
 import tempfile
 import time
@@ -50,6 +52,36 @@ async def login_ws(client, hass, group):
     await ws.send_json({"type": "auth", "access_token": token})
     assert (await ws.receive_json())["type"] == "auth_ok"
     return ws
+
+
+def write_sigmf_fixture(root, captured):
+    meta = root / "synthetic.sigmf-meta"
+    data = bytearray()
+    for i in range(3 * 128):
+        phase = 2 * math.pi * 11 * i / 128
+        data.extend(struct.pack("<ff", 0.5 * math.cos(phase), 0.5 * math.sin(phase)))
+    meta.with_suffix(".sigmf-data").write_bytes(data)
+    meta.write_text(
+        json.dumps(
+            {
+                "global": {
+                    "core:datatype": "cf32_le",
+                    "core:version": "1.2.0",
+                    "core:sample_rate": 128_000,
+                },
+                "captures": [
+                    {
+                        "core:sample_start": 0,
+                        "core:frequency": 100_000_000,
+                        "core:datetime": captured.isoformat().replace("+00:00", "Z"),
+                    }
+                ],
+                "annotations": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return meta
 
 
 async def run(config_dir):
@@ -258,6 +290,58 @@ async def run(config_dir):
                     )
                     print(
                         "PASS: stock RTL-SDR and HackRF CSV inputs uploaded via the packaged CLI"
+                    )
+                    meta = await asyncio.to_thread(write_sigmf_fixture, root, captured)
+                    sigmf = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-B",
+                        "-m",
+                        "collectors.sigmf_survey",
+                        "--meta",
+                        str(meta),
+                        "--source",
+                        "portable_fixture",
+                        "--fft-size",
+                        "128",
+                        "--ha-url",
+                        ORIGIN,
+                        "--allow-insecure-loopback",
+                        cwd=SRC,
+                        env={**os.environ, "SPECTRUM_COLLECTOR_KEY": key},
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                    try:
+                        async with asyncio.timeout(10):
+                            _, errors = await sigmf.communicate()
+                    except TimeoutError:
+                        if sigmf.returncode is None:
+                            sigmf.kill()
+                            await sigmf.communicate()
+                        raise
+                    assert sigmf.returncode == 0, errors.decode(errors="replace")
+                    recording = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        sweep_source="portable_fixture",
+                    )
+                    imported_rf = recording["sweep"]
+                    assert (
+                        imported_rf["backend"] == "sigmf"
+                        and imported_rf["unit"] == "dB relative"
+                    ), recording
+                    assert imported_rf["measured_at"] == captured.timestamp(), (
+                        imported_rf
+                    )
+                    assert (
+                        imported_rf["peak_hz"] == 100_011_000
+                        and imported_rf["peak_db"] == -6.02
+                    ), imported_rf
+                    assert (
+                        recording["alarm"] is None and not recording["power_sources"]
+                    ), recording
+                    print(
+                        "PASS: portable SigMF CLI uploaded measured FFT bins as a survey, not live alert input"
                     )
                     payload = {
                         "source": "isolated",

@@ -101,6 +101,17 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
 });
 
+test('labels SigMF capture power as an imported survey rather than live monitoring', async t => {
+  const overview = { id: 'portable', state: 'fresh', backend: 'sigmf', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 90e6, high_hz: 91e6, span_hz: 1e6, covered_hz: 1e6, band_count: 1, bin_count: 2 };
+  const capture = { ...overview, peak_db: -16, peak_hz: 90.75e6, bands_hz: [[90e6, 91e6]], segments: [[90e6, 91e6, empty.at, [-63, -16]]] };
+  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture }));
+  await tick();
+  assert.match(root.querySelector('#sweep-time').textContent, /SigMF recording/);
+  assert.match(root.querySelector('#coverage-rows').textContent, /portable.*SigMF recording/);
+  assert.match(root.querySelector('#signal-status').textContent, /Not monitoring live power/);
+  assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
+});
+
 test('does not display a stale or unavailable sweep as live', async t => {
   const { root } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'old_sweep', state: 'stale' }], sweep: null }));
   await tick();

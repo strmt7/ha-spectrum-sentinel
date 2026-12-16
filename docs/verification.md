@@ -59,6 +59,17 @@ authenticated WebSocket. It checks that even strong sweep data leaves the live
 power alarm unavailable when no fixed-band source has reported. The CSV input is
 a test fixture; it does not come from a connected RF receiver.
 
+The SigMF suite generates complex tones in every supported encoding, including
+both byte orders, and tests absolute offsets, multiple channels, retune
+boundaries, malformed metadata, and stale-upload rejection. The isolated Core
+test uploads a generated recording through the actual CLI, verifies its time,
+peak frequency and power over the authenticated WebSocket, and checks that the
+live detector remains unavailable. Separate driver-double tests verify real
+DSP using native-sized Soapy buffers, partial reads, wrapper capability, and
+reported scale. They do not establish compatibility with a physical receiver.
+Clock and burst tests exercise repeated timestamps, missing timestamp flags,
+premature burst endings, sustained lag, and non-integral FFT window requests.
+
 The receiver-watch tests check never-seen startup grace, exact IDs, slot
 reservations, older collector compatibility, delayed and future-dated samples,
 and recovery. The isolated HA smoke supplies one-second-cadence test frames,

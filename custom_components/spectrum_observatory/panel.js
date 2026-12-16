@@ -18,6 +18,8 @@
     not_setup: 'Bluetooth not configured', disabled: 'Disabled',
   };
   const stateName = state => stateNames[state] ?? 'Unknown';
+  const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
+  const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -88,14 +90,14 @@
       </section>
       <section class="sheet sweep-sheet" aria-labelledby="sweep-title">
         <div class="section-top">
-          <div><h2 id="sweep-title">Wideband survey</h2><p class="muted">Sequential measurements across tuned ranges. This survey does not feed the sustained-rise alert.</p></div>
+          <div><h2 id="sweep-title">Measured surveys</h2><p class="muted">Power from recorded captures and sequential sweeps. Surveys do not feed the live alert.</p></div>
           <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
         </div>
-        <p id="sweep-empty" class="empty muted">No wideband sweep received.</p>
+        <p id="sweep-empty" class="empty muted">No survey received.</p>
         <div id="sweep-body" hidden>
           <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest survey bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
-          <figure><svg id="sweep-chart" class="plot" role="img" aria-label="Sequential RF survey by frequency. Unmeasured ranges have no trace."></svg>
+          <figure><svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
             <figcaption><span id="sweep-unit"></span><span>Blank ranges were not measured</span></figcaption>
           </figure>
         </div>
@@ -411,7 +413,7 @@
       const rows = [
         ...data.power_sources.map(row => [row.id, `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`, stateName(row.state), age(row.measured_at, data.at)]),
         ...unseen.map(row => [row.id, 'Expected fixed-band receiver', row.state === 'missing' ? 'Never reported' : row.state === 'waiting' ? 'Waiting for first report' : stateName(row.state), '—']),
-        ...(data.sweep_sources ?? []).map(row => [row.id, `Sequential sweep · ${mhz(row.covered_hz)} measured`, stateName(row.state), age(row.measured_at, data.at)]),
+        ...(data.sweep_sources ?? []).map(row => [row.id, `${surveyName(row.backend)} · ${mhz(row.covered_hz)} measured`, stateName(row.state), age(row.measured_at, data.at)]),
         ...data.wifi_sources.map(row => [row.id, 'Wi-Fi cache', stateName(row.state), age(row.measured_at, data.at)]),
         ['Home Assistant Bluetooth', 'BLE advertisements', stateName(data.ble.state), age(data.ble.measured_at, data.at)],
       ];
@@ -430,13 +432,13 @@
         this.#pending = true;
       }
       this.$('sweep-source-control').hidden = !sources.length;
-      this.#select(this.$('sweep-source'), [['', 'Automatic · newest sweep'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
+      this.#select(this.$('sweep-source'), [['', 'Automatic · newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
       const view = data.sweep;
       this.$('sweep-body').hidden = !view;
       this.$('sweep-empty').hidden = !!view;
       this.$('sweep-band-control').hidden = !view || view.bands_hz.length < 2;
       if (!view) {
-        this.#text('sweep-empty', sources.some(s => s.state === 'stale') ? 'Survey data is stale. Import a newly measured sweep.' : data.feed_enabled ? 'Waiting for an RTL-SDR, HackRF, or other sweep report.' : 'No sweep receiver. Enable collector input to import measured sweeps.');
+        this.#text('sweep-empty', sources.some(s => s.state === 'stale') ? 'Survey data is stale. Import a recent capture or sweep.' : data.feed_enabled ? 'Waiting for a SigMF capture, receiver sweep, or external survey.' : 'No survey input. Enable collector input to import measured power.');
         return;
       }
       const key = `${view.id}:${view.bands_hz.flat().join(',')}`;
@@ -451,7 +453,7 @@
       this.#text('sweep-peak', `${num(view.peak_db)} ${view.unit} · ${mhz(view.peak_hz)}`);
       this.#text('sweep-bins', num(view.bin_count));
       const period = view.first_at === view.measured_at ? fmtTime(view.measured_at) : `${fmtTime(view.first_at)} to ${fmtTime(view.measured_at)}`;
-      this.#text('sweep-time', `${view.backend} · Measurements reported ${period} · newest ${age(view.measured_at, data.at)}`);
+      this.#text('sweep-time', `${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
       this.#text('sweep-unit', `${view.unit} per bin · frequency in MHz`);
     }
 

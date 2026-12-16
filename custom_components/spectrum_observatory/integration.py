@@ -338,7 +338,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.6.0",
+            module_url=f"{ASSET}?v=0.7.0",
             require_admin=True,
             embed_iframe=False,
         )

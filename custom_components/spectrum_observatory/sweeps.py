@@ -7,7 +7,7 @@ from .power import MAX_SOURCES, POWER_UNITS, SOURCE_ID, _number
 SWEEP_TTL = 120
 MAX_SWEEP_SEGMENTS = 1536
 MAX_SWEEP_BINS = 4096
-BACKENDS = ("external", "rtl_power", "hackrf_sweep")
+BACKENDS = ("external", "rtl_power", "hackrf_sweep", "sigmf")
 
 
 @dataclass(frozen=True, slots=True)

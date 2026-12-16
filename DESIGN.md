@@ -25,10 +25,10 @@ increase above baseline, frequency and coverage at receipt. It is history, not
 live alarm state. A connection failure explicitly hides it rather than
 suggesting an empty history.
 
-Below the fixed-band trace, a separate survey sheet labels sequential power
-measurements. It plots each measured segment independently; the coverage strip
-uses the measured union and leaves gaps blank. A range selector zooms to a
-measured band without changing the alert state. Total span and measured
+Below the fixed-band trace, a separate survey sheet labels recorded I/Q-derived
+power and sequential sweeps by source type. Each segment has its own trace;
+the coverage strip shows the measured union and leaves gaps blank. A selector
+zooms to a measured band without changing the alert state. Total span and measured
 bandwidth are labeled separately. Wi-Fi channels, BLE statistics, and
 observation-count trends use their own units. The Wi-Fi sheet names the
 cache-reading method for the selected observer and separates an empty cache from

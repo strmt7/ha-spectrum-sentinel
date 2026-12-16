@@ -1,7 +1,7 @@
 # Spectrum Sentinel for Home Assistant
 
 Spectrum Observatory is the Home Assistant integration in this repository. It
-separates **fixed-band RF analysis**, **wideband surveys**, and **Wi-Fi and
+separates **fixed-band RF analysis**, **measured surveys**, and **Wi-Fi and
 Bluetooth observations**. The sidebar shows a learned baseline, the live trace,
 peak hold, a waterfall, coverage and recent rises. Home Assistant automations
 can trigger on sustained changes and use the measured frequency and power rise
@@ -30,12 +30,15 @@ link can be invisible. Do not make this the sole basis for a security decision.
   waterfall and sustained rises; burst or continuous reports. Requires a
   compatible receive driver, a suitable antenna and a supported tuning
   range/sample rate. The supplied collector uses the standard SoapySDR RX stream
-  and reports dBFS, not calibrated dBm.[4][5]
+  and reports relative power, not calibrated dBm.[4][5]
 - **Stock `rtl_power` or `hackrf_sweep` CSV:** Sequential power survey, measured
   bandwidth versus total span, unmeasured gaps, and band zoom. Use a dedicated
   tuner and one CSV reporting interval or sweep. The bridge reads the output of
   the native tools; it doesn't open, configure, or retune a radio. The values
   are reported as uncalibrated dB relative.[12][13][14]
+- **SigMF I/Q recordings:** Import power from compatible captures without a
+  vendor SDK on the import host. The bridge keeps original measurement time
+  and does not operate the receiver or feed the live alert.[19][20]
 - **Other power source:** The same measurements and UI through the scoped JSON
   input. A receiver or adapter that supplies a documented stream of
   frequency-bin powers can translate it into the schema below. Ordinary RSSI and
@@ -137,19 +140,23 @@ python -m collectors.soapy_rx --device 'driver=rtlsdr,serial=YOUR_SERIAL' \
 ```
 
 **Continuous RX** keeps the stream active at one tuned center and summarizes
-0.5–5 seconds of samples per report (one second by default). It still needs a
-driver and host that can sustain the chosen sample rate. The collector drops
-incomplete windows instead of padding them. It checks read failures, abrupt
+0.5–5 seconds of samples per report (one second by default), with the requested
+duration rounded up to complete FFT blocks. It still needs a driver and host
+that can sustain the chosen sample rate. It drops incomplete windows instead
+of padding them. It checks read failures, abrupt
 endings and, where the driver supplies timestamps, timing
 discontinuities.[10][11] When uploads fall behind, the latest pending report
 replaces the older one. Home Assistant marks missing reports and does not count
 a rise across a known gap. It cannot guarantee that every loss was reported by
-the receiver. If the driver supports only snapshots, omit `--continuous` to use
-spaced bursts; short signals can fall between them.
+the receiver. When timestamps are present, continuity is checked against the
+cumulative sample count, including reads that omit timestamps. The collector
+discards windows that fall persistently behind their nominal sample schedule.
+If the driver supports only snapshots, omit `--continuous` to use spaced
+bursts; short signals can fall between them.
 
 The example does not cover an entire band. Both modes apply a Hann window and a
 fast Fourier transform (FFT) to received I/Q samples. They average linear power
-before converting to dBFS, keep the highest short-FFT reading per bin in a
+before converting to dB, keep the highest short-FFT reading per bin in a
 separate peak trace, and discard FFT edge bins. Use one source ID per physical
 capture configuration and synchronized clocks. A calibrated receiver may submit
 dBm; do not sum or compare raw dBFS across different receivers. The integration
@@ -157,6 +164,17 @@ does not retain raw I/Q, MAC addresses, SSIDs or BLE payloads. Home Assistant's
 Recorder may retain aggregate entity states and RF events according to its
 configuration. The sidebar histories and baseline live in memory and reset on
 reload.
+
+The live collector prefers `CF32`. If the driver explicitly lists other
+formats but not `CF32`, the collector can read `CF64`, `CS32`, `CS16`, or `CS8`
+using buffers sized for that advertised encoding.[21][22] Newer Python bindings
+can expose native format and full scale together. When the reported native
+format is usable, the collector uses that scale.[23] Otherwise signed integer
+formats use storage width as the numerical reference and both integer and
+`CF64` fallbacks report dB relative. A driver with no format list retains the
+existing `CF32` behavior. The collector does not guess packed sample layouts.
+Treat a format or power-reference change like a gain
+change: use a fresh source ID or relearn the baseline.
 
 ## Wideband surveys
 
@@ -193,6 +211,38 @@ Overlapping ranges with different edges remain separate and count once toward
 measured bandwidth. Frequencies and bin spacing are nominal, not calibrated.
 Sweeps measure different ranges at different times; a strong bin does not prove
 a simultaneous, sustained or malicious event.
+
+### Portable SigMF captures
+
+Use the paired `.sigmf-meta` and `.sigmf-data` files from a receiver or recording
+tool that exports SigMF 1.x. On the import host this requires Python and NumPy,
+not SoapySDR or a connected radio. The bridge needs the sample rate, selected
+capture's center frequency, and its UTC `core:datetime`. It supports complex
+8-, 16-, and 32-bit signed or unsigned integers and 32- or 64-bit floats in the
+defined byte orders. It reads I then Q, honors `core:offset`, and can select a
+channel from interleaved data.[19][20]
+
+```sh
+python -m collectors.sigmf_survey --meta capture.sigmf-meta \
+  --source recording --stdout
+```
+
+The default is the first capture and first channel. Use zero-based
+`--capture-index` or `--channel` to select another. The bridge analyzes up to
+64 complete FFT blocks from the selected capture's start without crossing a
+retune. It accepts metadata up to 512 KiB and up to 16 channels. This is a
+spectrum snapshot, not a full-file spectrogram. It does not read real-only
+samples, archives, or non-conforming datasets with extra headers or trailers.
+Unknown required extensions are rejected instead of being silently ignored.
+Integer results are storage-referenced dBFS; floats are dB relative, not dBm.
+
+With `--stdout`, old captures can be inspected without a network request. To
+show a recent capture under **Measured surveys**, use the scoped collector key
+and `--ha-url` instead. The original capture timestamp must be within the
+120-second survey freshness window; an upload never makes old RF data new.
+Only frequency bounds, the selected source ID, time, and FFT-bin powers are
+sent. Raw samples and sidecar annotations are not sent. Surveys cannot trigger
+the sustained-rise alarm.
 
 ## Alerts and freshness
 
@@ -277,8 +327,8 @@ coverage state separately from the RF power-rise status.
 
 When a collector explicitly declares a nominal report interval, the freshness
 period is three report intervals, with a four-second minimum. The bundled
-continuous collector declares its configured report-window length as the nominal
-interval. Older collectors without cadence metadata keep the 35-second freshness
+continuous collector declares its complete-FFT aggregation duration as the
+nominal interval. Older collectors without cadence keep the 35-second freshness
 period. An already-aged sample gets a shorter remaining period at receipt. Home
 Assistant schedules expiry on its monotonic clock rather than waiting for the
 dashboard or the Wi-Fi/Bluetooth refresh. This detects missing **telemetry**,
@@ -349,7 +399,7 @@ has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 labels. A remote Wi-Fi report expires after 45 seconds.
 
 For a wideband report, send `kind: "sweep"`, `source`, `unit`, optional
-`backend` (`external`, `rtl_power`, `hackrf_sweep`), and `segments`. Each
+`backend` (`external`, `rtl_power`, `hackrf_sweep`, `sigmf`), and `segments`. Each
 segment is
 `[lower_edge_hz, upper_edge_hz, observed_at_utc_seconds, [powers_db]]`. Bins
 span the segment evenly; gaps between segments are not filled. A report becomes
@@ -407,3 +457,13 @@ own HA server on container loopback and submits labeled test measurements. See
 [17] <https://raw.githubusercontent.com/torvalds/linux/v6.18/Documentation/userspace-api/netlink/intro.rst>
 
 [18] <https://raw.githubusercontent.com/home-assistant/home-assistant.io/current/source/_docs/automation/trigger.markdown>
+
+[19] <https://raw.githubusercontent.com/sigmf/SigMF/v1.2.6/sigmf-schema.json>
+
+[20] <https://sigmf.org>
+
+[21] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/include/SoapySDR/Device.hpp>
+
+[22] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/python/SoapySDR.in.i>
+
+[23] <https://raw.githubusercontent.com/pothosware/SoapySDR/640ac414f7c8bd77a581661d5d99372cd79419f3/swig/python/SoapySDR.in.i>

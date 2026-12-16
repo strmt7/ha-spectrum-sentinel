@@ -13,6 +13,9 @@ secrets.yaml
 *.zip
 *.tar.gz
 *.csv
+*.sigmf
+*.sigmf-data
+*.sigmf-meta
 inventory*.json
 hardware-report*.json
 *.pem

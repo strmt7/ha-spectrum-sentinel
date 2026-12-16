@@ -1,8 +1,10 @@
 """Bounded continuous RX windows, per-bin power statistics, and latest-only output."""
 
+import math
 import sys
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from threading import Condition, Thread
 from uuid import uuid4
 
@@ -10,6 +12,18 @@ import numpy as np
 
 CHUNK_BLOCKS = 128
 MAX_CONSECUTIVE_GAPS = 5
+MAX_STAGED_SAMPLES = 65_536
+CONTINUOUS_SLACK_S = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class StreamFormat:
+    """The Soapy RX buffer layout and reference used for reported power."""
+
+    name: str
+    component_dtype: np.dtype | None = None
+    scale: float = 1.0
+    unit: str = "dBFS"
 
 
 class SpectrumWindow:
@@ -45,6 +59,7 @@ class SpectrumWindow:
         session=None,
         sequence=None,
         report_interval=None,
+        unit="dBFS",
     ):
         if not self.count:
             raise ValueError("No complete FFT block")
@@ -64,18 +79,18 @@ class SpectrumWindow:
             "measured_at": measured_at,
             "start_hz": center + (self.crop - size // 2) * step,
             "step_hz": step,
-            "unit": "dBFS",
+            "unit": unit,
             "values_db": to_db(self.total / self.count),
             "peak_hold_db": to_db(self.peak),
             "acquisition": acquisition,
         }
 
 
-def make_frame(blocks, source, center, rate, measured_at):
+def make_frame(blocks, source, center, rate, measured_at, *, unit="dBFS"):
     """Compute both mean linear power and within-window peak power per FFT bin."""
     window = SpectrumWindow(blocks.shape[1])
     window.add(blocks)
-    return window.frame(source, center, rate, measured_at)
+    return window.frame(source, center, rate, measured_at, unit=unit)
 
 
 @contextmanager
@@ -92,16 +107,22 @@ def active_stream(device, stream):
 
 
 class _StreamReader:
-    def __init__(self, api, device, stream, *, rate=None):
+    def __init__(self, api, device, stream, *, rate=None, sample_format=None):
         self.device = device
         self.stream = stream
         self.rate = rate
         self.mtu = device.getStreamMTU(stream)
-        self.end_flags = api.SOAPY_SDR_END_ABRUPT
-        if rate is not None:
-            self.end_flags |= api.SOAPY_SDR_END_BURST
+        self.abrupt_flag = api.SOAPY_SDR_END_ABRUPT
+        self.burst_flag = api.SOAPY_SDR_END_BURST
         self.has_time = api.SOAPY_SDR_HAS_TIME
-        self.previous = None
+        self.timestamp_origin: tuple[int, int] | None = None
+        self.samples_read = 0
+        self.sample_format = sample_format
+        self.staging: np.ndarray | None = None
+
+    def reset_timing(self):
+        self.timestamp_origin = None
+        self.samples_read = 0
 
     def read_into(self, samples, deadline):
         """Fill one buffer completely; never pad failed or incomplete hardware reads."""
@@ -113,64 +134,111 @@ class _StreamReader:
             size = samples.size - offset
             if self.mtu > 0:
                 size = min(size, self.mtu)
+            encoding = self.sample_format
+            pairs = None
+            scale = 1.0
+            if encoding is not None and encoding.component_dtype is not None:
+                size = min(size, MAX_STAGED_SAMPLES)
+                staging = self.staging
+                if staging is None or len(staging) < size:
+                    staging = np.empty((size, 2), dtype=encoding.component_dtype)
+                    self.staging = staging
+                pairs = staging[:size]
+                buffer = pairs.ravel()
+                scale = encoding.scale
+            else:
+                buffer = samples[offset : offset + size]
             result = self.device.readStream(
                 self.stream,
-                [samples[offset : offset + size]],
+                [buffer],
                 size,
                 timeoutUs=remaining,
             )
-            if not 0 < result.ret <= size or result.flags & self.end_flags:
+            premature_end = bool(result.flags & self.burst_flag) and (
+                self.rate is not None or offset + result.ret < samples.size
+            )
+            if (
+                not 0 < result.ret <= size
+                or result.flags & self.abrupt_flag
+                or premature_end
+            ):
                 raise OSError(
                     f"Discontinuous RX read (code {result.ret}, flags {result.flags})"
                 )
             if self.rate is not None and result.flags & self.has_time:
-                if self.previous is not None:
-                    stamp, count = self.previous
+                if self.timestamp_origin is None:
+                    self.timestamp_origin = (result.timeNs, self.samples_read)
+                else:
+                    stamp, count = self.timestamp_origin
                     period = 1e9 / self.rate
-                    if abs((result.timeNs - stamp) - count * period) > max(
-                        200, 2 * period
-                    ):
+                    expected = (self.samples_read - count) * period
+                    if abs((result.timeNs - stamp) - expected) > max(200, 2 * period):
                         raise OSError("RX sample timestamp discontinuity")
-                self.previous = (result.timeNs, result.ret)
-            else:
-                self.previous = None
+            if pairs is not None:
+                values = pairs[: result.ret].astype(np.float64)
+                try:
+                    with np.errstate(over="raise", invalid="raise"):
+                        values /= scale
+                except FloatingPointError as error:
+                    raise OSError("Invalid I/Q amplitude in RX buffer") from error
+                if not np.isfinite(values).all() or np.max(np.abs(values)) > 1e4:
+                    raise OSError("Invalid I/Q amplitude in RX buffer")
+                dest = samples[offset : offset + result.ret]
+                dest.real = values[:, 0]
+                dest.imag = values[:, 1]
+            self.samples_read += result.ret
             offset += result.ret
 
 
-def read_burst(api, device, stream, blocks):
+def read_burst(api, device, stream, blocks, *, sample_format=None):
     with active_stream(device, stream):
-        _StreamReader(api, device, stream).read_into(
+        _StreamReader(api, device, stream, sample_format=sample_format).read_into(
             blocks.ravel(), time.monotonic() + 2
         )
 
 
 def continuous_frames(
-    api, device, stream, source, center, rate, size, window_s, *, on_gap=None
+    api,
+    device,
+    stream,
+    source,
+    center,
+    rate,
+    size,
+    window_s,
+    *,
+    on_gap=None,
+    sample_format=None,
 ):
     """Keep RX active across valid windows. Sequence holes expose discarded windows."""
     if not 0.5 <= window_s <= 5:
         raise ValueError("Continuous RX windows must be 0.5–5 seconds")
-    blocks = max(1, round(rate * window_s / size))
+    blocks = math.ceil(rate * window_s / size)
+    duration = blocks * size / rate
     buf = np.empty((min(CHUNK_BLOCKS, blocks), size), dtype=np.complex64)
     session = uuid4().hex
     sequence = consecutive_gaps = 0
-    reader = _StreamReader(api, device, stream, rate=rate)
+    reader = _StreamReader(api, device, stream, rate=rate, sample_format=sample_format)
     with active_stream(device, stream):
+        due = time.monotonic()
         while True:
             sequence += 1
             window = SpectrumWindow(size)
-            deadline = time.monotonic() + blocks * size / rate + 2
+            due += duration
+            deadline = due + CONTINUOUS_SLACK_S
             try:
                 for start in range(0, blocks, len(buf)):
                     chunk = buf[: min(len(buf), blocks - start)]
                     reader.read_into(chunk.ravel(), deadline)
                     window.add(chunk)
-                if time.monotonic() > deadline:
+                completed = time.monotonic()
+                if completed > deadline:
                     raise TimeoutError(
                         "Receiver or processor did not keep up with the sample stream"
                     )
             except OSError as error:
-                reader.previous = None
+                reader.reset_timing()
+                due = time.monotonic()
                 consecutive_gaps += 1
                 if on_gap is not None:
                     on_gap(error)
@@ -180,6 +248,8 @@ def continuous_frames(
                     ) from error
                 continue
             consecutive_gaps = 0
+            # A fast or buffered read must not bank extra slack for later stalls.
+            due = min(due, completed)
             yield window.frame(
                 source,
                 center,
@@ -187,7 +257,8 @@ def continuous_frames(
                 time.time(),
                 session=session,
                 sequence=sequence,
-                report_interval=window_s,
+                report_interval=duration,
+                unit=sample_format.unit if sample_format else "dBFS",
             )
 
 
