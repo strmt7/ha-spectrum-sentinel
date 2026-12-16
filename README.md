@@ -44,6 +44,8 @@ existing sensors without opening a device or assuming what medium they observed.
   compatible receive driver, a suitable antenna and a supported tuning
   range/sample rate. The supplied collector uses the standard SoapySDR RX stream
   and reports relative power, not calibrated dBm.[4][5]
+  The [Linux collector image](docs/soapy-collector-container.md) packages the
+  native dependencies and starts with a software check that does not open a radio.
 - **Stock `rtl_power` or `hackrf_sweep` CSV:** Sequential power survey, measured
   bandwidth versus total span, unmeasured gaps, and band zoom. Use a dedicated
   tuner and one CSV reporting interval or sweep. The bridge reads the output of

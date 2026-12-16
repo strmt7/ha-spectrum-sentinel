@@ -43,17 +43,19 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def add_output_args(parser):
+def add_output_args(parser, *, value_action="store", flag_action="store_true"):
     dest = parser.add_mutually_exclusive_group(required=True)
-    dest.add_argument("--ha-url", help="Home Assistant HTTPS origin")
+    dest.add_argument(
+        "--ha-url", action=value_action, help="Home Assistant HTTPS origin"
+    )
     dest.add_argument(
         "--stdout",
-        action="store_true",
+        action=flag_action,
         help="Print JSON lines without making network requests",
     )
     parser.add_argument(
         "--allow-insecure-loopback",
-        action="store_true",
+        action=flag_action,
         help="Allow HTTP to a literal loopback address for local tests",
     )
 

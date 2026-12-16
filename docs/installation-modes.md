@@ -55,19 +55,22 @@ about the device.
 
 ## Provisioning direct collectors
 
-The Core package needs no radio library at install time. When a supported
-native receive provider is ready to ship for an installation mode, package its
-pinned runtime and driver-facing dependencies for that mode: a dedicated app
-image for HA OS, a sidecar image for Container, or an isolated host service for
-remote hardware. Automatically resolve and verify those dependencies inside the
-selected package. Keep device mapping and acquisition opt-in, and do not replace
-a working host driver, broaden Core's privilege, or enable a shared radio to
-make a probe pass.[3][4] `rtl-haos` provides a comparable native-versus-HA-app
-packaging example for RTL-SDR telemetry; it is not evidence that the same
-hardware receives every band or that either implementation is faster.[7]
+The Core package needs no radio library at install time. The optional
+[SoapySDR OCI package](soapy-collector-container.md) supplies the native
+dependencies for a separate Linux collector. Its default is a software-only
+check; acquisition is a separate one-shot command for an explicitly dedicated
+receiver. It does not install an HA OS app or replace the standalone collector.
 
-The shipped Marketplace package installs the integration, not a host receive
-service or driver. Qualify any such service separately with exact image and
+For other installation modes, qualify a dedicated app image for HA OS or
+an isolated host service separately. Keep device mapping and acquisition
+opt-in. Do not replace a working host driver, broaden Core's privilege, or
+enable a shared radio to make a probe pass.[3][4] `rtl-haos` provides a
+comparable native-versus-HA-app example for RTL-SDR telemetry; it is not
+evidence that the same hardware receives every band or that either
+implementation is faster.[7]
+
+The Marketplace package installs the integration, not the separate collector
+or a driver. Qualify physical support separately with exact image and
 architecture checks, clean install and removal, non-invasive discovery and
 bounded RX on dedicated hardware. Record affected interfaces, dropped windows,
 report cadence, and CPU/memory cost. A comparison against another project must

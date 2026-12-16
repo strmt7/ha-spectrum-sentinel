@@ -1,0 +1,10 @@
+**
+!collectors/
+!collectors/continuous.py
+!collectors/soapy_rx.py
+!collectors/soapy_sidecar.py
+!collectors/upload.py
+!custom_components/
+!custom_components/spectrum_observatory/
+!custom_components/spectrum_observatory/__init__.py
+!custom_components/spectrum_observatory/power.py

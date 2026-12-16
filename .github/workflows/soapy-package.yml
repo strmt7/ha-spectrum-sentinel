@@ -1,0 +1,57 @@
+name: Portable SoapySDR package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/soapy-package.yml'
+      - 'collectors/**'
+      - 'custom_components/spectrum_observatory/__init__.py'
+      - 'custom_components/spectrum_observatory/power.py'
+      - 'deploy/soapy/**'
+      - 'tests/soapy_image_smoke.py'
+      - 'tests/test_soapy*.py'
+  pull_request:
+    paths:
+      - '.github/workflows/soapy-package.yml'
+      - 'collectors/**'
+      - 'custom_components/spectrum_observatory/__init__.py'
+      - 'custom_components/spectrum_observatory/power.py'
+      - 'deploy/soapy/**'
+      - 'tests/soapy_image_smoke.py'
+      - 'tests/test_soapy*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soapy-package-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: SoapySDR receiver image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build native collector image
+        run: docker build --file deploy/soapy/Dockerfile --tag spectrum-sentinel-soapy:ci .
+      - name: Verify the actual collector image without hardware
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: python3 -B tests/soapy_image_smoke.py --image spectrum-sentinel-soapy:ci --arch "$TARGET_ARCH"

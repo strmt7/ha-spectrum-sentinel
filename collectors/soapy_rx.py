@@ -2,6 +2,7 @@
 
 import argparse
 import math
+import re
 import sys
 import time
 from contextlib import closing
@@ -29,6 +30,53 @@ INTERLEAVED = {
         ("CS8", "i1"),
     )
 }
+MAX_SNAPSHOT_RATE = 32_000_000
+SELECTOR_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
+SELECTOR_DRIVER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+
+
+class _SnapshotValue(argparse.Action):
+    """Do not let a repeated argument silently amend a snapshot request."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        seen = vars(namespace).setdefault("_snapshot_options", set())
+        if self.dest in seen:
+            parser.error(f"Specify {option_string} only once for a dedicated snapshot")
+        seen.add(self.dest)
+        setattr(namespace, self.dest, self.const if self.nargs == 0 else values)
+
+
+class _SnapshotFlag(_SnapshotValue):
+    def __init__(self, option_strings, dest, default=False, required=False, help=None):
+        super().__init__(
+            option_strings,
+            dest,
+            nargs=0,
+            const=True,
+            default=default,
+            required=required,
+            help=help,
+        )
+
+
+def _scoped_selector(value):
+    if len(value) > 512 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError(
+            "The receiver selector is too long or contains a control character"
+        )
+    parts = value.split(",")
+    if len(parts) > 16:
+        raise ValueError("Too many receiver selector fields")
+    selector = {}
+    for part in parts:
+        key, sep, field = part.partition("=")
+        key, field = key.strip(), field.strip()
+        if not sep or not field or not SELECTOR_FIELD.fullmatch(key) or key in selector:
+            raise ValueError("Use unique, nonempty name=value receiver selector fields")
+        selector[key] = field
+    if not SELECTOR_DRIVER.fullmatch(selector.get("driver", "")):
+        raise ValueError("A nonempty explicit driver is required for sidecar RX")
+    return selector
 
 
 def choose_rx_format(api, device, rx, channel):
@@ -87,59 +135,106 @@ def _stream(soapy, device, stream, args, center, rate, output, sample_format):
             publisher.offer(frame)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None, *, dedicated_snapshot=False):
+    parser = argparse.ArgumentParser(
+        description=(
+            "Take one RX snapshot using a dedicated receiver"
+            if dedicated_snapshot
+            else __doc__
+        ),
+        allow_abbrev=not dedicated_snapshot,
+    )
+    value_action = _SnapshotValue if dedicated_snapshot else "store"
+    flag_action = _SnapshotFlag if dedicated_snapshot else "store_true"
     parser.add_argument(
         "--device",
         required=True,
+        action=value_action,
         help="Soapy selector e.g. driver=rtlsdr,serial=...; use a dedicated receiver",
     )
     parser.add_argument(
         "--source",
         required=True,
+        action=value_action,
         help="Unique receiver name (letters, digits, hyphen and underscore)",
     )
-    parser.add_argument("--center-hz", type=float, required=True)
-    parser.add_argument("--rate-hz", type=float, required=True)
+    parser.add_argument("--center-hz", type=float, required=True, action=value_action)
+    parser.add_argument("--rate-hz", type=float, required=True, action=value_action)
     parser.add_argument(
         "--gain-db",
         type=float,
         required=True,
+        action=value_action,
         help="Fixed RX gain accepted by the device",
     )
-    parser.add_argument("--channel", type=int, default=0, help="Receiver channel index")
-    parser.add_argument("--fft-size", type=int, choices=[128, 256, 512], default=512)
     parser.add_argument(
-        "--averages", type=int, choices=range(1, 65), default=16, metavar="1–64"
+        "--channel",
+        type=int,
+        default=0,
+        action=value_action,
+        help="Receiver channel index",
     )
     parser.add_argument(
-        "--interval", type=float, default=3.0, help="Seconds between bursts (2–15)"
+        "--fft-size",
+        type=int,
+        choices=[128, 256, 512],
+        default=512,
+        action=value_action,
     )
     parser.add_argument(
-        "--continuous",
-        action="store_true",
-        help="Keep a compatible RX stream active without planned gaps",
+        "--averages",
+        type=int,
+        choices=range(1, 65),
+        default=16,
+        metavar="1–64",
+        action=value_action,
     )
-    parser.add_argument(
-        "--window-s",
-        type=float,
-        default=1.0,
-        help="Seconds of samples per continuous report (0.5–5)",
-    )
-    parser.add_argument(
-        "--once", action="store_true", help="Take one snapshot and exit"
-    )
-    add_output_args(parser)
-    args = parser.parse_args()
+    if dedicated_snapshot:
+        parser.add_argument(
+            "--dedicated",
+            action=flag_action,
+            required=True,
+            help="Confirm that the mapped receiver is dedicated to this snapshot",
+        )
+        parser.set_defaults(interval=3.0, continuous=False, window_s=1.0, once=True)
+    else:
+        parser.add_argument(
+            "--interval", type=float, default=3.0, help="Seconds between bursts (2–15)"
+        )
+        parser.add_argument(
+            "--continuous",
+            action="store_true",
+            help="Keep a compatible RX stream active without planned gaps",
+        )
+        parser.add_argument(
+            "--window-s",
+            type=float,
+            default=1.0,
+            help="Seconds of samples per continuous report (0.5–5)",
+        )
+        parser.add_argument(
+            "--once", action="store_true", help="Take one snapshot and exit"
+        )
+    add_output_args(parser, value_action=value_action, flag_action=flag_action)
+    args = parser.parse_args(argv)
     if not args.device.strip():
         parser.error("--device requires an explicit receiver selector")
+    selector = args.device
+    max_rate = MAX_SNAPSHOT_RATE if dedicated_snapshot else 400e6
+    if dedicated_snapshot:
+        try:
+            selector = _scoped_selector(args.device)
+        except ValueError as err:
+            parser.error(str(err))
+        if args.rate_hz > max_rate:
+            parser.error(f"Snapshot rate must not exceed {MAX_SNAPSHOT_RATE} samples/s")
     if (
         not SOURCE_ID.fullmatch(args.source)
         or not 2 <= args.interval <= 15
         or not 0.5 <= args.window_s <= 5
         or args.channel < 0
         or not 1e3 <= args.center_hz <= 100e9
-        or not 1e3 <= args.rate_hz <= 400e6
+        or not 1e3 <= args.rate_hz <= max_rate
         or not math.isfinite(args.gain_db)
     ):
         parser.error(
@@ -156,7 +251,7 @@ def main():
             f"Install the SoapySDR Python bindings on the collector host ({err})"
         )
 
-    devices = soapy.Device.enumerate(args.device)
+    devices = soapy.Device.enumerate(selector)
     if len(devices) != 1:
         parser.error(
             f"Expected exactly one matching dedicated receiver, found {len(devices)}"
@@ -173,6 +268,8 @@ def main():
     device.setGain(rx, channel, args.gain_db)
     center = device.getFrequency(rx, channel)
     rate = device.getSampleRate(rx, channel)
+    if dedicated_snapshot and not 1e3 <= rate <= max_rate:
+        parser.error("The receiver returned an unsupported snapshot sample rate")
     if not (
         1e3 <= center - rate / 2 < center + rate / 2 <= 100e9
         and rate / args.fft_size >= 1
@@ -214,7 +311,7 @@ def main():
                     return 0
             time.sleep(max(0, args.interval - (time.monotonic() - started)))
     except KeyboardInterrupt:
-        return 0
+        return 130 if dedicated_snapshot else 0
     except OSError as err:
         print(f"Receiver stopped: {err}", file=sys.stderr)
         return 1
