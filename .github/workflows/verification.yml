@@ -31,9 +31,11 @@ jobs:
       contents: read
     env:
       HA_IMAGE: ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+      PREVIOUS_INTEGRATION: '29051d3bfef7c0ab026adabb475566645d1052d0'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -72,3 +74,32 @@ jobs:
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
             --entrypoint python3 "$HA_IMAGE" /src/tests/marketplace_smoke.py
+      - name: Prepare exact source candidates without publishing a release
+        run: |
+          bundle="$RUNNER_TEMP/spectrum-release"
+          mkdir "$bundle"
+          python -B -m release_tools.candidate --commit "$PREVIOUS_INTEGRATION" --tag v0.13.0 --output "$bundle/previous"
+          python -B -m release_tools.candidate --commit "$GITHUB_SHA" --output "$bundle/current"
+          (cd "$bundle/current" && sha256sum --check SHA256SUMS)
+      - name: Verify stable Marketplace upgrade and cold restart
+        run: |
+          bundle="$RUNNER_TEMP/spectrum-release"
+          docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1.25 \
+            --pids-limit=90 --cap-drop=ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
+            --env PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$bundle/previous,target=/previous,readonly" \
+            --mount "type=bind,source=$bundle/current,target=/candidate,readonly" \
+            --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
+              --previous /previous --current /candidate
+      - name: Retain the audited candidate for release review
+        if: github.event_name == 'push' && matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-candidate-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/spectrum-release/current/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
+          overwrite: false

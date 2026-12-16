@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from hashlib import sha256
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
@@ -412,6 +413,71 @@ async def check_rise_retention(admin, ids, runtime):
     )
 
 
+async def check_collector_rotation(hass, client, entry, old_key):
+    new_key = secrets.token_urlsafe(32)
+    new_digest = sha256(new_key.encode("ascii")).hexdigest()
+    runtime = entry.runtime_data
+    options = {**(entry.options or entry.data), "key_digest": new_digest}
+    assert hass.config_entries.async_update_entry(entry, options=options)
+    assert not runtime.digest, "A committed key change left the prior feed active"
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    assert entry.runtime_data is not runtime and entry.runtime_data.digest == new_digest
+    assert new_key not in json.dumps(dict(entry.options))
+    power = {
+        "source": "rotated-fixture",
+        "measured_at": time.time(),
+        "start_hz": 100_000_000,
+        "step_hz": 1_000,
+        "unit": "dBFS",
+        "values_db": [-80.0, -78.0],
+    }
+    telemetry = {
+        "kind": "radio_telemetry",
+        "version": 1,
+        "source": "rotated-fixture",
+        "medium": "example-fsk",
+        "measured_at": time.time(),
+        "window_s": 1,
+        "metrics": {"snr_db": 15},
+    }
+    for route, payload in (("power", power), ("telemetry", telemetry)):
+        endpoint = f"{ORIGIN}/api/{DOMAIN}/{route}"
+        for key, expected in ((old_key, 403), (new_key, 202)):
+            async with client.post(
+                endpoint, json=payload, headers={"X-Spectrum-Key": key}
+            ) as reply:
+                assert reply.status == expected, (
+                    route,
+                    reply.status,
+                    await reply.text(),
+                )
+    runtime = entry.runtime_data
+    assert hass.config_entries.async_update_entry(
+        entry, options={**options, "key_digest": ""}
+    )
+    assert not runtime.digest, "Disabling the feed left the prior credential effective"
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    assert entry.runtime_data is not runtime and not entry.runtime_data.digest
+    for route in ("power", "telemetry"):
+        async with client.post(
+            f"{ORIGIN}/api/{DOMAIN}/{route}", headers={"X-Spectrum-Key": new_key}
+        ) as reply:
+            assert reply.status == 404, (route, reply.status)
+    assert hass.config_entries.async_update_entry(entry, options=options)
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    runtime = entry.runtime_data
+    assert runtime.digest == new_digest
+    assert hass.config_entries.async_update_entry(
+        entry, options={**options, "expected_receivers": ["rotated-fixture"]}
+    )
+    assert not runtime.digest, (
+        "A previous configuration stayed active with the same key"
+    )
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    assert entry.runtime_data is not runtime and entry.runtime_data.digest == new_digest
+    print("PASS: collector rotation and disablement revoke prior authorization")
+
+
 async def run(config_dir):
     if sys.platform != "linux":
         raise RuntimeError("Use the network-isolated Linux Home Assistant image")
@@ -488,12 +554,17 @@ async def run(config_dir):
                     assert panels["spectrum-observatory"]["require_admin"] is True, (
                         panels
                     )
-                    async with client.get(
-                        ORIGIN + "/spectrum_observatory/panel.js"
-                    ) as asset:
+                    panel = panels["spectrum-observatory"]["config"]["_panel_custom"]
+                    expected_asset = (
+                        SRC / "custom_components" / DOMAIN / "panel.js"
+                    ).read_bytes()
+                    module_url = panel["module_url"]
+                    assert module_url == (
+                        f"/{DOMAIN}/panel.js?sha256={sha256(expected_asset).hexdigest()}"
+                    ), "The panel module URL is not bound to its shipped bytes"
+                    async with client.get(ORIGIN + module_url) as asset:
                         assert (
-                            asset.status == 200
-                            and "spectrum-observatory-panel" in await asset.text()
+                            asset.status == 200 and await asset.read() == expected_asset
                         )
                     await ws_call(
                         ordinary, 1, DOMAIN + "/snapshot", error="unauthorized"
@@ -1371,7 +1442,12 @@ async def run(config_dir):
                         evidence_id=evidence_id,
                     )
                     await check_rise_retention(admin, admin_ids, entry.runtime_data)
+                    await check_collector_rotation(hass, client, entry, key)
                     assert await hass.config_entries.async_unload(entry.entry_id)
+                    async with client.post(
+                        endpoint, json=payload, headers=auth
+                    ) as result:
+                        assert result.status == 404, result.status
                     print(
                         "PASS: remote Wi-Fi ingest; clean unload removes panel and revokes ingestion"
                     )

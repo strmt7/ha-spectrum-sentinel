@@ -27,6 +27,10 @@ cache from a current sample, stale relay, or receiver that never reported.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
 existing sensors without opening a device or assuming what medium they observed.
 
+See [release verification](docs/release-readiness.md) for reproducible source
+candidates and upgrade checks, and [security policy](SECURITY.md) for private
+reporting and collector credential handling.
+
 ## What each source can measure
 
 - **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and

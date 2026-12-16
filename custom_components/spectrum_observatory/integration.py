@@ -7,7 +7,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from datetime import timedelta
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from hmac import compare_digest
 from importlib import import_module
 from pathlib import Path
@@ -42,6 +42,7 @@ from .wifi_link import WifiLinks
 
 PANEL = "spectrum-observatory"
 ASSET = f"/{DOMAIN}/panel.js"
+PANEL_MODULE_URL = f"{DOMAIN}_panel_module_url"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 MAX_BODY = 128 * 1024
 MAX_TELEMETRY_BODY = 2 * 1024
@@ -98,6 +99,10 @@ class Runtime:
 
     @property
     def digest(self):
+        # Core replaces the immutable options mapping before the reload listener
+        # runs. Don't accept reports against a previous configuration epoch.
+        if preferences(self.entry) is not self.options:
+            return ""
         return self.options.get(DIGEST, "")
 
     @callback
@@ -335,11 +340,11 @@ class CollectorView(HomeAssistantView):
 
     async def post(self, request):
         runtime = self.hass.data.get(DOMAIN)
-        if runtime is None or not runtime.ready or not runtime.digest:
+        if runtime is None or not runtime.ready or not (digest := runtime.digest):
             raise web.HTTPNotFound()
         key = request.headers.get("X-Spectrum-Key", "")
         if not KEY_FORMAT.fullmatch(key) or not compare_digest(
-            sha256(key.encode("ascii")).hexdigest(), runtime.digest
+            sha256(key.encode("ascii")).hexdigest(), digest
         ):
             # A wrong collector key must not count as a failed HA login or ban the observer's IP.
             raise web.HTTPForbidden()
@@ -365,7 +370,11 @@ class CollectorView(HomeAssistantView):
         except TimeoutError as err:
             raise web.HTTPRequestTimeout() from err
         # The entry or key may have been removed while the request body was in flight.
-        if self.hass.data.get(DOMAIN) is not runtime or not runtime.ready:
+        if (
+            self.hass.data.get(DOMAIN) is not runtime
+            or not runtime.ready
+            or runtime.digest != digest
+        ):
             raise web.HTTPNotFound()
         evidence = None
         try:
@@ -458,16 +467,20 @@ def async_export_rise(hass, connection, message):
     connection.send_result(message["id"], export)
 
 
+def _asset_digest(path):
+    with path.open("rb") as asset:
+        return file_digest(asset, "sha256").hexdigest()
+
+
 async def async_register(hass):
+    panel_file = Path(__file__).with_name("panel.js")
+    digest = await hass.async_add_executor_job(_asset_digest, panel_file)
     hass.http.register_view(CollectorView(hass))
     hass.http.register_view(RadioTelemetryView(hass))
     await hass.http.async_register_static_paths(
-        [
-            StaticPathConfig(
-                ASSET, str(Path(__file__).with_name("panel.js")), cache_headers=False
-            )
-        ]
+        [StaticPathConfig(ASSET, str(panel_file), cache_headers=False)]
     )
+    hass.data[PANEL_MODULE_URL] = f"{ASSET}?sha256={digest}"
     websocket_api.async_register_command(hass, async_snapshot)
     websocket_api.async_register_command(hass, async_export_rise)
 
@@ -489,7 +502,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.14.0",
+            module_url=hass.data[PANEL_MODULE_URL],
             require_admin=True,
             embed_iframe=False,
         )

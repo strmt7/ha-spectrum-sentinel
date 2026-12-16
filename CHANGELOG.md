@@ -7,6 +7,12 @@
   Keep discovery and retained reports bounded, with no device polling.
 - Verify Core integration and Marketplace install and reinstall on amd64 and
   arm64 CI. Document installation modes and opt-in direct receiver provisioning.
+- Bind the sidebar module address to the shipped JavaScript instead of a
+  hard-coded version. Pause collector intake as soon as saved options change;
+  resume only when the matching runtime is loaded.
+- Build exact Git source candidates with SHA-256 receipts. Rehearse a stable
+  Marketplace upgrade from 0.13.0, failed-install restoration, and preservation
+  of configuration after a cold restart, without publishing a release.
 
 ## 0.13.0
 
