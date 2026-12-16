@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/soapy-package.yml'
+      - 'LICENSE'
       - 'collectors/**'
       - 'custom_components/spectrum_observatory/__init__.py'
       - 'custom_components/spectrum_observatory/power.py'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/soapy-package.yml'
+      - 'LICENSE'
       - 'collectors/**'
       - 'custom_components/spectrum_observatory/__init__.py'
       - 'custom_components/spectrum_observatory/power.py'

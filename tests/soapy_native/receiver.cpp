@@ -14,7 +14,9 @@
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -24,38 +26,80 @@ constexpr std::size_t total = 2 * fftSize;
 constexpr std::size_t mtu = 61;
 constexpr std::size_t chunk = 47;
 constexpr double rateHz = 128000;
+constexpr double continuousRateHz = 65536;
+constexpr std::size_t continuousMtu = 2053;
+constexpr std::size_t continuousChunk = 1537;
+constexpr std::size_t continuousSamples = 32768;
+// Let the collector accumulate a full batch of 128 FFTs in each doomed window.
+constexpr std::size_t overflowAt = 128 * fftSize + 113;
+constexpr std::size_t clockJumpAt = overflowAt + 128 * fftSize + 79;
+constexpr std::size_t recoverAt = clockJumpAt + 59;
 constexpr double centerHz = 100000000;
 constexpr double tau = 6.2831853071795864769;
-constexpr double intFullScale = 16384;
 
-enum class Mode { none, cf32, cs16, earlyEnd };
+enum class Encoding { cf32, cf64, cs8, cs16, cs32, packed };
+enum class Scenario { burst, earlyEnd, recovery };
 enum class StreamState { closed, inactive, active };
+
+struct Profile {
+    std::string_view name;
+    const char *format;
+    Encoding encoding;
+    double fullScale;
+    int toneBin;
+    bool louderFirst = false;
+    Scenario scenario = Scenario::burst;
+};
+
+constexpr Profile profiles[] = {
+    {"cf32", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13},
+    {"cs16", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, -19, true},
+    {"cf64", SOAPY_SDR_CF64, Encoding::cf64, 2.0, -27},
+    {"cs8", SOAPY_SDR_CS8, Encoding::cs8, 64.0, -16},
+    {"cs32", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, 21},
+    {"packed_only", SOAPY_SDR_CS12, Encoding::packed, 2048.0, 0},
+    {"early_end", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::earlyEnd},
+    {"continuous_recovery", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::recovery},
+};
 
 void trace(const char *event)
 {
     std::fprintf(stderr, "spectrum-native:%s\n", event);
 }
 
-Mode select(const SoapySDR::Kwargs &args)
+const Profile *select(const SoapySDR::Kwargs &args)
 {
     const auto key = args.find("driver");
     const auto mode = args.find("fixture_mode");
     if (args.size() != 2 || key == args.end() || key->second != driver || mode == args.end())
-        return Mode::none;
-    if (mode->second == "cf32") return Mode::cf32;
-    if (mode->second == "cs16") return Mode::cs16;
-    if (mode->second == "early_end") return Mode::earlyEnd;
-    return Mode::none;
+        return nullptr;
+    for (const auto &profile : profiles) {
+        if (profile.name == std::string_view(mode->second)) return &profile;
+    }
+    return nullptr;
 }
 
 SoapySDR::KwargsList find(const SoapySDR::Kwargs &args)
 {
-    return select(args) == Mode::none ? SoapySDR::KwargsList{} : SoapySDR::KwargsList{args};
+    return select(args) ? SoapySDR::KwargsList{args} : SoapySDR::KwargsList{};
+}
+
+template<typename Scalar>
+void storeIq(void *buffer, std::size_t index, double real, double imag)
+{
+    auto *iq = static_cast<Scalar *>(buffer);
+    if constexpr (std::is_integral_v<Scalar>) {
+        iq[2 * index] = static_cast<Scalar>(std::llround(real));
+        iq[2 * index + 1] = static_cast<Scalar>(std::llround(imag));
+    } else {
+        iq[2 * index] = static_cast<Scalar>(real);
+        iq[2 * index + 1] = static_cast<Scalar>(imag);
+    }
 }
 
 class Fixture final : public SoapySDR::Device {
 public:
-    explicit Fixture(Mode mode) : mode_(mode) {}
+    explicit Fixture(const Profile &profile) : profile_(profile) {}
 
     std::string getDriverKey() const override { return driver; }
     std::size_t getNumChannels(int direction) const override
@@ -66,20 +110,20 @@ public:
     std::vector<std::string> getStreamFormats(int direction, std::size_t channel) const override
     {
         requireRx(direction, channel);
-        return {format()};
+        return {profile_.format};
     }
 
     std::string getNativeStreamFormat(int direction, std::size_t channel, double &scale) const override
     {
         requireRx(direction, channel);
-        scale = mode_ == Mode::cs16 ? intFullScale : 1.0;
-        return format();
+        scale = profile_.fullScale;
+        return profile_.format;
     }
 
     void setSampleRate(int direction, std::size_t channel, double rate) override
     {
         requireRx(direction, channel);
-        if (rate != rateHz) throw std::invalid_argument("Unexpected fixture rate");
+        if (rate != expectedRate()) throw std::invalid_argument("Unexpected fixture rate");
         rate_ = rate;
     }
 
@@ -112,11 +156,12 @@ public:
     SoapySDR::Stream *setupStream(int direction, const std::string &encoding,
                                   const std::vector<std::size_t> &channels, const SoapySDR::Kwargs &args) override
     {
-        if (direction != SOAPY_SDR_RX || channels != std::vector<std::size_t>{0} || encoding != format() ||
-            !args.empty() || state_ != StreamState::closed || rate_ != rateHz || center_ != centerHz || !gainSet_)
+        if (direction != SOAPY_SDR_RX || channels != std::vector<std::size_t>{0} || encoding != profile_.format ||
+            !args.empty() || state_ != StreamState::closed || rate_ != expectedRate() ||
+            center_ != centerHz || !gainSet_ || profile_.encoding == Encoding::packed)
             throw std::invalid_argument("Unexpected fixture stream setup");
         state_ = StreamState::inactive;
-        std::fprintf(stderr, "spectrum-native:setup %s\n", format());
+        std::fprintf(stderr, "spectrum-native:setup %s\n", profile_.format);
         // SoapySDR treats this pointer as an opaque handle; it is never dereferenced.
         return reinterpret_cast<SoapySDR::Stream *>(&state_);
     }
@@ -125,7 +170,7 @@ public:
     {
         if (static_cast<const void *>(stream) != &state_ || state_ == StreamState::closed)
             throw std::logic_error("Fixture stream is not open");
-        return mtu;
+        return expectedMtu();
     }
 
     int activateStream(SoapySDR::Stream *stream, int flags, long long, std::size_t count) override
@@ -134,6 +179,8 @@ public:
         if (flags || count) return SOAPY_SDR_NOT_SUPPORTED;
         state_ = StreamState::active;
         cursor_ = 0;
+        overflowSent_ = false;
+        clockOffset_ = 0;
         trace("activate");
         return 0;
     }
@@ -144,7 +191,7 @@ public:
         flags = 0;
         timeNs = 0;
         if (static_cast<const void *>(stream) != &state_ || state_ == StreamState::closed ||
-            !buffers || !buffers[0] || requested == 0 || requested > mtu || timeoutUs < 0) {
+            !buffers || !buffers[0] || requested == 0 || requested > expectedMtu() || timeoutUs < 0) {
             trace("read invalid");
             return SOAPY_SDR_STREAM_ERROR;
         }
@@ -153,31 +200,44 @@ public:
             std::this_thread::sleep_for(std::chrono::microseconds(timeoutUs));
             return SOAPY_SDR_TIMEOUT;
         }
-        if (cursor_ >= total || (mode_ == Mode::earlyEnd && cursor_ != 0)) {
+        const auto limit = recovering() ? recoverAt + continuousSamples : total;
+        if (cursor_ >= limit || (profile_.scenario == Scenario::earlyEnd && cursor_ != 0)) {
             trace("read after end");
             return SOAPY_SDR_STREAM_ERROR;
         }
 
-        const auto count = std::min({chunk, requested, total - cursor_});
+        if (recovering() && cursor_ == overflowAt && !overflowSent_) {
+            trace("overflow");
+            overflowSent_ = true;
+            clockOffset_ += 16;
+            return SOAPY_SDR_OVERFLOW;
+        }
+        if (recovering() && cursor_ == clockJumpAt) {
+            trace("clock discontinuity");
+            clockOffset_ += 64;
+        }
+
+        const auto boundary = recovering() ? nextBoundary(limit) : limit;
+        const auto count = std::min({recovering() ? continuousChunk : chunk, requested, boundary - cursor_});
         flags = SOAPY_SDR_HAS_TIME;
-        if (mode_ == Mode::earlyEnd) flags |= SOAPY_SDR_END_BURST;
-        timeNs = std::llround(cursor_ * (1e9 / rate_));
-        const int toneBin = mode_ == Mode::cs16 ? -19 : 13;
+        if (profile_.scenario == Scenario::earlyEnd) flags |= SOAPY_SDR_END_BURST;
+        timeNs = std::llround((cursor_ + clockOffset_) * (1e9 / rate_));
+        const bool discarded = recovering() && cursor_ < recoverAt;
+        const int toneBin = discarded ? -19 : profile_.toneBin;
         for (std::size_t i = 0; i < count; ++i) {
             const double phase = tau * toneBin * static_cast<double>((cursor_ + i) % fftSize) / fftSize;
             const bool firstWindow = cursor_ + i < fftSize;
-            const bool louder = mode_ == Mode::cs16 ? firstWindow : !firstWindow;
-            const double amplitude = louder ? 0.5 : 0.25;
-            const double inPhase = amplitude * std::cos(phase);
-            const double quadrature = amplitude * std::sin(phase);
-            if (mode_ == Mode::cs16) {
-                auto *iq = static_cast<std::int16_t *>(buffers[0]);
-                iq[2 * i] = static_cast<std::int16_t>(std::lround(inPhase * intFullScale));
-                iq[2 * i + 1] = static_cast<std::int16_t>(std::lround(quadrature * intFullScale));
-            } else {
-                auto *iq = static_cast<float *>(buffers[0]);
-                iq[2 * i] = static_cast<float>(inPhase);
-                iq[2 * i + 1] = static_cast<float>(quadrature);
+            const bool louder = profile_.louderFirst ? firstWindow : !firstWindow;
+            const double amplitude = discarded ? 0.9 : (recovering() || louder ? 0.5 : 0.25);
+            const double real = amplitude * profile_.fullScale * std::cos(phase);
+            const double imag = amplitude * profile_.fullScale * std::sin(phase);
+            switch (profile_.encoding) {
+            case Encoding::cf32: storeIq<float>(buffers[0], i, real, imag); break;
+            case Encoding::cf64: storeIq<double>(buffers[0], i, real, imag); break;
+            case Encoding::cs8: storeIq<std::int8_t>(buffers[0], i, real, imag); break;
+            case Encoding::cs16: storeIq<std::int16_t>(buffers[0], i, real, imag); break;
+            case Encoding::cs32: storeIq<std::int32_t>(buffers[0], i, real, imag); break;
+            case Encoding::packed: return SOAPY_SDR_NOT_SUPPORTED;
             }
         }
         cursor_ += count;
@@ -202,7 +262,17 @@ public:
     }
 
 private:
-    const char *format() const { return mode_ == Mode::cs16 ? SOAPY_SDR_CS16 : SOAPY_SDR_CF32; }
+    bool recovering() const { return profile_.scenario == Scenario::recovery; }
+    double expectedRate() const { return recovering() ? continuousRateHz : rateHz; }
+    std::size_t expectedMtu() const { return recovering() ? continuousMtu : mtu; }
+
+    std::size_t nextBoundary(std::size_t limit) const
+    {
+        for (auto boundary : {overflowAt, clockJumpAt, recoverAt}) {
+            if (cursor_ < boundary) return boundary;
+        }
+        return limit;
+    }
 
     static void requireRx(int direction, std::size_t channel)
     {
@@ -216,19 +286,21 @@ private:
             throw std::logic_error("Unexpected fixture stream state");
     }
 
-    const Mode mode_;
+    const Profile &profile_;
     double rate_ = 0;
     double center_ = 0;
     bool gainSet_ = false;
     StreamState state_ = StreamState::closed;
     std::size_t cursor_ = 0;
+    bool overflowSent_ = false;
+    std::size_t clockOffset_ = 0;
 };
 
 SoapySDR::Device *make(const SoapySDR::Kwargs &args)
 {
-    const auto mode = select(args);
-    if (mode == Mode::none) throw std::invalid_argument("Fixture needs an explicit test mode");
-    return new Fixture(mode);
+    const auto *profile = select(args);
+    if (!profile) throw std::invalid_argument("Fixture needs an explicit test mode");
+    return new Fixture(*profile);
 }
 
 struct Registration {

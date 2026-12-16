@@ -31,6 +31,11 @@ See [release verification](docs/release-readiness.md) for reproducible source
 candidates and upgrade checks, and [security policy](SECURITY.md) for private
 reporting and collector credential handling.
 
+[Receiver compatibility tests](docs/receiver-compatibility-testing.md) explain
+how we verify driver behavior without treating synthetic input as hardware
+qualification. Spectrum Sentinel source is [MIT licensed](LICENSE); packaged
+third-party components keep their own licenses.
+
 ## What each source can measure
 
 - **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and

@@ -5,6 +5,7 @@ import json
 import math
 import re
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -65,8 +66,10 @@ def execute(image, args=(), *, entrypoint=None, mount=None, fixture=None, status
 
 
 DEPENDENCIES = """import json, os, shutil
+from hashlib import sha256
 from pathlib import Path
 import numpy, SoapySDR
+from collectors.continuous import CHUNK_BLOCKS
 assert os.getuid() == 65534 and os.getgid() == 65534
 assert shutil.which('c++') is None and not Path('tests').exists() and not Path('/native').exists()
 paths = SoapySDR.listModules()
@@ -78,6 +81,8 @@ for index, path in enumerate(paths, 1):
     if any(SoapySDR.getLoaderResult(path).values()):
         raise RuntimeError(f'Packaged module {index} reported a registration error')
 print(json.dumps({"native_modules_loaded": len(paths), "uid": os.getuid(), "numpy": numpy.__version__,
+                  "project_license_sha256": sha256(Path("LICENSE").read_bytes()).hexdigest(),
+                  "fft_chunk_blocks": CHUNK_BLOCKS,
                   "reports_native_scale": hasattr(SoapySDR, "NativeStreamFormat")}))
 """
 RX_COMMAND = (
@@ -118,7 +123,7 @@ def native_snapshot(image, fixture, mode, *, status=0, dedicated=True):
     return execute(image, args, fixture=fixture, status=status)
 
 
-def native_reads(result, sample_format):
+def native_reads(result, sample_format, *, faults=(), mtu=61, chunk=47):
     trace = fixture_trace(result)
     if trace[:3] != ["load", f"setup {sample_format}", "activate"] or trace[-2:] != [
         "deactivate",
@@ -126,15 +131,106 @@ def native_reads(result, sample_format):
     ]:
         raise RuntimeError(f"Unexpected native stream lifecycle: {trace}")
     reads = []
+    observed_faults = []
+    delivered_so_far = 0
     for event in trace[3:-2]:
+        if event in ("overflow", "clock discontinuity"):
+            observed_faults.append((event, delivered_so_far))
+            continue
         match = re.fullmatch(r"read (\d+) (\d+)", event)
         if not match:
             raise RuntimeError(f"Unexpected native stream event: {event}")
         requested, delivered = map(int, match.groups())
-        if not 0 < delivered <= min(requested, 47) or requested > 61:
+        if not 0 < delivered <= min(requested, chunk) or requested > mtu:
             raise RuntimeError(f"Invalid native I/Q element count: {event}")
         reads.append((requested, delivered))
+        delivered_so_far += delivered
+    if tuple(observed_faults) != faults:
+        raise RuntimeError(f"Wrong native fault order or boundary: {observed_faults}")
     return reads
+
+
+def native_continuous_recovery(image, fixture):
+    result = execute(
+        image,
+        (
+            "-B",
+            "-m",
+            "collectors.soapy_rx",
+            "--continuous",
+            "--once",
+            "--stdout",
+            "--device",
+            f"driver={FIXTURE_DRIVER},fixture_mode=continuous_recovery",
+            "--source=fixture-recovery",
+            "--center-hz=100000000",
+            "--rate-hz=65536",
+            "--gain-db=10",
+            "--fft-size=128",
+            "--window-s=0.5",
+        ),
+        entrypoint=PYTHON,
+        fixture=fixture,
+    )
+    reads = native_reads(
+        result,
+        "CF32",
+        faults=(("overflow", 16_497), ("clock discontinuity", 32_960)),
+        mtu=2_053,
+        chunk=1_537,
+    )
+    if sum(delivered for _, delivered in reads) != 65_787:
+        raise RuntimeError("Recovered window did not read exactly 32768 new elements")
+    gaps = [
+        line
+        for line in result.stderr.splitlines()
+        if line.startswith("Dropped RX window:")
+    ]
+    if gaps != [
+        "Dropped RX window: Discontinuous RX read (code -4, flags 0)",
+        "Dropped RX window: RX sample timestamp discontinuity",
+    ]:
+        raise RuntimeError(f"Continuous collector lost a native gap: {gaps}")
+    frame = json.loads(result.stdout)
+    capture = frame["acquisition"]
+    session = capture.get("session")
+    values, peaks = frame["values_db"], frame["peak_hold_db"]
+    if (
+        len(values) != 104
+        or len(peaks) != 104
+        or not all(map(math.isfinite, values + peaks))
+    ):
+        raise RuntimeError("Recovered native window has the wrong I/Q-derived grid")
+    peak = max(range(len(values)), key=values.__getitem__)
+    peak_hz = frame["start_hz"] + peak * frame["step_hz"]
+    # The fixture leaves a louder tone at bin -19 in the abandoned chunks.
+    discarded_index = 52 - 19
+    if (
+        frame["source"] != "fixture-recovery"
+        or frame["unit"] != "dBFS"
+        or frame["start_hz"] != 99_973_376
+        or frame["step_hz"] != 512
+        or peak_hz != 100_006_656
+        or not math.isclose(values[peak], -6.02, abs_tol=0.03)
+        or not math.isclose(peaks[peak], -6.02, abs_tol=0.03)
+        or peaks[discarded_index] >= -30
+        or not isinstance(session, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", session)
+        or capture
+        != {
+            "mode": "continuous",
+            "window_s": 0.5,
+            "sequence": 3,
+            "report_interval_s": 0.5,
+            "session": session,
+        }
+    ):
+        raise RuntimeError("Gap recovery did not preserve sequence or correct FFT data")
+    return {
+        "sequence": capture["sequence"],
+        "completed_elements": 32_768,
+        "peak_hz": peak_hz,
+    }
 
 
 def native_rx(image, fixture, reports_native_scale):
@@ -147,9 +243,12 @@ def native_rx(image, fixture, reports_native_scale):
     if denied.stdout or "--dedicated" not in denied.stderr or fixture_trace(denied):
         raise RuntimeError("Consent check reached the native fixture")
     spectra = {}
-    for mode, sample_format, frequency in (
-        ("cf32", "CF32", 100_013_000),
-        ("cs16", "CS16", 99_981_000),
+    for mode, sample_format, frequency, storage_amplitude, tolerance in (
+        ("cf32", "CF32", 100_013_000, 0.5, 0.04),
+        ("cs16", "CS16", 99_981_000, 0.25, 0.04),
+        ("cf64", "CF64", 99_973_000, 1.0, 0.04),
+        ("cs8", "CS8", 99_984_000, 0.25, 0.14),
+        ("cs32", "CS32", 100_021_000, 0.25, 0.04),
     ):
         result = native_snapshot(image, fixture, mode)
         reads = native_reads(result, sample_format)
@@ -171,7 +270,7 @@ def native_rx(image, fixture, reports_native_scale):
         unit, high_amplitude = (
             ("dBFS", 0.5)
             if mode == "cf32" or reports_native_scale
-            else ("dB relative", 0.25)
+            else ("dB relative", storage_amplitude)
         )
         # One window has half the other's amplitude. CS16 puts the louder one
         # first to distinguish peak hold from keeping only the last window.
@@ -186,8 +285,8 @@ def native_rx(image, fixture, reports_native_scale):
             or frame["unit"] != unit
             or frame["acquisition"] != {"mode": "burst", "window_s": 0.002}
             or peaks[peak] != max(peaks)
-            or not math.isclose(values[peak], expected_mean, abs_tol=0.04)
-            or not math.isclose(peaks[peak], expected_peak, abs_tol=0.04)
+            or not math.isclose(values[peak], expected_mean, abs_tol=tolerance)
+            or not math.isclose(peaks[peak], expected_peak, abs_tol=tolerance)
         ):
             raise RuntimeError(f"Incorrect native {sample_format} FFT result")
         spectra[mode] = {
@@ -204,7 +303,21 @@ def native_rx(image, fixture, reports_native_scale):
         or native_reads(incomplete, "CF32") != [(61, 47)]
     ):
         raise RuntimeError("Premature native burst did not fail and clean up")
-    return {**spectra, "premature_burst_rejected": True}
+    packed = native_snapshot(image, fixture, "packed_only", status=2)
+    if (
+        packed.stdout
+        or "No supported RX stream format" not in packed.stderr
+        or fixture_trace(packed) != ["load"]
+    ):
+        raise RuntimeError(
+            "The packed-only receiver should be rejected without opening a stream"
+        )
+    return {
+        **spectra,
+        "premature_burst_rejected": True,
+        "packed_only_rejected": True,
+        "continuous_recovery": native_continuous_recovery(image, fixture),
+    }
 
 
 def main():
@@ -261,6 +374,14 @@ def main():
     )
     if native["native_modules_loaded"] != len(modules):
         raise RuntimeError("Native module load count differs from inventory")
+    project_license = Path(__file__).resolve().parents[1] / "LICENSE"
+    if (
+        native["project_license_sha256"]
+        != sha256(project_license.read_bytes()).hexdigest()
+    ):
+        raise RuntimeError("The image did not preserve the project license")
+    if not 0 < native["fft_chunk_blocks"] * 128 <= 16_384:
+        raise RuntimeError("The fault profile must cross a completed FFT batch")
     denied = execute(args.image, RX_COMMAND, status=2)
     if denied.stdout or "--dedicated" not in denied.stderr:
         raise RuntimeError("Snapshot without dedicated consent did not fail closed")

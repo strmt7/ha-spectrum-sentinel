@@ -29,12 +29,13 @@ docker run --rm --network none --read-only --cap-drop ALL \
 Native amd64 and arm64 CI builds verify the image architecture and
 non-root user, check the real Python/Soapy ABI and installed module inventory,
 and load the packaged plugins in an isolated test. The ordinary Python tests
-exercise a driver double. A separate CI-only C++ module exercises the actual
-SoapySDR loader, Python binding and packaged `snapshot` command. It generates
-`CF32` and `CS16` samples with two window amplitudes to check mean power and
-peak hold separately. It returns short reads and terminates one burst early to
-verify that the collector closes the stream without publishing a frame. The
-I/Q layouts and per-channel element counts follow the native API.[7]
+exercise a driver double. A separate CI-only C++ module exercises the real
+SoapySDR loader, Python binding, and packaged `snapshot` command in five I/Q
+formats. It tests short reads, mean power, peak hold, refusal of packed-only
+samples, and cleanup after an early burst. It also checks the standalone
+continuous collector's recovery after an overflow and a timestamp jump. The
+[conformance profiles](receiver-compatibility-testing.md) describe which
+checks passed through the native I/Q and element-count contract.[7]
 
 The test module is built separately, then mounted as one read-only file. No
 compiler or test module is installed in the receiver image. These receiver

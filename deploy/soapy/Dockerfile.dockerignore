@@ -1,4 +1,5 @@
 **
+!LICENSE
 !collectors/
 !collectors/continuous.py
 !collectors/soapy_rx.py

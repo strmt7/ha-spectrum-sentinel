@@ -53,3 +53,12 @@ class MarketplaceLayoutTests(unittest.TestCase):
         self.assertEqual(icon[12:16], b"IHDR")
         self.assertEqual(struct.unpack(">II", icon[16:24]), (256, 256))
         self.assertLess(len(icon), 128 * 1024)
+
+    def test_project_license_is_bundled_in_the_integration_payload(self):
+        root_license = (ROOT / "LICENSE").read_bytes()
+        self.assertTrue(root_license.startswith(b"MIT License\n"))
+        installed = ROOT / "custom_components" / DOMAIN / "LICENSE"
+        self.assertTrue(
+            installed.is_file(), "The Marketplace install needs the license notice"
+        )
+        self.assertEqual(installed.read_bytes(), root_license)

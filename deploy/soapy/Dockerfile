@@ -9,6 +9,7 @@ RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/spectrum-sentinel
+COPY LICENSE ./LICENSE
 COPY collectors/continuous.py collectors/soapy_rx.py collectors/soapy_sidecar.py collectors/upload.py ./collectors/
 COPY custom_components/spectrum_observatory/__init__.py custom_components/spectrum_observatory/power.py ./custom_components/spectrum_observatory/
 
