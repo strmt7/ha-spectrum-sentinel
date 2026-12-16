@@ -4,7 +4,7 @@ import errno
 import unittest
 from unittest.mock import patch
 
-from custom_components.spectrum_observatory import wifi_hardware
+from custom_components.spectrum_observatory import wifi_hardware, wifi_interface_flags
 from custom_components.spectrum_observatory.nl80211 import PhyChannel
 
 
@@ -167,7 +167,36 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
     @patch.object(wifi_hardware.sys, "platform", "win32")
     async def test_non_linux_is_explicit_and_never_opens_netlink(self):
         inventory = wifi_hardware.WifiHardware()
-        with patch.object(wifi_hardware.nl80211, "read_phy_channels") as probe:
+        with (
+            patch.object(wifi_hardware.nl80211, "read_phy_channels") as probe,
+            patch.object(wifi_interface_flags, "read_flags") as flags,
+        ):
             await inventory.async_refresh()
             probe.assert_not_called()
+            flags.assert_not_called()
         self.assertEqual(inventory.report["state"], "unsupported")
+        self.assertEqual(
+            inventory.report["interfaces"], {"state": "unsupported", "counts": None}
+        )
+
+    @patch.object(wifi_hardware.sys, "platform", "linux")
+    async def test_interface_metadata_is_independent_of_phy_access_and_expires(self):
+        inventory = wifi_hardware.WifiHardware()
+        report = {"state": "reported", "counts": {"up": 0, "down": 1, "unknown": 0}}
+        with (
+            patch.object(
+                wifi_hardware.nl80211, "read_phy_channels", side_effect=PermissionError
+            ),
+            patch.object(
+                wifi_interface_flags, "read_flags", return_value=report
+            ) as probe,
+            patch.object(wifi_hardware, "monotonic", side_effect=[10, 14, 15]),
+        ):
+            await inventory.async_refresh()
+            await inventory.async_refresh()
+            probe.assert_called_once_with()
+        self.assertEqual(inventory.snapshot(134)["state"], "unavailable")
+        self.assertEqual(inventory.snapshot(134)["interfaces"], report)
+        self.assertEqual(
+            inventory.snapshot(135)["interfaces"], {"state": "stale", "counts": None}
+        )

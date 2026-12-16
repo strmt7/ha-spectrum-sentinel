@@ -15,6 +15,7 @@ COMPONENT = f"custom_components/{DOMAIN}"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}\Z")
 PORTABLE_PATH = re.compile(r"[A-Za-z0-9_.@/+-]{1,240}\Z")
+RESERVED_COMPONENT = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\Z", re.I)
 MAX_FILES = 512
 MAX_FILE = 4 * 1024 * 1024
 MAX_SOURCE = 16 * 1024 * 1024
@@ -61,7 +62,7 @@ def _paths(repo, commit):
     if not 1 <= len(entries) <= MAX_FILES:
         raise CandidateError("Git tree has an unsupported file count")
     paths = {}
-    folded = set()
+    namespace: dict[str, tuple[str, bool]] = {}
     total = 0
     for row in entries:
         attrs, sep, raw_path = row.partition(b"\t")
@@ -69,15 +70,20 @@ def _paths(repo, commit):
             raise CandidateError("Git tree has a nonportable path")
         path = raw_path.decode("ascii")
         mode, kind, blob, raw_size = attrs.decode("ascii").split()
-        if (
-            not PORTABLE_PATH.fullmatch(path)
-            or any(
-                part in ("", ".", "..") or part.endswith(".")
-                for part in path.split("/")
-            )
-            or path.casefold() in folded
+        parts = path.split("/")
+        if not PORTABLE_PATH.fullmatch(path) or any(
+            part in ("", ".", "..")
+            or part.endswith(".")
+            or RESERVED_COMPONENT.fullmatch(part.partition(".")[0])
+            for part in parts
         ):
             raise CandidateError("Git tree has an unsafe or ambiguous path")
+        for end in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:end])
+            item = (prefix, end == len(parts))
+            prior = namespace.setdefault(prefix.casefold(), item)
+            if prior != item or (item[1] and path in paths):
+                raise CandidateError("Git tree has an unsafe or ambiguous path")
         if (
             mode not in ("100644", "100755")
             or kind != "blob"
@@ -90,7 +96,6 @@ def _paths(repo, commit):
         if size > MAX_FILE or total > MAX_SOURCE:
             raise CandidateError("Git tree exceeds the source size budget")
         paths[path] = (blob, size)
-        folded.add(path.casefold())
     if not REQUIRED <= paths.keys():
         raise CandidateError("Git tree is missing required integration files")
     return paths

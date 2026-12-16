@@ -3,7 +3,9 @@
 import argparse
 import csv
 import io
+import os
 import re
+import stat
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -118,6 +120,23 @@ def parse_csv(text, backend, source, offset):
     return Sweep.from_json(report, max(seg[2] for seg in segments)).report()
 
 
+def _read_named_csv(path: Path) -> str:
+    def check(info):
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("CSV input must be a regular file")
+        if info.st_size > MAX_TEXT:
+            raise ValueError("CSV input exceeds the size limit")
+
+    def open_readonly(name, flags):
+        nonblocking = getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0)
+        return os.open(name, flags | nonblocking)
+
+    check(path.stat())
+    with open(path, "rb", opener=open_readonly) as source:
+        check(os.fstat(source.fileno()))
+        return source.read(MAX_TEXT + 1).decode("ascii")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--format", choices=FORMATS, required=True)
@@ -139,8 +158,7 @@ def main():
         if args.input == "-":
             text = sys.stdin.read(MAX_TEXT + 1)
         else:
-            with Path(args.input).open(encoding="ascii", newline="") as f:
-                text = f.read(MAX_TEXT + 1)
+            text = _read_named_csv(Path(args.input))
         report = parse_csv(text, args.format, args.source, args.utc_offset)
         if not args.stdout:
             Sweep.from_json(report, time.time())

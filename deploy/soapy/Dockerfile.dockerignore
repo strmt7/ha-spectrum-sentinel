@@ -8,4 +8,4 @@
 !custom_components/
 !custom_components/spectrum_observatory/
 !custom_components/spectrum_observatory/__init__.py
-!custom_components/spectrum_observatory/power.py
+!custom_components/spectrum_observatory/measurements.py

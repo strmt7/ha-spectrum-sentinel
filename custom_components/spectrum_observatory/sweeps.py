@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 
-from .power import MAX_SOURCES, POWER_UNITS, SOURCE_ID, _number
+from .measurements import MAX_SOURCES, POWER_UNITS, SOURCE_ID, remaining_lifetime
+from .measurements import bounded_number as _number
 
 SWEEP_TTL = 120
 MAX_SWEEP_SEGMENTS = 1536
@@ -33,9 +34,10 @@ class Sweep:
     measured_at: float
     peak_hz: float
     peak_db: float
+    deadline: float
 
     @classmethod
-    def from_json(cls, data, now):
+    def from_json(cls, data, now, *, steady_now=None):
         if not isinstance(data, dict) or data.get("kind") != "sweep":
             raise ValueError("Expected a sweep report")
         source = data.get("source")
@@ -88,6 +90,8 @@ class Sweep:
                 peak_hz = part.low + (idx + 0.5) * (part.high - part.low) / len(
                     part.powers
                 )
+        oldest = min(part.at for part in parts)
+        steady = now if steady_now is None else steady_now
         return cls(
             source,
             backend,
@@ -95,15 +99,16 @@ class Sweep:
             tuple(parts),
             tuple(bands),
             count,
-            min(part.at for part in parts),
+            oldest,
             max(part.at for part in parts),
             peak_hz,
             peak_db,
+            steady + remaining_lifetime(SWEEP_TTL, now, oldest),
         )
 
-    def stale(self, now):
+    def stale(self, steady):
         # One recent segment must not make an entire older sweep look recent.
-        return now - self.first_at > SWEEP_TTL
+        return steady > self.deadline
 
     def report(self):
         return {
@@ -147,14 +152,23 @@ class SweepFeed:
     def __init__(self):
         self._latest: dict[str, Sweep] = {}
 
-    def accept(self, data, now):
-        sweep = Sweep.from_json(data, now)
+    def accept(self, data, now, *, steady_now=None):
+        steady = now if steady_now is None else steady_now
+        sweep = Sweep.from_json(data, now, steady_now=steady)
         previous = self._latest.get(sweep.source)
         if previous is not None and sweep.measured_at <= previous.measured_at:
             raise ValueError("Sweep is not newer than the last report")
         if previous is None and len(self._latest) >= MAX_SOURCES:
-            oldest = min(self._latest.values(), key=lambda entry: entry.first_at)
-            if not oldest.stale(now):
+            oldest = min(
+                (
+                    entry
+                    for entry in self._latest.values()
+                    if entry.stale(steady) and now - entry.measured_at > SWEEP_TTL
+                ),
+                key=lambda entry: entry.deadline,
+                default=None,
+            )
+            if oldest is None:
                 raise ValueError("Sweep source limit reached")
             del self._latest[oldest.source]
         self._latest[sweep.source] = sweep

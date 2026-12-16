@@ -2,7 +2,9 @@
 
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
 
+import benchmarks.vehicle_fusion as vf
 from benchmarks.vehicle_fusion import (
     FEATURES,
     Observation,
@@ -22,7 +24,67 @@ def sightings(*, trace="302", start=0, second_count=20):
             yield Observation(trace, second, radio, goodput, signal, 2.0)
 
 
+def _pilot_csv(missing="402"):
+    # Fit targets [0, 2, 2] give an inclusive first quartile of 1.
+    # Both 401's first window and 402 are first drops.
+    # 405 is already low in its history, so it is not a first drop.
+    cases = (
+        ("302", 0, 1, 0, -65),
+        ("303", 0, 1, 2, -55),
+        ("304", 0, 1, 2, -55),
+        ("401", 0, 1, 0, -65),
+        ("401", 10, 1, 2, -55),
+        ("402", 0, 1, 0, -65),
+        ("403", 0, 1, 1, -55),
+        ("404", 0, 1, 2, -55),
+        ("405", 0, 0, 0, -65),
+    )
+    rows = [
+        "traceNr,systime,wifiType,isIperfOn,isInLap,tghptConsumer,"
+        "rssiMean,snrMean,nRetries,nBytesReceived"
+    ]
+    for trace, start, past, future, signal in cases:
+        for offset in range(10):
+            second = 1234567890 + start + offset
+            value = past if offset < 5 else future
+            rows.append(f"{trace},{second}.0,ac,1,1,{value},{signal},0,2,100")
+            if trace != missing and offset < 5:
+                rows.append(f"{trace},{second}.0,n,1,1,1,-70,0,2,100")
+    return ("\n".join(rows) + "\n").encode("ascii")
+
+
+def _fixed_fit(mode, examples, cutoff):
+    # Real scorer and vector handling; no external trainer or randomness.
+    fields = vf.MODES[mode]
+    model = vf.Logistic(
+        fields,
+        tuple(-60.0 if k == "ac_rssi_dbm" else 0.0 for k in fields),
+        (1.0,) * len(fields),
+        tuple(-1.0 if mode == "fusion" and k == "ac_rssi_dbm" else 0.0 for k in fields),
+        0.0,
+    )
+    return model, sum(w.vector(mode) is not None for w in examples)
+
+
 class VehicleFusionTests(unittest.TestCase):
+    def test_supplied_windows_do_not_claim_verified_csv_or_gain_promotion(self):
+        windows = make_windows(parse_rows(_pilot_csv(missing="405").decode("ascii")))
+        with patch.object(vf, "_fit", side_effect=_fixed_fit):
+            report, _ = vf.evaluate(windows)
+        self.assertNotIn("source_doi", report)
+        self.assertNotIn("source_sha256", report)
+        self.assertFalse(report["passes_pilot_gate"])
+
+    def test_abstaining_on_a_first_drop_cannot_satisfy_the_paired_gate(self):
+        windows = make_windows(parse_rows(_pilot_csv(missing="402").decode("ascii")))
+        with patch.object(vf, "_fit", side_effect=_fixed_fit):
+            report, _ = vf.evaluate(windows)
+        self.assertGreater(
+            report["full_holdout"]["fusion"]["onsets"],
+            report["paired_holdout"]["fusion"]["onsets"],
+        )
+        self.assertFalse(report["meets_metric_gate"])
+
     def test_radio_metrics_align_only_inside_the_same_history(self):
         rows = list(sightings(second_count=10))
         [original] = make_windows(rows)

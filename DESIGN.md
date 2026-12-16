@@ -39,7 +39,9 @@ an inaccessible one. A separate table under that sheet shows driver-reported
 centers and disabled counts for the Home Assistant runtime. Its caption makes
 clear that the inventory does not measure activity. The Receiver paths table
 uses the same labeled scroll region to show evidence type, state and either
-check or measurement age. It is not a device count. It preserves table focus
+check or measurement age. The Wi-Fi interface row labels administrative state,
+not reception, and drops numeric detail as soon as the check goes stale. The
+table is not a device count. It preserves table focus
 during refresh and clears its rows on connection loss or a viewer change.
 
 The radio telemetry sheet shows existing external metrics by source and medium,

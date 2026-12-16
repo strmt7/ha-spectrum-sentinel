@@ -2,6 +2,20 @@
 
 ## 0.14.0
 
+- Show anonymous Linux Wi-Fi interface up/down counts in Receiver paths,
+  separately from reception, cached observations, and RF coverage.
+- Roll back failed Core activation before a retry. Keep HTTP/WebSocket intake
+  separate from entry ownership and stop scheduling new work while unloading.
+- Age Wi-Fi and surveys on a monotonic clock and restart RF learning after
+  a measurement gap that exceeds the receiver's cadence allowance.
+- Validate burst deadlines and hardware timestamps. Close an SDR stream
+  rather than trying to activate it again when deactivation fails.
+- Keep viewer selections and downloads scoped to the current connection;
+  align the waterfall cursor with displayed bin groups.
+- Retain a source candidate only when both native verification jobs agree on
+  its ZIP bytes. Reject paths that cannot be extracted portably.
+- Keep pilot provenance tied to the exact verified dataset and require every
+  first drop to be scored before considering model promotion.
 - Discover existing enabled Home Assistant signal-strength sensors that report
   dBm. Show anonymous reports and age separately from RF spectrum and alerts.
   Keep discovery and retained reports bounded, with no device polling.

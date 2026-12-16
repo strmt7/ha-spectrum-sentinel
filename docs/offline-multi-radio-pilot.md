@@ -1,5 +1,11 @@
 # Offline multi-radio goodput pilot
 
+The verified-data CLI is the only entry point that attaches the published
+dataset identity. Evaluating supplied windows is useful for synthetic tests,
+but cannot promote a measured pilot. The first-drop comparison must include
+every eligible first drop before a pilot can pass; skipping difficult cases
+cannot improve eligibility.
+
 Can observations from other radios improve a near-term Wi-Fi quality forecast
 beyond the affected link's own history? This pilot trained a small model on
 measured data and tested it on recordings from a different day. It is not a

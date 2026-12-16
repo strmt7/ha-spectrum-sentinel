@@ -93,6 +93,10 @@ def make_frame(blocks, source, center, rate, measured_at, *, unit="dBFS"):
     return window.frame(source, center, rate, measured_at, unit=unit)
 
 
+class StreamDeactivationError(OSError):
+    """The RX stream must be closed rather than activated again."""
+
+
 @contextmanager
 def active_stream(device, stream):
     status = device.activateStream(stream)
@@ -101,16 +105,30 @@ def active_stream(device, stream):
     try:
         yield
     finally:
-        status = device.deactivateStream(stream)
+        try:
+            status = device.deactivateStream(stream)
+        except (OSError, RuntimeError) as error:
+            raise StreamDeactivationError("Could not deactivate RX stream") from error
         if status != 0:
-            raise OSError(f"Could not deactivate RX stream (code {status})")
+            raise StreamDeactivationError(
+                f"Could not deactivate RX stream (code {status})"
+            )
+
+
+def _check_iq_components(values):
+    """Check normalized real-valued components before FFT or narrowing."""
+    if not np.isfinite(values).all() or np.max(np.abs(values)) > 1e4:
+        raise OSError("Invalid I/Q amplitude in RX buffer")
 
 
 class _StreamReader:
-    def __init__(self, api, device, stream, *, rate=None, sample_format=None):
+    def __init__(
+        self, api, device, stream, *, rate=None, sample_format=None, burst=False
+    ):
         self.device = device
         self.stream = stream
         self.rate = rate
+        self.burst = burst
         self.mtu = device.getStreamMTU(stream)
         self.abrupt_flag = api.SOAPY_SDR_END_ABRUPT
         self.burst_flag = api.SOAPY_SDR_END_BURST
@@ -155,7 +173,7 @@ class _StreamReader:
                 timeoutUs=remaining,
             )
             premature_end = bool(result.flags & self.burst_flag) and (
-                self.rate is not None or offset + result.ret < samples.size
+                not self.burst or offset + result.ret < samples.size
             )
             if (
                 not 0 < result.ret <= size
@@ -174,6 +192,7 @@ class _StreamReader:
                     expected = (self.samples_read - count) * period
                     if abs((result.timeNs - stamp) - expected) > max(200, 2 * period):
                         raise OSError("RX sample timestamp discontinuity")
+            dest = samples[offset : offset + result.ret]
             if pairs is not None:
                 values = pairs[: result.ret].astype(np.float64)
                 try:
@@ -181,20 +200,25 @@ class _StreamReader:
                         values /= scale
                 except FloatingPointError as error:
                     raise OSError("Invalid I/Q amplitude in RX buffer") from error
-                if not np.isfinite(values).all() or np.max(np.abs(values)) > 1e4:
-                    raise OSError("Invalid I/Q amplitude in RX buffer")
-                dest = samples[offset : offset + result.ret]
+                _check_iq_components(values)
                 dest.real = values[:, 0]
                 dest.imag = values[:, 1]
+            else:
+                _check_iq_components(dest.real)
+                _check_iq_components(dest.imag)
             self.samples_read += result.ret
             offset += result.ret
 
 
-def read_burst(api, device, stream, blocks, *, sample_format=None):
+def read_burst(api, device, stream, blocks, *, rate=None, sample_format=None):
     with active_stream(device, stream):
-        _StreamReader(api, device, stream, sample_format=sample_format).read_into(
-            blocks.ravel(), time.monotonic() + 2
+        reader = _StreamReader(
+            api, device, stream, rate=rate, sample_format=sample_format, burst=True
         )
+        deadline = time.monotonic() + 2
+        reader.read_into(blocks.ravel(), deadline)
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Incomplete IQ window")
 
 
 def continuous_frames(

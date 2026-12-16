@@ -230,3 +230,12 @@ class ReceiverPolicyTests(unittest.TestCase):
         ):
             with self.subTest(make=make), self.assertRaises(ValueError):
                 make()
+
+    def test_route_revision_cannot_have_two_approved_conflict_domains(self):
+        actual = grant()
+        other = grant(key=replace(KEY, domain="other-domain"))
+        self.assertIsNotNone(self.decision((offer(),), grants=(actual,)).choice)
+        self.assertIsNone(self.decision((offer(),), grants=(other,)).choice)
+        for pair in ((actual, other), (other, actual)):
+            with self.subTest(pair=pair), self.assertRaises(ValueError):
+                self.decision((offer(),), grants=pair)

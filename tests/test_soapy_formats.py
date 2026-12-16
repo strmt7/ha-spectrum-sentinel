@@ -135,6 +135,53 @@ def assert_tone(test, frame):
 
 
 class SoapyFormatTests(unittest.TestCase):
+    def test_periodic_capture_never_reuses_a_stream_after_deactivation_fails(self):
+        device = NativeDevice()
+
+        class Factory:
+            @staticmethod
+            def enumerate(_selector):
+                return [{}]
+
+            def __new__(cls, _settings):
+                return device
+
+        library = SimpleNamespace(**vars(API), Device=Factory)
+        argv = [
+            "--device",
+            "fixture",
+            "--source",
+            "fixture",
+            "--center-hz",
+            str(CENTER),
+            "--rate-hz",
+            str(RATE),
+            "--gain-db",
+            "10",
+            "--fft-size",
+            str(FFT),
+            "--stdout",
+        ]
+        with (
+            patch.dict(sys.modules, {"SoapySDR": library}),
+            patch.object(
+                device, "activateStream", wraps=device.activateStream
+            ) as activate,
+            patch.object(device, "deactivateStream", return_value=-1) as stop,
+            patch.object(
+                soapy_rx.time, "sleep", side_effect=KeyboardInterrupt
+            ) as sleep,
+            redirect_stdout(io.StringIO()) as stdout,
+            redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(soapy_rx.main(argv), 1)
+        activate.assert_called_once()
+        stop.assert_called_once()
+        sleep.assert_not_called()
+        self.assertTrue(device.closed)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("deactivate", stderr.getvalue())
+
     def test_blank_device_selector_never_enumerates_or_tunes(self):
         class Device:
             @staticmethod

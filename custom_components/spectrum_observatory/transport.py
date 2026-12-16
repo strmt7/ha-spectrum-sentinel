@@ -1,0 +1,167 @@
+"""Admin WebSocket commands and rate-limited collector intake for Core."""
+
+import asyncio
+import json
+import time
+from hashlib import sha256
+from hmac import compare_digest
+
+import voluptuous as vol
+from aiohttp import web
+from homeassistant.components import websocket_api
+from homeassistant.components.http import HomeAssistantView
+from homeassistant.core import callback
+
+from .config_flow import KEY_FORMAT
+from .measurements import DOMAIN, SOURCE_ID
+from .power import EVENT_POWER_RISE, SpectrumFrame
+
+MAX_BODY = 128 * 1024
+MAX_TELEMETRY_BODY = 2 * 1024
+
+
+class CollectorView(HomeAssistantView):
+    url = f"/api/{DOMAIN}/power"
+    name = f"api:{DOMAIN}:power"
+    requires_auth = False  # Dedicated collector authentication; no HA account token.
+    max_body_size = MAX_BODY
+    telemetry_only = False
+
+    def __init__(self, hass):
+        self.hass = hass
+
+    async def post(self, request):
+        runtime = self.hass.data.get(DOMAIN)
+        if runtime is None or not runtime.ready or not (digest := runtime.digest):
+            raise web.HTTPNotFound()
+        key = request.headers.get("X-Spectrum-Key", "")
+        if not KEY_FORMAT.fullmatch(key) or not compare_digest(
+            sha256(key.encode("ascii")).hexdigest(), digest
+        ):
+            # A wrong collector key must not count as a failed HA login or ban the observer's IP.
+            raise web.HTTPForbidden()
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        limit = self.max_body_size
+        if request.content_length is not None and request.content_length > limit:
+            raise web.HTTPRequestEntityTooLarge(
+                max_size=limit, actual_size=request.content_length
+            )
+        if not runtime.admit(telemetry=self.telemetry_only):
+            raise web.HTTPTooManyRequests(headers={"Retry-After": "1"})
+        content = bytearray()
+        try:
+            async with asyncio.timeout(3):
+                async for chunk in request.content.iter_chunked(min(limit, 8192)):
+                    size = len(content) + len(chunk)
+                    if size > limit:
+                        raise web.HTTPRequestEntityTooLarge(
+                            max_size=limit, actual_size=size
+                        )
+                    content.extend(chunk)
+        except TimeoutError as err:
+            raise web.HTTPRequestTimeout() from err
+        # The entry or key may have been removed while the request body was in flight.
+        if (
+            self.hass.data.get(DOMAIN) is not runtime
+            or not runtime.ready
+            or runtime.digest != digest
+        ):
+            raise web.HTTPNotFound()
+        evidence = None
+        try:
+            data = json.loads(content)
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object")
+            now = time.time()
+            steady = time.monotonic()
+            if self.telemetry_only:
+                runtime.radio_telemetry.accept(data, now, steady)
+                return web.json_response({"accepted": True}, status=202)
+            kind = data.get("kind", "power")
+            if kind == "wifi_cache":
+                runtime.remote_wifi.accept(data, now, steady_now=steady)
+            elif kind == "power":
+                evidence = runtime.power.accept(
+                    SpectrumFrame.from_json(data, now), now, steady_now=steady
+                )
+                runtime.async_schedule_receiver_timer()
+            elif kind == "sweep":
+                runtime.sweeps.accept(data, now, steady_now=steady)
+            else:
+                raise ValueError("Unsupported measurement kind")
+        except (ValueError, RecursionError) as err:
+            # Do not return the input itself, even for JSON parse failures.
+            detail = (
+                "Invalid or outdated measurement"
+                if isinstance(err, (json.JSONDecodeError, UnicodeError, RecursionError))
+                else str(err)
+            )
+            return web.json_response({"error": detail}, status=400)
+        event = None
+        if evidence is not None:
+            event = runtime.async_record_power_rise(evidence, now)
+        runtime.async_publish()
+        if event is not None:
+            self.hass.bus.async_fire(EVENT_POWER_RISE, dict(event))
+        return web.json_response({"accepted": True}, status=202)
+
+
+class RadioTelemetryView(CollectorView):
+    url = f"/api/{DOMAIN}/telemetry"
+    name = f"api:{DOMAIN}:telemetry"
+    max_body_size = MAX_TELEMETRY_BODY
+    telemetry_only = True
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/snapshot",
+        vol.Optional("source"): vol.Match(SOURCE_ID),
+        vol.Optional("sweep_source"): vol.Match(SOURCE_ID),
+    }
+)
+@websocket_api.require_admin
+@callback
+def async_snapshot(hass, connection, message):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None or not runtime.ready:
+        connection.send_error(
+            message["id"], "not_loaded", "Spectrum Observatory is not configured"
+        )
+    else:
+        connection.send_result(
+            message["id"],
+            runtime.snapshot(message.get("source"), message.get("sweep_source")),
+        )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/export_rise",
+        vol.Required("evidence_id"): vol.Match(r"[0-9a-f]{32}\Z"),
+    }
+)
+@websocket_api.require_admin
+@callback
+def async_export_rise(hass, connection, message):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None or not runtime.ready:
+        connection.send_error(
+            message["id"], "not_loaded", "Spectrum Observatory is not configured"
+        )
+        return
+    export = runtime.export_rise(message["evidence_id"])
+    if export is None:
+        connection.send_error(
+            message["id"], "not_found", "RF evidence is no longer retained"
+        )
+        return
+    connection.send_result(message["id"], export)
+
+
+def async_register_routes(hass):
+    hass.http.register_view(CollectorView(hass))
+    hass.http.register_view(RadioTelemetryView(hass))
+    websocket_api.async_register_command(hass, async_snapshot)
+    websocket_api.async_register_command(hass, async_export_rise)

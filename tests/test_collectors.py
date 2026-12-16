@@ -11,6 +11,19 @@ from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
 
 class CollectorContractTests(unittest.TestCase):
+    def test_wifi_relay_future_clock_skew_does_not_extend_display_freshness(self):
+        feed = RemoteWifiFeed()
+        body = {
+            "kind": "wifi_cache",
+            "source": "fixture",
+            "measured_at": 5004,
+            "state": "no_interface",
+            "interfaces": [],
+        }
+        feed.accept(body, 5000)
+        self.assertEqual(feed.summary(5044)[0]["state"], "no_interface")
+        self.assertEqual(feed.summary(5046)[0]["state"], "stale")
+
     def test_fft_places_full_scale_tone_in_correct_rf_bin(self):
         n = 128
         center = 100_000_000

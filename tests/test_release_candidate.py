@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from release_tools.candidate import CandidateError, prepare_candidate
+from release_tools.candidate import CandidateError, _paths, prepare_candidate
 
 COMPONENT = "custom_components/spectrum_observatory"
 PANEL = f"{COMPONENT}/panel.js"
@@ -119,6 +119,24 @@ class ReleaseCandidateTest(unittest.TestCase):
             ):
                 prepare_candidate(self.repo, commit, output, tag=tag)
             self.assertFalse(output.exists())
+
+    def test_portable_tree_rejects_directory_aliases_and_reserved_components(self):
+        # A native Windows checkout cannot materialize these valid Git names.
+        for paths in (
+            ("Notes", "notes/item.md"),
+            ("Notes/a.md", "notes/b.md"),
+            ("notes/AUX.txt",),
+            ("LPT1/item.md",),
+        ):
+            with self.subTest(paths=paths):
+                base = self.git("ls-tree", "--full-tree", "-r", "-l", "-z", self.commit)
+                extra = "".join(f"100644 blob {'a' * 40} 1\t{path}\0" for path in paths)
+                listing = (base.rstrip("\0") + "\0" + extra).encode("ascii")
+                with (
+                    patch("release_tools.candidate._git", return_value=listing),
+                    self.assertRaisesRegex(CandidateError, "unsafe or ambiguous path"),
+                ):
+                    _paths(self.repo, self.commit)
 
     def test_refuses_an_archive_that_omits_canonical_files(self):
         (self.repo / ".gitattributes").write_text(

@@ -8,7 +8,7 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.event import async_track_state_added_domain
 
 from .managed_signals import SignalReports
-from .power import DOMAIN
+from .measurements import DOMAIN
 
 DISCOVERY_INTERVAL_S = 60
 DISCOVERY_BATCH = 128

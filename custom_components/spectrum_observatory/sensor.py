@@ -7,7 +7,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .config_flow import NAME
-from .power import DOMAIN
+from .measurements import DOMAIN
 
 
 class ObservatoryEntity(Entity):
@@ -51,7 +51,7 @@ async def async_setup_entry(_hass, entry, async_add_entities):
                 "wifi_observations",
                 "Wi-Fi cache observations",
                 "mdi:wifi",
-                lambda r: r.wifi_count(time.time()),
+                lambda r: r.wifi_count(time.monotonic()),
             ),
             CountSensor(
                 entry,

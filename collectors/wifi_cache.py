@@ -5,8 +5,8 @@ import asyncio
 import sys
 import time
 
+from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
-from custom_components.spectrum_observatory.power import SOURCE_ID
 
 from .upload import add_output_args, make_output
 

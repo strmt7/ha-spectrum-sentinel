@@ -24,6 +24,8 @@ passive behavior.
 The [Receiver paths](docs/receiver-paths.md) table shows what each input
 actually reported and when. Use it to distinguish a visible driver or empty
 cache from a current sample, stale relay, or receiver that never reported.
+On Linux, it also shows whether visible Wi-Fi interfaces are administratively
+up or down, without treating that as reception.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
 existing sensors without opening a device or assuming what medium they observed.
 

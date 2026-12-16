@@ -266,9 +266,10 @@ def plan(
         _identifier(domain)
     if len({(row.key.provider, row.key.route) for row in offers}) != len(offers):
         raise ValueError("Multiple offers for the same route")
-    by_key = {grant.key: grant for grant in grants}
-    if len(by_key) != len(grants):
+    revisions = {(g.key.provider, g.key.route, g.key.revision) for g in grants}
+    if len(revisions) != len(grants):
         raise ValueError("Multiple grants for the same route revision")
+    by_key = {grant.key: grant for grant in grants}
 
     eligible = []
     rejected = []

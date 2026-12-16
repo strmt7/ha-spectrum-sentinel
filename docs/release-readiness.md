@@ -47,11 +47,17 @@ restart. A separate Core process loads the new version and checks that the
 existing configuration entry, persisted options, and credential digest
 survived. The admin panel URL is bound to the shipped JavaScript bytes.
 
-The main-push workflow retains the reviewed source ZIP and receipt as a
-short-lived Actions artifact, not a GitHub Release. Catalog transport, GitHub
-sign-in, and the browser Add-from-link flow are not exercised by CI. The test
-checks per-version installs and restoration after a failed write; it does not
-establish that arbitrary historic versions can be downgraded safely.
+On a main push, both native verification jobs must succeed and report
+identical source ZIP SHA-256 digests. A separate retention job rebuilds
+the exact commit and checks the resulting ZIP against that agreed digest
+before retaining the candidate, receipt, and checksums for 14 days as an
+Actions artifact, not a GitHub Release. Missing or differing digests block
+retention.
+
+Catalog transport, GitHub sign-in, and the browser Add-from-link flow are
+not exercised by CI. The test checks per-version installs and restoration
+after a failed write; it does not establish that arbitrary historic versions
+can be downgraded safely.
 
 ## Before promotion
 

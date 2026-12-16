@@ -161,17 +161,41 @@ async def check_entry(hass, root, manifest):
     assert "hassio" not in hass.config.components
     runtime = entry.runtime_data
     assert runtime.managed_signals is None and runtime.wifi_hardware is None
-    [disabled_path] = [
-        r
-        for r in runtime.snapshot()["receiver_paths"]["rows"]
-        if r["kind"] == "ha_signal"
-    ]
+    paths = runtime.snapshot()["receiver_paths"]["rows"]
+    [disabled_path] = [row for row in paths if row["kind"] == "ha_signal"]
     assert disabled_path["state"] == "disabled" and disabled_path["source"] is None
+    [wifi_interface] = [row for row in paths if row["kind"] == "wifi_interface"]
+    assert wifi_interface["state"] == "disabled" and "counts" not in wifi_interface
     module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]
     assert Path(module.__file__) == root / COMPONENT / "config_flow.py"
     panel = hass.data[frontend.DATA_PANELS][PANEL]
     url = panel.config["_panel_custom"]["module_url"]
     assert panel.require_admin and url.partition("?")[0] == f"/{DOMAIN}/panel.js"
+
+    failed = []
+    tick = type(runtime).async_tick
+
+    def fail_after_tick(attempt):
+        failed.append(attempt)
+        tick(attempt)
+        raise RuntimeError("Fixture failure after initial receiver scheduling")
+
+    with patch.object(type(runtime), "async_tick", new=fail_after_tick):
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.SETUP_ERROR, entry.state
+    [failed_runtime] = failed
+    assert DOMAIN not in hass.data, "Failed activation retained the singleton runtime"
+    assert not frontend.async_panel_exists(hass, PANEL)
+    assert not failed_runtime.ready and failed_runtime.receiver_timer is None
+    assert (
+        failed_runtime.refresh_task is not None and failed_runtime.refresh_task.done()
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert entry.runtime_data is not failed_runtime
+    assert frontend.async_panel_exists(hass, PANEL)
+    print("PASS: failed activation released the panel and runtime; retry loaded")
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not frontend.async_panel_exists(hass, PANEL)
     await hass.config_entries.async_remove(entry.entry_id)

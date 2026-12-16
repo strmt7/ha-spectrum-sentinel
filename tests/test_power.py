@@ -126,6 +126,48 @@ class FeedTests(unittest.TestCase):
         self.submit(NOW + 8 + POWER_TTL + 1, source="ninth")
         self.assertEqual(len(self.feed.summary(NOW + 8 + POWER_TTL + 1)), 8)
 
+    def test_short_cadence_measurement_gap_restarts_learning_within_receipt_deadline(
+        self,
+    ):
+        cadence = {"mode": "burst", "window_s": 0.1, "report_interval_s": 1}
+        rise = [-80, -80, -55, -52, -80, -80, -80, -80]
+        for i in range(10):
+            body = payload(NOW + i, rise if i >= 8 else None, acquisition=cadence)
+            self.feed.accept(
+                SpectrumFrame.from_json(body, NOW + i), NOW + i, steady_now=i
+            )
+        self.assertEqual(self.status(9), "candidate")
+        body = payload(NOW + 13, rise, acquisition=cadence)
+        difference = self.feed.accept(
+            SpectrumFrame.from_json(body, NOW + 10), NOW + 10, steady_now=10
+        )
+        self.assertIsNone(difference)
+        self.assertEqual(self.status(10), "learning")
+        self.assertIsNone(self.feed.alarm(10))
+
+    def test_source_eviction_retains_still_admissible_measurement_cutoffs(self):
+        feed = PowerFeed(expected=tuple(f"reserved_{n}" for n in range(6)))
+        cadence = {"mode": "burst", "window_s": 0.1, "report_interval_s": 1}
+
+        def accept(source, sample, wall, steady, *, profile=cadence):
+            body = payload(NOW + sample, source=source, acquisition=profile)
+            return feed.accept(
+                SpectrumFrame.from_json(body, NOW + wall), NOW + wall, steady_now=steady
+            )
+
+        accept("fast_clock", 4, 0, 100)
+        accept("old", 1, 1, 101)
+        # Both tracks are stale for display but can still be replayed under a
+        # longer-lived report profile. Waiting frees only the older cutoff.
+        with self.assertRaisesRegex(ValueError, "limit"):
+            accept("new", 6, 6, 106)
+        accept("new", 36, 36, 136)
+        self.assertEqual(
+            {row["id"] for row in feed.summary(136)}, {"fast_clock", "new"}
+        )
+        with self.assertRaisesRegex(ValueError, "not newer"):
+            accept("fast_clock", 4, 36, 136, profile=None)
+
     def test_history_is_bounded_and_sources_are_isolated(self):
         for i in range(100):
             self.submit(NOW + i)

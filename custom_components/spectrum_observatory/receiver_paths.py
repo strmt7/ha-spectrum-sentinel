@@ -8,6 +8,7 @@ _DIRECT_STATES = frozenset(
         "no_iw",
         "no_scanner",
         "not_setup",
+        "partial",
         "reported",
         "stale",
         "unavailable",
@@ -81,6 +82,29 @@ def _driver_path(kind, report, enabled):
     )
 
 
+def _wifi_interface_path(inventory, enabled):
+    if (
+        not enabled
+        or inventory is None
+        or (reading := inventory.get("interfaces")) is None
+    ):
+        return _path("wifi_interface", "core", "waiting" if enabled else "disabled")
+    state = _state(reading["state"])
+    counts = reading["counts"] if state in {"reported", "partial"} else None
+    return _path(
+        "wifi_interface",
+        "core",
+        state,
+        at=inventory["checked_at"],
+        basis="check",
+        **(
+            {"counts": {k: counts[k] for k in ("up", "down", "unknown")}}
+            if counts
+            else {}
+        ),
+    )
+
+
 def _power_paths(sources, health, enabled):
     known = {row["id"] for row in sources}
     expected = health["receivers"]
@@ -111,6 +135,7 @@ def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signal
     ble = snapshot["ble"]
     rows = [
         _driver_path("wifi_inventory", snapshot["wifi_hardware"], wifi_enabled),
+        _wifi_interface_path(snapshot["wifi_hardware"], wifi_enabled),
         *(
             _wifi_paths(local_wifi, "core")
             if wifi_enabled and local_wifi is not None

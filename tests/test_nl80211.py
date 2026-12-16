@@ -119,6 +119,24 @@ class NetlinkTests(unittest.TestCase):
         self.assertIsNone(snapshots[0].records)
         self.assertEqual(snapshots[0].survey[1], -95)
 
+    def test_explicit_kernel_interface_scope_mismatch_cannot_be_reported(self):
+        kernel = KernelFixture()
+
+        def dump(family, cmd, ifindex, deadline):
+            rows = kernel.dump(family, cmd, ifindex, deadline)
+            if cmd == nl80211.GET_INTERFACE:
+                return [row + number(nl80211.WDEV, 70, "Q") for row in rows]
+            if cmd == nl80211.GET_SCAN:
+                return [row + number(nl80211.IFINDEX, 9) for row in rows]
+            if cmd == nl80211.GET_SURVEY:
+                return [*rows, rows[0] + number(nl80211.WDEV, 71, "Q")]
+            return rows
+
+        [reading] = nl80211.read_snapshot(dump=dump)
+        self.assertIsNone(reading.records)
+        self.assertIsNone(reading.survey)
+        self.assertEqual(len(kernel.calls), 4)
+
     def test_multipart_only_accepts_matching_sequence_and_handles_done(self):
         raw = (
             packet(FAMILY, b"wrong", seq=11)

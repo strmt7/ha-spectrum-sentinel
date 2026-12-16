@@ -1,6 +1,6 @@
 """Explicit receiver expectations, independent of the strength of any RF signal."""
 
-from .power import MAX_SOURCES, SOURCE_ID
+from .measurements import MAX_SOURCES, SOURCE_ID
 
 EXPECTED_RECEIVERS = "expected_receivers"
 STARTUP_GRACE_S = 15

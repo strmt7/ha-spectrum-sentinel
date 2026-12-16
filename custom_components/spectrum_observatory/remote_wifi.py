@@ -1,5 +1,9 @@
 """Validation and freshness of optional Wi-Fi observation relays."""
 
+from dataclasses import dataclass
+
+from .measurements import MAX_SOURCES, SOURCE_ID, remaining_lifetime
+from .measurements import bounded_number as _number
 from .observations import (
     _IFACE,
     MAX_INTERFACES,
@@ -7,7 +11,6 @@ from .observations import (
     _wifi_reading,
     wifi_channel,
 )
-from .power import MAX_SOURCES, SOURCE_ID, _number
 
 WIFI_TTL = 45
 _NODE_STATES = {
@@ -75,19 +78,26 @@ def _survey(raw):
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class _Report:
+    reading: dict
+    deadline: float
+
+
 class RemoteWifiFeed:
     """Keep only the latest aggregate snapshot for each Wi-Fi collector."""
 
     def __init__(self):
-        self._nodes = {}
+        self._nodes: dict[str, _Report] = {}
 
-    def accept(self, data, now):
+    def accept(self, data, now, *, steady_now=None):
+        steady = now if steady_now is None else steady_now
         source = data.get("source")
         if not isinstance(source, str) or not SOURCE_ID.fullmatch(source):
             raise ValueError("Invalid source id")
         at = _number(data.get("measured_at"), now - WIFI_TTL, now + 5, "measured_at")
         old = self._nodes.get(source)
-        if old and at <= old["measured_at"]:
+        if old and at <= old.reading["measured_at"]:
             raise ValueError("Measurement is not newer than the last report")
         state = data.get("state")
         backend = data.get("backend")
@@ -137,20 +147,32 @@ class RemoteWifiFeed:
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
         if old is None and len(self._nodes) >= MAX_SOURCES:
-            oldest = min(self._nodes, key=lambda key: self._nodes[key]["measured_at"])
-            if now - self._nodes[oldest]["measured_at"] <= WIFI_TTL:
+            oldest = min(
+                (
+                    key
+                    for key, record in self._nodes.items()
+                    if record.deadline < steady
+                    and now - record.reading["measured_at"] > WIFI_TTL
+                ),
+                key=lambda key: self._nodes[key].deadline,
+                default=None,
+            )
+            if oldest is None:
                 raise ValueError("Wi-Fi collector limit reached")
             del self._nodes[oldest]
-        self._nodes[source] = {
-            "id": source,
-            "measured_at": at,
-            **_wifi_reading(state, clean, backend=backend),
-        }
+        self._nodes[source] = _Report(
+            {
+                "id": source,
+                "measured_at": at,
+                **_wifi_reading(state, clean, backend=backend),
+            },
+            steady + remaining_lifetime(WIFI_TTL, now, at),
+        )
 
-    def summary(self, now):
+    def summary(self, steady):
         return [
-            {**row, "state": "stale", "count": None, "interfaces": []}
-            if now - row["measured_at"] > WIFI_TTL
-            else row
-            for _, row in sorted(self._nodes.items())
+            {**record.reading, "state": "stale", "count": None, "interfaces": []}
+            if steady > record.deadline
+            else record.reading
+            for _, record in sorted(self._nodes.items())
         ]

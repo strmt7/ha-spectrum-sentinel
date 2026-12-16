@@ -1,9 +1,14 @@
 """Wire bounds, timestamps, and supported CSV formats for wideband sweeps."""
 
+import tempfile
 import unittest
+from contextlib import redirect_stderr
 from datetime import datetime, timezone
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
-from collectors.sweep_csv import parse_csv
+from collectors.sweep_csv import main, parse_csv
 from custom_components.spectrum_observatory.sweeps import SWEEP_TTL, Sweep, SweepFeed
 
 T0 = 1800000000.0
@@ -99,8 +104,44 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(len(feed.summary(now)), 8)
         self.assertEqual(feed.detail(None, now)["id"], "ninth")
 
+    def test_future_clock_skew_does_not_give_the_survey_extra_display_time(self):
+        feed = SweepFeed()
+        feed.accept(report([[200_000, 201_000, T0 + 4, [-60]]]), T0)
+        self.assertEqual(feed.summary(T0 + SWEEP_TTL + 1)[0]["state"], "stale")
+        self.assertIsNone(feed.detail(None, T0 + SWEEP_TTL + 1))
+
+    def test_discarded_partial_survey_keeps_its_newest_time_for_admission(self):
+        feed = SweepFeed()
+        segments = [[100_000, 101_000, T0 - 119, [-70]], [200_000, 201_000, T0, [-60]]]
+        for index in range(8):
+            feed.accept(report(segments, source=f"source_{index}"), T0)
+        after = T0 + 2
+        self.assertTrue(all(row["state"] == "stale" for row in feed.summary(after)))
+        with self.assertRaisesRegex(ValueError, "limit"):
+            feed.accept(
+                report([[200_000, 201_000, after, [-60]]], source="ninth"), after
+            )
+
 
 class CsvSweepTests(unittest.TestCase):
+    def test_named_sweep_input_must_be_a_regular_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            args = [
+                "sweep_csv",
+                "--format",
+                "rtl_power",
+                "--source",
+                "fixture",
+                "--input",
+                str(Path(work)),
+                "--utc-offset",
+                "Z",
+                "--stdout",
+            ]
+            with patch("sys.argv", args), redirect_stderr(StringIO()) as errors:
+                self.assertEqual(main(), 1)
+            self.assertIn("regular file", errors.getvalue())
+
     def test_imports_interleaved_hackrf_rows_and_preserves_raw_powers(self):
         # From the published HackRF Tools CSV example; two rows reordered here.
         csv = (

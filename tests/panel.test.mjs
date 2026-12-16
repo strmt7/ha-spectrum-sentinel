@@ -158,6 +158,24 @@ test('keeps the driver inventory local and removes its rows when stale', async t
   assert.equal(root.querySelector('#wifi-table').hidden, false);
 });
 
+test('waterfall cursor stays in the heat column containing the chosen FFT bin', async t => {
+  const n = 512;
+  const values = Array.from({ length: n }, (_, i) => -80 + i % 5);
+  const measured = { ...frame, values_db: values, baseline_db: null,
+    waterfall: [{ at: frame.measured_at, values_db: values }] };
+  const { root } = mount(t, () => ({ ...live, power: measured }));
+  await tick();
+  const cursor = root.querySelector('#bin');
+  const marker = root.querySelector('#waterfall line.cursor');
+  const [first] = marker.dataset.axis.split(',').map(Number);
+  cursor.value = 3;
+  cursor.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(Number(marker.getAttribute('x1')), first);
+  cursor.value = 4;
+  cursor.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(Number(marker.getAttribute('x1')) > first);
+});
+
 test('receiver select changes the snapshot scope and makes stale data explicit', async t => {
   const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live);
   await tick();
@@ -277,6 +295,29 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.doesNotMatch(rows[3].textContent, /MHz|dBFS/);
   assert.equal(table.querySelectorAll('img').length, 0);
   assert.equal(root.querySelector('#rf-body').hidden, true);
+});
+
+test('receiver paths distinguish Wi-Fi administrative flags from measured RF', async t => {
+  const row = { kind: 'wifi_interface', scope: 'core', source: null, state: 'partial', at: empty.at - 7, basis: 'check', counts: { up: 0, down: 1, unknown: 1 } };
+  let paths = pathView(row);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const rows = root.querySelector('#coverage-rows');
+  assert.match(rows.textContent, /Wi-Fi interface state.*0 up.*1 down.*1 unreadable.*Partial check.*7 s ago/);
+  assert.match(root.querySelector('#paths-note').textContent, /not reception/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
+
+  paths = pathView(
+    { ...row, state: 'stale' },
+    { ...row, state: 'unsupported' },
+    { ...row, state: 'partial', counts: { up: '0', down: 1, unknown: 1 } },
+  );
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(rows.children[0].textContent, /Stale/);
+  assert.match(rows.children[1].textContent, /Unsupported here/);
+  assert.doesNotMatch(rows.textContent, /\d (?:up|down|unreadable)|MHz|Measured/);
 });
 
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {
@@ -677,6 +718,48 @@ const exportRise = { evidence_id: exportId, source: 'receiver-1', measured_at: e
   frequency_hz: 2440000000, receiver_coverage: 'reporting', radio_context: [] };
 const exportFile = { kind: 'rf_rise_evidence', version: 1, evidence_id: exportId, rise: exportRise,
   spectrum: { start_hz: 2440000000, step_hz: 10000, unit: 'dBFS', values_db: [-43, -41], reference_db: [-67, -67] }, radio_context: [] };
+
+test('viewer changes never send the previous viewer receiver selections', async t => {
+  const composite = { ...live, sweep_sources: [{ id: 'prior-survey', state: 'fresh' }] };
+  const { root, requests, setViewer } = mount(t, () => composite);
+  await tick();
+  const receiver = root.querySelector('#receiver');
+  receiver.value = 'sdr';
+  receiver.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  const survey = root.querySelector('#sweep-source');
+  survey.value = 'prior-survey';
+  survey.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  assert.equal(requests.at(-1).source, 'sdr');
+  assert.equal(requests.at(-1).sweep_source, 'prior-survey');
+  setViewer({ id: 'another-admin', is_admin: true });
+  assert.deepEqual(requests.at(-1), { type: 'spectrum_observatory/snapshot' });
+  await tick();
+});
+
+test('ignores an overdue evidence reply even when the timeout callback is delayed', async t => {
+  const { deadlines } = controlTimers(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let finish;
+  const { root } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: [exportRise] }
+    : new Promise(resolve => { finish = resolve; }));
+  await tick();
+  let created = 0;
+  dom.window.URL.createObjectURL = () => { created += 1; return 'blob:unexpected'; };
+  dom.window.URL.revokeObjectURL = () => {};
+  root.querySelector('#rises-rows button').click();
+  assert.equal(deadlines.size, 1);
+  now = 8001;
+  finish(exportFile);
+  await tick();
+  assert.equal(created, 0);
+  assert.equal(deadlines.size, 0);
+  assert.equal(root.querySelector('#evidence-save').hasAttribute('href'), false);
+  assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
+});
 
 test('prepares only the requested rise and provides an explicit local JSON download', async t => {
   let finish;

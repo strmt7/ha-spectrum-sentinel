@@ -13,7 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
-from custom_components.spectrum_observatory.power import _number
+from custom_components.spectrum_observatory.measurements import (
+    bounded_number as _number,
+)
 from custom_components.spectrum_observatory.sweeps import Sweep
 
 from .continuous import SpectrumWindow

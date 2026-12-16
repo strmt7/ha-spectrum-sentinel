@@ -11,6 +11,11 @@ not an inventory of the host's Bluetooth hardware.
 - **Wi-Fi driver inventory:** Checked frequency metadata, including the bands
   in the Wi-Fi sheet. A driver reporting centers does not mean the integration
   observed traffic or measured power there.
+- **Wi-Fi interface state:** Counts Linux Wi-Fi interfaces as administratively
+  up, down, or unreadable. Linux exposes the flags in sysfs.[1] The `IFF_UP`
+  bit means the interface is administratively up.[2] It does not establish
+  radio power, association, reception, or RF coverage. A partial check does
+  not count interfaces beyond the read limit or those it could not identify.
 - **Wi-Fi cache, channel survey and link counters:** Different readings.
   The cache can have no recent AP records while a channel survey or link
   reports counters. These paths do not observe the full spectrum.
@@ -42,14 +47,31 @@ are clear. The separate receiver watch and sustained-power alert are unchanged.
 
 `receiver_paths` is an additive, versioned field in the existing admin-only
 `spectrum_observatory/snapshot` response. Version 1 describes bounded rows
-from the same in-memory summaries used by the plots, without adding a poll,
-network endpoint, history, or driver request. Selecting a live or survey
-receiver changes the displayed trace, not the set of paths. The view carries
+from existing in-memory summaries, without adding another poll or network
+endpoint. Selecting a live or survey receiver changes the displayed trace,
+not the set of paths. The view carries
 input aliases and times but does not copy interfaces, peer addresses, packet
 contents or raw samples. As with other collector views, source aliases and
 reported media are sender-supplied labels, not proof of hardware identity.
+
+With local Wi-Fi observation enabled, the existing driver inventory task also
+checks up to 64 entries in the HA runtime's `/sys/class/net` once per minute.
+It reads only `flags` on interfaces marked by the kernel's `phy80211` link.[3]
+Reading `flags` returns cached kernel state.[4] The check needs no additional
+permissions, binaries, or driver requests. When the check is inaccessible,
+unsupported, or older than two minutes it shows no counts. No visible interface
+means none was identified in that sysfs view, not that the host lacks Wi-Fi.
+The check runs separately from the cache and link polls and does not affect
+the receiver watch or RF alerts.
 
 The [projection](../custom_components/spectrum_observatory/receiver_paths.py)
 never opens, wakes, takes ownership of or configures a radio. This is not the
 [proposed host control broker](receiver-architecture.md). No driver support
 or physical coverage is implied for untested hardware.
+
+## Sources
+
+[1] <https://github.com/torvalds/linux/blob/v6.12/Documentation/ABI/testing/sysfs-class-net>
+[2] <https://github.com/torvalds/linux/blob/v6.12/Documentation/networking/operstates.rst>
+[3] <https://github.com/torvalds/linux/blob/v6.12/net/wireless/core.c>
+[4] <https://github.com/torvalds/linux/blob/v6.12/net/core/net-sysfs.c>

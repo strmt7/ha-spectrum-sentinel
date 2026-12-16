@@ -196,6 +196,55 @@ class ContinuousTests(unittest.TestCase):
         self.assertEqual(driver.offset, 128)
         self.assertIn(("stop", "rx"), driver.calls)
 
+    def test_burst_checks_timestamps_across_untimestamped_partial_reads(self):
+        blocks = np.empty((1, 128), dtype=np.complex64)
+        for jump in (0, 2_000_000):
+            driver = SampleDriver(
+                (
+                    (47, API.SOAPY_SDR_HAS_TIME, 0),
+                    (47, 0, 0),
+                    (34, API.SOAPY_SDR_HAS_TIME | API.SOAPY_SDR_END_BURST, jump),
+                )
+            )
+            if jump:
+                with self.assertRaisesRegex(OSError, "timestamp discontinuity"):
+                    read_burst(API, driver, "rx", blocks, rate=driver.rate)
+            else:
+                read_burst(API, driver, "rx", blocks, rate=driver.rate)
+            self.assertEqual(driver.calls.count(("stop", "rx")), 1)
+
+    def test_burst_rejects_a_complete_read_that_finishes_after_the_deadline(self):
+        blocks = np.empty((1, 128), dtype=np.complex64)
+        for completion in (1.99, 2.01):
+            driver = SampleDriver(((128, 0, 0),))
+            clock = [0.0]
+            original_read = driver.readStream
+
+            def read(
+                *args,
+                original_read=original_read,
+                clock=clock,
+                completion=completion,
+                **kwargs,
+            ):
+                result = original_read(*args, **kwargs)
+                clock[0] = completion
+                return result
+
+            with (
+                patch.object(driver, "readStream", side_effect=read),
+                patch(
+                    "collectors.continuous.time.monotonic",
+                    side_effect=lambda clock=clock: clock[0],
+                ),
+            ):
+                if completion > 2:
+                    with self.assertRaisesRegex(TimeoutError, "Incomplete IQ window"):
+                        read_burst(API, driver, "rx", blocks)
+                else:
+                    read_burst(API, driver, "rx", blocks)
+            self.assertEqual(driver.calls.count(("stop", "rx")), 1)
+
     def test_sustained_slow_reads_exhaust_cumulative_slack(self):
         now = 0.0
 

@@ -1,28 +1,26 @@
 """Bounded, receiver-specific RF power measurements; no hardware I/O here."""
 
-import re
 from collections import deque
 from dataclasses import dataclass
 from statistics import median
 
-DOMAIN = "spectrum_observatory"
+from .measurements import (
+    DOMAIN,
+    MAX_SOURCES,
+    POWER_UNITS,
+    SOURCE_ID,
+    remaining_lifetime,
+)
+from .measurements import bounded_number as _number
+
 EVENT_POWER_RISE = f"{DOMAIN}_power_rise"
 POWER_TTL = 35
-MAX_SOURCES = 8
 MAX_BINS = 512
 HISTORY_ROWS = 48
 BASELINE_FRAMES = 8
 BASELINE_WINDOW = 16
 MIN_RISE_DB = 10.0
 HOLD_FRAMES = 3
-POWER_UNITS = ("dBm", "dBFS", "dB relative")
-SOURCE_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}\Z")
-
-
-def _number(value, low, high, name):
-    if type(value) not in (int, float) or not low <= value <= high:
-        raise ValueError(f"Invalid {name}")
-    return float(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,7 +306,7 @@ class PowerFeed:
         self, frame: SpectrumFrame, now: float, *, steady_now=None
     ) -> PowerRise | None:
         """Update one receiver; return evidence only when it enters elevated state."""
-        remaining = frame.freshness_s - max(0, now - frame.measured_at)
+        remaining = remaining_lifetime(frame.freshness_s, now, frame.measured_at)
         if remaining <= 0:
             raise ValueError("Report is past its freshness deadline")
         steady = now if steady_now is None else steady_now
@@ -332,18 +330,25 @@ class PowerFeed:
             unreserved = [uid for uid in self._tracks if uid not in self._expected]
             if len(unreserved) >= MAX_SOURCES - len(self._expected):
                 key = min(
-                    unreserved,
+                    (
+                        source
+                        for source in unreserved
+                        if self._tracks[source].stale(steady)
+                        # The next report can use a different cadence. Keep
+                        # the cutoff until its time is outside all profiles.
+                        and now - self._tracks[source].latest.measured_at >= POWER_TTL
+                    ),
                     key=lambda source: self._tracks[source].deadline,
                     default=None,
                 )
-                if key is None or not self._tracks[key].stale(steady):
+                if key is None:
                     raise ValueError("Unreserved receiver limit reached")
                 del self._tracks[key]
         if (
             old is None
             or frame.grid != old.latest.grid
             or frame.capture_profile != old.latest.capture_profile
-            or frame.measured_at - old.latest.measured_at > POWER_TTL
+            or frame.measured_at - old.latest.measured_at >= old.latest.freshness_s
             or old.stale(steady)
         ):
             self._tracks[frame.source] = _Track(frame, deadline)

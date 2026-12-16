@@ -5,6 +5,7 @@
   if (customElements.get(TAG)) return;
   const MAX_CALLS = 2;
   const SNAPSHOT_TIMEOUT = 8000;
+  const MAX_HEAT_COLUMNS = 128;
   const connectionWait = 'Waiting for the Home Assistant connection.';
   const transports = new WeakMap();
   const fallbackConnection = {};
@@ -32,7 +33,7 @@
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
   const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor']]);
   const pathKind = new Map([
-    ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
+    ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['rf_power', 'Fixed-band RF power'],
     ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'HA signal strength'],
   ]);
@@ -40,7 +41,7 @@
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
     ['missing', 'Never reported'], ['stale', 'Stale'], ['unavailable', 'Not accessible'], ['unsupported', 'Unsupported here'],
     ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No HA Bluetooth scanner'],
-    ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'],
+    ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'], ['partial', 'Partial check'],
   ]);
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
@@ -128,7 +129,7 @@
           <figure class="water">
             <h3>Power over time</h3>
             <svg id="waterfall" class="plot" role="img" aria-label="Waterfall showing relative strength at each frequency, newest at the top"></svg>
-            <figcaption><span class="chart-instructions">Newest at top · dashed lines mark known gaps</span><span class="legend" id="heat-scale"></span></figcaption>
+            <figcaption><span class="chart-instructions">Newest at top · strongest bin per column · dashed lines mark known gaps</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
         </div>
       </section>
@@ -202,7 +203,7 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">What each input reported. Inventory, observations and surveys are not live RF coverage. A receiver may appear on several rows.</p>
+        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">What each input reported. Wi-Fi up/down is interface configuration, not reception. Inventory, observations and surveys are not live RF coverage.</p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
@@ -310,8 +311,17 @@
     set hass(value) {
       const first = !this.#hass;
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
-      const changed = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
-        value?.connection !== this.#hass?.connection || value?.connected !== this.#hass?.connected || !value;
+      const scopeChanged = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
+        value?.connection !== this.#hass?.connection || !value;
+      const changed = scopeChanged || value?.connected !== this.#hass?.connected;
+      if (scopeChanged && !first) {
+        this.#selected = '';
+        this.#sweepSource = '';
+        this.#sweepBand = '';
+        this.#sweepKey = undefined;
+        this.#wifiSelection = '';
+        this.#lastSource = undefined;
+      }
       this.#evidenceViewer = viewer;
       this.#hass = value;
       this.$('menu').hass = value;
@@ -371,7 +381,11 @@
         if (this.#transport.waiter === this) return;
         // Keep only the latest mount or selection, never a backlog of polls or clicks.
         if (urgent) this.#transport.waiter = this;
-        this.#unavailable(connectionWait);
+        // Local backpressure is not a failed snapshot; do not discard an
+        // authorized export that still has time to complete.
+        if (!this.#exportState?.pending || performance.now() >= this.#exportState.deadline) {
+          this.#unavailable(connectionWait);
+        }
         return;
       }
       const active = { pending: false };
@@ -454,7 +468,8 @@
         this.$('peak-control').hidden = !frame.peak_hold_db;
         const capture = frame.capture_mode === 'continuous' ? 'Continuous RX' : frame.capture_mode === 'burst' ? 'Burst RX' : '';
         const window = capture ? `${capture} · ${duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
-        this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${window} · ${gapText(frame.missing_windows)} since first report` : window);
+        const timing = `${frame.id} · measured ${age(frame.measured_at, data.at)} · ${window}`;
+        this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${timing} · ${gapText(frame.missing_windows)} since first report` : timing);
         const bin = this.$('bin');
         bin.max = String(frame.values_db.length - 1);
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
@@ -595,7 +610,7 @@
       const status = this.$('receiver-watch');
       status.hidden = !health?.expected;
       status.dataset.fault = String(health?.fault === true);
-      if (!health?.expected) return;
+      if (!health?.expected) { this.#text('receiver-watch', ''); return; }
       if (health.state === 'disabled') {
         this.#text('receiver-watch', 'Receiver watch paused · collector input disabled');
         return;
@@ -621,20 +636,27 @@
 
     async #prepareExport(row) {
       if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
-      if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
       this.#clearExport();
-      const state = { id: row.evidence_id, pending: true };
+      if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
+      const state = { id: row.evidence_id, pending: true, deadline: performance.now() + SNAPSHOT_TIMEOUT };
       this.#exportState = state;
       const label = `${row.source} · ${eventTime(row.measured_at)}`;
       this.#text('evidence-status', `Preparing JSON for ${label}…`);
-      state.timer = setTimeout(() => {
-        if (this.#exportState !== state) return;
+      const expire = () => {
+        if (this.#exportState !== state || !state.pending) return;
+        clearTimeout(state.timer);
         state.pending = false;
         this.#text('evidence-status', 'Home Assistant did not respond. Try again.');
-      }, 8000);
+      };
+      const current = () => {
+        if (this.#exportState !== state || !state.pending) return false;
+        if (performance.now() >= state.deadline) { expire(); return false; }
+        return true;
+      };
+      state.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
       try {
         const file = await this.#callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
-        if (this.#exportState !== state || !state.pending) return;
+        if (!current()) return;
         if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
           throw new Error('Unexpected evidence response');
         }
@@ -646,7 +668,7 @@
         this.#text('evidence-status', `Ready to save: ${label}`);
         if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
       } catch (error) {
-        if (this.#exportState !== state || !state.pending) return;
+        if (!current()) return;
         this.#text('evidence-status', error?.code === 'not_found'
           ? 'This rise is no longer retained. Refresh history.'
           : 'Could not prepare JSON. Check the connection and try again.');
@@ -742,6 +764,13 @@
         if (row.source && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         const evidence = element('td', pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
+        if (row.kind === 'wifi_interface') {
+          detail = '';
+          const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
+          if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
+            detail = `${num(up)} up · ${num(down)} down${unknown ? ` · ${num(unknown)} unreadable` : ''}`;
+          }
+        }
         if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
@@ -789,7 +818,7 @@
       this.#text('sweep-peak', `${num(view.peak_db)} ${view.unit} · ${mhz(view.peak_hz)}`);
       this.#text('sweep-bins', num(view.bin_count));
       const period = view.first_at === view.measured_at ? fmtTime(view.measured_at) : `${fmtTime(view.first_at)} to ${fmtTime(view.measured_at)}`;
-      this.#text('sweep-time', `${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
+      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
       this.#text('sweep-unit', `${view.unit} per bin · frequency in MHz`);
     }
 
@@ -860,7 +889,7 @@
       const rows = frame.waterfall.slice().reverse();
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
       const lo = hi - 50;
-      const columns = Math.min(frame.values_db.length, 128);
+      const columns = Math.min(frame.values_db.length, MAX_HEAT_COLUMNS);
       const dx = (g.r - g.l) / columns;
       const dy = (g.b - g.t) / rows.length;
       const paths = palette.map(() => []);
@@ -889,7 +918,7 @@
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
         chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end' }, age(row.at, frame.measured_at)));
       }
-      chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}` }));
+      chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));
       const key = element('span', '');
       key.className = 'heat-key';
       key.setAttribute('aria-hidden', 'true');
@@ -908,7 +937,11 @@
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.shadowRoot.querySelectorAll('line.cursor')) {
         const [lo, hi] = line.dataset.axis.split(',').map(Number);
-        const x = lo + (hi - lo) * i / (f.values_db.length - 1);
+        const bins = f.values_db.length;
+        const columns = Number(line.dataset.columns);
+        // Invert the heatmap's half-open floor boundaries for this bin.
+        const fraction = columns ? (Math.ceil((i + 1) * columns / bins) - 1) / (columns - 1) : i / (bins - 1);
+        const x = lo + (hi - lo) * fraction;
         line.setAttribute('x1', x);
         line.setAttribute('x2', x);
       }

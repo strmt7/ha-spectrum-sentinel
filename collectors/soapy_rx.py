@@ -10,10 +10,11 @@ from importlib import import_module
 
 import numpy as np
 
-from custom_components.spectrum_observatory.power import SOURCE_ID
+from custom_components.spectrum_observatory.measurements import SOURCE_ID
 
 from .continuous import (
     LatestPublisher,
+    StreamDeactivationError,
     StreamFormat,
     continuous_frames,
     make_frame,
@@ -291,7 +292,14 @@ def main(argv=None, *, dedicated_snapshot=False):
         while True:
             started = time.monotonic()
             try:
-                read_burst(soapy, device, stream, blocks, sample_format=sample_format)
+                read_burst(
+                    soapy,
+                    device,
+                    stream,
+                    blocks,
+                    rate=rate,
+                    sample_format=sample_format,
+                )
                 submit(
                     make_frame(
                         blocks,
@@ -304,7 +312,7 @@ def main(argv=None, *, dedicated_snapshot=False):
                 )
             except OSError as err:
                 print(f"Snapshot not delivered: {err}", file=sys.stderr)
-                if args.once:
+                if args.once or isinstance(err, StreamDeactivationError):
                     return 1
             else:
                 if args.once:

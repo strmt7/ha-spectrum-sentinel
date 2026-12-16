@@ -12,7 +12,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .power import DOMAIN
+from .measurements import DOMAIN
 from .receiver_health import EXPECTED_RECEIVERS, parse_receiver_ids
 
 NAME = "Spectrum Observatory"

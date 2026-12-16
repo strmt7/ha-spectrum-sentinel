@@ -231,10 +231,20 @@ def _scalar(attrs, key, layout):
     )
 
 
-def _records(messages):
+def _read_scoped(message, command, index, wdev, attribute):
+    fields = _reply(message, command, (IFINDEX, WDEV, attribute))
+    for key, layout, expected in ((IFINDEX, _U32, index), (WDEV, _U64, wdev)):
+        if key in fields:
+            observed = _scalar(fields, key, layout)
+            if observed is None or (expected is not None and observed != expected):
+                raise OSError(errno.EPROTO, "Wi-Fi reply belongs to another interface")
+    return fields.get(attribute)
+
+
+def _records(messages, index, wdev):
     valid = []
     for msg in messages:
-        fields = _reply(msg, NEW_SCAN_RESULTS, (BSS,)).get(BSS)
+        fields = _read_scoped(msg, NEW_SCAN_RESULTS, index, wdev, BSS)
         if fields is None:
             continue
         info = _attrs(fields, (BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SEEN_MS_AGO))
@@ -246,10 +256,11 @@ def _records(messages):
     return tuple(valid)
 
 
-def _survey(messages):
+def _survey(messages, index, wdev):
+    reading = None
     for msg in messages:
-        fields = _reply(msg, NEW_SURVEY_RESULTS, (SURVEY_INFO,)).get(SURVEY_INFO)
-        if fields is None:
+        fields = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
+        if fields is None or reading is not None:
             continue
         info = _attrs(
             fields,
@@ -257,13 +268,13 @@ def _survey(messages):
         )
         frequency = _scalar(info, SURVEY_FREQUENCY, _U32)
         if SURVEY_IN_USE in info and frequency is not None:
-            return (
+            reading = (
                 frequency,
                 _scalar(info, SURVEY_NOISE, _S8),
                 _scalar(info, SURVEY_TIME, _U64),
                 _scalar(info, SURVEY_BUSY, _U64),
             )
-    return None
+    return reading
 
 
 def _requester(dump, budget):
@@ -298,20 +309,21 @@ def read_snapshot(*, dump=_kernel_dump):
     family = _find_family(request)
     if family is None:
         return []
-    indexes = set()
+    indexes = {}
     for reply in request(family, GET_INTERFACE):
-        attrs = _reply(reply, NEW_INTERFACE, (IFINDEX,))
+        attrs = _reply(reply, NEW_INTERFACE, (IFINDEX, WDEV))
         index = _scalar(attrs, IFINDEX, _U32)
         if index is not None and 0 < index <= 0x7FFFFFFF:
-            indexes.add(index)
+            indexes[index] = _scalar(attrs, WDEV, _U64)
     snapshots = []
     for index in sorted(indexes)[:MAX_INTERFACES]:
+        wdev = indexes[index]
         try:
-            records = _records(request(family, GET_SCAN, index))
+            records = _records(request(family, GET_SCAN, index), index, wdev)
         except OSError:
             records = None
         try:
-            survey = _survey(request(family, GET_SURVEY, index))
+            survey = _survey(request(family, GET_SURVEY, index), index, wdev)
         except OSError:
             survey = None
         snapshots.append(InterfaceSnapshot(index, records, survey))

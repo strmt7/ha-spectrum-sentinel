@@ -27,6 +27,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     timeout-minutes: 15
+    outputs:
+      sha256_amd64: ${{ steps.tested_zip.outputs.sha256_amd64 }}
+      sha256_arm64: ${{ steps.tested_zip.outputs.sha256_arm64 }}
     permissions:
       contents: read
     env:
@@ -93,8 +96,65 @@ jobs:
             --mount "type=bind,source=$bundle/current,target=/candidate,readonly" \
             --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
               --previous /previous --current /candidate
+      - name: Report the tested source ZIP digest
+        id: tested_zip
+        shell: bash
+        working-directory: ${{ runner.temp }}/spectrum-release/current
+        env:
+          OUTPUT_KEY: sha256_${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(*.zip)
+          [[ ${#zips[@]} -eq 1 ]]
+          sum=$(sha256sum -- "${zips[0]}")
+          [[ "$sum" == "$(<SHA256SUMS)" ]]
+          printf '%s=%s\n' "$OUTPUT_KEY" "${sum%% *}" >> "$GITHUB_OUTPUT"
+
+  artifact:
+    name: Retain the verified source candidate
+    needs: verification
+    if: github.event_name == 'push' && needs.verification.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      AMD64_SHA256: ${{ needs.verification.outputs.sha256_amd64 }}
+      ARM64_SHA256: ${{ needs.verification.outputs.sha256_arm64 }}
+    steps:
+      - name: Require matching native source ZIP digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          [[ "$AMD64_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$ARM64_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$AMD64_SHA256" == "$ARM64_SHA256" ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Rebuild and verify the exact tested source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/spectrum-release"
+          mkdir "$bundle"
+          python -B -m release_tools.candidate --commit "$GITHUB_SHA" --output "$bundle/current"
+          cd "$bundle/current"
+          sha256sum --check --strict SHA256SUMS
+          shopt -s nullglob
+          zips=(*.zip)
+          [[ ${#zips[@]} -eq 1 ]]
+          sum=$(sha256sum -- "${zips[0]}")
+          [[ "$sum" == "$(<SHA256SUMS)" ]]
+          [[ "${sum%% *}" == "$AMD64_SHA256" ]]
       - name: Retain the audited candidate for release review
-        if: github.event_name == 'push' && matrix.arch == 'amd64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-candidate-${{ github.sha }}-attempt-${{ github.run_attempt }}

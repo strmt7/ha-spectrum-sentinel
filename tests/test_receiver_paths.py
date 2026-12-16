@@ -29,10 +29,41 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_wifi_interface_flags_remain_context_not_coverage(self):
+        counts = {"up": 0, "down": 1, "unknown": 1}
+        inventory = {
+            "state": "unavailable",
+            "checked_at": NOW - 4,
+            "interfaces": {"state": "partial", "counts": counts},
+        }
+        paths = index(result(wifi_hardware=inventory))
+        interface = paths["wifi_interface", "core", None]
+        self.assertEqual(
+            interface,
+            {
+                "kind": "wifi_interface",
+                "scope": "core",
+                "source": None,
+                "state": "partial",
+                "at": NOW - 4,
+                "basis": "check",
+                "counts": counts,
+            },
+        )
+        self.assertEqual(paths["wifi_inventory", "core", None]["state"], "unavailable")
+        self.assertEqual(paths["rf_power", "relay", None]["state"], "waiting")
+        for enabled, expected in ((True, "stale"), (False, "disabled")):
+            inventory["interfaces"]["state"] = "stale"
+            paths = index(result(wifi_enabled=enabled, wifi_hardware=inventory))
+            interface = paths["wifi_interface", "core", None]
+            self.assertEqual(interface["state"], expected)
+            self.assertNotIn("counts", interface)
+
     def test_first_poll_is_distinct_from_disabled_and_no_scanner(self):
         initial = result()
         self.assertEqual(initial["version"], 1)
         paths = index(initial)
+        self.assertEqual(paths["wifi_interface", "core", None]["state"], "waiting")
         self.assertEqual(paths["wifi_cache", "core", None]["state"], "waiting")
         self.assertEqual(paths["ble_cache", "ha", None]["state"], "not_setup")
         self.assertEqual(paths["rf_power", "relay", None]["state"], "waiting")

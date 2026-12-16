@@ -5,7 +5,7 @@ import sys
 from time import monotonic, time
 from typing import Literal, TypedDict
 
-from . import nl80211
+from . import nl80211, wifi_interface_flags
 
 PHY_REFRESH_S = 60
 PHY_STALE_S = 2 * PHY_REFRESH_S
@@ -28,6 +28,7 @@ class HardwareSnapshot(TypedDict):
     state: InventoryState
     checked_at: float | None
     bands: list[BandSummary]
+    interfaces: wifi_interface_flags.FlagReport
 
 
 # Display groups by center, not regulatory eligibility. Some drivers use one
@@ -82,6 +83,7 @@ class WifiHardware:
             "state": "waiting",
             "checked_at": None,
             "bands": [],
+            "interfaces": {"state": "waiting", "counts": None},
         }
 
     def snapshot(self, steady: float) -> HardwareSnapshot:
@@ -90,6 +92,7 @@ class WifiHardware:
                 "state": "stale",
                 "checked_at": self.report["checked_at"],
                 "bands": [],
+                "interfaces": {"state": "stale", "counts": None},
             }
         return self.report
 
@@ -100,8 +103,10 @@ class WifiHardware:
         self._next_due = now + PHY_REFRESH_S
         bands: list[BandSummary] = []
         state: InventoryState
+        interfaces: wifi_interface_flags.FlagReport
         if sys.platform != "linux":
             state = "unsupported"
+            interfaces = {"state": "unsupported", "counts": None}
         else:
             try:
                 channels = await asyncio.to_thread(nl80211.read_phy_channels)
@@ -110,5 +115,12 @@ class WifiHardware:
             else:
                 bands = _summarize(channels)
                 state = "reported" if bands else "not_reported"
+            # This is a separate observation, not contingent on Netlink access.
+            interfaces = await asyncio.to_thread(wifi_interface_flags.read_flags)
         self._checked = monotonic()
-        self.report = {"state": state, "checked_at": time(), "bands": bands}
+        self.report = {
+            "state": state,
+            "checked_at": time(),
+            "bands": bands,
+            "interfaces": interfaces,
+        }

@@ -348,7 +348,7 @@ def score_metrics(
     }
 
 
-def evaluate(windows: list[Window]) -> tuple[dict, dict]:
+def _evaluate(windows: list[Window]) -> tuple[dict, dict]:
     fit, test = split_by_day(windows)
     if {w.trace for w in fit} != set(FIT) or {w.trace for w in test} != set(HOLDOUT):
         raise ValueError("The measured recording split is incomplete")
@@ -398,14 +398,13 @@ def evaluate(windows: list[Window]) -> tuple[dict, dict]:
     research_gate = (
         len(paired) / len(test) >= 0.80
         and common[best_baseline]["brier"] - fusion["brier"] >= 0.01
-        and fusion["onsets"] > 0
+        # Eligibility is measured over all holdout onsets, not only scored rows.
+        and 0 < fusion["onsets"] == sum(onsets)
         and fusion["onsets_flagged"]
         >= max(m["onsets_flagged"] for m in common.values())
     )
     report = {
         "schema": 1,
-        "source_doi": "10.5281/zenodo.6884095",
-        "source_sha256": SHA256,
         "seconds_history_and_target": [SECONDS, SECONDS],
         "fit_cutoff_reported_goodput": cutoff,
         "fit_windows": len(fit),
@@ -438,6 +437,21 @@ def evaluate(windows: list[Window]) -> tuple[dict, dict]:
     }
 
 
+def evaluate(windows: list[Window]) -> tuple[dict, dict]:
+    """Evaluate arbitrary windows without attributing them to a measured dataset."""
+    report, artifact = _evaluate(windows)
+    report["meets_metric_gate"] = report["passes_pilot_gate"]
+    report["passes_pilot_gate"] = False
+    return report, artifact
+
+
+def evaluate_dataset(path: Path | None) -> tuple[dict, dict]:
+    """Attach published provenance only after checking the exact input bytes."""
+    report, artifact = _evaluate(make_windows(parse_rows(read_dataset(path))))
+    report.update(source_doi="10.5281/zenodo.6884095", source_sha256=SHA256)
+    return report, artifact
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -451,8 +465,7 @@ def main() -> None:
         "--model-out", type=Path, help="Write non-executable pilot JSON to a new file"
     )
     args = parser.parse_args()
-    text = read_dataset(args.csv)
-    report, artifact = evaluate(make_windows(parse_rows(text)))
+    report, artifact = evaluate_dataset(args.csv)
     if args.model_out is not None:
         with args.model_out.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(

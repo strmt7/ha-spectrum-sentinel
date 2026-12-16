@@ -478,6 +478,57 @@ async def check_collector_rotation(hass, client, entry, old_key):
     print("PASS: collector rotation and disablement revoke prior authorization")
 
 
+def check_rollback_does_not_revive_observations(hass, entry, integration):
+    now = 1_800_000_000.0
+    clock = SimpleNamespace(time=lambda: now, monotonic=lambda: steady)
+    steady = 100.0
+    with patch.object(integration, "time", clock):
+        isolated = integration.Runtime(hass, entry)
+        isolated.wifi = {
+            "id": "Home Assistant",
+            "state": "waiting",
+            "backend": "nl80211",
+            "count": None,
+            "interfaces": [],
+            "measured_at": now,
+        }
+        isolated.wifi_checked = steady
+        isolated.remote_wifi.accept(
+            {
+                "kind": "wifi_cache",
+                "source": "fixture-wifi",
+                "state": "no_interface",
+                "interfaces": [],
+                "measured_at": now,
+            },
+            now,
+            steady_now=steady,
+        )
+        isolated.sweeps.accept(
+            {
+                "kind": "sweep",
+                "source": "fixture-survey",
+                "unit": "dBFS",
+                "segments": [[1000000, 1001000, now, [-85]]],
+            },
+            now,
+            steady_now=steady,
+        )
+        assert isolated.snapshot()["sweep"] is not None
+        assert all(
+            row["state"] != "stale" for row in isolated.snapshot()["wifi_sources"]
+        )
+        steady += 121
+        now -= 60
+        after = isolated.snapshot()
+        assert after["sweep"] is None and after["sweep_sources"][0]["state"] == "stale"
+        assert all(row["state"] == "stale" for row in after["wifi_sources"])
+        assert after["alarm"] is None
+    print(
+        "PASS: wall clock rollback did not revive expired Wi-Fi observations or surveys"
+    )
+
+
 async def run(config_dir):
     if sys.platform != "linux":
         raise RuntimeError("Use the network-isolated Linux Home Assistant image")
@@ -601,6 +652,7 @@ async def run(config_dir):
                     )
                     assert {(row["scope"], row["kind"]) for row in paths["rows"]} == {
                         ("core", "wifi_inventory"),
+                        ("core", "wifi_interface"),
                         ("core", "wifi_cache"),
                         ("core", "wifi_link"),
                         ("ha", "ble_cache"),
@@ -691,18 +743,42 @@ async def run(config_dir):
                         "PASS: bounded local link telemetry reached the admin snapshot without RF power or peer identifiers"
                     )
                     inventory = entry.runtime_data.wifi_hardware
+                    if pending := entry.runtime_data.wifi_hardware_task:
+                        await asyncio.wait_for(pending, 9)
                     inventory._next_due = None
-                    with patch.object(
-                        kernel,
-                        "read_phy_channels",
-                        return_value=(
-                            kernel.PhyChannel(0, 0, 2412000, False),
-                            kernel.PhyChannel(0, 3, 5955000, True),
-                        ),
-                    ) as query:
+                    flags_reader = sys.modules[
+                        f"custom_components.{DOMAIN}.wifi_interface_flags"
+                    ]
+                    read_flags = flags_reader.read_flags
+                    flags_root = root / "fixture-sysfs"
+                    flags_root.mkdir()
+                    net = flags_root / "net"
+                    net.mkdir()
+                    hidden_name = "fixture-hidden-wifi"
+                    interface = flags_root / hidden_name
+                    interface.mkdir()
+                    (net / hidden_name).symlink_to(interface, target_is_directory=True)
+                    (interface / "phy80211").symlink_to(flags_root)
+                    (interface / "flags").write_bytes(b"0x10040\n")
+                    with (
+                        patch.object(
+                            kernel,
+                            "read_phy_channels",
+                            return_value=(
+                                kernel.PhyChannel(0, 0, 2412000, False),
+                                kernel.PhyChannel(0, 3, 5955000, True),
+                            ),
+                        ) as query,
+                        patch.object(
+                            flags_reader,
+                            "read_flags",
+                            side_effect=lambda: read_flags(net),
+                        ) as flag_check,
+                    ):
                         await inventory.async_refresh()
                         await inventory.async_refresh()
                         query.assert_called_once_with()
+                        flag_check.assert_called_once_with()
                     snapshot = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
@@ -725,11 +801,29 @@ async def run(config_dir):
                     assert by_kind["rf_power"]["source"] == "isolated", by_kind
                     assert by_kind["wifi_inventory"]["basis"] == "check", by_kind
                     assert "radio-3" not in json.dumps(snapshot["receiver_paths"])
+                    wifi_interface = by_kind["wifi_interface"]
+                    assert wifi_interface["state"] == "reported", wifi_interface
+                    assert wifi_interface["counts"] == {
+                        "up": 0,
+                        "down": 1,
+                        "unknown": 0,
+                    }
+                    assert wifi_interface["basis"] == "check"
+                    assert (
+                        wifi_interface["at"] == snapshot["wifi_hardware"]["checked_at"]
+                    )
+                    assert hidden_name not in json.dumps(snapshot)
+                    print(
+                        "PASS: local Wi-Fi flags reached the sidebar without names or RF claims"
+                    )
                     print(
                         "PASS: driver bands and disabled frequencies live outside activity and alert state"
                     )
                     runtime = entry.runtime_data
                     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+                    check_rollback_does_not_revive_observations(
+                        hass, entry, integration
+                    )
                     if previous_refresh := runtime.refresh_task:
                         await asyncio.wait_for(previous_refresh, 9)
                     prior_wifi = runtime.wifi

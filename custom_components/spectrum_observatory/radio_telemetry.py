@@ -3,7 +3,8 @@
 from collections import deque
 from dataclasses import dataclass
 
-from .power import MAX_SOURCES, SOURCE_ID, _number
+from .measurements import MAX_SOURCES, SOURCE_ID, remaining_lifetime
+from .measurements import bounded_number as _number
 
 RADIO_TTL = 45
 RADIO_SOURCE_LIMIT = MAX_SOURCES
@@ -85,7 +86,7 @@ class RadioTelemetry:
         medium = _identifier(data.get("medium"), "medium id")
         oldest_time = now - RADIO_TTL
         at = _number(data.get("measured_at"), oldest_time, now + 5, "measured_at")
-        remaining = RADIO_TTL - max(0.0, now - at)
+        remaining = remaining_lifetime(RADIO_TTL, now, at)
         if remaining <= 0:
             raise ValueError("Radio telemetry has already expired")
         old = self._readings.get(source)
