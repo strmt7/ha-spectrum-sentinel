@@ -19,8 +19,8 @@ and their limits.
 
 **FIRST VIEWPORT:** HA menu line and one status sentence above a broad
 measurement surface with receiver selection, trace, a frequency cursor and
-waterfall. Counts and receiver coverage follow on the same grid; the phone
-layout is one column.
+waterfall. Counts and Receiver paths follow on the same grid; the phone
+layout is one column. Path state and time basis are text, not color alone.
 
 **FORM:** Scoped standard Home Assistant panel, code-led. Keyboard-accessible
 frequency cursor links a readable exact value to the trace and waterfall. No

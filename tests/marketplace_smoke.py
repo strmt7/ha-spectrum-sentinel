@@ -1,0 +1,236 @@
+"""Exercise the pinned Core Marketplace installer with a fixture transport.
+
+Use the network-isolated container and read-only source mount in verification.yml.
+The catalog supplies a fixture commit; installed content is the checkout's
+actual runtime bytes and manifest. This is not an Add-from-link or OAuth test.
+"""
+
+import asyncio
+import json
+import sys
+import tempfile
+from importlib.metadata import version
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from aiohttp import ClientSession
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components import frontend
+from homeassistant.components.marketplace import base as marketplace
+from homeassistant.components.marketplace.enums import RepositoryCategory
+from homeassistant.components.marketplace.exceptions import MarketplaceError
+from homeassistant.components.marketplace.repositories.base import RepositoryManifest
+from homeassistant.components.marketplace.repositories.integration import (
+    IntegrationRepository,
+)
+from homeassistant.components.marketplace.utils.url import (
+    github_archive,
+    github_raw_file,
+)
+from homeassistant.core import HomeAssistant
+
+SRC = Path(__file__).resolve().parents[1]
+DOMAIN = "spectrum_observatory"
+COMPONENT = f"custom_components/{DOMAIN}"
+MANIFEST = f"{COMPONENT}/manifest.json"
+REPOSITORY = "offline-fixture/spectrum-observatory"
+FIXTURE_COMMIT = "a" * 40
+PANEL = "spectrum-observatory"
+
+
+def component_files(root):
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted((root / COMPONENT).rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+
+
+def repository_zip(work, files):
+    """GitHub archives have one enclosing directory, not a flat component."""
+    archive = work / "repository.zip"
+    prefix = f"spectrum-observatory-{FIXTURE_COMMIT}/"
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as output:
+        for name, data in files.items():
+            output.writestr(prefix + name, data)
+    return archive.read_bytes()
+
+
+async def catalog_repository(hass, manifest, session):
+    # Use the anonymous system flow before Core starts its network services or
+    # Marketplace background sync. Feed the real catalog validator one entry.
+    # Core's shared resolver requires multicast even for an unused session.
+    with patch.object(marketplace, "async_get_clientsession", return_value=session):
+        flow = await hass.config_entries.flow.async_init(
+            "marketplace", context={"source": config_entries.SOURCE_SYSTEM}
+        )
+    assert flow["type"] == "create_entry", flow["type"]
+    entry = flow["result"]
+    assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+    manager = entry.runtime_data
+    catalog = {
+        "1": {
+            "full_name": REPOSITORY,
+            "description": "Offline install fixture",
+            "etag_repository": "fixture",
+            "last_fetched": 1,
+            "last_updated": "1970-01-01T00:00:01Z",
+            "last_commit": FIXTURE_COMMIT,
+            "manifest": {},
+            "manifest_name": manifest["name"],
+            "domain": manifest["domain"],
+        }
+    }
+    with patch.object(
+        manager.data_client, "_async_fetch", return_value=(catalog, None)
+    ):
+        await manager.async_get_category_repositories_from_catalog(
+            RepositoryCategory.INTEGRATION
+        )
+    repo = manager.repositories.get_by_full_name(REPOSITORY)
+    assert isinstance(repo, IntegrationRepository)
+    assert manager.repositories.is_default(repo.data.id)
+    return repo
+
+
+async def install(repo, work, manifest, files):
+    metadata = github_raw_file(
+        repository=REPOSITORY, ref=FIXTURE_COMMIT, path="hacs.json"
+    )
+    downloads = {
+        metadata: files.get("hacs.json"),
+        github_archive(repository=REPOSITORY, version=FIXTURE_COMMIT): repository_zip(
+            work, files
+        ),
+        github_raw_file(
+            repository=REPOSITORY, ref=FIXTURE_COMMIT, path=MANIFEST
+        ): files[MANIFEST],
+    }
+    requested = []
+
+    async def download(remote_file, **kwargs):
+        requested.append(remote_file)
+        return downloads[remote_file]
+
+    root = work / "config"
+    with patch.object(repo.marketplace, "async_download_file", new=download):
+        try:
+            # An explicit ref checks hacs.json even on the non-catalog fallback.
+            await repo.async_install_repository(ref=FIXTURE_COMMIT)
+        except MarketplaceError as err:
+            if "hacs.json" in files:
+                raise
+            assert err.translation_key == "version_without_repository_manifest", err
+            assert requested == [metadata, metadata], requested
+            assert not repo.data.installed and not (root / COMPONENT).exists()
+            raise
+    assert "hacs.json" in files, "Installed without hacs.json"
+    assert requested == list(downloads), requested
+    assert repo.data.installed and repo.data.installed_commit == FIXTURE_COMMIT
+    assert repo.data.installed_version is None
+    assert isinstance(repo.repository_manifest, RepositoryManifest)
+    assert repo.repository_manifest.name == json.loads(files["hacs.json"])["name"]
+    assert not repo.repository_manifest.content_in_root
+    assert repo.integration_manifest == manifest and repo.data.domain == DOMAIN
+    assert repo.content.path.remote == COMPONENT
+    assert Path(repo.content.path.local) == root / COMPONENT
+    assert "hacs.json" in repo.treefiles and "README.md" in repo.treefiles
+
+
+async def check_entry(hass, root, manifest):
+    integration = (await loader.async_get_custom_components(hass))[DOMAIN]
+    assert integration.file_path == root / COMPONENT
+    assert integration.manifest["version"] == manifest["version"]
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert flow["type"] == "form" and flow["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"],
+        {"use_bluetooth": False, "use_local_wifi": False, "collector_enabled": False},
+    )
+    assert result["type"] == "create_entry", result["type"]
+    entry = result["result"]
+    assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+    module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]
+    assert Path(module.__file__) == root / COMPONENT / "config_flow.py"
+    panel = hass.data[frontend.DATA_PANELS][PANEL]
+    url = panel.config["_panel_custom"]["module_url"]
+    assert panel.require_admin and url.partition("?")[0] == f"/{DOMAIN}/panel.js"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not frontend.async_panel_exists(hass, PANEL)
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+
+
+async def run(work, session):
+    component = component_files(SRC)
+    manifest = json.loads(component[MANIFEST])
+    assert manifest["domain"] == DOMAIN and manifest["config_flow"]
+    assert component[f"{COMPONENT}/panel.js"]
+    assert component[f"{COMPONENT}/translations/en.json"]
+    files = {
+        "README.md": (SRC / "README.md").read_bytes(),
+        "hacs.json": (SRC / "hacs.json").read_bytes(),
+        **component,
+    }
+    root = work / "config"
+    root.mkdir()
+    hass = HomeAssistant(str(root))
+    try:
+        # Set up only the Core services needed by the two flows, not default_config.
+        hass.config.skip_pip = True
+        loader.async_setup(hass)
+        hass.config_entries = config_entries.ConfigEntries(hass, {})
+        assert await bootstrap.async_load_base_functionality(hass)
+        await bootstrap.async_process_ha_core_config(hass, {})
+        assert DOMAIN not in await loader.async_get_custom_components(hass)
+        repo = await catalog_repository(hass, manifest, session)
+        print(
+            f"Core 2026.12.2: {DOMAIN} {manifest['version']}; commit without a release",
+            flush=True,
+        )
+        negative = files.copy()
+        del negative["hacs.json"]
+        try:
+            await install(repo, work, manifest, negative)
+        except MarketplaceError as err:
+            print(
+                f"REJECTED: archive without hacs.json: {err.translation_key}",
+                flush=True,
+            )
+            assert DOMAIN not in await loader.async_get_custom_components(hass)
+        else:
+            raise AssertionError("Marketplace accepted a missing repository manifest")
+
+        await install(repo, work, manifest, files)
+        assert not repo.pending_restart
+        assert component_files(root) == component, "Installation differs from source"
+        await check_entry(hass, root, manifest)
+        await repo.uninstall()
+        assert not repo.data.installed and not (root / COMPONENT).exists()
+        await install(repo, work, manifest, files)
+        assert component_files(root) == component, (
+            "Reinstalled bytes differ from source"
+        )
+        await repo.uninstall()
+        assert not repo.data.installed and not (root / COMPONENT).exists()
+        print(
+            f"PASS: Marketplace installed {len(component)} files; loader, flow, "
+            "panel, unload, uninstall and clean file reinstall"
+        )
+    finally:
+        await hass.async_stop(force=True)
+
+
+async def main():
+    if not __debug__ or SRC != Path("/src") or version("homeassistant") != "2026.12.2":
+        raise RuntimeError("Run with assertions in the pinned Core 2026.12.2 container")
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="spectrum-market-") as temp:
+        async with ClientSession() as session:
+            await run(Path(temp), session)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

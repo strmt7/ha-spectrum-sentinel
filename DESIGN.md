@@ -37,8 +37,10 @@ observation-count trends use their own units. The Wi-Fi sheet names the
 cache-reading method for the selected observer and separates an empty cache from
 an inaccessible one. A separate table under that sheet shows driver-reported
 centers and disabled counts for the Home Assistant runtime. Its caption makes
-clear that the inventory does not measure activity. The receiver table reports
-capability, state and freshness.
+clear that the inventory does not measure activity. The Receiver paths table
+uses the same labeled scroll region to show evidence type, state and either
+check or measurement age. It is not a device count. It preserves table focus
+during refresh and clears its rows on connection loss or a viewer change.
 
 The radio telemetry sheet shows existing external metrics by source and medium,
 their units, reported channel and observation window. It never presents those

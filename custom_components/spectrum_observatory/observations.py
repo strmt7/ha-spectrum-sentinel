@@ -10,6 +10,7 @@ from . import nl80211
 
 WIFI_AGE_MS = 120_000
 BLE_AGE_S = 60
+BLE_CHECK_STALE_S = 40
 MAX_INTERFACES = nl80211.MAX_INTERFACES
 WIFI_BACKENDS = ("iw", "nl80211")
 MAX_IW_OUTPUT = 768 * 1024
@@ -292,3 +293,35 @@ def bluetooth_summary(infos, scanners, now):
         "median_dbm": round(median(values), 2) if values else None,
         "strongest_dbm": max(values, default=None),
     }
+
+
+class BluetoothCache:
+    """Keep the passive check result only while existing polls renew it."""
+
+    def __init__(self, *, enabled):
+        self._enabled = enabled
+        self.clear()
+
+    def clear(self):
+        self._checked: float | None = None
+        self._report = {
+            "state": "not_setup" if self._enabled else "disabled",
+            "count": None,
+            "scanners": None,
+        }
+
+    def record(self, infos, *, scanners, at, steady):
+        if not self._enabled:
+            return
+        self._report = {**bluetooth_summary(infos, scanners, steady), "measured_at": at}
+        self._checked = steady
+
+    def snapshot(self, steady):
+        if self._checked is not None and steady - self._checked >= BLE_CHECK_STALE_S:
+            return {
+                "state": "stale",
+                "count": None,
+                "scanners": None,
+                "measured_at": self._report["measured_at"],
+            }
+        return self._report

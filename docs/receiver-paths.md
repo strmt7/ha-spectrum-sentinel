@@ -1,0 +1,52 @@
+# Receiver paths
+
+The administrator's sidebar lists the evidence available to the integration.
+A path is one existing source and one kind of data, not a physical adapter or
+an installation instruction. The same collector alias may appear on several
+rows. Home Assistant Bluetooth is an aggregate of the existing HA cache,
+not an inventory of the host's Bluetooth hardware.
+
+## Read the state together with the evidence type
+
+- **Wi-Fi driver inventory:** Checked frequency metadata, including the bands
+  in the Wi-Fi sheet. A driver reporting centers does not mean the integration
+  observed traffic or measured power there.
+- **Wi-Fi cache, channel survey and link counters:** Different readings.
+  The cache can have no recent AP records while a channel survey or link
+  reports counters. These paths do not observe the full spectrum.
+- **Bluetooth advertisement cache:** Recent records as of the last HA cache
+  check. No scanner, no recent records, Bluetooth not set up, and a disabled
+  integration option mean different things. If no completed check renews the
+  summary for 40 seconds, the snapshot reports stale and hides the counts
+  and RSSI. This does not start discovery, count physical adapters, or verify
+  radio coverage.
+- **Fixed-band RF power:** Fresh bin reports for the stated grid, regardless
+  of whether a baseline has been learned. An expected source that has never
+  reported is separate from one whose data expired. A stale row keeps its
+  last time but no longer shows its previous span as covered.
+- **Measured RF survey:** An imported recording or receiver sweep. Its
+  measured megahertz never includes gaps. It cannot drive the live RF alert.
+- **Radio metrics:** A relay's reported protocol or medium and observation
+  time. An unfamiliar medium is accepted through the same existing schema.
+  A reported metric does not establish RF coverage or a diagnosis.
+
+**As of** distinguishes a local cache/driver check, a reported relay check,
+measurement time, and the end of a survey. These times are not interchangeable.
+An unavailable, disabled, stale, or unlisted path does not mean the airwaves
+are clear. The separate receiver watch and sustained-power alert are unchanged.
+
+## Runtime boundary
+
+`receiver_paths` is an additive, versioned field in the existing admin-only
+`spectrum_observatory/snapshot` response. Version 1 describes bounded rows
+from the same in-memory summaries used by the plots, without adding a poll,
+network endpoint, history, or driver request. Selecting a live or survey
+receiver changes the displayed trace, not the set of paths. The view carries
+input aliases and times but does not copy interfaces, peer addresses, packet
+contents or raw samples. As with other collector views, source aliases and
+reported media are sender-supplied labels, not proof of hardware identity.
+
+The [projection](../custom_components/spectrum_observatory/receiver_paths.py)
+never opens, wakes, takes ownership of or configures a radio. This is not the
+[proposed host control broker](receiver-architecture.md). No driver support
+or physical coverage is implied for untested hardware.

@@ -1,0 +1,205 @@
+"""Tests for the passive receiver path projection, not a hardware census."""
+
+import unittest
+
+from custom_components.spectrum_observatory.receiver_paths import describe_paths
+
+NOW = 1_800_000_000
+
+
+def result(*, local=None, relays=(), wifi_enabled=True, **changes):
+    snapshot = {
+        "wifi_hardware": None,
+        "wifi_link": None,
+        "ble": {"state": "not_setup"},
+        "power_sources": [],
+        "receiver_health": {"receivers": []},
+        "sweep_sources": [],
+        "radio_sources": [],
+        "feed_enabled": True,
+        **changes,
+    }
+    return describe_paths(
+        snapshot, local_wifi=local, wifi_relays=relays, wifi_enabled=wifi_enabled
+    )
+
+
+def index(report):
+    return {(row["kind"], row["scope"], row["source"]): row for row in report["rows"]}
+
+
+class ReceiverPathTests(unittest.TestCase):
+    def test_first_poll_is_distinct_from_disabled_and_no_scanner(self):
+        initial = result()
+        self.assertEqual(initial["version"], 1)
+        paths = index(initial)
+        self.assertEqual(paths["wifi_cache", "core", None]["state"], "waiting")
+        self.assertEqual(paths["ble_cache", "ha", None]["state"], "not_setup")
+        self.assertEqual(paths["rf_power", "relay", None]["state"], "waiting")
+        paths = index(
+            result(
+                wifi_enabled=False,
+                feed_enabled=False,
+                ble={"state": "no_scanner", "measured_at": NOW},
+            )
+        )
+        self.assertEqual(paths["wifi_cache", "core", None]["state"], "disabled")
+        self.assertEqual(paths["wifi_inventory", "core", None]["state"], "disabled")
+        self.assertEqual(paths["rf_power", "relay", None]["state"], "disabled")
+        self.assertEqual(paths["ble_cache", "ha", None]["state"], "no_scanner")
+        self.assertEqual(paths["ble_cache", "ha", None]["basis"], "check")
+
+    def test_driver_inventory_counters_and_empty_wifi_cache_are_independent(self):
+        local = {
+            "state": "waiting",
+            "backend": "nl80211",
+            "measured_at": NOW,
+            "interfaces": [
+                {"name": "hidden-interface", "survey": [{"noise_dbm": -91}]}
+            ],
+        }
+        report = result(
+            local=local,
+            wifi_hardware={
+                "state": "reported",
+                "checked_at": NOW - 2,
+                "bands": [{"phy": 9}],
+            },
+            wifi_link={
+                "state": "checked",
+                "checked_at": NOW - 1,
+                "links": [{"state": "reported", "id": "hidden-link"}],
+            },
+        )
+        paths = index(report)
+        self.assertEqual(paths["wifi_inventory", "core", None]["state"], "reported")
+        self.assertEqual(paths["wifi_inventory", "core", None]["at"], NOW - 2)
+        self.assertEqual(paths["wifi_cache", "core", None]["state"], "no_recent")
+        self.assertEqual(paths["wifi_survey", "core", None]["state"], "reported")
+        self.assertEqual(paths["wifi_link", "core", None]["state"], "reported")
+        self.assertEqual(paths["rf_power", "relay", None]["state"], "waiting")
+        self.assertNotIn("hidden-", str(report))
+        self.assertNotIn("noise_dbm", str(report))
+
+    def test_survey_requires_a_current_adapter_check(self):
+        for state in (
+            "unknown",
+            "stale",
+            "no_interface",
+            "sleeping",
+            "unsupported",
+            "no_iw",
+        ):
+            with self.subTest(state=state):
+                reading = {
+                    "state": state,
+                    "measured_at": NOW,
+                    "interfaces": [{"survey": [{"noise_dbm": -91, "busy_pct": 5}]}],
+                }
+                report = result(local=reading, relays=({**reading, "id": "relay"},))
+                self.assertNotIn("wifi_survey", [row["kind"] for row in report["rows"]])
+
+    def test_current_survey_is_independent_of_cache_access(self):
+        for state, expected in (
+            ("fresh", "reported"),
+            ("waiting", "no_recent"),
+            ("unavailable", "unavailable"),
+        ):
+            with self.subTest(state=state):
+                point = {"noise_dbm": None, "busy_pct": 0}
+                reading = {
+                    "state": state,
+                    "measured_at": NOW,
+                    "interfaces": [{"state": state, "survey": [point]}],
+                }
+                paths = index(result(local=reading))
+                self.assertEqual(paths["wifi_cache", "core", None]["state"], expected)
+                self.assertEqual(
+                    paths["wifi_survey", "core", None]["state"], "reported"
+                )
+                point["busy_pct"] = None
+                self.assertNotIn(
+                    ("wifi_survey", "core", None), index(result(local=reading))
+                )
+
+    def test_relay_alias_collisions_do_not_merge_different_measurements(self):
+        alias = "fixture-bridge"
+        sample = {"id": alias, "state": "fresh", "measured_at": NOW}
+        report = result(
+            relays=({**sample, "state": "waiting", "interfaces": [], "backend": "iw"},),
+            power_sources=[
+                {
+                    **sample,
+                    "state": "learning",
+                    "start_hz": 90_000_000,
+                    "end_hz": 91_000_000,
+                    "unit": "dBFS",
+                }
+            ],
+            receiver_health={
+                "receivers": [
+                    {"id": alias, "state": "reporting"},
+                    {"id": "expected-fixture", "state": "missing"},
+                ]
+            },
+            sweep_sources=[{**sample, "backend": "sigmf", "covered_hz": 1_000_000}],
+            radio_sources=[
+                {
+                    **sample,
+                    "medium": "example-fsk",
+                    "metrics": {"snr_db": 8},
+                    "center_hz": 900_000_000,
+                }
+            ],
+        )
+        paths = index(report)
+        self.assertEqual(len(paths), len(report["rows"]))
+        self.assertCountEqual(
+            [row["kind"] for row in report["rows"] if row["source"] == alias],
+            ["wifi_cache", "rf_power", "rf_survey", "radio_metrics"],
+        )
+        self.assertEqual(paths["wifi_cache", "relay", alias]["basis"], "report")
+        self.assertEqual(paths["rf_power", "relay", alias]["start_hz"], 90_000_000)
+        self.assertEqual(
+            paths["rf_power", "relay", "expected-fixture"]["state"], "missing"
+        )
+        self.assertEqual(paths["rf_survey", "relay", alias]["basis"], "survey_end")
+        self.assertEqual(paths["rf_survey", "relay", alias]["covered_hz"], 1_000_000)
+        radio = paths["radio_metrics", "relay", alias]
+        self.assertEqual(radio["medium"], "example-fsk")
+        self.assertNotIn("metrics", radio)
+        self.assertNotIn("center_hz", radio)
+
+    def test_stale_spectra_retain_timestamp_but_not_current_band_claims(self):
+        alias = "expired-fixture"
+        old = {"id": alias, "state": "stale", "measured_at": NOW - 80}
+        paths = index(
+            result(
+                power_sources=[
+                    {
+                        **old,
+                        "start_hz": 90_000_000,
+                        "end_hz": 91_000_000,
+                        "unit": "dBFS",
+                    }
+                ],
+                sweep_sources=[{**old, "backend": "sigmf", "covered_hz": 1_000_000}],
+            )
+        )
+        for kind in ("rf_power", "rf_survey"):
+            row = paths[kind, "relay", alias]
+            self.assertEqual((row["state"], row["at"]), ("stale", NOW - 80))
+            self.assertTrue(
+                row.keys().isdisjoint({"start_hz", "end_hz", "covered_hz", "unit"})
+            )
+        self.assertEqual(paths["rf_survey", "relay", alias]["method"], "sigmf")
+
+    def test_checked_link_without_readings_does_not_claim_coverage(self):
+        for links, expected in (
+            ([{"state": "no_association"}], "no_data"),
+            ([{"state": "unavailable"}], "unavailable"),
+        ):
+            with self.subTest(links=links):
+                reading = {"state": "checked", "checked_at": NOW, "links": links}
+                paths = index(result(wifi_link=reading))
+                self.assertEqual(paths["wifi_link", "core", None]["state"], expected)

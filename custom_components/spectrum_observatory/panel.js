@@ -3,6 +3,16 @@
   'use strict';
   const TAG = 'spectrum-observatory-panel';
   if (customElements.get(TAG)) return;
+  const MAX_CALLS = 2;
+  const SNAPSHOT_TIMEOUT = 8000;
+  const connectionWait = 'Waiting for the Home Assistant connection.';
+  const transports = new WeakMap();
+  const fallbackConnection = {};
+  function transportFor(connection) {
+    const key = connection && (typeof connection === 'object' || typeof connection === 'function') ? connection : fallbackConnection;
+    if (!transports.has(key)) transports.set(key, { inFlight: 0, waiter: undefined });
+    return transports.get(key);
+  }
   const SVG = 'http://www.w3.org/2000/svg';
   const nformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
   const fformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
@@ -20,6 +30,20 @@
   const stateName = state => stateNames[state] ?? 'Unknown';
   const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
+  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input']]);
+  const pathKind = new Map([
+    ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
+    ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['rf_power', 'Fixed-band RF power'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'],
+  ]);
+  const pathState = new Map([
+    ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
+    ['missing', 'Never reported'], ['stale', 'Stale'], ['unavailable', 'Not accessible'], ['unsupported', 'Unsupported here'],
+    ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No HA Bluetooth scanner'],
+    ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'],
+  ]);
+  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended']]);
+  const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
     ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
@@ -70,6 +94,7 @@
       td:first-child{overflow-wrap:anywhere}.ap-meter{height:3px;min-width:18px;background:var(--wash);margin-top:3px}.ap-meter span{display:block;height:3px;background:var(--wave)}
       .ble-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 0}.ble-stats dt{font-size:.8rem;color:var(--muted)}.ble-stats dd{font-size:1.18rem;font-weight:620;margin:1px 0 0}
       .coverage{margin-top:16px}.coverage .scroller{max-height:280px}.foot{margin:14px 4px;color:var(--muted);font-size:.8rem}.chart-instructions{line-height:1.35}
+      #paths-table td{vertical-align:top;overflow-wrap:anywhere}
       #rises-rows details{min-width:9rem}
       #rises-rows summary{cursor:pointer;font-weight:620}
       #rises-rows summary:focus-visible{outline:2px solid var(--wave);outline-offset:3px}
@@ -177,8 +202,11 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title">Receiver coverage</h2><p class="muted subtle">Coverage describes reporting hardware, not an all-clear. Unmeasured bands are invisible.</p>
-        <div class="scroller" tabindex="0" aria-label="Summary of receiver coverage"><table><thead><tr><th scope="col">Source</th><th scope="col">Measures</th><th scope="col">State</th><th scope="col">Last report</th></tr></thead><tbody id="coverage-rows"></tbody></table></div>
+        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">What each input reported. Inventory, observations and surveys are not live RF coverage. A receiver may appear on several rows.</p>
+        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
+        <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
+          <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
+        </div>
       </section>
       <p class="foot">Ordinary transmitters can raise measured power. This panel does not determine intent or identify an intruder.</p>
     </main>`;
@@ -228,8 +256,8 @@
   class SpectrumPanel extends HTMLElement {
     #hass;
     #data;
-    #pending = false;
-    #busy = false;
+    #active;
+    #transport = transportFor();
     #timer;
     #observer;
     #selected = '';
@@ -245,7 +273,7 @@
     constructor() {
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
-      this.$('refresh').addEventListener('click', () => this.#refresh());
+      this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver').addEventListener('change', event => {
         this.#selected = event.target.value;
         this.$('rf-body').hidden = true;
@@ -282,12 +310,14 @@
     set hass(value) {
       const first = !this.#hass;
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
-      const changedViewer = viewer !== this.#evidenceViewer;
+      const changed = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
+        value?.connection !== this.#hass?.connection || value?.connected !== this.#hass?.connected || !value;
       this.#evidenceViewer = viewer;
       this.#hass = value;
       this.$('menu').hass = value;
-      if (changedViewer && !first) this.#rises([], false);
-      if ((first || changedViewer) && this.isConnected) this.#refresh();
+      if (changed && !first) this.#invalidate();
+      this.#transport = transportFor(value?.connection);
+      if ((first || changed) && this.isConnected) this.#refresh();
     }
     set narrow(value) { this.$('menu').narrow = value; }
 
@@ -302,39 +332,83 @@
     disconnectedCallback() {
       clearInterval(this.#timer);
       this.#observer?.disconnect();
-      this.#clearExport();
+      this.#invalidate();
+    }
+
+    #invalidate() {
+      if (this.#transport.waiter === this) this.#transport.waiter = undefined;
+      this.#releaseRefresh();
+      this.#unavailable(connectionWait);
+    }
+
+    // A deadline retires the UI request, not the underlying HA transport call.
+    async #callWS(request) {
+      const transport = this.#transport;
+      transport.inFlight++;
+      try {
+        return await this.#hass.callWS(request);
+      } finally {
+        transport.inFlight--;
+        const waiter = transport.waiter;
+        transport.waiter = undefined;
+        if (waiter && waiter.#transport === transport) waiter.#refresh();
+      }
+    }
+
+    #releaseRefresh(runPending = false) {
+      const active = this.#active;
+      if (!active) return;
+      clearTimeout(active.timer);
+      this.#active = undefined;
+      this.$('refresh').disabled = false;
+      if (runPending && active.pending) this.#refresh();
     }
 
     async #refresh(urgent = true) {
-      if (!this.#hass || !this.isConnected) return;
-      if (this.#busy) { this.#pending ||= urgent; return; }
-      this.#busy = true;
+      if (!this.#hass || this.#hass.connected === false || !this.isConnected) return;
+      if (this.#active) { this.#active.pending ||= urgent; return; }
+      if (this.#transport.inFlight >= MAX_CALLS) {
+        if (this.#transport.waiter === this) return;
+        // Keep only the latest mount or selection, never a backlog of polls or clicks.
+        if (urgent) this.#transport.waiter = this;
+        this.#unavailable(connectionWait);
+        return;
+      }
+      const active = { pending: false };
+      this.#active = active;
       this.$('refresh').disabled = true;
       const wanted = this.#selected;
       const wantedSweep = this.#sweepSource;
-      const viewer = this.#evidenceViewer;
-      const cutoff = setTimeout(() => {
-        if (this.isConnected && viewer === this.#evidenceViewer) this.#unavailable('The Home Assistant connection did not respond.');
-      }, 8000);
+      const deadline = performance.now() + SNAPSHOT_TIMEOUT;
+      const expire = () => {
+        if (this.#active !== active) return;
+        this.#unavailable('The Home Assistant connection did not respond.');
+        this.#releaseRefresh(true);
+      };
+      active.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
+      const current = () => {
+        if (this.#active !== active) return false;
+        if (performance.now() >= deadline) { expire(); return false; }
+        return wanted === this.#selected && wantedSweep === this.#sweepSource;
+      };
       try {
         const request = { type: 'spectrum_observatory/snapshot' };
         if (wanted) request.source = wanted;
         if (wantedSweep) request.sweep_source = wantedSweep;
-        const data = await this.#hass.callWS(request);
-        if (this.isConnected && viewer === this.#evidenceViewer && wanted === this.#selected && wantedSweep === this.#sweepSource) this.#render(data);
+        const data = await this.#callWS(request);
+        if (current()) this.#render(data);
       } catch {
-        if (this.isConnected && viewer === this.#evidenceViewer) this.#unavailable('Check the connection and confirm the integration is loaded.');
+        if (current()) this.#unavailable('Check the connection and confirm the integration is loaded.');
       } finally {
-        clearTimeout(cutoff);
-        this.#busy = false;
-        this.$('refresh').disabled = false;
-        if (this.#pending) { this.#pending = false; this.#refresh(); }
+        if (this.#active === active) this.#releaseRefresh(true);
       }
     }
 
     #unavailable(message) {
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
-      this.#text('signal-status', 'Unavailable · no current data');
+      const waiting = this.#transport.inFlight >= MAX_CALLS;
+      this.#text('signal-status', waiting ? `${connectionWait} Receiver status is unknown.` : 'Unavailable · no current data');
+      if (waiting && this.#evidenceViewer) this.#text('paths-empty', connectionWait);
       this.#text('rf-empty', message);
       this.#text('sweep-empty', message);
     }
@@ -364,7 +438,7 @@
       this.$('receiver-control').hidden = !sources.length;
       if (online && this.#selected && !sources.some(row => row.id === this.#selected)) {
         this.#selected = '';
-        this.#pending = true;
+        this.#active.pending = true;
       }
       this.#select(this.$('receiver'), [['', 'Automatic · prioritize a rise'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#selected);
       const frame = data.power;
@@ -398,7 +472,9 @@
       this.#radio(data.radio_sources ?? [], data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Existing Home Assistant discovery cache.`);
       for (const [id, value] of [['ble-count', num(data.ble.count)], ['ble-scanners', num(data.ble.scanners)], ['ble-median', dbm(data.ble.median_dbm)], ['ble-peak', dbm(data.ble.strongest_dbm)]]) this.#text(id, value);
-      this.#coverage(data);
+      this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
+        !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
+        online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
       this.#rises(data.recent_rises, online);
       this.#draw();
     }
@@ -532,7 +608,7 @@
 
     #clearExport() {
       if (this.#exportState) {
-        clearTimeout(this.#exportState.timer);
+        if (this.#exportState.pending) clearTimeout(this.#exportState.timer);
         if (this.#exportState.url) URL.revokeObjectURL(this.#exportState.url);
         this.#exportState = undefined;
       }
@@ -545,6 +621,7 @@
 
     async #prepareExport(row) {
       if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
+      if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
       this.#clearExport();
       const state = { id: row.evidence_id, pending: true };
       this.#exportState = state;
@@ -556,7 +633,7 @@
         this.#text('evidence-status', 'Home Assistant did not respond. Try again.');
       }, 8000);
       try {
-        const file = await this.#hass.callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
+        const file = await this.#callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
         if (this.#exportState !== state || !state.pending) return;
         if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
           throw new Error('Unexpected evidence response');
@@ -574,8 +651,10 @@
           ? 'This rise is no longer retained. Refresh history.'
           : 'Could not prepare JSON. Check the connection and try again.');
       } finally {
-        clearTimeout(state.timer);
-        state.pending = false;
+        if (this.#exportState === state && state.pending) {
+          clearTimeout(state.timer);
+          state.pending = false;
+        }
       }
     }
 
@@ -648,29 +727,44 @@
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostSave)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
-    #coverage(data) {
-      const known = new Set(data.power_sources.map(row => row.id));
-      const unseen = (data.receiver_health?.receivers ?? []).filter(row => !known.has(row.id));
-      const rows = [
-        ...data.power_sources.map(row => [row.id, `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`, stateName(row.state), age(row.measured_at, data.at)]),
-        ...unseen.map(row => [row.id, 'Expected fixed-band receiver', row.state === 'missing' ? 'Never reported' : row.state === 'waiting' ? 'Waiting for first report' : stateName(row.state), '—']),
-        ...(data.sweep_sources ?? []).map(row => [row.id, `${surveyName(row.backend)} · ${mhz(row.covered_hz)} measured`, stateName(row.state), age(row.measured_at, data.at)]),
-        ...data.wifi_sources.map(row => [row.id, 'Wi-Fi cache', stateName(row.state), age(row.measured_at, data.at)]),
-        ['Home Assistant Bluetooth', 'BLE advertisements', stateName(data.ble.state), age(data.ble.measured_at, data.at)],
-      ];
-      if (!data.power_sources.length) rows.unshift(['RF receivers', 'Measured power', data.feed_enabled ? 'Waiting for a report' : 'Not configured', '—']);
-      this.$('coverage-rows').replaceChildren(...rows.map(cells => {
+    #receiverPaths(report, now, emptyText) {
+      const table = this.$('paths-table');
+      const empty = this.$('paths-empty');
+      const active = this.shadowRoot.activeElement;
+      const rows = report?.version === 1 && Array.isArray(report.rows)
+        ? report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope)) : [];
+      table.hidden = !rows.length;
+      empty.hidden = !!rows.length;
+      this.#text('paths-empty', rows.length ? '' : emptyText);
+      this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
-        tr.append(...cells.map(cell => element('td', cell)));
+        const source = element('td', row.source ?? pathScope.get(row.scope));
+        if (row.scope === 'relay' && row.source) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+        const evidence = element('td', pathKind.get(row.kind));
+        let detail = wifiPaths.get(row.method);
+        if (row.kind === 'radio_metrics') detail = row.medium;
+        if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
+          detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
+        }
+        if (row.kind === 'rf_survey') {
+          detail = surveyName(row.method);
+          if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${mhz(row.covered_hz)} measured`;
+        }
+        if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
+        const basis = pathTime.get(row.basis);
+        const when = basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
+        tr.append(source, evidence, element('td', pathState.get(row.state) ?? 'Unknown'), element('td', when));
         return tr;
       }));
+      if (!rows.length && table.contains(active)) empty.focus({ preventScroll: true });
+      else if (rows.length && active === empty) table.focus({ preventScroll: true });
     }
 
     #sweep(data, online) {
       const sources = data.sweep_sources ?? [];
       if (online && this.#sweepSource && !sources.some(row => row.id === this.#sweepSource)) {
         this.#sweepSource = '';
-        this.#pending = true;
+        this.#active.pending = true;
       }
       this.$('sweep-source-control').hidden = !sources.length;
       this.#select(this.$('sweep-source'), [['', 'Automatic · newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);

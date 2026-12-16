@@ -58,7 +58,7 @@ async def async_setup_entry(_hass, entry, async_add_entities):
                 "ble_advertisers",
                 "Recent Bluetooth advertisers",
                 "mdi:bluetooth",
-                lambda r: r.ble["count"],
+                lambda r: r.ble.snapshot(time.monotonic())["count"],
             ),
             CountSensor(
                 entry,

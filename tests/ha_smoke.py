@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp import ClientSession, ClientWSTimeout
@@ -21,6 +22,7 @@ from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
 from homeassistant.core import CoreState, callback
+from homeassistant.helpers import entity_registry
 from homeassistant.runner import RuntimeConfig
 
 DOMAIN = "spectrum_observatory"
@@ -85,6 +87,73 @@ def write_sigmf_fixture(root, captured):
         encoding="utf-8",
     )
     return meta
+
+
+async def check_bluetooth_paths(hass, admin, ids, entry):
+    """Use a fake HA cache, but exercise the actual refresh, entity and snapshot."""
+    runtime = entry.runtime_data
+    refresh = runtime.async_refresh
+    origin = "fixture-address-not-exported"
+    fixture = SimpleNamespace(time=time.monotonic(), rssi=-63, address=origin)
+    cache_reads = []
+
+    def discovered(home, *, connectable):
+        assert home is hass and connectable is False
+        cache_reads.append("discovery")
+        return [fixture]
+
+    def scanner_count(home, *, connectable):
+        assert home is hass and connectable is False
+        cache_reads.append("count")
+        return 1
+
+    async def idle():
+        pass
+
+    sensor = entity_registry.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_ble_advertisers"
+    )
+    assert sensor is not None
+    components = hass.config.components | {"bluetooth"}
+    fake = SimpleNamespace(
+        async_discovered_service_info=discovered, async_scanner_count=scanner_count
+    )
+    with (
+        patch.object(runtime, "async_refresh", new=idle),
+        patch.object(runtime, "bluetooth", fake),
+        patch.object(hass.config, "components", components),
+    ):
+        await refresh()
+        fresh = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert fresh["ble"]["count"] == 1, fresh["ble"]
+        assert hass.states.get(sensor).state == "1"
+        measured = fresh["ble"]["measured_at"]
+        [path] = [
+            r for r in fresh["receiver_paths"]["rows"] if r["kind"] == "ble_cache"
+        ]
+        assert (path["state"], path["at"], path["basis"]) == (
+            "reported",
+            measured,
+            "check",
+        )
+        with patch.object(runtime.ble, "_checked", time.monotonic() - 41):
+            runtime.async_publish()
+            stale = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [path] = [
+                r for r in stale["receiver_paths"]["rows"] if r["kind"] == "ble_cache"
+            ]
+            assert (path["state"], path["at"], path["basis"]) == (
+                "stale",
+                measured,
+                "check",
+            )
+            assert stale["ble"]["count"] is None and stale["ble"]["scanners"] is None
+            assert hass.states.get(sensor).state == "unavailable"
+            assert stale["alarm"] is None and origin not in json.dumps(stale)
+        assert cache_reads == ["discovery", "count"], cache_reads
+    runtime.ble.clear()
+    runtime.async_publish()
+    print("PASS: BLE cache check expires without new radio queries or an RF alarm")
 
 
 async def check_rise_retention(admin, ids, runtime):
@@ -238,6 +307,16 @@ async def run(config_dir):
                     assert empty["alarm"] is None and not empty["power_sources"]
                     assert empty["receiver_health"]["state"] == "waiting"
                     assert empty["receiver_health"]["fault"] is None
+                    paths = empty["receiver_paths"]
+                    assert paths["version"] == 1, paths
+                    assert {(row["scope"], row["kind"]) for row in paths["rows"]} == {
+                        ("core", "wifi_inventory"),
+                        ("core", "wifi_cache"),
+                        ("core", "wifi_link"),
+                        ("ha", "ble_cache"),
+                        ("relay", "rf_power"),
+                    }, paths
+                    assert all(row["state"] != "reported" for row in paths["rows"])
                     [local_wifi] = empty["wifi_sources"]
                     assert local_wifi["backend"] == (
                         "iw" if shutil.which("iw") else "nl80211"
@@ -266,6 +345,7 @@ async def run(config_dir):
                     assert all(
                         row["state"] != "reported" for row in local_links["links"]
                     ), local_links
+                    await check_bluetooth_paths(hass, admin, admin_ids, entry)
                     kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
                     link_reader = runtime.wifi_link
                     link_reader._next_due = None
@@ -337,6 +417,16 @@ async def run(config_dir):
                     assert (
                         snapshot["alarm"] is None and not snapshot["power_sources"]
                     ), snapshot
+                    by_kind = {r["kind"]: r for r in snapshot["receiver_paths"]["rows"]}
+                    assert by_kind["wifi_inventory"]["state"] == "reported", by_kind
+                    assert by_kind["wifi_cache"]["state"] in {
+                        "no_interface",
+                        "unavailable",
+                    }, by_kind
+                    assert by_kind["wifi_link"]["state"] == "reported", by_kind
+                    assert by_kind["rf_power"]["source"] == "isolated", by_kind
+                    assert by_kind["wifi_inventory"]["basis"] == "check", by_kind
+                    assert "radio-3" not in json.dumps(snapshot["receiver_paths"])
                     print(
                         "PASS: driver bands and disabled frequencies live outside activity and alert state"
                     )
@@ -519,6 +609,14 @@ async def run(config_dir):
                     )
                     assert radio_rows["receiver-fixture"]["medium"] == "example-fsk"
                     assert all(row["state"] == "fresh" for row in radio_rows.values())
+                    radio_paths = [
+                        row
+                        for row in radio_snapshot["receiver_paths"]["rows"]
+                        if row["kind"] == "radio_metrics"
+                    ]
+                    assert {row["source"] for row in radio_paths} == set(radio_rows)
+                    assert all(row["basis"] == "sample" for row in radio_paths)
+                    assert all("metrics" not in row for row in radio_paths)
                     assert (
                         radio_snapshot["alarm"] is None
                         and not radio_snapshot["power_sources"]

@@ -4,6 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from custom_components.spectrum_observatory.observations import (
+    BluetoothCache,
     bluetooth_summary,
     parse_wifi_cache,
     read_wifi_cache,
@@ -86,6 +87,43 @@ class ObservationsTests(unittest.TestCase):
         self.assertEqual(
             bluetooth_summary(infos, scanners=0, now=100)["state"], "no_scanner"
         )
+
+
+class BluetoothCheckTests(unittest.TestCase):
+    def test_disabled_cache_ignores_records_without_starting_a_check(self):
+        cache = BluetoothCache(enabled=False)
+        infos = [SimpleNamespace(time=99, rssi=-58)]
+        cache.record(infos, scanners=1, at=1_800_000_000, steady=100)
+        disabled = {"state": "disabled", "count": None, "scanners": None}
+        self.assertEqual(cache.snapshot(100), disabled)
+        self.assertEqual(cache.snapshot(140), disabled)
+
+    def test_unrenewed_check_expires_without_redating_the_result(self):
+        cache = BluetoothCache(enabled=True)
+        at = 1_800_000_000
+        infos = [SimpleNamespace(time=99, rssi=-58, address="hidden-fixture")]
+        cache.record(infos, scanners=1, at=at, steady=100)
+        current = cache.snapshot(139.99)
+        self.assertEqual((current["state"], current["median_dbm"]), ("fresh", -58))
+        self.assertNotIn("hidden-fixture", repr(current))
+        self.assertEqual(
+            cache.snapshot(140),
+            {"state": "stale", "count": None, "scanners": None, "measured_at": at},
+        )
+        cache.record([], scanners=0, at=at - 500, steady=150)
+        self.assertEqual(cache.snapshot(150)["state"], "no_scanner")
+        self.assertEqual(cache.snapshot(190)["state"], "stale")
+
+    def test_disabled_and_unconfigured_paths_are_not_stale_checks(self):
+        at = 1_800_000_000
+        disabled = BluetoothCache(enabled=False)
+        self.assertEqual(disabled.snapshot(at)["state"], "disabled")
+        enabled = BluetoothCache(enabled=True)
+        self.assertEqual(enabled.snapshot(at)["state"], "not_setup")
+        enabled.record([], scanners=1, at=at, steady=100)
+        self.assertEqual(enabled.snapshot(100)["state"], "waiting")
+        enabled.clear()
+        self.assertEqual(enabled.snapshot(at)["state"], "not_setup")
 
 
 class CacheReaderTests(unittest.IsolatedAsyncioTestCase):

@@ -1,9 +1,20 @@
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-const source = readFileSync(new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url), 'utf8');
+// Register the real custom element once, without reading or evaluating source text.
+const dom = new JSDOM('<!doctype html>');
+for (const name of ['document', 'customElements', 'HTMLElement', 'Blob', 'URL']) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  after(() => {
+    if (original) Object.defineProperty(globalThis, name, original);
+    else delete globalThis[name];
+  });
+}
+after(() => dom.window.close());
+await import('../custom_components/spectrum_observatory/panel.js');
+
 const frame = { id: 'sdr', measured_at: 1800000000, start_hz: 2437000000, step_hz: 20000, unit: 'dBFS', peak_hz: 2437020000, peak_db: -42, rise_hz: 2437020000, values_db: [-73, -42, -58, -76], baseline_db: [-75, -76, -77, -78], waterfall: [{ at: 1799999997, values_db: [-75, -76, -77, -78] }, { at: 1800000000, values_db: [-73, -42, -58, -76] }] };
 const empty = { at: 1800000000, alarm: null, feed_enabled: false, power_sources: [], wifi_sources: [], ble: { state: 'no_scanner', scanners: 0, count: null }, trends: [], power: null };
 const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
@@ -12,19 +23,59 @@ const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
   ble: { state: 'fresh', count: 4, scanners: 2, median_dbm: -70 },
   trends: [{ at: 1799999990, wifi: 1, ble: 3 }, { at: 1800000000, wifi: 2, ble: 4 }] };
 
-const tick = () => new Promise(resolve => setTimeout(resolve, 10));
+const tick = () => new Promise(resolve => setImmediate(resolve));
 const adminViewer = { id: 'fixture-admin', is_admin: true };
-function mount(t, response) {
-  const dom = new JSDOM('<!doctype html>', { runScripts: 'outside-only' });
-  t.after(() => dom.window.close());
-  dom.window.eval(source);
+const pathView = (...rows) => ({ version: 1, rows });
+function mount(t, response, connection = {}) {
   const node = dom.window.document.createElement('spectrum-observatory-panel');
+  t.after(() => {
+    node.remove();
+    delete dom.window.URL.createObjectURL;
+    delete dom.window.URL.revokeObjectURL;
+  });
   const requests = [];
-  const setViewer = user => { node.hass = { user, callWS: async request => { requests.push(request); return response(request, user); } }; };
+  const setViewer = user => { node.hass = { user, connection, callWS: async request => { requests.push(request); return response(request, user); } }; };
   setViewer(adminViewer);
   dom.window.document.body.append(node);
   return { dom, node, root: node.shadowRoot, requests, setViewer };
 }
+
+function controlTimers(t) {
+  const deadlines = new Set(), polls = new Set();
+  for (const [kind, delay, callbacks] of [['Timeout', 8000, deadlines], ['Interval', 4000, polls]]) {
+    const set = globalThis[`set${kind}`], clear = globalThis[`clear${kind}`];
+    t.mock.method(globalThis, `set${kind}`, (fn, ms, ...args) => {
+      if (ms !== delay) return set(fn, ms, ...args);
+      callbacks.add(fn);
+      return fn;
+    });
+    t.mock.method(globalThis, `clear${kind}`, id => {
+      if (!callbacks.delete(id)) clear(id);
+    });
+  }
+  return {
+    deadlines, polls,
+    expire() {
+      assert.equal(deadlines.size, 1);
+      const [cutoff] = deadlines;
+      deadlines.delete(cutoff);
+      cutoff();
+    },
+    poll() {
+      assert.equal(polls.size, 1);
+      for (const poll of polls) poll();
+    },
+  };
+}
+
+function stalledPanel(t) {
+  const timers = controlTimers(t);
+  const calls = [];
+  const panel = mount(t, () => new Promise((resolve, reject) => calls.push({ resolve, reject })));
+  return { ...panel, ...timers, calls, refresh: panel.root.querySelector('#refresh') };
+}
+
+const powerPath = (source, seconds) => ({ kind: 'rf_power', scope: 'relay', source, state: 'reported', at: empty.at - seconds, basis: 'sample' });
 
 test('empty data never implies protection or draws a fake spectrum', async t => {
   const { root } = mount(t, () => empty);
@@ -175,7 +226,8 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
 test('labels SigMF capture power as an imported survey rather than live monitoring', async t => {
   const overview = { id: 'portable', state: 'fresh', backend: 'sigmf', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 90e6, high_hz: 91e6, span_hz: 1e6, covered_hz: 1e6, band_count: 1, bin_count: 2 };
   const capture = { ...overview, peak_db: -16, peak_hz: 90.75e6, bands_hz: [[90e6, 91e6]], segments: [[90e6, 91e6, empty.at, [-63, -16]]] };
-  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture }));
+  const paths = pathView({ kind: 'rf_survey', scope: 'relay', source: 'portable', state: 'reported', at: empty.at, basis: 'survey_end', method: 'sigmf', covered_hz: 1e6 });
+  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /SigMF recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /portable.*SigMF recording/);
@@ -193,12 +245,336 @@ test('does not display a stale or unavailable sweep as live', async t => {
 test('distinguishes receiver coverage loss from elevated RF power', async t => {
   const coverage = { state: 'fault', fault: true, expected: 2, reporting: 1,
     receivers: [{ id: 'sdr', state: 'reporting', measured_at: empty.at }, { id: 'unheard', state: 'missing', measured_at: null }] };
-  const { root } = mount(t, () => ({ ...live, alarm: false, receiver_health: coverage }));
+  const paths = pathView({ kind: 'rf_power', scope: 'relay', source: 'unheard', state: 'missing', at: null, basis: null });
+  const { root } = mount(t, () => ({ ...live, alarm: false, receiver_health: coverage, receiver_paths: paths }));
   await tick();
   assert.equal(root.querySelector('#receiver-watch').hidden, false);
   assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 expected receivers reporting/);
   assert.match(root.querySelector('#coverage-rows').textContent, /unheard.*Never reported/);
   assert.match(root.querySelector('#signal-status').textContent, /no sustained rise/);
+});
+
+test('receiver paths distinguish checked inventory, empty cache, unknown radio medium and stale RF', async t => {
+  const alias = '<img src=x onerror=alert(1)>';
+  const paths = pathView(
+    { kind: 'wifi_inventory', scope: 'core', source: null, state: 'reported', at: empty.at - 4, basis: 'check' },
+    { kind: 'wifi_cache', scope: 'core', source: null, state: 'no_recent', at: empty.at, basis: 'check', method: 'nl80211' },
+    { kind: 'radio_metrics', scope: 'relay', source: alias, state: 'reported', at: empty.at - 1, basis: 'sample', medium: 'example-fsk' },
+    { kind: 'rf_power', scope: 'relay', source: alias, state: 'stale', at: empty.at - 90, basis: 'sample', start_hz: 90e6, end_hz: 91e6, unit: 'dBFS' },
+  );
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const table = root.querySelector('#paths-table');
+  assert.equal(table.hidden, false);
+  assert.equal(table.getAttribute('tabindex'), '0');
+  assert.equal(table.getAttribute('role'), 'region');
+  const rows = [...root.querySelectorAll('#coverage-rows tr')];
+  assert.equal(rows.length, 4);
+  assert.match(rows[0].textContent, /Wi-Fi driver inventory.*Reported.*Checked.*4 s ago/);
+  assert.match(rows[1].textContent, /Wi-Fi cache.*Linux kernel.*No recent records/);
+  assert.match(rows[2].textContent, /<img.*Radio metrics.*example-fsk.*Measured/);
+  assert.match(rows[3].textContent, /<img.*Fixed-band RF power.*Stale/);
+  assert.doesNotMatch(rows[3].textContent, /MHz|dBFS/);
+  assert.equal(table.querySelectorAll('img').length, 0);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+});
+
+test('receiver paths clear on connection loss and return keyboard focus after a retry', async t => {
+  const paths = pathView({ kind: 'ble_cache', scope: 'ha', source: null, state: 'no_scanner', at: empty.at, basis: 'check' });
+  let fail = false;
+  const { root } = mount(t, () => {
+    if (fail) throw Error('disconnected');
+    return { ...empty, receiver_paths: paths };
+  });
+  await tick();
+  const table = root.querySelector('#paths-table');
+  const status = root.querySelector('#paths-empty');
+  assert.match(table.textContent, /No HA Bluetooth scanner/);
+  table.focus();
+  fail = true;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.hidden, true);
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  assert.match(status.textContent, /unavailable/i);
+  assert.equal(root.activeElement, status);
+  fail = false;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.hidden, false);
+  assert.equal(root.activeElement, table);
+});
+
+test('receiver paths do not treat an unknown schema as zero devices', async t => {
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: { version: 2, rows: [powerPath('unsupported', 4)] } }));
+  await tick();
+  assert.equal(root.querySelector('#paths-table').hidden, true);
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  assert.match(root.querySelector('#paths-empty').textContent, /not available in this snapshot/i);
+});
+
+test('a snapshot deadline clears ages and permits a fresh retry that a late reply cannot replace', async t => {
+  const { calls, root, refresh, poll, expire, deadlines } = stalledPanel(t);
+  const old = { ...live, receiver_paths: pathView(powerPath('old', 45)) };
+  const rows = root.querySelector('#coverage-rows');
+  calls[0].resolve(old);
+  await tick();
+  assert.match(rows.textContent, /old.*45 s ago/);
+  refresh.click();
+  poll();
+  assert.equal(calls.length, 2);
+  assert.equal(refresh.disabled, true);
+  expire();
+  assert.equal(rows.childElementCount, 0);
+  assert.equal(root.querySelector('#as-of').textContent, '');
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(refresh.disabled, false);
+  refresh.click();
+  calls[2].resolve({ ...empty, receiver_paths: pathView(powerPath('fresh', 1)) });
+  await tick();
+  assert.match(rows.textContent, /fresh.*1 s ago/);
+  const fresh = rows.firstChild;
+  calls[1].resolve(old);
+  await tick();
+  assert.equal(rows.firstChild, fresh);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(refresh.disabled, false);
+  assert.equal(deadlines.size, 0);
+  assert.equal(calls.length, 3);
+});
+
+test('an overdue reply is discarded even when its timer callback was delayed', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { calls, root, refresh, deadlines } = stalledPanel(t);
+  now = 8001;
+  calls[0].resolve({ ...live, receiver_paths: pathView(powerPath('overdue', 12)) });
+  await tick();
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  assert.match(root.querySelector('#rf-empty').textContent, /did not respond/i);
+  assert.equal(refresh.disabled, false);
+  assert.equal(deadlines.size, 0);
+});
+
+test('a late error cannot release the retry lock or cancel its deadline', async t => {
+  const { calls, root, refresh, expire, deadlines } = stalledPanel(t);
+  expire();
+  refresh.click();
+  const message = root.querySelector('#rf-empty').textContent;
+  calls[0].reject(Error('late'));
+  await tick();
+  assert.equal(root.querySelector('#rf-empty').textContent, message);
+  assert.equal(refresh.disabled, true);
+  expire();
+  assert.equal(refresh.disabled, false);
+  assert.equal(deadlines.size, 0);
+});
+
+test('repeated timeouts, polls and clicks never exceed two unsettled calls', async t => {
+  const { calls, root, refresh, poll, expire, deadlines } = stalledPanel(t);
+  expire();
+  poll();
+  assert.equal(calls.length, 2);
+  expire();
+  assert.match(root.querySelector('#signal-status').textContent, /waiting.*Home Assistant/i);
+  for (let i = 0; i < 10; i++) {
+    poll();
+    refresh.click();
+  }
+  assert.equal(calls.length, 2);
+  assert.equal(deadlines.size, 0);
+  calls[0].resolve(live);
+  await tick();
+  assert.equal(calls.length, 2);
+  assert.equal(refresh.disabled, false);
+  poll();
+  assert.equal(calls.length, 3);
+  expire();
+  poll();
+  assert.equal(calls.length, 3);
+  calls[1].reject(Error('late'));
+  await tick();
+  refresh.click();
+  calls[3].resolve(live);
+  await tick();
+  assert.equal(root.querySelector('#rf-body').hidden, false);
+  assert.equal(deadlines.size, 0);
+});
+
+test('a queued selection survives timeout and never filters receiver paths', async t => {
+  const { calls, requests, root, refresh, expire } = stalledPanel(t);
+  const snapshot = { ...live, sweep_sources: [{ id: 'wide', state: 'fresh' }],
+    receiver_paths: pathView(powerPath('sdr', 2), powerPath('garage', 5)) };
+  calls[0].resolve(snapshot);
+  await tick();
+  refresh.click();
+  for (const [id, value] of [['receiver', 'garage'], ['sweep-source', 'wide']]) {
+    const select = root.getElementById(id);
+    select.value = value;
+    select.dispatchEvent(new dom.window.Event('change'));
+  }
+  assert.equal(calls.length, 2);
+  expire();
+  assert.equal(calls.length, 3);
+  assert.equal(requests[2].source, 'garage');
+  assert.equal(requests[2].sweep_source, 'wide');
+  calls[2].resolve({ ...snapshot, power: null });
+  await tick();
+  assert.equal(root.querySelector('#receiver').value, 'garage');
+  assert.equal(root.querySelector('#sweep-source').value, 'wide');
+  assert.match(root.querySelector('#coverage-rows').textContent, /sdr.*garage/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(calls.length, 3);
+});
+
+test('a queued selection resumes once when a stalled export frees a slot, without polling', async t => {
+  const { calls, requests, root, refresh, expire, deadlines } = stalledPanel(t);
+  calls[0].resolve({ ...live, recent_rises: [exportRise] });
+  await tick();
+  root.querySelector('#rises-rows button').click();
+  expire();
+  refresh.click();
+  const select = root.querySelector('#receiver');
+  for (const source of ['sdr', 'garage']) {
+    select.value = source;
+    select.dispatchEvent(new dom.window.Event('change'));
+  }
+  expire();
+  assert.equal(calls.length, 3);
+  assert.equal(deadlines.size, 0);
+  calls[1].reject(Error('late export'));
+  await tick();
+  assert.equal(calls.length, 4);
+  assert.equal(requests[3].source, 'garage');
+  calls[2].resolve(live);
+  calls[3].resolve({ ...live, power: null });
+  await tick();
+  assert.equal(select.value, 'garage');
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(calls.length, 4);
+  assert.equal(deadlines.size, 0);
+});
+
+for (const connection of [{}, null]) {
+  test(`replacement panels share two slots on ${connection ? 'the same connection' : 'the fallback connection'}`, async t => {
+    const { deadlines, polls } = controlTimers(t);
+    const calls = [];
+    const start = () => mount(t, () => new Promise(resolve => calls.push(resolve)), connection);
+    const old = [];
+    for (let i = 0; i < 4; i++) {
+      const panel = start();
+      panel.node.remove();
+      old.push(panel.root);
+    }
+    const current = start();
+    assert.equal(calls.length, 2);
+    assert.equal(polls.size, 1);
+    assert.equal(deadlines.size, 0);
+    calls[0]({ ...live, receiver_paths: pathView(powerPath('obsolete', 5)) });
+    await tick();
+    assert.equal(calls.length, 3);
+    assert.equal(current.requests.length, 1);
+    calls[1](live);
+    calls[2]({ ...empty, receiver_paths: pathView(powerPath('current', 1)) });
+    await tick();
+    assert.match(current.root.querySelector('#coverage-rows').textContent, /current/);
+    for (const root of old) assert.equal(root.querySelector('#as-of').textContent, '');
+    assert.equal(calls.length, 3);
+    assert.equal(deadlines.size, 0);
+  });
+}
+
+test('moving a waiting panel to a new connection leaves the old slots on the original connection', async t => {
+  const { expire } = controlTimers(t);
+  const connection = {};
+  const calls = [];
+  const response = () => new Promise(resolve => calls.push(resolve));
+  const first = mount(t, response, connection);
+  expire();
+  first.root.querySelector('#refresh').click();
+  first.node.remove();
+  const next = mount(t, response, connection);
+  assert.equal(calls.length, 2);
+  next.node.hass = { user: adminViewer, connection: {}, callWS: response };
+  assert.equal(calls.length, 3);
+  calls[2](live);
+  await tick();
+  calls[0](empty);
+  calls[1](empty);
+  await tick();
+  assert.equal(calls.length, 3);
+  assert.equal(next.root.querySelector('#rf-body').hidden, false);
+});
+
+test('detachment cancels timers and reattachment cannot revive an old snapshot', async t => {
+  const { node, calls, root, deadlines, polls, refresh } = stalledPanel(t);
+  node.remove();
+  assert.equal(deadlines.size, 0);
+  assert.equal(polls.size, 0);
+  dom.window.document.body.append(node);
+  assert.equal(calls.length, 2);
+  calls[0].resolve({ ...live, receiver_paths: pathView(powerPath('detached', 9)) });
+  await tick();
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  assert.equal(refresh.disabled, true);
+  assert.equal(deadlines.size, 1);
+  calls[1].resolve(empty);
+  await tick();
+  assert.equal(refresh.disabled, false);
+  assert.equal(deadlines.size, 0);
+});
+
+test('a same-viewer reconnect invalidates the old request but ordinary hass updates do not', async t => {
+  const { node, calls, setViewer, root, deadlines } = stalledPanel(t);
+  setViewer(adminViewer);
+  assert.equal(calls.length, 1);
+  node.hass = null;
+  assert.equal(deadlines.size, 0);
+  setViewer(adminViewer);
+  assert.equal(calls.length, 2);
+  calls[1].resolve({ ...empty, receiver_paths: pathView(powerPath('reconnected', 1)) });
+  await tick();
+  calls[0].resolve(live);
+  await tick();
+  assert.match(root.querySelector('#coverage-rows').textContent, /reconnected/);
+  assert.equal(deadlines.size, 0);
+});
+
+test('switching away and back cannot revive the first viewer request or bypass the call limit', async t => {
+  const { root, calls, setViewer, refresh, deadlines } = stalledPanel(t);
+  setViewer({ id: 'other', is_admin: true });
+  setViewer(adminViewer);
+  assert.equal(calls.length, 2);
+  assert.equal(deadlines.size, 0);
+  calls[0].resolve({ ...live, receiver_paths: pathView(powerPath('old session', 15)) });
+  await tick();
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  refresh.click();
+  calls[2].resolve({ ...empty, receiver_paths: pathView(powerPath('new session', 1)) });
+  await tick();
+  calls[1].reject(Error('old viewer'));
+  await tick();
+  assert.match(root.querySelector('#coverage-rows').textContent, /new session/);
+});
+
+test('receiver paths clear on a role change and ignore the previous account response', async t => {
+  let resolvePending, block = false;
+  const paths = pathView({ kind: 'radio_metrics', scope: 'relay', source: 'private-fixture', state: 'reported', medium: 'example-fsk', at: empty.at, basis: 'sample' });
+  const snapshot = { ...empty, receiver_paths: paths };
+  const { root, setViewer } = mount(t, () => block ? new Promise(resolve => { resolvePending = resolve; }) : snapshot);
+  await tick();
+  assert.match(root.querySelector('#coverage-rows').textContent, /private-fixture/);
+  block = true;
+  root.querySelector('#refresh').click();
+  assert.equal(typeof resolvePending, 'function');
+  const finishPrevious = resolvePending;
+  block = false;
+  setViewer({ id: adminViewer.id, is_admin: false });
+  assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
+  finishPrevious(snapshot);
+  await tick();
+  assert.equal(root.querySelector('#paths-table').hidden, true);
+  assert.match(root.querySelector('#paths-empty').textContent, /administrator/i);
 });
 
 test('shows past RF evidence without turning it into a current alarm', async t => {
@@ -364,6 +740,7 @@ test('losing admin rights for the same user revokes a prepared file and restores
 });
 
 test('clears a timed-out row status on eviction and ignores its late reply during a new export', async t => {
+  const { expire } = controlTimers(t);
   const nextId = 'c'.repeat(32);
   const other = { ...exportRise, evidence_id: nextId, source: 'receiver-2' };
   let rows = [exportRise, other];
@@ -372,17 +749,12 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
     ? { ...empty, recent_rises: rows }
     : new Promise(resolve => finishes.push(resolve)));
   await tick();
-  const setTimeout = dom.window.setTimeout.bind(dom.window);
-  let timeout;
-  dom.window.setTimeout = (handler, delay, ...args) => {
-    if (delay === 8000) timeout = handler;
-    return setTimeout(handler, delay, ...args);
-  };
+
   let created = 0;
   dom.window.URL.createObjectURL = () => `blob:evidence-${++created}`;
   dom.window.URL.revokeObjectURL = () => {};
   root.querySelector('#rises-rows button').click();
-  timeout();
+  expire();
   const status = root.querySelector('#evidence-status');
   assert.match(status.textContent, /did not respond/);
   rows = [other];
@@ -397,6 +769,23 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
   assert.equal(created, 1);
   assert.match(status.textContent, /Ready to save: receiver-2/);
   assert.match(root.querySelector('#evidence-save').download, new RegExp(nextId));
+});
+
+test('expired evidence requests share the panel transport limit with refresh', async t => {
+  const { root, calls, refresh, expire, deadlines } = stalledPanel(t);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise] });
+  await tick();
+  const prepare = root.querySelector('#rises-rows button');
+  prepare.click();
+  expire();
+  refresh.click();
+  prepare.click();
+  assert.equal(calls.length, 3);
+  assert.match(root.querySelector('#evidence-status').textContent, /waiting.*Home Assistant/i);
+  expire();
+  refresh.click();
+  assert.equal(calls.length, 3);
+  assert.equal(deadlines.size, 0);
 });
 
 test('shows passive driver link counts and hides stale readings without assigning a loss rate', async t => {

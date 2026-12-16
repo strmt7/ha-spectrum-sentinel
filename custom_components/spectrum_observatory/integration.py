@@ -22,7 +22,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .config_flow import BLE, DIGEST, KEY_FORMAT, NAME, WIFI, preferences
-from .observations import bluetooth_summary, read_wifi_cache, run_iw
+from .observations import BluetoothCache, read_wifi_cache, run_iw
 from .power import (
     DOMAIN,
     EVENT_POWER_RISE,
@@ -33,6 +33,7 @@ from .power import (
 )
 from .radio_telemetry import RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
+from .receiver_paths import describe_paths
 from .remote_wifi import RemoteWifiFeed
 from .sweeps import SweepFeed
 from .wifi_hardware import WifiHardware
@@ -80,11 +81,7 @@ class Runtime:
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
         self.survey_counters = {}
-        self.ble = {
-            "state": "not_setup" if self.options.get(BLE) else "disabled",
-            "count": None,
-            "scanners": None,
-        }
+        self.ble = BluetoothCache(enabled=bool(self.options.get(BLE)))
         self.trends = deque(maxlen=120)
         self.recent_rises: deque[_RecordedRise] = deque(maxlen=RECENT_RISES)
         self.listeners = set()
@@ -218,18 +215,18 @@ class Runtime:
                 self.bluetooth = await self.hass.async_add_executor_job(
                     import_module, "homeassistant.components.bluetooth"
                 )
-            self.ble = {
-                **bluetooth_summary(
-                    self.bluetooth.async_discovered_service_info(
-                        self.hass, connectable=False
-                    ),
-                    self.bluetooth.async_scanner_count(self.hass, connectable=False),
-                    time.monotonic(),
+            self.ble.record(
+                self.bluetooth.async_discovered_service_info(
+                    self.hass, connectable=False
                 ),
-                "measured_at": time.time(),
-            }
+                scanners=self.bluetooth.async_scanner_count(
+                    self.hass, connectable=False
+                ),
+                at=time.time(),
+                steady=time.monotonic(),
+            )
         elif self.options.get(BLE):
-            self.ble = {"state": "not_setup", "count": None, "scanners": None}
+            self.ble.clear()
         if self.wifi_hardware is not None:
             cache = await read_wifi_cache(run_iw, self.survey_counters)
             self.wifi = {
@@ -239,28 +236,23 @@ class Runtime:
             }
         now = time.time()
         self.trends.append(
-            {"at": now, "wifi": self.wifi_count(now), "ble": self.ble["count"]}
+            {
+                "at": now,
+                "wifi": self.wifi_count(now),
+                "ble": self.ble.snapshot(time.monotonic())["count"],
+            }
         )
         self.async_publish()
 
-    def wifi_sources(self, now):
-        local = []
-        if self.wifi is not None:
-            local = [
-                self.wifi
-                if now - self.wifi["measured_at"] <= 40
-                else {
-                    **self.wifi,
-                    "state": "stale",
-                    "interfaces": [],
-                    "count": None,
-                }
-            ]
-        return local + self.remote_wifi.summary(now)
+    def _local_wifi(self, now):
+        if self.wifi is not None and now - self.wifi["measured_at"] > 40:
+            return {**self.wifi, "state": "stale", "interfaces": [], "count": None}
+        return self.wifi
 
     def wifi_count(self, now):
+        rows = (self._local_wifi(now), *self.remote_wifi.summary(now))
         counts = [
-            row["count"] for row in self.wifi_sources(now) if row["count"] is not None
+            row["count"] for row in rows if row is not None and row["count"] is not None
         ]
         return sum(counts) if counts else None
 
@@ -278,7 +270,9 @@ class Runtime:
                 ),
                 None,
             )
-        return {
+        local_wifi = self._local_wifi(now)
+        relays = self.remote_wifi.summary(now)
+        data = {
             "at": now,
             "alarm": self.power.alarm(steady),
             "feed_enabled": bool(self.digest),
@@ -290,7 +284,7 @@ class Runtime:
             ],
             "sweep_sources": self.sweeps.summary(now),
             "sweep": self.sweeps.detail(sweep_source, now),
-            "wifi_sources": self.wifi_sources(now),
+            "wifi_sources": ([local_wifi] if local_wifi is not None else []) + relays,
             "wifi_hardware": self.wifi_hardware.snapshot(steady)
             if self.wifi_hardware is not None
             else None,
@@ -298,9 +292,16 @@ class Runtime:
             if self.wifi_link is not None
             else None,
             "radio_sources": self.radio_telemetry.summary(steady),
-            "ble": self.ble,
+            "ble": self.ble.snapshot(steady),
             "trends": list(self.trends),
         }
+        data["receiver_paths"] = describe_paths(
+            data,
+            local_wifi=local_wifi,
+            wifi_relays=relays,
+            wifi_enabled=self.wifi_hardware is not None,
+        )
+        return data
 
     def admit(self, *, telemetry=False):
         requests = self.telemetry_requests if telemetry else self.requests
@@ -477,7 +478,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.12.0",
+            module_url=f"{ASSET}?v=0.13.0",
             require_admin=True,
             embed_iframe=False,
         )

@@ -208,9 +208,10 @@ transmitter's intent or a burglary.
 1. **Now:** Keep existing observers and collectors working. Exercise selection
    with synthetic new providers, denied grants, stale and replugged routes,
    frequency gaps, hardware blocks and aliased busy domains.
-2. **Next:** Normalize read-only capabilities for existing sources; validate
-   source identity, scope, freshness, privacy, unknown status and load without
-   opening an adapter. Present inventory without interpreting it as coverage.
+2. **Read-only runtime:** The [Receiver paths](receiver-paths.md) view projects
+   existing input kinds, source scope, freshness and availability without
+   opening an adapter or interpreting inventory as coverage. It is not a
+   provider registry or an authorization source for the planner.
 3. **Then:** Implement the broker lifecycle against fake drivers. Test stale
    permissions, competing requests, shutdown, timeout, replay, ownership
    changes and rollback before any host-side writes are permitted.

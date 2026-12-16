@@ -10,23 +10,24 @@ npm ci --ignore-scripts && npm test     # isolated DOM; no Chromium/browser laun
 node --check custom_components/spectrum_observatory/panel.js
 ```
 
-Use the official Home Assistant image for the integration smoke test. The
+Use the pinned official Home Assistant image for both smoke tests. The
 command below uses Unix shell syntax; for Git Bash with native Docker on
-Windows, use `$(pwd -W)` as the bind mount source. Run
-`docker pull ghcr.io/home-assistant/home-assistant:2026.12.2` in the test
-environment if it is not already present.
+Windows, use `$(pwd -W)` as the bind mount source. Pull the image digest
+below in the test environment if it is not already present.
 
 ```sh
-docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
-  --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
-  --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-  --env PYTHONDONTWRITEBYTECODE=1 \
-  --mount "type=bind,source=$(pwd),target=/src,readonly" \
-  --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.2 \
-  /src/tests/ha_smoke.py
+HA_IMAGE='ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d'
+for test in ha_smoke.py marketplace_smoke.py; do
+  docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
+    --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
+    --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+    --env PYTHONDONTWRITEBYTECODE=1 \
+    --mount "type=bind,source=$(pwd),target=/src,readonly" \
+    --entrypoint python3 "$HA_IMAGE" "/src/tests/$test" || exit
+done
 ```
 
-The smoke script creates and removes its own disposable environment: its runtime
+The integration smoke creates and removes its own disposable environment: its runtime
 files are confined to the container's temporary filesystem, its users and
 credentials are test-only, and its requests stay on the container's loopback.
 The test checks the config flow, static module delivery, authorization, empty
@@ -36,6 +37,13 @@ interface, built-in HA components such as Analytics and Marketplace may log
 multicast/network initialization errors; the test does not turn on networking to
 satisfy those unrelated components. HA also logs a denied WebSocket request when
 the test checks its non-admin account.
+
+The Marketplace smoke uses Core's real installer and a local catalog/download
+fixture for a commit with no release. It rejects a missing repository manifest,
+installs the exact component bytes, checks loader discovery, setup and admin
+panel registration, then removes the entry, uninstalls and checks a clean file
+reinstall. The catalog fixture is not a default listing. This does not use
+live GitHub, OAuth, **Add from link**, or a browser. No receiver is attached.
 
 The Python suite checks the per-source model, FFT bin positioning and peak hold
 with generated I/Q, and streaming control using a driver stand-in (partial

@@ -1,0 +1,166 @@
+"""Project existing observation paths; never discover, identify or control radios."""
+
+_DIRECT_STATES = frozenset(
+    {
+        "disabled",
+        "missing",
+        "no_interface",
+        "no_iw",
+        "no_scanner",
+        "not_setup",
+        "reported",
+        "stale",
+        "unavailable",
+        "unsupported",
+        "waiting",
+    }
+)
+_POWER_REPORTING = frozenset({"learning", "observing", "candidate", "elevated"})
+
+
+def _state(value):
+    if value == "fresh":
+        return "reported"
+    return value if value in _DIRECT_STATES else "unknown"
+
+
+def _path(kind, scope, state, *, source=None, at=None, basis=None, **detail):
+    return {
+        "kind": kind,
+        "scope": scope,
+        "source": source,
+        "state": state,
+        "at": at,
+        "basis": basis if at is not None else None,
+        **detail,
+    }
+
+
+def _wifi_paths(reading, scope, *, source=None):
+    state = reading["state"]
+    common = {
+        "source": source,
+        "at": reading["measured_at"],
+        "basis": "check" if scope == "core" else "report",
+        "method": reading.get("backend"),
+    }
+    yield _path(
+        "wifi_cache",
+        scope,
+        "no_recent" if state == "waiting" else _state(state),
+        **common,
+    )
+    # A current survey can succeed even if the AP cache is empty or inaccessible.
+    if state in {"fresh", "waiting", "unavailable"} and any(
+        point["noise_dbm"] is not None or point.get("busy_pct") is not None
+        for interface in reading["interfaces"]
+        for point in interface.get("survey", ())
+    ):
+        yield _path("wifi_survey", scope, "reported", **common)
+
+
+def _driver_path(kind, report, enabled):
+    if not enabled or report is None:
+        return _path(kind, "core", "waiting" if enabled else "disabled")
+    state = report["state"]
+    if state == "checked":  # An interface can be visible without usable link data.
+        states = {link["state"] for link in report["links"]}
+        state = (
+            "reported"
+            if "reported" in states
+            else "unavailable"
+            if "unavailable" in states
+            else "not_reported"
+        )
+    return _path(
+        kind,
+        "core",
+        "no_data" if state == "not_reported" else _state(state),
+        at=report["checked_at"],
+        basis="check",
+    )
+
+
+def _power_paths(sources, health, enabled):
+    known = {row["id"] for row in sources}
+    expected = health["receivers"]
+    if not known and not expected:
+        yield _path("rf_power", "relay", "waiting" if enabled else "disabled")
+    for row in sources:
+        reported = row["state"] in _POWER_REPORTING
+        yield _path(
+            "rf_power",
+            "relay",
+            "reported" if reported else _state(row["state"]),
+            source=row["id"],
+            at=row["measured_at"],
+            basis="sample",
+            **(
+                {key: row[key] for key in ("start_hz", "end_hz", "unit")}
+                if reported
+                else {}
+            ),
+        )
+    for row in expected:
+        if row["id"] not in known:
+            yield _path("rf_power", "relay", _state(row["state"]), source=row["id"])
+
+
+def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled):
+    """Versioned admin view of bounded, already-admitted source summaries."""
+    ble = snapshot["ble"]
+    rows = [
+        _driver_path("wifi_inventory", snapshot["wifi_hardware"], wifi_enabled),
+        *(
+            _wifi_paths(local_wifi, "core")
+            if wifi_enabled and local_wifi is not None
+            else [
+                _path("wifi_cache", "core", "waiting" if wifi_enabled else "disabled")
+            ]
+        ),
+        _driver_path("wifi_link", snapshot["wifi_link"], wifi_enabled),
+        _path(
+            "ble_cache",
+            "ha",
+            "no_recent" if ble["state"] == "waiting" else _state(ble["state"]),
+            at=ble.get("measured_at"),
+            basis="check",
+        ),
+    ]
+    for reading in wifi_relays:
+        rows.extend(_wifi_paths(reading, "relay", source=reading["id"]))
+    rows.extend(
+        _power_paths(
+            snapshot["power_sources"],
+            snapshot["receiver_health"],
+            snapshot["feed_enabled"],
+        )
+    )
+    for row in snapshot["sweep_sources"]:
+        rows.append(
+            _path(
+                "rf_survey",
+                "relay",
+                _state(row["state"]),
+                source=row["id"],
+                at=row["measured_at"],
+                basis="survey_end",
+                method=row["backend"],
+                **(
+                    {"covered_hz": row["covered_hz"]} if row["state"] == "fresh" else {}
+                ),
+            )
+        )
+    rows.extend(
+        _path(
+            "radio_metrics",
+            "relay",
+            _state(row["state"]),
+            source=row["id"],
+            at=row["measured_at"],
+            basis="sample",
+            medium=row["medium"],
+        )
+        for row in snapshot["radio_sources"]
+    )
+    return {"version": 1, "rows": rows}

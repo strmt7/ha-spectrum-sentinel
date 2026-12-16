@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 - Add a vendor-neutral receiver architecture and an offline capability and
   permission planner. It can simulate an approved wake and receive sequence
-  but cannot operate a radio. The Home Assistant runtime is unchanged.
+  but cannot operate a radio. It is not part of the Home Assistant runtime.
+- Add an admin-only Receiver paths view for Wi-Fi inventory and counters,
+  Bluetooth cache, live RF, surveys, and any admitted radio telemetry.
+  Distinguish reported data from absent, stale, and inaccessible inputs
+  without new radio queries. Expire overdue Bluetooth cache checks.
+- Package the integration for opt-in Home Assistant Marketplace installation.
+  Verify the packaged files, configuration flow, removal and file reinstall
+  with the real Core installer and an isolated download fixture.
 
 ## 0.12.0
 

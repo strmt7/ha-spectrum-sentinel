@@ -21,6 +21,10 @@ host broker could wake or scan an explicitly dedicated receiver. The included
 reference planner is an offline proof; it does not change the integration's
 passive behavior.
 
+The [Receiver paths](docs/receiver-paths.md) table shows what each input
+actually reported and when. Use it to distinguish a visible driver or empty
+cache from a current sample, stale relay, or receiver that never reported.
+
 ## What each source can measure
 
 - **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and
@@ -76,6 +80,13 @@ The [offline loss benchmark](docs/offline-loss-benchmark.md) tests one small
 predictor on public lab measurements without deploying it or opening a radio.
 
 ## Install on a test instance first
+
+For an install without copying files, see the
+[Home Assistant Marketplace custom repository](docs/marketplace-install.md).
+The integration is listed as **Spectrum Sentinel** in Marketplace and
+**Spectrum Observatory** in Home Assistant setup.
+
+### Manual fallback
 
 Nothing in this archive installs itself. Keep the live system unchanged until
 there is a maintenance window and a tested backup. For a disposable Home
