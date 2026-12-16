@@ -68,6 +68,11 @@ text. Use compact features from timestamped summaries: RF change relative to
 the same receiver's baseline, busy time, link RSSI/SNR, loss and retry rates,
 and missing-source flags. Keep measurement definitions and coverage explicit.
 
+The [offline loss benchmark](offline-loss-benchmark.md) is an initial check
+of one predictability question with real measured outcomes. It is not an
+interference classifier. Its learned table did not beat persistence on the
+held-out topology and is not promoted to the live path.
+
 Train and calibrate offline on separate labeled recordings, and evaluate on
 held-out sites, time periods and receiver families. Fit calibration on data
 independent of the classifier training data.[7] Synthetic data can test the

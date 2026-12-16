@@ -107,6 +107,13 @@ history, and neither changes the event or alarm. The DOM regression tests
 the disclosure and its stability as context arrives. No receiver is opened
 to perform the join.
 
+Offline benchmark unit tests exercise whole-topology holdout, disjoint time
+windows, gap rejection, unsupported-bin abstention, paired and full-cohort
+baselines, and refusal of oversized or non-range archive responses. CI uses
+synthetic fixtures for those invariants. See the
+[offline loss benchmark](offline-loss-benchmark.md) for the separate
+public-data execution and its limits.
+
 The Wi-Fi fallback tests validate actual Netlink message framing against a real
 unprivileged Linux control-family dump. Binary fixtures cover BSS signal units,
 expiry, signed noise, survey counter deltas, interrupted dumps, denied requests,

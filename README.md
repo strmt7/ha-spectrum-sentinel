@@ -66,6 +66,8 @@ replace a protocol sniffer or a lab spectrum analyzer. Hardware compatibility,
 sensitivity and latency have not been benchmarked against other products.
 See [comparison and diagnostic benchmarks](docs/diagnostics-quality.md) for
 other projects and the criteria for claiming better performance.
+The [offline loss benchmark](docs/offline-loss-benchmark.md) tests one small
+predictor on public lab measurements without deploying it or opening a radio.
 
 ## Install on a test instance first
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add an offline link-loss benchmark with a real held-out NIST topology.
+  The learned baseline did not improve on persistence and is not deployed.
+
 ## 0.10.0
 
 - Show radio reports alongside a recent RF rise only when their reported band

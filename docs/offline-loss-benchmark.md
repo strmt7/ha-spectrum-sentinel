@@ -1,0 +1,82 @@
+# Offline link-loss benchmark
+
+This benchmark checks one narrow question: does a small trained predictor
+anticipate high reported packet loss better than carrying the latest condition
+forward? It does not identify interference, diagnose an outage, run in Home
+Assistant, or start any radio.
+
+## Measurements and split
+
+The NIST LTE/Wi-Fi coexistence study used a conducted, cabled laboratory
+setup and logged actual downlink performance.[1][2][3] The adapter reads only
+elapsed seconds and packet-loss percentages from four fingerprinted workbooks.
+Study case B (two LTE links) fits the model. All of case C (LTE with Wi-Fi) is
+held out. Case A sheets do not supply the one-second loss series used here.
+The datasets share one study and are not independent sites or receivers.
+
+For each run, a block of 20 consecutive one-second observations yields one
+example. The first ten seconds supply the mean reported loss percentage. The
+second ten supply the target: whether their mean is at least 5%. The benchmark
+averages reported percentages, not an inferred packet-count-weighted rate.
+Blocks never overlap or bridge gaps, and run aliases cannot cross topologies.
+Neither elapsed time nor programmed attenuation is a predictor. The learned
+risk table uses four fixed loss bins and Laplace smoothing, and abstains with
+fewer than three training windows in a bin. This is not a calibrated live
+confidence estimate.
+
+## Measured result
+
+The archive supplied 1,320 one-second observations. Fitting used 32
+windows; the held-out topology supplied 32. The model scored 23 and
+abstained on 9, including all seven high-loss windows in the Wi-Fi trace.
+The two baselines are persistence (carry forward the previous high-loss state)
+and the smoothed training prevalence. Brier is mean squared probability error;
+lower is better. The first three rows use the exact same scored windows.
+
+| Forecast | Scope | Correct / scored | Brier |
+| --- | --- | --- | --- |
+| Learned | Paired | 23/23 | 0.009475 |
+| Persistence | Paired | 23/23 | 0.000000 |
+| Training prevalence | Paired | 10/23 | 0.374868 |
+| Persistence | Full | 31/32 | 0.031250 |
+
+The learned table does **not** beat persistence. It gives the same decisions
+on the supported subset with worse Brier error. It declines to score the
+harder windows, including the Wi-Fi loss cases. No learned model is enabled
+in the integration. A future diagnostic benchmark needs time-aligned RF and
+link outcomes, independent hardware and environments, and on-air examples of
+radio interference as well as non-RF faults.
+
+## Reproduce outside Home Assistant
+
+Run on a separate Python 3.11+ environment. Only the NIST workbook reader
+requires `requirements-benchmark.txt`; the CSV benchmark uses the standard
+library. Neither is imported by the integration.
+
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m benchmarks.nist_loss
+python -m benchmarks.link_loss observations.csv --holdout topology-b
+```
+
+The NIST command accepts an existing verified source archive via `--archive`,
+or reads just the ZIP directory and needed members from NIST's published
+storage endpoint. It caps reads in both modes and refuses HTTP redirects or
+a full-archive response. This execution read
+63,938 range-body bytes and did not read any raw I/Q member. The adapter
+verifies workbook sizes and SHA-256 fingerprints before parsing. No workbook
+or observation rows are bundled in the repository.
+
+For a CSV run, use the header `scenario,run,second,loss_pct`. Use anonymous,
+uniquely assigned run IDs and a topology label that reflects the originating
+setup. Seconds are integer elapsed indices at one-second cadence. A gap drops
+an incomplete block; it is not filled with zeros. The JSON output includes
+paired metrics and full-coverage baselines, including per-run results.
+
+## Sources
+
+[1] <https://www.nist.gov/data-publications/lte-and-wi-fi-coexistence-measurement-data>
+
+[2] <https://www.nist.gov/publications/sdr-based-performance-measurement-lte-and-wlan-coexistence>
+
+[3] <https://data.nist.gov/od/ds/ark:/88434/mds2-2789/2789_README%20v1.txt>
