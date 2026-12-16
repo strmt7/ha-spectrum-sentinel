@@ -285,8 +285,9 @@ async def run(config_dir):
                             ),
                         ),
                     ) as read_links:
-                        runtime.async_tick()
-                        await asyncio.wait_for(runtime.wifi_link_task, 3)
+                        # Exercise the link reader without scheduling a cache refresh
+                        # that could still be pending in the independent-task test.
+                        await link_reader.async_refresh()
                         read_links.assert_called_once_with()
                     own_link = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
@@ -341,6 +342,8 @@ async def run(config_dir):
                     )
                     runtime = entry.runtime_data
                     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+                    if previous_refresh := runtime.refresh_task:
+                        await asyncio.wait_for(previous_refresh, 9)
                     prior_wifi = runtime.wifi
                     started, release = asyncio.Event(), asyncio.Event()
                     link_started, link_release = asyncio.Event(), asyncio.Event()
@@ -369,6 +372,7 @@ async def run(config_dir):
                         try:
                             await asyncio.wait_for(started.wait(), 3)
                             await asyncio.wait_for(link_started.wait(), 3)
+                            await asyncio.wait_for(first_refresh, 3)
                             first_inventory = runtime.wifi_hardware_task
                             first_links = runtime.wifi_link_task
                             assert (
@@ -376,7 +380,7 @@ async def run(config_dir):
                                 and not first_inventory.done()
                             )
                             assert runtime.wifi is not prior_wifi, (
-                                "Wi-Fi cache waited for the PHY query"
+                                "Wi-Fi cache did not finish while metadata tasks were pending"
                             )
                             first_reading = runtime.wifi
                             runtime.async_tick()
