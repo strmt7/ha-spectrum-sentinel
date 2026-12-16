@@ -3,8 +3,10 @@
 The [Dockerfile](../deploy/soapy/Dockerfile) packages the dedicated receiver
 collector for Linux OCI runtimes. It keeps SoapySDR, NumPy and the Debian
 SoapySDR 0.8 plugin family on the collector host, outside Home Assistant
-Core.[1][5] The base image index is pinned. The build resolves packages
-from the configured Debian stable repositories at build time, so their exact
+Core.[1][5] The base is pinned to the Docker Official Images Debian index
+on Amazon Public ECR. The index and both native image manifests were checked
+against the same Docker Hub digests.[6] The build resolves packages from
+the configured Debian stable repositories at build time, so their exact
 versions can change between builds. No package install is needed at runtime.
 
 **The default is a software check, not a radio check.** `check` prints a
@@ -90,3 +92,5 @@ Keep availability unknown until those checks have observed it.
 [4] <https://docs.docker.com/engine/containers/run/>
 
 [5] <https://raw.githubusercontent.com/pothosware/SoapySDR/soapy-sdr-0.8.1/python/SoapySDR.in.i>
+
+[6] <https://raw.githubusercontent.com/docker-library/repo-info/master/repos/debian/remote/trixie-slim.md>
