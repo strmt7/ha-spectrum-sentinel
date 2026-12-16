@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add a vendor-neutral receiver architecture and an offline capability and
+  permission planner. It can simulate an approved wake and receive sequence
+  but cannot operate a radio. The Home Assistant runtime is unchanged.
+
 ## 0.12.0
 
 - Read Linux Wi-Fi station signal and transmit counters for a confirmed local

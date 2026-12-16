@@ -15,6 +15,12 @@ not identify a transmitter, establish intent, or prove an intrusion. An
 unreported band, sleeping device, disconnected receiver, or affected telemetry
 link can be invisible. Do not make this the sole basis for a security decision.
 
+The [receiver architecture](docs/receiver-architecture.md) defines how new
+adapters report capabilities without a model allowlist, and how a future
+host broker could wake or scan an explicitly dedicated receiver. The included
+reference planner is an offline proof; it does not change the integration's
+passive behavior.
+
 ## What each source can measure
 
 - **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and
