@@ -117,6 +117,28 @@ test('receiver select changes the snapshot scope and makes stale data explicit',
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('shows external radio metrics with their units without implying RF measurement', async t => {
+  const report = {
+    id: 'example-relay', medium: 'ieee802154', state: 'fresh', measured_at: empty.at,
+    center_hz: 2440000000, window_s: 8, metrics: { rssi_dbm: -70, busy_pct: 0, snr_db: 12 },
+  };
+  let rows = [report];
+  const { root } = mount(t, () => ({ ...empty, radio_sources: rows }));
+  await tick();
+  assert.equal(root.querySelector('#radio-telemetry').hidden, false);
+  assert.match(root.querySelector('#radio-rows').textContent, /example-relay.*ieee802154/);
+  assert.match(root.querySelector('#radio-rows').textContent, /RSSI -70 dBm.*SNR 12 dB.*Busy 0%/);
+  assert.match(root.querySelector('#radio-rows').textContent, /8 s window/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#signal-status').textContent, /monitoring unavailable/);
+
+  rows = [{ ...report, state: 'stale', metrics: {} }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(root.querySelector('#radio-rows').textContent, /Stale/i);
+  assert.doesNotMatch(root.querySelector('#radio-rows').textContent, /-70 dBm|8 s window/);
+});
+
 test('shows peak hold and known coverage gaps independently of the sustained alert', async t => {
   const streaming = { ...frame, peak_hold_db: [-62, -24, -50, -73], capture_mode: 'continuous', capture_seconds: 1, missing_windows: 2,
     waterfall: [frame.waterfall[0], { ...frame.waterfall[1], missing_before: 2 }] };

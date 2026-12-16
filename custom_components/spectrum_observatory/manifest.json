@@ -1,7 +1,7 @@
 {
   "domain": "spectrum_observatory",
   "name": "Spectrum Observatory",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "codeowners": [],
   "config_flow": true,
   "integration_type": "hub",

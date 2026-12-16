@@ -36,6 +36,11 @@ an inaccessible one. A separate table under that sheet shows driver-reported
 centers and disabled counts for the Home Assistant runtime. Its caption makes
 clear that the inventory does not measure activity. The receiver table reports
 capability, state and freshness.
+
+The radio telemetry sheet shows existing external metrics by source and medium,
+their units, reported channel and observation window. It never presents those
+metrics as spectrum coverage. Stale rows keep only their identity and last
+report information visible, not the older values.
 On a narrow viewport sections stack; wide tables scroll inside their own labeled
 regions. The empty view never substitutes demo readings for missing data. Traces
 are removed if their receiver goes stale or a snapshot request fails.

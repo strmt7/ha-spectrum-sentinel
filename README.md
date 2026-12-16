@@ -44,6 +44,9 @@ link can be invisible. Do not make this the sole basis for a security decision.
   input. A receiver or adapter that supplies a documented stream of
   frequency-bin powers can translate it into the schema below. Ordinary RSSI and
   AP counts are not valid spectrum input.
+- **Other radio telemetry:** A trusted relay can submit existing link and
+  channel metrics for any medium. Reports keep their source, units, reporting
+  window and freshness. They are never interpreted as spectrum bins.
 
 Some dedicated USB Wi-Fi adapters can expose actual I/Q through a separate
 receiver driver. Kismet documents a SoapySDR path for specific MediaTek
@@ -61,6 +64,8 @@ proxies, and measured power without repurposing in-service radios, then making a
 sustained change and missing coverage visible to HA automations. It does not
 replace a protocol sniffer or a lab spectrum analyzer. Hardware compatibility,
 sensitivity and latency have not been benchmarked against other products.
+See [comparison and diagnostic benchmarks](docs/diagnostics-quality.md) for
+other projects and the criteria for claiming better performance.
 
 ## Install on a test instance first
 
@@ -107,6 +112,52 @@ The inventory is separate from the Wi-Fi cache, live spectrum, and RF alert.
 It describes adapters visible to Home Assistant Core, not adapters attached
 to an external Wi-Fi relay. If the kernel returns no frequencies or access
 fails, the sidebar states that rather than displaying zero activity.
+
+## Passive telemetry from other radios
+
+An existing receiver, hub or authorized bridge can push an aggregate it already
+has. This path opens no radio and makes no scan, poll, connection, or tuning
+request to the source. It accepts IEEE 802.15.4, sub-GHz, cellular, Wi-Fi and
+other sources through the same contract, provided the source exports the named
+metrics. It does not turn a device without telemetry into a receiver.
+
+Use `POST /api/spectrum_observatory/telemetry` with
+`Content-Type: application/json` and the existing `X-Spectrum-Key` header.
+Send only through a trusted relay: the collector key also authorizes RF power
+submissions on the separate `/power` endpoint. Do not hand it to an untrusted
+sensor. Replace the example timestamp with the actual end of the observation,
+not the time the relay forwards it.
+
+```json
+{
+  "kind": "radio_telemetry",
+  "version": 1,
+  "source": "example-bridge",
+  "medium": "ieee802154",
+  "measured_at": 1800000000,
+  "center_hz": 2440000000,
+  "window_s": 10,
+  "metrics": {"rssi_dbm": -74, "lqi": 170, "retry_pct": 3}
+}
+```
+
+Use an anonymous source and medium label (letters, digits, hyphens and
+underscores, at most 32 characters each; start with a letter or digit). The
+optional `center_hz` is a **reported channel**, not measured bandwidth.
+Send a nonempty subset of `rssi_dbm`, `snr_db`, `noise_dbm`, `lqi`,
+`busy_pct`, `retry_pct` and `loss_pct`. Percentages require a `window_s`
+between 0.001 and 300 seconds. Compare LQI and vendor-estimated noise only
+where the producing receiver documents their meaning. Do not send packet
+payloads, SSIDs, MAC addresses or raw samples through this input.
+
+Keep reports infrequent, for example every 5–10 seconds if new data exists.
+The telemetry endpoint accepts bodies of at most 2 KiB and has its own
+eight-request-per-second limit, separate from the RF spectrum input. The
+integration retains one aggregate per source for up to eight sources.
+It rejects replay while the source is retained and hides values once the
+observation is 45 seconds old. Zero is a reading; stale or absent is not.
+This data appears under **Radio telemetry**, separately from spectrum, surveys,
+and sustained-power advisories.
 
 ## Optional collectors
 

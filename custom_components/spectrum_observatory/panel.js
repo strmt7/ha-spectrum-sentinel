@@ -20,6 +20,10 @@
   const stateName = state => stateNames[state] ?? 'Unknown';
   const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
+  const radioMetrics = [
+    ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
+    ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
+  ];
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -132,6 +136,12 @@
           </section>
         </div>
       </div>
+      <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
+        <h2 id="radio-title">Radio telemetry</h2><p class="muted subtle">Metrics from existing receivers. A reported channel does not indicate spectrum coverage.</p>
+        <div class="scroller" tabindex="0" aria-label="External radio telemetry by source">
+          <table><thead><tr><th scope="col">Source</th><th scope="col">Medium</th><th scope="col">Reported channel</th><th scope="col">Observations</th><th scope="col">Last report</th></tr></thead><tbody id="radio-rows"></tbody></table>
+        </div>
+      </section>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Recent RF rises</h2><p class="muted subtle">Per-receiver evidence since startup. These readings do not identify a transmitter or an intrusion.</p>
         <p id="rises-empty" class="empty muted">No sustained rises recorded in this session.</p>
@@ -348,6 +358,7 @@
       this.#sweep(data, online);
       this.#wifi(data.wifi_sources);
       this.#wifiHardware(data.wifi_hardware, data.at);
+      this.#radio(data.radio_sources ?? [], data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Existing Home Assistant discovery cache.`);
       for (const [id, value] of [['ble-count', num(data.ble.count)], ['ble-scanners', num(data.ble.scanners)], ['ble-median', dbm(data.ble.median_dbm)], ['ble-peak', dbm(data.ble.strongest_dbm)]]) this.#text(id, value);
       this.#coverage(data);
@@ -404,6 +415,19 @@
         const high = mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
         tr.append(...[`PHY ${band.phy}`, band.band, span, num(band.reported), num(band.disabled)].map(value => element('td', value)));
+        return tr;
+      }));
+    }
+
+    #radio(rows, now) {
+      this.$('radio-telemetry').hidden = !rows.length;
+      this.$('radio-rows').replaceChildren(...rows.map(row => {
+        const fresh = row.state === 'fresh';
+        const observations = fresh ? radioMetrics.filter(([key]) => Number.isFinite(row.metrics[key])).map(([key, label, unit]) => `${label} ${num(row.metrics[key])}${unit}`).join(' · ') : '—';
+        const last = [stateName(row.state), age(row.measured_at, now)];
+        if (fresh && Number.isFinite(row.window_s)) last.push(`${duration(row.window_s)} window`);
+        const tr = element('tr', '');
+        tr.append(...[row.id, row.medium, fresh ? mhz(row.center_hz) : '—', observations, last.join(' · ')].map(value => element('td', value)));
         return tr;
       }));
     }

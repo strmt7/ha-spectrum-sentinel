@@ -33,6 +33,10 @@ automations without treating them as proof of intrusion.
   measured spectrum.
 - Receive-only operation. Do not trigger Wi-Fi scans or change existing radios,
   channels, services, or network settings.
+- Shared radios are observation-only. Prefer existing caches, counters and
+  pushed aggregates. Keep any direct raw capture on a separately selected
+  receive-only device with an explicit resource budget. An unavailable source
+  is a coverage gap, not a reason to override shared hardware settings.
 - Do not infer device coverage from missing data or attribute elevated RF power
   to an intruder.
 
@@ -42,3 +46,5 @@ automations without treating them as proof of intrusion.
 2. Keep protocol observations and measured RF power separate.
 3. Indicate unmonitored, stale, and learning states rather than reporting an
    all-clear.
+4. Show a diagnostic conclusion only with its supporting observations,
+   missing coverage and validated uncertainty. Do not claim intent.

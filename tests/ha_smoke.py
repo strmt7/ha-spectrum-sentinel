@@ -282,6 +282,99 @@ async def run(config_dir):
                         headers={**auth, "Content-Type": "application/json"},
                     ) as too_big:
                         assert too_big.status == 413, too_big.status
+                    telemetry = ORIGIN + "/api/spectrum_observatory/telemetry"
+                    relay_metrics = {
+                        "kind": "radio_telemetry",
+                        "version": 1,
+                        "source": "bridge-fixture",
+                        "medium": "ieee802154",
+                        "measured_at": time.time(),
+                        "center_hz": 2_440_000_000,
+                        "window_s": 5,
+                        "metrics": {"rssi_dbm": -72, "loss_pct": 2, "lqi": 185},
+                    }
+                    other_radio = {
+                        **relay_metrics,
+                        "source": "receiver-fixture",
+                        "medium": "example-fsk",
+                        "center_hz": None,
+                        "metrics": {"snr_db": 13},
+                    }
+                    for item in (relay_metrics, other_radio):
+                        async with client.post(
+                            telemetry, json=item, headers=auth
+                        ) as pushed:
+                            assert pushed.status == 202, (
+                                pushed.status,
+                                await pushed.text(),
+                            )
+                    async with client.post(
+                        telemetry, json=relay_metrics, headers=auth
+                    ) as replay:
+                        assert replay.status == 400, replay.status
+                    async with client.post(
+                        telemetry, json=relay_metrics
+                    ) as denied_telemetry:
+                        assert denied_telemetry.status == 403, denied_telemetry.status
+                    async with client.post(
+                        telemetry,
+                        data=b"x" * 2049,
+                        headers={**auth, "Content-Type": "application/json"},
+                    ) as large_telemetry:
+                        assert large_telemetry.status == 413, large_telemetry.status
+
+                    async def oversized_chunks():
+                        for _ in range(3):
+                            yield b"x" * 1024
+
+                    async with client.post(
+                        telemetry,
+                        data=oversized_chunks(),
+                        headers={**auth, "Content-Type": "application/json"},
+                    ) as large_stream:
+                        assert large_stream.status == 413, large_stream.status
+                    async with client.post(
+                        telemetry, json={"kind": "power"}, headers=auth
+                    ) as wrong_kind:
+                        assert wrong_kind.status == 400, wrong_kind.status
+
+                    async def duplicate_report():
+                        async with client.post(
+                            telemetry, json=relay_metrics, headers=auth
+                        ) as response:
+                            return response.status
+
+                    codes = await asyncio.gather(
+                        *(duplicate_report() for _ in range(9))
+                    )
+                    assert set(codes) <= {400, 429} and 429 in codes, codes
+                    async with client.post(
+                        endpoint, json=relay_metrics, headers=auth
+                    ) as wrong_endpoint:
+                        assert wrong_endpoint.status == 400, wrong_endpoint.status
+                    radio_snapshot = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot"
+                    )
+                    radio_rows = {
+                        row["id"]: row for row in radio_snapshot["radio_sources"]
+                    }
+                    assert set(radio_rows) == {"bridge-fixture", "receiver-fixture"}, (
+                        radio_rows
+                    )
+                    assert (
+                        radio_rows["bridge-fixture"]["metrics"]
+                        == relay_metrics["metrics"]
+                    )
+                    assert radio_rows["receiver-fixture"]["medium"] == "example-fsk"
+                    assert all(row["state"] == "fresh" for row in radio_rows.values())
+                    assert (
+                        radio_snapshot["alarm"] is None
+                        and not radio_snapshot["power_sources"]
+                    )
+                    assert not seen_rise.is_set()
+                    print(
+                        "PASS: passive telemetry from two radio families used a separate request budget and stayed out of the RF alarm"
+                    )
                     now = time.time()
                     survey = {
                         "kind": "sweep",

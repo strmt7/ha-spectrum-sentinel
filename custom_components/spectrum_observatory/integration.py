@@ -22,6 +22,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from .config_flow import BLE, DIGEST, KEY_FORMAT, NAME, WIFI, preferences
 from .observations import bluetooth_summary, read_wifi_cache, run_iw
 from .power import DOMAIN, EVENT_POWER_RISE, SOURCE_ID, PowerFeed, SpectrumFrame
+from .radio_telemetry import RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
 from .remote_wifi import RemoteWifiFeed
 from .sweeps import SweepFeed
@@ -31,6 +32,8 @@ PANEL = "spectrum-observatory"
 ASSET = f"/{DOMAIN}/panel.js"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 MAX_BODY = 128 * 1024
+MAX_TELEMETRY_BODY = 2 * 1024
+TELEMETRY_REQUESTS_PER_SECOND = 8
 RECENT_RISES = 24
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +50,7 @@ class Runtime:
         self.receiver_timer = None
         self.sweeps = SweepFeed()
         self.remote_wifi = RemoteWifiFeed()
+        self.radio_telemetry = RadioTelemetry()
         self.wifi = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.survey_counters = {}
@@ -59,6 +63,7 @@ class Runtime:
         self.recent_rises = deque(maxlen=RECENT_RISES)
         self.listeners = set()
         self.requests = deque(maxlen=32)
+        self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
         self.refresh_task = None
         self.wifi_hardware_task = None
         self.bluetooth = None
@@ -221,15 +226,17 @@ class Runtime:
             "wifi_hardware": self.wifi_hardware.snapshot(steady)
             if self.wifi_hardware is not None
             else None,
+            "radio_sources": self.radio_telemetry.summary(steady),
             "ble": self.ble,
             "trends": list(self.trends),
         }
 
-    def admit(self):
+    def admit(self, *, telemetry=False):
+        requests = self.telemetry_requests if telemetry else self.requests
         now = time.monotonic()
-        if len(self.requests) == self.requests.maxlen and now - self.requests[0] < 1:
+        if len(requests) == requests.maxlen and now - requests[0] < 1:
             return False
-        self.requests.append(now)
+        requests.append(now)
         return True
 
 
@@ -238,6 +245,7 @@ class CollectorView(HomeAssistantView):
     name = f"api:{DOMAIN}:power"
     requires_auth = False  # Dedicated collector authentication; no HA account token.
     max_body_size = MAX_BODY
+    telemetry_only = False
 
     def __init__(self, hass):
         self.hass = hass
@@ -254,15 +262,23 @@ class CollectorView(HomeAssistantView):
             raise web.HTTPForbidden()
         if request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType()
-        if request.content_length is not None and request.content_length > MAX_BODY:
+        limit = self.max_body_size
+        if request.content_length is not None and request.content_length > limit:
             raise web.HTTPRequestEntityTooLarge(
-                max_size=MAX_BODY, actual_size=request.content_length
+                max_size=limit, actual_size=request.content_length
             )
-        if not runtime.admit():
+        if not runtime.admit(telemetry=self.telemetry_only):
             raise web.HTTPTooManyRequests(headers={"Retry-After": "1"})
+        content = bytearray()
         try:
             async with asyncio.timeout(3):
-                content = await request.read()
+                async for chunk in request.content.iter_chunked(min(limit, 8192)):
+                    size = len(content) + len(chunk)
+                    if size > limit:
+                        raise web.HTTPRequestEntityTooLarge(
+                            max_size=limit, actual_size=size
+                        )
+                    content.extend(chunk)
         except TimeoutError as err:
             raise web.HTTPRequestTimeout() from err
         # The entry or key may have been removed while the request body was in flight.
@@ -274,6 +290,9 @@ class CollectorView(HomeAssistantView):
             if not isinstance(data, dict):
                 raise ValueError("Expected a JSON object")
             now = time.time()
+            if self.telemetry_only:
+                runtime.radio_telemetry.accept(data, now, time.monotonic())
+                return web.json_response({"accepted": True}, status=202)
             kind = data.get("kind", "power")
             if kind == "wifi_cache":
                 runtime.remote_wifi.accept(data, now)
@@ -303,6 +322,13 @@ class CollectorView(HomeAssistantView):
         return web.json_response({"accepted": True}, status=202)
 
 
+class RadioTelemetryView(CollectorView):
+    url = f"/api/{DOMAIN}/telemetry"
+    name = f"api:{DOMAIN}:telemetry"
+    max_body_size = MAX_TELEMETRY_BODY
+    telemetry_only = True
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/snapshot",
@@ -327,6 +353,7 @@ def async_snapshot(hass, connection, message):
 
 async def async_register(hass):
     hass.http.register_view(CollectorView(hass))
+    hass.http.register_view(RadioTelemetryView(hass))
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(
@@ -354,7 +381,7 @@ async def async_add_entry(hass, entry):
             "spectrum-observatory-panel",
             sidebar_title=NAME,
             sidebar_icon="mdi:chart-bell-curve-cumulative",
-            module_url=f"{ASSET}?v=0.8.0",
+            module_url=f"{ASSET}?v=0.9.0",
             require_admin=True,
             embed_iframe=False,
         )

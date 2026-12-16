@@ -90,6 +90,15 @@ unloading the entry cancels the pending inventory task. Fixture data is not
 hardware evidence. A read-only comparison with `iw phy` can validate a
 physical driver without installing or running the integration on that system.
 
+Passive relay fixtures use two distinct radio-medium labels. The HTTP and
+admin WebSocket smoke prove that the payload reaches the sidebar snapshot,
+that replay is rejected, and that it does not produce spectrum or an RF alert.
+The smoke also checks the body limit with and without `Content-Length` and
+shows that exhausting the telemetry budget does not exhaust the RF budget.
+Unit tests cover expiry, rate windows and capacity. DOM tests verify per-metric
+units and removal of stale values. These fixtures exercise the transport;
+they do not certify the producing radios.
+
 The Wi-Fi fallback tests validate actual Netlink message framing against a real
 unprivileged Linux control-family dump. Binary fixtures cover BSS signal units,
 expiry, signed noise, survey counter deltas, interrupted dumps, denied requests,

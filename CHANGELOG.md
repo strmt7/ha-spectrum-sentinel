@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Accept bounded, versioned telemetry from existing radio receivers that the
+  integration does not control, independently of spectrum and RF alerts.
+- Show source, medium, units and freshness in a dedicated sidebar section.
+- Define comparative benchmarks for receiver impact and diagnostic confidence.
+
 ## 0.8.0
 
 - Show driver-reported Wi-Fi channel centers and disabled counts directly
