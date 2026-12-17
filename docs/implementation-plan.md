@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. UI-1 is implemented. Continue with API-1.** The product
+by custom link. Continue with CORE-1 and QA-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,12 +9,21 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [API-1](#api-1-make-detailed-payloads-opt-in-for-new-clients) |
+| Next code change | [Setup](../AGENTS.md), then [CORE-1](#core-1-keep-lifecycle-and-access-boundaries-testable) and [QA-1](#qa-1-bound-cost-and-verify-the-whole-sidebar) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
 | Hardware | [Qualification gates](#receiver-qualification) |
 | Detection | [Evaluation](#evaluation-and-claims) before tuning |
+
+## Development update
+
+The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
+MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
+compatibility boundaries, rollback order and test evidence. The original
+findings and acceptance criteria below remain as the baseline. The
+scheduler is a virtual-time experiment. Compact model comparisons do
+not close EVAL-2. No live hardware, release or catalog gate was cleared.
 
 ## What exists and what does not
 
@@ -139,8 +148,8 @@ suite. Do not mix catalog changes, releases and feature work in one PR.
 | --- | --- | --- | --- |
 | P0 | CAT-1, REL-1 | Fresh reads | Freeze one candidate |
 | P0 | [UI-1][ui1] | Complete on main | Stop hidden polls |
-| P1 | API-1 → UI-2 | Size fixture; UI-1 for client | Scoped replies |
-| P1 | MESH-1 → PATH-1 | Mixed entries | Expose gaps |
+| P1 | API-1 → UI-2 | Implemented on main | Scoped replies |
+| P1 | MESH-1 → PATH-1 | Implemented on main | Expose gaps |
 | P1 | CORE-1, QA-1 | Integrated changes | Test compatibility and cost |
 | Gated | REL-2 | REL-1, authorization | Publish verified version |
 | P2 | OBS-1 to OBS-3 | PATH-1, QA-1 | Broaden passive data |
