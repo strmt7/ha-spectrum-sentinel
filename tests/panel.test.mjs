@@ -852,6 +852,15 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   assert.equal(rows.childElementCount, 0);
 });
 
+test('partial mesh coverage keeps loaded values and explains missing entries', async t => {
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported',
+    coverage: 'partial', loaded: 1, eligible: 2, lqi: [45, 50] };
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(row) }));
+  await tick();
+  assert.match(root.querySelector('#coverage-rows').textContent, /LQI.*1 of 2 entries loaded/i);
+  assert.match(root.querySelector('#overview-mesh').textContent, /partial/i);
+});
+
 test('mesh sources show cached units and never imply measured spectrum', async t => {
   const observation = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', basis: 'cache_check', at: empty.at + 60, check_age_s: 5 };
   let paths = pathView(

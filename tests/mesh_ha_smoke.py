@@ -4,6 +4,7 @@ import asyncio
 import json
 import shutil
 import tempfile
+import time
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
@@ -32,7 +33,9 @@ async def no_device_io(*args, **kwargs):
     raise AssertionError("An observation attempted a live command")
 
 
-def seeded_entry(hass, domain, runtime):
+def seeded_entry(
+    hass, domain, runtime, *, state=config_entries.ConfigEntryState.LOADED
+):
     entry = config_entries.ConfigEntry(
         domain=domain,
         version=1,
@@ -44,7 +47,7 @@ def seeded_entry(hass, domain, runtime):
         subentries_data=[],
         unique_id=None,
         source=config_entries.SOURCE_USER,
-        state=config_entries.ConfigEntryState.LOADED,
+        state=state,
     )
     entry.runtime_data = runtime
     # Only seed the observed registry entry; async_add would start hardware setup.
@@ -186,6 +189,51 @@ async def exercise(hass):
                 )
                 print(
                     "PASS: real Core published private Zigbee, Z-Wave, Matter and Thread cache routes without RF or device commands"
+                )
+                for domain, affected in (
+                    ("zha", {"zigbee"}),
+                    ("zwave_js", {"zwave"}),
+                    ("matter", {"matter_thread", "matter_wifi", "matter_ethernet"}),
+                    ("otbr", {"thread_router"}),
+                ):
+                    sibling = seeded_entry(
+                        hass,
+                        domain,
+                        None,
+                        state=config_entries.ConfigEntryState.SETUP_RETRY,
+                    )
+                    try:
+                        runtime = entry.runtime_data
+                        runtime.mesh = type(runtime.mesh)(hass)
+                        runtime.mesh.refresh(at=1800000000, steady=time.monotonic())
+                        mixed = await ws_call(
+                            admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
+                        )
+                        partial = [
+                            row
+                            for row in mixed["receiver_paths"]["rows"]
+                            if row.get("coverage") == "partial"
+                        ]
+                        assert {row["family"] for row in partial} == affected, partial
+                        assert all(
+                            (row["loaded"], row["eligible"]) == (1, 2)
+                            and row["state"] == rows[row["family"]]["state"]
+                            for row in partial
+                        )
+                    finally:
+                        del hass.config_entries._entries[sibling.entry_id]
+                    runtime.mesh = type(runtime.mesh)(hass)
+                    runtime.mesh.refresh(at=1800000001, steady=time.monotonic())
+                    restored = await ws_call(
+                        admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
+                    )
+                    assert not any(
+                        row.get("coverage")
+                        for row in restored["receiver_paths"]["rows"]
+                        if row["kind"] == "mesh_cache"
+                    )
+                print(
+                    "PASS: mixed companion coverage and recovery preserved loaded caches"
                 )
                 cfg = await hass.config_entries.options.async_init(entry.entry_id)
                 disabled = await hass.config_entries.options.async_configure(

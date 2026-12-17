@@ -60,6 +60,8 @@
   const rangeText = (pair, min, max) => Array.isArray(pair) && pair.length === 2
     && pair.every(n => boundedInt(n, min, max)) && pair[0] <= pair[1]
     ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
+  const partialMesh = row => row.kind === 'mesh_cache' && row.state !== 'stale' &&
+    row.coverage === 'partial' && boundedInt(row.loaded, 1, 3) && boundedInt(row.eligible, row.loaded + 1, 4);
   const meshDetail = row => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`;
     if (row.state !== 'reported') return '';
@@ -1029,7 +1031,7 @@
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage : 'Unavailable');
-      const meshMessage = mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
+      const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
@@ -1377,7 +1379,12 @@
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
-        if (row.kind === 'mesh_cache') detail = meshDetail(row);
+        if (row.kind === 'mesh_cache') {
+          detail = meshDetail(row);
+          if (partialMesh(row)) {
+            detail = [detail, `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded`].filter(Boolean).join(' · ');
+          }
+        }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} â€“ ${mhz(row.end_hz)} Â· ${row.unit}`;
         }

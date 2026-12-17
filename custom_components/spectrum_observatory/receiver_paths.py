@@ -182,6 +182,15 @@ def _mesh_path(row):
         if state in {"reported", "loaded"}
         else {}
     )
+    loaded, eligible = row.get("loaded"), row.get("eligible")
+    if (
+        row.get("coverage") == "partial"
+        and type(loaded) is int
+        and type(eligible) is int
+        and 0 < loaded < eligible <= MAX_BRIDGES
+        and state != "stale"
+    ):
+        detail.update(coverage="partial", loaded=loaded, eligible=eligible)
     if "check_age_s" in row:
         detail["check_age_s"] = row["check_age_s"]
     return _path(

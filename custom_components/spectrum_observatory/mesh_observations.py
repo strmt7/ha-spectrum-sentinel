@@ -229,6 +229,12 @@ class MeshCache:
             )
             if not entries:
                 return (_row(family, "not_configured"),)
+            # Bound the registry walk too. Disabled siblings consume no reader slots.
+            if len(entries) > 2 * MAX_BRIDGES:
+                return (_row(family, "partial"),)
+            entries = [e for e in entries if getattr(e, "disabled_by", None) is None]
+            if not entries:
+                return (_row(family, "disabled"),)
             if len(entries) > MAX_BRIDGES:
                 return (_row(family, "partial"),)
             loaded = [
@@ -238,7 +244,19 @@ class MeshCache:
             ]
             if not loaded:
                 return (_row(family, "not_loaded"),)
-            return tuple(provider(self._hass, loaded))
+            rows = tuple(provider(self._hass, loaded))
+            if len(loaded) == len(entries):
+                return rows
+            # Counts describe the provider, even if Matter emits several transports.
+            return tuple(
+                {
+                    **row,
+                    "coverage": "partial",
+                    "loaded": len(loaded),
+                    "eligible": len(entries),
+                }
+                for row in rows
+            )
         except _ACCESS_ERRORS:
             return (_row(family, "unavailable"),)
 

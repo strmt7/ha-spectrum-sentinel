@@ -140,6 +140,54 @@ class MeshObservationTests(unittest.TestCase):
         self.assertEqual(entries.call_count, 8)
         self.assertEqual(cache.rows(195)[0]["at"], 42)
 
+    def test_mixed_coverage_is_bounded_and_recovers(self):
+        loaded = Obj(state="loaded")
+        retry = Obj(state="setup_retry")
+        disabled = Obj(state="not_loaded", disabled_by="user")
+        entries = [loaded, retry]
+
+        def lookup(domain, *, include_ignore):
+            self.assertFalse(include_ignore)
+            if domain == "zha":
+                raise RuntimeError("unavailable")
+            return entries if domain == "otbr" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+
+        def read(t):
+            cache.refresh(at=600 + t, steady=t)
+            self.assertEqual(cache.rows(t)[0]["state"], "unavailable")
+            return cache.rows(t)[-1]
+
+        mixed = read(0)
+        self.assertEqual(
+            (mixed["coverage"], mixed["loaded"], mixed["eligible"], mixed["routers"]),
+            ("partial", 1, 2, 1),
+        )
+        entries[:] = [loaded, disabled]
+        self.assertEqual(read(29)["coverage"], "partial")
+        self.assertNotIn("coverage", read(30))
+        for count in (3, 4):
+            entries[:] = [loaded] * count + [disabled]
+            row = read(count * 30)
+            self.assertEqual(row["routers"], count)
+            self.assertNotIn("coverage", row)
+        entries[:] = [loaded] * 5
+        row = read(150)
+        self.assertEqual(row["state"], "partial")
+        self.assertNotIn("eligible", row)
+        entries[:] = [disabled]
+        self.assertEqual(read(180)["state"], "disabled")
+        entries[:] = [retry]
+        self.assertEqual(read(210)["state"], "not_loaded")
+        entries[:] = [loaded, retry]
+        read(240)
+        for t in (239, 315):
+            self.assertEqual(cache.rows(t)[-1]["state"], "stale")
+            self.assertNotIn("loaded", cache.rows(t)[-1])
+        entries[:] = [loaded]
+        self.assertEqual(read(50)["routers"], 1)
+
     def test_unloaded_companions_are_not_opened(self):
         class Unloaded:
             state = "setup_retry"
