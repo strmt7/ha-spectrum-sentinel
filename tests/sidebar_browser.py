@@ -37,7 +37,13 @@ const panel = loadFixture(mode, dark);
 const root = panel.shadowRoot;
 requestAnimationFrame(() => requestAnimationFrame(() => {
   root.querySelector(`#tab-${tab}`).click();
-  requestAnimationFrame(() => verify());
+  requestAnimationFrame(async () => {
+    await document.fonts.ready;
+    const transitions = Array.from(root.querySelectorAll('button, select, .action'))
+      .flatMap(node => node.getAnimations().map(animation => animation.finished));
+    await Promise.allSettled(transitions);
+    requestAnimationFrame(verify);
+  });
 }));
 function verify() {
   const fail = (why) => next({ error: why });
@@ -80,17 +86,21 @@ function verify() {
 # marks cannot pass solely on DOM geometry. All modifications are fixture-only.
 TOGGLE_MARKS = """
 const [selector, hidden] = arguments;
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('fixture-mark-mask')?.remove();
 if (hidden) {
-  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-  window.chartCheck = Array.from(root.querySelectorAll(selector), node => [node, node.getAttribute('style')]);
-  for (const [node] of window.chartCheck) node.style.setProperty('visibility', 'hidden', 'important');
-} else {
-  for (const [node, style] of window.chartCheck) {
-    if (style === null) node.removeAttribute('style');
-    else node.setAttribute('style', style);
-  }
+  // Keep the mask on the shadow root across redraws, not on retired SVG nodes.
+  const mask = document.createElement('style');
+  mask.id = 'fixture-mark-mask';
+  mask.textContent = `${selector} { visibility: hidden !important; }`;
+  root.append(mask);
 }
-return window.chartCheck.length;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const nodes = Array.from(root.querySelectorAll(selector));
+  const expected = hidden ? 'hidden' : 'visible';
+  done({ count: nodes.length, correct: nodes.every(node => getComputedStyle(node).visibility === expected) });
+}));
 """
 
 
@@ -150,18 +160,28 @@ def exercise(root, session, output):
             raise AssertionError((name, result))
         raw = screenshot(root, session, width, height)
         for selector in marks.get((page, mode), ()):
-            if not post(
-                "/execute/sync", {"script": TOGGLE_MARKS, "args": [selector, True]}
-            ):
-                raise AssertionError(f"{name}: no marks for {selector}")
+            masked = post(
+                "/execute/async", {"script": TOGGLE_MARKS, "args": [selector, True]}
+            )
             try:
+                if not masked["count"] or not masked["correct"]:
+                    raise AssertionError(f"{name}: could not mask {selector}")
                 hidden = screenshot(root, session, width, height)
             finally:
-                post(
-                    "/execute/sync", {"script": TOGGLE_MARKS, "args": [selector, False]}
+                restored = post(
+                    "/execute/async",
+                    {"script": TOGGLE_MARKS, "args": [selector, False]},
                 )
-            if hidden == raw or screenshot(root, session, width, height) != raw:
-                raise AssertionError(f"{name}: no isolated paint change for {selector}")
+            if restored["count"] != masked["count"] or not restored["correct"]:
+                raise AssertionError(f"{name}: could not restore {selector}")
+            if hidden == raw:
+                raise AssertionError(
+                    f"{name}: {selector} contributed no visible pixels"
+                )
+            if screenshot(root, session, width, height) != raw:
+                raise AssertionError(
+                    f"{name}: unstable capture after restoring {selector}"
+                )
         (output / f"{name}.png").write_bytes(raw)
         print(f"PASS: {name} at {width}×{height}", flush=True)
 
