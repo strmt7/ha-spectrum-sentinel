@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with OBS-1.** The product
+by custom link. Continue with OBS-2.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [OBS-1](#obs-1-wi-fi-and-bluetooth-continuity) |
+| Next code change | [Setup](../AGENTS.md), then [OBS-2](#obs-2-zigbee-z-wave-thread-and-matter) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -23,7 +23,11 @@ The [Core and workload record](evidence/qa-1/README.md) covers the
 narrow receiver layout and synthetic workloads. The Core floor was
 also the latest stable version checked. Retain the floor and add a
 separate compatibility job when a newer stable version is available.
-The next development item is OBS-1. Hardware gates remain unchanged.
+
+The [OBS-1 record](observation-continuity.md) covers Wi-Fi survey identity,
+station intervals, independent Bluetooth checks during a stalled Wi-Fi
+read, proxy replacement and the remaining limits of passive observations.
+Continue with OBS-2. Hardware gates remain unchanged.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -540,6 +544,8 @@ existing information before adding a new read. See
 [product scope](../PRODUCT.md).
 
 ### OBS-1: Wi-Fi and Bluetooth continuity
+
+Development checks and rollback are in the [continuity record](observation-continuity.md).
 
 **Observation maintainer, after PATH-1 and QA-1.** Build a fixture matrix
 around `observations.py`, `nl80211.py`, `wifi_link.py`, `wifi_hardware.py`,
