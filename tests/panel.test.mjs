@@ -769,6 +769,30 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
   assert.ok(Number(marker.getAttribute('x1')) > first);
 });
 
+for (const [page, control, data] of [
+  ['spectrum', 'receiver', live],
+  ['spectrum', 'bin', live],
+  ['surveys', 'sweep-source', { ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }],
+  ['sources', 'wifi-select', live],
+]) {
+  test(`focus returns to the active tab when ${control} disappears`, async t => {
+    const { poll } = controlTimers(t);
+    let current = data;
+    const { root, requests } = mount(t, () => current, {}, false, page);
+    await tick();
+    const field = root.getElementById(control);
+    assert.equal(field.closest('[hidden]'), null);
+    field.focus();
+    assert.equal(root.activeElement, field);
+    current = empty;
+    poll();
+    await tick();
+    assert.ok(field.closest('[hidden]'));
+    assert.equal(root.activeElement, root.getElementById('tab-' + page));
+    assert.equal(requests.length, 2);
+  });
+}
+
 test('receiver select changes the snapshot scope and makes stale data explicit', async t => {
   const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live, {}, false, 'spectrum');
   await tick();

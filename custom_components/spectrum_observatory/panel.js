@@ -1022,6 +1022,9 @@
     }
 
     #render(data, online = true) {
+      // A browser can drop focus immediately when a parent becomes hidden.
+      const focused = this.shadowRoot.activeElement;
+      const hadVisibleFocus = focused && !focused.closest('[hidden]');
       this.#data = data;
       const sources = data.power_sources;
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
@@ -1077,6 +1080,10 @@
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
       this.#rises(data.recent_rises, online);
       this.#draw();
+      const current = this.shadowRoot.activeElement;
+      if (hadVisibleFocus && (!current || current === focused) && focused.closest('[hidden]')) {
+        this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+      }
     }
 
     #overview(data, online) {
