@@ -102,8 +102,11 @@ The sidebar DOM suite checks navigation, the activity cursor, stale data,
 and Wi-Fi charts for both cache readings and inventory-only states. A
 GitHub-hosted Chrome job checks desktop and phone layout without contacting
 a real Home Assistant instance. It hides and restores each chart's marks
-to confirm they change the capture. Its artifact contains only labeled
-synthetic fixtures. The Marketplace upgrade rehearsal
+to confirm they change the capture. At least 32 pixels inside the marks must
+change by 16 or more on an 8-bit channel and return exactly. No pixel there
+may drift by that much on restoration. Small raster differences never count
+as evidence of a mark. Captures contain only labeled synthetic fixtures.
+The Marketplace upgrade rehearsal
 starts from the released `v0.15.0` and verifies retained entry settings and
 credentials after restarting the new integration.
 

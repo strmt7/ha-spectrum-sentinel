@@ -117,19 +117,23 @@ function measure(before, hidden, after, width, height, boxes) {
       included.fill(1, y * width + x0, y * width + x1);
     }
   }
-  let changed = 0, unstable = 0, outside = 0;
+  // Apply the same 8-bit contrast threshold to both comparisons. Raster
+  // variation never counts as a painted pixel, even below this threshold.
+  const contrast = 16;
+  let changed = 0, unstable = 0, outside = 0, maxDrift = 0;
   for (let i = 0; i < included.length; i++) {
     const offset = i * 4;
-    let delta = 0, restored = true;
+    let delta = 0, drift = 0;
     for (let c = offset; c < offset + 4; c++) {
       delta = Math.max(delta, Math.abs(before[c] - hidden[c]));
-      if (before[c] !== after[c]) restored = false;
+      drift = Math.max(drift, Math.abs(before[c] - after[c]));
     }
-    if (!included[i]) { if (!restored) outside++; continue; }
-    if (!restored) unstable++;
-    else if (delta >= 16) changed++;
+    if (!included[i]) { if (drift) outside++; continue; }
+    maxDrift = Math.max(maxDrift, drift);
+    if (drift >= contrast) unstable++;
+    if (drift === 0 && delta >= contrast) changed++;
   }
-  return { changed, unstable, outside };
+  return { changed, unstable, outside, maxDrift };
 }
 const [images, width, height, boxes, done] = arguments;
 async function decode(data) {
