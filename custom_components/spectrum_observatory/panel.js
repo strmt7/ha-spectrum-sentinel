@@ -31,23 +31,59 @@
   const stateName = state => stateNames[state] ?? 'Unknown';
   const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
-  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor']]);
+  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor'], ['ha_mesh', 'HA integration']]);
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
-    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'HA signal strength'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'HA signal strength'], ['mesh_cache', 'Mesh diagnostics'],
   ]);
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
     ['missing', 'Never reported'], ['stale', 'Stale'], ['unavailable', 'Not accessible'], ['unsupported', 'Unsupported here'],
     ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No HA Bluetooth scanner'],
     ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'], ['partial', 'Partial check'],
-    ['no_selected', 'No selected cache record'],
+    ['no_selected', 'No selected cache record'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
   ]);
-  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported']]);
+  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode']]);
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
+  const meshNames = new Map([
+    ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
+    ['matter_thread', 'Matter Thread cache'], ['matter_wifi', 'Matter Wi-Fi cache'],
+    ['matter_ethernet', 'Matter Ethernet cache'], ['thread_router', 'Thread border router'],
+  ]);
+  const boundedInt = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
+  const rangeText = (pair, min, max) => Array.isArray(pair) && pair.length === 2
+    && pair.every(n => boundedInt(n, min, max)) && pair[0] <= pair[1]
+    ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
+  const meshDetail = row => {
+    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`;
+    if (row.state !== 'reported') return '';
+    const values = [];
+    if (['zigbee', 'matter_wifi'].includes(row.family)) {
+      const rssi = rangeText(row.rssi_dbm, -128, 0);
+      const lqi = rangeText(row.lqi, 0, 255);
+      if (rssi) values.push(`Cached RSSI ${rssi} dBm`);
+      if (row.family === 'zigbee' && lqi) values.push(`LQI ${lqi}`);
+    } else if (row.family === 'zwave') {
+      const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
+        .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
+        .map(([key, label]) => `${num(row[key])} ${label}`).join(' / ');
+      if (traffic) values.push(`Controller messages: ${traffic}`);
+      const radio = Array.isArray(row.background_dbm) ? row.background_dbm.slice(0, 4).filter(pair => Array.isArray(pair) && pair.length === 2
+        && boundedInt(pair[0], 0, 3) && boundedInt(pair[1], -128, 0)) : [];
+      if (radio.length) values.push(`Cached background: ${radio.map(([slot, rssi]) => `ch ${slot} ${num(rssi)} dBm`).join(' / ')}`);
+    } else if (row.family === 'matter_thread') {
+      const channels = Array.isArray(row.channels) ? row.channels.slice(0, 16).filter(ch => boundedInt(ch, 11, 26)) : [];
+      const errors = rangeText(row.cca_errors, 0, Number.MAX_SAFE_INTEGER);
+      if (channels.length) values.push(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}`);
+      if (errors && boundedInt(row.cca_reports, 1, 256)) values.push(`Cached CCA errors ${errors} · ${num(row.cca_reports)} ${row.cca_reports === 1 ? 'report' : 'reports'}`);
+    } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
+      values.push(`${num(row.wired_reports)} wired ${row.wired_reports === 1 ? 'report' : 'reports'} · not RF`);
+    }
+    return values.join(' · ');
+  };
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
     ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
@@ -206,7 +242,7 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. These checks are not live RF coverage.</p>
+        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
@@ -765,7 +801,7 @@
         const tr = element('tr', '');
         const source = element('td', row.source ?? pathScope.get(row.scope));
         if (row.source && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
-        const evidence = element('td', pathKind.get(row.kind));
+        const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
         if (row.kind === 'wifi_interface') {
           detail = '';
@@ -784,6 +820,7 @@
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
+        if (row.kind === 'mesh_cache') detail = meshDetail(row);
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
         }
@@ -793,8 +830,8 @@
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
         const basis = pathTime.get(row.basis);
-        const checked = row.kind === 'ble_scanner' && Number.isFinite(row.check_age_s) && row.check_age_s >= 0;
-        const when = checked ? `Checked ${age(0, row.check_age_s)}`
+        const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && Number.isFinite(row.check_age_s) && row.check_age_s >= 0;
+        const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
           : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
         tr.append(source, evidence, element('td', pathState.get(row.state) ?? 'Unknown'), element('td', when));
         return tr;

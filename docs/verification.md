@@ -56,6 +56,10 @@ module URL and that both intake endpoints honor collector key changes.
 
 CI runs the smoke tests on native amd64 and arm64 runners, verifies the
 selected Core image architecture, and tests loading without Supervisor.
+The mesh smoke injects real ZHA, Z-Wave JS, and Matter cache models with
+synthetic readings and a Thread router config entry. It verifies the
+admin-only projection and opt-out without setting up a companion or opening
+a coordinator, Matter server connection, or network socket to a radio.
 The Marketplace setup fixture also disables optional observation paths,
 independent of the main smoke test's default-on managed signal observer.
 The main smoke checks bounded discovery, unchanged HA report freshness,

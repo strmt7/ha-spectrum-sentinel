@@ -43,9 +43,11 @@ check or measurement age. The Wi-Fi interface row labels administrative state,
 not reception, and drops numeric detail as soon as the check goes stale.
 Bluetooth scanner rows distinguish registration, reported mode and type, and
 the age of an HA-selected cache record from the age of the read. Missing
-selected records are not labeled as scanner failures. The table is not a
-device count. It preserves table focus
-during refresh and clears its rows on connection loss or a viewer change.
+selected records are not labeled as scanner failures. Mesh rows label
+cached diagnostics and check age; they leave spectra and alarm state alone.
+Thread router visibility and wired Matter evidence get no RF units. The table
+is not a device count. It preserves table focus during refresh and clears its
+rows on connection loss or a viewer change.
 
 The radio telemetry sheet shows existing external metrics by source and medium,
 their units, reported channel and observation window. It never presents those

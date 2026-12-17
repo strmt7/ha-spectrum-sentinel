@@ -69,6 +69,13 @@ jobs:
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
             --entrypoint python3 "$HA_IMAGE" /src/tests/ha_smoke.py
+      - name: Exercise native mesh cache models in Core
+        run: |
+          docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1 \
+            --pids-limit=96 --cap-drop=ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --entrypoint python3 "$HA_IMAGE" -B /src/tests/mesh_ha_smoke.py
       - name: Exercise the actual Marketplace archive installer
         run: |
           docker run --pull=never --rm --network none --memory=768m --cpus=1.25 \

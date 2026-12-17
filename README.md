@@ -31,6 +31,9 @@ Home Assistant scanners and the age of cache records selected from them,
 without starting discovery or exposing device identities.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
 existing sensors without opening a device or assuming what medium they observed.
+[Mesh diagnostics](docs/mesh-diagnostics.md) read existing ZHA Zigbee and
+Z-Wave JS caches, Matter's Thread/Wi-Fi/Ethernet diagnostic attributes, and
+Thread border-router integration state. They don't start new radio work.
 
 See [release verification](docs/release-readiness.md) for reproducible source
 candidates and upgrade checks, and [security policy](SECURITY.md) for private

@@ -1,13 +1,19 @@
 """Project existing observation paths; never discover, identify or control radios."""
 
+from .mesh_observations import MAX_BRIDGES
+
 _DIRECT_STATES = frozenset(
     {
         "disabled",
         "missing",
+        "loaded",
+        "no_data",
         "no_interface",
         "no_iw",
         "no_scanner",
         "no_selected",
+        "not_configured",
+        "not_loaded",
         "not_setup",
         "partial",
         "reported",
@@ -18,6 +24,18 @@ _DIRECT_STATES = frozenset(
     }
 )
 _POWER_REPORTING = frozenset({"learning", "observing", "candidate", "elevated"})
+_MESH_FIELDS = {
+    "mesh": (),
+    "zigbee": ("rssi_dbm", "lqi"),
+    "zwave": ("tx", "rx", "dropped_tx", "dropped_rx", "background_dbm"),
+    "matter": (),
+    "matter_thread": ("channels", "cca_reports", "cca_errors"),
+    "matter_wifi": ("rssi_dbm",),
+    "matter_ethernet": ("wired_reports",),
+    "thread_router": ("routers",),
+}
+_CONTROLLERS = {f"Controller {i}" for i in range(1, MAX_BRIDGES + 1)}
+_MATTER_SERVERS = {f"Matter server {i}" for i in range(1, MAX_BRIDGES + 1)}
 
 
 def _state(value):
@@ -149,8 +167,44 @@ def _ble_scanner_path(row):
     )
 
 
+def _mesh_path(row):
+    family, state = row["family"], _state(row["state"])
+    aliases = (
+        _CONTROLLERS
+        if family == "zwave"
+        else _MATTER_SERVERS
+        if family.startswith("matter")
+        else ()
+    )
+    source = row.get("source")
+    detail = (
+        {key: row[key] for key in _MESH_FIELDS.get(family, ()) if key in row}
+        if state in {"reported", "loaded"}
+        else {}
+    )
+    if "check_age_s" in row:
+        detail["check_age_s"] = row["check_age_s"]
+    return _path(
+        "mesh_cache",
+        "ha_mesh",
+        state,
+        family=family if family in _MESH_FIELDS else "mesh",
+        source=source if isinstance(source, str) and source in aliases else None,
+        at=row.get("at"),
+        basis="cache_check",
+        **detail,
+    )
+
+
 def describe_paths(
-    snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signals=(), ble_scanners=()
+    snapshot,
+    *,
+    local_wifi,
+    wifi_relays,
+    wifi_enabled,
+    ha_signals=(),
+    ble_scanners=(),
+    mesh=(),
 ):
     """Versioned admin view of bounded, already-admitted source summaries."""
     ble = snapshot["ble"]
@@ -173,6 +227,7 @@ def describe_paths(
             basis="check",
         ),
         *(_ble_scanner_path(row) for row in ble_scanners),
+        *(_mesh_path(row) for row in mesh),
     ]
     for reading in wifi_relays:
         rows.extend(_wifi_paths(reading, "relay", source=reading["id"]))

@@ -343,6 +343,36 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   assert.equal(rows.childElementCount, 0);
 });
 
+test('mesh sources show cached units and never imply measured spectrum', async t => {
+  const observation = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', basis: 'cache_check', at: empty.at + 60, check_age_s: 5 };
+  let paths = pathView(
+    { ...observation, family: 'zigbee', rssi_dbm: [-78, -54], lqi: [0, 192] },
+    { ...observation, family: 'zwave', source: 'Controller 1', rx: 0, background_dbm: [[0, -96], [1, 127]] },
+    { ...observation, family: 'matter_thread', source: 'Matter server 1', channels: [20], cca_reports: 1, cca_errors: [0, 9] },
+    { ...observation, family: 'matter_ethernet', wired_reports: 1 },
+    { ...observation, family: 'thread_router', state: 'loaded', routers: 1 },
+  );
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const rows = root.querySelector('#coverage-rows');
+  assert.equal(rows.childElementCount, 5);
+  assert.match(rows.children[0].textContent, /Zigbee.*RSSI.*dBm.*LQI.*192.*Cache checked 5 s ago/);
+  assert.match(rows.children[1].textContent, /Z-Wave.*0 RX.*ch 0.*96 dBm/);
+  assert.doesNotMatch(rows.children[1].textContent, /ch 1|127 dBm/);
+  assert.match(rows.children[2].textContent, /Matter Thread.*Channel 20.*CCA errors.*9/);
+  assert.match(rows.children[3].textContent, /Matter Ethernet.*wired/);
+  assert.match(rows.children[4].textContent, /Thread border router.*Integration loaded/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  paths = pathView({ ...observation, family: 'zigbee', state: 'stale', rssi_dbm: [-78, -54] });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(rows.textContent, /Zigbee.*Stale.*Cache checked/);
+  assert.doesNotMatch(rows.textContent, /dBm|LQI/);
+  setViewer({ id: 'other-viewer', is_admin: false });
+  await tick();
+  assert.equal(rows.childElementCount, 0);
+});
+
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {
   const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
   let paths = pathView(report);

@@ -19,9 +19,10 @@ from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_track_time_interval
 
-from .config_flow import BLE, DIGEST, HA_SIGNAL, NAME, WIFI, preferences
+from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
+from .mesh_observations import MeshCache
 from .observations import BluetoothCache, read_wifi_cache, run_iw
 from .power import PowerFeed, PowerRise
 from .radio_telemetry import RadioTelemetry
@@ -81,6 +82,7 @@ class Runtime:
         self.managed_signals = (
             ManagedSignalSource(hass) if self.options.get(HA_SIGNAL, True) else None
         )
+        self.mesh = MeshCache(hass) if self.options.get(MESH, True) else None
         self.wifi = None
         self.wifi_checked: float | None = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
@@ -221,6 +223,8 @@ class Runtime:
                 self.wifi_link.async_refresh(),
                 f"{DOMAIN} Wi-Fi link counters",
             )
+        if self.mesh is not None:
+            self.mesh.refresh(at=time.time(), steady=time.monotonic())
         self.async_publish()
         self.async_schedule_receiver_timer()
         if self.managed_signals is not None:
@@ -349,6 +353,9 @@ class Runtime:
             wifi_relays=relays,
             wifi_enabled=self.wifi_hardware is not None,
             ble_scanners=self.ble.scanner_paths(steady),
+            mesh=self.mesh.rows(steady)
+            if self.mesh is not None
+            else ({"family": "mesh", "state": "disabled"},),
             ha_signals=(
                 (self.managed_signals.summary(steady) or ({"state": "waiting"},))
                 if self.managed_signals is not None

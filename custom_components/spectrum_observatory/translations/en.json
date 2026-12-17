@@ -10,6 +10,7 @@
           "collector_enabled": "Accept reports from external collectors",
           "collector_key": "Collector key (required only when enabling the feed)",
           "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
+          "use_mesh_diagnostics": "Read existing Zigbee, Z-Wave, Matter and Thread diagnostics",
           "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
         }
       }
@@ -31,6 +32,7 @@
           "collector_enabled": "Accept reports from external collectors",
           "collector_key": "New collector key",
           "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
+          "use_mesh_diagnostics": "Read existing Zigbee, Z-Wave, Matter and Thread diagnostics",
           "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
         }
       }

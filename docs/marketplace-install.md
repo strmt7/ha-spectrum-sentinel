@@ -37,8 +37,10 @@ retunes a radio or makes an unknown device into a spectrum analyzer.
 - CI exercises Core's actual Add-from-link and default-branch installation
   commands with a replay of the GitHub responses.[3] It verifies the install,
   setup, and uninstall of the exact source candidate in isolated Core.
-- No default-catalog inclusion, older HACS client test, live GitHub connection
-  test, or hardware qualification follows from the offline package checks.
+- A separate disposable Core run used an already authorized GitHub account
+  to add the custom link, download the actual default-branch ZIP, and verify
+  exact installed bytes, setup, and uninstall. This was not a fresh OAuth
+  consent flow, a default-catalog listing, a HACS test, or hardware testing.
   The [verification notes](verification.md) describe what the isolated
   Core installer test exercises.
 

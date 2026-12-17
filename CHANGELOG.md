@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Read shared Zigbee and Z-Wave diagnostics and Matter's cached Thread,
+  Wi-Fi, and wired reports. Show Thread border-router integration status.
+  Keep cache checks separate from sample time and measured RF power.
+
 ## 0.14.0
 
 - Show anonymous diagnostics for registered HA Bluetooth scanners, including

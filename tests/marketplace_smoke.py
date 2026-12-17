@@ -151,6 +151,7 @@ async def check_entry(hass, root, manifest):
         {
             "use_bluetooth": False,
             "use_ha_signal_strength": False,
+            "use_mesh_diagnostics": False,
             "use_local_wifi": False,
             "collector_enabled": False,
         },
@@ -164,6 +165,8 @@ async def check_entry(hass, root, manifest):
     paths = runtime.snapshot()["receiver_paths"]["rows"]
     [disabled_path] = [row for row in paths if row["kind"] == "ha_signal"]
     assert disabled_path["state"] == "disabled" and disabled_path["source"] is None
+    [mesh_path] = [row for row in paths if row["kind"] == "mesh_cache"]
+    assert mesh_path["state"] == "disabled" and runtime.mesh is None
     [wifi_interface] = [row for row in paths if row["kind"] == "wifi_interface"]
     assert wifi_interface["state"] == "disabled" and "counts" not in wifi_interface
     module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]

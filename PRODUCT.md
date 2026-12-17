@@ -20,9 +20,11 @@ see the signal.
 
 ## Product Purpose
 
-Make nearby Wi-Fi and Bluetooth observations and independently measured RF power
-visible in one place. Report sustained changes and evidence for Home Assistant
-automations without treating them as proof of intrusion.
+Make observations from every safely accessible radio, and independently
+measured RF power, visible in one place. Wi-Fi, Bluetooth, Zigbee, Thread,
+and Z-Wave are first-class paths. Matter can supply diagnostics for its
+underlying transport; Matter itself is not a radio. Report sustained changes
+and evidence for automations without treating them as proof of intrusion.
 
 ## Capabilities and Constraints
 
@@ -33,10 +35,13 @@ automations without treating them as proof of intrusion.
   measured spectrum.
 - Receive-only operation. Do not trigger Wi-Fi scans or change existing radios,
   channels, services, or network settings.
-- Shared radios are observation-only. Prefer existing caches, counters and
-  pushed aggregates. Keep any direct raw capture on a separately selected
+- Shared radios are observation-only. Use every documented, safely available
+  cache, counter or pushed observation. Keep direct raw capture on a selected
   receive-only device with an explicit resource budget. An unavailable source
   is a coverage gap, not a reason to override shared hardware settings.
+- A provider must say what it can read, when that data was last updated, and
+  what it cannot measure. Add a relay or typed adapter when a new technology
+  has no native path; do not rely on a device-model allowlist.
 - Do not infer device coverage from missing data or attribute elevated RF power
   to an intruder.
 

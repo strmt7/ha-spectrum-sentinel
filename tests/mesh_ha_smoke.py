@@ -1,0 +1,242 @@
+"""Exercise actual HA/native mesh cache models without connecting any companion."""
+
+import asyncio
+import json
+import shutil
+import tempfile
+from datetime import UTC, datetime
+from itertools import count
+from pathlib import Path
+from types import SimpleNamespace
+
+from aiohttp import ClientSession
+from ha_smoke import login_ws, ws_call
+from homeassistant import config_entries
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.bootstrap import async_setup_hass
+from homeassistant.components.matter import MatterEntryData
+from homeassistant.components.zha.const import DATA_ZHA
+from homeassistant.components.zha.helpers import HAZHAData
+from homeassistant.runner import RuntimeConfig
+from marketplace_smoke import COMPONENT, DOMAIN, SRC
+from matter_server.client.client import MatterClient
+from matter_server.client.models.node import MatterNode
+from matter_server.common.models import MatterNodeData
+from zha.application.gateway import Gateway
+from zha.zigbee.device import ZigbeeDevice
+from zwave_js_server.client import Client as ZwaveClient
+from zwave_js_server.model.controller import Controller
+
+
+async def no_device_io(*args, **kwargs):
+    raise AssertionError("An observation attempted a live command")
+
+
+def seeded_entry(hass, domain, runtime):
+    entry = config_entries.ConfigEntry(
+        domain=domain,
+        version=1,
+        minor_version=1,
+        title=f"Synthetic {domain}",
+        data={},
+        options={},
+        discovery_keys={},
+        subentries_data=[],
+        unique_id=None,
+        source=config_entries.SOURCE_USER,
+        state=config_entries.ConfigEntryState.LOADED,
+    )
+    entry.runtime_data = runtime
+    # Only seed the observed registry entry; async_add would start hardware setup.
+    hass.config_entries._entries[entry.entry_id] = entry
+    return entry
+
+
+def seed_zha(hass):
+    # Actual cache getters with a synthetic zigpy packet report. No controller
+    # application is constructed, so even an unintended radio open cannot run.
+    gateway = object.__new__(Gateway)
+    radio = object.__new__(ZigbeeDevice)
+    radio._zigpy_device = SimpleNamespace(rssi=-68, lqi=142, node_desc=None)
+    gateway._devices = {"fixture-private-zigbee-id": radio}
+    hass.data[DATA_ZHA] = HAZHAData(gateway_proxy=SimpleNamespace(gateway=gateway))
+    return seeded_entry(hass, "zha", None)
+
+
+def seed_zwave(hass, session):
+    client = ZwaveClient("ws://127.0.0.1:9", session)
+    client.connect = no_device_io
+    client._client = SimpleNamespace(closed=False)
+    controller = Controller(client, {"nodes": [], "controller": {}})
+    assert (
+        controller.statistics.messages_rx == 0 and "statistics" not in controller.data
+    )
+    controller.update(
+        {
+            "statistics": {
+                "messagesTX": 8,
+                "messagesRX": 0,
+                "messagesDroppedRX": 0,
+                "messagesDroppedTX": 3,
+                "NAK": 0,
+                "CAN": 0,
+                "timeoutACK": 0,
+                "timeoutResponse": 0,
+                "timeoutCallback": 0,
+                "backgroundRSSI": {
+                    "timestamp": 1800000000000,
+                    "channel0": {"current": -95, "average": -96},
+                    "channel1": {"current": 127, "average": 0},
+                },
+            }
+        }
+    )
+    client.driver = SimpleNamespace(controller=controller)
+    return seeded_entry(hass, "zwave_js", SimpleNamespace(client=client))
+
+
+def seed_matter(hass, session):
+    client = MatterClient("ws://127.0.0.1:9", session)
+    client.connect = no_device_io
+    client.read_attribute = no_device_io
+    client.connection._ws_client = SimpleNamespace(closed=False)
+    now = datetime.now(UTC)
+    reports = (
+        ({"0/53/0": 20, "0/53/36": 12}, True),
+        ({"0/54/4": -57}, True),
+        ({"0/55/2": 0}, True),
+        ({"0/54/4": -3}, False),
+    )
+    for i, (attrs, available) in enumerate(reports, 1):
+        node = MatterNode(
+            MatterNodeData(i, now, now, 1, available=available, attributes=attrs)
+        )
+        client._nodes[i] = node
+    runtime = MatterEntryData(
+        adapter=SimpleNamespace(matter_client=client), listen_task=None
+    )
+    return seeded_entry(hass, "matter", runtime)
+
+
+async def exercise(hass):
+    await hass.async_start()
+    async with ClientSession() as client:
+        fixture_entries = [
+            seed_zha(hass),
+            seed_zwave(hass, client),
+            seed_matter(hass, client),
+            seeded_entry(hass, "otbr", None),
+        ]
+        try:
+            flow = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": config_entries.SOURCE_USER}
+            )
+            opts = {
+                "use_bluetooth": False,
+                "use_local_wifi": False,
+                "use_ha_signal_strength": False,
+                "collector_enabled": False,
+            }
+            created = await hass.config_entries.flow.async_configure(
+                flow["flow_id"], opts
+            )
+            assert created["type"] == "create_entry"
+            entry = created["result"]
+            assert entry.state is config_entries.ConfigEntryState.LOADED
+            async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+                # Core makes the first account the owner irrespective of its group.
+                async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
+                    await ws_call(
+                        ordinary, 1, f"{DOMAIN}/snapshot", error="unauthorized"
+                    )
+                ids = count(1)
+                snapshot = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot")
+                rows = {
+                    row["family"]: row
+                    for row in snapshot["receiver_paths"]["rows"]
+                    if row["kind"] == "mesh_cache"
+                }
+                assert set(rows) == {
+                    "zigbee",
+                    "zwave",
+                    "matter_thread",
+                    "matter_wifi",
+                    "matter_ethernet",
+                    "thread_router",
+                }, rows
+                assert all(row["basis"] == "cache_check" for row in rows.values())
+                assert rows["zigbee"]["lqi"] == [142, 142] and rows["zigbee"][
+                    "rssi_dbm"
+                ] == [-68, -68]
+                assert rows["zwave"]["rx"] == 0 and rows["zwave"]["dropped_tx"] == 3
+                assert rows["zwave"]["background_dbm"] == [[0, -95]]
+                assert rows["matter_thread"]["channels"] == [20] and rows[
+                    "matter_thread"
+                ]["cca_errors"] == [12, 12]
+                assert rows["matter_wifi"]["rssi_dbm"] == [-57, -57]
+                assert rows["matter_ethernet"]["wired_reports"] == 1
+                assert (
+                    rows["thread_router"]["state"] == "loaded"
+                    and rows["thread_router"]["routers"] == 1
+                )
+                assert "fixture-private-zigbee-id" not in json.dumps(snapshot)
+                assert (
+                    not snapshot["alarm"]
+                    and snapshot["power"] is None
+                    and snapshot["radio_sources"] == []
+                )
+                print(
+                    "PASS: real Core published private Zigbee, Z-Wave, Matter and Thread cache routes without RF or device commands"
+                )
+                cfg = await hass.config_entries.options.async_init(entry.entry_id)
+                disabled = await hass.config_entries.options.async_configure(
+                    cfg["flow_id"], {**opts, "use_mesh_diagnostics": False}
+                )
+                assert disabled["type"] == "create_entry"
+                await hass.async_block_till_done()
+                assert (
+                    entry.state is config_entries.ConfigEntryState.LOADED
+                    and entry.runtime_data.mesh is None
+                )
+                snapshot = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot")
+                [row] = [
+                    r
+                    for r in snapshot["receiver_paths"]["rows"]
+                    if r["kind"] == "mesh_cache"
+                ]
+                assert row["state"] == "disabled" and row["basis"] is None
+                print(
+                    "PASS: saved mesh opt-out reloaded cleanly and hid all companion values"
+                )
+            assert await hass.config_entries.async_unload(entry.entry_id)
+        finally:
+            # Do not run companion unload hooks for synthetic entries never set up.
+            for entry in fixture_entries:
+                del hass.config_entries._entries[entry.entry_id]
+            hass.data.pop(DATA_ZHA, None)
+
+
+async def main(config):
+    (config / "configuration.yaml").write_text(
+        "homeassistant:\n  name: Isolated mesh test\nhttp:\n  server_host: 127.0.0.1\nfrontend:\n",
+        encoding="utf-8",
+    )
+    shutil.copytree(SRC / COMPONENT, config / COMPONENT)
+    assert (config / COMPONENT / "manifest.json").is_file()
+    hass = await async_setup_hass(RuntimeConfig(config_dir=str(config), skip_pip=True))
+    assert hass is not None
+    try:
+        await exercise(hass)
+    finally:
+        await hass.async_stop(force=True)
+
+
+if __name__ == "__main__":
+    if not __debug__ or SRC != Path("/src"):
+        raise RuntimeError(
+            "Run with assertions in the pinned isolated Core test container"
+        )
+    with tempfile.TemporaryDirectory(
+        dir="/tmp", prefix="spectrum-mesh-test-"
+    ) as temporary:
+        asyncio.run(main(Path(temporary)))

@@ -7,7 +7,9 @@ from custom_components.spectrum_observatory.receiver_paths import describe_paths
 NOW = 1_800_000_000
 
 
-def result(*, local=None, relays=(), wifi_enabled=True, ble_scanners=(), **changes):
+def result(
+    *, local=None, relays=(), wifi_enabled=True, ble_scanners=(), mesh=(), **changes
+):
     snapshot = {
         "wifi_hardware": None,
         "wifi_link": None,
@@ -25,6 +27,7 @@ def result(*, local=None, relays=(), wifi_enabled=True, ble_scanners=(), **chang
         wifi_relays=relays,
         wifi_enabled=wifi_enabled,
         ble_scanners=ble_scanners,
+        mesh=mesh,
     )
 
 
@@ -33,6 +36,30 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_mesh_routes_are_cache_checks_outside_rf_and_private_by_projection(self):
+        diagnostic = {
+            "family": "matter_thread",
+            "state": "reported",
+            "at": NOW,
+            "channels": (20,),
+            "cca_reports": 1,
+            "source": "Matter server 1",
+            "hidden": "private-fixture",
+            "start_hz": 1,
+        }
+        paths = index(result(mesh=(diagnostic,)))
+        row = paths["mesh_cache", "ha_mesh", "Matter server 1"]
+        self.assertEqual(row["basis"], "cache_check")
+        self.assertEqual(row["family"], "matter_thread")
+        self.assertEqual(row["channels"], (20,))
+        self.assertNotIn("hidden", row)
+        self.assertNotIn("start_hz", row)
+        self.assertEqual(paths["rf_power", "relay", None]["state"], "waiting")
+        diagnostic.update(state="stale", source="private-fixture")
+        stale = index(result(mesh=(diagnostic,)))["mesh_cache", "ha_mesh", None]
+        self.assertNotIn("channels", stale)
+        self.assertNotIn("cca_reports", stale)
+
     def test_scanner_rows_project_only_known_context_and_are_not_rf_paths(self):
         diagnostic = {
             "source": "BLE scanner 1",

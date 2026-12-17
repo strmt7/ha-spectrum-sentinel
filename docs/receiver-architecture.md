@@ -30,6 +30,14 @@ Home Assistant transport and preserves the current installation by default.
 
 ## Existing paths and the proposed boundary
 
+The observer uses available [companion integration caches][mesh] for Zigbee,
+Z-Wave, Matter and Thread, alongside Wi-Fi, Bluetooth and other inputs. An
+adapter with no suitable cache can supply typed telemetry through a relay or
+I/Q through a dedicated receive-only interface. The capability—not the radio's
+brand or protocol label—determines what we can report.
+
+[mesh]: mesh-diagnostics.md
+
 - **Home Assistant BLE discovery** provides cached advertisements and scanner
   counts. It does not prove raw I/Q, RF power or per-channel BLE coverage.
 - **Linux Wi-Fi** provides PHY inventory, cached observations and supported

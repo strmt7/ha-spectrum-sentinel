@@ -18,6 +18,7 @@ from .receiver_health import EXPECTED_RECEIVERS, parse_receiver_ids
 NAME = "Spectrum Observatory"
 BLE = "use_bluetooth"
 HA_SIGNAL = "use_ha_signal_strength"
+MESH = "use_mesh_diagnostics"
 WIFI = "use_local_wifi"
 ENABLE_FEED = "collector_enabled"
 KEY = "collector_key"
@@ -37,6 +38,7 @@ def _schema(current):
         {
             vol.Required(BLE, default=current.get(BLE, True)): bool,
             vol.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
+            vol.Optional(MESH, default=current.get(MESH, True)): bool,
             vol.Required(WIFI, default=current.get(WIFI, False)): bool,
             vol.Required(ENABLE_FEED, default=bool(current.get(DIGEST))): bool,
             vol.Optional(KEY): TextSelector(
@@ -51,6 +53,7 @@ def _validate(user_input, current):
     result = {
         BLE: user_input[BLE],
         HA_SIGNAL: user_input.get(HA_SIGNAL, current.get(HA_SIGNAL, True)),
+        MESH: user_input.get(MESH, current.get(MESH, True)),
         WIFI: user_input[WIFI],
         DIGEST: "",
     }

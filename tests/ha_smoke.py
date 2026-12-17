@@ -795,9 +795,18 @@ async def run(config_dir):
                         ("core", "wifi_cache"),
                         ("core", "wifi_link"),
                         ("ha", "ble_cache"),
+                        ("ha_mesh", "mesh_cache"),
                         ("ha_entity", "ha_signal"),
                         ("relay", "rf_power"),
                     }, paths
+                    mesh = [row for row in paths["rows"] if row["kind"] == "mesh_cache"]
+                    assert len(mesh) == 4 and {row["family"] for row in mesh} == {
+                        "zigbee",
+                        "zwave",
+                        "matter",
+                        "thread_router",
+                    }, mesh
+                    assert all(row["state"] == "not_configured" for row in mesh), mesh
                     assert all(
                         row["state"] != "reported"
                         for row in paths["rows"]
