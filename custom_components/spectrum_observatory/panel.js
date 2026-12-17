@@ -683,6 +683,8 @@
     #active;
     #transport = transportFor();
     #timer;
+    #pollDocument;
+    #visibilityChanged = () => this.#syncPolling();
     #observer;
     #selected = '';
     #sweepSource = '';
@@ -812,29 +814,54 @@
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
-      if (changed && !first) this.#invalidate();
+      if (changed && (!first || !viewer)) this.#invalidate();
       this.#transport = transportFor(value?.connection);
-      if ((first || changed) && this.isConnected) this.#refresh();
+      if (first || changed) this.#syncPolling();
     }
     set narrow(value) { this.$('menu').narrow = value; }
 
     connectedCallback() {
-      this.#refresh();
-      this.#timer = setInterval(() => this.#refresh(false), 4000);
+      this.#pollDocument = this.ownerDocument;
+      this.#pollDocument.addEventListener('visibilitychange', this.#visibilityChanged);
+      this.#syncPolling();
       if (typeof ResizeObserver === 'function') {
         this.#observer = new ResizeObserver(() => this.#draw());
         this.#observer.observe(this.$('strip'));
       }
     }
     disconnectedCallback() {
-      clearInterval(this.#timer);
+      this.#pollDocument.removeEventListener('visibilitychange', this.#visibilityChanged);
+      this.#pollDocument = undefined;
       this.#observer?.disconnect();
+      this.#observer = undefined;
       this.#invalidate();
     }
 
-    #invalidate() {
+    #canPoll() {
+      return this.isConnected && this.#pollDocument?.visibilityState === 'visible' &&
+        this.#evidenceViewer && this.#hass.connected !== false;
+    }
+
+    #syncPolling() {
+      if (!this.#canPoll()) {
+        this.#stopPolling();
+        return;
+      }
+      if (this.#timer !== undefined) return;
+      this.#timer = setInterval(() => this.#refresh(false), 4000);
+      this.#refresh();
+    }
+
+    // Visibility only retires snapshot work. Exports keep their own deadline.
+    #stopPolling() {
+      clearInterval(this.#timer);
+      this.#timer = undefined;
       if (this.#transport.waiter === this) this.#transport.waiter = undefined;
       this.#releaseRefresh();
+    }
+
+    #invalidate() {
+      this.#stopPolling();
       this.#unavailable(connectionWait);
     }
 
@@ -862,7 +889,7 @@
     }
 
     async #refresh(urgent = true) {
-      if (!this.#hass || this.#hass.connected === false || !this.isConnected) return;
+      if (!this.#canPoll()) return;
       if (this.#active) { this.#active.pending ||= urgent; return; }
       if (this.#transport.inFlight >= MAX_CALLS) {
         if (this.#transport.waiter === this) return;
@@ -888,7 +915,7 @@
       };
       active.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
       const current = () => {
-        if (this.#active !== active) return false;
+        if (this.#active !== active || !this.#canPoll()) return false;
         if (performance.now() >= deadline) { expire(); return false; }
         return wanted === this.#selected && wantedSweep === this.#sweepSource;
       };
@@ -1003,7 +1030,8 @@
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage : 'Unavailable');
       const meshMessage = mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
-      this.#text('overview-mesh', !online ? 'Unavailable' : !this.#evidenceViewer ? 'Administrator access required' : !paths ? 'Unavailable' : meshMessage);
+      this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
+        !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
       this.#text('trend-empty-detail', online ? 'The history starts when Wi-Fi or Bluetooth reports arrive.' : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');

@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
 // Register the real custom element once, without reading or evaluating source text.
-const dom = new JSDOM('<!doctype html>');
+const dom = new JSDOM('<!doctype html>', { pretendToBeVisual: true });
 for (const name of ['document', 'customElements', 'HTMLElement', 'Blob', 'URL']) {
   const original = Object.getOwnPropertyDescriptor(globalThis, name);
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
@@ -26,18 +26,31 @@ const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const adminViewer = { id: 'fixture-admin', is_admin: true };
 const pathView = (...rows) => ({ version: 1, rows });
-function mount(t, response, connection = {}) {
+function mount(t, response, connection = {}, hidden = false) {
+  function visibility(value) {
+    Object.defineProperties(document, {
+      hidden: { configurable: true, value },
+      visibilityState: { configurable: true, value: value ? 'hidden' : 'visible' },
+    });
+  }
+  visibility(hidden);
   const node = dom.window.document.createElement('spectrum-observatory-panel');
   t.after(() => {
     node.remove();
+    delete document.hidden;
+    delete document.visibilityState;
     delete dom.window.URL.createObjectURL;
     delete dom.window.URL.revokeObjectURL;
   });
   const requests = [];
-  const setViewer = user => { node.hass = { user, connection, callWS: async request => { requests.push(request); return response(request, user); } }; };
+  const setViewer = (user, connected = true) => { node.hass = { user, connected, connection, callWS: async request => { requests.push(request); return response(request, user); } }; };
   setViewer(adminViewer);
   dom.window.document.body.append(node);
-  return { dom, node, root: node.shadowRoot, requests, setViewer };
+  function setHidden(value) {
+    visibility(value);
+    document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  }
+  return { dom, node, root: node.shadowRoot, requests, setViewer, setHidden };
 }
 
 function controlTimers(t) {
@@ -61,6 +74,12 @@ function controlTimers(t) {
       deadlines.delete(cutoff);
       cutoff();
     },
+    async advance(count) {
+      for (let i = 0; i < count; i++) {
+        for (const poll of [...polls]) poll();
+        await tick();
+      }
+    },
     poll() {
       assert.equal(polls.size, 1);
       for (const poll of polls) poll();
@@ -74,6 +93,134 @@ function stalledPanel(t) {
   const panel = mount(t, () => new Promise((resolve, reject) => calls.push({ resolve, reject })));
   return { ...panel, ...timers, calls, refresh: panel.root.querySelector('#refresh') };
 }
+
+test('a visible panel issues no snapshots over 15 hidden ticks and resumes once', async t => {
+  const { polls, advance } = controlTimers(t);
+  const { requests, setHidden } = mount(t, () => empty);
+  await tick();
+  const snapshot = { type: 'spectrum_observatory/snapshot' };
+  assert.deepEqual(requests, [snapshot]);
+  for (let cycle = 1; cycle <= 3; cycle++) {
+    setHidden(true);
+    await advance(15);
+    assert.deepEqual(requests, Array(cycle).fill(snapshot));
+    assert.equal(polls.size, 0);
+    setHidden(false);
+    setHidden(false);
+    await tick();
+    assert.deepEqual(requests, Array(cycle + 1).fill(snapshot));
+    assert.equal(polls.size, 1);
+  }
+});
+
+test('hidden mount, reconnect and remount share one listener and one eligible refresh', async t => {
+  const { polls } = controlTimers(t);
+  const add = t.mock.method(document, 'addEventListener');
+  const remove = t.mock.method(document, 'removeEventListener');
+  const listeners = method => method.mock.calls.filter(c => c.arguments[0] === 'visibilitychange').map(c => c.arguments[1]);
+  const { node, requests, setHidden, setViewer } = mount(t, () => empty, {}, true);
+  assert.equal(polls.size, 0);
+  setViewer(adminViewer, false);
+  setViewer(adminViewer);
+  assert.equal(requests.length, 0);
+  setHidden(false);
+  setViewer(adminViewer);
+  await tick();
+  assert.equal(requests.length, 1);
+  node.remove();
+  assert.equal(polls.size, 0);
+  assert.equal(listeners(add).length, 1);
+  assert.deepEqual(listeners(remove), listeners(add));
+  setHidden(true);
+  document.body.append(node);
+  setViewer(adminViewer, false);
+  setHidden(false);
+  assert.equal(requests.length, 1);
+  setViewer(adminViewer);
+  await tick();
+  assert.equal(requests.length, 2);
+  assert.equal(polls.size, 1);
+  node.remove();
+  assert.equal(listeners(add).length, 2);
+  assert.deepEqual(listeners(remove), listeners(add));
+});
+
+test('hide retires the snapshot deadline and pending selection, retaining the latest source', async t => {
+  const { root, requests, calls, setHidden, deadlines, polls, poll, refresh } = stalledPanel(t);
+  calls[0].resolve(live);
+  await tick();
+  const [queuedPoll] = polls;
+  poll();
+  const [lateTimeout] = deadlines;
+  const select = root.querySelector('#receiver');
+  const choose = id => {
+    select.value = id;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  choose('sdr');
+  setHidden(true);
+  assert.equal(deadlines.size, 0);
+  choose('garage');
+  queuedPoll();
+  lateTimeout();
+  refresh.click();
+  assert.equal(calls.length, 2);
+  setHidden(false);
+  assert.deepEqual(requests[2], { type: 'spectrum_observatory/snapshot', source: 'garage' });
+  calls[2].resolve({ ...live, power: null });
+  await tick();
+  calls[1].resolve(live);
+  await tick();
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(calls.length, 3);
+});
+
+test('hide detaches a blocked waiter without freeing either transport slot', async t => {
+  const { calls, setHidden, deadlines, node } = stalledPanel(t);
+  for (let i = 0; i < 3; i++) {
+    setHidden(true);
+    setHidden(false);
+  }
+  assert.equal(calls.length, 2);
+  assert.equal(deadlines.size, 0);
+  setHidden(true);
+  calls[0].resolve(live);
+  await tick();
+  assert.equal(calls.length, 2);
+  setHidden(false);
+  assert.equal(calls.length, 3);
+  setHidden(true);
+  setHidden(false);
+  node.remove();
+  calls[1].resolve(live);
+  calls[2].resolve(live);
+  await tick();
+  assert.equal(calls.length, 3);
+  assert.equal(deadlines.size, 0);
+});
+
+test('a pending export survives hiding but loses access on a hidden role change', async t => {
+  const { root, calls, setHidden, setViewer, deadlines } = stalledPanel(t);
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:hidden-export';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise] });
+  await tick();
+  root.querySelector('#rises-rows button').click();
+  root.querySelector('#refresh').click();
+  setHidden(true);
+  assert.equal(deadlines.size, 1);
+  calls[2].resolve(empty);
+  await tick();
+  calls[1].resolve(exportFile);
+  await tick();
+  assert.equal(root.querySelector('#evidence-save').hidden, false);
+  setViewer({ ...adminViewer, is_admin: false });
+  assert.deepEqual(revoked, ['blob:hidden-export']);
+  assert.equal(root.querySelector('#evidence-save').hidden, true);
+  setHidden(false);
+  assert.equal(calls.length, 3);
+});
 
 const powerPath = (source, seconds) => ({ kind: 'rf_power', scope: 'relay', source, state: 'reported', at: empty.at - seconds, basis: 'sample' });
 
