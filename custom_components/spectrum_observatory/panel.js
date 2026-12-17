@@ -343,6 +343,25 @@
         .next-step { grid-template-columns: auto minmax(0,1fr); }
         .next-step button { grid-column: 2; justify-self: start; }
       }
+      @container (max-width: 40rem) {
+        #paths-table { max-height: 60vh; }
+        #paths-table :is(table, tbody, tr, td) { display: block; }
+        #paths-table thead {
+          position: absolute; width: 1px; height: 1px; overflow: hidden;
+          clip-path: inset(50%); white-space: nowrap;
+        }
+        #coverage-rows tr { padding-block: .6rem; border-bottom: 1px solid var(--line); }
+        #coverage-rows td {
+          position: relative; padding: .25rem .25rem .25rem 5.4rem;
+          border: 0; min-height: 1.8rem;
+        }
+        #coverage-rows td::before {
+          content: attr(data-label) / ""; position: absolute; left: .25rem;
+          font-weight: 650; color: var(--muted);
+        }
+        #coverage-rows td:first-child { font-weight: 650; }
+        #coverage-rows td .muted { font-weight: 400; }
+      }
       @container (max-width: 450px) {
         .app-inner { gap: 5px 8px; }
         .app-inner strong { font-size: .92rem; }
@@ -522,7 +541,15 @@
         <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
-          <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
+          <table role="table">
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader" id="path-source" scope="col">Source</th>
+              <th role="columnheader" id="path-evidence" scope="col">Evidence</th>
+              <th role="columnheader" id="path-state" scope="col">State</th>
+              <th role="columnheader" id="path-time" scope="col">As of</th>
+            </tr></thead>
+            <tbody id="coverage-rows" role="rowgroup"></tbody>
+          </table>
         </div>
       </section>
       </div>
@@ -1426,6 +1453,7 @@
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
+      const headers = table.querySelectorAll('th');
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const source = element('td', row.source ?? pathScope.get(row.scope));
@@ -1469,6 +1497,13 @@
         const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
           : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
         tr.append(source, evidence, element('td', pathState.get(row.state) ?? 'Unknown'), element('td', when));
+        tr.setAttribute('role', 'row');
+        headers.forEach((header, i) => {
+          const cell = tr.cells[i];
+          cell.setAttribute('role', 'cell');
+          cell.headers = header.id;
+          cell.dataset.label = header.textContent;
+        });
         return tr;
       }));
       if (!rows.length && table.contains(active)) empty.focus({ preventScroll: true });

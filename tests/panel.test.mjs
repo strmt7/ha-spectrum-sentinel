@@ -935,6 +935,21 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('compact receiver rows retain header associations and matching field labels', async t => {
+  const paths = pathView(powerPath('receiver', 1), { kind: 'wifi_cache', scope: 'core', state: 'waiting' });
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const headers = [...root.querySelectorAll('#paths-table th')];
+  assert.deepEqual(headers.map(th => th.textContent), ['Source', 'Evidence', 'State', 'As of']);
+  for (const row of root.querySelectorAll('#coverage-rows tr')) {
+    assert.equal(row.cells.length, headers.length);
+    for (const [i, cell] of [...row.cells].entries()) {
+      assert.equal(cell.dataset.label, headers[i].textContent);
+      assert.equal(root.getElementById(cell.getAttribute('headers')), headers[i]);
+    }
+  }
+});
+
 test('path guidance explains missing observations without another query', async t => {
   const paths = pathView(
     { kind: 'wifi_cache', scope: 'core', state: 'no_recent', has_survey: false },

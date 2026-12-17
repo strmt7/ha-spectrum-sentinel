@@ -235,6 +235,18 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const row = root.querySelector('#coverage-rows tr');
   if (root.activeElement !== region || !row?.textContent.includes('1 of 2 entries loaded') ||
       !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
+  if (region.scrollWidth > region.clientWidth + 1) return fail('Receiver table overflows');
+  for (const cell of row.cells) {
+    if (!getComputedStyle(cell, '::before').content.includes(cell.dataset.label)) return fail('Missing field label');
+  }
+  for (const cell of [row.cells[2], row.cells[3]]) {
+    const range = document.createRange();
+    for (const match of cell.textContent.matchAll(/[^ ]+/g)) {
+      range.setStart(cell.firstChild, match.index);
+      range.setEnd(cell.firstChild, match.index + match[0].length);
+      if (range.getClientRects().length !== 1) return fail('Split word ' + match[0]);
+    }
+  }
   const rect = region.getBoundingClientRect();
   if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) return fail('Clipped region');
   next({tabs: tabs.length});
