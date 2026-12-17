@@ -64,18 +64,21 @@ def _wifi_paths(reading, scope, *, source=None):
         "basis": "check" if scope == "core" else "report",
         "method": reading.get("backend"),
     }
+    # Cache access and operating-channel survey access are independent.
+    current = state in {"fresh", "waiting", "unavailable"}
+    has_survey = current and any(
+        point["noise_dbm"] is not None or point.get("busy_pct") is not None
+        for interface in reading["interfaces"]
+        for point in interface.get("survey", ())
+    )
     yield _path(
         "wifi_cache",
         scope,
         "no_recent" if state == "waiting" else _state(state),
         **common,
+        **({"has_survey": has_survey} if current else {}),
     )
-    # A current survey can succeed even if the AP cache is empty or inaccessible.
-    if state in {"fresh", "waiting", "unavailable"} and any(
-        point["noise_dbm"] is not None or point.get("busy_pct") is not None
-        for interface in reading["interfaces"]
-        for point in interface.get("survey", ())
-    ):
+    if has_survey:
         yield _path("wifi_survey", scope, "reported", **common)
 
 

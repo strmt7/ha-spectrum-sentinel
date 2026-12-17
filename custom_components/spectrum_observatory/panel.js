@@ -47,6 +47,32 @@
     ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'], ['partial', 'Partial check'],
     ['no_selected', 'No selected cache record'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
   ]);
+  const pathLimits = new Map([
+    ['wifi_inventory', 'Driver bands can include disabled channels. Check the adapter inventory before assuming reception.'],
+    ['wifi_interface', 'Flags describe configuration. Check link counters for activity.'],
+    ['wifi_cache', 'Cached access points can miss nearby traffic. Check record age.'],
+    ['wifi_survey', 'Channel noise or busy time covers only the reported channels. Check the Wi-Fi survey.'],
+    ['wifi_link', 'Link counters cover an association. Check retries alongside signal strength.'],
+    ['ble_cache', 'Selected advertisements omit some receptions. Check the Bluetooth history.'],
+    ['ble_scanner', 'Registration alone cannot prove reception. Check the last selected record.'],
+    ['mesh_cache', 'A cache check does not date a radio sample. Check the companion integration.'],
+    ['ha_signal', 'A sensor report can repeat an older reading. Check the source sensor.'],
+    ['radio_metrics', 'Link metrics do not identify a cause. Compare the report time with Events.'],
+    ['rf_power', 'Only the measured band is covered. Check Live spectrum for gaps.'],
+    ['rf_survey', 'A recording or sweep covers past intervals. Check Surveys for gaps.'],
+  ]);
+  function pathGuide(row) {
+    if (row.state === 'disabled') return 'This path is off. Review the integration options if needed.';
+    if (row.state === 'missing') return 'No report has arrived. Check the expected receiver and collector.';
+    if (row.state === 'stale') return 'This reading expired. Check when the source last reported.';
+    if (row.state === 'waiting') return 'Coverage is unknown. Wait for the first check or report.';
+    if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';
+    if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
+    if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
+    if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
+    if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Router status cannot establish reception. Check the Thread integration.';
+    return pathLimits.get(row.kind);
+  }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode']]);
@@ -1397,6 +1423,7 @@
         const tr = element('tr', '');
         const source = element('td', row.source ?? pathScope.get(row.scope));
         if (row.source && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+        source.append(Object.assign(element('div', pathGuide(row)), { className: 'muted path-guide' }));
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
         if (row.kind === 'wifi_interface') {

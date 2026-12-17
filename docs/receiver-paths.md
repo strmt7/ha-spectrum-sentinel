@@ -6,6 +6,22 @@ an installation instruction. The same collector alias may appear on several
 rows. Home Assistant Bluetooth is an aggregate of the existing HA cache,
 not an inventory of the host's Bluetooth hardware.
 
+Each row includes a limitation and a next step based on its state and
+evidence type. These notes are rendered locally. They trigger no queries.
+A current Wi-Fi cache row can carry `has_survey` for that same source.
+False means that check contained neither channel noise nor busy time.
+An absent field leaves survey availability unknown. A local interface and
+a relay can describe the same adapter. Even different aliases do not
+establish independent reception or corroboration.
+
+Mesh coverage counts refer to enabled configuration entries, not radios.
+Ignored and intentionally disabled entries are excluded. The lookup
+examines at most eight returned entries and opens at most four loaded
+companions per family. Above either limit the family reports a partial
+check without counts. When only some eligible entries loaded, each usable
+row carries the same family counts. Never add those counts across Matter
+transport rows. Stale rows drop counts and measurements.
+
 ## Read the state together with the evidence type
 
 - **Wi-Fi driver inventory:** Checked frequency metadata, including the bands

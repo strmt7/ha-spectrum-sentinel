@@ -911,6 +911,29 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('path guidance explains missing observations without another query', async t => {
+  const paths = pathView(
+    { kind: 'wifi_cache', scope: 'core', state: 'no_recent', has_survey: false },
+    { kind: 'wifi_interface', scope: 'core', state: 'reported', counts: { up: 0, down: 1, unknown: 0 } },
+    { kind: 'rf_survey', scope: 'relay', state: 'reported' },
+    { kind: 'rf_power', scope: 'relay', state: 'stale' },
+    { kind: 'wifi_inventory', scope: 'core', state: 'reported' },
+    { kind: 'rf_power', scope: 'relay', state: 'reported' },
+  );
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  root.querySelector('#tab-sources').click();
+  const guides = [...root.querySelectorAll('#coverage-rows .path-guide')].map(node => node.textContent);
+  assert.equal(guides.length, 6);
+  assert.match(guides[0], /no channel survey/i);
+  assert.match(guides[1], /administratively down/i);
+  assert.match(guides[2], /recording/i);
+  assert.match(guides[3], /expired/i);
+  assert.match(guides[4], /disabled/i);
+  assert.match(guides[5], /measured band/i);
+  assert.equal(requests.length, 1);
+});
+
 test('receiver paths distinguish Wi-Fi administrative flags from measured RF', async t => {
   const row = { kind: 'wifi_interface', scope: 'core', source: null, state: 'partial', at: empty.at - 7, basis: 'check', counts: { up: 0, down: 1, unknown: 1 } };
   let paths = pathView(row);
@@ -1024,7 +1047,8 @@ test('receiver paths show only reported finite HA signal strength without implyi
   await tick();
   assert.equal(rows.childElementCount, 4);
   assert.match(rows.children[0].textContent, /Stale/);
-  assert.equal(rows.children[1].cells[0].textContent, 'HA sensor');
+  assert.equal(rows.children[1].cells[0].firstChild.textContent, 'HA sensor');
+  assert.match(rows.children[1].cells[0].querySelector('.path-guide').textContent, /source sensor/);
   assert.match(rows.children[1].textContent, /Not accessible/);
   for (const row of rows.children) assert.equal(row.cells[1].textContent, 'HA signal strength');
   assert.doesNotMatch(rows.textContent, /-67|-81|-72|Infinity|dBm|Measured|MHz/);

@@ -283,6 +283,26 @@ class ReceiverPathTests(unittest.TestCase):
             )
         self.assertEqual(paths["rf_survey", "relay", alias]["method"], "sigmf")
 
+    def test_cache_survey_availability_is_local_to_each_path(self):
+        cache = {
+            "state": "waiting",
+            "id": "same",
+            "measured_at": NOW,
+            "interfaces": [{"name": "private-fixture", "survey": []}],
+        }
+        measured = {"survey": [{"noise_dbm": -92}]}
+        relay = {**cache, "interfaces": [measured]}
+        for alias in ("same", "independent"):
+            report = result(local=cache, relays=({**relay, "id": alias},))
+            rows = index(report)
+            self.assertFalse(rows["wifi_cache", "core", None]["has_survey"])
+            self.assertTrue(rows["wifi_cache", "relay", alias]["has_survey"])
+            self.assertNotIn("private-fixture", repr(report))
+            self.assertNotIn(("wifi_survey", "core", None), rows)
+            self.assertNotIn(("rf_power", "relay", alias), rows)
+        old = index(result(local={**relay, "state": "stale"}))
+        self.assertNotIn("has_survey", old["wifi_cache", "core", None])
+
     def test_checked_link_without_readings_does_not_claim_coverage(self):
         for links, expected in (
             ([{"state": "no_association"}], "no_data"),
