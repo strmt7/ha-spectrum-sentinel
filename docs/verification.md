@@ -1,5 +1,8 @@
 # Isolated verification
 
+See the [lifecycle matrix and sidebar workload procedure](evidence/qa-1/README.md)
+for the Core options race, synthetic cost measurements and large-text checks.
+
 Run these from the extracted project directory. Do not mount a live HA config,
 publish a port, attach a physical receiver, or point the test clients at a
 running Home Assistant instance.

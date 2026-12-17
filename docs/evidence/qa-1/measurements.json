@@ -1,0 +1,640 @@
+{
+  "schema": 1,
+  "baseline": "124417eaa4e0e04feb37d91467cd17be8047b97b",
+  "runtime": "00e041aeff9397190185e2118f4961ed5a737682",
+  "cache_and_projection_harness": "00e041aeff9397190185e2118f4961ed5a737682",
+  "platform": "Linux amd64 Core 2026.12.2, one CPU, 768 MiB; Windows Node 24.22.3 jsdom for DOM only",
+  "bluetooth_runs": [
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5917,
+        "p50_ms": 0.6607,
+        "p95_ms": 0.7864,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25404
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.6669,
+        "p50_ms": 0.6775,
+        "p95_ms": 0.8552,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25588
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.6023,
+        "p50_ms": 0.6638,
+        "p95_ms": 0.7856,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25228
+    },
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5767,
+        "p50_ms": 0.674,
+        "p95_ms": 0.8042,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25332
+    },
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5675,
+        "p50_ms": 0.6736,
+        "p95_ms": 0.8054,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25296
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5765,
+        "p50_ms": 0.6886,
+        "p95_ms": 0.8241,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25376
+    }
+  ],
+  "projection_peak_rss_kib": 29720,
+  "dom_and_projection": {
+    "cases": [
+      {
+        "case": "empty",
+        "view": "summary",
+        "fixture_ms": 0.0244,
+        "first_ms": 0.0756,
+        "p50_ms": 0.0142,
+        "p95_ms": 0.0373,
+        "bytes": 1199,
+        "zlib_bytes": 353,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 30.864,
+        "refresh_to_tick": {
+          "p50_ms": 3.192,
+          "p95_ms": 5.497
+        },
+        "idle_tick": {
+          "p50_ms": 0.007,
+          "p95_ms": 0.027
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 153399296
+      },
+      {
+        "case": "empty",
+        "view": "power",
+        "fixture_ms": 0.0244,
+        "first_ms": 0.0326,
+        "p50_ms": 0.0136,
+        "p95_ms": 0.0215,
+        "bytes": 1210,
+        "zlib_bytes": 352,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 11.246,
+        "refresh_to_tick": {
+          "p50_ms": 3.17,
+          "p95_ms": 3.933
+        },
+        "idle_tick": {
+          "p50_ms": 0.008,
+          "p95_ms": 0.016
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 156889088
+      },
+      {
+        "case": "empty",
+        "view": "survey",
+        "fixture_ms": 0.0244,
+        "first_ms": 0.0253,
+        "p50_ms": 0.0138,
+        "p95_ms": 0.036,
+        "bytes": 1211,
+        "zlib_bytes": 356,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 7.635,
+        "refresh_to_tick": {
+          "p50_ms": 2.411,
+          "p95_ms": 5.39
+        },
+        "idle_tick": {
+          "p50_ms": 0.006,
+          "p95_ms": 0.023
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 164683776
+      },
+      {
+        "case": "passive",
+        "view": "summary",
+        "fixture_ms": 0.4464,
+        "first_ms": 0.2317,
+        "p50_ms": 0.1321,
+        "p95_ms": 0.2257,
+        "bytes": 13741,
+        "zlib_bytes": 1189,
+        "history_rows": 120,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 17.028,
+        "refresh_to_tick": {
+          "p50_ms": 6.334,
+          "p95_ms": 9.778
+        },
+        "idle_tick": {
+          "p50_ms": 0.009,
+          "p95_ms": 0.022
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 227950592
+      },
+      {
+        "case": "passive",
+        "view": "power",
+        "fixture_ms": 0.4464,
+        "first_ms": 0.1659,
+        "p50_ms": 0.1257,
+        "p95_ms": 0.1602,
+        "bytes": 13752,
+        "zlib_bytes": 1189,
+        "history_rows": 120,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 14.016,
+        "refresh_to_tick": {
+          "p50_ms": 6.273,
+          "p95_ms": 8.552
+        },
+        "idle_tick": {
+          "p50_ms": 0.009,
+          "p95_ms": 0.031
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 228597760
+      },
+      {
+        "case": "passive",
+        "view": "survey",
+        "fixture_ms": 0.4464,
+        "first_ms": 0.1659,
+        "p50_ms": 0.1183,
+        "p95_ms": 0.1713,
+        "bytes": 13753,
+        "zlib_bytes": 1193,
+        "history_rows": 120,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 12.535,
+        "refresh_to_tick": {
+          "p50_ms": 6.12,
+          "p95_ms": 8.974
+        },
+        "idle_tick": {
+          "p50_ms": 0.007,
+          "p95_ms": 0.024
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 230973440
+      },
+      {
+        "case": "power",
+        "view": "summary",
+        "fixture_ms": 25.153,
+        "first_ms": 0.1533,
+        "p50_ms": 0.0329,
+        "p95_ms": 0.0871,
+        "bytes": 1539,
+        "zlib_bytes": 496,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 11.814,
+        "refresh_to_tick": {
+          "p50_ms": 3.27,
+          "p95_ms": 5.21
+        },
+        "idle_tick": {
+          "p50_ms": 0.006,
+          "p95_ms": 0.025
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 231596032
+      },
+      {
+        "case": "power",
+        "view": "power",
+        "fixture_ms": 25.153,
+        "first_ms": 1.8478,
+        "p50_ms": 1.6197,
+        "p95_ms": 1.7241,
+        "bytes": 157992,
+        "zlib_bytes": 1260,
+        "history_rows": 0,
+        "waterfall_rows": 48,
+        "survey_bins": 0,
+        "mount_ms": 40.071,
+        "refresh_to_tick": {
+          "p50_ms": 12.97,
+          "p95_ms": 17.78
+        },
+        "idle_tick": {
+          "p50_ms": 0.008,
+          "p95_ms": 0.031
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 243122176
+      },
+      {
+        "case": "power",
+        "view": "survey",
+        "fixture_ms": 25.153,
+        "first_ms": 0.0919,
+        "p50_ms": 0.0298,
+        "p95_ms": 0.068,
+        "bytes": 1551,
+        "zlib_bytes": 498,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 8.05,
+        "refresh_to_tick": {
+          "p50_ms": 3.135,
+          "p95_ms": 5.565
+        },
+        "idle_tick": {
+          "p50_ms": 0.004,
+          "p95_ms": 0.068
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 240603136
+      },
+      {
+        "case": "multiple",
+        "view": "summary",
+        "fixture_ms": 47.467,
+        "first_ms": 0.1235,
+        "p50_ms": 0.0493,
+        "p95_ms": 0.092,
+        "bytes": 1970,
+        "zlib_bytes": 515,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 7.196,
+        "refresh_to_tick": {
+          "p50_ms": 2.111,
+          "p95_ms": 4.535
+        },
+        "idle_tick": {
+          "p50_ms": 0.003,
+          "p95_ms": 0.011
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 240947200
+      },
+      {
+        "case": "multiple",
+        "view": "power",
+        "fixture_ms": 47.467,
+        "first_ms": 1.7192,
+        "p50_ms": 1.595,
+        "p95_ms": 1.7893,
+        "bytes": 158423,
+        "zlib_bytes": 1282,
+        "history_rows": 0,
+        "waterfall_rows": 48,
+        "survey_bins": 0,
+        "mount_ms": 16.849,
+        "refresh_to_tick": {
+          "p50_ms": 10.662,
+          "p95_ms": 15.997
+        },
+        "idle_tick": {
+          "p50_ms": 0.006,
+          "p95_ms": 0.365
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 245018624
+      },
+      {
+        "case": "multiple",
+        "view": "survey",
+        "fixture_ms": 47.467,
+        "first_ms": 0.1065,
+        "p50_ms": 0.0489,
+        "p95_ms": 0.0884,
+        "bytes": 1982,
+        "zlib_bytes": 517,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 10.083,
+        "refresh_to_tick": {
+          "p50_ms": 1.921,
+          "p95_ms": 4.486
+        },
+        "idle_tick": {
+          "p50_ms": 0.003,
+          "p95_ms": 0.013
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 247447552
+      },
+      {
+        "case": "survey",
+        "view": "summary",
+        "fixture_ms": 0.8709,
+        "first_ms": 0.0567,
+        "p50_ms": 0.0128,
+        "p95_ms": 0.0179,
+        "bytes": 1572,
+        "zlib_bytes": 497,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 12.692,
+        "refresh_to_tick": {
+          "p50_ms": 2.156,
+          "p95_ms": 2.944
+        },
+        "idle_tick": {
+          "p50_ms": 0.004,
+          "p95_ms": 0.007
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 245035008
+      },
+      {
+        "case": "survey",
+        "view": "power",
+        "fixture_ms": 0.8709,
+        "first_ms": 0.0268,
+        "p50_ms": 0.0131,
+        "p95_ms": 0.0275,
+        "bytes": 1583,
+        "zlib_bytes": 500,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 14.312,
+        "refresh_to_tick": {
+          "p50_ms": 2.781,
+          "p95_ms": 5.262
+        },
+        "idle_tick": {
+          "p50_ms": 0.004,
+          "p95_ms": 0.014
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 247758848
+      },
+      {
+        "case": "survey",
+        "view": "survey",
+        "fixture_ms": 0.8709,
+        "first_ms": 0.3407,
+        "p50_ms": 0.3402,
+        "p95_ms": 0.3996,
+        "bytes": 26497,
+        "zlib_bytes": 662,
+        "history_rows": 0,
+        "waterfall_rows": 0,
+        "survey_bins": 4096,
+        "mount_ms": 13.378,
+        "refresh_to_tick": {
+          "p50_ms": 5.733,
+          "p95_ms": 8.676
+        },
+        "idle_tick": {
+          "p50_ms": 0.005,
+          "p95_ms": 0.066
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 249012224
+      },
+      {
+        "case": "combined",
+        "view": "summary",
+        "fixture_ms": 25.1737,
+        "first_ms": 0.2923,
+        "p50_ms": 0.1193,
+        "p95_ms": 0.179,
+        "bytes": 14454,
+        "zlib_bytes": 1453,
+        "history_rows": 120,
+        "waterfall_rows": 0,
+        "survey_bins": 0,
+        "mount_ms": 14.005,
+        "refresh_to_tick": {
+          "p50_ms": 6.938,
+          "p95_ms": 10.18
+        },
+        "idle_tick": {
+          "p50_ms": 0.005,
+          "p95_ms": 0.019
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 250404864
+      },
+      {
+        "case": "combined",
+        "view": "power",
+        "fixture_ms": 25.1737,
+        "first_ms": 1.6947,
+        "p50_ms": 1.695,
+        "p95_ms": 1.78,
+        "bytes": 170907,
+        "zlib_bytes": 2323,
+        "history_rows": 120,
+        "waterfall_rows": 48,
+        "survey_bins": 0,
+        "mount_ms": 18.375,
+        "refresh_to_tick": {
+          "p50_ms": 14.477,
+          "p95_ms": 20.376
+        },
+        "idle_tick": {
+          "p50_ms": 0.008,
+          "p95_ms": 0.309
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 253935616
+      },
+      {
+        "case": "combined",
+        "view": "survey",
+        "fixture_ms": 25.1737,
+        "first_ms": 0.4962,
+        "p50_ms": 0.4586,
+        "p95_ms": 0.5578,
+        "bytes": 39379,
+        "zlib_bytes": 1689,
+        "history_rows": 120,
+        "waterfall_rows": 0,
+        "survey_bins": 4096,
+        "mount_ms": 15.714,
+        "refresh_to_tick": {
+          "p50_ms": 8.747,
+          "p95_ms": 11.855
+        },
+        "idle_tick": {
+          "p50_ms": 0.007,
+          "p95_ms": 0.373
+        },
+        "requests": 41,
+        "peak_pending": 1,
+        "rss_bytes": 253284352
+      }
+    ],
+    "stalled": {
+      "simulated_seconds": 240,
+      "peak_pending": 2,
+      "issued": 2
+    },
+    "peak_rss_kib": 251660
+  },
+  "preliminary_cache_runs": [
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5884,
+        "p50_ms": 0.6655,
+        "p95_ms": 0.8527,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25324
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.6814,
+        "p50_ms": 0.6451,
+        "p95_ms": 0.7695,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25376
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5648,
+        "p50_ms": 0.6845,
+        "p95_ms": 0.801,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25224
+    },
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5841,
+        "p50_ms": 0.6616,
+        "p95_ms": 0.8179,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25224
+    },
+    {
+      "side": "before",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.6161,
+        "p50_ms": 0.656,
+        "p95_ms": 0.7728,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25380
+    },
+    {
+      "side": "after",
+      "mode": "bluetooth",
+      "cache": {
+        "rows": 120,
+        "records": 2048,
+        "first_ms": 0.5657,
+        "p50_ms": 0.6661,
+        "p95_ms": 0.7645,
+        "bytes": 8401,
+        "zlib_bytes": 393
+      },
+      "peak_rss_kib": 25260
+    }
+  ]
+}

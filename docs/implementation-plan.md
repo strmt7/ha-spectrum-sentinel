@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with CORE-1 and QA-1.** The product
+by custom link. Continue with OBS-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [CORE-1](#core-1-keep-lifecycle-and-access-boundaries-testable) and [QA-1](#qa-1-bound-cost-and-verify-the-whole-sidebar) |
+| Next code change | [Setup](../AGENTS.md), then [OBS-1](#obs-1-wi-fi-and-bluetooth-continuity) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -17,6 +17,13 @@ build of the others.
 | Detection | [Evaluation](#evaluation-and-claims) before tuning |
 
 ## Development update
+
+The [Core and workload record](evidence/qa-1/README.md) covers the
+2026.12.2 lifecycle checks, delayed reload fix, keyboard recovery,
+narrow receiver layout and synthetic workloads. The Core floor was
+also the latest stable version checked. Retain the floor and add a
+separate compatibility job when a newer stable version is available.
+The next development item is OBS-1. Hardware gates remain unchanged.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -150,7 +157,7 @@ suite. Do not mix catalog changes, releases and feature work in one PR.
 | P0 | [UI-1][ui1] | Complete on main | Stop hidden polls |
 | P1 | API-1 → UI-2 | Implemented on main | Scoped replies |
 | P1 | MESH-1 → PATH-1 | Implemented on main | Expose gaps |
-| P1 | CORE-1, QA-1 | Integrated changes | Test compatibility and cost |
+| P1 | CORE-1, QA-1 | Floor and workload checks implemented | Repeat on new Core releases |
 | Gated | REL-2 | REL-1, authorization | Publish verified version |
 | P2 | OBS-1 to OBS-3 | PATH-1, QA-1 | Broaden passive data |
 | P2 | RX-1 → RX-2 → RX-3 | Simulate; gate hardware | Qualify RX |

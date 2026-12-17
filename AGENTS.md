@@ -18,8 +18,10 @@ needed to resume. The work items are in the plan, not unpushed branches.
    later release, reviewer request or merge before following old status.
 3. **UI-1, API-1, UI-2, MESH-1 and PATH-1** have development changes
    on main. Read the [scoped snapshot record](docs/scoped-snapshots.md).
-   Continue with **CORE-1 and QA-1**. Preserve legacy clients, admin
-   boundaries and independent collection. The virtual scheduler and
+   See the [CORE-1 and QA-1 results](docs/evidence/qa-1/README.md).
+   Continue with **OBS-1** and keep the Core floor checks. Add another
+   pinned Core job when a newer stable version is available. Preserve
+   legacy clients and independent collection. The virtual scheduler and
    offline models confer no hardware authority or live prediction support.
 4. If the requested task is release work instead, start at **REL-1**.
    A green candidate is not permission to tag, publish, deploy, push an
