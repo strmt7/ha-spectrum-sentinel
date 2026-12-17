@@ -47,6 +47,31 @@ in the integration. A future diagnostic benchmark needs time-aligned RF and
 link outcomes, independent hardware and environments, and on-air examples of
 radio interference as well as non-RF faults.
 
+## Compact model comparison on 17 December 2026
+
+Run `python -m benchmarks.nist_loss --compact` with the same optional
+dependencies. This repeats the original table and adds two experimental
+full-coverage fits. The archive reader verified the same four workbooks
+using 63,938 range bytes. Case B supplied 32 training windows (26 positive).
+Case C supplied 32 held-out windows (19 positive). The target spans the
+next ten seconds with no gap. Onset lead time cannot be inferred from this
+window label.
+
+| Model | Held-out Brier | TP / TN / FP / FN | Abstained |
+| --- | ---: | --- | ---: |
+| Logistic | 0.062965 | 18 / 13 / 0 / 1 | 0 |
+| Decision stump | 0.030991 | 18 / 13 / 0 / 1 | 0 |
+| Persistence | 0.031250 | 18 / 13 / 0 / 1 | 0 |
+
+The logistic fit uses log1p(previous loss) divided by log1p(100), with
+intercept -0.863017 and slope 4.223844. The stump split at 2.859% with
+six training cases below and 26 above, giving smoothed probabilities
+0.125 and 27/28. The command prints full parameters and per-run scores.
+A synthetic held-out label reversal changes scores while preserving both
+fits. All three methods made the same decisions. The small Brier difference
+on one previously examined study does not justify promotion. These models
+have no role in device scheduling, HA entities or alarms.
+
 ## Reproduce outside Home Assistant
 
 Run on a separate Python 3.11+ environment. Only the NIST workbook reader

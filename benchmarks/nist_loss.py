@@ -199,6 +199,11 @@ def main(argv=None) -> int:
         type=Path,
         help="Use an existing copy of the exact NIST ZIP instead of bounded range requests",
     )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Also fit offline logistic and decision stump controls",
+    )
     args = parser.parse_args(argv)
     try:
         # Check the optional extra before making any network request.
@@ -227,6 +232,10 @@ def main(argv=None) -> int:
                 rows, sources = _load(archive)
                 transferred = remote.transferred
         report = evaluate(rows, holdout=HOLDOUT)
+        if args.compact:
+            from .compact_loss import compare
+
+            report["compact"] = compare(rows, holdout=HOLDOUT)
         report["dataset"] = {
             "doi": "10.18434/mds2-2789",
             "archive": ARCHIVE_URL,
