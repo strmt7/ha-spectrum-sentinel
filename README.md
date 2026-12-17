@@ -1,7 +1,10 @@
 # Spectrum Sentinel for Home Assistant
 
 Spectrum Observatory is the Home Assistant integration in this repository.
-Start on **Overview** for Wi-Fi and Bluetooth activity. **Radio sources**
+Start on **Overview** for Wi-Fi and Bluetooth activity. It also shows up to
+three Wi-Fi channels ranked by cached access-point count. If no channel counts
+are available, it can show adapter busy time or the local driver's frequency
+inventory, labeled separately from activity. **Radio sources**
 shows Wi-Fi access points by channel, adapter busy time when reported, and
 driver-listed bands even when the Wi-Fi cache is empty. These charts do not
 require separate receiver software.

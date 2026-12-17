@@ -29,13 +29,15 @@
     const ble = Math.round(11 + 4 * Math.sin(i * .11 - 1.1) + Math.sin(i * .67) + i / 23);
     return { at: now - (114 - i) * 10, wifi: i > 43 && i < 49 ? null : wifi, ble };
   });
+  const cachedCount = observations.reduce((total, row) => total + row.count, 0);
+  trends[trends.length - 1] = { at: now, wifi: cachedCount, ble: 14 };
   const bands = [
     { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1 },
     { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6 },
   ];
   const overview = {
     at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],
-    wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: 31, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
+    wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: cachedCount, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
     wifi_hardware: { state: 'reported', bands, checked_at: now - 4 },
     ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends,
     receiver_paths: { version: 1, rows: [{ kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] }] },

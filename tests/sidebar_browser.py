@@ -64,6 +64,10 @@ function verify() {
     if (getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length !== expectedColumns) return fail('Unexpected overview layout');
     if (mode === 'empty' ? !visible(root.querySelector('#trend-empty')) || root.querySelector('#trend path') !== null :
         !marks.every(sel => pathDrawn(root.querySelector(sel), 'stroke'))) return fail('Wrong activity state');
+    const preview = root.querySelector('#overview-wifi-plot');
+    if (preview.dataset.kind !== (mode === 'empty' ? 'inventory' : 'channels') ||
+        preview.querySelector('meter')?.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong overview Wi-Fi evidence');
+    if (mode === 'activity' && !root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth are reporting')) return fail('Misleading passive status');
   }
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
@@ -175,15 +179,16 @@ def exercise(root, session, output):
     ):
         raise AssertionError("The shipped panel fixture did not load")
     cases = (
-        ("overview-desktop", "activity", False, "overview", 1360, 880),
+        ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("wifi-desktop", "activity", False, "sources", 1360, 1050),
         ("spectrum-desktop", "live", True, "spectrum", 1360, 1080),
         ("overview-phone", "activity", True, "overview", 390, 920),
-        ("overview-empty-phone", "empty", False, "overview", 390, 920),
+        ("overview-empty-phone", "empty", False, "overview", 390, 1040),
         ("wifi-no-cache-phone", "empty", True, "sources", 390, 1040),
     )
     marks = {
         ("overview", "activity"): ("#trend .trend-wifi", "#trend .trend-ble"),
+        ("overview", "empty"): ("#overview-wifi-plot meter",),
         ("sources", "activity"): ("#wifi-channel-viz meter", "#wifi-busy-meter"),
         ("sources", "empty"): ("#wifi-band-viz meter",),
         ("spectrum", "live"): ("#trace path.current", "#waterfall path.heat"),
@@ -209,8 +214,10 @@ def exercise(root, session, output):
         if result != {"view": page, "mode": mode, "width": width}:
             raise AssertionError((name, result))
         selectors = marks.get((page, mode), ())
+        if page == "overview" and mode == "activity" and width >= 700:
+            selectors += ("#overview-wifi-plot meter",)
         if not selectors:
-            raw = screenshot(root, session, width, height)
+            raise AssertionError(f"{name} lacks a paint check")
         failed = []
         for selector in selectors:
             # Give each graph its own reference. The first page paint and an

@@ -107,12 +107,37 @@ test('empty data never implies protection or draws a fake spectrum', async t => 
   assert.equal(root.querySelector('#wifi-hardware').hidden, true);
 });
 
+test('overview leads with observed channels, never with a missing spectrum receiver', async t => {
+  let snapshot = { ...empty, wifi_sources: live.wifi_sources, ble: live.ble, trends: live.trends };
+  const { root, requests } = mount(t, () => snapshot);
+  await tick();
+  assert.match(root.querySelector('#signal-status').textContent, /Wi-Fi and Bluetooth are reporting/);
+  assert.match(root.querySelector('#signal-detail').textContent, /not live spectrum/i);
+  const plot = root.querySelector('#overview-wifi-plot');
+  assert.equal(plot.hidden, false);
+  assert.match(plot.textContent, /Access points by channel.*Channel 1.*2 access points/s);
+  assert.equal(plot.querySelector('meter').value, 2);
+  assert.equal(plot.querySelectorAll('img').length, 0);
+  assert.equal(requests.length, 1);
+  snapshot = { ...live };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(root.querySelector('#signal-status').textContent, /Sustained power rise/);
+  snapshot = { ...empty, wifi_sources: [{ ...live.wifi_sources[0], state: 'stale' }] };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(plot.hidden, true);
+  assert.equal(plot.querySelectorAll('meter').length, 0);
+  assert.equal(root.querySelector('#signal-status').textContent, 'No measured spectrum · RF monitoring unavailable');
+});
+
 test('overview distinguishes a fresh zero from unavailable and points to setup', async t => {
   const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 } };
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#overview-wifi').textContent, /Not reporting/);
   assert.match(root.querySelector('#overview-ble').textContent, /0 advertisers/);
+  assert.equal(root.querySelector('#signal-status').textContent, 'Bluetooth is reporting');
   assert.match(root.querySelector('#trend-empty').textContent, /Waiting for observations/);
   assert.equal(root.querySelector('#trend-body').hidden, true);
   assert.equal(root.querySelector('#settings-link').getAttribute('href'), '/config/integrations/integration/spectrum_observatory');
@@ -203,6 +228,11 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.equal(root.querySelector('#wifi-busy-viz').hidden, false);
   assert.equal(root.querySelector('#wifi-busy-meter').value, 23.2);
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  const survey = root.querySelector('#overview-wifi-plot');
+  assert.equal(survey.querySelector('h3').textContent, 'Adapter busy time');
+  assert.match(survey.querySelector('li').textContent, /2,?412 MHz/);
+  assert.equal(survey.querySelector('meter').max, 100);
+  assert.equal(survey.querySelector('meter').value, 23.2);
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
@@ -224,6 +254,12 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   const inventory = [{ phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 }];
   const { root } = mount(t, () => ({ ...empty, wifi_sources: [wifi], wifi_hardware: { state, bands: inventory, checked_at: empty.at } }));
   await tick();
+  const overview = root.querySelector('#overview-wifi-plot');
+  assert.equal(overview.hidden, false);
+  assert.match(overview.textContent, /Wi-Fi adapter inventory.*not measured activity/i);
+  assert.equal(overview.querySelector('meter').value, 6);
+  assert.equal(overview.querySelector('meter').max, 8);
+  assert.equal(root.querySelector('#trend').childElementCount, 0);
   root.querySelector('#go-sources').click();
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
   const inventoryPlot = root.querySelector('#wifi-band-viz');
@@ -236,6 +272,8 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   await tick();
   assert.equal(inventoryPlot.hidden, true);
   assert.equal(inventoryPlot.querySelectorAll('meter').length, 0);
+  assert.equal(overview.hidden, true);
+  assert.equal(overview.querySelectorAll('meter').length, 0);
 });
 
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
@@ -412,13 +450,21 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   const overview = { id: 'wifi-fft', state: 'fresh', backend: 'ath10k_fft', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 5170e6, high_hz: 5190e6, span_hz: 20e6, covered_hz: 20e6, band_count: 1, bin_count: 2 };
   const capture = { ...overview, peak_db: 0, peak_hz: 5185e6, bands_hz: [[5170e6, 5190e6]], segments: [[5170e6, 5190e6, empty.at, [-20, 0]]] };
   const paths = pathView({ kind: 'rf_survey', scope: 'relay', source: 'wifi-fft', state: 'reported', at: empty.at, basis: 'survey_end', method: 'ath10k_fft', covered_hz: 20e6 });
-  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
+  let activity = {};
+  const { root } = mount(t, () => ({ ...empty, ...activity, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
   assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample/);
   assert.match(root.querySelector('#signal-status').textContent, /Not monitoring live power/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
+  activity = { wifi_sources: live.wifi_sources, ble: live.ble };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.querySelector('#signal-status').textContent, 'Wi-Fi and Bluetooth are reporting');
+  assert.match(root.querySelector('#signal-detail').textContent, /not live spectrum/i);
+  assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
 test('does not display a stale or unavailable sweep as live', async t => {

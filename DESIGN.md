@@ -31,6 +31,11 @@ alone. Tabular numbers, quiet rules and flat surfaces keep data readable.
 - The overview uses exact observed counts. Missing samples break the trace;
   zero is used only when reported. The cursor reads a real sample in both
   series. Wi-Fi totals count reports, not unique access points across sources.
+- The first screen also shows the selected observer's top three cached
+  channel counts. Without those it can show reported busy time, then local
+  adapter inventory. These are separate scales. No graph appears when none
+  of these sources provides evidence. A live RF advisory takes precedence
+  over passive status, even when other sources are still reporting.
 - **Radio sources** shows a ranked channel-count view and a separate meter for
   driver-reported busy time. If there is no cached access-point observation,
   any valid local driver inventory still shows as a separate chart. Its meter

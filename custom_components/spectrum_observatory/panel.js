@@ -216,6 +216,10 @@
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
       .plot-empty strong { font-size: 1.07rem; }
+      .activity-sheet:has(#overview-wifi-plot:not([hidden])) .plot-empty { min-height: 0; padding: 12px; }
+      .activity-sheet:has(#overview-wifi-plot:not([hidden])) .plot-empty svg { display: none; }
+      #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
+      #overview-wifi-plot h3 { color: var(--ink); }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       .example { background: var(--wash); }
@@ -281,8 +285,8 @@
       meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
       meter::-webkit-meter-optimum-value { background: var(--wave); border-radius: 4px; }
       meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
-      #wifi-band-viz meter::-webkit-meter-optimum-value { background: var(--positive); }
-      #wifi-band-viz meter::-moz-meter-bar { background: var(--positive); }
+      :is(#wifi-band-viz, #overview-wifi-plot[data-kind="inventory"]) meter::-webkit-meter-optimum-value { background: var(--positive); }
+      :is(#wifi-band-viz, #overview-wifi-plot[data-kind="inventory"]) meter::-moz-meter-bar { background: var(--positive); }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
       .coverage { margin-top: 16px; }
@@ -346,6 +350,10 @@
               <figcaption class="chart-legend"><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
               <div class="reading chart-reading"><label for="trend-cursor">Time in activity chart<input id="trend-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="trend-readout" for="trend-cursor" aria-live="off"></output></div>
+            </figure>
+            <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
+              <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
+              <ul id="overview-wifi-bars" class="bar-list"></ul>
             </figure>
           </section>
           <aside class="sheet source-roster" aria-labelledby="roster-title">
@@ -506,6 +514,31 @@
     meter.setAttribute('aria-label', `${label}: ${detail}`);
     item.append(name, meter, count);
     return item;
+  }
+  function inventoryRows(hardware) {
+    if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
+    return hardware.bands.filter(row => Number.isSafeInteger(row.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported)).slice(0, 12);
+  }
+  const inventoryMeter = row => meterRow(
+    `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
+    `${num(row.reported)} listed · ${num(row.disabled)} disabled`,
+  );
+  const channelMeter = (row, maximum) => meterRow(
+    `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
+    row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
+  );
+  function signalSummary(data, wifi, ble, hasPower) {
+    if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
+    const limits = 'Live monitoring applies only to frequencies your receivers measure.';
+    if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
+    if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
+    if (wifi || ble) {
+      const title = wifi && ble ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
+      return [title, 'These are nearby activity reports, not live spectrum measurements.', 'quiet'];
+    }
+    if (data.sweep) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
+    if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
+    return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
   const shortFreq = hz => fformat.format(hz / 1e6);
   const age = (at, now) => Number.isFinite(at) ? `${Math.round(Math.max(0, now - at))} s ago` : '—';
@@ -790,11 +823,6 @@
     #render(data, online = true) {
       this.#data = data;
       const sources = data.power_sources;
-      const elevated = data.alarm === true;
-      const hasData = sources.some(s => s.state !== 'stale');
-      this.#text('signal-status', elevated ? 'Sustained power rise' : data.alarm === false ? 'Monitoring · no sustained rise in measured bands' : hasData ? 'Learning the power baseline' : data.sweep ? 'Not monitoring live power · survey only' : 'No measured spectrum · monitoring unavailable');
-      this.$('strip').dataset.tone = elevated ? 'warning' : data.alarm === false ? 'active' : 'quiet';
-      this.#text('signal-detail', elevated ? 'A receiver measured a sustained increase. Its cause is unknown.' : hasData ? 'Live monitoring applies only to frequencies your receivers measure.' : 'Wi-Fi and Bluetooth observations work independently of live spectrum.');
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
       this.#overview(data, online);
       this.#watch(data.receiver_health);
@@ -852,6 +880,11 @@
       const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
       const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
       const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
+      const hasPower = data.power_sources.some(row => row.state !== 'stale');
+      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower);
+      this.#text('signal-status', title);
+      this.#text('signal-detail', detail);
+      this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
@@ -859,8 +892,7 @@
       const meshMessage = mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
       this.#text('overview-mesh', !online ? 'Unavailable' : !this.#evidenceViewer ? 'Administrator access required' : !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
-      this.#text('trend-empty-detail', online ? 'This chart fills in automatically when Wi-Fi or Bluetooth observations arrive. See Radio sources for what is available.' : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
-      const hasPower = data.power_sources.some(row => row.state !== 'stale');
+      this.#text('trend-empty-detail', online ? 'The history starts when Wi-Fi or Bluetooth reports arrive.' : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
       this.#text('next-step-detail', hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.' : 'Wi-Fi and Bluetooth observations are not a spectrum. Live power needs a compatible receiver.');
       this.$('settings-link').hidden = !this.#evidenceViewer;
@@ -899,10 +931,8 @@
         .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? '12 channels with the most cached access points. See the table for the full list.' : 'Recently seen access points, not airtime or power.');
-      this.$('wifi-channel-bars').replaceChildren(...top.map(row => meterRow(
-        `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
-        row.count, top[0].count, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
-      )));
+      this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(row, top[0].count)));
+      this.#wifiPreview(observed, top, measuredBusy ? survey : null);
       const max = Math.max(1, ...rows.map(row => row.count));
       this.$('wifi-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -917,6 +947,34 @@
         tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, element('td', dbm(row.median_dbm)), element('td', dbm(row.strongest_dbm)));
         return tr;
       }));
+    }
+
+    #wifiPreview(observer, channels, survey) {
+      const plot = this.$('overview-wifi-plot');
+      const inventory = inventoryRows(this.#data?.wifi_hardware);
+      let kind = '', title = '', note = '', marks = [];
+      if (channels.length) {
+        kind = 'channels';
+        title = 'Access points by channel';
+        note = `${observer.label} · ${channels.length > 3 ? 'Top three cached counts' : 'Cached counts'}, not airtime.`;
+        marks = channels.slice(0, 3).map(row => channelMeter(row, channels[0].count));
+      } else if (survey) {
+        kind = 'busy';
+        title = 'Adapter busy time';
+        note = `${observer.label} · Reported airtime, not signal power.`;
+        marks = [meterRow(`${num(survey.frequency_mhz)} MHz`, survey.busy_pct, 100, `${num(survey.busy_pct)}%`)];
+      } else if (inventory.length) {
+        kind = 'inventory';
+        title = 'Wi-Fi adapter inventory';
+        note = 'Local frequencies not marked disabled. Configuration, not measured activity.';
+        marks = inventory.slice(0, 3).map(inventoryMeter);
+        if (inventory.length > 3) note += ' First three groups shown.';
+      }
+      plot.hidden = !marks.length;
+      plot.dataset.kind = kind;
+      this.#text('overview-wifi-title', title);
+      this.#text('overview-wifi-note', note);
+      this.$('overview-wifi-bars').replaceChildren(...marks);
     }
 
     #wifiLinks(report) {
@@ -966,7 +1024,7 @@
     }
 
     #wifiHardware(hardware, now) {
-      const bands = hardware?.state === 'reported' ? hardware.bands : [];
+      const bands = hardware?.state === 'reported' && Array.isArray(hardware.bands) ? hardware.bands : [];
       const status = {
         waiting: 'Waiting for the local driver inventory.',
         not_reported: 'No local Wi-Fi frequencies were reported by the driver.',
@@ -976,12 +1034,9 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       this.$('wifi-hardware-table').hidden = !bands.length;
-      const plotted = bands.filter(row => Number.isSafeInteger(row.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported)).slice(0, 12);
+      const plotted = inventoryRows(hardware);
       this.$('wifi-band-viz').hidden = !plotted.length;
-      this.$('wifi-band-bars').replaceChildren(...plotted.map(row => meterRow(
-        `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
-        `${num(row.reported)} listed · ${num(row.disabled)} disabled`,
-      )));
+      this.$('wifi-band-bars').replaceChildren(...plotted.map(inventoryMeter));
       this.#text('wifi-hardware-status', bands.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
