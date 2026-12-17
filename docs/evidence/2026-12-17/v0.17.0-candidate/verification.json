@@ -1,0 +1,488 @@
+{
+  "schema": 1,
+  "repository": "strmt7/ha-spectrum-sentinel",
+  "commit_url": "https://github.com/strmt7/ha-spectrum-sentinel/commit/f42a98635504deceba9b4b808af879b863180221",
+  "remote_verified_utc": "2026-12-17T19:12:48+00:00",
+  "status": "Verified main candidate; no release or deployment.",
+  "candidate": {
+    "archive": {
+      "bytes": 1142799,
+      "files": 132,
+      "name": "spectrum-sentinel-0.17.0-source.zip",
+      "sha256": "7514cbcc7786b29c3a2bb4552526f311824f367e698784cba306ec28194ed4cd"
+    },
+    "commit": "f42a98635504deceba9b4b808af879b863180221",
+    "component": {
+      "domain": "spectrum_observatory",
+      "files": 26,
+      "panel_sha256": "1b90c1ab576c68d3b2e16e836a0b0252756c1c3fe492da813aca79f350d2e2d2",
+      "version": "0.17.0"
+    },
+    "minimum_home_assistant": "2026.12.2",
+    "schema": 1,
+    "tag": "v0.17.0",
+    "tree": "f45c53731b68596c610ccd6ebd1cbef9dd84857a"
+  },
+  "latest_published_at_check": {
+    "tag": "v0.16.0",
+    "commit": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+    "source_sha256": "5daef2d8fcef006f2d853f040cbb9cfd12ddd83f4ae6b5f48a7b9c563efc64d4"
+  },
+  "feature": {
+    "location": "Radio sources > Bluetooth nearby",
+    "inputs": "Only newly timestamped signal readings in the existing Home Assistant Bluetooth cache pass. No second query or new scan.",
+    "history": "Median and strongest RSSI in dBm, at most 120 checks over 20 minutes. Gaps are missing readings, not zero signal. No device addresses in history.",
+    "scope": "Summaries above the chart use records from the last minute. Neither the chart nor these summaries measure RF spectrum or drive RF alarms."
+  },
+  "main_checks": {
+    "verification": {
+      "run_id": 50132199800,
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199800",
+      "event": "push",
+      "attempt": 1,
+      "result": "success",
+      "jobs": [
+        {
+          "job_id": 154582256302,
+          "name": "Sidebar browser layout and screenshots",
+          "result": "success"
+        },
+        {
+          "job_id": 154582256564,
+          "name": "Python, sidebar and isolated Home Assistant (amd64)",
+          "result": "success"
+        },
+        {
+          "job_id": 154582256575,
+          "name": "Python, sidebar and isolated Home Assistant (arm64)",
+          "result": "success"
+        },
+        {
+          "job_id": 154583879019,
+          "name": "Retain the verified source candidate",
+          "result": "success"
+        }
+      ]
+    },
+    "marketplace": {
+      "run_id": 50132199846,
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199846",
+      "event": "push",
+      "attempt": 1,
+      "result": "success",
+      "jobs": [
+        {
+          "job_id": 154582256218,
+          "name": "HACS validation (all checks)",
+          "result": "success"
+        },
+        {
+          "job_id": 154582256807,
+          "name": "Home Assistant hassfest",
+          "result": "success"
+        }
+      ]
+    },
+    "soapy": {
+      "run_id": 50132302520,
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132302520",
+      "event": "workflow_dispatch",
+      "attempt": 1,
+      "result": "success",
+      "jobs": [
+        {
+          "job_id": 154582634888,
+          "name": "SoapySDR receiver image (amd64)",
+          "result": "success"
+        },
+        {
+          "job_id": 154582635498,
+          "name": "SoapySDR receiver image (arm64)",
+          "result": "success"
+        }
+      ]
+    }
+  },
+  "successful_main_jobs": 8,
+  "tests_by_native_arch": {
+    "amd64": {
+      "job": 154582256564,
+      "python_passed": 271,
+      "skipped": 1,
+      "dom": 63,
+      "core_milestones": 37,
+      "history_tests": 9
+    },
+    "arm64": {
+      "job": 154582256575,
+      "python_passed": 271,
+      "skipped": 1,
+      "dom": 63,
+      "core_milestones": 37,
+      "history_tests": 9
+    }
+  },
+  "separate_non_linux_test": {
+    "test": "test_non_linux_does_not_open_a_capture_path",
+    "platform": "Windows",
+    "result": "passed",
+    "reason": "This is the single skipped test in each Linux Python suite."
+  },
+  "test_counts_note": "Per architecture, not independent totals. Bluetooth history tests are included in Python passes. Core milestones are runtime assertions reported by the smoke scripts, not additional unit tests.",
+  "isolated_home_assistant": {
+    "core": "2026.12.2",
+    "image": "ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d",
+    "milestones_by_script": {
+      "ha_smoke.py": 26,
+      "mesh_ha_smoke.py": 2,
+      "marketplace_smoke.py": 2,
+      "marketplace_release_smoke.py": 5,
+      "marketplace_custom_smoke.py": 2
+    },
+    "local_inputs": "Extracted candidate source with read-only mounts and disposable configuration; no external network, production volume or host radio.",
+    "marketplace": "Real Core installer and configuration flow, replayed catalog and GitHub download transport.",
+    "upgrade_start": "v0.16.0",
+    "upgrade_target_version": "0.17.0",
+    "passed": [
+      "Installed exact prior archive.",
+      "Rejected incompatible update with no file change.",
+      "Restored prior files byte for byte after a failed update.",
+      "Installed exact candidate and signaled a required restart.",
+      "A fresh Core process retained the configuration entry, Wi-Fi and Bluetooth opt-outs, receiver options and credential digest. Saving the unchanged options also preserved the entry.",
+      "New Bluetooth RSSI counted once; retained advertisements left gaps."
+    ],
+    "architecture_logs": {
+      "amd64": {
+        "count": 37,
+        "upgrade_matches_local": true,
+        "ble_history_checkpoint": true,
+        "source_sha256_in_log": true
+      },
+      "arm64": {
+        "count": 37,
+        "upgrade_matches_local": true,
+        "ble_history_checkpoint": true,
+        "source_sha256_in_log": true
+      }
+    }
+  },
+  "github_archives": {
+    "by_commit": {
+      "bytes": 385957,
+      "sha256": "271a4b878fcc679484468efe35ffbbc6a4eaea31e37e075e9bae4528bf1a6c0a"
+    },
+    "by_main_at_check": {
+      "bytes": 375157,
+      "sha256": "d5774a14fd32496d0fe05355bcfab735168cffbe1e7a24b5648bb61be5e46c3e"
+    },
+    "compared": "Both GitHub-generated archives matched the candidate file contents after removing the outer directory. Their ZIP containers differ from the deterministic source ZIP."
+  },
+  "retained_artifacts": {
+    "source": {
+      "id": 17153231558,
+      "name": "source-candidate-f42a98635504deceba9b4b808af879b863180221-attempt-1",
+      "digest": "sha256:be8a8eb3f781df41c7ae3d942415d9a52bd6cd9d5bd089c66a276e322d8ef782",
+      "size_in_bytes": 310018
+    },
+    "captures": {
+      "id": 17152067991,
+      "name": "sidebar-captures-f42a98635504deceba9b4b808af879b863180221-attempt-1",
+      "digest": "sha256:f11ad0b505d97c7d362cae46faa5b40368932c61bbafb164c85bc0fc289e16a0",
+      "size_in_bytes": 747624
+    }
+  },
+  "artifact_note": "Artifact digests cover the GitHub Actions wrapper ZIPs. The source ZIP, candidate.json, SHA256SUMS and seven individual PNG files were compared byte for byte against downloaded contents. The delivered screenshots ZIP uses its own container. Checksums are not signatures.",
+  "visual_proof": {
+    "environment": "Hosted Chrome with synthetic data only.",
+    "preflight": {
+      "verification": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50129977844",
+      "marketplace": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50129978130"
+    },
+    "preflight_browser_job": 154574369080,
+    "main_browser_job": 154582256302,
+    "screens": {
+      "overview-desktop.png": {
+        "width": 1360,
+        "height": 1150,
+        "sha256": "89470cf093733b541436887b720a5b2ec2ebe621e924328caea2c17657a2f712"
+      },
+      "wifi-desktop.png": {
+        "width": 1360,
+        "height": 1050,
+        "sha256": "5cca98feb4af265e5882118257460aacc426b17cb0984398beb21cbeafe16d50"
+      },
+      "spectrum-desktop.png": {
+        "width": 1360,
+        "height": 1080,
+        "sha256": "af58d3df1161b7db29419d8dd35a2194e98176cacff8ead0a875a53e9da37f40"
+      },
+      "overview-phone.png": {
+        "width": 390,
+        "height": 920,
+        "sha256": "fcb43d97e3cbb64d23fd714518ca741034aee98a117883d65709e9b1e88139d4"
+      },
+      "overview-empty-phone.png": {
+        "width": 390,
+        "height": 1040,
+        "sha256": "22ea0e8ad27bcda699ce7fd40a53fe5434c131763aacef934ee2ffc40ddf75d7"
+      },
+      "wifi-no-cache-phone.png": {
+        "width": 390,
+        "height": 1040,
+        "sha256": "c7dcfc3608cdcbf2d9b7f7724911f1b31db9eef97062c58352ea80ebe9910736"
+      },
+      "bluetooth-phone.png": {
+        "width": 390,
+        "height": 920,
+        "sha256": "4a171ddf08a286c42f01a30067b23664a7db6496b5cd82c7b8131537e486daa5"
+      }
+    },
+    "screens_identical_to_preflight_rgb": 7,
+    "checks": 30,
+    "bluetooth_checks": 8,
+    "minimum_changed_pixels": 510,
+    "maximum_drift": 0,
+    "results_by_selector_and_state": {
+      "overview-desktop #trend .trend-wifi masked": {
+        "changed": 2674,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-wifi visible": {
+        "changed": 2674,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-ble masked": {
+        "changed": 2278,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-ble visible": {
+        "changed": 2278,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #overview-wifi-plot meter masked": {
+        "changed": 6253,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #overview-wifi-plot meter visible": {
+        "changed": 6253,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-channel-viz meter masked": {
+        "changed": 10708,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-channel-viz meter visible": {
+        "changed": 10708,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-busy-meter masked": {
+        "changed": 1998,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-busy-meter visible": {
+        "changed": 1998,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #ble-signal .ble-typical masked": {
+        "changed": 1431,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #ble-signal .ble-typical visible": {
+        "changed": 1431,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #ble-signal .ble-strongest masked": {
+        "changed": 590,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #ble-signal .ble-strongest visible": {
+        "changed": 590,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #trace path.current masked": {
+        "changed": 3932,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #trace path.current visible": {
+        "changed": 3932,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #waterfall path.heat masked": {
+        "changed": 126945,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #waterfall path.heat visible": {
+        "changed": 126945,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-wifi masked": {
+        "changed": 1639,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-wifi visible": {
+        "changed": 1639,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-ble masked": {
+        "changed": 1367,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-ble visible": {
+        "changed": 1367,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-empty-phone #overview-wifi-plot meter masked": {
+        "changed": 798,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-empty-phone #overview-wifi-plot meter visible": {
+        "changed": 798,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-no-cache-phone #wifi-band-viz meter masked": {
+        "changed": 858,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-no-cache-phone #wifi-band-viz meter visible": {
+        "changed": 858,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "bluetooth-phone #ble-signal .ble-typical masked": {
+        "changed": 1267,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "bluetooth-phone #ble-signal .ble-typical visible": {
+        "changed": 1267,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "bluetooth-phone #ble-signal .ble-strongest masked": {
+        "changed": 510,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "bluetooth-phone #ble-signal .ble-strongest visible": {
+        "changed": 510,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      }
+    }
+  },
+  "synthetic_bluetooth_load": {
+    "scope": "One bounded synthetic run. Timing covers BluetoothCache.record only, excluding record creation and the baseline pass. RSS is the test process peak, not incremental memory or whole-server load.",
+    "records": 2048,
+    "rows": 120,
+    "median_ms": 0.595,
+    "p95_ms": 0.694,
+    "history_compact_json_bytes": 8401,
+    "peak_process_rss_kib": 24036
+  },
+  "soapy_software_only": {
+    "amd64": {
+      "job": 154582634888,
+      "native_module_count": 12,
+      "tests": 17,
+      "physical_devices": false,
+      "artifact": 17150874217,
+      "digest": "sha256:8d5f41b2caf1b1d13f79210da02f0c678dbbd50c51be629efbb96d4c28240f05",
+      "image": "sha256:10d7cf9d143a60c783c94ac0c35855821cec0362e7f47d4026ab169a6371d9f2",
+      "inventory_sha256": "d451f1dfbf1b8634b4da55309b319b7e035983566937b32d4bf5508c42dd6499",
+      "installed_packages": 155
+    },
+    "arm64": {
+      "job": 154582635498,
+      "native_module_count": 12,
+      "tests": 17,
+      "physical_devices": false,
+      "artifact": 17152815705,
+      "digest": "sha256:fa5e9714e8c782273a09409c3ddd5364a5679ed03eafaffac658659c5d158a05",
+      "image": "sha256:48ae6f30008c213d70bbd00f0dcf6e506150521b26356bdbcaa46da3f917290c",
+      "inventory_sha256": "f632b9ae02a2a00cc10f411c54e8dcfe649b7714579a492e8e0b56b588e31de4",
+      "installed_packages": 155
+    }
+  },
+  "files": {
+    "candidate.json": {
+      "sha256": "0421f45780288352c0fe03db768af9bb32e2a62f8e4920231c99d37e5ac6e08b",
+      "bytes": 570
+    },
+    "SHA256SUMS": {
+      "sha256": "b6c623a1510203e77611de205eaf7fb0603394a23df312f8f1bbc434c3a80674",
+      "bytes": 102
+    },
+    "spectrum-sentinel-0.17.0-radio-sources.png": {
+      "sha256": "5cca98feb4af265e5882118257460aacc426b17cb0984398beb21cbeafe16d50",
+      "bytes": 174485
+    },
+    "spectrum-sentinel-0.17.0-sidebar-screenshots.zip": {
+      "sha256": "e37ded60909395ec4a0ba037deabbad08a4f002e596d8d1f4efe43c1d4223760",
+      "bytes": 747607
+    },
+    "spectrum-sentinel-0.17.0-source.zip": {
+      "sha256": "7514cbcc7786b29c3a2bb4552526f311824f367e698784cba306ec28194ed4cd",
+      "bytes": 1142799
+    }
+  },
+  "limits": [
+    "Not a published v0.17.0 release, live Marketplace authorization or default catalog acceptance.",
+    "No production Home Assistant update, configuration change or radio-control operation.",
+    "Synthetic receiver data tests software behavior, not physical reception, interference, attribution or RF coverage."
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "v0.16.0": {
+    "source_artifact_id": 17146030422,
+    "wrapper_digest": "sha256:561c73a00297548ec7d821a689883a939a32c5ad89b77eb13df3ff9bceea4378",
+    "captures": {
+      "overview-desktop.png": {
+        "path": "v0.16.0/overview-desktop.png",
+        "sha256": "89470cf093733b541436887b720a5b2ec2ebe621e924328caea2c17657a2f712",
+        "bytes": 152641,
+        "width": 1360,
+        "height": 1150
+      },
+      "overview-empty-phone.png": {
+        "path": "v0.16.0/overview-empty-phone.png",
+        "sha256": "22ea0e8ad27bcda699ce7fd40a53fe5434c131763aacef934ee2ffc40ddf75d7",
+        "bytes": 88206,
+        "width": 390,
+        "height": 1040
+      },
+      "overview-phone.png": {
+        "path": "v0.16.0/overview-phone.png",
+        "sha256": "da8064bace6e7124aab968c20a8bcad74a3d620382cf2a2867fd8c777e407172",
+        "bytes": 74699,
+        "width": 390,
+        "height": 920
+      },
+      "spectrum-desktop.png": {
+        "path": "v0.16.0/spectrum-desktop.png",
+        "sha256": "af58d3df1161b7db29419d8dd35a2194e98176cacff8ead0a875a53e9da37f40",
+        "bytes": 124568,
+        "width": 1360,
+        "height": 1080
+      },
+      "wifi-desktop.png": {
+        "path": "v0.16.0/wifi-desktop.png",
+        "sha256": "deadc1e9ff68a4d176178606159c0ade3d29a4fdac30653860c7ae8b966ef17a",
+        "bytes": 135381,
+        "width": 1360,
+        "height": 1050
+      },
+      "wifi-no-cache-phone.png": {
+        "path": "v0.16.0/wifi-no-cache-phone.png",
+        "sha256": "c7dcfc3608cdcbf2d9b7f7724911f1b31db9eef97062c58352ea80ebe9910736",
+        "bytes": 86469,
+        "width": 390,
+        "height": 1040
+      }
+    }
+  },
+  "v0.17.0-candidate": {
+    "source_artifact_id": 17152067991,
+    "wrapper_digest": "sha256:f11ad0b505d97c7d362cae46faa5b40368932c61bbafb164c85bc0fc289e16a0",
+    "captures": {
+      "bluetooth-phone.png": {
+        "path": "v0.17.0-candidate/bluetooth-phone.png",
+        "sha256": "4a171ddf08a286c42f01a30067b23664a7db6496b5cd82c7b8131537e486daa5",
+        "bytes": 74134,
+        "width": 390,
+        "height": 920
+      },
+      "overview-desktop.png": {
+        "path": "v0.16.0/overview-desktop.png",
+        "sha256": "89470cf093733b541436887b720a5b2ec2ebe621e924328caea2c17657a2f712",
+        "bytes": 152641,
+        "width": 1360,
+        "height": 1150
+      },
+      "overview-empty-phone.png": {
+        "path": "v0.16.0/overview-empty-phone.png",
+        "sha256": "22ea0e8ad27bcda699ce7fd40a53fe5434c131763aacef934ee2ffc40ddf75d7",
+        "bytes": 88206,
+        "width": 390,
+        "height": 1040
+      },
+      "overview-phone.png": {
+        "path": "v0.17.0-candidate/overview-phone.png",
+        "sha256": "fcb43d97e3cbb64d23fd714518ca741034aee98a117883d65709e9b1e88139d4",
+        "bytes": 73783,
+        "width": 390,
+        "height": 920
+      },
+      "spectrum-desktop.png": {
+        "path": "v0.16.0/spectrum-desktop.png",
+        "sha256": "af58d3df1161b7db29419d8dd35a2194e98176cacff8ead0a875a53e9da37f40",
+        "bytes": 124568,
+        "width": 1360,
+        "height": 1080
+      },
+      "wifi-desktop.png": {
+        "path": "v0.17.0-candidate/wifi-desktop.png",
+        "sha256": "5cca98feb4af265e5882118257460aacc426b17cb0984398beb21cbeafe16d50",
+        "bytes": 174485,
+        "width": 1360,
+        "height": 1050
+      },
+      "wifi-no-cache-phone.png": {
+        "path": "v0.16.0/wifi-no-cache-phone.png",
+        "sha256": "c7dcfc3608cdcbf2d9b7f7724911f1b31db9eef97062c58352ea80ebe9910736",
+        "bytes": 86469,
+        "width": 390,
+        "height": 1040
+      }
+    }
+  }
+}

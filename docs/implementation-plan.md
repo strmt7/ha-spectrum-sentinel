@@ -1,0 +1,886 @@
+# Spectrum Sentinel implementation plan
+
+**Decision on 17 December 2026: keep the current stable release available
+by custom link. Start the next development change with UI-1.** The product
+is useful today, but the default catalog listing, distribution of Bluetooth
+history, reliable reporting of partial coverage, a real receiver broker and
+field qualification are different deliverables. None follows from a green
+build of the others.
+
+| Task | Start here |
+| --- | --- |
+| Next code change | [Setup](../AGENTS.md), then [UI-1][ui1] |
+| Release | [REL-1][rel1], then REL-2 only with authorization |
+| Catalog | [HACS requirements and review](hacs-readiness.md) |
+| Evidence | [Receipts, screenshots and probes][evidence] |
+| Hardware | [Qualification gates](#receiver-qualification) |
+| Detection | [Evaluation](#evaluation-and-claims) before tuning |
+
+## What exists and what does not
+
+The implementation baseline is
+[`f42a98635504deceba9b4b808af879b863180221`][base]. The commit containing
+this plan is necessarily later. It changes the source archive, not the
+integration. Re-read GitHub before acting on the snapshot. In particular,
+check the latest full release, not just `main` or the expected `tag` in a
+build receipt. All paths below are repository-relative unless a component
+filename is used alone; those live in
+[the integration directory](../custom_components/spectrum_observatory/).
+
+| Deliverable | Verified | Outstanding |
+| --- | --- | --- |
+| [Stable v0.16.0][stable] | Custom-link install | Default discovery |
+| [Candidate][candidate] | Bluetooth chart, upgrade | Release, tag install |
+| [Default catalog][catalog] | 14 current checks | Review, merge, scan |
+| Shared adapters | Existing caches and counters | Driver-specific gaps |
+| RF | Bins, baseline, rises, exports | Calibration and field errors |
+| Capture | Optional tools, virtual RX | Physical tests and deployment |
+| Selection | Read-only paths, offline plan | Runtime ownership and leases |
+| Prediction | Offline pilots | Evidence for live use |
+
+### Scope of the review
+
+The [source inventory](evidence/2026-12-17/source-manifest.json) accounts for
+132 tracked files: 79 Python files parsed, nine JSON documents decoded,
+43 text files checked and one PNG inspected. The 43 paths under `tests/`
+include harnesses and fixtures, not 43 test suites. Implementation and test
+reads below are targeted; parsing is not a line-by-line correctness audit.
+The [release delta][delta] spans 17 paths. Only `integration.py`,
+`observations.py`, `panel.js` and `manifest.json` changed in the component.
+Do not use the private Node test package's version as the release number.
+
+- **Stable** at `c7cfe54354ce7ba5005a74ff866dab6e676af640`: 262 Python
+  passes and one skip, 57 DOM passes and 36 Core/Marketplace checkpoints
+  per Linux architecture. The prior upgrade started from v0.15.0. See
+  [the stable receipt](evidence/2026-12-17/v0.16.0/verification.json).
+- **Candidate:** [Verification][verify] ran 271 Python passes and one
+  platform skip, 63 DOM passes and 37 Core checkpoints on **each** native
+  amd64 and arm64 runner. The nine history tests are included, not extra.
+  The skipped non-Linux file-access guard passed separately on Windows.
+  Seven hosted synthetic captures produced 30 measured graph checks,
+  eight for Bluetooth. These do not test physical reception or a user
+  completing setup. [Marketplace validation][validate] is separate.
+- **Upgrade:** the real installer with replayed transport refused an
+  incompatible version without mutation, restored old bytes on a failed
+  update, and required a restart after a successful replacement. A new
+  process kept entry identity, preferences and the credential digest.
+  This is stronger than a file copy and narrower than a live tag install.
+- **Optional receiver:** the [separate native run][soapy] passed 17 tests
+  and checked 12 modules on each architecture. Its compiled fixture goes
+  through the native binding. It is not a test of antennas, firmware,
+  real-time throughput, USB ownership or actual band coverage. The
+  [candidate receipt](evidence/2026-12-17/v0.17.0-candidate/verification.json)
+  identifies each image and inventory. No registry release is implied.
+
+### Follow the data before changing it
+
+1. `config_flow.py` holds the user-facing options. `integration.py:202-247`
+   schedules independent work; the normal tick is ten seconds. Entry
+   identity and readiness guard the work. Keep platform setup, failed
+   activation, retry, unload and task cancellation covered in
+   [the Core harness](../tests/ha_smoke.py). A panel poll must never
+   initiate a scan, a new collection pass or an adapter wake.
+2. For Wi-Fi, distinguish `observations.py` cache counts and operating
+   survey data from `wifi_hardware.py` driver centers and
+   `wifi_interface_flags.py` administrative flags. `wifi_link.py` checks
+   associated-link counters separately. The hardware and link cadences
+   are 60 and 20 seconds, respectively. A visible PHY need not have an
+   active interface. Empty AP results do not negate a valid busy-time
+   sample. See [local link semantics](local-wifi-links.md).
+3. For Bluetooth, `integration.py:267-293` reuses selected HA cache
+   records. `observations.py` bounds processing at 2,048 records and 16
+   scanners. A first pass establishes time; later signal points use
+   `(previous, current]`, not packet counts. At most 120 checks over
+   20 minutes are retained. Preserve gaps, invalidation on a stale check,
+   clock anomalies, opt-out and unload. Never replace missing RSSI with
+   zero. See [Bluetooth scanner paths](bluetooth-scanner-paths.md).
+4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
+   signals with a 120-second report lifetime. `last_reported` means HA
+   received a write, not that RF acquisition happened then. Separately,
+   `mesh_observations.py` checks loaded integrations at 30-second intervals
+   with a 75-second expiry. A check time is not a sample timestamp.
+   See [mesh meanings](mesh-diagnostics.md) and
+   [HA signals](ha-signal-strength.md).
+5. The optional collector views in `transport.py` enforce content and
+   streamed limits. The primary and telemetry paths have separate limits
+   of 128 KiB and 2 KiB, and admission budgets of 32 and eight requests
+   per second. These are aggregate ceilings, not sustainable target rates.
+   Collector authorization does not confer sidebar, export or host rights.
+6. `power.py:223-256` uses eight learning frames, a baseline window of 16,
+   and a per-bin threshold of at least 10 dB or six median absolute
+   deviations, whichever is greater. Adjacent bins must persist for three
+   frames. The live lifetime is 35 seconds. At most 512 bins and 48
+   waterfall rows are retained per track. Preserve the difference between
+   absolute power, full-scale and relative units. Never compare unrelated
+   receiver references as if calibrated.
+7. `sweeps.py` handles up to 1,536 segments and 4,096 bins separately.
+   `radio_telemetry.py` keeps contextual reports distinct from measurements.
+   A late overlap can annotate history without changing the decision.
+   `integration.py` retains 24 recent rises. `transport.py:117-167` limits
+   snapshots and single-event export to admins. Keep complete spectra off
+   the automation bus. `receiver_health.py` tracks missing reports, not a
+   drop in environmental power.
+8. `receiver_paths.py` describes available evidence, not ownership or
+   control. `panel.js` renders the admin sidebar; `sensor.py` and
+   `binary_sensor.py` must remain useful without a browser. The package
+   has no business importing `collectors/` or `receiver_broker/` at runtime.
+
+## Work order
+
+All tasks below are **proposals**, not completed work. Roles describe
+responsibility, not assignments to people. Each ID is a reviewable change
+or an explicit external gate; there is no invented delivery date. Before
+coding, reproduce the relevant failure on the current SHA. If already fixed,
+record the closing test and skip that change. For each new behavior, run
+one failing test for the right reason, make it pass, then run the wider
+suite. Do not mix catalog changes, releases and feature work in one PR.
+
+| Order | Work | Prerequisite | Outcome |
+| --- | --- | --- | --- |
+| P0 | CAT-1, REL-1 | Fresh reads | Freeze one candidate |
+| P0 | UI-1 | jsdom probe | Stop hidden polls |
+| P1 | API-1 → UI-2 | Size fixture; UI-1 for client | Scoped replies |
+| P1 | MESH-1 → PATH-1 | Mixed entries | Expose gaps |
+| P1 | CORE-1, QA-1 | Integrated changes | Test compatibility and cost |
+| Gated | REL-2 | REL-1, authorization | Publish verified version |
+| P2 | OBS-1 to OBS-3 | PATH-1, QA-1 | Broaden passive data |
+| P2 | RX-1 → RX-2 → RX-3 | Simulate; gate hardware | Qualify RX |
+| P2 | PKG-1, UX-1 | See individual gates | Optional deployment |
+| P2 | EVAL-1 to EVAL-3 | Frozen workloads | Test claims |
+
+CAT-1 runs independently of the product. A release-only decision can keep
+0.17.0 to the audited Bluetooth change; the new UI and mesh work can
+ship separately. If included, freeze again and apply all applicable
+acceptance tests to that new SHA. After publication do not reuse an issued
+version. Physical or research work must not block a properly scoped passive
+release, nor ride along as an unverified feature.
+
+## Immediate fixes
+
+Run the [three baseline probes][probes] in a disposable clone. They need no
+customer installation, external receiver or real-world data.
+
+### UI-1: Stop hidden polls
+
+**Frontend, first change.** `panel.js:821-833` starts a four-second
+interval on mount, and `:864-899` checks connection but not visibility.
+The jsdom probe observed one call at mount and one more in a hidden
+4.3-second window. This proves scheduling, not real browser throttling
+or the amount of energy saved. It does not show a new radio query.
+
+1. In [the panel tests](../tests/panel.test.mjs), extend `controlTimers`
+   and `mount` with explicit visible/hidden document state and cleanup.
+   Assert the request type and count. First fail on visible → hidden
+   followed by a poll. Also mount hidden. For ordinary tests, use a visual
+   document so jsdom defaults cannot mask a real visibility check.
+2. In [the panel](../custom_components/spectrum_observatory/panel.js),
+   register one listener per connected element on its owning document.
+   Stop the interval and detach any queued refresh on hide. Guard timer,
+   connection, selection and pending-call reentry. Remove the listener,
+   observer and timer on disconnect. Resume once when visible and eligible;
+   coalesce with reconnect rather than replaying missed ticks.
+3. Retire a stale UI response without pretending the underlying HA request
+   was cancelled. Preserve the two-call transport ceiling and the existing
+   eight-second snapshot deadline. Do not invalidate an authorized export just
+   because the user switches apps. Still revoke on role, connection or
+   identity loss, expiry and unmount. Ignore replies from earlier scopes.
+
+**Accept:** over 15 controlled hidden ticks, zero newly issued snapshots;
+one eligible refresh on return, one active interval after repeated cycles,
+no listeners or queued work after removal. Exercise hide during timeout,
+source changes, both slots occupied, pending export, role loss and remount.
+Keep HA entity and watchdog tests green. Run `npm test` and the hosted
+layout job. **Rollback:** revert this frontend change independently; no
+option, schema or backend migration is needed.
+
+### API-1: Make detailed payloads opt-in for new clients
+
+**Core and protocol.** `integration.py:311-350` resolves a live track and
+asks for both power and survey details even outside their workspaces.
+`power.py:415-443` copies the waterfall. The constant 512-bin, 48-row
+fixture serialized **156,452 bytes** for one selected detail object alone.
+That is neither a maximum nor a measured network cost. An empty instance
+does not always send a full waterfall.
+
+1. Add a deterministic snapshot-size fixture using `PowerFeed` and the
+   existing sweep parser. Exercise empty, passive only, one full track,
+   multiple sources, full survey and simultaneous histories. Freeze time.
+   Record compact UTF-8 bytes, compressed bytes and call counts separately.
+2. Extend the admin snapshot schema with a proposed optional `view` enum:
+   `summary`, `power` or `survey`. Missing means the existing full shape.
+   Reject unknown values and invalid selectors. Preserve the old call
+   signature for existing tests and old panels. Explicitly identify the
+   view returned; a deliberately omitted detail is not an offline source.
+3. Build summaries from the same clock pair. Skip the unrequested detail
+   functions entirely, not just their serialization. Keep alarm, receiver
+   health, paths, source availability, recent summaries and timestamps
+   consistent. Inspect all consumers of `data.power` and `data.sweep`,
+   including `describe_paths`, before deciding which summary fields to add.
+4. Exercise `tests/ha_smoke.py` through the real admin WebSocket. Compare
+   legacy and scoped answers, require non-admin denial, and prove that
+   source replacement, unload, opt-out and expiry reveal no previous bins.
+   Ensure summaries cannot request full event evidence. At frozen time,
+   compare legacy → scoped → legacy and prove no shared source object or
+   cached trend was mutated.
+
+**Accept:** zero detail calls and no bin or waterfall arrays in summary;
+selected views match the legacy values for their requested detail.
+Record before/after sizes per fixture. Proposed budget: at least 80% fewer
+uncompressed bytes for the one-full-track case with otherwise empty
+sources, without dropping any summary answer. Report all other workloads
+even if they show little gain. **Rollback:** return the client to the
+legacy request before removing server support for the new field.
+
+### UI-2: Request only what is visible
+
+**Frontend, after UI-1 and API-1.** Make `#showPage`, `#refresh` and the
+request identity agree on the workspace and source. Overview, Radio sources
+and Events request summary. Live spectrum and Surveys request only their
+own detail. Preserve the separate, explicit export action. Show waiting,
+not an empty chart or a false alarm transition, until a fresh detail arrives.
+
+- In DOM tests switch pages and sources before the first response resolves.
+  Include A → B → A with the original reply resolving last. Never flash
+  an old chart or reset the current export. Confirm a hidden tab stays
+  silent. Recheck transport pressure, timeout and selection eviction.
+- Test an old panel against the new server. For a cached new panel with an
+  old server, use only a narrowly recognized unsupported-schema fallback,
+  once per connection. Never reinterpret denial, offline state, timeout or
+  malformed content as permission to retry with more data.
+- Compare hosted desktop and phone scenarios against the archived images.
+  A design change can alter pixels; review it rather than updating a fixture
+  to hide a regression. Record requests and bytes per workspace transition.
+
+**Accept:** one coalesced refresh per eligible change, no hidden retries,
+no old detail flashed as fresh, and identical automation state with or
+without the sidebar. **Rollback:** revert UI-2 alone; an additive server
+remains compatible with the legacy panel.
+
+### MESH-1: Distinguish partial coverage from a healthy subset
+
+**Integration, can run alongside UI-1.** `MeshCache._read` in
+`mesh_observations.py:225-243` filters to loaded entries before calling a
+provider. One loaded OTBR entry and the same entry plus one in setup retry
+both produced `state: loaded, routers: 1`. The loaded count is truthful;
+the other configured entry is invisible. This was reproduced for OTBR,
+not asserted as a measured radio outage or a failure of every provider.
+
+1. Start with `tests/test_mesh_observations.py`. Keep the loaded-only
+   fixture. Add a retrying sibling, a disabled sibling, all unavailable,
+   ignored entries, an exception, cap overflow and a recovery. Decide
+   explicitly which disabled entries are excluded from expected coverage.
+   Do not treat intentional opt-out as a fault. Test disabled siblings
+   exactly at the four-entry cap and just beyond it.
+2. Carry a bounded availability summary alongside usable rows, for example
+   `coverage: partial` plus anonymous loaded and eligible counts when known.
+   Keep existing measurements and units. Do not invent counts when the
+   four-bridge cap prevents a complete pass. Keep no-data, not-configured,
+   not-loaded, unavailable, stale and incomplete distinct. No entry IDs,
+   names, topology, addresses or credentials cross this boundary.
+3. Test ZHA, Z-Wave JS, Matter and OTBR independently with in-memory
+   models in `tests/mesh_ha_smoke.py`. Include a mixed Matter bridge with
+   multiple transport rows, so one missing entry is not counted once per
+   transport. Exercise 30-second refresh, 75-second expiry, clock reversal,
+   opt-out, reload and return to full coverage. Prove no companion commands.
+4. Extend `receiver_paths.py` and the panel together. Keep the existing
+   version if additions are genuinely optional; otherwise introduce a
+   versioned reader with old-fixture support. Include a plain explanation:
+   one entry loaded, another has not loaded. Do not report RF silence.
+
+**Accept:** mixed and complete fixtures now differ; loaded data remain
+usable, stale values disappear, an unsupported model affects its family
+only, and opt-out removes rows. **Rollback:** revert projection and UI as
+a unit. No storage migration or reconfiguration of companions.
+
+### PATH-1: Explain what can actually be observed
+
+**Integration and UX, after MESH-1.** Extend the existing
+[Receiver paths](receiver-paths.md), not a parallel device registry.
+A path is a source plus evidence type. Do not count aliases and different
+views of the same cache as independent hardware.
+
+- Define a contract fixture for evidence kind, observation scope, source
+  state, freshness basis, optional measured time, check age, limitations,
+  units, and safe next step. Unknown must be representable. Provide an
+  accessible plain-language description before optional technical fields.
+- Keep an empty AP cache, missing survey, administratively down interface,
+  disabled channel, stale counter, unconfigured feed and receiver outage
+  distinguishable. Offer one relevant action, such as checking an existing
+  integration, not an instruction to install an SDR for a cache problem.
+- In `tests/test_receiver_paths.py` and DOM tests cover all combinations
+  of metadata only, fresh passive observations, survey only, a live RF
+  advisory and a stale source. Preserve existing status precedence.
+  Compare a local/relay alias pair with an independent-source control.
+  A path must not corroborate itself or disclose the fixture identifiers.
+
+**Accept:** each row states what was read and what remains unknown, even
+when all values are empty. No new query, permission, polling task or
+logical device is created by rendering it. **Rollback:** remove optional
+row fields and their renderer; retain underlying observations.
+
+## Release and compatibility gates
+
+### CAT-1: Protect the existing submission
+
+**Project maintainer, external review pending.** Follow the
+[HACS evidence matrix](hacs-readiness.md) rather than resubmitting. The
+original PR referenced v0.15.0, correctly released after its validators.
+The current stable is newer. Do not change upstream solely to refresh a
+link. The chronological record and all current check links are in
+[catalog.json](evidence/2026-12-17/catalog.json). The generated feed was
+not independently verified. An open PR is not default inclusion.
+
+**Accept:** preserve the custom link while waiting. After merge and the
+scheduled scan, prove discovery and install on an empty supported client
+without adding a custom link. Verify an existing custom installation can
+update without duplication. **Fallback:** if a review or scan fails,
+retain the working custom route and correct the documented cause. Do not
+claim catalog availability, solicit reviews or open a replacement PR.
+
+### REL-1: Qualify one release commit
+
+**Release engineer, no publication here.** Start by choosing the exact
+commit and confirming that its intended scope is approved. A documentation
+commit changes the whole-tree archive even when all runtime files match.
+Use [the release checklist](release-readiness.md) and
+[the packaging implementation](../release_tools/candidate.py).
+
+1. Record remote `main`, commit, tree, diff from the latest released tag,
+   intended version, Core floor, changelog, component file count and panel
+   digest. Stop if remote refs moved, there is an unexpected diff or an
+   existing tag points elsewhere. Match `manifest.json` to the intended
+   version and `hacs.json` to the actual minimum. No source ZIP override.
+2. From a clean clone run the [handoff commands](../AGENTS.md). Build the
+   bundle outside the checkout. The command below uses the version in the
+   checked-out manifest as a validation input, **not** a tag creation step.
+   Compare to the independently chosen version in step 1.
+
+```sh
+set -eu
+sha=$(git rev-parse HEAD)
+work=$(python -c 'import tempfile; print(tempfile.mkdtemp())')
+manifest=custom_components/spectrum_observatory/manifest.json
+tag=$(python -c '
+import json, sys
+print("v" + json.load(sys.stdin)["version"])
+' < "$manifest")
+python -B -m release_tools.candidate --commit "$sha" --tag "$tag" \
+  --output "$work/bundle"
+(cd "$work/bundle" && sha256sum --check --strict SHA256SUMS)
+```
+
+The remaining release checks use the chosen commit, not the working tree:
+
+1. Inspect the literal SHA's [Verification workflow][workflow] and
+   [Marketplace workflow][marketflow]. Require both native jobs, the
+   browser job, the retention job, HACS with no ignores and hassfest.
+   Verify the checkout, `REPOSITORY_REF`, workflow event, runner
+   architecture, actual nonempty test summaries and job conclusions.
+   A PR merge ref, skipped job, tag or previous green run is insufficient.
+2. Cross-check native source hashes, retained bundle transport digest,
+   inner ZIP checksum, `candidate.json`, file list and each blob. Compare
+   GitHub-generated archives by member bytes, not wrapper hash. Verify the
+   installed component has its license and icon; exclude docs, development
+   dependencies and native tooling from the **installed component**, not
+   from the full source proof. Re-run the separate Soapy workflow for
+   relevant changes or a native package claim. Do not infer it ran from a
+   docs-only push. Run CORE-1 and QA-1 for the scope being released.
+3. Rehearse the exact prior stable → selected version with
+   `tests/marketplace_release_smoke.py`. The workflow currently names
+   v0.16.0 and its commit. If stable advances, update both together for the
+   **next** release. Reject a self-upgrade masquerading as compatibility.
+   Preserve incompatible-version denial, all-byte rollback, restart,
+   settings resave, existing credentials and panel cache invalidation.
+
+**Accept:** one immutable SHA, no missing or failed required job, human
+review of scope and captures, matching hashes and a successful recovery
+exercise. **Stop:** any mismatch, permission ambiguity or unknown source
+means no promotion. Preserve the prior stable and correct the input before
+restarting from step 1. Checksums prove integrity, not signer identity.
+
+### REL-2: Publish and verify only when authorized
+
+**Release maintainer, blocked on a separate publication decision.** Use a
+full, non-prerelease GitHub Release only after successful validation of the
+selected source. Review a draft first. State the actual comparison baseline,
+visible changes, limitations, Core floor, restart behavior and recovery.
+Attach the checked `candidate.json`, `SHA256SUMS` and matching versioned
+source ZIP; do not make an Actions artifact the installation contract.
+
+- Verify the draft target and assets before publication. Afterwards verify
+  the immutable tag resolution, `draft=false`, `prerelease=false`, latest
+  intended release, publication time after the gates, downloaded asset
+  digests and GitHub source members. Record public links and a sanitized
+  receipt. Never attach credentials, raw logs or a user's configuration.
+- With separately approved access, test the actual offered tag through
+  Marketplace Add from link in disposable Core. Verify installed bytes,
+  configuration, panel, snapshot, restart as applicable and removal.
+  If live authorization is unavailable, say so. Replay cannot replace it.
+- If a bad version becomes public, stop recommending it. Preserve its
+  identity and the diagnostic record. Validate the last compatible version
+  in isolation against an equivalent backup and publish a reviewed forward
+  fix when authorized. Never move a released tag or blindly downgrade a
+  migrated live configuration. Restore only through an approved recovery
+  procedure, never as part of this test.
+
+### CORE-1: Keep lifecycle and access boundaries testable
+
+**Core maintainer.** Extend the current pinned Core floor with a separately
+pinned, supported newer version when available. Resolve the real image
+index and both native platforms. Keep the floor, new stable and any future
+preview results separate. Do not silently relax the floor after a failure.
+
+- Add a compatibility matrix covering `async_add_entry`, late activation
+  failure, retry, repeated unload/reload and two rapid options changes.
+  Hold the hardware and link tasks independently while advancing ordinary
+  ticks. A stale completion must not publish into a replacement runtime.
+- Verify both HA user roles on snapshots and exports, plus credential
+  rotation, removal, disabled routes, malformed and oversized streamed
+  bodies, independent intake budgets and source expiry without polling.
+  Assert no operational secret appears in logs, events, HTML or exports.
+- Keep a real Core installer rehearsal for custom entry, failed activation,
+  upgrade and uninstall. Use the existing no-network fixture with synthetic
+  storage. Record which APIs are private companion model dependencies.
+  A changed companion shape must degrade to unavailable, not crash setup.
+
+**Accept:** unchanged permissions, no duplicate sidebar, timers or leaked
+subscriptions, no published state after unload, byte-for-byte recovery and
+working setup on all claimed versions. **Rollback:** revert the incompatible
+adapter change and its advertised support, not the failure checks.
+
+### QA-1: Bound cost and verify the whole sidebar
+
+**Test owner, required for any affected surface.** Reuse the pinned test
+dependencies and the limits in [Verification](verification.md). Use one
+bounded local process at a time for load work, disposable storage, no
+production config, no devices, no network in Core rehearsals and no local
+browser. Use approved hosted synthetic rendering for layout proof.
+
+1. Add workload fixtures for missing inputs, passive only, 2,048 selected
+   Bluetooth records, repeated identical timestamps, full histories, dense
+   power and survey data and a stalled transport. Record setup separately
+   from steady-state p50/p95 update and render time, compact and compressed
+   response bytes, outstanding calls, lag, retained rows and process RSS.
+2. Run the [Bluetooth workload][ble-load] on the pinned source.
+   The one synthetic `BluetoothCache.record` run used 120 checks and
+   reported 0.595 ms median, 0.694 ms p95 and 8,401 history JSON bytes.
+   It excludes creating records and the initial pass. Do not turn one
+   machine's timing into a cross-platform guarantee. Compare the same
+   workload and runner class across at least three paired runs. Investigate
+   a repeatable increase above 20% in p95 or peak memory before approval.
+3. Check keyboard tabs, focus when a source disappears, visible labels,
+   non-color cues, narrow displays, dark and light themes, reduced motion,
+   enlarged text, no-data guidance, stale intervals and the example label.
+   Check the chart cursor when history is evicted. Report any manual
+   assistive-technology testing separately from DOM assertions.
+4. Keep `tests/sidebar_preview.html` synthetic. In `tests/sidebar_browser.py`
+   use the existing mask/restore priming cycle, then the two measured
+   cycles, layout bounds and negative controls. Check the actual downloaded
+   PNGs. Never relax thresholds to conceal a timing issue.
+
+**Accept:** no work after disconnect, no growth beyond caps, no evicted
+state returning, no private label in public evidence, no clipped controls
+or unlabeled fabricated trace. Require paired numbers for a performance
+claim. **Rollback:** revert the costlier or inaccessible change and retain
+the test that exposed it. An unavailable runner is not a pass.
+
+## Passive coverage roadmap
+
+The product goal is to **use every safe observation**, not to claim that
+every radio can measure a spectrum. Add one adapter contract at a time.
+Each must state where it runs, what it reads, its side effects, time basis,
+units, limits, opt-out and cleanup. Prove equivalent diagnostic value from
+existing information before adding a new read. See
+[product scope](../PRODUCT.md).
+
+### OBS-1: Wi-Fi and Bluetooth continuity
+
+**Observation maintainer, after PATH-1 and QA-1.** Build a fixture matrix
+around `observations.py`, `nl80211.py`, `wifi_link.py`, `wifi_hardware.py`,
+`wifi_interface_flags.py`, `remote_wifi.py` and the existing cache relay.
+
+- Give each Wi-Fi backend the same empty, partial, denied, disappearing,
+  unassociated, roamed, reset, multi-link and busy-counter scenarios.
+  Keep one deadline for the station query and its association rechecks.
+  Ambiguous peer, channel or identity means no delta. Use existing data,
+  never monitor mode or an active scan. Keep aliases separate for local
+  and remote observations; do not sum overlapping AP counts as unique.
+- Chart only consecutive comparable values. Show busy time only when the
+  driver provides a valid interval. Distinguish an operating-channel
+  survey from wideband RF. Show why a link statistic disappeared. Add
+  assertions to `test_wifi_link.py`, `test_wifi_station.py`,
+  `test_wifi_interface_flags.py`, `test_wifi_phy.py`, `test_nl80211.py`
+  and `test_observations.py` under `tests/`.
+- Extend `tests/test_ble_signal_history.py` and the Core harness for
+  multiple proxies seeing one device, selected-record replacement, missing
+  RSSI, no scanner and a partial roster. Exercise the 20-second interval
+  limit, the 40-second stale boundary and wall time drifting by more than
+  two seconds relative to elapsed time. Start fresh after a stale gap.
+  Preserve existing cursor and missing-interval semantics. Never publish
+  advertiser addresses, scanner identifiers or a packet count estimate.
+
+**Accept:** one cache pass per scheduled observation, no additional RF or
+network demand, no stale resurrections or invented zeroes. A missing Wi-Fi
+backend must not stall Bluetooth, mesh or an independent RF receiver.
+**Rollback:** remove any new derived series, keeping simpler cache results.
+
+### OBS-2: Zigbee, Z-Wave, Thread and Matter
+
+**Companion maintainer, after MESH-1 and PATH-1.** Add separate, pinned
+model fixtures per family. Use the existing cache translation boundary in
+`mesh_observations.py`. Add a timeline only for meaningful report times;
+if only cache-check time exists, graph availability, not new measurements.
+
+| Source | Safe evidence | Do not infer |
+| --- | --- | --- |
+| ZHA | Cached RSSI and LQI ranges | Whole link or calibrated LQI |
+| Z-Wave JS | Reported counters and indexed RSSI | Loss or MHz from index |
+| OTBR | Loaded entry coverage | Physical devices or signal strength |
+| Matter | Thread CCA, Wi-Fi RSSI, Ethernet presence | Active route |
+| Managed signals | Explicit source, unit and HA write | RF sample time |
+
+For integrations without a documented cache contract, first use the
+existing aggregate or managed-signal route. For example, evaluate already
+published Zigbee bridge statistics only if their units, age and ownership
+can be established. Do not query a coordinator for missing samples. Preserve
+Z-Wave's distinction between a real report and a model initialized with
+zeroes. Matter is not a radio. Report only available transport data:
+Thread channels and cumulative clear-channel assessment errors, Wi-Fi
+RSSI and Ethernet presence. Wired evidence is not RF. Never read a Thread
+dataset or infer a network route. For new cumulative counters require
+stable identity, scope, timestamp and known reset semantics; suppress
+uncertain deltas. Keep anonymous histories
+bounded by time and count. Limit load before traversing large collections.
+
+**Accept:** exercise the actual pinned models with no devices, network or
+companion startup. Test missing fields, unsupported versions, zero versus
+unknown, stale writes, resets and reassignment in the mesh and managed
+signal suites. Neither a bridge outage nor an RSSI change can assert a
+power rise. **Rollback:** disable only the new adapter path, leave the
+underlying integration and its configuration untouched.
+
+### OBS-3: Independent evidence and incident review
+
+**Telemetry maintainer, after PATH-1.** Trace `radio_telemetry.py`,
+`power.py`, `receiver_health.py`, `integration.py` and `transport.py`.
+Preserve the current event contract. Add a bounded, admin-only explanation
+of why a context report did or did not match. Require a reported time
+window and frequency overlap. Keep clocks, gaps, unknown bands and units
+visible. Never infer causation or a second witness from duplicate routes.
+
+- Test both interval edges, partial-bin overlap, late telemetry, expired
+  records, wrong band, a noisy source and a missing clock. Preserve the
+  original bins, decision-time reference and event fields even after
+  replacement of the live track. Export one event only. Reject the evicted
+  ID after the 25th event insertion and all non-admin requests.
+- Use `tests/test_radio_context.py`, `tests/test_radio_telemetry.py`,
+  `tests/test_rise_events.py`, `tests/test_receiver_health.py` and the real
+  Core harness. Stop source traffic with no panel polling and prove expiry
+  still changes the correct health entity, not an attribution alarm.
+- Check the [automation example](../examples/corroborated_rf_advisory.yaml)
+  against the unchanged contract. Do not enable an automation, persist
+  full spectra or export site names as part of this work.
+
+**Accept:** a late report may change historical context only. A recorded
+survey never drives the live detector. UI, export and event state agree on
+what was known when. **Rollback:** keep the existing summary and export;
+remove only the additional explanations.
+
+## Receiver qualification
+
+There is no requirement to acquire more equipment to complete the software
+work below. The default path remains pure observation. If dedicated hardware
+and separate authority are missing, stop at virtual qualification. Shared
+Wi-Fi, Bluetooth, Zigbee, Z-Wave and Thread radios are never test substitutes.
+
+### RX-1: Complete the software conformance matrix
+
+**Receiver maintainer, device-free.** Use the
+[existing hardware-independent strategy](receiver-compatibility-testing.md).
+The first PR adds a named capability matrix and missing negative cases,
+not another vendor allowlist. Label a result as parser, driver double,
+native virtual module, historical recording or physical test. Never upgrade
+one evidence class into another.
+
+1. Pin the mode, API, ABI, sample format, units, timing source, MTU, range,
+   clock assumptions, failure behavior and cleanup expected per profile.
+   Extend `tests/soapy_native/receiver.cpp` and `tests/soapy_image_smoke.py`
+   only in their isolated build context. Verify the stock image cannot
+   discover the fixture, and its default software check opens no receiver.
+2. Test `collectors/soapy_rx.py` and `collectors/continuous.py` with CF32,
+   CF64 and interleaved CS8, CS16 and CS32. Cover both tone directions,
+   actual returned counts, unsupported packed formats, short reads, early
+   ends, overflow after valid FFTs, timestamp jumps, cancellation and
+   failed cleanup. Use distinct tones before and after the gap. Verify
+   linear-power averaging separately from peak hold and mark unknown
+   reference levels as relative, not dBm.
+3. For `SpectrumWindow`, `read_burst`, `continuous_frames` and
+   `LatestPublisher`, test a slow consumer and bounded disconnection.
+   Count skipped windows, preserve timing provenance, discard incomplete
+   FFTs and require no stale backlog on reconnect. Check stream deactivation
+   and close order on every exit. Do not silently retry a wedged device.
+4. Exercise `collectors/ath_fft.py`, `sigmf_survey.py` and `sweep_csv.py`
+   through the existing import tests and Core survey path. Cover malformed
+   headers, byte order, offsets, retunes, duplicates, unknown measurement
+   time and unsafe inputs. Keep imported captures read-only, time-honest
+   and out of alarms. Preserve [FFT recording limits](wifi-fft-recordings.md).
+
+**Accept:** both native architectures exercise the real binding and all
+claimed formats, verify frequency and magnitude tolerances, no partial
+publish, bounded buffers and clean exits. Save profile, fixture hashes,
+image IDs, counts, negative controls and unresolved cases in the repo.
+**Rollback:** revert the unsupported profile, do not force a fallback
+encoding or change a system driver.
+
+### RX-2: Prove a broker lifecycle with fake drivers only
+
+**Host-service maintainer, after RX-1.** The current
+[planner](../receiver_broker/planner.py) chooses among offers and grants;
+it does not implement ownership. Follow the
+[architecture](receiver-architecture.md).
+Do not add a Core shell command, a network listener or a live provider in
+this phase. The following modules are proposed, not current interfaces.
+
+1. Add `receiver_broker/registry.py` for local provider descriptions,
+   generation, supported operations and physical conflict groups. Resolve
+   aliases locally. Unknown state, ambiguous ownership, stale grants,
+   unsupported wake effects and administrative or RF blocks must deny
+   stateful work. Observation must remain possible without a grant.
+2. Add `receiver_broker/leases.py` for atomic acquisition per conflict
+   group, generation fencing, expiry on a monotonic clock and explicit
+   revocation. Include the whole operation, waits and cleanup in finite
+   budgets. Never derive execution rights from a data-ingest credential.
+3. Add `receiver_broker/session.py` with a fake adapter and fake clock.
+   Model plan → reserve → revalidate → acquire → receive → release →
+   verify. Check ownership before each transition. Cancel on budget,
+   disconnect, replacement or consent loss. Restore only state this lease
+   owns. If recovery is uncertain, quarantine the physical conflict group,
+   surface a fault and forbid automatic retry. A stale completion must
+   never release a new job.
+4. Add `tests/test_receiver_leases.py` beside `test_receiver_broker.py`.
+   Interleave two aliases, stale revision, duplicate request, competing
+   owners, unplug/replug, blocked state, crash, lost acknowledgement,
+   shutdown and failed cleanup. Record the ordered fake calls. Inject a
+   failure at each transition. After a failed release, deny a second alias
+   even after lease expiry. No real device enumeration, wake, active
+   discovery or transmit operation belongs in this test suite.
+
+**Accept:** at most one owner per physical domain, no calls beyond the
+allowed fake operations, no acquisition on denial and exactly one verified
+release or explicit quarantine after acquisition. Keep the planner CLI
+read-only. **Rollback:** remove the simulation modules independently of
+Core. The old planner is still usable and no device state has changed.
+
+### RX-3: Gate physical support by an approved profile
+
+**Hardware qualification owner, externally gated.** No new access is
+approved by this plan. A physical test requires a specific, already
+available, isolated receive-only device with proven exclusive ownership,
+a supported driver contract, an agreed resource ceiling and an approved
+recovery procedure. Ambiguous probe effects, shared use or no suitable
+receiver means **not tested**. Do not enlist an operating home as a lab.
+
+- Before a controlled trial, record only a non-identifying compatibility
+  profile, expected reference, tolerance, budget and stop conditions. Use
+  an independent known reference. No active scan, transmission, service
+  restart, driver change or automatic wake is authorized.
+- Qualify a bounded snapshot before a longer receive test. Measure actual
+  sample rate, gap and overflow rate, reference error, latency, CPU, peak
+  memory and cleanup. Stop on competing ownership, interference with other
+  work, unexpected state, resource pressure, timeout or failed teardown.
+  Never repeat a failing hardware test automatically.
+- Require independent acceptance of the result, stop behavior and recovery.
+  Record supported and unsupported modes and the exact tested range. A
+  single device cannot qualify a different firmware, antenna or band.
+
+Record the profile and evidence class, scope approval, start and stop
+conditions, before/after ownership, expected versus actual sample rate
+(samples/s), offset error (Hz), gaps and overflows (counts and duration),
+p95 delay (ms), peak RSS (MiB), CPU use (percent of one core), teardown
+outcome and verdict. Set numeric limits and an abort action for each
+resource **before** the trial. A missing limit or result fails that claim.
+
+**Accept:** all predeclared limits pass, exclusivity and recovery are
+verified and no unrelated state changes. **Rollback:** leave the profile
+unavailable; any recovery outside proven ownership needs the operator.
+No physical result is required to preserve existing passive functions.
+
+### PKG-1: Separate image distribution from the integration
+
+**Package maintainer, after RX-1.** Reuse the
+[package workflow](../.github/workflows/soapy-package.yml) and
+[deployment notes](soapy-collector-container.md). A working Dockerfile
+is neither a published image nor an automatically installed HA OS app.
+
+- Evaluate the exact non-root runtime on each native architecture. Retain
+  image IDs, immutable base and manifest digests, source and binary package
+  versions, licenses, bill of materials, provenance and advisory review.
+  Require documented disposition of unresolved findings, never suppress
+  them. Keep test modules, compilers and machine inventory out of the image.
+- Prove a clean install by digest, software-only startup, no implicit
+  device discovery, bounded and redacted diagnostics and rollback to a
+  known-good digest. No privileged mode or broad device mounts. Keep
+  the data channel opt-in and separate from any control policy.
+- If distribution is authorized later, test the exact staged multi-platform
+  image before promotion and verify registry contents afterwards. A
+  repeatable test by digest is not a reproducible build. Pin a package
+  repository snapshot and compare rebuilds before claiming the latter.
+  Require RX-3 for hardware claims. Do not imply the standard HA package
+  installs a receiver service or provisions device access.
+
+**Accept:** reproduce both software checks from a documented digest with
+matching evidence, license and failure behavior. **Rollback:** withhold
+promotion or return the optional deployment to its previous qualified
+image; never change the working integration to mask an image failure.
+
+### UX-1: Keep advanced hardware optional
+
+**Frontend and onboarding, after PATH-1.** In `config_flow.py`, translations
+and the sidebar, start with what is already observable. Explain missing
+coverage in one sentence and show a useful passive chart first. Advanced
+receiver setup stays collapsed unless selected. Keep a synthetic example
+visibly labeled, with no path into events or stored measurements.
+
+- Test no receiver, reporting, delayed reports, wrong configuration,
+  rotation, quiet receiver, revoked access, restart and removal. Preserve
+  opt-outs across upgrades and unchanged form submissions. Make it clear
+  when an action would involve a different host or another service.
+- If a supported service exists later, design explicit pairing, validation,
+  revoke and uninstall as separate steps. Require RX-2, RX-3, PKG-1 and a
+  separate authorization review before live controls. Never enumerate or
+  activate devices simply because the settings panel was opened.
+
+**Accept:** a new user can tell what is working, what is missing and where
+to inspect a real observation without a collector or terminal. Run an
+observed usability exercise before claiming that users can reliably do so;
+DOM tests alone cannot establish comprehension. **Rollback:** retain the
+current passive setup and manual documented collector route.
+
+## Evaluation and claims
+
+### EVAL-1: Reproduce detector limits before tuning
+
+**Signal-processing reviewer, offline only.** The current
+[RF replay](rf-alert-replay.md) found four of nine labeled synthetic events,
+five misses and one unmatched advisory. Controlled digital additions on
+two measured backgrounds gave two detections and four misses. Two short
+unmodified recordings were unlabeled, not evidence of a zero field false
+alarm rate. A legitimate power change can be an unwanted alert for a
+particular application. No inference about intent follows from it.
+
+1. Reproduce the
+   [recorded result](../benchmarks/results/rf_alert_replay_wss24.json)
+   through `benchmarks/rf_alerts.py` and the real parser and detector. Add
+   labeled tests for onset during learning, changing gain, isolated and
+   adjacent bins, short bursts, dropped windows, reset and slow drift.
+   Keep separate expected outcomes for receipt time and measurement time.
+2. Before evaluating a new threshold, freeze a protocol: independent
+   recording-level splits, operating points, units, matching tolerance,
+   minimum exposure, baseline, confidence method and acceptable trade-off.
+   Keep a recording and all its derived additions in the same split.
+   Match events one-to-one in time and frequency. Report false advisories
+   per observed hour only on labeled exposure, recall, precision, detection
+   delay, abstentions, gaps and support by profile. Report unscored time.
+3. Run a candidate in replay only. Compare the same eligible windows and
+   also report all windows. Keep the original result, failures and input
+   hashes. If no independent labeled data exist, defer a field claim.
+
+**Accept:** reproduce old counts and negative controls first. Promote only
+if the predeclared gates pass on independent inputs, resource budgets hold
+and a separate review accepts the change. **Rollback:** preserve the
+existing detector and event schema. Do not tune against the test set.
+
+### EVAL-2: Keep prediction experimental
+
+**Research maintainer.** The [loss benchmark](offline-loss-benchmark.md)
+did not beat persistence. The [multi-radio pilot](offline-multi-radio-pilot.md)
+compared 675 common windows with only ten positives. Additional signals did
+not establish a reliable benefit. Do not add a prediction sensor or change
+alarm policy on these results.
+
+- Extend `benchmarks/link_loss.py`, `nist_loss.py` and `vehicle_fusion.py`
+  with independently licensed data from other topologies and days where
+  available. Pin source versions, hashes, extraction bounds, provenance
+  and missingness. Keep training and scoring windows disjoint. Reject any
+  feature whose timestamp cannot be shown to precede the target.
+- Re-run persistence, local-only, aligned and past-only controls on the
+  same cases. Perturb held-out labels and verify learned parameters and
+  cutoffs do not change. Publish Brier error, lead time, false alerts,
+  support and abstention by split. Retain the original promotion criteria.
+
+**Accept:** independent splits meet the registered criteria without a
+leakage or coverage regression. Otherwise record a negative result and
+keep the experiment offline. **Rollback:** remove the new experimental
+scorer; no running HA behavior should have changed in this phase.
+
+### EVAL-3: Make only matched comparisons
+
+**Benchmark owner, after EVAL-1 and EVAL-2 for corresponding claims.** The
+[existing comparison](comparative-evidence.md) asks a narrow Bluetooth
+scanner-recency question. At 2,048 selected synthetic records the compact
+Core response was 477,185 bytes versus 1,256 bytes for receiver paths,
+379.92× in that workload. The compressed sizes were 14,247 and 264 bytes.
+This is not the whole snapshot, an accuracy improvement or a ranking of
+projects. A narrower answer than either response could be smaller still.
+
+1. Repeat `python -B -m benchmarks.bluetooth_payload` in the workflow's
+   isolated Core environment. Match all five fixture sizes, scanner
+   answers and privacy assertions to the
+   [reference result][payload].
+2. Make a separate comparison per task: effort to get the first useful
+   observation, passive coverage under the same permissions, detection
+   quality on shared recordings, matched summary size and sustained UI
+   cost. Pin comparator versions, permissions, hardware assumptions and
+   output fidelity. Exclude unmatched hardware tasks rather than assigning
+   competitors a zero. Do not run tools that take over shared adapters.
+3. Publish raw and compressed sizes, latency distribution, peak memory,
+   missing cases, sample count, uncertainty and regressions. Use identical
+   input hashes and a fixed runner class. A two-order claim needs at least
+   a 100× measured effect on that exact metric with equivalent answers;
+   publish slower or larger results too. Repeat after any schema change.
+
+**Accept:** independent reproduction from committed code and shareable
+inputs. If a comparator or dataset is inaccessible, name the gap and make
+no comparative claim. **Rollback:** retract the unsupported claim and keep
+the measured numbers with their scope.
+
+## Closing a work item
+
+Use this record in a subsequent repository change. Keep proposals separate
+from outcomes. Do not edit historical receipts to make a later run pass.
+
+| Record | Evidence to keep |
+| --- | --- |
+| Scope | Work ID, role, before/after commits, components and policy |
+| Behavior | Reproducer, prior failure, new result, rollback controls |
+| Compatibility | Versions, profiles and architectures tested; exclusions |
+| Tests | Commands, pass/skip counts, reasons, job links, bundle digest |
+| Cost and privacy | Inputs, paired results, caps and redaction checks |
+| Decision | Outcome, residual risk, next ID and any approval needed |
+
+Before handoff, check the exact pushed commit and file list in GitHub, not
+just the local log. Require applicable Actions on that commit. Rebuild the
+receipts from a fresh clone using the [archive guide][evidence]. Confirm
+there is no unpushed branch, stash or untracked project work. Preserve
+unrelated user files; never solve a dirty tree by deleting it. Keep private
+device inventories, raw captures and credentials out of Git. Where a
+measurement depends on private input, retain a safe synthetic reproducer
+and label any difference in scope. A temporary download URL, local archive
+or chat transcript is not a handoff.
+
+[ui1]: #ui-1-stop-hidden-polls
+[rel1]: #rel-1-qualify-one-release-commit
+[base]: https://github.com/strmt7/ha-spectrum-sentinel/commit/f42a98635504deceba9b4b808af879b863180221
+[stable]: https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0
+[candidate]: evidence/2026-12-17/v0.17.0-candidate/verification.json
+[catalog]: https://github.com/hacs/default/pull/16607
+[delta]: https://github.com/strmt7/ha-spectrum-sentinel/compare/c7cfe54354ce7ba5005a74ff866dab6e676af640...f42a98635504deceba9b4b808af879b863180221
+[verify]: https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199800
+[validate]: https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199846
+[soapy]: https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132302520
+[workflow]: ../.github/workflows/verification.yml
+[marketflow]: ../.github/workflows/marketplace-validation.yml
+[payload]: ../benchmarks/results/bluetooth_payload_core_2026_12_2.json
+[ble-load]: evidence/2026-12-17/README.md#reproduce-the-bluetooth-history-workload
+[probes]: evidence/2026-12-17/README.md#reproduce-the-three-findings
+[evidence]: evidence/2026-12-17/README.md

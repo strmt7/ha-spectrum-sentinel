@@ -1,0 +1,718 @@
+{
+  "schema": 1,
+  "observed_utc": "2026-12-17T19:25:49+00:00",
+  "scope": "Historical source audit before the documentation commit. Not a live badge or release approval.",
+  "repository": "strmt7/ha-spectrum-sentinel",
+  "github_repository_id": 1499264213,
+  "base_commit": "f42a98635504deceba9b4b808af879b863180221",
+  "base_tree": "f45c53731b68596c610ccd6ebd1cbef9dd84857a",
+  "tracked_files": 132,
+  "tracked_bytes": 1101141,
+  "structural_pass": {
+    "text": 43,
+    "ast": 79,
+    "json": 9,
+    "image": 1
+  },
+  "tracked_by_root": {
+    "(root)": 14,
+    ".github": 3,
+    "benchmarks": 11,
+    "collectors": 8,
+    "custom_components": 26,
+    "deploy": 2,
+    "docs": 19,
+    "examples": 1,
+    "receiver_broker": 3,
+    "release_tools": 2,
+    "tests": 43
+  },
+  "review_limits": "All paths and bytes inventoried. Structural parsing plus targeted implementation and test reads, not line-by-line certification. Runtime checks are separately scoped.",
+  "git_blob_manifest": {
+    ".gitattributes": {
+      "bytes": 19,
+      "mode": "text",
+      "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c"
+    },
+    ".github/workflows/marketplace-validation.yml": {
+      "bytes": 2097,
+      "mode": "text",
+      "sha256": "171ece708f0024530e2336400eee0ca076de9e58ef84f0f6f1088f1c11945bb9"
+    },
+    ".github/workflows/soapy-package.yml": {
+      "bytes": 4048,
+      "mode": "text",
+      "sha256": "e3a2c5916d9e8401fc722e025eb6793ae4ed11a730094364da0fcb6d784d26d3"
+    },
+    ".github/workflows/verification.yml": {
+      "bytes": 9424,
+      "mode": "text",
+      "sha256": "bd277f82df424193cee0d6c62dedc1040f0c2ea42b01af637e9ff7ab714ba149"
+    },
+    ".gitignore": {
+      "bytes": 223,
+      "mode": "text",
+      "sha256": "6c3b9207ef38216884429d34ac0d7265627314ed44097f495ed0687046f631f7"
+    },
+    "CHANGELOG.md": {
+      "bytes": 7619,
+      "mode": "text",
+      "sha256": "da2a627aa8e58917aa840cb2689627eac8cd2d42346fcca7d588f4eb6f742c79"
+    },
+    "DESIGN.md": {
+      "bytes": 3633,
+      "mode": "text",
+      "sha256": "bf03dadb3cd5ef9c23a14911568d9ce57287cf134b090e8b5dd99ca533806910"
+    },
+    "LICENSE": {
+      "bytes": 1087,
+      "mode": "text",
+      "sha256": "6cff0d7ff6078d38cbf60a4ef22650f705d065c9c72cd6450fdba66ced4bb380"
+    },
+    "PRODUCT.md": {
+      "bytes": 2265,
+      "mode": "text",
+      "sha256": "afe720201a540c2e3c35e9b028c3378843df71f61f7e985b83c421ce803b76d4"
+    },
+    "README.md": {
+      "bytes": 37150,
+      "mode": "text",
+      "sha256": "0672290274aa13d7ef84ce2048ec6eaca0faded05e82c652eddcab57986b60c2"
+    },
+    "SECURITY.md": {
+      "bytes": 1824,
+      "mode": "text",
+      "sha256": "7c741c85857d39b9485037413d6eb47fc3d5ed1fd85f3a847a8b1221c93a5879"
+    },
+    "benchmarks/__init__.py": {
+      "bytes": 82,
+      "mode": "ast",
+      "sha256": "63a30d79c389bf000ad2b121fd14c06258a3c3489bf52345154641a3dd098bbc"
+    },
+    "benchmarks/ath_fft_reference.py": {
+      "bytes": 3632,
+      "mode": "ast",
+      "sha256": "9d75bd34184104495752eb7db1cad3236067c602d3ebd829c8c3f4e9bc79db5e"
+    },
+    "benchmarks/bluetooth_payload.py": {
+      "bytes": 5792,
+      "mode": "ast",
+      "sha256": "1b9603d6ca788c0643566c6208c7d6a784d54701d8da5e19f75e185cd1e43006"
+    },
+    "benchmarks/link_loss.py": {
+      "bytes": 8868,
+      "mode": "ast",
+      "sha256": "62961f8690cf26c1fc3803e90a434abbaefcba2ec8f7daf7180eee0508f6b0a3"
+    },
+    "benchmarks/nist_loss.py": {
+      "bytes": 8471,
+      "mode": "ast",
+      "sha256": "86056286cbd52f565b8e8c3e918b4419fa9cc3188b0def8b9fbf8a9c15db06fb"
+    },
+    "benchmarks/results/ath_fft_reference.json": {
+      "bytes": 2234,
+      "mode": "json",
+      "sha256": "ed7ed6a245aa5dc2aeea0f4d88f7c7f3e5cad275b236adfc4bb1fdbb45be670d"
+    },
+    "benchmarks/results/bluetooth_payload_core_2026_12_2.json": {
+      "bytes": 1601,
+      "mode": "json",
+      "sha256": "ba60709d60dbdc8d08bf2199025a538ab3c1fa1bf6493100bf5a170a8b777553"
+    },
+    "benchmarks/results/rf_alert_replay_wss24.json": {
+      "bytes": 7389,
+      "mode": "json",
+      "sha256": "a69ee0de96a66980125441b22e5cc721c2da883ec6667d2a614da4d3aa3b6183"
+    },
+    "benchmarks/results/vehicle_fusion_6884095.json": {
+      "bytes": 9458,
+      "mode": "json",
+      "sha256": "65cfb5af71018087af90c59e7f8fff6661d96cc33245261f9c7c93c38bbff715"
+    },
+    "benchmarks/rf_alerts.py": {
+      "bytes": 9940,
+      "mode": "ast",
+      "sha256": "8e74f30dc2245ee81831c618fbf1a41146c0d9c505f0dd38a1ec4b0dfb8cbc5b"
+    },
+    "benchmarks/vehicle_fusion.py": {
+      "bytes": 17757,
+      "mode": "ast",
+      "sha256": "7c150be2dae582f6c6bb87ab9a8dbd8f73eb535ac1d659086ab0abbb01a0d4b7"
+    },
+    "collectors/ath_fft.py": {
+      "bytes": 9624,
+      "mode": "ast",
+      "sha256": "12d290b4cbdedec2bdb39653908cc2a00bc8ba7005fae773847124e01a9cb7fe"
+    },
+    "collectors/continuous.py": {
+      "bytes": 11851,
+      "mode": "ast",
+      "sha256": "920ea03386b79df0a18e5206826de91144eb453d5b623142a2f219771d5fb75b"
+    },
+    "collectors/sigmf_survey.py": {
+      "bytes": 10080,
+      "mode": "ast",
+      "sha256": "3b058ead301863db800ce8da258fcad16a51f5ff1116d0fc39a33954c6308d49"
+    },
+    "collectors/soapy_rx.py": {
+      "bytes": 11312,
+      "mode": "ast",
+      "sha256": "1402992b064653857021eb2e7f11b35f7fe19961f1d6802a675430c5a2b65c4c"
+    },
+    "collectors/soapy_sidecar.py": {
+      "bytes": 2507,
+      "mode": "ast",
+      "sha256": "cab35e0ebdd947f645e0aba7618fe4e097689bbe6e104583f1fd72616d0ac802"
+    },
+    "collectors/sweep_csv.py": {
+      "bytes": 6622,
+      "mode": "ast",
+      "sha256": "e862f3219be291852441382b1bf940c8a3c7d8de7cb316e22e55979858075a9e"
+    },
+    "collectors/upload.py": {
+      "bytes": 3077,
+      "mode": "ast",
+      "sha256": "da19cfe59e127bc84d58113c5265d9f848598e676b77e43267d4962c69df8810"
+    },
+    "collectors/wifi_cache.py": {
+      "bytes": 1808,
+      "mode": "ast",
+      "sha256": "f0745ba43539ef1485810ba25e55b0fbe9e54f632b648cb76fc863a7b9ec87bc"
+    },
+    "custom_components/spectrum_observatory/LICENSE": {
+      "bytes": 1087,
+      "mode": "text",
+      "sha256": "6cff0d7ff6078d38cbf60a4ef22650f705d065c9c72cd6450fdba66ced4bb380"
+    },
+    "custom_components/spectrum_observatory/__init__.py": {
+      "bytes": 911,
+      "mode": "ast",
+      "sha256": "14c893a7e237f53084d68312a3d4918bbaba236e75092b7c4da06317ec16a731"
+    },
+    "custom_components/spectrum_observatory/binary_sensor.py": {
+      "bytes": 1866,
+      "mode": "ast",
+      "sha256": "23d6eb8228cea1d8366c242537392a9d4ed1b61ee55cfd9c661ad7588f21c260"
+    },
+    "custom_components/spectrum_observatory/brand/icon.png": {
+      "bytes": 12281,
+      "mode": "image",
+      "sha256": "ab293e9efb2e2fba9f963789df01fb8f5db04249b6cabbac526e36f902f85a38"
+    },
+    "custom_components/spectrum_observatory/config_flow.py": {
+      "bytes": 4893,
+      "mode": "ast",
+      "sha256": "bca3601f1019b6469cff96da9b3c44a299de201f670a7db15e18c81b1670e037"
+    },
+    "custom_components/spectrum_observatory/ha_signal_source.py": {
+      "bytes": 4452,
+      "mode": "ast",
+      "sha256": "870726ae7068c4e23e605a1316c1f5e7e40d5c367528d56deddfd7720a081992"
+    },
+    "custom_components/spectrum_observatory/integration.py": {
+      "bytes": 17860,
+      "mode": "ast",
+      "sha256": "e69c826376578a520bab72be467436755d5efc7ff42fc2fa2c84d956e99311e7"
+    },
+    "custom_components/spectrum_observatory/managed_signals.py": {
+      "bytes": 4860,
+      "mode": "ast",
+      "sha256": "a163dd33750612b330f5c17024207629c40f88479dad772786fc334c60569918"
+    },
+    "custom_components/spectrum_observatory/manifest.json": {
+      "bytes": 549,
+      "mode": "json",
+      "sha256": "150e0d722adb58abb6730598f97b6ff7a437be2786b2f0ec0de7b60a5553c0f0"
+    },
+    "custom_components/spectrum_observatory/measurements.py": {
+      "bytes": 626,
+      "mode": "ast",
+      "sha256": "9a599460b2268a3ad30cc657d2af9938a8efcebcaf1d3adc92c28ba75b43997e"
+    },
+    "custom_components/spectrum_observatory/mesh_observations.py": {
+      "bytes": 9043,
+      "mode": "ast",
+      "sha256": "4fdcea69ba6a3314dd3669ccb349fe56d39341a9994fdc73a45d77619b5f363c"
+    },
+    "custom_components/spectrum_observatory/nl80211.py": {
+      "bytes": 18282,
+      "mode": "ast",
+      "sha256": "d5d82102361c09eb0dae798ff4905e5825e365d7651a2124562b98cda4666dcb"
+    },
+    "custom_components/spectrum_observatory/observations.py": {
+      "bytes": 19888,
+      "mode": "ast",
+      "sha256": "d11717c6505c4ea269cd6661e38c842e2ff796b7b933120b4529f6ef35fb2e70"
+    },
+    "custom_components/spectrum_observatory/panel.js": {
+      "bytes": 99621,
+      "mode": "text",
+      "sha256": "1b90c1ab576c68d3b2e16e836a0b0252756c1c3fe492da813aca79f350d2e2d2"
+    },
+    "custom_components/spectrum_observatory/power.py": {
+      "bytes": 16788,
+      "mode": "ast",
+      "sha256": "3f1e39fe6ece94262bea8afc9939279c7b0ee2aa8f7ae1fbe1553d18552e69bf"
+    },
+    "custom_components/spectrum_observatory/radio_telemetry.py": {
+      "bytes": 6858,
+      "mode": "ast",
+      "sha256": "9243d4062bb0af5fbf39503720f4dfa0d8b80404d8ce1b1f2b68c064b1cc13ae"
+    },
+    "custom_components/spectrum_observatory/receiver_health.py": {
+      "bytes": 2926,
+      "mode": "ast",
+      "sha256": "96c9a1f26f0d57f6950ca67d455a1bdd4b7a5e5afc3c22bda0e6a94f89992886"
+    },
+    "custom_components/spectrum_observatory/receiver_paths.py": {
+      "bytes": 8326,
+      "mode": "ast",
+      "sha256": "6b915b74b20afd5cb12ba7b1804f01398c3757d2b008c8f172c82f18774dc83d"
+    },
+    "custom_components/spectrum_observatory/remote_wifi.py": {
+      "bytes": 6361,
+      "mode": "ast",
+      "sha256": "a0977a0ca6eee3b1c92acaba0b9e7ba8a933431e32b998131decf910b89e9b17"
+    },
+    "custom_components/spectrum_observatory/sensor.py": {
+      "bytes": 2222,
+      "mode": "ast",
+      "sha256": "70c17a612cf9e624d9b571140e507e2bb8f75a739396cc9ada415bfcac79bfdd"
+    },
+    "custom_components/spectrum_observatory/sweeps.py": {
+      "bytes": 8269,
+      "mode": "ast",
+      "sha256": "3e985b74552c3b6d99590507fe8e3dcee387c0e6026625e9a4c0cc345d1646fe"
+    },
+    "custom_components/spectrum_observatory/translations/en.json": {
+      "bytes": 4383,
+      "mode": "json",
+      "sha256": "71b1737e5d4aea316454bafa23c9c1b496648bf4c56bb4246f4a1f1d7b07753b"
+    },
+    "custom_components/spectrum_observatory/transport.py": {
+      "bytes": 6263,
+      "mode": "ast",
+      "sha256": "bf221fe60157eff7a54686d3efc6480e464272f9b4102f3111ece44e0958b480"
+    },
+    "custom_components/spectrum_observatory/wifi_hardware.py": {
+      "bytes": 4141,
+      "mode": "ast",
+      "sha256": "75aa9610e846dcd78e26be54dddb34a5dda885547f93090caaaa00402f9b02ae"
+    },
+    "custom_components/spectrum_observatory/wifi_interface_flags.py": {
+      "bytes": 2790,
+      "mode": "ast",
+      "sha256": "5c79fe89f32d5b53e645c3f32dc4fda6cfb954fce411e6f97b2d6e7baada2a42"
+    },
+    "custom_components/spectrum_observatory/wifi_link.py": {
+      "bytes": 3407,
+      "mode": "ast",
+      "sha256": "0556d51e29c8204708fbe05ecc32edac35c6302a921c9dbe0c83737f13f03a65"
+    },
+    "deploy/soapy/Dockerfile": {
+      "bytes": 1221,
+      "mode": "text",
+      "sha256": "5e76333c928998f04f94c60dd021863153ad405c6d3db590967e9cfdfafdbee5"
+    },
+    "deploy/soapy/Dockerfile.dockerignore": {
+      "bytes": 295,
+      "mode": "text",
+      "sha256": "e159ad96f2866f300ab3b7ad53ef19894d9d285e342e6ceb5aa3c85adacb10d4"
+    },
+    "docs/bluetooth-scanner-paths.md": {
+      "bytes": 5324,
+      "mode": "text",
+      "sha256": "764a230ac1bc62809ae784e38d184793b383e8d2ba0ca2032cdc2c229ccec371"
+    },
+    "docs/comparative-evidence.md": {
+      "bytes": 4605,
+      "mode": "text",
+      "sha256": "bf02667f6b4bc640cad9026199fe5194a700a11cf6b1b9242b41467952f4b238"
+    },
+    "docs/diagnostics-quality.md": {
+      "bytes": 5730,
+      "mode": "text",
+      "sha256": "228f03de72b5faa2566bca1701d02341e6d878ddd9b3b3ad80ebf007098be997"
+    },
+    "docs/ha-signal-strength.md": {
+      "bytes": 3126,
+      "mode": "text",
+      "sha256": "a8b640831b7122d7abeb953acff74393cb88df9a5885a2774a6e68c748fcc5bc"
+    },
+    "docs/installation-modes.md": {
+      "bytes": 5255,
+      "mode": "text",
+      "sha256": "37beb841ab0a7f216cffba7897cbea8d5dd743a22ee58ded3639b94297c3f0a6"
+    },
+    "docs/local-wifi-links.md": {
+      "bytes": 2895,
+      "mode": "text",
+      "sha256": "f48b15ec11fb791f39442ea6ccd5d028fff9f277bfe9e47f9aca9e58f429380d"
+    },
+    "docs/marketplace-install.md": {
+      "bytes": 3514,
+      "mode": "text",
+      "sha256": "db67030759fac84667ba064690810c8f4c99f6901a0e77b5ea1e45a628bf684e"
+    },
+    "docs/mesh-diagnostics.md": {
+      "bytes": 3409,
+      "mode": "text",
+      "sha256": "13968c5be28136e53b1584535840760c4b9d5c7d95ac4d2050b3a407cff7ac60"
+    },
+    "docs/offline-loss-benchmark.md": {
+      "bytes": 4081,
+      "mode": "text",
+      "sha256": "9c85db3c08ef5ca2c6dfec632acc7997168c400886eccb0170febf855da35299"
+    },
+    "docs/offline-multi-radio-pilot.md": {
+      "bytes": 6588,
+      "mode": "text",
+      "sha256": "398334bf646ba001502a2c1b24669deb0d715399f126e48407b397f0eeb39d45"
+    },
+    "docs/receiver-architecture.md": {
+      "bytes": 15512,
+      "mode": "text",
+      "sha256": "a17ac3907eaafcd05359af626292f20629ba81b4d226880f2c05ae62e491bcde"
+    },
+    "docs/receiver-compatibility-testing.md": {
+      "bytes": 4378,
+      "mode": "text",
+      "sha256": "b645929aa42ac0df61f1603420e1af8431eeacb747f80c7e672e46805738afda"
+    },
+    "docs/receiver-paths.md": {
+      "bytes": 4969,
+      "mode": "text",
+      "sha256": "484bf2bcfaa2562b6481cbfd23de707eab3c9899f896315bce9f2d88c38a50e5"
+    },
+    "docs/release-readiness.md": {
+      "bytes": 6226,
+      "mode": "text",
+      "sha256": "dd6aeef93bb56cac932dfb127599691645923355a85ba63dace9ac8a518c9946"
+    },
+    "docs/rf-alert-replay.md": {
+      "bytes": 4310,
+      "mode": "text",
+      "sha256": "179f90c788fef4446da9111fcc708b44e17e49b314fa72353ff87c05c5e8da99"
+    },
+    "docs/sidebar-brief.md": {
+      "bytes": 1518,
+      "mode": "text",
+      "sha256": "556bef995efda1106e5f976fc043505bc54706d64b33432cf11ad0cb3043c3de"
+    },
+    "docs/soapy-collector-container.md": {
+      "bytes": 5607,
+      "mode": "text",
+      "sha256": "0b963b009288fc2d0bf0f46b13f7d9f4fc7dd563a9c43c86effbe8fbe3c179f2"
+    },
+    "docs/verification.md": {
+      "bytes": 12601,
+      "mode": "text",
+      "sha256": "ee92829e7e9e00e9b5f36ae6595830bb8bccf3ff040ce9971b88792b96b0ad91"
+    },
+    "docs/wifi-fft-recordings.md": {
+      "bytes": 4848,
+      "mode": "text",
+      "sha256": "849cd732bd125b0253a3efa143fe3e8682485f2ece60c245f91b0a52efab24ec"
+    },
+    "examples/corroborated_rf_advisory.yaml": {
+      "bytes": 1234,
+      "mode": "text",
+      "sha256": "0d36d44671259668432b0f92fac73bbac74ba1186f8b3b4635c7ebb338dfc98b"
+    },
+    "hacs.json": {
+      "bytes": 66,
+      "mode": "json",
+      "sha256": "eb7112737b8a5b2e4bc4545fb541039a58dc879894fbdd8c9628d00cb7e44081"
+    },
+    "package-lock.json": {
+      "bytes": 21885,
+      "mode": "json",
+      "sha256": "40df3d067f0a2152e87d6609be987533060a747f3cf68d10b94d6a375a72229d"
+    },
+    "package.json": {
+      "bytes": 216,
+      "mode": "json",
+      "sha256": "3d89a47068e35686fe84724881e6ea9dcde5f58eb4bab6b17beb8bbde874455a"
+    },
+    "receiver_broker/__init__.py": {
+      "bytes": 78,
+      "mode": "ast",
+      "sha256": "ef51a42179cb11e8b132e05ab005575b0324dfa2f9239ec2b949e78f309d88ec"
+    },
+    "receiver_broker/__main__.py": {
+      "bytes": 2005,
+      "mode": "ast",
+      "sha256": "81e3fb62a8dfd212cf77685aa895bf62dbb7721f18a4af320d3b3fba0fed274f"
+    },
+    "receiver_broker/planner.py": {
+      "bytes": 8749,
+      "mode": "ast",
+      "sha256": "2e02f4c9d1aadba31f67f728336306f96d0387f7faaba260c56e51255d0f7989"
+    },
+    "release_tools/__init__.py": {
+      "bytes": 80,
+      "mode": "ast",
+      "sha256": "7a671d52d19c364846468303ae6431e1f79409cd4fca6d0722b31bb2172ada89"
+    },
+    "release_tools/candidate.py": {
+      "bytes": 9807,
+      "mode": "ast",
+      "sha256": "af53dfba0cc3f629fa74ad84acd7449f315d27deb6c643fd976bdc9ef48f2abd"
+    },
+    "requirements-benchmark.txt": {
+      "bytes": 34,
+      "mode": "text",
+      "sha256": "5ab8a239c1418483ead11ccd73008173fdd3af6ae97f912357ede24da823b30a"
+    },
+    "requirements-fusion.txt": {
+      "bytes": 192,
+      "mode": "text",
+      "sha256": "2a552edd1715ce5d05854ed5cb6004dbd9eff1119303affa7492a2b03b312b07"
+    },
+    "requirements-test.txt": {
+      "bytes": 26,
+      "mode": "text",
+      "sha256": "a833db618320678964740ec8d83f1ce2c6f4de6f87fa09b3d99b6176c6d3312e"
+    },
+    "tests/ha_smoke.py": {
+      "bytes": 82972,
+      "mode": "ast",
+      "sha256": "36c2ccbb3570ff4c9dcd1cc4e0236799bcc40191a86e367c4ec3f621ce45d197"
+    },
+    "tests/marketplace_custom_smoke.py": {
+      "bytes": 14331,
+      "mode": "ast",
+      "sha256": "70b8f21c6ec6ed7f1ae656463086ae5cc9bcc576ec15c21d93d6b04218506235"
+    },
+    "tests/marketplace_release_smoke.py": {
+      "bytes": 16503,
+      "mode": "ast",
+      "sha256": "50500c1aa794719ffe0b69a8cca360a079b24dd0858a2ddc0309fa1322cf690b"
+    },
+    "tests/marketplace_smoke.py": {
+      "bytes": 12182,
+      "mode": "ast",
+      "sha256": "3bfb245cb811a831d489a10b36ce70b777faebe54a7e48bdf076e59f0b669992"
+    },
+    "tests/mesh_ha_smoke.py": {
+      "bytes": 9614,
+      "mode": "ast",
+      "sha256": "fd40920c0cca94d65936377a622d5dfab756cd8cd0617bb51058bc37576fd51c"
+    },
+    "tests/panel.test.mjs": {
+      "bytes": 68652,
+      "mode": "text",
+      "sha256": "3b5ab8ad2c20350d3b3ded859b1ae3706a27b28a049a88666cfceea4d6fa1b40"
+    },
+    "tests/sidebar_browser.py": {
+      "bytes": 17617,
+      "mode": "ast",
+      "sha256": "297468a1996ca9685a6cc1e0e0da4b6293a395040c8c75ea0345474af72cc958"
+    },
+    "tests/sidebar_preview.html": {
+      "bytes": 4641,
+      "mode": "text",
+      "sha256": "478f4d6bae6dfe2e2bf3216935b781271cda5305156c8494fd50ab5aaf360f21"
+    },
+    "tests/soapy_image_smoke.py": {
+      "bytes": 15945,
+      "mode": "ast",
+      "sha256": "8e98242707e47c90b6810ea340654f41b6daf52615936e65b0f178d40a6f329c"
+    },
+    "tests/soapy_native/.dockerignore": {
+      "bytes": 16,
+      "mode": "text",
+      "sha256": "0c8250b0ddb7aba87aa4919b4f57b266b16d04751746b722617205904e3fb596"
+    },
+    "tests/soapy_native/Dockerfile": {
+      "bytes": 677,
+      "mode": "text",
+      "sha256": "41d9ae0d56d3b77b2f1a13b0fa4ddfe0988162abcbad5b195f780807034bb559"
+    },
+    "tests/soapy_native/receiver.cpp": {
+      "bytes": 11739,
+      "mode": "text",
+      "sha256": "ec257399d6eddeb0ba6aa127761366f974b0a9fcb33829217b799c8f7d3a892b"
+    },
+    "tests/test_acquisition.py": {
+      "bytes": 3649,
+      "mode": "ast",
+      "sha256": "b1a4101f0644b8317f04bb1a70719fb734ff3916fa77e85fb069da84c3de4aa9"
+    },
+    "tests/test_ath_fft.py": {
+      "bytes": 9489,
+      "mode": "ast",
+      "sha256": "24293a028f6c3cd86a9b533061b47e57d49f157b18e19f51a80e0279d0ca440c"
+    },
+    "tests/test_ble_signal_history.py": {
+      "bytes": 6306,
+      "mode": "ast",
+      "sha256": "16e6d0112889c62ef80834a3e58b136c3421d97613494fd8af24aa6d54b6989f"
+    },
+    "tests/test_collectors.py": {
+      "bytes": 4131,
+      "mode": "ast",
+      "sha256": "76f39a80d6430e2f13f5ca50a3565a2121d0f14ed1f0c56b1c9c30b3a721b79b"
+    },
+    "tests/test_continuous.py": {
+      "bytes": 13508,
+      "mode": "ast",
+      "sha256": "d02d2fd7b946ce3a605d92ef4c1f3791e87723c683253a8788a03b36d431ace2"
+    },
+    "tests/test_link_loss_benchmark.py": {
+      "bytes": 3958,
+      "mode": "ast",
+      "sha256": "9dfef6a35669472554bdf3abd74c74334dead4549b681b3b0a9cb567cc780b0b"
+    },
+    "tests/test_managed_signals.py": {
+      "bytes": 10016,
+      "mode": "ast",
+      "sha256": "f631dc1c6e7e5a84870502b8de3e7582576134ed1afe7e936c69a8fea99489b3"
+    },
+    "tests/test_marketplace_layout.py": {
+      "bytes": 2812,
+      "mode": "ast",
+      "sha256": "b3fc2e40f166120e3969ad61797385a29f00dbc3881452f29096ab4a6e1b2d5b"
+    },
+    "tests/test_mesh_observations.py": {
+      "bytes": 5647,
+      "mode": "ast",
+      "sha256": "f0d5bcc2dfb661296082e5175a474e88411d3931d38fb683d4f13abfbfff98a7"
+    },
+    "tests/test_nist_loss_input.py": {
+      "bytes": 3907,
+      "mode": "ast",
+      "sha256": "8dfac15ef9b169af633ba9f161ff78a1c131b12d02b22aebbb121c242080db00"
+    },
+    "tests/test_nl80211.py": {
+      "bytes": 8873,
+      "mode": "ast",
+      "sha256": "46a874ff697db15f67f6bb22a270480c550a42af0b556c059d1b9ab046a81e3d"
+    },
+    "tests/test_observations.py": {
+      "bytes": 14997,
+      "mode": "ast",
+      "sha256": "54f40fce8f6891577d52de982431046c3c2e390aa75ec5d3de02778ddebc284e"
+    },
+    "tests/test_power.py": {
+      "bytes": 6936,
+      "mode": "ast",
+      "sha256": "7031ef9c5fa9eb8d1dcec3917d950e4a45c158ab1407c25b12b290ab3f5dc33d"
+    },
+    "tests/test_radio_context.py": {
+      "bytes": 6030,
+      "mode": "ast",
+      "sha256": "ed6b06708f69f0b3cdbc2fa53793e483b73b164d92a629b31d63aa9f920c77d1"
+    },
+    "tests/test_radio_telemetry.py": {
+      "bytes": 5384,
+      "mode": "ast",
+      "sha256": "031413e37a58c8617b5f52b9bb4302ff69f99e638bb927db7750de353537383f"
+    },
+    "tests/test_receiver_broker.py": {
+      "bytes": 9181,
+      "mode": "ast",
+      "sha256": "7f73bc460edb06040a0c5be6de10f89ca446ed20b2987cde406ac30bbaaf8ab0"
+    },
+    "tests/test_receiver_health.py": {
+      "bytes": 5736,
+      "mode": "ast",
+      "sha256": "2a11e50b6d67610c7b6b84aea06117af62b03687ac14c65189e9f30211300cdb"
+    },
+    "tests/test_receiver_paths.py": {
+      "bytes": 11858,
+      "mode": "ast",
+      "sha256": "492fa6058ad7856fa7fcc181e813562757420395a1bb720e952b1aa20d41bd94"
+    },
+    "tests/test_release_candidate.py": {
+      "bytes": 7927,
+      "mode": "ast",
+      "sha256": "6707c355a7023774abc144183b4d77647e4a4fb210c3a529ffd2759176f7ace3"
+    },
+    "tests/test_rf_alert_replay.py": {
+      "bytes": 3165,
+      "mode": "ast",
+      "sha256": "61db762c741ac6f09cd58c0ef45c76fba8040b2e2420ae2a07e4bd57f4e6d338"
+    },
+    "tests/test_rise_events.py": {
+      "bytes": 5335,
+      "mode": "ast",
+      "sha256": "04efa092ec7ee02be10f1fc5fbf8b5aebde60284327698e25c6144f759e7cf84"
+    },
+    "tests/test_sigmf_survey.py": {
+      "bytes": 10798,
+      "mode": "ast",
+      "sha256": "836e0536e4f94662e834e9480a8cd84186c81288ac0d90fc1294687df61c5460"
+    },
+    "tests/test_soapy_formats.py": {
+      "bytes": 11722,
+      "mode": "ast",
+      "sha256": "6b5163a15f40c4b5cb6b510c09be8636bb4fba088c0453354398b7c623b2c907"
+    },
+    "tests/test_soapy_sidecar.py": {
+      "bytes": 8291,
+      "mode": "ast",
+      "sha256": "f9107f1605fa55d479fb2cb7b85ef129a0970ffc3e78bf1683da27499cfd5c72"
+    },
+    "tests/test_sweeps.py": {
+      "bytes": 9107,
+      "mode": "ast",
+      "sha256": "a418acfce8d6c63f1302b90c46d0245c7f0c99599cf9e37585fa135256b3c082"
+    },
+    "tests/test_vehicle_fusion.py": {
+      "bytes": 6740,
+      "mode": "ast",
+      "sha256": "cff8cc4c1d9f4bee9ba0a0d7d811f533f495150954ca0f100c6ee7020586a29a"
+    },
+    "tests/test_wifi_hardware.py": {
+      "bytes": 8211,
+      "mode": "ast",
+      "sha256": "b9bfca2040b63287509a7057f98c8200a5bd3e34fb6df02522775f1531fdc6d7"
+    },
+    "tests/test_wifi_interface_flags.py": {
+      "bytes": 3911,
+      "mode": "ast",
+      "sha256": "4803a75d8bceb663cb388306cbc8c6ae877d9225ea573417c5f9dc3bf37d1a23"
+    },
+    "tests/test_wifi_link.py": {
+      "bytes": 5007,
+      "mode": "ast",
+      "sha256": "ea0ec4953f4190db45adeea4401dc97c726c0d74a619106704b6725ac6370391"
+    },
+    "tests/test_wifi_phy.py": {
+      "bytes": 5087,
+      "mode": "ast",
+      "sha256": "9bcd35e3cb57faa39ecd7f14b6d94a0074f7dd473ef910b794f5cdb3430cf489"
+    },
+    "tests/test_wifi_station.py": {
+      "bytes": 7702,
+      "mode": "ast",
+      "sha256": "4e05dacb6371d2b3efad1eecec39cb969f4712c9cd0fb935a09ab558e6bd42c1"
+    }
+  },
+  "release_delta": {
+    "from": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+    "component_changed": [
+      "custom_components/spectrum_observatory/integration.py",
+      "custom_components/spectrum_observatory/manifest.json",
+      "custom_components/spectrum_observatory/observations.py",
+      "custom_components/spectrum_observatory/panel.js"
+    ],
+    "changed_paths": 17
+  },
+  "probe_results": {
+    "jsdom": {
+      "at_mount": 1,
+      "hidden_polls_after_4300_ms": 1
+    },
+    "otbr": {
+      "mixed_and_single_loaded_rows_equal": true
+    },
+    "power_detail": {
+      "bins": 512,
+      "rows": 48,
+      "compact_json_bytes": 156452,
+      "value_dbfs": -70.0
+    }
+  }
+}

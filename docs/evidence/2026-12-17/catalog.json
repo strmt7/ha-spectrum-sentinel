@@ -1,0 +1,467 @@
+{
+  "schema": 1,
+  "observed_utc": "2026-12-17T19:25:49+00:00",
+  "scope": "Read-only public metadata, before the documentation commit. Snapshot, not an assurance of future acceptance.",
+  "repository": {
+    "full_name": "strmt7/ha-spectrum-sentinel",
+    "html_url": "https://github.com/strmt7/ha-spectrum-sentinel",
+    "visibility": "public",
+    "default_branch": "main",
+    "archived": false,
+    "disabled": false,
+    "has_issues": true,
+    "topics": [
+      "hacs",
+      "home-assistant",
+      "home-assistant-integration",
+      "radio-frequency",
+      "software-defined-radio",
+      "spectrum-analyzer"
+    ],
+    "description": "Passive radio and spectrum diagnostics for Home Assistant: Wi-Fi, Bluetooth, mesh networks and optional SDR.",
+    "open_issues_count": 0,
+    "license_spdx": "MIT",
+    "main_sha": "f42a98635504deceba9b4b808af879b863180221",
+    "main_protected": false
+  },
+  "queries": {
+    "repository": "repos/strmt7/ha-spectrum-sentinel",
+    "release": "GitHub Releases and literal tag refs",
+    "workflow": "actions/runs?head_sha=<commit> plus actions/runs/<id>/jobs, per_page=100, one page for each commit and job list",
+    "catalog": "GitHub contents API: integration at both commits. Parsed complete JSON arrays.",
+    "pr": "hacs/default/pulls/16607, files, comments, gh pr view and gh pr checks",
+    "check_history": "hacs/default/commits/<head>/check-runs?per_page=100 and actions/runs?head_sha=<head>&per_page=100; one page each"
+  },
+  "core_domain": {
+    "domain": "spectrum_observatory",
+    "method": "Component directories in non-truncated Git trees, not a future guarantee.",
+    "checked": [
+      {
+        "ref": "2026.12.2",
+        "sha": "9bb855bb1b7c3ac0427c71e3f6a77af9b6a27dcd",
+        "tree": "42758ed02720c782db75782eb4bb77056da63f81",
+        "conflict": false,
+        "entries": 1601
+      },
+      {
+        "ref": "dev",
+        "sha": "2507b1ec10fa84f6212e5599d340db7a4059fa0b",
+        "tree": "291b6e43712b3ed4eecebdee588a3c79454b4991",
+        "conflict": false,
+        "entries": 1605
+      }
+    ]
+  },
+  "validation_and_releases": [
+    {
+      "manifest_version": "0.15.0",
+      "commit": "91db4d86d8897ba328e3d1e8ee474007b4f5a65a",
+      "marketplace_validation": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50002410218",
+      "hacs_checks_passed": 10,
+      "hassfest_invalid_integrations": 0,
+      "ignore_key_present": false,
+      "jobs": [
+        {
+          "name": "Home Assistant hassfest",
+          "id": 154131639012,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T07:38:06Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50002410218/job/154131639012"
+        },
+        {
+          "name": "HACS validation (all checks)",
+          "id": 154131639389,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T07:38:17Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50002410218/job/154131639389"
+        }
+      ],
+      "release": {
+        "id": 485995866,
+        "tag_name": "v0.15.0",
+        "published_at": "2026-12-17T07:41:05Z",
+        "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.15.0",
+        "draft": false,
+        "prerelease": false
+      },
+      "minimum_core": "2026.12.2",
+      "hacs_validation_names": [
+        "archived",
+        "brands",
+        "description",
+        "hacsjson",
+        "information",
+        "integration_categories",
+        "integration_manifest",
+        "issues",
+        "license",
+        "topics"
+      ],
+      "tag_ref": "refs/tags/v0.15.0",
+      "resolved_tag_commit": "91db4d86d8897ba328e3d1e8ee474007b4f5a65a"
+    },
+    {
+      "manifest_version": "0.16.0",
+      "commit": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+      "marketplace_validation": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115858630",
+      "hacs_checks_passed": 10,
+      "hassfest_invalid_integrations": 0,
+      "ignore_key_present": false,
+      "jobs": [
+        {
+          "name": "HACS validation (all checks)",
+          "id": 154524711096,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T17:37:31Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115858630/job/154524711096"
+        },
+        {
+          "name": "Home Assistant hassfest",
+          "id": 154524711746,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T17:37:04Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115858630/job/154524711746"
+        }
+      ],
+      "release": {
+        "id": 486777004,
+        "tag_name": "v0.16.0",
+        "published_at": "2026-12-17T17:40:13Z",
+        "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0",
+        "draft": false,
+        "prerelease": false
+      },
+      "minimum_core": "2026.12.2",
+      "hacs_validation_names": [
+        "archived",
+        "brands",
+        "description",
+        "hacsjson",
+        "information",
+        "integration_categories",
+        "integration_manifest",
+        "issues",
+        "license",
+        "topics"
+      ],
+      "tag_ref": "refs/tags/v0.16.0",
+      "resolved_tag_commit": "c7cfe54354ce7ba5005a74ff866dab6e676af640"
+    },
+    {
+      "manifest_version": "0.17.0",
+      "commit": "f42a98635504deceba9b4b808af879b863180221",
+      "marketplace_validation": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199846",
+      "hacs_checks_passed": 10,
+      "hassfest_invalid_integrations": 0,
+      "ignore_key_present": false,
+      "jobs": [
+        {
+          "name": "HACS validation (all checks)",
+          "id": 154582256218,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T18:58:11Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199846/job/154582256218"
+        },
+        {
+          "name": "Home Assistant hassfest",
+          "id": 154582256807,
+          "conclusion": "success",
+          "completed_at": "2026-12-17T18:57:51Z",
+          "html_url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50132199846/job/154582256807"
+        }
+      ],
+      "release": null,
+      "minimum_core": "2026.12.2",
+      "hacs_validation_names": [
+        "archived",
+        "brands",
+        "description",
+        "hacsjson",
+        "information",
+        "integration_categories",
+        "integration_manifest",
+        "issues",
+        "license",
+        "topics"
+      ],
+      "tag_ref": "refs/tags/v0.17.0",
+      "resolved_tag_commit": null
+    }
+  ],
+  "workflow_action_refs": [
+    {
+      "action": "actions/checkout",
+      "revision": "d23441a48e516b6c34aea4fa41551a30e30af803"
+    },
+    {
+      "action": "actions/setup-node",
+      "revision": "249970729cb0ef3589644e2896645e5dc5ba9c38"
+    },
+    {
+      "action": "actions/setup-python",
+      "revision": "ece7cb06caefa5fff74198d8649806c4678c61a1"
+    },
+    {
+      "action": "actions/upload-artifact",
+      "revision": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    },
+    {
+      "action": "hacs/action",
+      "revision": "1ebf01c408f29afcb6406bd431bc98fd8cbb15aa"
+    },
+    {
+      "action": "home-assistant/actions/hassfest",
+      "revision": "9e9565e68f5a70d874202871f4c4064d23814235"
+    }
+  ],
+  "upstream_pr": {
+    "html_url": "https://github.com/hacs/default/pull/16607",
+    "number": 16607,
+    "state": "open",
+    "merged": false,
+    "draft": false,
+    "maintainer_can_modify": true,
+    "created_at": "2026-12-17T07:42:55Z",
+    "updated_at": "2026-12-17T07:43:05Z",
+    "commits": 1,
+    "changed_files": 1,
+    "additions": 1,
+    "deletions": 0,
+    "author_matches_project_owner": true,
+    "fork_owner_type": "User",
+    "head_repository": "strmt7/default",
+    "head_branch": "add-spectrum-sentinel",
+    "head_commit": "9010d459c14d746bea99c9e1fddb532e493bc67a",
+    "head_parent": "01c42f0df68f6a3660e3fea8cdeec6ad5079ef8a",
+    "base_branch": "master",
+    "master_when_checked": "01c42f0df68f6a3660e3fea8cdeec6ad5079ef8a",
+    "queue_comment": "https://github.com/hacs/default/pull/16607#issuecomment-7798969018",
+    "links_to_release_at_submission": "v0.15.0",
+    "review_decision": "REVIEW_REQUIRED",
+    "merge_state": "BLOCKED",
+    "labels": [
+      "New default repository"
+    ],
+    "displayed_checks": [
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134733180",
+        "name": "Action checks completed",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423145",
+        "name": "Core domain conflict",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134309637",
+        "name": "Editable PR",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423122",
+        "name": "Existing repository",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423127",
+        "name": "HACS action",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423137",
+        "name": "Hassfest",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003188014/job/154134206908",
+        "name": "JQ",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003188014/job/154134206836",
+        "name": "JSON schema",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423003",
+        "name": "Owner",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134308938",
+        "name": "Preflight",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423121",
+        "name": "Releases",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195705/job/154134423022",
+        "name": "Removed repository",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003195637/job/154134253757",
+        "name": "Require Pull Request labels",
+        "state": "SUCCESS"
+      },
+      {
+        "bucket": "pass",
+        "link": "https://github.com/hacs/default/actions/runs/50003188014/job/154134206585",
+        "name": "Sorted",
+        "state": "SUCCESS"
+      }
+    ],
+    "head_check_run_records": {
+      "success": 14,
+      "cancelled": 9,
+      "failure": 2
+    },
+    "workflow_history": [
+      {
+        "id": 50003188014,
+        "html_url": "https://github.com/hacs/default/actions/runs/50003188014",
+        "event": "pull_request",
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "updated_at": "2026-12-17T07:43:15Z"
+      },
+      {
+        "id": 50003188285,
+        "html_url": "https://github.com/hacs/default/actions/runs/50003188285",
+        "event": "pull_request",
+        "name": "Require Pull Request Labels",
+        "status": "completed",
+        "conclusion": "failure",
+        "updated_at": "2026-12-17T07:43:05Z"
+      },
+      {
+        "id": 50003188290,
+        "html_url": "https://github.com/hacs/default/actions/runs/50003188290",
+        "event": "pull_request",
+        "name": "Check",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "updated_at": "2026-12-17T07:43:12Z"
+      },
+      {
+        "id": 50003195637,
+        "html_url": "https://github.com/hacs/default/actions/runs/50003195637",
+        "event": "pull_request",
+        "name": "Require Pull Request Labels",
+        "status": "completed",
+        "conclusion": "success",
+        "updated_at": "2026-12-17T07:43:11Z"
+      },
+      {
+        "id": 50003195705,
+        "html_url": "https://github.com/hacs/default/actions/runs/50003195705",
+        "event": "pull_request",
+        "name": "Check",
+        "status": "completed",
+        "conclusion": "success",
+        "updated_at": "2026-12-17T07:44:10Z"
+      }
+    ],
+    "upstream_list": {
+      "path": "integration",
+      "base_count": 6468,
+      "base_matches": 0,
+      "head_count": 6469,
+      "head_matches": 1,
+      "case_insensitive_sorted": true,
+      "sole_delta_is_requested_entry": true
+    },
+    "mergeable": "MERGEABLE",
+    "prior_checks": [
+      {
+        "job": 154134207338,
+        "name": "Editable PR",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134207717,
+        "name": "Require Pull Request labels",
+        "conclusion": "failure",
+        "run": 50003188285
+      },
+      {
+        "job": 154134207864,
+        "name": "Preflight",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134246251,
+        "name": "Action checks completed",
+        "conclusion": "failure",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247184,
+        "name": "Core domain conflict",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247338,
+        "name": "Owner",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247391,
+        "name": "Existing repository",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247725,
+        "name": "Removed repository",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247803,
+        "name": "Releases",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247849,
+        "name": "HACS action",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      },
+      {
+        "job": 154134247944,
+        "name": "Hassfest",
+        "conclusion": "cancelled",
+        "run": 50003188290
+      }
+    ],
+    "prior_checks_note": "Unsuccessful head jobs not in the current GitHub PR rollup. Successful job IDs and run IDs are in displayed_checks links."
+  },
+  "generated_catalog": {
+    "endpoint": "https://data-v2.hacs.xyz/integration/data.json",
+    "status": "Unverified. Direct HTTP request returned 403; not evidence of inclusion or absence. Use the supported Marketplace client after merge and scan."
+  }
+}

@@ -1,0 +1,344 @@
+{
+  "repository": "strmt7/ha-spectrum-sentinel",
+  "verified_utc": "2026-12-17T17:42:34+00:00",
+  "release": {
+    "tag": "v0.16.0",
+    "id": 486777004,
+    "url": "https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0",
+    "main_and_tag_and_candidate_match": true,
+    "public_downloads_match_candidate": true,
+    "assets": [
+      {
+        "name": "candidate.json",
+        "bytes": 570,
+        "digest": "sha256:3adf51d9f10afc1f64dfe9a2b33761a5890016f8a89db8f37f5a19a2548bf744",
+        "asset_id": 897010690
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 102,
+        "digest": "sha256:1a178a80765ff5a2d25397795548ec637f6dd95935533a953891866c7e1d8b55",
+        "asset_id": 897010700
+      },
+      {
+        "name": "spectrum-sentinel-0.16.0-source.zip",
+        "bytes": 1112274,
+        "digest": "sha256:5daef2d8fcef006f2d853f040cbb9cfd12ddd83f4ae6b5f48a7b9c563efc64d4",
+        "asset_id": 897010691
+      }
+    ]
+  },
+  "candidate": {
+    "archive": {
+      "bytes": 1112274,
+      "files": 131,
+      "name": "spectrum-sentinel-0.16.0-source.zip",
+      "sha256": "5daef2d8fcef006f2d853f040cbb9cfd12ddd83f4ae6b5f48a7b9c563efc64d4"
+    },
+    "commit": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+    "component": {
+      "domain": "spectrum_observatory",
+      "files": 26,
+      "panel_sha256": "fc2d8843ba5cd5c3d3c493d018ef40f5520623ec24ccabf5959602785307c9f1",
+      "version": "0.16.0"
+    },
+    "minimum_home_assistant": "2026.12.2",
+    "schema": 1,
+    "tag": "v0.16.0",
+    "tree": "641e2d4717d7ddb4840675ca407abfbe959d8b78"
+  },
+  "github_tag_zip": {
+    "bytes": 367398,
+    "sha256": "4480d6d2f34fee126a15b33eb3fde7c7c172272949d9ce8d3d40d09626db8e8f",
+    "all_source_members_equal": true
+  },
+  "main_checks": {
+    "verification": {
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115859023",
+      "id": 50115859023,
+      "jobs": [
+        {
+          "id": 154524694710,
+          "name": "Python, sidebar and isolated Home Assistant (arm64)",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        },
+        {
+          "id": 154524695232,
+          "name": "Python, sidebar and isolated Home Assistant (amd64)",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        },
+        {
+          "id": 154524695336,
+          "name": "Sidebar browser layout and screenshots",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        },
+        {
+          "id": 154525958930,
+          "name": "Retain the verified source candidate",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "marketplace": {
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115858630",
+      "id": 50115858630,
+      "jobs": [
+        {
+          "id": 154524711096,
+          "name": "HACS validation (all checks)",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        },
+        {
+          "id": 154524711746,
+          "name": "Home Assistant hassfest",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "soapy": {
+      "url": "https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50115936138",
+      "id": 50115936138,
+      "jobs": [
+        {
+          "id": 154524983098,
+          "name": "SoapySDR receiver image (arm64)",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        },
+        {
+          "id": 154524983783,
+          "name": "SoapySDR receiver image (amd64)",
+          "head_sha": "c7cfe54354ce7ba5005a74ff866dab6e676af640",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "tests_by_native_arch": {
+    "arm64": {
+      "python_discovered": 263,
+      "python_skipped": 1,
+      "dom_passed": 57,
+      "dom_failed": 0,
+      "core_and_marketplace_milestones": 36,
+      "python_passed": 262
+    },
+    "amd64": {
+      "python_discovered": 263,
+      "python_skipped": 1,
+      "dom_passed": 57,
+      "dom_failed": 0,
+      "core_and_marketplace_milestones": 36,
+      "python_passed": 262
+    }
+  },
+  "separate_non_linux_test": "test_non_linux_does_not_open_a_capture_path passed on Windows",
+  "exact_native_source_artifact": {
+    "id": 17146035663,
+    "digest": "sha256:4cfbee0522575da3fb86e32dea07d0de30eef51e2732fa787c4dffb75dfcd7d5",
+    "size_in_bytes": 302471
+  },
+  "visual_proof": {
+    "fixture": "explicitly synthetic, real panel.js on hosted Chrome",
+    "screen_sizes": {
+      "overview-desktop.png": [
+        1360,
+        1150
+      ],
+      "wifi-desktop.png": [
+        1360,
+        1050
+      ],
+      "spectrum-desktop.png": [
+        1360,
+        1080
+      ],
+      "overview-phone.png": [
+        390,
+        920
+      ],
+      "overview-empty-phone.png": [
+        390,
+        1040
+      ],
+      "wifi-no-cache-phone.png": [
+        390,
+        1040
+      ]
+    },
+    "browser_artifact": {
+      "sidebar-captures-c7cfe54354ce7ba5005a74ff866dab6e676af640-attempt-1": 17146030422
+    },
+    "local_zip_sha256": "79133dc1b187bd28b1ad29c2fae5f14807d82bdae2fd035f5662bfad0a00fba2",
+    "comparisons": {
+      "overview-desktop #trend .trend-wifi masked": {
+        "changed": 2674,
+        "maxDrift": 5,
+        "outside": 17,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-wifi visible": {
+        "changed": 2674,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-ble masked": {
+        "changed": 2278,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #trend .trend-ble visible": {
+        "changed": 2278,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #overview-wifi-plot meter masked": {
+        "changed": 6253,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-desktop #overview-wifi-plot meter visible": {
+        "changed": 6253,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-channel-viz meter masked": {
+        "changed": 10708,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-channel-viz meter visible": {
+        "changed": 10708,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-busy-meter masked": {
+        "changed": 1998,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-desktop #wifi-busy-meter visible": {
+        "changed": 1998,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #trace path.current masked": {
+        "changed": 3932,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #trace path.current visible": {
+        "changed": 3932,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #waterfall path.heat masked": {
+        "changed": 126945,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "spectrum-desktop #waterfall path.heat visible": {
+        "changed": 126945,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-wifi masked": {
+        "changed": 1639,
+        "maxDrift": 2,
+        "outside": 7,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-wifi visible": {
+        "changed": 1639,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-ble masked": {
+        "changed": 1366,
+        "maxDrift": 3,
+        "outside": 3,
+        "unstable": 0
+      },
+      "overview-phone #trend .trend-ble visible": {
+        "changed": 1367,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-empty-phone #overview-wifi-plot meter masked": {
+        "changed": 798,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "overview-empty-phone #overview-wifi-plot meter visible": {
+        "changed": 798,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-no-cache-phone #wifi-band-viz meter masked": {
+        "changed": 858,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      },
+      "wifi-no-cache-phone #wifi-band-viz meter visible": {
+        "changed": 858,
+        "maxDrift": 0,
+        "outside": 0,
+        "unstable": 0
+      }
+    }
+  },
+  "live_github_with_disposable_core": {
+    "version": "2026.12.2",
+    "existing_github_authorization": true,
+    "milestones": [
+      "PASS: live GitHub returned the stable Release and its exact audited commit",
+      "PASS: Core Add from link used the live authenticated GitHub repository API",
+      "PASS: live tagged ZIP installed 26 byte-identical files",
+      "PASS: live GitHub install exposes all four companion integration checks without opening radios",
+      "PASS: downloaded integration configured, registered its sidebar, and served its real snapshot",
+      "PASS: removed the test integration and its installed files"
+    ]
+  },
+  "upgrade": {
+    "from": "v0.15.0",
+    "to": "v0.16.0",
+    "mode": "network-isolated native installer using exact source archives with a local catalog and download fixture",
+    "milestones": [
+      "stable v0.15.0 installed from its exact source archive",
+      "incompatible release rejected without changing the installed files",
+      "failed archive update restored every byte of the prior installation",
+      "stable v0.16.0 wrote exact bytes and marked restart required",
+      "fresh Core loaded the candidate and kept the entry ID, options and credential digest"
+    ]
+  },
+  "limits": [
+    "No production Home Assistant install or restart.",
+    "No physical SDR or RF alarm field qualification.",
+    "Not a fresh sign-in or default-catalog installation.",
+    "No OCI registry release."
+  ]
+}

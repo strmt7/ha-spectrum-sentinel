@@ -23,6 +23,13 @@ not identify a transmitter, establish intent, or prove an intrusion. An
 unreported band, sleeping device, disconnected receiver, or affected telemetry
 link can be invisible. Do not make this the sole basis for a security decision.
 
+**Development status:** This README describes `main`. Check the
+[latest release](https://github.com/strmt7/ha-spectrum-sentinel/releases/latest)
+for what ships. For the next change, start with the [handoff](AGENTS.md),
+[implementation plan](docs/implementation-plan.md),
+[catalog review](docs/hacs-readiness.md) and
+[reproducible evidence](docs/evidence/2026-12-17/README.md).
+
 The [receiver architecture](docs/receiver-architecture.md) defines how new
 adapters report capabilities without a model allowlist, and how a future
 host broker could wake or scan an explicitly dedicated receiver. The included
@@ -118,8 +125,10 @@ diagnostic because it did not beat persistence on the held-out recordings.
 
 For an install without copying files, see the
 [Home Assistant Marketplace custom repository](docs/marketplace-install.md).
-The integration is listed as **Spectrum Sentinel** in Marketplace and
-**Spectrum Observatory** in Home Assistant setup.
+Use **Add from link**. The custom repository is **Spectrum Sentinel** and
+setup calls the integration **Spectrum Observatory**. The
+[default catalog submission](https://github.com/hacs/default/pull/16607)
+is pending. Custom installation does not require catalog approval.
 See [installation modes](docs/installation-modes.md) for HA OS, Container,
 existing legacy installs, and how to route dedicated or remote receivers.
 
