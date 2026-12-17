@@ -253,12 +253,13 @@ def exercise(root, session, output):
             raise AssertionError(f"{name} lacks a paint check")
         failed = []
         for selector in selectors:
-            # Give each graph its own reference. The first page paint and an
-            # incremental repaint can rasterize text and SVG edges differently.
-            # Compare two matched redraw cycles, in both mask states.
+            # Prime this selector before measuring it. Otherwise its first
+            # masked frame follows a full-page paint or a different graph's
+            # repaint, while its second follows this graph's restoration.
+            # Validate all three cycles; measure both states of the last two.
             frames = []
             bounds = None
-            for _ in range(2):
+            for cycle in range(3):
                 masked = post(
                     "/execute/async", {"script": TOGGLE_MARKS, "args": [selector, True]}
                 )
@@ -271,7 +272,8 @@ def exercise(root, session, output):
                         raise AssertionError(
                             f"{name}: moved during masking: {selector}"
                         )
-                    frames.append(screenshot(root, session, width, height))
+                    if cycle:
+                        frames.append(screenshot(root, session, width, height))
                 finally:
                     restored = post(
                         "/execute/async",
@@ -279,8 +281,9 @@ def exercise(root, session, output):
                     )
                 if restored["boxes"] != bounds or not restored["correct"]:
                     raise AssertionError(f"{name}: could not restore {selector}")
-                raw = screenshot(root, session, width, height)
-                frames.append(raw)
+                if cycle:
+                    raw = screenshot(root, session, width, height)
+                    frames.append(raw)
             for i, state in enumerate(("masked", "visible")):
                 images = [
                     base64.b64encode(frame).decode("ascii")

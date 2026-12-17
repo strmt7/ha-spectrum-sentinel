@@ -104,9 +104,11 @@ Bluetooth fixtures test a new selected advertisement, a retained record,
 missing signal values, gaps and expiry. The isolated Core smoke test uses
 its actual Bluetooth manager with synthetic scanners. A
 GitHub-hosted Chrome job checks desktop and phone layout without contacting
-a real Home Assistant instance. It hides and restores each chart's marks
-twice per series, using separate captures of both states for each series.
-At least 32 pixels inside the marks must
+a real Home Assistant instance. It hides and restores each series once
+before capturing two further hide-and-restore cycles. This gives both
+masked captures the same preceding redraw. All three cycles must preserve
+mark bounds and reach the expected visibility. In each comparison, at
+least 32 pixels inside the marks must
 change by 16 or more on an 8-bit channel and return exactly. No pixel there
 may drift by that much on restoration. Small raster differences never count
 as evidence of a mark. The browser also inspects a Bluetooth gap and
