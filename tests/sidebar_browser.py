@@ -188,6 +188,7 @@ def exercise(root, session, output):
         ("sources", "empty"): ("#wifi-band-viz meter",),
         ("spectrum", "live"): ("#trace path.current", "#waterfall path.heat"),
     }
+    failures = []
     for name, mode, dark, page, width, height in cases:
         post(
             "/goog/cdp/execute",
@@ -207,38 +208,58 @@ def exercise(root, session, output):
         )
         if result != {"view": page, "mode": mode, "width": width}:
             raise AssertionError((name, result))
-        raw = screenshot(root, session, width, height)
-        for selector in marks.get((page, mode), ()):
-            masked = post(
-                "/execute/async", {"script": TOGGLE_MARKS, "args": [selector, True]}
-            )
-            try:
-                if not masked["boxes"] or not masked["correct"]:
-                    raise AssertionError(f"{name}: could not mask {selector}")
-                hidden = screenshot(root, session, width, height)
-            finally:
-                restored = post(
+        selectors = marks.get((page, mode), ())
+        if not selectors:
+            raw = screenshot(root, session, width, height)
+        failed = []
+        for selector in selectors:
+            # Give each graph its own reference. The first page paint and an
+            # incremental repaint can rasterize text and SVG edges differently.
+            # Compare two matched redraw cycles, in both mask states.
+            frames = []
+            bounds = None
+            for _ in range(2):
+                masked = post(
+                    "/execute/async", {"script": TOGGLE_MARKS, "args": [selector, True]}
+                )
+                try:
+                    if not masked["boxes"] or not masked["correct"]:
+                        raise AssertionError(f"{name}: could not mask {selector}")
+                    if bounds is None:
+                        bounds = masked["boxes"]
+                    if bounds != masked["boxes"]:
+                        raise AssertionError(
+                            f"{name}: moved during masking: {selector}"
+                        )
+                    frames.append(screenshot(root, session, width, height))
+                finally:
+                    restored = post(
+                        "/execute/async",
+                        {"script": TOGGLE_MARKS, "args": [selector, False]},
+                    )
+                if restored["boxes"] != bounds or not restored["correct"]:
+                    raise AssertionError(f"{name}: could not restore {selector}")
+                raw = screenshot(root, session, width, height)
+                frames.append(raw)
+            for i, state in enumerate(("masked", "visible")):
+                images = [
+                    base64.b64encode(frame).decode("ascii")
+                    for frame in frames[i : i + 3]
+                ]
+                result = post(
                     "/execute/async",
-                    {"script": TOGGLE_MARKS, "args": [selector, False]},
+                    {"script": COMPARE, "args": [images, width, height, bounds]},
                 )
-            if restored["boxes"] != masked["boxes"] or not restored["correct"]:
-                raise AssertionError(f"{name}: could not restore {selector}")
-            after = screenshot(root, session, width, height)
-            images = [
-                base64.b64encode(frame).decode("ascii")
-                for frame in (raw, hidden, after)
-            ]
-            result = post(
-                "/execute/async",
-                {"script": COMPARE, "args": [images, width, height, restored["boxes"]]},
-            )
-            print(f"Paint: {name} {selector} {result}", flush=True)
-            if result.get("changed", 0) < 32 or result["unstable"]:
-                raise AssertionError(
-                    f"{name}: missing or unstable graph pixels for {selector}"
-                )
-        (output / f"{name}.png").write_bytes(raw)
-        print(f"PASS: {name} at {width}×{height}", flush=True)
+                print(f"Paint: {name} {selector} {state} {result}", flush=True)
+                if result.get("changed", 0) < 32 or result["unstable"]:
+                    failed.append(f"{selector} ({state})")
+        if failed:
+            failures.append((name, failed))
+        else:
+            (output / f"{name}.png").write_bytes(raw)
+            print(f"PASS: {name} at {width}×{height}", flush=True)
+    if failures:
+        raise AssertionError(f"Missing or unstable chart pixels: {failures}")
 
 
 def main():
