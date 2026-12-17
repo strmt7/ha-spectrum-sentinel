@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Start the next development change with UI-1.** The product
+by custom link. UI-1 is implemented. Continue with API-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [UI-1][ui1] |
+| Next code change | [Setup](../AGENTS.md), then [API-1](#api-1-make-detailed-payloads-opt-in-for-new-clients) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -127,7 +127,7 @@ Do not use the private Node test package's version as the release number.
 
 ## Work order
 
-All tasks below are **proposals**, not completed work. Roles describe
+Tasks are proposals unless a completion record says otherwise. Roles describe
 responsibility, not assignments to people. Each ID is a reviewable change
 or an explicit external gate; there is no invented delivery date. Before
 coding, reproduce the relevant failure on the current SHA. If already fixed,
@@ -138,7 +138,7 @@ suite. Do not mix catalog changes, releases and feature work in one PR.
 | Order | Work | Prerequisite | Outcome |
 | --- | --- | --- | --- |
 | P0 | CAT-1, REL-1 | Fresh reads | Freeze one candidate |
-| P0 | UI-1 | jsdom probe | Stop hidden polls |
+| P0 | [UI-1][ui1] | Complete on main | Stop hidden polls |
 | P1 | API-1 → UI-2 | Size fixture; UI-1 for client | Scoped replies |
 | P1 | MESH-1 → PATH-1 | Mixed entries | Expose gaps |
 | P1 | CORE-1, QA-1 | Integrated changes | Test compatibility and cost |
@@ -162,7 +162,37 @@ customer installation, external receiver or real-world data.
 
 ### UI-1: Stop hidden polls
 
-**Frontend, first change.** `panel.js:821-833` starts a four-second
+**Implemented on main, unreleased.** [The panel change](https://github.com/strmt7/ha-spectrum-sentinel/commit/35ba1af88c7ab3f5c3846e159ce64b08a3f5cc7f)
+followed `9a42d75`. All five new tests failed before the fix while the
+existing 63 passed. Across three cycles the panel issued zero snapshots
+during each 15-tick hidden window and one on return. A hidden panel drops
+its queued refresh and UI deadline. Outstanding calls still count toward
+the two-slot limit. Hiding preserves an authorized export, while losing
+access clears it. The eight-second deadlines, radio collection, entities
+and detector are unchanged. These are scheduling results in jsdom. No
+battery, network throughput or physical receiver claim follows.
+
+- Windows with Python 3.14.10 and Node 24.22.3 passed the handoff lint,
+  formatting, syntax and diff checks, 68 DOM tests and 264 Python tests.
+  Eight Linux-only tests skipped. The non-Linux capture guard passed.
+  The offline Python run used process-local `GIT_CONFIG_COUNT=0` because
+  restoring the environment dropped empty Git configuration values.
+- [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50147405293)
+  passed all ten HACS checks and hassfest reported zero invalid integrations.
+  PR 16607 remained open with 14 passing checks and review required.
+  The stable release remains v0.16.0.
+- [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50147405611)
+  passed 271 Python tests with one non-Linux guard skipped and 68 DOM
+  tests on each native Linux runner (amd64 and arm64). Both passed the
+  isolated Core and Marketplace jobs. The layout job produced seven
+  hosted PNGs matching the [candidate hashes](evidence/2026-12-17/screens.json)
+  byte for byte. The UI-1 source ZIP SHA-256 is
+  `55ee03994157088d07b75041e7ffa208c2bb059dea8a9ef6f60b41de4c5afac7`.
+  Rebuild with the handoff archive procedure at the linked implementation
+  commit. Later documentation changes alter the source ZIP.
+
+**Original frontend finding and acceptance criteria.** At the baseline,
+`panel.js:821-833` starts a four-second
 interval on mount, and `:864-899` checks connection but not visibility.
 The jsdom probe observed one call at mount and one more in a hidden
 4.3-second window. This proves scheduling, not real browser throttling

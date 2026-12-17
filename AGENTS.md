@@ -16,11 +16,11 @@ needed to resume. The work items are in the plan, not unpushed branches.
    [hacs/default PR 16607](https://github.com/hacs/default/pull/16607)
    **read-only**. Do not duplicate it or request review. Reconcile any
    later release, reviewer request or merge before following old status.
-3. If the baseline still applies and implementation is authorized, start
-   with **UI-1**. The first failing test belongs in `tests/panel.test.mjs`:
-   a visible panel becoming hidden must not keep scheduling snapshots.
-   See the jsdom reproduction in the evidence guide. Do not change radio
-   collection or detector behavior to solve a frontend scheduling problem.
+3. **UI-1** is implemented. Keep its visibility and transport tests in
+   `tests/panel.test.mjs` green. Start **API-1** with the frozen snapshot
+   size fixture in the plan. Preserve the legacy reply and prove summary
+   requests skip detail construction before changing the client in UI-2.
+   Keep collection, detector behavior and automation independent of polling.
 4. If the requested task is release work instead, start at **REL-1**.
    A green candidate is not permission to tag, publish, deploy, push an
    image, accept account consent or change the upstream PR. No new release
