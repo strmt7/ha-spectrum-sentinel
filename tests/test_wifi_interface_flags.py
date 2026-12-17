@@ -38,7 +38,7 @@ class WifiInterfaceFlagsTests(unittest.TestCase):
         self.assertEqual((down / "flags").read_bytes(), b"0x10040\n")
 
     def test_disappearing_interface_does_not_retain_old_counts(self):
-        self._interface("fixture", b"0x1")
+        self._interface("fixture", b"0x1\n")
         self.assertEqual(wifi_interface_flags.read_flags(self.net)["counts"]["up"], 1)
         (self.net / "fixture").unlink()
         self.assertEqual(
