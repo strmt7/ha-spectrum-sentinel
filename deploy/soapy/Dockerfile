@@ -3,7 +3,9 @@ FROM public.ecr.aws/docker/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe
 LABEL org.opencontainers.image.source="https://github.com/strmt7/ha-spectrum-sentinel" \
       org.opencontainers.image.title="Spectrum Sentinel SoapySDR collector"
 
+# Apply available fixes to packages inherited from the pinned base as well.
 RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --with-new-pkgs \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates python3-numpy python3-soapysdr soapysdr0.8-module-all \
     && rm -rf /var/lib/apt/lists/*

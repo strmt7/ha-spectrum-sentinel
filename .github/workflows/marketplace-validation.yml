@@ -1,0 +1,66 @@
+name: Marketplace validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-validation-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  hacs:
+    name: HACS validation (all checks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HACS_IMAGE: ghcr.io/hacs/action@sha256:cd00fe11ceb74bd469c8511c32d37020c6bb42542d42d37a75be0878c28912a1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - name: Verify the resolved HACS action image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$HACS_IMAGE"
+          test "$(docker image inspect --format '{{.Id}}' ghcr.io/hacs/action:main)" = \
+               "$(docker image inspect --format '{{.Id}}' "$HACS_IMAGE")"
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        env:
+          REPOSITORY_REF: ${{ env.CANDIDATE_SHA }}
+        with:
+          category: integration
+          comment: 'false'
+  hassfest:
+    name: Home Assistant hassfest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HASSFEST_IMAGE: ghcr.io/home-assistant/hassfest@sha256:21979164a54e845adcc8e9683fa8c58c88e5ded5ea2d9ae47c64e92c8fa041f5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - name: Pull the reviewed hassfest runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$HASSFEST_IMAGE"
+          # The upstream wrapper runs the local unqualified image name.
+          docker tag "$HASSFEST_IMAGE" ghcr.io/home-assistant/hassfest:latest
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235

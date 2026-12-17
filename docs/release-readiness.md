@@ -72,6 +72,11 @@ it does not establish that arbitrary historic versions can be downgraded safely.
   of the installable public archive with the reviewed Git tree. For a default
   catalog submission, qualify the separate upstream validation requirements;
   a custom repository is not itself a catalog listing.[2]
+- Require the Marketplace validation workflow on the exact candidate. It
+  runs the upstream HACS action with no ignored checks, targeting the Git
+  SHA explicitly, and official hassfest on the checked-out component. Both
+  validator images are tied to reviewed registry digests. Rehearse a stable
+  install separately from a default-branch install.
 - For a public release, prefer immutable release assets and a tag bound to
   the verified commit where that repository feature is enabled.[3] Do not
   move an existing tag to repair a failed release.
@@ -84,6 +89,11 @@ it does not establish that arbitrary historic versions can be downgraded safely.
   review applicable distro and native dependency advisories, and verify the
   dedicated receiver and its resource cost. Reported advisory matches are
   not silenced by source-package or synthetic RF test results.
+- The native package workflow retains the evaluated image identity and each
+  Debian package's architecture, source name and source version. Use Debian
+  version ordering against the suite's security tracker, not string order
+  or a count of advisory IDs in package documentation. CI creates evidence,
+  not a public OCI image.
 - Qualify real receivers, supported bands, reporting outages, and detection
   accuracy/latency on dedicated test equipment. An offline release rehearsal
   is not field validation, a universal receiver-support claim, or permission

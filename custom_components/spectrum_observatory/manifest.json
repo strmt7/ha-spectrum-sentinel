@@ -1,8 +1,9 @@
 {
   "domain": "spectrum_observatory",
   "name": "Spectrum Observatory",
-  "after_dependencies": ["bluetooth"],
-  "codeowners": [],
+  "after_dependencies": ["bluetooth", "zha"],
+  "categories": ["computers_network.monitoring"],
+  "codeowners": ["@strmt7"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/strmt7/ha-spectrum-sentinel#readme",

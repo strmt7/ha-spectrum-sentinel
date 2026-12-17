@@ -3,6 +3,18 @@
 from importlib import import_module
 
 
+def _config_schema(config):
+    """Only Core evaluates YAML; offline parsers do not depend on Core."""
+    from homeassistant.helpers import config_validation as cv
+
+    from .measurements import DOMAIN
+
+    return cv.config_entry_only_config_schema(DOMAIN)(config)
+
+
+CONFIG_SCHEMA = _config_schema
+
+
 async def async_setup(hass, _config):
     implementation = await hass.async_add_executor_job(
         import_module, f"{__name__}.integration"

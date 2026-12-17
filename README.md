@@ -599,6 +599,8 @@ npm ci --ignore-scripts && npm test     # Node 20.19+; DOM checks, no browser la
 official HA Core image. Do not run it against a live installation. It starts its
 own HA server on container loopback and submits labeled test measurements. See
 `docs/verification.md` for the exact isolation command and test scope.
+The [RF rise replay](docs/rf-alert-replay.md) reports latency, misses and
+unmatched advisories on labeled cases and two public measured backgrounds.
 
 ## Sources
 

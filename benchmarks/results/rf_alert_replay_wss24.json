@@ -1,0 +1,301 @@
+{
+  "schema": 1,
+  "input": "synthetic-window-powers",
+  "seed": 203,
+  "receipt_delay_s": 0.125,
+  "labeled_events": 9,
+  "matched": 4,
+  "missed": 5,
+  "unmatched_advisories": 1,
+  "cases": [
+    {
+      "name": "sustained-half-second",
+      "cadence_s": 0.5,
+      "exposure_s": 24.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 1,
+      "labeled_events": 1,
+      "matched": 1,
+      "missed": 0,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": [
+        1.625
+      ]
+    },
+    {
+      "name": "sustained-two-seconds",
+      "cadence_s": 2.0,
+      "exposure_s": 96.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 1,
+      "labeled_events": 1,
+      "matched": 1,
+      "missed": 0,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": [
+        6.125
+      ]
+    },
+    {
+      "name": "separate-episodes",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 2,
+      "labeled_events": 2,
+      "matched": 2,
+      "missed": 0,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": [
+        3.125,
+        3.125
+      ]
+    },
+    {
+      "name": "short-rise",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 1,
+      "matched": 0,
+      "missed": 1,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "below-floor",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 1,
+      "matched": 0,
+      "missed": 1,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "single-bin",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 1,
+      "matched": 0,
+      "missed": 1,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "present-during-warmup",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 1,
+      "matched": 0,
+      "missed": 1,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "continuity-gap",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 46,
+      "missing_reports": 2,
+      "advisories": 0,
+      "labeled_events": 1,
+      "matched": 0,
+      "missed": 1,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "quiet",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 0,
+      "matched": 0,
+      "missed": 0,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "gradual-drift",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 0,
+      "labeled_events": 0,
+      "matched": 0,
+      "missed": 0,
+      "unmatched_advisories": 0,
+      "outside_label_advisories": 0,
+      "latency_s": []
+    },
+    {
+      "name": "ordinary-rise",
+      "cadence_s": 1.0,
+      "exposure_s": 48.0,
+      "submitted_reports": 48,
+      "missing_reports": 0,
+      "advisories": 1,
+      "labeled_events": 0,
+      "matched": 0,
+      "missed": 0,
+      "unmatched_advisories": 1,
+      "outside_label_advisories": 1,
+      "latency_s": []
+    }
+  ],
+  "measured": [
+    {
+      "input": "airport",
+      "prefix_sha256": "2bef7b26258c366dfb0104c4fd3a46e6c8e2ea885714f9f578cc0d54d4f2acf8",
+      "samples": 70000,
+      "bins": 79,
+      "cadence_s": 0.5,
+      "cases": [
+        {
+          "name": "unmodified",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": null,
+          "matched": null,
+          "missed": null,
+          "unmatched_advisories": null,
+          "outside_label_advisories": null,
+          "latency_s": null
+        },
+        {
+          "name": "added-strong",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 1,
+          "labeled_events": 1,
+          "matched": 1,
+          "missed": 0,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": [
+            1.625
+          ]
+        },
+        {
+          "name": "added-weak",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": 1,
+          "matched": 0,
+          "missed": 1,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": []
+        },
+        {
+          "name": "added-short",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": 1,
+          "matched": 0,
+          "missed": 1,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": []
+        }
+      ]
+    },
+    {
+      "input": "laboratory",
+      "prefix_sha256": "79a460e23fee6ee689b6cd9e99fd401e1877838a6d74875d737996c2679f2bfb",
+      "samples": 70000,
+      "bins": 79,
+      "cadence_s": 0.5,
+      "cases": [
+        {
+          "name": "unmodified",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": null,
+          "matched": null,
+          "missed": null,
+          "unmatched_advisories": null,
+          "outside_label_advisories": null,
+          "latency_s": null
+        },
+        {
+          "name": "added-strong",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 1,
+          "labeled_events": 1,
+          "matched": 1,
+          "missed": 0,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": [
+            1.625
+          ]
+        },
+        {
+          "name": "added-weak",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": 1,
+          "matched": 0,
+          "missed": 1,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": []
+        },
+        {
+          "name": "added-short",
+          "exposure_s": 7.0,
+          "submitted_reports": 14,
+          "missing_reports": 0,
+          "advisories": 0,
+          "labeled_events": 1,
+          "matched": 0,
+          "missed": 1,
+          "unmatched_advisories": 0,
+          "outside_label_advisories": 0,
+          "latency_s": []
+        }
+      ]
+    }
+  ]
+}

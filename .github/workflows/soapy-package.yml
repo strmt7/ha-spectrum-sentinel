@@ -64,3 +64,38 @@ jobs:
         run: |
           python3 -B tests/soapy_image_smoke.py --image spectrum-sentinel-soapy:ci --arch "$TARGET_ARCH" \
             --native-fixture "$RUNNER_TEMP/spectrum-soapy-fixture/libSpectrumSentinelFixture.so"
+      - name: Inventory the evaluated image for Debian advisory triage
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/soapy-inventory"
+          mkdir "$evidence"
+          image=$(docker image inspect --format '{{.Id}}' spectrum-sentinel-soapy:ci)
+          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$TARGET_ARCH"
+          printf '%s linux %s\n' "$image" "$TARGET_ARCH" > "$evidence/image.txt"
+          timeout 30s docker run --pull=never --rm --read-only --network none --memory=128m \
+            --cpus=0.5 --pids-limit=32 --cap-drop=ALL --security-opt no-new-privileges \
+            --entrypoint /usr/bin/dpkg-query "$image" -W \
+            -f='${db:Status-Status}\t${binary:Package}\t${Architecture}\t${source:Package}\t${source:Version}\t${Version}\n' \
+            | awk -F '\t' -v arch="$TARGET_ARCH" '
+                { bytes += length($0) + 1; if (bytes > 1048576) { bad = 1; exit 1 } }
+                NF != 6 { bad = 1 }
+                $1 == "installed" {
+                  if (($3 != arch && $3 != "all") || !$2 || !$4 || !$5 || !$6) bad = 1
+                  else { print; installed++ }
+                }
+                END { if (bad || !installed) exit 1 }
+              ' \
+            > "$evidence/debian-packages.tsv"
+          (cd "$evidence" && sha256sum image.txt debian-packages.tsv > SHA256SUMS)
+      - name: Retain both the evaluated image identity and package inventory
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soapy-inventory-${{ matrix.arch }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/soapy-inventory/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false

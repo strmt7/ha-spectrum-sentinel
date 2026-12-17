@@ -5,6 +5,10 @@
 - Read shared Zigbee and Z-Wave diagnostics and Matter's cached Thread,
   Wi-Fi, and wired reports. Show Thread border-router integration status.
   Keep cache checks separate from sample time and measured RF power.
+- Add all-check Marketplace validation and a repeatable evaluation of RF-rise
+  advisories, including measured backgrounds and documented misses.
+- Refresh inherited Debian packages during native collector builds and
+  retain the evaluated package inventory for each architecture.
 
 ## 0.14.0
 
