@@ -4,11 +4,18 @@
 integration name in Home Assistant. The Marketplace entry is an opt-in custom
 repository, not a listing in the default catalog.
 
-On a disposable Home Assistant instance, open **Settings → Marketplace**, use
-**Add from link**, and enter `https://github.com/strmt7/ha-spectrum-sentinel`.
-Connect GitHub in Home Assistant when it asks, choose **Integration** if it
-asks for a type, then open **Spectrum Sentinel** and select **Install**.[1]
-Custom repositories use a public GitHub URL and root `hacs.json`.[1]
+Use Home Assistant Core **2026.12.2 or newer**. Start with a test instance or
+back up your working configuration before installing.
+
+1. As a Home Assistant administrator, open **Settings → Marketplace** and
+   accept its warning if prompted. Choose **Add from link**.[1]
+2. Enter `https://github.com/strmt7/ha-spectrum-sentinel`. If prompted, connect
+   GitHub and choose **Integration**.[1]
+3. Open **Spectrum Sentinel** and select **Install**.[1]
+
+If there is no published GitHub Release, Marketplace offers the current
+commit on `main`, displayed as a commit hash. A release tag is not required
+for this custom-link install.[2]
 
 Follow the setup prompt for **Spectrum Observatory**, or add it under **Settings
 → Devices & services** if you closed the prompt. Follow any restart notice
@@ -23,11 +30,13 @@ retunes a radio or makes an unknown device into a spectrum analyzer.
 - The standard `custom_components/spectrum_observatory/` directory is the
   integration payload. The package contains the panel, translations and local
   icon; it does not install the repository's collectors or offline broker.
-- The `homeassistant` value in `hacs.json` declares the tested floor,
-  Home Assistant Core 2026.12.2. The metadata reference describes release
-  version checks.[2] Do not assume compatibility with an older checkout.
-- The icon lives inside the integration's `brand/` directory, as documented
-  for packaged custom integrations.[3]
+- The tested Core floor is 2026.12.2. Marketplace checks the `hacs.json`
+  minimum for repositories with releases. On a commit-based install, check
+  your Core version yourself rather than relying on the installer to enforce
+  that floor.[2]
+- CI exercises Core's actual Add-from-link and default-branch installation
+  commands with a replay of the GitHub responses.[3] It verifies the install,
+  setup, and uninstall of the exact source candidate in isolated Core.
 - No default-catalog inclusion, older HACS client test, live GitHub connection
   test, or hardware qualification follows from the offline package checks.
   The [verification notes](verification.md) describe what the isolated
@@ -43,6 +52,6 @@ visibility and measurement limits as the other install path.
 
 [1] <https://raw.githubusercontent.com/home-assistant/home-assistant.io/current/source/_integrations/marketplace.markdown>
 
-[2] <https://contributors.home-assistant.io/marketplace/reference/hacs-json/>
+[2] <https://contributors.home-assistant.io/marketplace/guides/releases/index.md>
 
-[3] <https://contributors.home-assistant.io/core/integrations/brands/>
+[3] <https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/marketplace/websocket/repositories.py>

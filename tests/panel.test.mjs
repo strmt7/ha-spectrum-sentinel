@@ -320,6 +320,29 @@ test('receiver paths distinguish Wi-Fi administrative flags from measured RF', a
   assert.doesNotMatch(rows.textContent, /\d (?:up|down|unreadable)|MHz|Measured/);
 });
 
+test('Bluetooth receiver paths distinguish HA-selected records, registrations and stale checks', async t => {
+  const seen = { kind: 'ble_scanner', scope: 'ha', source: 'BLE scanner 1', state: 'reported', at: empty.at + 60, basis: 'check', check_age_s: 3, selected_age_s: 9, mode: 'active', scanner_type: 'usb' };
+  const noMatch = { ...seen, source: 'BLE scanner 2', state: 'no_selected', scanner_type: 'remote', mode: 'passive' };
+  let paths = pathView(seen, noMatch);
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const rows = root.querySelector('#coverage-rows');
+  assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Active mode.*HA-selected record 9 s ago.*Checked 3 s ago/);
+  assert.match(rows.children[1].textContent, /BLE scanner 2.*Remote scanner.*Passive mode.*No selected cache record/);
+  assert.doesNotMatch(rows.children[1].textContent, /9 s ago|no reception|offline/i);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
+
+  paths = pathView({ ...seen, state: 'stale', check_age_s: 49 });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(rows.textContent, /Stale.*Checked 49 s ago/);
+  assert.doesNotMatch(rows.textContent, /USB adapter|Active mode|HA-selected record|BLE scanner 2/);
+  setViewer({ id: 'other-viewer', is_admin: false });
+  await tick();
+  assert.equal(rows.childElementCount, 0);
+});
+
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {
   const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
   let paths = pathView(report);

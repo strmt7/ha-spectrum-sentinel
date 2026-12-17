@@ -25,6 +25,10 @@ not an inventory of the host's Bluetooth hardware.
   summary for 40 seconds, the snapshot reports stale and hides the counts
   and RSSI. This does not start discovery, count physical adapters, or verify
   radio coverage.
+- **Bluetooth scanner:** An anonymous existing HA scanner with optional mode,
+  type, and age of a record selected by HA. A registered scanner without a
+  selected record may still have heard advertisements. See the
+  [Bluetooth scanner diagnostics](bluetooth-scanner-paths.md).
 - **Fixed-band RF power:** Fresh bin reports for the stated grid, regardless
   of whether a baseline has been learned. An expected source that has never
   reported is separate from one whose data expired. A stale row keeps its

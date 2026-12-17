@@ -1,0 +1,62 @@
+{
+  "cases": [
+    {
+      "ages_only_bytes": 18,
+      "full_gzip_bytes": 489,
+      "full_over_compact": 5.94,
+      "full_records_bytes": 7457,
+      "matching_scanner_answers": 4,
+      "receiver_paths_bytes": 1256,
+      "receiver_paths_gzip_bytes": 264,
+      "records": 32,
+      "stale_records": 2
+    },
+    {
+      "ages_only_bytes": 18,
+      "full_gzip_bytes": 1262,
+      "full_over_compact": 23.75,
+      "full_records_bytes": 29825,
+      "matching_scanner_answers": 4,
+      "receiver_paths_bytes": 1256,
+      "receiver_paths_gzip_bytes": 264,
+      "records": 128,
+      "stale_records": 68
+    },
+    {
+      "ages_only_bytes": 18,
+      "full_gzip_bytes": 3921,
+      "full_over_compact": 94.98,
+      "full_records_bytes": 119297,
+      "matching_scanner_answers": 4,
+      "receiver_paths_bytes": 1256,
+      "receiver_paths_gzip_bytes": 264,
+      "records": 512,
+      "stale_records": 302
+    },
+    {
+      "ages_only_bytes": 18,
+      "full_gzip_bytes": 7377,
+      "full_over_compact": 189.96,
+      "full_records_bytes": 238593,
+      "matching_scanner_answers": 4,
+      "receiver_paths_bytes": 1256,
+      "receiver_paths_gzip_bytes": 264,
+      "records": 1024,
+      "stale_records": 604
+    },
+    {
+      "ages_only_bytes": 18,
+      "full_gzip_bytes": 14247,
+      "full_over_compact": 379.92,
+      "full_records_bytes": 477185,
+      "matching_scanner_answers": 4,
+      "receiver_paths_bytes": 1256,
+      "receiver_paths_gzip_bytes": 264,
+      "records": 2048,
+      "stale_records": 1215
+    }
+  ],
+  "core": "2026.12.2",
+  "schema": 1,
+  "synthetic": true
+}

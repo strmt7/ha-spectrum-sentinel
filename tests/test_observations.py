@@ -2,7 +2,9 @@
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
+from custom_components.spectrum_observatory import observations
 from custom_components.spectrum_observatory.observations import (
     BluetoothCache,
     bluetooth_summary,
@@ -90,6 +92,157 @@ class ObservationsTests(unittest.TestCase):
 
 
 class BluetoothCheckTests(unittest.TestCase):
+    def test_scanner_paths_use_only_selected_cache_times_and_safe_metadata(self):
+        cache = BluetoothCache(enabled=True)
+        wall = 1_800_000_000
+        a = SimpleNamespace(
+            source="fixture-private-adapter",
+            current_mode=SimpleNamespace(value="active"),
+            details=SimpleNamespace(scanner_type=SimpleNamespace(value="usb")),
+            name="private fixture name",
+        )
+        b = SimpleNamespace(
+            source="fixture-private-proxy",
+            current_mode="unknown-mode-metadata",
+            details=SimpleNamespace(scanner_type=SimpleNamespace(value="remote")),
+        )
+        selected = SimpleNamespace(time=42, rssi=-56, source=a.source)
+        ignored = SimpleNamespace(time=99, rssi=-51, source="unregistered-fixture")
+        cache.record(
+            (selected, ignored),
+            scanners=2,
+            at=wall,
+            steady=100,
+            scanner_inventory=[a, b],
+        )
+        first, second = cache.scanner_paths(100)
+        self.assertEqual(
+            first,
+            {
+                "source": "BLE scanner 1",
+                "state": "reported",
+                "at": wall,
+                "check_age_s": 0,
+                "selected_age_s": 58,
+                "mode": "active",
+                "scanner_type": "usb",
+            },
+        )
+        self.assertEqual(
+            second,
+            {
+                "source": "BLE scanner 2",
+                "state": "no_selected",
+                "at": wall,
+                "check_age_s": 0,
+                "scanner_type": "remote",
+            },
+        )
+        self.assertEqual(cache.snapshot(100)["count"], 2)
+
+        # Re-reading the same cache after a wall adjustment must not renew a sample.
+        cache.record(
+            (selected,), scanners=2, at=wall - 500, steady=101, scanner_inventory=[b, a]
+        )
+        first, second = cache.scanner_paths(102)
+        self.assertEqual(
+            (first["source"], first["selected_age_s"]), ("BLE scanner 1", 60)
+        )
+        self.assertEqual(second["source"], "BLE scanner 2")
+        expired = cache.scanner_paths(102.01)[0]
+        self.assertEqual(expired["state"], "no_selected")
+        self.assertNotIn("selected_age_s", expired)
+        for row in cache.scanner_paths(141):
+            self.assertEqual(row["state"], "stale")
+            self.assertEqual(row["check_age_s"], 40)
+            self.assertFalse({"mode", "scanner_type", "selected_age_s"} & row.keys())
+
+    def test_confirmed_removal_drops_a_scanner_and_its_old_selection(self):
+        a = SimpleNamespace(source="fixture-source-a", current_mode="passive")
+        b = SimpleNamespace(source="fixture-source-b", current_mode="active")
+        cache = BluetoothCache(enabled=True)
+        old = SimpleNamespace(time=99, rssi=-60, source=a.source)
+        cache.record([old], scanners=2, at=1000, steady=100, scanner_inventory=[a, b])
+        cache.record([old], scanners=1, at=1005, steady=105, scanner_inventory=[b])
+        [remaining] = cache.scanner_paths(105)
+        self.assertEqual(
+            (remaining["source"], remaining["state"]), ("BLE scanner 2", "no_selected")
+        )
+        cache.record([old], scanners=2, at=1006, steady=106, scanner_inventory=[a, b])
+        self.assertEqual(cache.scanner_paths(106)[0]["state"], "no_selected")
+        new = SimpleNamespace(time=106, rssi=-55, source=a.source)
+        cache.record([new], scanners=2, at=1007, steady=107, scanner_inventory=[a, b])
+        self.assertEqual(cache.scanner_paths(107)[0]["selected_age_s"], 1)
+
+    def test_incomplete_roster_does_not_confirm_a_removal(self):
+        a = SimpleNamespace(source="fixture-source-a")
+        b = SimpleNamespace(source="fixture-source-b")
+        cache = BluetoothCache(enabled=True)
+        old = SimpleNamespace(time=99, rssi=-60, source=b.source)
+        cache.record([old], scanners=2, at=1000, steady=100, scanner_inventory=[a, b])
+        cache.record([old], scanners=2, at=1005, steady=105, scanner_inventory=[a])
+        present, remainder = cache.scanner_paths(105)
+        self.assertEqual(
+            (present["source"], remainder["state"]), ("BLE scanner 1", "partial")
+        )
+        self.assertIsNone(remainder["source"])
+        cache.record([old], scanners=2, at=1006, steady=106, scanner_inventory=[b, a])
+        self.assertEqual(cache.scanner_paths(106)[1]["selected_age_s"], 7)
+        self.assertEqual(cache.scanner_paths(106)[1]["source"], "BLE scanner 2")
+
+    def test_caps_scanner_and_cache_work_without_claiming_no_match(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=f"scanner-fixture-{i}") for i in range(4)]
+        inspected = []
+
+        def reports():
+            for i in range(5):
+                inspected.append(i)
+                yield SimpleNamespace(time=99, rssi=-59, source=roster[0].source)
+
+        with (
+            patch.object(observations, "MAX_BLE_SCANNERS", 2),
+            patch.object(observations, "MAX_BLE_RECORDS", 2),
+        ):
+            cache.record(
+                reports(), scanners=4, at=1000, steady=100, scanner_inventory=roster
+            )
+        self.assertEqual(inspected, [0, 1, 2])
+        self.assertEqual(cache.snapshot(100)["state"], "partial")
+        self.assertIsNone(cache.snapshot(100)["count"])
+        first, second, overall = cache.scanner_paths(100)
+        self.assertEqual(first["state"], "reported")
+        self.assertEqual(second["state"], "partial")
+        self.assertEqual((overall["source"], overall["state"]), (None, "partial"))
+
+    def test_cache_with_missing_source_metadata_is_not_a_negative_match(self):
+        cache = BluetoothCache(enabled=True)
+        records = [SimpleNamespace(time=99, rssi=-57)]
+        inventory = [SimpleNamespace(source="scanner-fixture", current_mode="passive")]
+        cache.record(
+            records, scanners=1, at=1000, steady=100, scanner_inventory=inventory
+        )
+        self.assertEqual(cache.snapshot(100)["count"], 1)
+        [path] = cache.scanner_paths(100)
+        self.assertEqual(path["state"], "partial")
+        self.assertNotIn("selected_age_s", path)
+
+    def test_missing_optional_scanner_registry_does_not_hide_aggregate(self):
+        cache = BluetoothCache(enabled=True)
+        cache.record(
+            [SimpleNamespace(time=99, rssi=-57)], scanners=1, at=1000, steady=100
+        )
+        self.assertEqual(cache.snapshot(100)["count"], 1)
+        [diagnostic] = cache.scanner_paths(100)
+        self.assertEqual(
+            (diagnostic["source"], diagnostic["state"]), (None, "unsupported")
+        )
+        cache.record([], scanners=1, at=1001, steady=101, scanner_state="unavailable")
+        self.assertEqual(cache.snapshot(101)["state"], "waiting")
+        self.assertEqual(cache.scanner_paths(101)[0]["state"], "unavailable")
+        cache.clear()
+        self.assertEqual(cache.scanner_paths(101), [])
+
     def test_disabled_cache_ignores_records_without_starting_a_check(self):
         cache = BluetoothCache(enabled=False)
         infos = [SimpleNamespace(time=99, rssi=-58)]
@@ -97,6 +250,20 @@ class BluetoothCheckTests(unittest.TestCase):
         disabled = {"state": "disabled", "count": None, "scanners": None}
         self.assertEqual(cache.snapshot(100), disabled)
         self.assertEqual(cache.snapshot(140), disabled)
+
+    def test_scanner_roster_lookup_failure_preserves_the_cache_aggregate(self):
+        class Roster:
+            def __iter__(self):
+                raise KeyError("scanner was removed from roster")
+
+        cache = BluetoothCache(enabled=True)
+        record = SimpleNamespace(time=99, rssi=-57)
+        cache.record(
+            [record], scanners=1, at=1000, steady=100, scanner_inventory=Roster()
+        )
+        self.assertEqual(cache.snapshot(100)["count"], 1)
+        [path] = cache.scanner_paths(100)
+        self.assertEqual(path["state"], "unavailable")
 
     def test_unrenewed_check_expires_without_redating_the_result(self):
         cache = BluetoothCache(enabled=True)

@@ -7,6 +7,7 @@ _DIRECT_STATES = frozenset(
         "no_interface",
         "no_iw",
         "no_scanner",
+        "no_selected",
         "not_setup",
         "partial",
         "reported",
@@ -130,7 +131,27 @@ def _power_paths(sources, health, enabled):
             yield _path("rf_power", "relay", _state(row["state"]), source=row["id"])
 
 
-def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signals=()):
+def _ble_scanner_path(row):
+    state = _state(row["state"])
+    detail = {"check_age_s": row["check_age_s"]}
+    if state in ("reported", "no_selected", "partial"):
+        detail.update({k: row[k] for k in ("mode", "scanner_type") if k in row})
+    if state == "reported" and "selected_age_s" in row:
+        detail["selected_age_s"] = row["selected_age_s"]
+    return _path(
+        "ble_scanner",
+        "ha",
+        state,
+        source=row["source"],
+        at=row["at"],
+        basis="check",
+        **detail,
+    )
+
+
+def describe_paths(
+    snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signals=(), ble_scanners=()
+):
     """Versioned admin view of bounded, already-admitted source summaries."""
     ble = snapshot["ble"]
     rows = [
@@ -151,6 +172,7 @@ def describe_paths(snapshot, *, local_wifi, wifi_relays, wifi_enabled, ha_signal
             at=ble.get("measured_at"),
             basis="check",
         ),
+        *(_ble_scanner_path(row) for row in ble_scanners),
     ]
     for reading in wifi_relays:
         rows.extend(_wifi_paths(reading, "relay", source=reading["id"]))

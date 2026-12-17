@@ -4,6 +4,9 @@ import asyncio
 import os
 import re
 import sys
+from dataclasses import dataclass
+from hashlib import blake2b
+from secrets import token_bytes
 from statistics import median
 
 from . import nl80211
@@ -11,6 +14,8 @@ from . import nl80211
 WIFI_AGE_MS = 120_000
 BLE_AGE_S = 60
 BLE_CHECK_STALE_S = 40
+MAX_BLE_RECORDS = 2048
+MAX_BLE_SCANNERS = 16
 MAX_INTERFACES = nl80211.MAX_INTERFACES
 WIFI_BACKENDS = ("iw", "nl80211")
 MAX_IW_OUTPUT = 768 * 1024
@@ -271,50 +276,220 @@ async def run_iw(*args):
             await proc.communicate()
 
 
-def bluetooth_summary(infos, scanners, now):
-    """Summarize fresh HA discovery records, without returning names or addresses."""
-    values = [
-        info.rssi
-        for info in infos
-        if 0 <= now - info.time <= BLE_AGE_S and -127 <= info.rssi <= 20
-    ]
-    if not scanners:
-        return {
-            "state": "no_scanner",
-            "count": None,
-            "scanners": 0,
-            "median_dbm": None,
-            "strongest_dbm": None,
-        }
+def _ble_reading(state, scanners, values=None):
     return {
-        "state": "fresh" if values else "waiting",
-        "count": len(values),
+        "state": state,
+        "count": len(values) if values is not None else None,
         "scanners": scanners,
         "median_dbm": round(median(values), 2) if values else None,
-        "strongest_dbm": max(values, default=None),
+        "strongest_dbm": max(values) if values else None,
     }
 
 
+@dataclass(frozen=True, slots=True)
+class _Scanner:
+    slot: int
+    after: float | None
+    mode: str | None
+    scanner_type: str | None
+
+
+def _summarize_bluetooth(infos, scanners, now, registered):
+    if not scanners:
+        return _ble_reading("no_scanner", 0), {}, False
+    values = []
+    latest = {}
+    incomplete = False
+    for index, info in enumerate(infos):
+        if index >= MAX_BLE_RECORDS:
+            # Keep positive evidence already seen, not a truncated total or RSSI.
+            return _ble_reading("partial", scanners), latest, True
+        seen, rssi = getattr(info, "time", None), getattr(info, "rssi", None)
+        if not (
+            isinstance(seen, (int, float))
+            and not isinstance(seen, bool)
+            and now - BLE_AGE_S <= seen <= now
+            and isinstance(rssi, (int, float))
+            and not isinstance(rssi, bool)
+            and -127 <= rssi <= 20
+        ):
+            continue
+        values.append(rssi)
+        if registered:
+            source = getattr(info, "source", None)
+            if type(source) is not str or not source:
+                incomplete = True
+                continue
+            scanner = registered.get(source)
+            if scanner is not None and (scanner.after is None or seen > scanner.after):
+                latest[source] = max(latest.get(source, seen), seen)
+    return (
+        _ble_reading("fresh" if values else "waiting", scanners, values),
+        latest,
+        incomplete,
+    )
+
+
+def bluetooth_summary(infos, scanners, now):
+    """Summarize fresh HA discovery records, without returning names or addresses."""
+    return _summarize_bluetooth(infos, scanners, now, {})[0]
+
+
+def _allowed_value(value, allowed):
+    token = getattr(value, "value", value)
+    return token if type(token) is str and token in allowed else None
+
+
 class BluetoothCache:
-    """Keep the passive check result only while existing polls renew it."""
+    """Keep an aggregate and anonymous scanner diagnostics, never scanner objects."""
 
     def __init__(self, *, enabled):
         self._enabled = enabled
+        self._alias_key = token_bytes(16)
         self.clear()
 
     def clear(self):
         self._checked: float | None = None
+        self._roster_checked: float | None = None
+        self._aliases: dict[bytes, tuple[int, float | None]] = {}
+        self._scanners: list[tuple[_Scanner, float | None]] = []
+        self._scanner_state: str | None = None
+        self._incomplete_selection = False
         self._report = {
             "state": "not_setup" if self._enabled else "disabled",
             "count": None,
             "scanners": None,
         }
 
-    def record(self, infos, *, scanners, at, steady):
+    def _inventory(self, inventory, scanners, steady):
+        candidates = {}
+        partial = False
+        for index, scanner in enumerate(inventory):
+            if index >= MAX_BLE_SCANNERS:
+                partial = True
+                break
+            source = getattr(scanner, "source", None)
+            if (
+                type(source) is not str
+                or not 1 <= len(source) <= 128
+                or not source.isprintable()
+                or source in candidates
+            ):
+                partial = True
+                continue
+            fingerprint = blake2b(
+                source.encode(), key=self._alias_key, digest_size=16
+            ).digest()
+            mode = _allowed_value(
+                getattr(scanner, "current_mode", None), ("active", "passive")
+            )
+            details = getattr(scanner, "details", None)
+            kind = _allowed_value(
+                getattr(details, "scanner_type", None), ("usb", "uart", "remote")
+            )
+            candidates[source] = (fingerprint, mode, kind)
+        occupied = {
+            self._aliases[key][0]
+            for key, _, _ in candidates.values()
+            if key in self._aliases
+        }
+        slots = iter(
+            slot for slot in range(1, MAX_BLE_SCANNERS + 1) if slot not in occupied
+        )
+        aliases, registered = {}, {}
+        for source, (key, mode, kind) in candidates.items():
+            if key in self._aliases:
+                slot, after = self._aliases[key]
+            else:
+                slot, after = next(slots), self._roster_checked
+            aliases[key] = (slot, after)
+            registered[source] = _Scanner(slot, after, mode, kind)
+        if partial or len(registered) != scanners:
+            # Omission from an incomplete roster is not confirmed removal.
+            return registered, "partial"
+        self._aliases = aliases
+        self._roster_checked = steady
+        return registered, None
+
+    def record(
+        self, infos, *, scanners, at, steady, scanner_inventory=None, scanner_state=None
+    ):
         if not self._enabled:
             return
-        self._report = {**bluetooth_summary(infos, scanners, steady), "measured_at": at}
+        registered = {}
+        if not scanners:
+            self._aliases.clear()
+            self._roster_checked = steady
+            scanner_state = None
+        elif scanner_inventory is None:
+            scanner_state = scanner_state or "unsupported"
+        else:
+            try:
+                registered, scanner_state = self._inventory(
+                    scanner_inventory, scanners, steady
+                )
+            except (
+                AttributeError,
+                KeyError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ):
+                scanner_state = "unavailable"
+        report, latest, self._incomplete_selection = _summarize_bluetooth(
+            infos, scanners, steady, registered
+        )
+        self._scanners = sorted(
+            ((row, latest.get(source)) for source, row in registered.items()),
+            key=lambda item: item[0].slot,
+        )
+        self._scanner_state = scanner_state
+        self._report = {**report, "measured_at": at}
         self._checked = steady
+
+    def unavailable(self, at, steady):
+        if not self._enabled:
+            return
+        self._scanners = []
+        self._incomplete_selection = False
+        self._scanner_state = "unavailable"
+        self._report = {**_ble_reading("unavailable", None), "measured_at": at}
+        self._checked = steady
+
+    def scanner_paths(self, steady):
+        if self._checked is None:
+            return []
+        check_age = max(0.0, steady - self._checked)
+        stale = check_age >= BLE_CHECK_STALE_S
+        stamp = {"at": self._report["measured_at"], "check_age_s": check_age}
+        rows = []
+        for scanner, seen in self._scanners:
+            row = {"source": f"BLE scanner {scanner.slot}", **stamp}
+            if stale:
+                row["state"] = "stale"
+            else:
+                selected_age = None if seen is None else steady - seen
+                if selected_age is not None and 0 <= selected_age <= BLE_AGE_S:
+                    row.update(state="reported", selected_age_s=selected_age)
+                else:
+                    row["state"] = (
+                        "partial" if self._incomplete_selection else "no_selected"
+                    )
+                if scanner.mode is not None:
+                    row["mode"] = scanner.mode
+                if scanner.scanner_type is not None:
+                    row["scanner_type"] = scanner.scanner_type
+            rows.append(row)
+        if self._scanner_state:
+            rows.append(
+                {
+                    "source": None,
+                    "state": "stale" if stale else self._scanner_state,
+                    **stamp,
+                }
+            )
+        return rows
 
     def snapshot(self, steady):
         if self._checked is not None and steady - self._checked >= BLE_CHECK_STALE_S:

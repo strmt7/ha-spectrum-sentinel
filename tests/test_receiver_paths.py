@@ -7,7 +7,7 @@ from custom_components.spectrum_observatory.receiver_paths import describe_paths
 NOW = 1_800_000_000
 
 
-def result(*, local=None, relays=(), wifi_enabled=True, **changes):
+def result(*, local=None, relays=(), wifi_enabled=True, ble_scanners=(), **changes):
     snapshot = {
         "wifi_hardware": None,
         "wifi_link": None,
@@ -20,7 +20,11 @@ def result(*, local=None, relays=(), wifi_enabled=True, **changes):
         **changes,
     }
     return describe_paths(
-        snapshot, local_wifi=local, wifi_relays=relays, wifi_enabled=wifi_enabled
+        snapshot,
+        local_wifi=local,
+        wifi_relays=relays,
+        wifi_enabled=wifi_enabled,
+        ble_scanners=ble_scanners,
     )
 
 
@@ -29,6 +33,33 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_scanner_rows_project_only_known_context_and_are_not_rf_paths(self):
+        diagnostic = {
+            "source": "BLE scanner 1",
+            "state": "no_selected",
+            "at": NOW - 1,
+            "check_age_s": 2,
+            "mode": "passive",
+            "scanner_type": "remote",
+            "hidden": "fixture-must-not-publish",
+        }
+        rows = index(result(ble_scanners=(diagnostic,)))
+        self.assertEqual(
+            rows["ble_scanner", "ha", "BLE scanner 1"],
+            {
+                "kind": "ble_scanner",
+                "scope": "ha",
+                "source": "BLE scanner 1",
+                "state": "no_selected",
+                "at": NOW - 1,
+                "basis": "check",
+                "check_age_s": 2,
+                "mode": "passive",
+                "scanner_type": "remote",
+            },
+        )
+        self.assertEqual(rows["rf_power", "relay", None]["state"], "waiting")
+
     def test_wifi_interface_flags_remain_context_not_coverage(self):
         counts = {"up": 0, "down": 1, "unknown": 1}
         inventory = {

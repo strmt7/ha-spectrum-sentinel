@@ -2,8 +2,9 @@
 
 Spectrum Sentinel aims to diagnose radio and network problems without taking
 control of shared devices. Comparable projects already do substantial parts
-of this job. This comparison is based on published project documentation, not
-on head-to-head test results.
+of this job. The capabilities below come from project documentation. See
+[comparative evidence](comparative-evidence.md) for the measured payload
+benchmark and for comparisons that remain open.
 
 - **SigRift** is the closest broad comparison. It combines SDR classification,
   learned frequency baselines, alerts, and Wi-Fi, Bluetooth and Zigbee

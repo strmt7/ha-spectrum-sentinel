@@ -42,8 +42,11 @@ The Marketplace smoke uses Core's real installer and a local catalog/download
 fixture for a commit with no release. It rejects a missing repository manifest,
 installs the exact component bytes, checks loader discovery, setup and admin
 panel registration, then removes the entry, uninstalls and checks a clean file
-reinstall. The catalog fixture is not a default listing. This does not use
-live GitHub, OAuth, **Add from link**, or a browser. No receiver is attached.
+reinstall. A second fixture uses Core's actual Marketplace WebSocket commands
+to add the public repository URL and install the exact source candidate from
+its default branch. It replays only public GitHub and catalog transport and
+checks the admin, warning, GitHub-connection, and root-manifest gates. Neither
+fixture uses live GitHub sign-in, a browser, or a physical receiver.
 
 The separate [release candidate rehearsal](release-readiness.md) installs two
 exact source archives as stable versions, exercises Core's failed-install
@@ -51,7 +54,7 @@ restore path, and starts a new process to verify the prior entry still loads.
 The live-integration smoke also checks that the served panel bytes match its
 module URL and that both intake endpoints honor collector key changes.
 
-CI runs both smoke tests on native amd64 and arm64 runners, verifies the
+CI runs the smoke tests on native amd64 and arm64 runners, verifies the
 selected Core image architecture, and tests loading without Supervisor.
 The Marketplace setup fixture also disables optional observation paths,
 independent of the main smoke test's default-on managed signal observer.

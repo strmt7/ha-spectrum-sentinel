@@ -26,6 +26,9 @@ actually reported and when. Use it to distinguish a visible driver or empty
 cache from a current sample, stale relay, or receiver that never reported.
 On Linux, it also shows whether visible Wi-Fi interfaces are administratively
 up or down, without treating that as reception.
+[Bluetooth scanner diagnostics](docs/bluetooth-scanner-paths.md) show existing
+Home Assistant scanners and the age of cache records selected from them,
+without starting discovery or exposing device identities.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
 existing sensors without opening a device or assuming what medium they observed.
 
@@ -91,6 +94,8 @@ replace a protocol sniffer or a lab spectrum analyzer. Hardware compatibility,
 sensitivity and latency have not been benchmarked against other products.
 See [comparison and diagnostic benchmarks](docs/diagnostics-quality.md) for
 other projects and the criteria for claiming better performance.
+The [matched Bluetooth payload benchmark](docs/comparative-evidence.md)
+measures a specific diagnostic advantage rather than ranking unlike hardware.
 The [offline loss benchmark](docs/offline-loss-benchmark.md) tests one small
 predictor on public lab measurements without deploying it or opening a radio.
 The [multi-radio pilot](docs/offline-multi-radio-pilot.md) combines measured

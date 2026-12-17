@@ -39,6 +39,14 @@ PANEL_MODULE_URL = f"{DOMAIN}_panel_module_url"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 TELEMETRY_REQUESTS_PER_SECOND = 8
 RECENT_RISES = 24
+_BLE_READ_ERRORS = (
+    AttributeError,
+    KeyError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -228,16 +236,7 @@ class Runtime:
                 )
                 if not self.ready:
                     return
-            self.ble.record(
-                self.bluetooth.async_discovered_service_info(
-                    self.hass, connectable=False
-                ),
-                scanners=self.bluetooth.async_scanner_count(
-                    self.hass, connectable=False
-                ),
-                at=time.time(),
-                steady=time.monotonic(),
-            )
+            self._read_bluetooth_cache()
         elif self.options.get(BLE):
             self.ble.clear()
         if self.wifi_hardware is not None:
@@ -259,6 +258,35 @@ class Runtime:
             }
         )
         self.async_publish()
+
+    @callback
+    def _read_bluetooth_cache(self):
+        try:
+            infos = self.bluetooth.async_discovered_service_info(
+                self.hass, connectable=False
+            )
+            count = self.bluetooth.async_scanner_count(self.hass, connectable=False)
+            if type(count) is not int or count < 0:
+                raise ValueError("Invalid Bluetooth scanner count")
+            inventory = scanner_state = None
+            list_scanners = getattr(self.bluetooth, "async_current_scanners", None)
+            if count and callable(list_scanners):
+                try:
+                    inventory = list_scanners(self.hass)
+                except _BLE_READ_ERRORS:
+                    scanner_state = "unavailable"
+            self.ble.record(
+                infos,
+                scanners=count,
+                at=time.time(),
+                steady=time.monotonic(),
+                scanner_inventory=inventory,
+                scanner_state=scanner_state,
+            )
+        except _BLE_READ_ERRORS:
+            # The cache may disappear during startup or removal. Keep Wi-Fi
+            # and RF monitoring independent of a successful Bluetooth check.
+            self.ble.unavailable(time.time(), time.monotonic())
 
     def _local_wifi(self, steady):
         if (
@@ -320,6 +348,7 @@ class Runtime:
             local_wifi=local_wifi,
             wifi_relays=relays,
             wifi_enabled=self.wifi_hardware is not None,
+            ble_scanners=self.ble.scanner_paths(steady),
             ha_signals=(
                 (self.managed_signals.summary(steady) or ({"state": "waiting"},))
                 if self.managed_signals is not None

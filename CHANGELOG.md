@@ -2,6 +2,11 @@
 
 ## 0.14.0
 
+- Show anonymous diagnostics for registered HA Bluetooth scanners, including
+  mode, type, and age of HA-selected advertisements when available. Do not
+  infer RF coverage or scanner failure from a missing selection.
+- Verify Marketplace Add from link and commit-based installation in isolated
+  Core. Add a reproducible comparison of Bluetooth diagnostic payloads.
 - Show anonymous Linux Wi-Fi interface up/down counts in Receiver paths,
   separately from reception, cached observations, and RF coverage.
 - Roll back failed Core activation before a retry. Keep HTTP/WebSocket intake

@@ -18,9 +18,17 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp import ClientSession, ClientWSTimeout
+from habluetooth import (
+    BaseHaRemoteScanner,
+    BluetoothManager,
+    BluetoothScanningMode,
+    set_manager,
+)
 from homeassistant import config_entries
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
+from homeassistant.components import bluetooth
+from homeassistant.components.bluetooth.const import DATA_MANAGER
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry
@@ -363,6 +371,137 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     print("PASS: BLE cache check expires without new radio queries or an RF alarm")
 
 
+async def check_scanner_selection(hass, admin, ids, entry):
+    """Let the actual HA Bluetooth API arbitrate between two synthetic scanners."""
+
+    class FixtureManager(BluetoothManager):
+        def _discover_service_info(self, _info):
+            # No config flows, devices or listeners outside this fixture.
+            pass
+
+    runtime = entry.runtime_data
+    if pending := runtime.refresh_task:
+        await asyncio.wait_for(asyncio.shield(pending), 9)
+    manager = FixtureManager()
+    set_manager(manager)
+    assert DATA_MANAGER not in hass.data
+    hass.data[DATA_MANAGER] = manager
+    address = "02:00:00:00:02:01"
+    identifiers = ("02:00:00:00:01:01", "02:00:00:00:01:02")
+    registrations = []
+
+    def advertise(scanner, strength):
+        scanner._async_on_advertisement(
+            address,
+            strength,
+            "Synthetic beacon",
+            [],
+            {},
+            {42: b"fixture"},
+            None,
+            {},
+            time.monotonic() - 0.05,
+        )
+
+    def scanner_rows(snapshot):
+        return [
+            row
+            for row in snapshot["receiver_paths"]["rows"]
+            if row["kind"] == "ble_scanner"
+        ]
+
+    try:
+        for ident, strength, mode in zip(
+            identifiers,
+            (-42, -85),
+            (BluetoothScanningMode.ACTIVE, BluetoothScanningMode.PASSIVE),
+            strict=True,
+        ):
+            scanner = BaseHaRemoteScanner(ident, ident, current_mode=mode)
+            registrations.append(manager.async_register_scanner(scanner))
+            advertise(scanner, strength)
+            assert address in scanner.discovered_device_timestamps
+
+        assert [
+            item.source
+            for item in bluetooth.async_discovered_service_info(hass, connectable=False)
+        ] == [identifiers[0]]
+        forbid_radio = AssertionError(
+            "Spectrum Sentinel must not start or subscribe a scanner"
+        )
+        with (
+            patch.object(runtime, "bluetooth", bluetooth),
+            patch.object(
+                hass.config, "components", hass.config.components | {"bluetooth"}
+            ),
+            patch.object(bluetooth, "async_get_scanner", side_effect=forbid_radio),
+            patch.object(
+                bluetooth, "async_register_callback", side_effect=forbid_radio
+            ),
+            patch.object(
+                bluetooth, "async_scanner_devices_by_address", side_effect=forbid_radio
+            ),
+        ):
+            await runtime.async_refresh()
+            measured = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            rows = scanner_rows(measured)
+            assert len(rows) == 2, (
+                "Expected two bounded scanner diagnostics from actual HA APIs"
+            )
+            seen, not_selected = rows
+            assert (
+                seen["source"],
+                seen["state"],
+                seen["mode"],
+                seen["scanner_type"],
+            ) == (
+                "BLE scanner 1",
+                "reported",
+                "active",
+                "remote",
+            )
+            assert 0 <= seen["selected_age_s"] <= 10
+            assert (
+                not_selected["state"] == "no_selected"
+                and not_selected["mode"] == "passive"
+            )
+            assert "selected_age_s" not in not_selected
+            assert measured["ble"]["count"] == 1 and measured["alarm"] is None
+            assert all(
+                ident not in json.dumps(measured)
+                for ident in (*identifiers, address, "Synthetic beacon")
+            )
+
+            with patch.object(
+                bluetooth, "async_current_scanners", side_effect=RuntimeError
+            ):
+                prior_wifi = runtime.wifi
+                await runtime.async_refresh()
+                unavailable = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                [status] = scanner_rows(unavailable)
+                assert status["state"] == "unavailable" and status["source"] is None
+                assert unavailable["ble"]["count"] == 1
+                assert runtime.wifi is not prior_wifi
+
+            registrations.pop(0)()
+            await runtime.async_refresh()
+            removed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [survivor] = scanner_rows(removed)
+            assert survivor["source"] == not_selected["source"]
+            assert survivor["state"] == "no_selected" and removed["alarm"] is None
+    finally:
+        while registrations:
+            registrations.pop()()
+        manager.async_stop()
+        del hass.data[DATA_MANAGER]
+        set_manager(None)
+        runtime.ble.clear()
+        runtime.async_publish()
+    print(
+        "PASS: actual HA Bluetooth selection and scanner removal remained anonymous and outside RF alerts"
+    )
+
+
 async def check_rise_retention(admin, ids, runtime):
     """Populate real detections without a wall-clock wait between fixtures."""
     frame_type = sys.modules[f"custom_components.{DOMAIN}.power"].SpectrumFrame
@@ -696,6 +835,7 @@ async def run(config_dir):
                         hass, admin, admin_ids, runtime, empty, existing_signal
                     )
                     await check_bluetooth_paths(hass, admin, admin_ids, entry)
+                    await check_scanner_selection(hass, admin, admin_ids, entry)
                     kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
                     link_reader = runtime.wifi_link
                     link_reader._next_due = None

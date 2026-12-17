@@ -8,8 +8,10 @@ requirements. Neither component establishes the cause of RF interference.
 
 ## Build and inspect the source candidate
 
-The Marketplace uses the tag of a published GitHub Release, not a tag by
-itself. The component manifest version must agree with that release.[1][2]
+For a versioned install, Marketplace uses the tag of a published GitHub
+Release, not a tag by itself. The component manifest version must agree with
+that release. Without releases, a custom link installs the latest default
+branch commit.[1][2]
 The ordinary `hacs.json` layout here uses the repository source archive. The
 CI candidate is not an alternate ZIP release asset and does not change
 Marketplace's install route.
@@ -54,10 +56,13 @@ before retaining the candidate, receipt, and checksums for 14 days as an
 Actions artifact, not a GitHub Release. Missing or differing digests block
 retention.
 
-Catalog transport, GitHub sign-in, and the browser Add-from-link flow are
-not exercised by CI. The test checks per-version installs and restoration
-after a failed write; it does not establish that arbitrary historic versions
-can be downgraded safely.
+The exact source candidate also goes through Marketplace's Add-from-link and
+default-branch install commands over an actual loopback Core WebSocket. The
+fixture replays GitHub metadata and source downloads, starts with no default
+catalog entry, and exercises the administrator, warning, connection, and root
+manifest gates. It does not exercise the browser, live GitHub sign-in, or the
+public catalog. The versioned test checks restoration after a failed write;
+it does not establish that arbitrary historic versions can be downgraded safely.
 
 ## Before promotion
 
