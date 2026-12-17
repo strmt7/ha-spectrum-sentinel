@@ -345,6 +345,7 @@ class Runtime:
             else None,
             "radio_sources": self.radio_telemetry.summary(steady),
             "ble": self.ble.snapshot(steady),
+            "ble_signal_history": self.ble.signal_history(steady),
             "trends": list(self.trends),
         }
         data["receiver_paths"] = describe_paths(
@@ -419,6 +420,7 @@ async def async_add_entry(hass, entry):
         if runtime.managed_signals is not None:
             resources.callback(runtime.managed_signals.async_stop)
             runtime.managed_signals.async_start()
+        resources.callback(runtime.ble.clear)
         resources.callback(entry.add_update_listener(_reload))
         resources.callback(runtime.async_cancel_receiver_timer)
         resources.callback(

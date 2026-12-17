@@ -42,6 +42,11 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     const transitions = Array.from(root.querySelectorAll('button, select, .action'))
       .flatMap(node => node.getAnimations().map(animation => animation.finished));
     await Promise.allSettled(transitions);
+    if (tab === 'sources' && mode === 'activity' && narrow) {
+      root.querySelector('#ble-title').closest('section').scrollIntoView({ block: 'center', behavior: 'instant' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
     requestAnimationFrame(verify);
   });
 }));
@@ -75,6 +80,30 @@ function verify() {
     const busy = root.querySelector('#wifi-busy-viz');
     const meter = root.querySelector('#wifi-busy-meter');
     if (busy.hidden !== (mode === 'empty') || (mode !== 'empty' && (!visible(meter) || meter.value !== 18.2 || meter.max !== 100))) return fail('Wrong busy-time chart');
+    const signal = root.querySelector('#ble-history');
+    const bluetooth = ['#ble-signal .ble-typical', '#ble-signal .ble-strongest'];
+    if (mode === 'empty') {
+      if (!signal.hidden || root.querySelector('#ble-signal').childElementCount) return fail('Stale Bluetooth signal');
+    } else {
+      if (!visible(signal) || !bluetooth.every(sel => pathDrawn(root.querySelector(sel), 'stroke'))) return fail('Missing Bluetooth signal');
+      for (const selector of bluetooth) {
+        // The fixture omits indices 44 through 50, splitting each line into two runs.
+        const commands = root.querySelector(selector).getAttribute('d').match(/[ML]/g).join('');
+        if (commands !== 'M' + 'L'.repeat(43) + 'M' + 'L'.repeat(63)) return fail('Bridged a Bluetooth gap');
+      }
+      const box = signal.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > height || box.left < 0 || box.right > width) return fail('Bluetooth history clipped');
+      const slider = root.querySelector('#ble-cursor');
+      const reading = root.querySelector('#ble-readout');
+      if (!visible(slider) || slider.disabled || !visible(reading) || !reading.textContent.includes('dBm')) return fail('Missing Bluetooth readout');
+      slider.value = '46';
+      slider.dispatchEvent(new Event('input'));
+      if (!reading.textContent.includes('No new reading') || reading.textContent.includes('dBm')) return fail('Filled a Bluetooth gap');
+      slider.value = slider.max;
+      slider.dispatchEvent(new Event('input'));
+      const expected = '6 reports · Median -69 dBm · Strongest -54 dBm';
+      if (reading.textContent !== slider.getAttribute('aria-valuetext') || !reading.textContent.endsWith(expected)) return fail('Wrong Bluetooth reading');
+    }
   }
   if (tab === 'spectrum' && (!pathDrawn(root.querySelector('#trace path.current'), 'stroke') ||
       !Array.from(root.querySelectorAll('#waterfall path.heat')).some(path => pathDrawn(path, 'fill')))) return fail('Missing live traces');
@@ -185,6 +214,7 @@ def exercise(root, session, output):
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
         ("wifi-no-cache-phone", "empty", True, "sources", 390, 1040),
+        ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
     marks = {
         ("overview", "activity"): ("#trend .trend-wifi", "#trend .trend-ble"),
@@ -216,6 +246,9 @@ def exercise(root, session, output):
         selectors = marks.get((page, mode), ())
         if page == "overview" and mode == "activity" and width >= 700:
             selectors += ("#overview-wifi-plot meter",)
+        if page == "sources" and mode == "activity":
+            bluetooth = ("#ble-signal .ble-typical", "#ble-signal .ble-strongest")
+            selectors = bluetooth if width < 700 else selectors + bluetooth
         if not selectors:
             raise AssertionError(f"{name} lacks a paint check")
         failed = []

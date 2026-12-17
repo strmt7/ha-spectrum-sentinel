@@ -42,7 +42,7 @@ from marketplace_smoke import (
 )
 
 PINNED_CORE = "2026.12.2"
-PREVIOUS_COMMIT = "91db4d86d8897ba328e3d1e8ee474007b4f5a65a"
+PREVIOUS_COMMIT = "c7cfe54354ce7ba5005a74ff866dab6e676af640"
 MAX_ARCHIVE = 17 * 1024 * 1024
 
 
@@ -192,9 +192,11 @@ async def configure_previous(hass):
         {
             "use_bluetooth": False,
             "use_local_wifi": False,
-            "collector_enabled": True,
-            "collector_key": key,
-            "expected_receivers": "legacy-fixture",
+            "external_receivers": {
+                "collector_enabled": True,
+                "collector_key": key,
+                "expected_receivers": "legacy-fixture",
+            },
         },
     )
     assert result["type"] == "create_entry", result["type"]
@@ -208,8 +210,10 @@ async def configure_previous(hass):
         {
             "use_bluetooth": False,
             "use_local_wifi": False,
-            "collector_enabled": True,
-            "expected_receivers": "legacy-option",
+            "external_receivers": {
+                "collector_enabled": True,
+                "expected_receivers": "legacy-option",
+            },
         },
     )
     assert saved["type"] == "create_entry"
@@ -335,6 +339,9 @@ async def restart(root, release):
         assert entry.state is config_entries.ConfigEntryState.LOADED
         flow = await hass.config_entries.options.async_init(entry.entry_id)
         shown = flow["data_schema"]({})
+        assert shown["use_bluetooth"] is False, (
+            "Upgrade changed the Bluetooth preference"
+        )
         assert shown["use_local_wifi"] is False, (
             "Upgrade changed an existing Wi-Fi preference"
         )

@@ -6,7 +6,7 @@
 <style>
   html { color-scheme: light; background: #eef3fa; }
   body { margin: 0; font: 16px system-ui, sans-serif; }
-  .fixture { margin: 0; padding: 5px 12px; background: #243448; color: #fff; font-size: 13px; }
+  .fixture { position: sticky; top: 0; z-index: 3; margin: 0; padding: 5px 12px; background: #243448; color: #fff; font-size: 13px; }
 </style>
 <p class="fixture">Synthetic fixture · no live radio data</p>
 <script src="../custom_components/spectrum_observatory/panel.js"></script>
@@ -31,6 +31,13 @@
   });
   const cachedCount = observations.reduce((total, row) => total + row.count, 0);
   trends[trends.length - 1] = { at: now, wifi: cachedCount, ble: 14 };
+  const signals = trends.map(({ at }, i) => {
+    if (i >= 44 && i <= 50) return { at };
+    const median_dbm = Math.round(-71 + 4 * Math.sin(i / 7) + 2 * Math.cos(i * .83) - 7 * Math.exp(-(((i - 74) / 5) ** 2)));
+    const strongest_dbm = Math.round(-54 + 3 * Math.cos(i / 6) - 2 * Math.sin(i * .68));
+    return { at, count: 4 + i % 5, median_dbm, strongest_dbm };
+  });
+  signals[signals.length - 1] = { at: now, count: 6, median_dbm: -69, strongest_dbm: -54 };
   const bands = [
     { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1 },
     { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6 },
@@ -39,7 +46,7 @@
     at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],
     wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: cachedCount, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
     wifi_hardware: { state: 'reported', bands, checked_at: now - 4 },
-    ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends,
+    ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends, ble_signal_history: signals,
     receiver_paths: { version: 1, rows: [{ kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] }] },
   };
   window.loadFixture = (mode, dark) => {

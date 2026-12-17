@@ -8,7 +8,8 @@ API.[1] The check works with existing local adapters and remote proxies; it
 does not set up Bluetooth or start, stop, connect, or change a scanner.
 
 - **Reported:** Home Assistant selected a cached advertisement from this
-  scanner with a valid timestamp and RSSI. The row shows the age of the newest
+  scanner with a recent timestamp, even if its signal value is a placeholder.
+  The row shows the age of the newest
   matching record checked, not when the cache was read.
 - **No selected cache record:** The scanner is registered, but the eligible
   cache records did not include it. Home Assistant selects a record per
@@ -40,6 +41,40 @@ scanner. Aliases can be reused and do not identify hardware across sessions.
 The aggregate Bluetooth chart, RF receiver
 watch, power alarm and RF event exports remain separate. Bluetooth cache data
 cannot provide channel power, I/Q samples, or interference attribution.
+
+## Reading the Bluetooth chart
+
+In **Radio sources → Bluetooth nearby**, the numbers above the chart describe
+Home Assistant's selected records from the last minute. The chart asks a
+narrower question: **How strong were the new reports since the last check?**
+Use the slider or its arrow keys to inspect a check time, report count,
+median and strongest signal. Move to the newest check to follow updates
+again. The chart also resumes following updates when your selected check
+leaves the window. A higher dBm value means a stronger signal.
+Changes in which advertisers or scanners supplied reports can move both
+lines. They do not measure a particular device over time.
+
+Home Assistant selects cached records rather than returning every received
+packet.[1][2] The first check establishes a starting point. Each subsequent
+check reuses the same pass over those records and counts usable signal values
+with timestamps after the previous check and up to and including this check.
+A retained record can still contribute to the last-minute count without
+making another chart point. We exclude `-127` and `0` from signal statistics
+because scanner software can report missing strength this way.[2] Those
+records still count as discoveries. No address is needed for the chart.
+
+- Normal checks are ten seconds apart. A check with no new usable reading,
+  or an interval longer than 20 seconds, leaves a gap. A gap does not mean
+  zero signal or that a device stopped transmitting.
+- The chart keeps at most 120 checks from the last 20 minutes in memory.
+  The horizontal axis uses the check's local display time, not an individual
+  packet's arrival time. Elapsed-time checks govern inclusion and expiry.
+- An incomplete discovery pass, a missing scanner, an unavailable cache or
+  a 40-second lapse retires the series. The first complete check after that
+  reestablishes the starting point. A clock reversal or a wall-clock step of
+  more than two seconds relative to elapsed time also resets the axis.
+- Disabling Bluetooth observation or unloading the integration clears this
+  history. It never feeds an RF alarm or a claim about interference.
 
 ## Sources
 

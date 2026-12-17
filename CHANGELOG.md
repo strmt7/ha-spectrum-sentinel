@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0 (unreleased)
+
+- Add an interactive Bluetooth signal chart under **Radio sources**. The
+  median and strongest traces use newly timestamped reports from the existing
+  Home Assistant cache check. Repeated reads and missed checks leave gaps.
+- Keep Bluetooth discoveries with missing signal placeholders in the count
+  without including those values in either signal statistic.
+- Test expiry, unload, scanner selection and the chart on desktop and phone.
+  Rehearse an upgrade from v0.16.0 with Bluetooth and Wi-Fi disabled.
+
 ## 0.16.0
 
 - Rebuild the sidebar around charts for nearby activity, Wi-Fi channels, live

@@ -6,8 +6,10 @@ three Wi-Fi channels ranked by cached access-point count. If no channel counts
 are available, it can show adapter busy time or the local driver's frequency
 inventory, labeled separately from activity. **Radio sources**
 shows Wi-Fi access points by channel, adapter busy time when reported, and
-driver-listed bands even when the Wi-Fi cache is empty. These charts do not
-require separate receiver software.
+driver-listed bands even when the Wi-Fi cache is empty. **Bluetooth nearby**
+charts the median and strongest signal from new Bluetooth reports. Move its
+slider to inspect a reading. Gaps mean no new usable signal, not zero power.
+These charts do not require separate receiver software.
 
 **Live spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded
@@ -53,7 +55,8 @@ third-party components keep their own licenses.
 ## What each source can measure
 
 - **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and
-  strongest RSSI. Uses the HA discovery cache, including reports already
+  strongest RSSI, plus up to 20 minutes of anonymous signal history. Uses
+  the HA discovery cache, including reports already
   received from compatible proxies. No new scanners, active scan requests,
   packet contents or per-channel energy.[2]
 - **Local or relayed Linux Wi-Fi:** Cached access points and RSSI by primary

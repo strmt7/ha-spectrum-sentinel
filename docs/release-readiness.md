@@ -39,8 +39,8 @@ a tag, release, or registry upload. The candidate includes:
 ## What the release verification rehearses
 
 Native amd64 and arm64 CI exercise pinned Core without a mounted radio,
-production files, or network. A synthetic catalog advertises the actual
-historical 0.13.0 commit as a stable version, then advertises the candidate.
+production files, or network. A synthetic catalog advertises the released
+v0.16.0 commit as the installed baseline, then advertises the candidate.
 The real installer checks both exact archives. A release requiring newer Core
 is refused without replacing any installed file. A version with an unusable
 written manifest exercises the installer's restore path against the prior

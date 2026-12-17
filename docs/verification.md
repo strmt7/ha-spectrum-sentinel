@@ -99,16 +99,21 @@ Clock and burst tests exercise repeated timestamps, missing timestamp flags,
 premature burst endings, sustained lag, and non-integral FFT window requests.
 
 The sidebar DOM suite checks navigation, the activity cursor, stale data,
-and Wi-Fi charts for both cache readings and inventory-only states. A
+and Wi-Fi charts for both cache readings and inventory-only states. The
+Bluetooth fixtures test a new selected advertisement, a retained record,
+missing signal values, gaps and expiry. The isolated Core smoke test uses
+its actual Bluetooth manager with synthetic scanners. A
 GitHub-hosted Chrome job checks desktop and phone layout without contacting
 a real Home Assistant instance. It hides and restores each chart's marks
 twice per series, using separate captures of both states for each series.
 At least 32 pixels inside the marks must
 change by 16 or more on an 8-bit channel and return exactly. No pixel there
 may drift by that much on restoration. Small raster differences never count
-as evidence of a mark. Captures contain only labeled synthetic fixtures.
+as evidence of a mark. The browser also inspects a Bluetooth gap and
+returns the cursor to the newest check on desktop and phone. Captures
+contain only labeled synthetic fixtures.
 The Marketplace upgrade rehearsal
-starts from the released `v0.15.0` and verifies retained entry settings and
+starts from the released `v0.16.0` and verifies retained entry settings and
 credentials after restarting the new integration.
 
 The [Wi-Fi FFT importer](wifi-fft-recordings.md) is verified against pinned

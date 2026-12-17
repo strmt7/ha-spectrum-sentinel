@@ -341,6 +341,24 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         await refresh()
         fresh = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
         assert fresh["ble"]["count"] == 1, fresh["ble"]
+        assert fresh["ble_signal_history"] == []
+        fixture.time = time.monotonic()
+        await refresh()
+        updated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        [sample] = updated["ble_signal_history"]
+        assert sample == {
+            "at": updated["ble"]["measured_at"],
+            "count": 1,
+            "median_dbm": -63,
+            "strongest_dbm": -63,
+        }
+        await refresh()
+        fresh = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert fresh["ble_signal_history"] == [
+            sample,
+            {"at": fresh["ble"]["measured_at"]},
+        ]
+        assert fresh["alarm"] is None and origin not in json.dumps(fresh)
         assert hass.states.get(sensor).state == "1"
         measured = fresh["ble"]["measured_at"]
         [path] = [
@@ -364,8 +382,9 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             )
             assert stale["ble"]["count"] is None and stale["ble"]["scanners"] is None
             assert hass.states.get(sensor).state == "unavailable"
+            assert stale["ble_signal_history"] == []
             assert stale["alarm"] is None and origin not in json.dumps(stale)
-        assert cache_reads == ["discovery", "count"], cache_reads
+        assert cache_reads == ["discovery", "count"] * 3, cache_reads
     runtime.ble.clear()
     runtime.async_publish()
     print("PASS: BLE cache check expires without new radio queries or an RF alarm")
@@ -467,6 +486,48 @@ async def check_scanner_selection(hass, admin, ids, entry):
             )
             assert "selected_age_s" not in not_selected
             assert measured["ble"]["count"] == 1 and measured["alarm"] is None
+            assert measured["ble_signal_history"] == []
+            # Inject a new selected advertisement in the real Core manager. No
+            # radio, connection, scanner callback or second cache pass is needed.
+            scanner = next(
+                s
+                for s in bluetooth.async_current_scanners(hass)
+                if s.source == identifiers[0]
+            )
+            scanner._async_on_advertisement(
+                address,
+                -47,
+                "Synthetic beacon",
+                [],
+                {},
+                {42: b"next"},
+                None,
+                {},
+                time.monotonic(),
+            )
+            runtime._read_bluetooth_cache()
+            updated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [point] = updated["ble_signal_history"]
+            assert point == {
+                "count": 1,
+                "median_dbm": -47,
+                "strongest_dbm": -47,
+                "at": updated["ble"]["measured_at"],
+            }
+            assert updated["alarm"] is None
+            assert all(
+                value not in json.dumps(updated)
+                for value in (*identifiers, address, "Synthetic beacon")
+            )
+            runtime._read_bluetooth_cache()
+            repeated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert repeated["ble_signal_history"] == [
+                point,
+                {"at": repeated["ble"]["measured_at"]},
+            ]
+            print(
+                "PASS: new Bluetooth RSSI counted once, retained advertisements leave gaps"
+            )
             assert all(
                 ident not in json.dumps(measured)
                 for ident in (*identifiers, address, "Synthetic beacon")
@@ -1741,7 +1802,18 @@ async def run(config_dir):
                             and not pending_inventory.done()
                         )
                         assert pending_links is not None and not pending_links.done()
+                        now = time.monotonic()
+                        runtime.ble.clear()
+                        runtime.ble.record([], scanners=1, at=100, steady=now - 10)
+                        runtime.ble.record(
+                            [SimpleNamespace(time=now, rssi=-56)],
+                            scanners=1,
+                            at=110,
+                            steady=now,
+                        )
+                        assert runtime.ble.signal_history(now)[-1]["count"] == 1
                         assert await hass.config_entries.async_unload(entry.entry_id)
+                    assert not runtime.ble.signal_history(time.monotonic())
                     assert pending_inventory.cancelled()
                     assert pending_links.cancelled()
                     assert runtime.receiver_timer is None and active_timer.cancelled()

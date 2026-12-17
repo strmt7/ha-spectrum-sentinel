@@ -34,7 +34,7 @@ jobs:
       contents: read
     env:
       HA_IMAGE: ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
-      PREVIOUS_INTEGRATION: '91db4d86d8897ba328e3d1e8ee474007b4f5a65a'
+      PREVIOUS_INTEGRATION: 'c7cfe54354ce7ba5005a74ff866dab6e676af640'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -88,7 +88,7 @@ jobs:
         run: |
           bundle="$RUNNER_TEMP/spectrum-release"
           mkdir "$bundle"
-          python -B -m release_tools.candidate --commit "$PREVIOUS_INTEGRATION" --tag v0.15.0 --output "$bundle/previous"
+          python -B -m release_tools.candidate --commit "$PREVIOUS_INTEGRATION" --tag v0.16.0 --output "$bundle/previous"
           python -B -m release_tools.candidate --commit "$GITHUB_SHA" --output "$bundle/current"
           (cd "$bundle/current" && sha256sum --check SHA256SUMS)
       - name: Exercise Marketplace custom-link install of the exact candidate

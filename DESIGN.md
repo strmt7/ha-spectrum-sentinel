@@ -11,7 +11,7 @@ native menu, and loads no third-party resources.
 | Overview | What's nearby? | Wi-Fi and Bluetooth activity |
 | Live spectrum | What's being measured? | Trace, baseline and waterfall |
 | Surveys | What did we record? | Measured bins, times and gaps |
-| Radio sources | What's available? | Wi-Fi charts and receiver state |
+| Radio sources | What's available? | Wi-Fi and Bluetooth charts |
 | Events | What changed? | Measured rises and related reports |
 
 The tab list is a single keyboard stop with arrow, Home and End navigation.
@@ -36,6 +36,10 @@ alone. Tabular numbers, quiet rules and flat surfaces keep data readable.
   adapter inventory. These are separate scales. No graph appears when none
   of these sources provides evidence. A live RF advisory takes precedence
   over passive status, even when other sources are still reporting.
+- Bluetooth signal history has its own dBm axis, distinct from advertiser
+  counts. A solid plum median and dashed strongest signal show only new
+  selected reports at each check. Isolated readings are dots. The keyboard
+  cursor follows its selected timestamp until that check leaves the window.
 - **Radio sources** shows a ranked channel-count view and a separate meter for
   driver-reported busy time. If there is no cached access-point observation,
   any valid local driver inventory still shows as a separate chart. Its meter

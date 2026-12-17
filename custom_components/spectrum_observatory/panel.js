@@ -252,6 +252,15 @@
       .line-key { width: 19px; border-bottom: 2px solid var(--wave); }
       .baseline-key { border-color: var(--ref); border-bottom-style: dashed; }
       .ble-key { border-color: var(--ble); border-bottom-style: dashed; }
+      .ble-typical { stroke: var(--ble); }
+      .signal-key { border-color: var(--ble); }
+      #ble-signal-title { width: 100%; margin-bottom: 4px; }
+      #ble-history .reading { grid-template-columns: minmax(0,1fr); }
+      #ble-history input { accent-color: var(--ble); }
+      #ble-history output { text-align: start; font-variant-numeric: tabular-nums; min-height: 2.8em; }
+      #ble-history .activity-cursor { stroke: var(--ble); }
+      .trend-point.strongest { fill: var(--ref); }
+      #ble-history-note { margin: 12px 0 0; }
       .heat-key { display: inline-flex; gap: 1px; }
       .heat-key i { display: inline-block; width: 9px; height: 9px; }
       .peak-key { border-color: var(--ble); border-bottom-style: dotted; }
@@ -461,7 +470,17 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
-            <dl class="ble-stats numeric"><div><dt>Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt>Median signal</dt><dd id="ble-median">—</dd></div><div><dt>Strongest signal</dt><dd id="ble-peak">—</dd></div></dl>
+            <dl class="ble-stats numeric"><div><dt>Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt>Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt>Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
+            <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
+              <figcaption class="chart-legend">
+                <h3 id="ble-signal-title">Signal from new reports (dBm)</h3>
+                <span class="legend"><span class="line-key signal-key"></span>Median</span>
+                <span class="legend"><span class="line-key baseline-key"></span>Strongest</span>
+              </figcaption>
+              <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time. Gaps mean no new reading."></svg>
+              <div class="reading chart-reading"><label for="ble-cursor">Inspect Bluetooth signal<input id="ble-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="ble-readout" for="ble-cursor" aria-live="off"></output></div>
+            </figure>
+            <p class="muted capture-note" id="ble-history-note" hidden></p>
           </section>
         </div>
       </div>
@@ -575,6 +594,89 @@
     }).join(' ');
   }
 
+  // The selection follows a check timestamp, never an index in a moving window.
+  class HistoryPlot {
+    #at;
+    #plot;
+
+    constructor(chart, control, output, series, describe) {
+      this.chart = chart;
+      this.control = control;
+      this.output = output;
+      this.series = series;
+      this.describe = describe;
+      control.addEventListener('input', () => this.#read(true));
+    }
+
+    clear() {
+      this.#plot = this.#at = undefined;
+      this.chart.replaceChildren();
+      this.output.textContent = '';
+      this.control.disabled = true;
+      this.control.max = this.control.value = '0';
+      this.control.removeAttribute('aria-valuetext');
+    }
+
+    draw(rows, low, high, height) {
+      const { chart, control } = this;
+      chart.replaceChildren();
+      const g = geometry(chart, height);
+      const start = rows[0].at;
+      const span = rows.at(-1).at - start;
+      const x = i => xAt(g, span > 0 ? (rows[i].at - start) / span : .5);
+      const y = value => yAt(g, (value - low) / (high - low));
+      grid(chart, g, f => num(low + f * (high - low)), f => {
+        if (span < 1) return f === .5 ? fmtTime(start) : '';
+        if (g.w < 320 && f === .5) return '';
+        return fmtTime(start + f * span);
+      });
+      for (const { key, style, color } of this.series) {
+        const values = rows.map(row => row[key]);
+        chart.append(svg('path', { class: style, d: pathFor(values, x, y) }));
+        // A single observation between gaps has no line segment of its own.
+        for (const [i, value] of values.entries()) {
+          if (Number.isFinite(value) && !Number.isFinite(values[i - 1]) && !Number.isFinite(values[i + 1])) {
+            chart.append(svg('circle', { cx: x(i), cy: y(value), r: 3, fill: color }));
+          }
+        }
+      }
+      const cursor = svg('g');
+      chart.append(cursor);
+      this.#plot = { rows, x, y, g, cursor };
+      const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
+      control.max = String(rows.length - 1);
+      control.value = String(previous < 0 ? rows.length - 1 : previous);
+      control.disabled = rows.length <= 1;
+      if (previous < 0) this.#at = undefined;
+      this.#read();
+    }
+
+    #read(fromInput = false) {
+      if (!this.#plot) return;
+      const { rows, x, y, g, cursor } = this.#plot;
+      const index = Number(this.control.value);
+      const row = rows[index];
+      if (!row) return;
+      if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
+      const text = `${fmtTime(row.at)} · ${this.describe(row)}`;
+      this.output.textContent = text;
+      this.control.setAttribute('aria-valuetext', text);
+      cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
+      for (const { key, marker } of this.series) if (Number.isFinite(row[key])) {
+        cursor.append(svg('circle', { class: `trend-point ${marker}`, cx: x(index), cy: y(row[key]), r: 5 }));
+      }
+    }
+  }
+
+  function bluetoothIntervals(data) {
+    const rows = data.ble_signal_history;
+    if (!['fresh', 'waiting'].includes(data.ble.state) || !Array.isArray(rows) || rows.length > 120) return [];
+    if (!rows.every((row, i) => Number.isFinite(row?.at) && Math.abs(row.at) <= 8.64e12 && (!i || row.at > rows[i - 1].at))) return [];
+    return rows.map(row => boundedInt(row.count, 1, 2048) && Number.isFinite(row.median_dbm) &&
+      Number.isFinite(row.strongest_dbm) && row.median_dbm > -127 && row.median_dbm <= row.strongest_dbm &&
+      row.strongest_dbm !== 0 && row.strongest_dbm <= 20 ? row : { at: row.at });
+  }
+
   class SpectrumPanel extends HTMLElement {
     #hass;
     #data;
@@ -591,8 +693,8 @@
     #evidenceViewer;
     #exportState;
     #lastSource;
-    #trendTime;
-    #trendChart;
+    #activity;
+    #signals;
 
     constructor() {
       super();
@@ -617,7 +719,15 @@
       });
       this.$('go-sources').addEventListener('click', () => this.#showPage('sources', true));
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
-      this.$('trend-cursor').addEventListener('input', () => this.#readTrend(true));
+      const count = value => Number.isFinite(value) ? num(value) : 'no reading';
+      this.#activity = new HistoryPlot(this.$('trend'), this.$('trend-cursor'), this.$('trend-readout'), [
+        { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
+        { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
+      ], row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`);
+      this.#signals = new HistoryPlot(this.$('ble-signal'), this.$('ble-cursor'), this.$('ble-readout'), [
+        { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' },
+        { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' },
+      ], row => row.count ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}` : 'No new reading');
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver').addEventListener('change', event => {
@@ -796,7 +906,6 @@
     }
 
     #unavailable(message) {
-      this.#trendTime = undefined;
       this.#showExample(false);
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
       const waiting = this.#transport.inFlight >= MAX_CALLS;
@@ -866,7 +975,11 @@
       this.#wifiHardware(data.wifi_hardware, data.at);
       this.#radio(data.radio_sources ?? [], data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
-      for (const [id, value] of [['ble-count', num(data.ble.count)], ['ble-scanners', num(data.ble.scanners)], ['ble-median', dbm(data.ble.median_dbm)], ['ble-peak', dbm(data.ble.strongest_dbm)]]) this.#text(id, value);
+      const recent = data.ble.state === 'fresh' ? data.ble : {};
+      this.#text('ble-count', num(recent.count));
+      this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
+      this.#text('ble-median', dbm(recent.median_dbm));
+      this.#text('ble-peak', dbm(recent.strongest_dbm));
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
@@ -1333,6 +1446,7 @@
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       else this.$('sweep-chart').replaceChildren();
       this.#trend(this.#data.trends);
+      this.#bluetoothHistory();
       if (!this.$('example-spectrum').hidden) this.#exampleTrace();
     }
 
@@ -1426,56 +1540,26 @@
       const valid = rows.some(row => Number.isFinite(row.wifi) || Number.isFinite(row.ble));
       this.$('trend-empty').hidden = valid;
       this.$('trend-body').hidden = !valid;
-      const chart = this.$('trend');
-      chart.replaceChildren();
-      this.#trendChart = undefined;
-      if (!valid) {
-        this.#text('trend-readout', '');
-        this.$('trend-cursor').removeAttribute('aria-valuetext');
-        return;
-      }
-      const g = geometry(chart, 252);
-      const start = rows[0].at;
-      const span = Math.max(1, rows.at(-1).at - start);
+      if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
-      const x = i => xAt(g, rows.length === 1 ? 0.5 : (rows[i].at - start) / span);
-      const y = value => yAt(g, value / max);
-      grid(chart, g, f => num(f * max), f => fmtTime(start + f * span));
-      for (const series of ['wifi', 'ble']) {
-        const values = rows.map(row => row[series]);
-        chart.append(svg('path', { class: `current trend-${series}`, d: pathFor(values, x, y) }));
-        for (const [i, value] of values.entries()) if (Number.isFinite(value) && !Number.isFinite(values[i - 1]) && !Number.isFinite(values[i + 1])) {
-          chart.append(svg('circle', { cx: x(i), cy: y(value), r: 3, fill: series === 'wifi' ? 'var(--wave)' : 'var(--ble)' }));
-        }
-      }
-      const cursor = svg('g');
-      chart.append(cursor);
-      this.#trendChart = { rows, x, y, g, cursor };
-      const previous = this.#trendTime === undefined ? -1 : rows.findIndex(row => row.at === this.#trendTime);
-      const control = this.$('trend-cursor');
-      control.max = String(rows.length - 1);
-      control.value = String(previous < 0 ? rows.length - 1 : previous);
-      control.disabled = rows.length <= 1;
-      if (previous < 0) this.#trendTime = undefined;
-      this.#readTrend();
+      this.#activity.draw(rows, 0, max, 252);
     }
 
-    #readTrend(fromInput = false) {
-      if (!this.#trendChart) return;
-      const { rows, x, y, g, cursor } = this.#trendChart;
-      const control = this.$('trend-cursor');
-      const index = Number(control.value);
-      const row = rows[index];
-      if (!row) return;
-      if (fromInput) this.#trendTime = index === rows.length - 1 ? undefined : row.at;
-      const count = value => Number.isFinite(value) ? num(value) : 'no reading';
-      const text = `${fmtTime(row.at)} · Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`;
-      this.#text('trend-readout', text);
-      control.setAttribute('aria-valuetext', text);
-      cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
-      for (const series of ['wifi', 'ble']) if (Number.isFinite(row[series])) {
-        cursor.append(svg('circle', { class: `trend-point ${series}`, cx: x(index), cy: y(row[series]), r: 5 }));
-      }
+    #bluetoothHistory() {
+      const rows = this.#evidenceViewer ? bluetoothIntervals(this.#data) : [];
+      const readings = rows.filter(row => row.count);
+      const note = this.$('ble-history-note');
+      this.$('ble-history').hidden = !readings.length;
+      note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
+      note.textContent = note.hidden ? '' : readings.length
+        ? 'Up to 20 minutes of new reports. Gaps mean no new reading. Higher values mean stronger signals.'
+        : 'Waiting for a new signal reading. Reports already counted won’t be plotted again.';
+      if (!readings.length) return this.#signals.clear();
+      const weakest = Math.min(...readings.map(row => row.median_dbm));
+      const strongest = Math.max(...readings.map(row => row.strongest_dbm));
+      const low = Math.floor((weakest - 3) / 10) * 10;
+      const step = Math.max(5, Math.ceil((strongest + 3 - low) / 20) * 5);
+      this.#signals.draw(rows, low, low + 4 * step, 190);
     }
   }
 

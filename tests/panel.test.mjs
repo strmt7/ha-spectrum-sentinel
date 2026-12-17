@@ -146,6 +146,154 @@ test('overview distinguishes a fresh zero from unavailable and points to setup',
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('Bluetooth signal history shows only new RSSI, retains the cursor and breaks both lines at gaps', async t => {
+  const row = (offset, median, strongest) => ({ at: empty.at + offset, count: 3, median_dbm: median, strongest_dbm: strongest });
+  const signal = [row(-40, -62, -45), row(-30, -73.5, -42), { at: empty.at - 20 }, row(-10, -85, -55), row(0, -58, -41)];
+  const snapshot = { ...empty, ble: live.ble, ble_signal_history: signal };
+  const { dom, root, requests } = mount(t, () => snapshot);
+  await tick();
+  root.querySelector('#tab-sources').click();
+  const get = id => root.querySelector(`#${id}`);
+  const control = get('ble-cursor'), readout = get('ble-readout');
+  assert.equal(get('ble-history').hidden, false);
+  assert.equal(control.value, '4');
+  assert.match(readout.textContent, /3 reports.*-58 dBm.*-41 dBm/);
+  assert.equal(get('ble-median').textContent, '-70 dBm');
+  for (const cls of ['ble-typical', 'ble-strongest']) {
+    const path = get('ble-signal').querySelector(`.${cls}`).getAttribute('d');
+    assert.equal(path.match(/M/g).length, 2);
+    assert.equal(path.match(/L/g).length, 2);
+  }
+  control.value = '2';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(readout.textContent, /No new reading/);
+  assert.doesNotMatch(readout.textContent, /dBm/);
+  assert.equal(control.getAttribute('aria-valuetext'), readout.textContent);
+  control.value = '1';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(readout.textContent, /-73.5 dBm/);
+  assert.equal(requests.length, 1);
+  signal.shift();
+  signal.push({ at: empty.at + 10 });
+  get('refresh').click();
+  await tick();
+  assert.equal(control.value, '0');
+  assert.match(readout.textContent, /-73.5 dBm/);
+  assert.equal(get('rf-body').hidden, true);
+});
+
+test('Bluetooth single reading is a point, clears on stale, incomplete and offline states', async t => {
+  let snapshot = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -66, strongest_dbm: -66 }] };
+  const { root, setViewer } = mount(t, () => snapshot);
+  await tick();
+  root.querySelector('#tab-sources').click();
+  const chart = root.querySelector('#ble-signal'), figure = root.querySelector('#ble-history');
+  const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
+  const cleared = () => {
+    assert.equal(figure.hidden, true);
+    assert.equal(chart.childElementCount, 0);
+    assert.equal(root.querySelector('#ble-readout').textContent, '');
+    assert.equal(root.querySelector('#ble-cursor').hasAttribute('aria-valuetext'), false);
+  };
+  assert.ok(chart.querySelector('circle'));
+  assert.equal(root.querySelector('#ble-cursor').disabled, true);
+  assert.match(root.querySelector('#ble-readout').textContent, /1 report ·.*-66 dBm/);
+  for (const state of ['stale', 'unavailable', 'partial', 'no_scanner', 'disabled']) {
+    snapshot.ble = { state };
+    await refresh();
+    cleared();
+  }
+  snapshot.ble = live.ble;
+  await refresh();
+  assert.equal(figure.hidden, false);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  cleared();
+  setViewer(adminViewer);
+  await tick();
+  assert.equal(figure.hidden, false);
+  snapshot = null;
+  await refresh();
+  cleared();
+});
+
+test('a retained Bluetooth count or gap-only window never draws a signal', async t => {
+  const data = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at }] };
+  const { root } = mount(t, () => data);
+  await tick();
+  root.querySelector('#tab-sources').click();
+  assert.equal(root.querySelector('#ble-signal').childElementCount, 0);
+  assert.equal(root.querySelector('#ble-history').hidden, true);
+  assert.match(root.querySelector('#ble-history-note').textContent, /new signal/i);
+  assert.equal(root.querySelector('#ble-count').textContent, '4');
+});
+
+test('malformed interval or missing strength never connects two valid Bluetooth readings', async t => {
+  const point = offset => ({ at: empty.at + offset, count: 2, median_dbm: -69, strongest_dbm: -40 });
+  const data = { ...empty, ble: live.ble, ble_signal_history: [point(-40), { ...point(-30), count: 0 }, point(-20), { ...point(-10), strongest_dbm: null }, point(0)] };
+  const { root, dom } = mount(t, () => data);
+  await tick();
+  root.querySelector('#tab-sources').click();
+  const plot = root.querySelector('#ble-signal');
+  assert.doesNotMatch(plot.querySelector('.ble-strongest').getAttribute('d'), /L/);
+  assert.doesNotMatch(plot.querySelector('.ble-typical').getAttribute('d'), /L/);
+  const control = root.querySelector('#ble-cursor');
+  control.value = '3';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(control.getAttribute('aria-valuetext'), /No new reading/);
+  data.ble_signal_history = [point(-10), point(-30), point(0)];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(plot.childElementCount, 0);
+});
+
+test('a stale Bluetooth source cannot show cached strengths, counts or an old chart as current', async t => {
+  const data = { ...empty, ble: { ...live.ble, state: 'stale', strongest_dbm: -28 }, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -56, strongest_dbm: -56 }] };
+  const { root } = mount(t, () => data);
+  await tick();
+  root.querySelector('#tab-sources').click();
+  for (const id of ['ble-median', 'ble-peak', 'ble-count', 'ble-scanners']) {
+    assert.equal(root.querySelector(`#${id}`).textContent, '—');
+  }
+  assert.equal(root.querySelector('#ble-history').hidden, true);
+  assert.equal(root.querySelector('#ble-history-note').textContent, '');
+});
+
+test('both cursors return to the newest check after eviction and follow later updates', async t => {
+  const snapshot = { ...empty, ble: live.ble };
+  const load = start => {
+    const times = [start, start + 1, start + 2].map(n => empty.at + n * 10);
+    snapshot.at = times.at(-1);
+    snapshot.trends = times.map((at, i) => ({ at, wifi: start + i, ble: 4 }));
+    snapshot.ble_signal_history = times.map((at, i) => ({ at, count: 2, median_dbm: -70 + start + i, strongest_dbm: -40 }));
+  };
+  load(0);
+  const { dom, root } = mount(t, () => snapshot);
+  await tick();
+  const select = i => {
+    for (const [tab, name] of [['overview', 'trend'], ['sources', 'ble']]) {
+      root.querySelector(`#tab-${tab}`).click();
+      const control = root.querySelector(`#${name}-cursor`);
+      control.value = String(i);
+      control.dispatchEvent(new dom.window.Event('input'));
+    }
+  };
+  const advance = async start => {
+    load(start);
+    root.querySelector('#refresh').click();
+    await tick();
+    for (const name of ['trend', 'ble']) assert.equal(root.querySelector(`#${name}-cursor`).value, '2');
+    assert.ok(root.querySelector('#trend-readout').textContent.includes(`Wi-Fi: ${start + 2} ·`));
+    assert.ok(root.querySelector('#ble-readout').textContent.includes(`Median ${-70 + start + 2} dBm`));
+  };
+  select(0);
+  await advance(1);
+  await advance(2);
+  select(1);
+  select(2);
+  await advance(3);
+});
+
 test('activity cursor reads real samples and leaves gaps in each series', async t => {
   const { dom, root } = mount(t, () => ({ ...empty, trends: [
     { at: empty.at - 30, wifi: 4, ble: 8 }, { at: empty.at - 20, wifi: null, ble: 0 },

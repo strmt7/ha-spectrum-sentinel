@@ -4,6 +4,7 @@ import asyncio
 import os
 import re
 import sys
+from collections import deque
 from dataclasses import dataclass
 from hashlib import blake2b
 from secrets import token_bytes
@@ -14,6 +15,10 @@ from . import nl80211
 WIFI_AGE_MS = 120_000
 BLE_AGE_S = 60
 BLE_CHECK_STALE_S = 40
+BLE_HISTORY_S = 20 * 60
+BLE_HISTORY_ROWS = 120
+BLE_INTERVAL_MAX_S = 20
+_COMPLETE_BLE = ("fresh", "waiting")
 MAX_BLE_RECORDS = 2048
 MAX_BLE_SCANNERS = 16
 MAX_INTERFACES = nl80211.MAX_INTERFACES
@@ -276,13 +281,19 @@ async def run_iw(*args):
             await proc.communicate()
 
 
-def _ble_reading(state, scanners, values=None):
+def _signal_stats(values):
     return {
-        "state": state,
-        "count": len(values) if values is not None else None,
-        "scanners": scanners,
         "median_dbm": round(median(values), 2) if values else None,
         "strongest_dbm": max(values) if values else None,
+    }
+
+
+def _ble_reading(state, scanners, count=None, values=None):
+    return {
+        "state": state,
+        "count": count,
+        "scanners": scanners,
+        **_signal_stats(values),
     }
 
 
@@ -294,16 +305,18 @@ class _Scanner:
     scanner_type: str | None
 
 
-def _summarize_bluetooth(infos, scanners, now, registered):
+def _summarize_bluetooth(infos, scanners, now, registered, *, after=None):
     if not scanners:
-        return _ble_reading("no_scanner", 0), {}, False
+        return _ble_reading("no_scanner", 0), {}, False, []
+    count = 0
     values = []
+    interval = []
     latest = {}
     incomplete = False
     for index, info in enumerate(infos):
         if index >= MAX_BLE_RECORDS:
             # Keep positive evidence already seen, not a truncated total or RSSI.
-            return _ble_reading("partial", scanners), latest, True
+            return _ble_reading("partial", scanners), latest, True, []
         seen, rssi = getattr(info, "time", None), getattr(info, "rssi", None)
         if not (
             isinstance(seen, (int, float))
@@ -314,7 +327,12 @@ def _summarize_bluetooth(infos, scanners, now, registered):
             and -127 <= rssi <= 20
         ):
             continue
-        values.append(rssi)
+        count += 1
+        # A proxy can report a discovery without supplying usable RSSI.
+        if rssi not in (-127, 0):
+            values.append(rssi)
+            if after is not None and seen > after:
+                interval.append(rssi)
         if registered:
             source = getattr(info, "source", None)
             if type(source) is not str or not source:
@@ -324,9 +342,10 @@ def _summarize_bluetooth(infos, scanners, now, registered):
             if scanner is not None and (scanner.after is None or seen > scanner.after):
                 latest[source] = max(latest.get(source, seen), seen)
     return (
-        _ble_reading("fresh" if values else "waiting", scanners, values),
+        _ble_reading("fresh" if count else "waiting", scanners, count, values),
         latest,
         incomplete,
+        interval,
     )
 
 
@@ -350,6 +369,8 @@ class BluetoothCache:
 
     def clear(self):
         self._checked: float | None = None
+        self._through: float | None = None
+        self._history = deque(maxlen=BLE_HISTORY_ROWS)
         self._roster_checked: float | None = None
         self._aliases: dict[bytes, tuple[int, float | None]] = {}
         self._scanners: list[tuple[_Scanner, float | None]] = []
@@ -437,9 +458,10 @@ class BluetoothCache:
                 ValueError,
             ):
                 scanner_state = "unavailable"
-        report, latest, self._incomplete_selection = _summarize_bluetooth(
-            infos, scanners, steady, registered
+        report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
+            infos, scanners, steady, registered, after=self._through
         )
+        self._record_interval(report["state"], at, steady, interval)
         self._scanners = sorted(
             ((row, latest.get(source)) for source, row in registered.items()),
             key=lambda item: item[0].slot,
@@ -448,9 +470,42 @@ class BluetoothCache:
         self._report = {**report, "measured_at": at}
         self._checked = steady
 
+    def _record_interval(self, state, at, steady, values):
+        """Store one anonymous point or an explicit gap between complete checks."""
+        previous = self._checked
+        previous_state = self._report["state"]
+        # Never lower the exclusion boundary, even during a clock discontinuity.
+        if self._through is None or steady > self._through:
+            self._through = steady
+        if previous is None or state not in _COMPLETE_BLE:
+            self._history.clear()
+            return
+        elapsed = steady - previous
+        wall_elapsed = at - self._report["measured_at"]
+        if elapsed <= 0 or wall_elapsed <= 0 or abs(wall_elapsed - elapsed) > 2:
+            self._history.clear()
+            return
+        if elapsed >= BLE_CHECK_STALE_S:
+            self._history.clear()
+        while self._history and steady - self._history[0][0] >= BLE_HISTORY_S:
+            self._history.popleft()
+        point = {"at": at}
+        if values and elapsed <= BLE_INTERVAL_MAX_S and previous_state in _COMPLETE_BLE:
+            point.update(count=len(values), **_signal_stats(values))
+        self._history.append((steady, point))
+
+    def signal_history(self, steady):
+        """Release independent copies only while the cache check is current."""
+        if self._checked is None or not 0 <= steady - self._checked < BLE_CHECK_STALE_S:
+            return []
+        return [
+            row.copy() for end, row in self._history if steady - end < BLE_HISTORY_S
+        ]
+
     def unavailable(self, at, steady):
         if not self._enabled:
             return
+        self._record_interval("unavailable", at, steady, [])
         self._scanners = []
         self._incomplete_selection = False
         self._scanner_state = "unavailable"
