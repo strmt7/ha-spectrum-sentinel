@@ -15,6 +15,7 @@ from homeassistant.core import callback
 from .config_flow import KEY_FORMAT
 from .measurements import DOMAIN, SOURCE_ID
 from .power import EVENT_POWER_RISE, SpectrumFrame
+from .snapshots import VIEWS, validate_selection
 
 MAX_BODY = 128 * 1024
 MAX_TELEMETRY_BODY = 2 * 1024
@@ -117,6 +118,7 @@ class RadioTelemetryView(CollectorView):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/snapshot",
+        vol.Optional("view"): vol.All(str, vol.In(VIEWS)),
         vol.Optional("source"): vol.Match(SOURCE_ID),
         vol.Optional("sweep_source"): vol.Match(SOURCE_ID),
     }
@@ -125,15 +127,21 @@ class RadioTelemetryView(CollectorView):
 @callback
 def async_snapshot(hass, connection, message):
     runtime = hass.data.get(DOMAIN)
-    if runtime is None or not runtime.ready:
+    if runtime is None or not runtime.ready or not runtime.current_options:
         connection.send_error(
             message["id"], "not_loaded", "Spectrum Observatory is not configured"
         )
-    else:
-        connection.send_result(
-            message["id"],
-            runtime.snapshot(message.get("source"), message.get("sweep_source")),
-        )
+        return
+    view = message.get("view")
+    source, sweep_source = message.get("source"), message.get("sweep_source")
+    try:
+        validate_selection(view, source, sweep_source)
+    except ValueError as err:
+        connection.send_error(message["id"], "invalid_format", str(err))
+        return
+    connection.send_result(
+        message["id"], runtime.snapshot(source, sweep_source, view=view)
+    )
 
 
 @websocket_api.websocket_command(

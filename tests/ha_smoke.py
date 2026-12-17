@@ -613,7 +613,7 @@ async def check_rise_retention(admin, ids, runtime):
     )
 
 
-async def check_collector_rotation(hass, client, entry, old_key):
+async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     new_key = secrets.token_urlsafe(32)
     new_digest = sha256(new_key.encode("ascii")).hexdigest()
     runtime = entry.runtime_data
@@ -658,6 +658,10 @@ async def check_collector_rotation(hass, client, entry, old_key):
     assert not runtime.digest, "Disabling the feed left the prior credential effective"
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and not entry.runtime_data.digest
+    disabled = await ws_call(
+        admin, next(ids), DOMAIN + "/snapshot", view="power", source="rotated-fixture"
+    )
+    assert disabled["power"] is None and not disabled["power_sources"]
     for route in ("power", "telemetry"):
         async with client.post(
             f"{ORIGIN}/api/{DOMAIN}/{route}", headers={"X-Spectrum-Key": new_key}
@@ -853,6 +857,32 @@ async def run(config_dir):
                         error="invalid_format",
                         evidence_id=ABSENT_EVIDENCE + "\n",
                     )
+                    for index, view in enumerate(
+                        ("summary", "power", "survey"), start=10
+                    ):
+                        await ws_call(
+                            ordinary,
+                            index,
+                            DOMAIN + "/snapshot",
+                            view=view,
+                            error="unauthorized",
+                        )
+                    for fields in (
+                        {"view": "all"},
+                        {"view": None},
+                        {"view": "summary", "source": "a"},
+                        {"view": "power", "sweep_source": "a"},
+                        {"view": "survey", "source": "a"},
+                        {"view": "power", "source": "bad id"},
+                        {"view": "summary", "evidence_id": ABSENT_EVIDENCE},
+                    ):
+                        await ws_call(
+                            admin,
+                            next(admin_ids),
+                            DOMAIN + "/snapshot",
+                            error="invalid_format",
+                            **fields,
+                        )
                     empty = await ws_call(admin, next(admin_ids), DOMAIN + "/snapshot")
                     assert empty["alarm"] is None and not empty["power_sources"]
                     assert empty["receiver_health"]["state"] == "waiting"
@@ -1267,6 +1297,14 @@ async def run(config_dir):
                         swept["sweep"]["covered_hz"] == 4e6
                         and swept["sweep"]["span_hz"] == 22e6
                     ), swept
+                    detail = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="survey",
+                        sweep_source="wideband",
+                    )
+                    assert detail["sweep"] == swept["sweep"] and "power" not in detail
                     assert len(swept["sweep"]["bands_hz"]) == 2, swept
                     assert swept["alarm"] is None and not swept["power_sources"], swept
                     async with client.post(
@@ -1550,6 +1588,37 @@ async def run(config_dir):
                         snap["power"]["peak_hold_db"][1] == -32
                         and snap["power"]["waterfall"][-3]["missing_before"] == 2
                     ), snap
+                    summary = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot", view="summary"
+                    )
+                    assert (
+                        summary["view"] == "summary"
+                        and "power" not in summary
+                        and "sweep" not in summary
+                    )
+                    assert (
+                        summary["alarm"]
+                        and summary["recent_rises"] == snap["recent_rises"]
+                    )
+                    detail = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="power",
+                        source="isolated",
+                    )
+                    assert detail["power"] == snap["power"] and "sweep" not in detail
+                    missing = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="power",
+                        source="missing",
+                    )
+                    assert missing["power"] is None
+                    print(
+                        "PASS: scoped snapshots preserve admin details and exclude unrequested arrays"
+                    )
                     await asyncio.wait_for(seen_rise.wait(), timeout=3)
                     [evidence] = rises
                     assert evidence["source"] == "isolated", evidence
@@ -1603,7 +1672,7 @@ async def run(config_dir):
                     )
                     await ws_call(
                         ordinary,
-                        3,
+                        13,
                         EVIDENCE_COMMAND,
                         error="unauthorized",
                         evidence_id=evidence_id,
@@ -1834,6 +1903,13 @@ async def run(config_dir):
                         error="not_loaded",
                         evidence_id=evidence_id,
                     )
+                    await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="power",
+                        error="not_loaded",
+                    )
                     assert await hass.config_entries.async_setup(entry.entry_id)
                     await ws_call(
                         admin,
@@ -1843,7 +1919,9 @@ async def run(config_dir):
                         evidence_id=evidence_id,
                     )
                     await check_rise_retention(admin, admin_ids, entry.runtime_data)
-                    await check_collector_rotation(hass, client, entry, key)
+                    await check_collector_rotation(
+                        hass, client, entry, key, admin, admin_ids
+                    )
                     assert await hass.config_entries.async_unload(entry.entry_id)
                     async with client.post(
                         endpoint, json=payload, headers=auth

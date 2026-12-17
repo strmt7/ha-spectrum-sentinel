@@ -27,8 +27,8 @@ from .observations import BluetoothCache, read_wifi_cache, run_iw
 from .power import PowerFeed, PowerRise
 from .radio_telemetry import RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
-from .receiver_paths import describe_paths
 from .remote_wifi import RemoteWifiFeed
+from .snapshots import build_snapshot
 from .sweeps import SweepFeed
 from .transport import async_register_routes
 from .wifi_hardware import WifiHardware
@@ -103,7 +103,7 @@ class Runtime:
     def digest(self):
         # Core replaces the immutable options mapping before the reload listener
         # runs. Don't accept reports against a previous configuration epoch.
-        if preferences(self.entry) is not self.options:
+        if not self.current_options:
             return ""
         return self.options.get(DIGEST, "")
 
@@ -308,62 +308,14 @@ class Runtime:
         ]
         return sum(counts) if counts else None
 
-    def snapshot(self, source=None, sweep_source=None):
-        now = time.time()
-        steady = time.monotonic()
-        sources = self.power.summary(steady)
-        if source is None:
-            source = next(
-                (
-                    row["id"]
-                    for state in ("elevated", "candidate", "observing", "learning")
-                    for row in sources
-                    if row["state"] == state
-                ),
-                None,
-            )
-        local_wifi = self._local_wifi(steady)
-        relays = self.remote_wifi.summary(steady)
-        data = {
-            "at": now,
-            "alarm": self.power.alarm(steady),
-            "feed_enabled": bool(self.digest),
-            "power_sources": sources,
-            "power": self.power.detail(source, steady),
-            "receiver_health": self.receiver_health(steady),
-            "recent_rises": [
-                self._rise_summary(record, now, steady) for record in self.recent_rises
-            ],
-            "sweep_sources": self.sweeps.summary(steady),
-            "sweep": self.sweeps.detail(sweep_source, steady),
-            "wifi_sources": ([local_wifi] if local_wifi is not None else []) + relays,
-            "wifi_hardware": self.wifi_hardware.snapshot(steady)
-            if self.wifi_hardware is not None
-            else None,
-            "wifi_link": self.wifi_link.snapshot(steady)
-            if self.wifi_link is not None
-            else None,
-            "radio_sources": self.radio_telemetry.summary(steady),
-            "ble": self.ble.snapshot(steady),
-            "ble_signal_history": self.ble.signal_history(steady),
-            "trends": list(self.trends),
-        }
-        data["receiver_paths"] = describe_paths(
-            data,
-            local_wifi=local_wifi,
-            wifi_relays=relays,
-            wifi_enabled=self.wifi_hardware is not None,
-            ble_scanners=self.ble.scanner_paths(steady),
-            mesh=self.mesh.rows(steady)
-            if self.mesh is not None
-            else ({"family": "mesh", "state": "disabled"},),
-            ha_signals=(
-                (self.managed_signals.summary(steady) or ({"state": "waiting"},))
-                if self.managed_signals is not None
-                else ({"state": "disabled"},)
-            ),
+    @property
+    def current_options(self):
+        return preferences(self.entry) is self.options
+
+    def snapshot(self, source=None, sweep_source=None, *, view=None):
+        return build_snapshot(
+            self, time.time(), time.monotonic(), source, sweep_source, view=view
         )
-        return data
 
     def admit(self, *, telemetry=False):
         requests = self.telemetry_requests if telemetry else self.requests
