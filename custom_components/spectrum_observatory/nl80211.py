@@ -60,6 +60,7 @@ class InterfaceSnapshot:
     index: int
     records: tuple[tuple[int, float, int], ...] | None
     survey: tuple[int, int | None, int | None, int | None] | None
+    wdev: int | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,14 +261,16 @@ def _survey(messages, index, wdev):
     reading = None
     for msg in messages:
         fields = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
-        if fields is None or reading is not None:
+        if fields is None:
             continue
         info = _attrs(
             fields,
             (SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY),
         )
         frequency = _scalar(info, SURVEY_FREQUENCY, _U32)
-        if SURVEY_IN_USE in info and frequency is not None:
+        if SURVEY_IN_USE in info:
+            if reading is not None or frequency is None:
+                return None
             reading = (
                 frequency,
                 _scalar(info, SURVEY_NOISE, _S8),
@@ -314,6 +317,8 @@ def read_snapshot(*, dump=_kernel_dump):
         attrs = _reply(reply, NEW_INTERFACE, (IFINDEX, WDEV))
         index = _scalar(attrs, IFINDEX, _U32)
         if index is not None and 0 < index <= 0x7FFFFFFF:
+            if index in indexes:
+                raise OSError(errno.EPROTO, "Duplicate Wi-Fi interface")
             indexes[index] = _scalar(attrs, WDEV, _U64)
     snapshots = []
     for index in sorted(indexes)[:MAX_INTERFACES]:
@@ -326,7 +331,7 @@ def read_snapshot(*, dump=_kernel_dump):
             survey = _survey(request(family, GET_SURVEY, index), index, wdev)
         except OSError:
             survey = None
-        snapshots.append(InterfaceSnapshot(index, records, survey))
+        snapshots.append(InterfaceSnapshot(index, records, survey, wdev))
     return snapshots
 
 
@@ -459,6 +464,7 @@ def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
     if family is None:
         return ()
     interfaces = {}
+    ambiguous = set()
     for message in request(family, GET_INTERFACE):
         info = _reply(message, NEW_INTERFACE, (IFINDEX, IFTYPE, WDEV))
         index = _scalar(info, IFINDEX, _U32)
@@ -467,9 +473,14 @@ def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
             and 0 < index <= 0x7FFFFFFF
             and _scalar(info, IFTYPE, _U32) == IFTYPE_STATION
         ):
+            if index in interfaces:
+                ambiguous.add(index)
             interfaces[index] = _scalar(info, WDEV, _U64)
     links = []
     for index in sorted(interfaces)[:MAX_INTERFACES]:
+        if index in ambiguous:
+            links.append(StationLink(index, "ambiguous"))
+            continue
         wdev = interfaces[index]
         try:
             peers = _associated_bss(request(family, GET_SCAN, index), index, wdev)

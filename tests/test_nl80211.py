@@ -58,6 +58,7 @@ class KernelFixture:
     def __init__(self):
         self.calls = []
         self.permitted = True
+        self.wdev = 70
         self.active, self.busy = 1000, 400
 
     def dump(self, family, cmd, ifindex, _deadline):
@@ -65,7 +66,8 @@ class KernelFixture:
         if (family, cmd) == (16, 3):
             return [genl(1, number(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
         if (family, cmd) == (FAMILY, 5):
-            return [genl(7, number(3, 8), attr(4, b"private_interface\0"))]
+            identity = number(153, self.wdev, "Q") if self.wdev is not None else b""
+            return [genl(7, number(3, 8), attr(4, b"private_interface\0"), identity)]
         if (family, cmd, ifindex) == (FAMILY, 32, 8):
             if not self.permitted:
                 raise PermissionError(errno.EPERM, "test: cache not accessible")
@@ -89,6 +91,19 @@ class KernelFixture:
 
 
 class NetlinkTests(unittest.TestCase):
+    def test_multiple_operating_channels_are_not_one_survey(self):
+        kernel = KernelFixture()
+
+        def dump(*args):
+            rows = kernel.dump(*args)
+            if args[1] == nl80211.GET_SURVEY:
+                rows.append(genl(51, attr(84, number(1, 5180) + attr(3))))
+            return rows
+
+        [snap] = nl80211.read_snapshot(dump=dump)
+        self.assertIsNone(snap.survey)
+        self.assertTrue(snap.records)
+
     def test_only_queries_registered_family_interfaces_and_cached_records(self):
         kernel = KernelFixture()
         snapshots = nl80211.read_snapshot(dump=kernel.dump)
@@ -124,8 +139,6 @@ class NetlinkTests(unittest.TestCase):
 
         def dump(family, cmd, ifindex, deadline):
             rows = kernel.dump(family, cmd, ifindex, deadline)
-            if cmd == nl80211.GET_INTERFACE:
-                return [row + number(nl80211.WDEV, 70, "Q") for row in rows]
             if cmd == nl80211.GET_SCAN:
                 return [row + number(nl80211.IFINDEX, 9) for row in rows]
             if cmd == nl80211.GET_SURVEY:
@@ -193,6 +206,11 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
             first = await read_wifi_cache(run_iw, counters)
             kernel.active, kernel.busy = 2000, 650
             second = await read_wifi_cache(run_iw, counters)
+            for identity in (71, None, None, 70):
+                kernel.wdev = identity
+                kernel.active += 100
+                next_read = await read_wifi_cache(run_iw, counters)
+                self.assertIsNone(next_read["interfaces"][0]["survey"][0]["busy_pct"])
         self.assertEqual(first["backend"], "nl80211")
         self.assertEqual(first["state"], "fresh")
         self.assertEqual(first["count"], 2)

@@ -28,6 +28,26 @@ class SignalHistoryTests(unittest.TestCase):
         )
         return self.cache.signal_history(steady)
 
+    def test_selected_proxy_replacement_and_exact_time_boundaries(self):
+        self.check(100, [], scanners=2)
+        first = info(119, -64)
+        second = info(119, -46)
+        second.source = "second-private"
+        rows = self.check(120, [first], at=1122, scanners=2)
+        self.assertEqual(rows[-1]["median_dbm"], -64)
+        self.assertEqual(self.check(130, [second], scanners=2)[-1], {"at": 1130})
+        second.time = 135
+        self.assertEqual(self.check(140, [second], scanners=2)[-1]["median_dbm"], -46)
+        self.assertEqual(self.check(160.01, [info(159, -55)])[-1], {"at": 1160.01})
+        self.assertEqual(self.check(170, [info(169, -45)], at=1172.01), [])
+        self.check(180, [info(179, -60)], at=1182.01)
+        self.assertTrue(self.cache.signal_history(219.999))
+        self.assertEqual(self.cache.signal_history(220), [])
+        self.assertEqual(
+            self.check(220, [info(218, -66)], at=1222.01), [{"at": 1222.01}]
+        )
+        self.assertEqual(self.check(230, [], scanners=0), [])
+
     def test_only_new_records_in_the_half_open_interval_count_once(self):
         retained = info(99, -32)
         self.assertEqual(self.check(100, [retained]), [])

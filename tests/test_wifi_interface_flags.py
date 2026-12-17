@@ -37,6 +37,15 @@ class WifiInterfaceFlagsTests(unittest.TestCase):
         )
         self.assertEqual((down / "flags").read_bytes(), b"0x10040\n")
 
+    def test_disappearing_interface_does_not_retain_old_counts(self):
+        self._interface("fixture", b"0x1")
+        self.assertEqual(wifi_interface_flags.read_flags(self.net)["counts"]["up"], 1)
+        (self.net / "fixture").unlink()
+        self.assertEqual(
+            wifi_interface_flags.read_flags(self.net),
+            {"state": "no_interface", "counts": None},
+        )
+
     def test_empty_and_unavailable_are_not_zero_readings(self):
         self._interface("fixture-ethernet", b"0x1\n", wireless=False)
         self.assertEqual(

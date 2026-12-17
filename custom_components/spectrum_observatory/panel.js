@@ -1151,9 +1151,10 @@
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
-      const survey = observed?.state === 'fresh' || observed?.state === 'waiting' ? observed.survey?.[0] : undefined;
+      const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
+      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
       this.$('wifi-survey').hidden = !survey;
-      this.#text('wifi-survey', survey ? `Adapter survey · ${num(survey.frequency_mhz)} MHz · ${Number.isFinite(survey.busy_pct) ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
+      this.#text('wifi-survey', survey ? `Operating channel · ${num(survey.frequency_mhz)} MHz · ${measuredBusy ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
@@ -1162,7 +1163,6 @@
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
         : 'No source reported access-point data. Check Nearby Wi-Fi in Settings. Home Assistant needs access to a compatible adapter.';
       this.#text('wifi-empty', cacheMessage);
-      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
       this.$('wifi-busy-viz').hidden = !measuredBusy;
       this.$('wifi-busy-meter').value = measuredBusy ? survey.busy_pct : 0;
       this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${num(survey.frequency_mhz)} MHz` : 'Adapter busy time');
@@ -1239,6 +1239,14 @@
         reported: 'Reported', no_metrics: 'No metrics reported', no_association: 'No cached association',
         ambiguous: 'Ambiguous or multi-link association', unavailable: 'Not accessible',
       };
+      const intervalReasons = new Map([
+        ['baseline', 'Waiting for a comparable reading.'],
+        ['no_counters', 'Driver supplied no transmit counters.'],
+        ['unknown_identity', 'Association or channel unconfirmed.'],
+        ['gap', 'Previous reading expired.'],
+        ['changed', 'Association or channel changed.'],
+        ['reset', 'Counter reset or wrapped.'],
+      ]);
       const txSummary = (retries, failures) => [Number.isFinite(retries) ? `${num(retries)} retries` : '', Number.isFinite(failures) ? `${num(failures)} failures` : ''].filter(Boolean).join(' · ');
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -1254,6 +1262,10 @@
           const interval = element('div', `${delta} in ${duration(row.window_s)}`);
           interval.className = 'muted';
           counters.append(interval);
+        } else if (intervalReasons.has(row.interval_reason)) {
+          const explanation = element('div', intervalReasons.get(row.interval_reason));
+          explanation.className = 'muted';
+          counters.append(explanation);
         }
         tr.append(radio, element('td', signal || '—'), counters);
         return tr;

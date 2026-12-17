@@ -386,6 +386,60 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             assert stale["alarm"] is None and origin not in json.dumps(stale)
         assert cache_reads == ["discovery", "count"] * 3, cache_reads
     runtime.ble.clear()
+    integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+    started, release = asyncio.Event(), asyncio.Event()
+    reads = []
+
+    async def stalled(_run, _counters):
+        reads.append("wifi")
+        started.set()
+        await release.wait()
+        return {
+            "state": "unavailable",
+            "interfaces": [],
+            "count": None,
+            "backend": "iw",
+        }
+
+    if runtime.refresh_task:
+        await asyncio.wait_for(runtime.refresh_task, 9)
+    cache_reads.clear()
+    with (
+        patch.object(integration, "read_wifi_cache", new=stalled),
+        patch.object(runtime, "bluetooth", fake),
+        patch.object(hass.config, "components", components),
+    ):
+        runtime.async_tick()
+        pending = runtime.refresh_task
+        try:
+            await asyncio.wait_for(started.wait(), 3)
+            fixture.time = time.monotonic()
+            fixture.rssi = -53
+            fixture.source = origin
+            fake.async_current_scanners = lambda home: []
+            runtime.async_tick()
+            assert reads == ["wifi"]
+            assert cache_reads == ["discovery", "count"] * 2, cache_reads
+            snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert snapshot["ble_signal_history"][-1]["median_dbm"] == -53
+            assert any(
+                row["kind"] == "ble_scanner" and row["state"] == "partial"
+                for row in snapshot["receiver_paths"]["rows"]
+            )
+            assert origin not in json.dumps(snapshot)
+            fixture.rssi = None
+            runtime.async_tick()
+            assert runtime.ble.signal_history(time.monotonic())[-1].keys() == {"at"}
+            fake.async_scanner_count = lambda home, *, connectable: 0
+            runtime.async_tick()
+            assert runtime.ble.snapshot(time.monotonic())["state"] == "no_scanner"
+            assert not runtime.ble.signal_history(time.monotonic())
+            assert reads == ["wifi"] and cache_reads.count("discovery") == 4
+        finally:
+            release.set()
+            await asyncio.wait_for(pending, 3)
+    print("PASS: pending Wi-Fi allows one Bluetooth cache pass per tick")
+    runtime.ble.clear()
     runtime.async_publish()
     print("PASS: BLE cache check expires without new radio queries or an RF alarm")
 
@@ -550,6 +604,39 @@ async def check_scanner_selection(hass, admin, ids, entry):
             [survivor] = scanner_rows(removed)
             assert survivor["source"] == not_selected["source"]
             assert survivor["state"] == "no_selected" and removed["alarm"] is None
+            [other] = bluetooth.async_current_scanners(hass)
+            other._async_on_advertisement(
+                address,
+                -37,
+                "Synthetic beacon",
+                [],
+                {},
+                {42: b"replacement"},
+                None,
+                {},
+                time.monotonic(),
+            )
+            runtime._read_bluetooth_cache()
+            switched = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [selected] = scanner_rows(switched)
+            assert (
+                selected["source"] == survivor["source"]
+                and selected["state"] == "reported"
+            )
+            assert switched["ble"]["count"] == 1
+            assert switched["ble_signal_history"][-1] == {
+                "count": 1,
+                "median_dbm": -37,
+                "strongest_dbm": -37,
+                "at": switched["ble"]["measured_at"],
+            }
+            assert all(
+                value not in json.dumps(switched)
+                for value in (*identifiers, address, "Synthetic beacon")
+            )
+            print(
+                "PASS: replacement Bluetooth proxy contributes one new selected reading"
+            )
     finally:
         while registrations:
             registrations.pop()()
@@ -1062,6 +1149,7 @@ async def run(config_dir):
                             "state": "reported",
                             "signal_dbm": -63,
                             "signal_avg_dbm": -66,
+                            "interval_reason": "baseline",
                             "tx_retries": 41,
                             "tx_failed": 0,
                             "retry_delta": None,

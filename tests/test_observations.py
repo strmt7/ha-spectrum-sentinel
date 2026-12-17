@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from custom_components.spectrum_observatory import observations
+from custom_components.spectrum_observatory import nl80211, observations
 from custom_components.spectrum_observatory.observations import (
     BluetoothCache,
     bluetooth_summary,
@@ -12,6 +12,7 @@ from custom_components.spectrum_observatory.observations import (
     read_wifi_cache,
     wifi_channel,
 )
+from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
 CACHE = """BSS 00:11:22:aa:bb:cc(on wireless0) -- associated
     freq: 2412
@@ -294,6 +295,105 @@ class BluetoothCheckTests(unittest.TestCase):
 
 
 class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_and_relay_use_only_consecutive_survey_intervals(self):
+        async def iw(*args):
+            if args == ("dev",):
+                return "" if absent else "Interface wifi0\n ifindex 8\n wdev 0x7\n"
+            if args[2] == "scan":
+                raise PermissionError
+            return f"frequency: {mhz} MHz [in use]\nnoise: -90 dBm\nchannel active time: {active} ms\nchannel busy time: {busy} ms\n"
+
+        for backend in ("iw", "nl80211"):
+            counters = {}
+            feed = RemoteWifiFeed()
+            now = 1000
+
+            for delay, mhz, active, busy, expected in (
+                (10, 2412, 100, 20, None),
+                (10, 2412, 200, 45, 25),
+                (10, 2412, 210, 65, None),  # Busy increased faster than active.
+                (10, 2412, 10, 5, None),  # Driver reset.
+                (10, 5180, 110, 15, None),  # Channel change.
+                (40, 5180, 210, 25, None),  # Exact stale boundary.
+                (10, 5180, 310, 25, 0),
+                (10, 5180, 320, 330, None),  # Impossible total cannot seed next delta.
+                (10, 5180, 420, 340, None),
+                (10, None, 0, 0, None),
+                (10, 5180, 520, 350, None),
+            ):
+                now += delay
+                absent = mhz is None
+                with (
+                    self.subTest(backend=backend, at=now),
+                    patch.object(observations, "monotonic", return_value=now),
+                ):
+                    if backend == "iw":
+                        reading = await read_wifi_cache(iw, counters)
+                    else:
+                        snaps = (
+                            []
+                            if absent
+                            else [
+                                nl80211.InterfaceSnapshot(
+                                    8, None, (mhz, -90, active, busy), 7
+                                )
+                            ]
+                        )
+                        with patch.object(
+                            nl80211, "read_snapshot", return_value=snaps
+                        ) as read:
+                            reading = await observations._read_native_cache(counters)
+                            read.assert_called_once_with()
+                    feed.accept(dict(reading, source="relay", measured_at=now), now)
+                    [remote] = feed.summary(now)
+                    self.assertEqual(remote["interfaces"], reading["interfaces"])
+                    self.assertIsNone(remote["count"])
+                    if absent:
+                        self.assertEqual(remote["state"], "no_interface")
+                        self.assertFalse(counters)
+                    else:
+                        self.assertEqual(remote["state"], "unavailable")
+                        [survey] = remote["interfaces"][0]["survey"]
+                        self.assertEqual(survey["noise_dbm"], -90)
+                        self.assertEqual(survey["busy_pct"], expected)
+            self.assertFalse(feed.summary(now + 46)[0]["interfaces"])
+
+    async def test_iw_ambiguous_channel_and_replaced_device_break_continuity(self):
+        identity = "wdev 0x7"
+        extra = ""
+        active = 100
+
+        async def run(*args):
+            if args == ("dev",):
+                return f"Interface wifi0\n ifindex 8\n {identity}\n"
+            if args[2] == "scan":
+                return CACHE
+            return (
+                "frequency: 2412 MHz [in use]\nnoise: -90 dBm\n"
+                f"channel active time: {active} ms\nchannel busy time: 20 ms\n{extra}"
+            )
+
+        previous = {}
+        for case in (
+            ("wdev 0x7", "", None),
+            ("wdev 0x7", "", 0),
+            ("wdev 0x8", "", None),
+            ("", "", None),
+            ("", "", None),
+            ("wdev 0x8", "frequency: 5180 MHz [in use]\n", "absent"),
+            ("wdev 0x8", "", None),
+            ("wdev 0x8", "", 0),
+        ):
+            identity, extra, expected = case
+            active += 100
+            with self.subTest(active=active):
+                result = await read_wifi_cache(run, previous)
+                self.assertEqual(result["count"], 2)
+                survey = result["interfaces"][0]["survey"]
+                self.assertEqual(
+                    survey[0]["busy_pct"] if survey else "absent", expected
+                )
+
     async def test_only_reads_interfaces_and_scan_results(self):
         calls = []
 
@@ -347,7 +447,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
 
         async def run(*args):
             if args == ("dev",):
-                return "Interface wifi0\n"
+                return "Interface wifi0\n ifindex 8\n wdev 0x7\n"
             if args[2] == "scan":
                 return ""
             return (

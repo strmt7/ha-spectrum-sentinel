@@ -23,7 +23,7 @@ from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
 from .mesh_observations import MeshCache
-from .observations import BluetoothCache, read_wifi_cache, run_iw
+from .observations import WIFI_STALE_S, BluetoothCache, read_wifi_cache, run_iw
 from .power import PowerFeed, PowerRise
 from .radio_telemetry import RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
@@ -95,6 +95,8 @@ class Runtime:
         self.requests = deque(maxlen=32)
         self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
         self.refresh_task = None
+        self._wifi_pending = False
+        self._tick = 0
         self.wifi_hardware_task = None
         self.wifi_link_task = None
         self.bluetooth = None
@@ -202,10 +204,15 @@ class Runtime:
     def async_tick(self, _=None):
         if not self.active:
             return
+        self._tick += 1
         if self.refresh_task is None or self.refresh_task.done():
             self.refresh_task = self.entry.async_create_background_task(
                 self.hass, self.async_refresh(), f"{DOMAIN} refresh"
             )
+        elif self._wifi_pending:
+            # Bluetooth already loaded. Never queue another driver request.
+            self._observe_bluetooth()
+            self._record_trend()
         # A pending driver inventory must not occupy the observation slot.
         if self.wifi_hardware is not None and (
             self.wifi_hardware_task is None or self.wifi_hardware_task.done()
@@ -240,11 +247,15 @@ class Runtime:
                 )
                 if not self.active:
                     return
-            self._read_bluetooth_cache()
-        elif self.options.get(BLE):
-            self.ble.clear()
+        self._observe_bluetooth()
         if self.wifi_hardware is not None:
-            cache = await read_wifi_cache(run_iw, self.survey_counters)
+            tick = self._tick
+            self._wifi_pending = True
+            started = time.monotonic()
+            try:
+                cache = await read_wifi_cache(run_iw, self.survey_counters)
+            finally:
+                self._wifi_pending = False
             if not self.active:
                 return
             self.wifi = {
@@ -252,7 +263,27 @@ class Runtime:
                 **cache,
                 "measured_at": time.time(),
             }
-            self.wifi_checked = time.monotonic()
+            self.wifi_checked = started
+            if tick != self._tick:
+                # The newer tick already sampled the aggregate while we waited.
+                self.async_publish()
+                return
+        self._record_trend()
+        self.async_publish()
+
+    @callback
+    def _observe_bluetooth(self):
+        if self.options.get(BLE):
+            if (
+                self.bluetooth is not None
+                and "bluetooth" in self.hass.config.components
+            ):
+                self._read_bluetooth_cache()
+            else:
+                self.ble.clear()
+
+    @callback
+    def _record_trend(self):
         now = time.time()
         self.trends.append(
             {
@@ -261,7 +292,6 @@ class Runtime:
                 "ble": self.ble.snapshot(time.monotonic())["count"],
             }
         )
-        self.async_publish()
 
     @callback
     def _read_bluetooth_cache(self):
@@ -296,7 +326,7 @@ class Runtime:
         if (
             self.wifi is not None
             and self.wifi_checked is not None
-            and steady - self.wifi_checked > 40
+            and steady - self.wifi_checked >= WIFI_STALE_S
         ):
             return {**self.wifi, "state": "stale", "interfaces": [], "count": None}
         return self.wifi

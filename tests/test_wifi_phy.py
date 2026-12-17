@@ -89,6 +89,13 @@ class PhyWireTests(unittest.TestCase):
         )
         self.assertNotIn("fixture-name", repr(channels))
 
+    def test_inventory_removal_does_not_retain_last_frequency(self):
+        fixture = PhyFixture([phy(2, bands(0, (2412, False, 0)))])
+        self.assertEqual(len(nl80211.read_phy_channels(dump=fixture.dump)), 1)
+        fixture.replies = []
+        self.assertEqual(nl80211.read_phy_channels(dump=fixture.dump), ())
+        self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)] * 2)
+
     def test_no_registered_family_does_not_look_it_up_or_probe_a_radio(self):
         fixture = PhyFixture([], family=False)
         self.assertEqual(nl80211.read_phy_channels(dump=fixture.dump), ())

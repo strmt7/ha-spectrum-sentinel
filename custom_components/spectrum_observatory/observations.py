@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from hashlib import blake2b
 from secrets import token_bytes
 from statistics import median
+from time import monotonic
 
 from . import nl80211
 
+WIFI_STALE_S = 40
 WIFI_AGE_MS = 120_000
 BLE_AGE_S = 60
 BLE_CHECK_STALE_S = 40
@@ -114,17 +116,23 @@ def _survey(text, previous):
     """Use the operating channel only. Reset deltas after counter or channel changes."""
     frequency = noise = None
     times = {}
+    selected = False
     for line in text.splitlines():
         line = line.strip()
         if match := _SURVEY_FREQ.fullmatch(line):
-            if frequency is not None:
-                break
-            if match[2] and 100 <= int(match[1]) <= 100_000:
+            selected = bool(match[2])
+            if selected:
+                if frequency is not None:
+                    return [], None
                 frequency = int(match[1])
-        elif frequency is not None:
+        elif line.startswith("frequency:"):
+            return [], None
+        elif selected:
             if (match := _SURVEY_NOISE.fullmatch(line)) and -127 <= int(match[1]) <= 0:
                 noise = int(match[1])
             elif match := _SURVEY_TIME.fullmatch(line):
+                if match[1] in times:
+                    return [], None
                 times[match[1]] = int(match[2])
     return _survey_reading(
         frequency, noise, times.get("active"), times.get("busy"), previous
@@ -136,15 +144,23 @@ def _survey_reading(frequency, noise, active_time, busy_time, previous):
         return [], None
     if noise is not None and not -127 <= noise <= 0:
         noise = None
+    checked = monotonic()
     point = (
-        (frequency, active_time, busy_time)
-        if active_time is not None and busy_time is not None
+        (frequency, active_time, busy_time, checked)
+        if active_time is not None
+        and busy_time is not None
+        and 0 <= busy_time <= active_time
         else None
     )
     if point is None and noise is None:
         return [], None
     percent = None
-    if point is not None and previous is not None and previous[0] == frequency:
+    if (
+        point is not None
+        and previous is not None
+        and previous[0] == frequency
+        and 0 < checked - previous[3] < WIFI_STALE_S
+    ):
         active, busy = point[1] - previous[1], point[2] - previous[2]
         if active > 0 and 0 <= busy <= active:
             percent = round(100 * busy / active, 1)
@@ -179,17 +195,46 @@ async def _read_native_cache(previous):
             if channels
             else "waiting"
         )
+        key = (snap.index, snap.wdev)
         survey, counts = (
-            _survey_reading(*snap.survey, old.get(snap.index))
-            if snap.survey
-            else ([], None)
+            _survey_reading(*snap.survey, old.get(key)) if snap.survey else ([], None)
         )
-        if counts is not None:
-            previous[snap.index] = counts
+        if counts is not None and snap.wdev is not None:
+            previous[key] = counts
         interfaces.append(
             {"name": name, "state": state, "channels": channels, "survey": survey}
         )
     return _interface_reading(interfaces, "nl80211")
+
+
+def _iw_devices(text):
+    """Use the existing dev listing to distinguish recycled interface names."""
+    devices = {}
+    name = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith(("Interface ", "phy#", "Unnamed/non-netdev interface")):
+            name = None
+            if line.startswith("Interface "):
+                candidate = line.removeprefix("Interface ").strip()
+                if _IFACE.fullmatch(candidate):
+                    if candidate in devices:
+                        devices[candidate] = None
+                    elif len(devices) < MAX_INTERFACES:
+                        name = candidate
+                        devices[name] = {}
+        elif name and (match := re.fullmatch(r"(ifindex|wdev)\s+(\S+)", line)):
+            key, value = match.groups()
+            pattern = r"[1-9]\d{0,9}" if key == "ifindex" else r"0x[0-9a-fA-F]{1,16}"
+            if key in devices[name] or not re.fullmatch(pattern, value):
+                devices[name] = None
+                name = None
+            else:
+                devices[name][key] = value
+    return {
+        name: (name, ids["ifindex"], ids["wdev"]) if ids and len(ids) == 2 else None
+        for name, ids in devices.items()
+    }
 
 
 async def read_wifi_cache(run, previous=None):
@@ -207,15 +252,7 @@ async def read_wifi_cache(run, previous=None):
     except (OSError, TimeoutError):
         previous.clear()
         return _wifi_reading("unavailable", backend="iw")
-    names = list(
-        dict.fromkeys(
-            line.split()[1]
-            for line in text.splitlines()
-            if line.strip().startswith("Interface ")
-            and len(line.split()) == 2
-            and _IFACE.fullmatch(line.split()[1])
-        )
-    )[:MAX_INTERFACES]
+    names = _iw_devices(text)
     if not names:
         previous.clear()
         return _wifi_reading("no_interface", backend="iw")
@@ -232,12 +269,12 @@ async def read_wifi_cache(run, previous=None):
             state = "fresh" if channels else "waiting"
         try:
             survey, point = _survey(
-                await run("dev", name, "survey", "dump"), old.get(name)
+                await run("dev", name, "survey", "dump"), old.get(names[name])
             )
         except (OSError, TimeoutError):
             survey, point = [], None
-        if point is not None:
-            previous[name] = point
+        if point is not None and names[name] is not None:
+            previous[names[name]] = point
         return {"name": name, "state": state, "channels": channels, "survey": survey}
 
     interfaces = await asyncio.gather(*(read_interface(name) for name in names))

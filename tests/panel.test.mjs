@@ -636,6 +636,21 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
+test('a denied AP dump can still supply an operating-channel survey', async t => {
+  const local = live.wifi_sources[0];
+  const iface = { ...local.interfaces[0], state: 'unavailable', channels: [] };
+  const source = { ...local, state: 'unavailable', count: null, interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  assert.match(root.querySelector('#wifi-survey').textContent, /Operating channel.*23[.,]2% busy/);
+  assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  iface.survey = [{ frequency_mhz: 2412, noise_dbm: -95, busy_pct: 101 }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
+  assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-95/);
+});
+
 test('Wi-Fi draws cached channel counts and measured busy time on separate scales', async t => {
   const { root } = mount(t, () => live);
   await tick();
@@ -1653,6 +1668,8 @@ test('shows passive driver link counts and hides stale readings without assignin
     { id: '<img src=x>', state: 'reported', frequency_khz: 5955125, signal_dbm: -64, signal_avg_dbm: -69,
       tx_retries: 21, tx_failed: 3, retry_delta: 7, failed_delta: 0, window_s: 20 },
     { id: 'radio-9', state: 'no_association' },
+    { id: 'radio-10', state: 'reported', tx_failed: 3, interval_reason: 'reset' },
+    { id: 'radio-11', state: 'reported', interval_reason: '<private>' },
   ] };
   const { root } = mount(t, () => ({ ...empty, wifi_link: data }));
   await tick();
@@ -1665,6 +1682,8 @@ test('shows passive driver link counts and hides stale readings without assignin
   assert.match(table.textContent, /-64 dBm.*-69 dBm/);
   assert.match(table.textContent, /7 retries.*0 failures.*20 s/);
   assert.match(table.textContent, /no cached association/i);
+  assert.match(table.textContent, /Counter reset or wrapped/);
+  assert.doesNotMatch(table.textContent, /private/);
   assert.equal(table.querySelector('img'), null);
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum/);
   table.focus();

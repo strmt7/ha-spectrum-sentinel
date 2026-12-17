@@ -78,6 +78,31 @@ class Kernel:
 
 
 class StationTests(unittest.TestCase):
+    def test_conflicting_interface_identity_never_selects_last_device(self):
+        kernel = Kernel()
+        kernel.interfaces.insert(
+            0, message(7, n(3, INDEX), n(5, 2), n(153, WDEV + 1, "Q"))
+        )
+        [row] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(row.state, "ambiguous")
+        self.assertEqual(len(kernel.calls), 2)
+
+    def test_recheck_cannot_extend_the_total_deadline(self):
+        kernel = Kernel()
+        clock = [0.0]
+
+        def query(family, command, index, deadline, **kwargs):
+            self.assertLessEqual(deadline, nl80211.TOTAL_TIMEOUT)
+            if command == nl80211.GET_STATION:
+                clock[0] = nl80211.TOTAL_TIMEOUT
+            return kernel.query(family, command, index, deadline, **kwargs)
+
+        with patch.object(nl80211.time, "monotonic", side_effect=lambda: clock[0]):
+            [row] = nl80211.read_station_links(dump=query)
+        self.assertEqual(row.state, "unavailable")
+        self.assertIsNone(row.tx_retries)
+        self.assertEqual(len(kernel.calls), 4)
+
     def test_only_looks_up_one_cached_infrastructure_peer_and_keeps_exact_units(self):
         kernel = Kernel()
         [link] = nl80211.read_station_links(dump=kernel.query)

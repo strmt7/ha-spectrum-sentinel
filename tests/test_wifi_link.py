@@ -13,6 +13,23 @@ FIRST = StationLink(8, "reported", 2_437_000, -64, -68, 21, 4, IDENTITY)
 
 
 class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
+    def test_interval_reasons_do_not_expose_association_or_invent_deltas(self):
+        for row, elapsed, reason in (
+            (FIRST, 40, "gap"),
+            (replace(FIRST, cache_frequency_khz=None), 20, "unknown_identity"),
+            (replace(FIRST, association=None), 20, "unknown_identity"),
+            (replace(FIRST, tx_failed=None, tx_retries=None), 20, "no_counters"),
+            (replace(FIRST, tx_retries=2), 20, "reset"),
+            (replace(FIRST, association=b"other"), 20, "changed"),
+        ):
+            self.assertEqual(
+                wifi_link._deltas(row, FIRST, elapsed), (None, None, reason)
+            )
+        self.assertEqual(
+            wifi_link._deltas(replace(FIRST, tx_retries=None), FIRST, 20),
+            (None, 0, None),
+        )
+
     @patch.object(wifi_link.sys, "platform", "linux")
     async def test_counter_delta_with_same_association_includes_real_zero(self):
         source = wifi_link.WifiLinks()
