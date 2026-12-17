@@ -197,6 +197,51 @@ def screenshot(root, session, width, height):
     return raw
 
 
+ACCESSIBILITY = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const panel = loadFixture('coverage', false);
+const root = panel.shadowRoot;
+const fail = reason => next({error: reason});
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      parseFloat(getComputedStyle(document.documentElement).fontSize) < 20) return fail('Preferences missing');
+  const tabs = [...root.querySelectorAll('[role=tab]')];
+  if (tabs.length !== 5) return fail('Missing tabs');
+  tabs[0].focus();
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i];
+    if (i) tabs[i-1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await frame();
+    if (root.activeElement !== tab || tab.getAttribute('aria-selected') !== 'true') return fail('Keyboard focus');
+    if (document.documentElement.scrollWidth > innerWidth + 1) return fail('Page overflow ' + tab.id);
+    for (const control of root.querySelectorAll('button, select, .action')) {
+      if (!control.getClientRects().length) continue;
+      if (getComputedStyle(control).transitionDuration !== '0s') return fail('Motion ' + control.id);
+      if (control.matches('button, .action') && control.scrollWidth > control.clientWidth + 1) {
+        return fail('Clipped label ' + control.id);
+      }
+    }
+  }
+  root.querySelector('#tab-sources').click();
+  await frame();
+  const region = root.querySelector('#paths-table');
+  region.focus({preventScroll: true});
+  root.querySelector('#coverage-title').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  await frame();
+  const row = root.querySelector('#coverage-rows tr');
+  if (root.activeElement !== region || !row?.textContent.includes('1 of 2 entries loaded') ||
+      !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
+  const rect = region.getBoundingClientRect();
+  if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) return fail('Clipped region');
+  next({tabs: tabs.length});
+})().catch(err => fail(String(err)));
+"""
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -303,6 +348,27 @@ def exercise(root, session, output):
             print(f"PASS: {name} at {width}×{height}", flush=True)
     if failures:
         raise AssertionError(f"Missing or unstable chart pixels: {failures}")
+
+    # Keep the original seven paint cases intact. Check text and keyboard
+    # behavior separately at the phone viewport with reduced motion.
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setEmulatedMedia",
+            "params": {
+                "features": [{"name": "prefers-reduced-motion", "value": "reduce"}]
+            },
+        },
+    )
+    result = post("/execute/async", {"script": ACCESSIBILITY, "args": []})
+    if result != {"tabs": 5}:
+        raise AssertionError(result)
+    (output / "coverage-large-text-phone.png").write_bytes(
+        screenshot(root, session, width, height)
+    )
+    print(
+        "PASS: keyboard navigation and partial coverage at 125% root text with reduced motion"
+    )
 
 
 def main():
