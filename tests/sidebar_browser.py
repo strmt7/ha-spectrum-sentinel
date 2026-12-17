@@ -81,9 +81,7 @@ function verify() {
 }
 """
 
-# Remove only a graph's marks without reflowing the page. Screenshots must
-# differ, then match the original after restoration, so invisible or clipped
-# marks cannot pass solely on DOM geometry. All modifications are fixture-only.
+# Mask only the marks in this fixture. A mask must survive a scheduled redraw.
 TOGGLE_MARKS = """
 const [selector, hidden] = arguments;
 const done = arguments[arguments.length - 1];
@@ -99,8 +97,55 @@ if (hidden) {
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const nodes = Array.from(root.querySelectorAll(selector));
   const expected = hidden ? 'hidden' : 'visible';
-  done({ count: nodes.length, correct: nodes.every(node => getComputedStyle(node).visibility === expected) });
+  const boxes = nodes.map(node => {
+    const {left, top, right, bottom} = node.getBoundingClientRect();
+    return {left, top, right, bottom};
+  });
+  done({ boxes, correct: nodes.every(node => getComputedStyle(node).visibility === expected) });
 }));
+"""
+
+# Compare decoded pixels in the union of the marks' visible bounds. Re-encoding
+# a PNG or changing an unrelated part of the window must not affect the test.
+COMPARE = """
+function measure(before, hidden, after, width, height, boxes) {
+  const included = new Uint8Array(width * height);
+  for (const {left, top, right, bottom} of boxes) {
+    const x0 = Math.max(0, Math.floor(left)), x1 = Math.min(width, Math.ceil(right));
+    if (x1 <= x0) continue;
+    for (let y = Math.max(0, Math.floor(top)); y < Math.min(height, Math.ceil(bottom)); y++) {
+      included.fill(1, y * width + x0, y * width + x1);
+    }
+  }
+  let changed = 0, unstable = 0, outside = 0;
+  for (let i = 0; i < included.length; i++) {
+    const offset = i * 4;
+    let delta = 0, restored = true;
+    for (let c = offset; c < offset + 4; c++) {
+      delta = Math.max(delta, Math.abs(before[c] - hidden[c]));
+      if (before[c] !== after[c]) restored = false;
+    }
+    if (!included[i]) { if (!restored) outside++; continue; }
+    if (!restored) unstable++;
+    else if (delta >= 16) changed++;
+  }
+  return { changed, unstable, outside };
+}
+const [images, width, height, boxes, done] = arguments;
+async function decode(data) {
+  const img = new Image();
+  img.src = 'data:image/png;base64,' + data;
+  await img.decode();
+  if (img.naturalWidth !== width || img.naturalHeight !== height) throw Error('Capture dimensions');
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(img, 0, 0);
+  return context.getImageData(0, 0, width, height).data;
+}
+Promise.all(images.map(decode)).then(pixels => done(measure(...pixels, width, height, boxes)))
+  .catch(() => done({ error: 'Could not decode the captured viewport' }));
 """
 
 
@@ -164,7 +209,7 @@ def exercise(root, session, output):
                 "/execute/async", {"script": TOGGLE_MARKS, "args": [selector, True]}
             )
             try:
-                if not masked["count"] or not masked["correct"]:
+                if not masked["boxes"] or not masked["correct"]:
                     raise AssertionError(f"{name}: could not mask {selector}")
                 hidden = screenshot(root, session, width, height)
             finally:
@@ -172,15 +217,21 @@ def exercise(root, session, output):
                     "/execute/async",
                     {"script": TOGGLE_MARKS, "args": [selector, False]},
                 )
-            if restored["count"] != masked["count"] or not restored["correct"]:
+            if restored["boxes"] != masked["boxes"] or not restored["correct"]:
                 raise AssertionError(f"{name}: could not restore {selector}")
-            if hidden == raw:
+            after = screenshot(root, session, width, height)
+            images = [
+                base64.b64encode(frame).decode("ascii")
+                for frame in (raw, hidden, after)
+            ]
+            result = post(
+                "/execute/async",
+                {"script": COMPARE, "args": [images, width, height, restored["boxes"]]},
+            )
+            print(f"Paint: {name} {selector} {result}", flush=True)
+            if result.get("changed", 0) < 32 or result["unstable"]:
                 raise AssertionError(
-                    f"{name}: {selector} contributed no visible pixels"
-                )
-            if screenshot(root, session, width, height) != raw:
-                raise AssertionError(
-                    f"{name}: unstable capture after restoring {selector}"
+                    f"{name}: missing or unstable graph pixels for {selector}"
                 )
         (output / f"{name}.png").write_bytes(raw)
         print(f"PASS: {name} at {width}×{height}", flush=True)
