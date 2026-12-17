@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 (unreleased)
+
+- Inspect existing Atheros chipset FFT captures and show recent samples as
+  recorded surveys. Keep peak-relative bins out of live RF alerts.
+
 ## 0.15.0
 
 - Read shared Zigbee and Z-Wave diagnostics and Matter's cached Thread,

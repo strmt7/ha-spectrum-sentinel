@@ -424,6 +424,13 @@ Only frequency bounds, the selected source ID, time, and FFT-bin powers are
 sent. Raw samples and sidecar annotations are not sent. Surveys cannot trigger
 the sustained-rise alarm.
 
+### Wi-Fi chipset FFT recordings
+
+Inspect existing `ath9k` or `ath10k` FFT files without activating the adapter.
+A recent sample with a known UTC observation time can appear under **Measured
+surveys**. See [Wi-Fi FFT recordings](docs/wifi-fft-recordings.md) for the exact
+formats, limits and reproducible checks against physical recordings.
+
 ## Alerts and freshness
 
 After eight fresh frames on a stable grid, the receiver has an initial median
@@ -578,9 +585,9 @@ has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 `unavailable`. HA derives channel labels and totals instead of trusting uploaded
 labels. A remote Wi-Fi report expires after 45 seconds.
 
-For a wideband report, send `kind: "sweep"`, `source`, `unit`, optional
-`backend` (`external`, `rtl_power`, `hackrf_sweep`, `sigmf`), and `segments`. Each
-segment is
+For a survey report, send `kind: "sweep"`, `source`, `unit`, optional
+`backend` (`external`, `rtl_power`, `hackrf_sweep`, `sigmf`, `ath9k_fft`, or
+`ath10k_fft`), and `segments`. Each segment is
 `[lower_edge_hz, upper_edge_hz, observed_at_utc_seconds, [powers_db]]`. Bins
 span the segment evenly; gaps between segments are not filled. A report becomes
 stale 120 seconds after its oldest segment timestamp. A later segment cannot

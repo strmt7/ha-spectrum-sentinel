@@ -8,7 +8,27 @@ from .measurements import bounded_number as _number
 SWEEP_TTL = 120
 MAX_SWEEP_SEGMENTS = 1536
 MAX_SWEEP_BINS = 4096
-BACKENDS = ("external", "rtl_power", "hackrf_sweep", "sigmf")
+CHIPSET_BACKENDS = ("ath9k_fft", "ath10k_fft")
+BACKENDS = ("external", "rtl_power", "hackrf_sweep", "sigmf", *CHIPSET_BACKENDS)
+_CHIPSET_SPANS = {
+    "ath9k_fft": {56: (19_250_000,)},
+    "ath10k_fft": {
+        64: (22_000_000, 44_000_000),
+        128: (22_000_000, 44_000_000, 88_000_000),
+        256: (22_000_000, 44_000_000, 88_000_000),
+    },
+}
+
+
+def chipset_bin_step(backend, center_hz, count, span_hz):
+    """Validate recorded span and center; return the supported bin spacing."""
+    if (
+        span_hz not in _CHIPSET_SPANS[backend].get(count, ())
+        or center_hz % 1_000_000 != 0
+        or not (2300e6 <= center_hz <= 2600e6 or 4800e6 <= center_hz <= 6000e6)
+    ):
+        raise ValueError("Unsupported chipset FFT grid")
+    return span_hz / count
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +69,9 @@ class Sweep:
         raw = data.get("segments")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_SWEEP_SEGMENTS:
             raise ValueError(f"Expected 1–{MAX_SWEEP_SEGMENTS} sweep segments")
+        chipset = backend in CHIPSET_BACKENDS
+        if chipset and (unit != "dB relative" or len(raw) != 1):
+            raise ValueError("A chipset FFT survey needs one relative-power segment")
         parts = []
         known = set()
         count = 0
@@ -75,6 +98,14 @@ class Sweep:
             known.add((low, high))
             count += len(values)
             powers = tuple(_number(value, -250, 100, "sweep power") for value in values)
+            if chipset:
+                span = high - low
+                center = low + (len(powers) // 2 + 0.5) * (span / len(powers))
+                chipset_bin_step(backend, center, len(powers), span)
+                if max(powers) != 0 or min(powers) < -120:
+                    raise ValueError(
+                        "A chipset FFT survey must be peak-relative with a -120 dB floor"
+                    )
             parts.append(Segment(low, high, at, powers))
         parts.sort(key=lambda part: (part.low, part.high))
         bands = []

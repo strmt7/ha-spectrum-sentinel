@@ -253,6 +253,19 @@ test('labels SigMF capture power as an imported survey rather than live monitori
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
 });
 
+test('labels chipset FFT imports as recordings and not live RF measurements', async t => {
+  const overview = { id: 'wifi-fft', state: 'fresh', backend: 'ath10k_fft', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 5170e6, high_hz: 5190e6, span_hz: 20e6, covered_hz: 20e6, band_count: 1, bin_count: 2 };
+  const capture = { ...overview, peak_db: 0, peak_hz: 5185e6, bands_hz: [[5170e6, 5190e6]], segments: [[5170e6, 5190e6, empty.at, [-20, 0]]] };
+  const paths = pathView({ kind: 'rf_survey', scope: 'relay', source: 'wifi-fft', state: 'reported', at: empty.at, basis: 'survey_end', method: 'ath10k_fft', covered_hz: 20e6 });
+  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
+  await tick();
+  assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
+  assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
+  assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample/);
+  assert.match(root.querySelector('#signal-status').textContent, /Not monitoring live power/);
+  assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
+});
+
 test('does not display a stale or unavailable sweep as live', async t => {
   const { root } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'old_sweep', state: 'stale' }], sweep: null }));
   await tick();

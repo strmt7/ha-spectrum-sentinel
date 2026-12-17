@@ -1313,6 +1313,80 @@ async def run(config_dir):
                     print(
                         "PASS: portable SigMF CLI uploaded measured FFT bins as a survey, not live alert input"
                     )
+                    wifi_dump = root / "sample.ath-fft"
+                    header = struct.pack(
+                        ">BHHhHHHQbBBBB",
+                        22,
+                        5180,
+                        0,
+                        -93,
+                        80,
+                        12,
+                        17,
+                        29300,
+                        6,
+                        20,
+                        9,
+                        8,
+                        3,
+                    )
+                    values = bytearray([8] * 128)
+                    values[70] = 80
+                    await asyncio.to_thread(
+                        wifi_dump.write_bytes,
+                        struct.pack(">BH", 3, len(header) + len(values))
+                        + header
+                        + values,
+                    )
+                    wifi_fft = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-B",
+                        "-m",
+                        "collectors.ath_fft",
+                        "survey",
+                        "--capture",
+                        str(wifi_dump),
+                        "--index",
+                        "0",
+                        "--source",
+                        "chipset_fixture",
+                        "--recorded-at",
+                        captured.isoformat().replace("+00:00", "Z"),
+                        "--ha-url",
+                        ORIGIN,
+                        "--allow-insecure-loopback",
+                        cwd=SRC,
+                        env={**os.environ, "SPECTRUM_COLLECTOR_KEY": key},
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                    try:
+                        async with asyncio.timeout(10):
+                            _, errors = await wifi_fft.communicate()
+                    except TimeoutError:
+                        if wifi_fft.returncode is None:
+                            wifi_fft.kill()
+                        await wifi_fft.communicate()
+                        raise
+                    assert wifi_fft.returncode == 0, errors.decode(errors="replace")
+                    wifi_view = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        sweep_source="chipset_fixture",
+                    )
+                    fft = wifi_view["sweep"]
+                    assert (
+                        fft["backend"] == "ath10k_fft"
+                        and fft["unit"] == "dB relative"
+                        and fft["bin_count"] == 128
+                        and fft["peak_db"] == 0
+                        and fft["peak_hz"] == 5_181_031_250
+                        and fft["measured_at"] == captured.timestamp()
+                    ), fft
+                    assert wifi_view["alarm"] is None and not wifi_view["power_sources"]
+                    print(
+                        "PASS: chipset FFT CLI imported nominal bin centers as a non-alerting survey"
+                    )
                     payload = {
                         "source": "isolated",
                         "unit": "dBFS",

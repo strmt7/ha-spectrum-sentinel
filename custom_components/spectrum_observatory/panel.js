@@ -29,7 +29,10 @@
     not_setup: 'Bluetooth not configured', disabled: 'Disabled', partial: 'Partial cache check',
   };
   const stateName = state => stateNames[state] ?? 'Unknown';
-  const surveyNames = new Map([['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV']]);
+  const surveyNames = new Map([
+    ['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV'],
+    ['ath9k_fft', 'ath9k FFT recording'], ['ath10k_fft', 'ath10k FFT recording'],
+  ]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
   const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor'], ['ha_mesh', 'HA integration']]);
   const pathKind = new Map([
@@ -869,7 +872,8 @@
       this.#text('sweep-bins', num(view.bin_count));
       const period = view.first_at === view.measured_at ? fmtTime(view.measured_at) : `${fmtTime(view.first_at)} to ${fmtTime(view.measured_at)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
-      this.#text('sweep-unit', `${view.unit} per bin · frequency in MHz`);
+      const chipset = view.backend === 'ath9k_fft' || view.backend === 'ath10k_fft';
+      this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : `${view.unit} per bin · frequency in MHz`);
     }
 
     #wideband(view) {

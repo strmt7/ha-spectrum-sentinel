@@ -98,6 +98,12 @@ reported scale. They do not establish compatibility with a physical receiver.
 Clock and burst tests exercise repeated timestamps, missing timestamp flags,
 premature burst endings, sustained lag, and non-integral FFT window requests.
 
+The [Wi-Fi FFT importer](wifi-fft-recordings.md) is verified against pinned
+physical tone recordings and by a separate synthetic upload to isolated Core.
+Tests check supported driver grids, binary framing, Linux kernel-filesystem
+refusal, peak-relative units in the sidebar, and isolation from live alerts.
+None of these tests start a radio scan or configure the receiver.
+
 The receiver-watch tests check never-seen startup grace, exact IDs, slot
 reservations, older collector compatibility, delayed and future-dated samples,
 and recovery. The isolated HA smoke supplies one-second-cadence test frames,
