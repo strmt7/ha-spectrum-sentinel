@@ -114,7 +114,7 @@ class Runtime:
 
     @callback
     def async_publish(self):
-        if not self.ready:
+        if not self.active:
             return
         for listener in tuple(self.listeners):
             try:
@@ -176,7 +176,7 @@ class Runtime:
     @callback
     def async_schedule_receiver_timer(self):
         self.async_cancel_receiver_timer()
-        if not self.ready:
+        if not self.active:
             return
         now = time.monotonic()
         deadlines = (
@@ -200,7 +200,7 @@ class Runtime:
 
     @callback
     def async_tick(self, _=None):
-        if not self.ready or preferences(self.entry) is not self.options:
+        if not self.active:
             return
         if self.refresh_task is None or self.refresh_task.done():
             self.refresh_task = self.entry.async_create_background_task(
@@ -231,21 +231,21 @@ class Runtime:
             self.managed_signals.async_tick()
 
     async def async_refresh(self):
-        if not self.ready:
+        if not self.active:
             return
         if self.options.get(BLE) and "bluetooth" in self.hass.config.components:
             if self.bluetooth is None:
                 self.bluetooth = await self.hass.async_add_executor_job(
                     import_module, "homeassistant.components.bluetooth"
                 )
-                if not self.ready:
+                if not self.active:
                     return
             self._read_bluetooth_cache()
         elif self.options.get(BLE):
             self.ble.clear()
         if self.wifi_hardware is not None:
             cache = await read_wifi_cache(run_iw, self.survey_counters)
-            if not self.ready:
+            if not self.active:
                 return
             self.wifi = {
                 "id": "Home Assistant",
@@ -307,6 +307,13 @@ class Runtime:
             row["count"] for row in rows if row is not None and row["count"] is not None
         ]
         return sum(counts) if counts else None
+
+    @property
+    def active(self):
+        """Fence callbacks even while Core is waiting to start an options reload."""
+        return (
+            self.ready and self.current_options and self.hass.data.get(DOMAIN) is self
+        )
 
     @property
     def current_options(self):

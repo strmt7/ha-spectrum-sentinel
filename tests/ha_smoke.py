@@ -682,6 +682,87 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     print("PASS: collector rotation and disablement revoke prior authorization")
 
 
+async def check_rapid_options(hass, entry, integration, admin, ids):
+    """Complete an old cache read between an options commit and the reload."""
+    old = entry.runtime_data
+    await asyncio.wait_for(asyncio.shield(old.refresh_task), 9)
+    before = old.wifi
+    history = list(old.trends)
+    publications = []
+    unsubscribe = old.async_listen(lambda: publications.append(old.wifi))
+    initial = dict(entry.options)
+    final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
+
+    async def finish_during_update(_run, _counters):
+        assert hass.config_entries.async_update_entry(
+            entry, options={**initial, "use_local_wifi": False}
+        )
+        assert hass.config_entries.async_update_entry(entry, options=final)
+        return {
+            "state": "waiting",
+            "interfaces": [],
+            "count": None,
+            "backend": "nl80211",
+        }
+
+    allow_reload = asyncio.Event()
+    reload_entry = type(hass.config_entries).async_reload
+
+    async def delayed_reload(manager, entry_id, *args, **kwargs):
+        if entry_id == entry.entry_id:
+            await allow_reload.wait()
+        return await reload_entry(manager, entry_id, *args, **kwargs)
+
+    with patch.object(type(hass.config_entries), "async_reload", delayed_reload):
+        try:
+            assert old.wifi_hardware is not None
+            with patch.object(integration, "read_wifi_cache", new=finish_during_update):
+                await old.async_refresh()
+            assert old.ready and not old.current_options
+            assert old.wifi is before and list(old.trends) == history, (
+                "Old options accepted a late cache result"
+            )
+            old.async_publish()
+            assert not publications, "A superseded runtime published observations"
+            await ws_call(
+                admin,
+                next(ids),
+                DOMAIN + "/snapshot",
+                view="summary",
+                error="not_loaded",
+            )
+            await ws_call(
+                admin,
+                next(ids),
+                EVIDENCE_COMMAND,
+                evidence_id=ABSENT_EVIDENCE,
+                error="not_loaded",
+            )
+        finally:
+            allow_reload.set()
+            unsubscribe()
+            await asyncio.wait_for(hass.async_block_till_done(), 12)
+    current = entry.runtime_data
+    assert current is not old and current is hass.data[DOMAIN]
+    assert current.ready and current.current_options and dict(current.options) == final
+    assert current.wifi_hardware is None and current.wifi_link is None
+    assert not old.ready and not old.listeners and old.receiver_timer is None
+    assert not old.managed_signals.active
+    for _ in range(2):
+        prior = entry.runtime_data
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        assert not prior.ready and not prior.listeners and prior.receiver_timer is None
+        assert not prior.managed_signals.active
+        assert entry.runtime_data is hass.data[DOMAIN] and entry.runtime_data.ready
+        panels = await ws_call(admin, next(ids), "get_panels")
+        assert "spectrum-observatory" in panels
+        snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        assert not snapshot["wifi_sources"] and not snapshot["ble_signal_history"]
+    print(
+        "PASS: rapid options changes retire late reads and repeated reloads release the old runtime"
+    )
+
+
 def check_rollback_does_not_revive_observations(hass, entry, integration):
     now = 1_800_000_000.0
     clock = SimpleNamespace(time=lambda: now, monotonic=lambda: steady)
@@ -1128,6 +1209,16 @@ async def run(config_dir):
                             )
                             await asyncio.wait_for(runtime.refresh_task, 3)
                             assert runtime.wifi is not first_reading
+                            # Let inventory finish first. Link occupancy must not
+                            # block a new inventory or the next cache update.
+                            release.set()
+                            await asyncio.wait_for(first_inventory, 3)
+                            runtime.async_tick()
+                            assert runtime.wifi_hardware_task is not first_inventory
+                            assert runtime.wifi_link_task is first_links
+                            await asyncio.wait_for(runtime.refresh_task, 3)
+                            await asyncio.wait_for(runtime.wifi_hardware_task, 3)
+                            assert not first_links.done()
                             latest_reading = runtime.wifi
                         finally:
                             release.set()
@@ -1921,6 +2012,9 @@ async def run(config_dir):
                     await check_rise_retention(admin, admin_ids, entry.runtime_data)
                     await check_collector_rotation(
                         hass, client, entry, key, admin, admin_ids
+                    )
+                    await check_rapid_options(
+                        hass, entry, integration, admin, admin_ids
                     )
                     assert await hass.config_entries.async_unload(entry.entry_id)
                     async with client.post(

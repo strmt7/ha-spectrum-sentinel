@@ -33,7 +33,7 @@ class CollectorView(HomeAssistantView):
 
     async def post(self, request):
         runtime = self.hass.data.get(DOMAIN)
-        if runtime is None or not runtime.ready or not (digest := runtime.digest):
+        if runtime is None or not runtime.active or not (digest := runtime.digest):
             raise web.HTTPNotFound()
         key = request.headers.get("X-Spectrum-Key", "")
         if not KEY_FORMAT.fullmatch(key) or not compare_digest(
@@ -63,11 +63,7 @@ class CollectorView(HomeAssistantView):
         except TimeoutError as err:
             raise web.HTTPRequestTimeout() from err
         # The entry or key may have been removed while the request body was in flight.
-        if (
-            self.hass.data.get(DOMAIN) is not runtime
-            or not runtime.ready
-            or runtime.digest != digest
-        ):
+        if not runtime.active or runtime.digest != digest:
             raise web.HTTPNotFound()
         evidence = None
         try:
@@ -127,7 +123,7 @@ class RadioTelemetryView(CollectorView):
 @callback
 def async_snapshot(hass, connection, message):
     runtime = hass.data.get(DOMAIN)
-    if runtime is None or not runtime.ready or not runtime.current_options:
+    if runtime is None or not runtime.active:
         connection.send_error(
             message["id"], "not_loaded", "Spectrum Observatory is not configured"
         )
@@ -154,7 +150,7 @@ def async_snapshot(hass, connection, message):
 @callback
 def async_export_rise(hass, connection, message):
     runtime = hass.data.get(DOMAIN)
-    if runtime is None or not runtime.ready:
+    if runtime is None or not runtime.active:
         connection.send_error(
             message["id"], "not_loaded", "Spectrum Observatory is not configured"
         )
