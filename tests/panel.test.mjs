@@ -26,7 +26,7 @@ const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const adminViewer = { id: 'fixture-admin', is_admin: true };
 const pathView = (...rows) => ({ version: 1, rows });
-function mount(t, response, connection = {}, hidden = false) {
+function mount(t, response, connection = {}, hidden = false, page = 'overview') {
   function visibility(value) {
     Object.defineProperties(document, {
       hidden: { configurable: true, value },
@@ -43,8 +43,21 @@ function mount(t, response, connection = {}, hidden = false) {
     delete dom.window.URL.revokeObjectURL;
   });
   const requests = [];
-  const setViewer = (user, connected = true) => { node.hass = { user, connected, connection, callWS: async request => { requests.push(request); return response(request, user); } }; };
+  function setViewer(user, connected = true) {
+    async function callWS(request) {
+      requests.push(request);
+      const result = await response(request, user);
+      if (!request.view || !result || 'view' in result) return result;
+      const scoped = { ...result, view: request.view };
+      if (request.view !== 'power') delete scoped.power;
+      if (request.view !== 'survey') delete scoped.sweep;
+      else scoped.sweep ??= null;
+      return scoped;
+    }
+    node.hass = { user, connected, connection, callWS };
+  }
   setViewer(adminViewer);
+  if (page !== 'overview') node.shadowRoot.querySelector('#tab-' + page).click();
   dom.window.document.body.append(node);
   function setHidden(value) {
     visibility(value);
@@ -87,10 +100,10 @@ function controlTimers(t) {
   };
 }
 
-function stalledPanel(t) {
+function stalledPanel(t, page = 'overview') {
   const timers = controlTimers(t);
   const calls = [];
-  const panel = mount(t, () => new Promise((resolve, reject) => calls.push({ resolve, reject })));
+  const panel = mount(t, () => new Promise((resolve, reject) => calls.push({ resolve, reject })), {}, false, page);
   return { ...panel, ...timers, calls, refresh: panel.root.querySelector('#refresh') };
 }
 
@@ -98,7 +111,7 @@ test('a visible panel issues no snapshots over 15 hidden ticks and resumes once'
   const { polls, advance } = controlTimers(t);
   const { requests, setHidden } = mount(t, () => empty);
   await tick();
-  const snapshot = { type: 'spectrum_observatory/snapshot' };
+  const snapshot = { type: 'spectrum_observatory/snapshot', view: 'summary' };
   assert.deepEqual(requests, [snapshot]);
   for (let cycle = 1; cycle <= 3; cycle++) {
     setHidden(true);
@@ -146,7 +159,7 @@ test('hidden mount, reconnect and remount share one listener and one eligible re
 });
 
 test('hide retires the snapshot deadline and pending selection, retaining the latest source', async t => {
-  const { root, requests, calls, setHidden, deadlines, polls, poll, refresh } = stalledPanel(t);
+  const { root, requests, calls, setHidden, deadlines, polls, poll, refresh } = stalledPanel(t, 'spectrum');
   calls[0].resolve(live);
   await tick();
   const [queuedPoll] = polls;
@@ -166,7 +179,7 @@ test('hide retires the snapshot deadline and pending selection, retaining the la
   refresh.click();
   assert.equal(calls.length, 2);
   setHidden(false);
-  assert.deepEqual(requests[2], { type: 'spectrum_observatory/snapshot', source: 'garage' });
+  assert.deepEqual(requests[2], { type: 'spectrum_observatory/snapshot', view: 'power', source: 'garage' });
   calls[2].resolve({ ...live, power: null });
   await tick();
   calls[1].resolve(live);
@@ -224,7 +237,98 @@ test('a pending export survives hiding but loses access on a hidden role change'
 
 const powerPath = (source, seconds) => ({ kind: 'rf_power', scope: 'relay', source, state: 'reported', at: empty.at - seconds, basis: 'sample' });
 
-test('opens an overview and navigates the five workspaces by keyboard without new requests', async t => {
+test('workspace switches retire both old requests and coalesce the latest visible scope', async t => {
+  const { root, requests, calls, setHidden } = stalledPanel(t);
+  const tab = name => root.querySelector('#tab-' + name).click();
+  tab('spectrum');
+  tab('overview');
+  tab('spectrum');
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'power']);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.match(root.querySelector('#rf-empty').textContent, /requesting/i);
+  calls[0].resolve(live);
+  await tick();
+  assert.equal(requests[2].view, 'power');
+  calls[2].resolve({ ...live, power: { ...frame, peak_db: -30 } });
+  await tick();
+  calls[1].resolve(live);
+  await tick();
+  assert.match(root.querySelector('#peak').textContent, /-30/);
+  setHidden(true);
+  tab('surveys');
+  assert.equal(requests.length, 3);
+  setHidden(false);
+  assert.equal(requests[3].view, 'survey');
+  calls[3].resolve(empty);
+  await tick();
+});
+
+test('summary workspaces reuse one reply and preserve survey status without bins', async t => {
+  const { root, requests } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }));
+  await tick();
+  for (const id of ['events', 'sources', 'overview']) root.querySelector('#tab-' + id).click();
+  assert.equal(requests.length, 1);
+  assert.match(root.querySelector('#signal-status').textContent, /survey only/);
+});
+
+test('returning to the same selection cannot render the original pending power reply', async t => {
+  const { root, calls, requests, refresh } = stalledPanel(t, 'spectrum');
+  calls[0].resolve(live);
+  await tick();
+  refresh.click();
+  const select = root.querySelector('#receiver');
+  for (const source of ['garage', '']) {
+    select.value = source;
+    select.dispatchEvent(new dom.window.Event('change'));
+  }
+  calls[1].resolve(live);
+  await tick();
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].view, 'power');
+  calls[2].resolve(empty);
+  await tick();
+});
+
+test('switching to a detail while exporting retains the pending evidence', async t => {
+  const { root, calls } = stalledPanel(t);
+  dom.window.URL.createObjectURL = () => 'blob:switch';
+  dom.window.URL.revokeObjectURL = () => {};
+  const data = { ...live, recent_rises: [exportRise] };
+  calls[0].resolve(data);
+  await tick();
+  root.querySelector('#rises-rows button').click();
+  root.querySelector('#tab-spectrum').click();
+  calls[2].resolve(data);
+  await tick();
+  calls[1].resolve(exportFile);
+  await tick();
+  assert.equal(root.querySelector('#evidence-save').getAttribute('href'), 'blob:switch');
+});
+
+test('only an unsupported view field selects legacy mode once per connection', async t => {
+  const unsupported = { code: 'invalid_format', message: "extra keys not allowed @ data['view']" };
+  const { root, requests } = mount(t, request => {
+    if (request.view) throw unsupported;
+    return live;
+  });
+  await tick();
+  root.querySelector('#tab-spectrum').click();
+  await tick();
+  assert.deepEqual(requests.map(r => r.view), ['summary', undefined, undefined]);
+  assert.equal(root.querySelector('#rf-body').hidden, false);
+  for (const error of [{ ...unsupported, code: 'unauthorized' }, { ...unsupported, message: 'other' }, Error('offline')]) {
+    const panel = mount(t, () => { throw error; });
+    await tick();
+    assert.equal(panel.requests.length, 1);
+  }
+  const malformed = mount(t, () => ({ ...live, view: 'survey' }));
+  await tick();
+  assert.equal(malformed.requests.length, 1);
+  assert.match(malformed.root.querySelector('#signal-status').textContent, /Unavailable/);
+});
+
+test('opens an overview and navigates the five workspaces by keyboard with coalesced scoped requests', async t => {
   const { dom, root, requests } = mount(t, () => live);
   await tick();
   const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
@@ -233,7 +337,7 @@ test('opens an overview and navigates the five workspaces by keyboard without ne
   assert.equal(visible().length, 1);
   assert.match(visible()[0].textContent, /Nearby activity/);
   assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
-  const requestCount = requests.length;
+
   tabs[0].focus();
   tabs[0].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   assert.equal(root.activeElement, tabs[1]);
@@ -242,7 +346,8 @@ test('opens an overview and navigates the five workspaces by keyboard without ne
   tabs[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   assert.equal(root.activeElement, tabs[4]);
   assert.equal(tabs.filter(tab => tab.tabIndex === 0).length, 1);
-  assert.equal(requests.length, requestCount);
+  await tick();
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'summary']);
 });
 
 test('empty data never implies protection or draws a fake spectrum', async t => {
@@ -473,7 +578,7 @@ test('connection loss clears the observation chart and roster, not just the RF s
 });
 
 test('renders independent power, waterfall, channel and BLE statistics safely', async t => {
-  const { dom, root } = mount(t, () => live);
+  const { dom, root } = mount(t, () => live, {}, false, 'spectrum');
   await tick();
   assert.match(root.querySelector('#signal-status').textContent, /Sustained power rise/);
   assert.equal(root.querySelector('#rf-body').hidden, false);
@@ -651,7 +756,7 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
   const values = Array.from({ length: n }, (_, i) => -80 + i % 5);
   const measured = { ...frame, values_db: values, baseline_db: null,
     waterfall: [{ at: frame.measured_at, values_db: values }] };
-  const { root } = mount(t, () => ({ ...live, power: measured }));
+  const { root } = mount(t, () => ({ ...live, power: measured }), {}, false, 'spectrum');
   await tick();
   const cursor = root.querySelector('#bin');
   const marker = root.querySelector('#waterfall line.cursor');
@@ -665,7 +770,7 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
 });
 
 test('receiver select changes the snapshot scope and makes stale data explicit', async t => {
-  const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live);
+  const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live, {}, false, 'spectrum');
   await tick();
   const select = root.querySelector('#receiver');
   select.value = 'garage';
@@ -701,7 +806,7 @@ test('shows external radio metrics with their units without implying RF measurem
 test('shows peak hold and known coverage gaps independently of the sustained alert', async t => {
   const streaming = { ...frame, peak_hold_db: [-62, -24, -50, -73], capture_mode: 'continuous', capture_seconds: 1, missing_windows: 2,
     waterfall: [frame.waterfall[0], { ...frame.waterfall[1], missing_before: 2 }] };
-  const { root } = mount(t, () => ({ ...live, alarm: false, power: streaming }));
+  const { root } = mount(t, () => ({ ...live, alarm: false, power: streaming }), {}, false, 'spectrum');
   await tick();
   assert.ok(root.querySelector('#trace path.peak-hold'));
   assert.ok(root.querySelector('#waterfall .capture-gap'));
@@ -716,7 +821,7 @@ test('shows peak hold and known coverage gaps independently of the sustained ale
 test('draws only measured sweep intervals and can zoom to a band', async t => {
   const overview = { id: 'wideband', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 3, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 4e6, band_count: 2, bin_count: 4 };
   const survey = { ...overview, peak_db: -60, peak_hz: 111.5e6, bands_hz: [[90e6, 92e6], [110e6, 112e6]], segments: [[90e6, 92e6, empty.at - 3, [-82, -76]], [110e6, 112e6, empty.at, [-70, -60]]] };
-  const { dom, root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: survey }));
+  const { dom, root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: survey }), {}, false, 'surveys');
   await tick();
   assert.equal(root.querySelector('#sweep-body').hidden, false);
   assert.match(root.querySelector('#sweep-width').textContent, /4 MHz/);
@@ -733,7 +838,7 @@ test('labels SigMF capture power as an imported survey rather than live monitori
   const overview = { id: 'portable', state: 'fresh', backend: 'sigmf', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 90e6, high_hz: 91e6, span_hz: 1e6, covered_hz: 1e6, band_count: 1, bin_count: 2 };
   const capture = { ...overview, peak_db: -16, peak_hz: 90.75e6, bands_hz: [[90e6, 91e6]], segments: [[90e6, 91e6, empty.at, [-63, -16]]] };
   const paths = pathView({ kind: 'rf_survey', scope: 'relay', source: 'portable', state: 'reported', at: empty.at, basis: 'survey_end', method: 'sigmf', covered_hz: 1e6 });
-  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
+  const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }), {}, false, 'surveys');
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /SigMF recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /portable.*SigMF recording/);
@@ -746,7 +851,7 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   const capture = { ...overview, peak_db: 0, peak_hz: 5185e6, bands_hz: [[5170e6, 5190e6]], segments: [[5170e6, 5190e6, empty.at, [-20, 0]]] };
   const paths = pathView({ kind: 'rf_survey', scope: 'relay', source: 'wifi-fft', state: 'reported', at: empty.at, basis: 'survey_end', method: 'ath10k_fft', covered_hz: 20e6 });
   let activity = {};
-  const { root } = mount(t, () => ({ ...empty, ...activity, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }));
+  const { root } = mount(t, () => ({ ...empty, ...activity, feed_enabled: true, sweep_sources: [overview], sweep: capture, receiver_paths: paths }), {}, false, 'surveys');
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
@@ -1017,7 +1122,7 @@ test('a late error cannot release the retry lock or cancel its deadline', async 
 });
 
 test('repeated timeouts, polls and clicks never exceed two unsettled calls', async t => {
-  const { calls, root, refresh, poll, expire, deadlines } = stalledPanel(t);
+  const { calls, root, refresh, poll, expire, deadlines } = stalledPanel(t, 'spectrum');
   expire();
   poll();
   assert.equal(calls.length, 2);
@@ -1048,7 +1153,7 @@ test('repeated timeouts, polls and clicks never exceed two unsettled calls', asy
 });
 
 test('a queued selection survives timeout and never filters receiver paths', async t => {
-  const { calls, requests, root, refresh, expire } = stalledPanel(t);
+  const { calls, requests, root, refresh, expire } = stalledPanel(t, 'spectrum');
   const snapshot = { ...live, sweep_sources: [{ id: 'wide', state: 'fresh' }],
     receiver_paths: pathView(powerPath('sdr', 2), powerPath('garage', 5)) };
   calls[0].resolve(snapshot);
@@ -1063,7 +1168,8 @@ test('a queued selection survives timeout and never filters receiver paths', asy
   expire();
   assert.equal(calls.length, 3);
   assert.equal(requests[2].source, 'garage');
-  assert.equal(requests[2].sweep_source, 'wide');
+  assert.equal(requests[2].view, 'power');
+  assert.equal(requests[2].sweep_source, undefined);
   calls[2].resolve({ ...snapshot, power: null });
   await tick();
   assert.equal(root.querySelector('#receiver').value, 'garage');
@@ -1074,7 +1180,7 @@ test('a queued selection survives timeout and never filters receiver paths', asy
 });
 
 test('a queued selection resumes once when a stalled export frees a slot, without polling', async t => {
-  const { calls, requests, root, refresh, expire, deadlines } = stalledPanel(t);
+  const { calls, requests, root, refresh, expire, deadlines } = stalledPanel(t, 'spectrum');
   calls[0].resolve({ ...live, recent_rises: [exportRise] });
   await tick();
   root.querySelector('#rises-rows button').click();
@@ -1139,11 +1245,11 @@ test('moving a waiting panel to a new connection leaves the old slots on the ori
   expire();
   first.root.querySelector('#refresh').click();
   first.node.remove();
-  const next = mount(t, response, connection);
+  const next = mount(t, response, connection, false, 'spectrum');
   assert.equal(calls.length, 2);
   next.node.hass = { user: adminViewer, connection: {}, callWS: response };
   assert.equal(calls.length, 3);
-  calls[2](live);
+  calls[2]({ ...live, view: 'power' });
   await tick();
   calls[0](empty);
   calls[1](empty);
@@ -1292,20 +1398,23 @@ const exportFile = { kind: 'rf_rise_evidence', version: 1, evidence_id: exportId
 
 test('viewer changes never send the previous viewer receiver selections', async t => {
   const composite = { ...live, sweep_sources: [{ id: 'prior-survey', state: 'fresh' }] };
-  const { root, requests, setViewer } = mount(t, () => composite);
+  const { root, requests, setViewer } = mount(t, () => composite, {}, false, 'spectrum');
   await tick();
   const receiver = root.querySelector('#receiver');
   receiver.value = 'sdr';
   receiver.dispatchEvent(new dom.window.Event('change'));
   await tick();
+  assert.equal(requests.at(-1).source, 'sdr');
+  root.querySelector('#tab-surveys').click();
+  await tick();
   const survey = root.querySelector('#sweep-source');
   survey.value = 'prior-survey';
   survey.dispatchEvent(new dom.window.Event('change'));
   await tick();
-  assert.equal(requests.at(-1).source, 'sdr');
+  assert.equal(requests.at(-1).source, undefined);
   assert.equal(requests.at(-1).sweep_source, 'prior-survey');
   setViewer({ id: 'another-admin', is_admin: true });
-  assert.deepEqual(requests.at(-1), { type: 'spectrum_observatory/snapshot' });
+  assert.deepEqual(requests.at(-1), { type: 'spectrum_observatory/snapshot', view: 'survey' });
   await tick();
 });
 
@@ -1508,7 +1617,7 @@ test('shows passive driver link counts and hides stale readings without assignin
 
 test('bus errors hide stale readings and can be retried', async t => {
   let canRead = false;
-  const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; });
+  const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; }, {}, false, 'spectrum');
   await tick();
   assert.match(root.querySelector('#signal-status').textContent, /Unavailable/);
   assert.equal(root.querySelector('#rf-body').hidden, true);

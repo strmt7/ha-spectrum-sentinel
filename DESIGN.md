@@ -15,7 +15,12 @@ native menu, and loads no third-party resources.
 | Events | What changed? | Measured rises and related reports |
 
 The tab list is a single keyboard stop with arrow, Home and End navigation.
-Activating a workspace never issues an additional request. Status and the
+Overview, Radio sources and Events share a summary. Moving between them
+reuses that snapshot. Entering Live spectrum or Surveys requests only
+the matching detail. Returning to a summary requests no measurement arrays.
+A scope change hides the previous chart until the new reply arrives.
+Hidden documents stop polling. A server explicitly rejecting the view field
+can use the legacy request for that connection. Status and the
 refresh action remain reachable from every workspace. Side-by-side plots
 and source information stack inside the available Home Assistant panel width.
 

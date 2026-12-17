@@ -55,7 +55,14 @@
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [] }], ble: { state: 'no_scanner', count: null }, trends: [], receiver_paths: { version: 1, rows: [] } } : overview;
     // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
-    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async () => data };
+    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view }) => {
+      const scoped = { ...data, view };
+      if (view !== 'power') delete scoped.power;
+      else scoped.power ??= null;
+      if (view !== 'survey') delete scoped.sweep;
+      else scoped.sweep ??= null;
+      return scoped;
+    } };
     panel.narrow = innerWidth < 700;
     document.querySelector('spectrum-observatory-panel')?.remove();
     document.body.append(panel);

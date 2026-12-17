@@ -557,7 +557,7 @@
       const title = wifi && ble ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
       return [title, 'These are nearby activity reports, not live spectrum measurements.', 'quiet'];
     }
-    if (data.sweep) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
+    if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
@@ -688,6 +688,8 @@
     #pollDocument;
     #visibilityChanged = () => this.#syncPolling();
     #observer;
+    #view = 'summary';
+    #selectionRevision = 0;
     #selected = '';
     #sweepSource = '';
     #sweepBand = '';
@@ -735,6 +737,7 @@
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver').addEventListener('change', event => {
+        this.#selectionRevision++;
         this.#selected = event.target.value;
         this.$('rf-body').hidden = true;
         this.$('rf-welcome').hidden = false;
@@ -753,6 +756,7 @@
         this.#cursor();
       });
       this.$('sweep-source').addEventListener('change', event => {
+        this.#selectionRevision++;
         this.#sweepSource = event.target.value;
         this.#text('sweep-empty', 'Requesting survey data…');
         this.$('sweep-empty').hidden = false;
@@ -777,6 +781,23 @@
         if (selected && focus) tab.focus();
       }
       if (name !== 'spectrum') this.#showExample(false);
+      const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
+      if (view !== this.#view) {
+        this.#view = view;
+        this.#releaseRefresh();
+        this.$('rf-body').hidden = true;
+        this.$('sweep-body').hidden = true;
+        this.$('sweep-band-control').hidden = true;
+        if (view === 'power') {
+          this.$('rf-welcome').hidden = true;
+          this.$('rf-empty').hidden = false;
+          this.#text('rf-empty', 'Requesting receiver data…');
+        } else if (view === 'survey') {
+          this.$('sweep-empty').hidden = false;
+          this.#text('sweep-empty', 'Requesting survey data…');
+        }
+        this.#refresh();
+      }
       this.#draw();
     }
     #showExample(open) {
@@ -899,7 +920,7 @@
         if (urgent) this.#transport.waiter = this;
         // Local backpressure is not a failed snapshot; do not discard an
         // authorized export that still has time to complete.
-        if (!this.#exportState?.pending || performance.now() >= this.#exportState.deadline) {
+        if ((!urgent || !this.#data) && (!this.#exportState?.pending || performance.now() >= this.#exportState.deadline)) {
           this.#unavailable(connectionWait);
         }
         return;
@@ -907,6 +928,9 @@
       const active = { pending: false };
       this.#active = active;
       this.$('refresh').disabled = true;
+      const view = this.#view;
+      const revision = this.#selectionRevision;
+      const transport = this.#transport;
       const wanted = this.#selected;
       const wantedSweep = this.#sweepSource;
       const deadline = performance.now() + SNAPSHOT_TIMEOUT;
@@ -919,16 +943,29 @@
       const current = () => {
         if (this.#active !== active || !this.#canPoll()) return false;
         if (performance.now() >= deadline) { expire(); return false; }
-        return wanted === this.#selected && wantedSweep === this.#sweepSource;
+        return revision === this.#selectionRevision && view === this.#view;
       };
       try {
         const request = { type: 'spectrum_observatory/snapshot' };
-        if (wanted) request.source = wanted;
-        if (wantedSweep) request.sweep_source = wantedSweep;
+        if (!transport.legacy) request.view = view;
+        if (wanted && view === 'power') request.source = wanted;
+        if (wantedSweep && view === 'survey') request.sweep_source = wantedSweep;
         const data = await this.#callWS(request);
-        if (current()) this.#render(data);
-      } catch {
-        if (current()) this.#unavailable('Check the connection and confirm the integration is loaded.');
+        if (!current()) return;
+        if (request.view && (data?.view !== view ||
+            ('power' in data) !== (view === 'power') || ('sweep' in data) !== (view === 'survey'))) {
+          throw Error('Unexpected snapshot scope');
+        }
+        this.#render(data);
+      } catch (error) {
+        if (!current()) return;
+        if (this.#hass.connection && !transport.legacy && error?.code === 'invalid_format' &&
+            error.message === "extra keys not allowed @ data['view']") {
+          transport.legacy = true;
+          active.pending = true;
+        } else {
+          this.#unavailable('Check the connection and confirm the integration is loaded.');
+        }
       } finally {
         if (this.#active === active) this.#releaseRefresh(true);
       }
@@ -967,7 +1004,7 @@
       this.$('receiver-control').hidden = !sources.length;
       if (online && this.#selected && !sources.some(row => row.id === this.#selected)) {
         this.#selected = '';
-        this.#active.pending = true;
+        if (this.#view === 'power') this.#active.pending = true;
       }
       this.#select(this.$('receiver'), [['', 'Automatic · prioritize a rise'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#selected);
       const frame = data.power;
@@ -1408,7 +1445,7 @@
       const sources = data.sweep_sources ?? [];
       if (online && this.#sweepSource && !sources.some(row => row.id === this.#sweepSource)) {
         this.#sweepSource = '';
-        this.#active.pending = true;
+        if (this.#view === 'survey') this.#active.pending = true;
       }
       this.$('sweep-source-control').hidden = !sources.length;
       this.#select(this.$('sweep-source'), [['', 'Automatic · newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
@@ -1467,7 +1504,7 @@
     #draw() {
       if (!this.#data) return;
       const frame = this.#data.power;
-      if (frame) {
+      if (frame && !this.$('rf-body').hidden) {
         this.#trace(frame);
         this.#heat(frame);
         this.#cursor();
