@@ -1,13 +1,16 @@
 # Spectrum Sentinel for Home Assistant
 
-Spectrum Observatory is the Home Assistant integration in this repository. It
-separates **fixed-band RF analysis**, **measured surveys**, and **Wi-Fi and
-Bluetooth observations**. The sidebar shows a learned baseline, the live trace,
-peak hold, a waterfall, coverage and recent rises. Home Assistant automations
-can trigger on sustained changes and use the measured frequency and power rise
-in their actions. The Wi-Fi observer falls back to the Linux kernel cache
-without `iw`, and can show driver-reported bands even when there are no
-recent observations. The integration ID remains `spectrum_observatory`.
+Spectrum Observatory is the Home Assistant integration in this repository.
+Start on **Overview** for Wi-Fi and Bluetooth activity. **Radio sources**
+shows Wi-Fi access points by channel, adapter busy time when reported, and
+driver-listed bands even when the Wi-Fi cache is empty. These charts do not
+require separate receiver software.
+
+**Live spectrum** shows measured power, a locally learned baseline, peak hold
+and a waterfall when a compatible receiver reports. **Surveys** shows recorded
+measurements. **Events** explains recent changes and offers an evidence export.
+Automations can use the frequency and size of a sustained rise. The integration
+ID remains `spectrum_observatory`.
 
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does
@@ -127,13 +130,12 @@ Assistant instance:
 2. Restart **that test instance**. In **Settings → Devices & services → Add
    integration**, select **Spectrum Observatory**. The sidebar is visible to
    administrators only; no Lovelace or `panel_custom` YAML is needed.[1]
-3. Start with the default existing Bluetooth cache and HA signal reports.
-   To check Linux Wi-Fi, enable **Read the Wi-Fi cache visible to Home
-   Assistant Core**. The sidebar
-   reports which backend it used. If it reports **No Wi-Fi interface** or **Not
-   accessible**, don't change permissions or networking on a working instance; a
-   separate Linux collector may have the needed visibility. An empty or stale
-   cache does not mean there are no nearby access points.
+3. Keep the defaults to use existing reports. **Nearby Wi-Fi** is enabled
+   for new Linux setups and reads only existing results. If you previously
+   left it disabled, use **Settings** in the sidebar to enable it. If the
+   adapter is not visible or accessible, leave working network settings alone.
+   An empty cache is not proof that no access points are nearby. **External
+   receivers (optional)** is only for a separate device sending reports.
 4. To remove it, delete the integration entry first. A later restart after
    removing its directory clears its registered asset/API paths. No radios,
    drivers, or network settings are changed by installation or removal.
@@ -240,7 +242,7 @@ mean a channel is clear.
 
 ### Export one RF rise
 
-In **Recent RF rises**, choose **Prepare JSON** on a row, then **Save JSON**.
+In **Events**, choose **Prepare JSON** on a row, then **Save JSON**.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 Reloading the integration clears that history. Preparing a file reads only
 existing data: there is no additional sampling, server file, or cloud upload.

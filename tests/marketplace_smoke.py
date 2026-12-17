@@ -146,6 +146,14 @@ async def check_entry(hass, root, manifest):
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert flow["type"] == "form" and flow["step_id"] == "user"
+    defaults = flow["data_schema"]({})
+    assert defaults["use_local_wifi"] is True, "Nearby Wi-Fi must be automatic on Linux"
+    assert defaults["use_bluetooth"] is True
+    assert "collector_enabled" not in defaults, (
+        "Optional external receivers must not block first run"
+    )
+    assert defaults["external_receivers"]["collector_enabled"] is False
+    assert "collector_key" not in defaults["external_receivers"]
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"],
         {
@@ -153,7 +161,6 @@ async def check_entry(hass, root, manifest):
             "use_ha_signal_strength": False,
             "use_mesh_diagnostics": False,
             "use_local_wifi": False,
-            "collector_enabled": False,
         },
     )
     assert result["type"] == "create_entry", result["type"]

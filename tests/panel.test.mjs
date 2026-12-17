@@ -77,6 +77,27 @@ function stalledPanel(t) {
 
 const powerPath = (source, seconds) => ({ kind: 'rf_power', scope: 'relay', source, state: 'reported', at: empty.at - seconds, basis: 'sample' });
 
+test('opens an overview and navigates the five workspaces by keyboard without new requests', async t => {
+  const { dom, root, requests } = mount(t, () => live);
+  await tick();
+  const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+  assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ['Overview', 'Live spectrum', 'Surveys', 'Radio sources', 'Events']);
+  const visible = () => Array.from(root.querySelectorAll('[role="tabpanel"]')).filter(page => !page.hidden);
+  assert.equal(visible().length, 1);
+  assert.match(visible()[0].textContent, /Nearby activity/);
+  assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
+  const requestCount = requests.length;
+  tabs[0].focus();
+  tabs[0].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(root.activeElement, tabs[1]);
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+  assert.equal(visible()[0].id, tabs[1].getAttribute('aria-controls'));
+  tabs[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  assert.equal(root.activeElement, tabs[4]);
+  assert.equal(tabs.filter(tab => tab.tabIndex === 0).length, 1);
+  assert.equal(requests.length, requestCount);
+});
+
 test('empty data never implies protection or draws a fake spectrum', async t => {
   const { root } = mount(t, () => empty);
   await tick();
@@ -84,6 +105,51 @@ test('empty data never implies protection or draws a fake spectrum', async t => 
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#rf-empty').textContent, /collector|receiver/i);
   assert.equal(root.querySelector('#wifi-hardware').hidden, true);
+});
+
+test('overview distinguishes a fresh zero from unavailable and points to setup', async t => {
+  const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 } };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  assert.match(root.querySelector('#overview-wifi').textContent, /Not reporting/);
+  assert.match(root.querySelector('#overview-ble').textContent, /0 advertisers/);
+  assert.match(root.querySelector('#trend-empty').textContent, /Waiting for observations/);
+  assert.equal(root.querySelector('#trend-body').hidden, true);
+  assert.equal(root.querySelector('#settings-link').getAttribute('href'), '/config/integrations/integration/spectrum_observatory');
+  root.querySelector('#go-spectrum').click();
+  assert.equal(root.querySelector('#page-spectrum').hidden, false);
+  assert.equal(root.activeElement.id, 'tab-spectrum');
+});
+
+test('activity cursor reads real samples and leaves gaps in each series', async t => {
+  const { dom, root } = mount(t, () => ({ ...empty, trends: [
+    { at: empty.at - 30, wifi: 4, ble: 8 }, { at: empty.at - 20, wifi: null, ble: 0 },
+    { at: empty.at - 10, wifi: 7, ble: 3 }, { at: empty.at, wifi: 8, ble: 4 },
+  ] }));
+  await tick();
+  const control = root.querySelector('#trend-cursor');
+  assert.equal(control.value, '3');
+  assert.equal(root.querySelector('#trend .trend-wifi').getAttribute('d').match(/M/g).length, 2);
+  control.value = '1';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(root.querySelector('#trend-readout').textContent, /Wi-Fi: no reading.*Bluetooth: 0/);
+  assert.match(control.getAttribute('aria-valuetext'), /no reading/);
+  assert.equal(root.querySelectorAll('#trend circle.trend-point').length, 1);
+});
+
+test('connection loss clears the observation chart and roster, not just the RF status', async t => {
+  let failed = false;
+  const { root } = mount(t, () => { if (failed) throw new Error('fixture offline'); return live; });
+  await tick();
+  assert.match(root.querySelector('#overview-ble').textContent, /4 advertisers/);
+  failed = true;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(root.querySelector('#trend').childElementCount, 0);
+  assert.equal(root.querySelector('#trace').childElementCount, 0);
+  assert.equal(root.querySelector('#waterfall').childElementCount, 0);
+  assert.match(root.querySelector('#overview-ble').textContent, /Unavailable/);
+  assert.match(root.querySelector('#trend-empty').textContent, /Reconnect/);
 });
 
 test('renders independent power, waterfall, channel and BLE statistics safely', async t => {
@@ -101,6 +167,95 @@ test('renders independent power, waterfall, channel and BLE statistics safely', 
   cursor.value = '1';
   cursor.dispatchEvent(new dom.window.Event('input'));
   assert.match(cursor.getAttribute('aria-valuetext'), /-42(?:[.,]0)? dBFS/);
+});
+
+test('overview distinguishes unknown mesh evidence from an empty mesh cache', async t => {
+  let paths = pathView();
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const status = root.querySelector('#overview-mesh');
+  assert.match(status.textContent, /No readings reported/);
+  paths = { version: 99, rows: [] };
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(status.textContent, /Unavailable/);
+  setViewer({ id: 'fixture-limited', is_admin: false });
+  await tick();
+  assert.match(status.textContent, /Administrator access required/);
+});
+
+test('stale Wi-Fi source does not resurrect nested fresh channel observations', async t => {
+  const source = { ...live.wifi_sources[0], state: 'stale' };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
+  assert.match(root.querySelector('#wifi-empty').textContent, /stale/i);
+});
+
+test('a missing access-point cache does not discredit a current Wi-Fi survey', async t => {
+  const local = live.wifi_sources[0];
+  const source = { ...local, state: 'waiting', count: null, interfaces: [{ ...local.interfaces[0], state: 'waiting', channels: [] }] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  assert.equal(root.querySelector('#wifi-busy-viz').hidden, false);
+  assert.equal(root.querySelector('#wifi-busy-meter').value, 23.2);
+  assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
+});
+
+test('Wi-Fi draws cached channel counts and measured busy time on separate scales', async t => {
+  const { root } = mount(t, () => live);
+  await tick();
+  root.querySelector('#go-sources').click();
+  const plot = root.querySelector('#wifi-channel-viz');
+  assert.equal(plot.hidden, false);
+  assert.match(plot.textContent, /2\.4 GHz.*Channel 1.*2 access points/s);
+  assert.equal(plot.querySelector('meter').value, 2);
+  assert.equal(root.querySelector('#wifi-busy-meter').value, 23.2);
+  assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
+});
+
+test('Wi-Fi plots driver inventory even when the cache is empty and removes it when stale', async t => {
+  let state = 'reported';
+  const wifi = { id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interfaces: [] };
+  const inventory = [{ phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 }];
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [wifi], wifi_hardware: { state, bands: inventory, checked_at: empty.at } }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  const inventoryPlot = root.querySelector('#wifi-band-viz');
+  assert.equal(inventoryPlot.hidden, false);
+  assert.match(inventoryPlot.textContent, /configuration, not measured activity/);
+  assert.match(inventoryPlot.textContent, /8 listed.*2 disabled/s);
+  assert.equal(inventoryPlot.querySelector('meter').value, 6);
+  state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(inventoryPlot.hidden, true);
+  assert.equal(inventoryPlot.querySelectorAll('meter').length, 0);
+});
+
+test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
+  const { root, requests } = mount(t, () => empty);
+  await tick();
+  root.querySelector('#go-spectrum').click();
+  const demo = root.querySelector('#example-spectrum');
+  const button = root.querySelector('#example-toggle');
+  assert.equal(demo.hidden, true);
+  const count = requests.length;
+  button.click();
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(demo.hidden, false);
+  assert.match(demo.textContent, /simulated readings.*not from your radios/s);
+  assert.ok(demo.querySelector('path.current'));
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  assert.equal(root.querySelector('#rises-rows').children.length, 0);
+  button.click();
+  assert.equal(demo.hidden, true);
+  assert.equal(requests.length, count);
 });
 
 test('labels direct kernel collection without presenting missing cache as a clean channel', async t => {

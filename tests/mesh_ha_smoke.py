@@ -135,7 +135,6 @@ async def exercise(hass):
                 "use_bluetooth": False,
                 "use_local_wifi": False,
                 "use_ha_signal_strength": False,
-                "collector_enabled": False,
             }
             created = await hass.config_entries.flow.async_configure(
                 flow["flow_id"], opts

@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.16.0 (unreleased)
+## 0.16.0
 
+- Rebuild the sidebar around charts for nearby activity, Wi-Fi channels, live
+  spectrum and surveys. Put receiver details and event history in their own
+  views. Explain missing readings instead of drawing an empty instrument.
+- Enable passive local Wi-Fi by default for new Linux setups, without changing
+  existing choices. Move external receivers into an optional setup section.
 - Inspect existing Atheros chipset FFT captures and show recent samples as
   recorded surveys. Keep peak-relative bins out of live RF alerts.
 

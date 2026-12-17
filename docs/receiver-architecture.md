@@ -30,6 +30,25 @@ Home Assistant transport and preserves the current installation by default.
 
 ## Existing paths and the proposed boundary
 
+The sidebar starts with observations, not receiver configuration. On a new
+install it uses existing Home Assistant reports and a read-only Linux Wi-Fi
+path where available. A new install does not enable external reports. A software
+update does not change anyone's existing source preferences or receiver keys.
+
+The UI projects three different Wi-Fi inputs onto separate scales: cached
+access-point counts, adapter-reported busy time, and configured channel
+inventory. If the cache is empty but inventory is visible, the inventory
+still has a chart. Nothing promotes inventory to power or empty data to zero.
+Live spectrum and recorded surveys have separate views and admission paths;
+an optional simulated example never uses the receiver feed or event history.
+
+The integration learns a local rolling baseline for each receiver using that
+receiver's measured power. It does not require a model download, a GPU, or
+cloud processing.
+A more complex detector must improve held-out detection and false alarms over
+that baseline, and acceleration must improve measured end-to-end cost before
+adding a runtime dependency. See the [RF rise replay](rf-alert-replay.md).
+
 The observer uses available [companion integration caches][mesh] for Zigbee,
 Z-Wave, Matter and Thread, alongside Wi-Fi, Bluetooth and other inputs. An
 adapter with no suitable cache can supply typed telemetry through a relay or

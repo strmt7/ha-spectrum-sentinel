@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spectrum Observatory visual test</title>
+<style>
+  html { color-scheme: light; background: #eef3fa; }
+  body { margin: 0; font: 16px system-ui, sans-serif; }
+  .fixture { margin: 0; padding: 5px 12px; background: #243448; color: #fff; font-size: 13px; }
+</style>
+<p class="fixture">Synthetic fixture · no live radio data</p>
+<script src="../custom_components/spectrum_observatory/panel.js"></script>
+<script>
+  'use strict';
+  const now = 1800000000;
+  const hz = 2420000000;
+  const step = 125000;
+  const bins = 192;
+  const base = Array.from({ length: bins }, (_, i) => -86 + 1.2 * Math.sin(i * .63) + 3 * Math.cos(i * .06));
+  const capture = (j) => base.map((v, i) => v + 18 * Math.exp(-((i - 70 - j / 4) ** 2) / 115) + 29 * Math.exp(-((i - 135) ** 2) / 200));
+  const series = Array.from({ length: 28 }, (_, j) => ({ at: now - (27 - j) * 2, values_db: capture(j), missing_before: j === 9 ? 2 : 0 }));
+  const power = { id: 'Example receiver', measured_at: now, start_hz: hz, step_hz: step, peak_db: capture(27)[135], peak_hz: hz + step * 135, values_db: capture(27), baseline_db: base, waterfall: series, unit: 'dBFS', capture_mode: 'continuous', capture_seconds: .4 };
+  const observations = [
+    ['2.4 GHz', 1, 2412, 6, -63, -51], ['2.4 GHz', 6, 2437, 11, -68, -49], ['2.4 GHz', 11, 2462, 3, -71, -61],
+    ['5 GHz', 36, 5180, 4, -68, -56], ['5 GHz', 44, 5220, 5, -67, -57], ['5 GHz', 149, 5745, 2, -78, -70],
+  ].map(([band, channel, frequency_mhz, count, median_dbm, strongest_dbm]) => ({ band, channel, frequency_mhz, count, median_dbm, strongest_dbm }));
+  const trends = Array.from({ length: 115 }, (_, i) => {
+    const wifi = Math.round(23 + 4 * Math.sin(i * .09) + 2 * Math.cos(i * .37) + i / 25);
+    const ble = Math.round(11 + 4 * Math.sin(i * .11 - 1.1) + Math.sin(i * .67) + i / 23);
+    return { at: now - (114 - i) * 10, wifi: i > 43 && i < 49 ? null : wifi, ble };
+  });
+  const bands = [
+    { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1 },
+    { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6 },
+  ];
+  const overview = {
+    at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],
+    wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: 31, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
+    wifi_hardware: { state: 'reported', bands, checked_at: now - 4 },
+    ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends,
+    receiver_paths: { version: 1, rows: [{ kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] }] },
+  };
+  window.loadFixture = (mode, dark) => {
+    const panel = document.createElement('spectrum-observatory-panel');
+    const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
+      mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [] }], ble: { state: 'no_scanner', count: null }, trends: [], receiver_paths: { version: 1, rows: [] } } : overview;
+    // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
+    document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
+    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async () => data };
+    panel.narrow = innerWidth < 700;
+    document.querySelector('spectrum-observatory-panel')?.remove();
+    document.body.append(panel);
+    return panel;
+  };
+</script>
+</html>

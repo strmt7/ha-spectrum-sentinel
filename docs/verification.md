@@ -98,6 +98,15 @@ reported scale. They do not establish compatibility with a physical receiver.
 Clock and burst tests exercise repeated timestamps, missing timestamp flags,
 premature burst endings, sustained lag, and non-integral FFT window requests.
 
+The sidebar DOM suite checks navigation, the activity cursor, stale data,
+and Wi-Fi charts for both cache readings and inventory-only states. A
+GitHub-hosted Chrome job checks desktop and phone layout without contacting
+a real Home Assistant instance. It hides and restores each chart's marks
+to confirm they change the capture. Its artifact contains only labeled
+synthetic fixtures. The Marketplace upgrade rehearsal
+starts from the released `v0.15.0` and verifies retained entry settings and
+credentials after restarting the new integration.
+
 The [Wi-Fi FFT importer](wifi-fft-recordings.md) is verified against pinned
 physical tone recordings and by a separate synthetic upload to isolated Core.
 Tests check supported driver grids, binary framing, Linux kernel-filesystem

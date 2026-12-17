@@ -20,10 +20,15 @@ for this custom-link install.[2]
 Follow the setup prompt for **Spectrum Observatory**, or add it under **Settings
 → Devices & services** if you closed the prompt. Follow any restart notice
 shown by Marketplace; installing a new integration and updating an already
-loaded one are different.[1] The sidebar is for administrators. It can start
-with just the existing Bluetooth cache. Local Wi-Fi observation and external
-receivers remain optional. Nothing in Marketplace installs a receiver driver,
-retunes a radio or makes an unknown device into a spectrum analyzer.
+loaded one are different.[1] Open **Spectrum Observatory** in the sidebar.
+**Overview** charts existing Wi-Fi and Bluetooth reports; **Radio sources**
+shows access points by channel and any driver inventory. New Linux installs
+default to passive local Wi-Fi; an update preserves your saved choices.
+
+Leave **External receivers (optional)** off unless you have a separate device
+sending measurements. An external receiver is not needed for the nearby
+activity charts. Nothing in Marketplace installs a receiver driver, retunes a
+radio or makes an unknown device into a spectrum analyzer.
 
 ## Payload and compatibility
 

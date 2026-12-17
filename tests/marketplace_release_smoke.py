@@ -42,7 +42,7 @@ from marketplace_smoke import (
 )
 
 PINNED_CORE = "2026.12.2"
-PREVIOUS_COMMIT = "29051d3bfef7c0ab026adabb475566645d1052d0"
+PREVIOUS_COMMIT = "91db4d86d8897ba328e3d1e8ee474007b4f5a65a"
 MAX_ARCHIVE = 17 * 1024 * 1024
 
 
@@ -333,6 +333,28 @@ async def restart(root, release):
         [entry] = hass.config_entries.async_entries(DOMAIN)
         assert await hass.config_entries.async_setup(entry.entry_id)
         assert entry.state is config_entries.ConfigEntryState.LOADED
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        shown = flow["data_schema"]({})
+        assert shown["use_local_wifi"] is False, (
+            "Upgrade changed an existing Wi-Fi preference"
+        )
+        assert shown["external_receivers"]["collector_enabled"] is True
+        assert shown["external_receivers"]["expected_receivers"] == "legacy-option"
+        assert "collector_key" not in shown["external_receivers"]
+        fingerprint = entry_fingerprint(entry)
+        digest = entry.options["key_digest"]
+        saved = await hass.config_entries.options.async_configure(
+            flow["flow_id"], shown
+        )
+        assert saved["type"] == "create_entry"
+        await asyncio.wait_for(hass.async_block_till_done(), 5)
+        assert entry.state is config_entries.ConfigEntryState.LOADED
+        assert entry_fingerprint(entry) == fingerprint, (
+            "Saving defaults changed prior settings"
+        )
+        assert entry.runtime_data.digest == digest, (
+            "Saving defaults replaced the receiver key"
+        )
         assert component_files(root) == release.component
         installed = loader.async_get_loaded_integration(hass, DOMAIN)
         assert installed.manifest["version"] == release.tag[1:]

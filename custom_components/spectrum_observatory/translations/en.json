@@ -2,16 +2,35 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up Spectrum Observatory",
-        "description": "Read existing observations without changing scanner settings. Wi-Fi uses the Linux scan cache only. A separate receiver is needed for spectrum power.",
+        "title": "Choose what to observe",
+        "description": "The defaults use observations already available to Home Assistant. No new radio scans are started. Leave External receivers closed unless you already have a separate receiver or bridge.",
         "data": {
-          "use_bluetooth": "Read Home Assistant’s existing Bluetooth observations",
-          "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
-          "collector_enabled": "Accept reports from external collectors",
-          "collector_key": "Collector key (required only when enabling the feed)",
-          "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
-          "use_mesh_diagnostics": "Read existing Zigbee, Z-Wave, Matter and Thread diagnostics",
-          "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
+          "use_bluetooth": "Nearby Bluetooth",
+          "use_local_wifi": "Nearby Wi-Fi",
+          "use_ha_signal_strength": "Signal strength from Home Assistant sensors",
+          "use_mesh_diagnostics": "Mesh and Matter diagnostics"
+        },
+        "data_description": {
+          "use_bluetooth": "Read reports from scanners already managed by Home Assistant.",
+          "use_local_wifi": "Read existing results from Wi-Fi adapters visible to Home Assistant on Linux. Does not start a scan.",
+          "use_ha_signal_strength": "Use existing sensor reports. No devices are polled.",
+          "use_mesh_diagnostics": "Use existing Zigbee, Z-Wave, Thread and Matter reports when available."
+        },
+        "sections": {
+          "external_receivers": {
+            "name": "External receivers (optional)",
+            "description": "Only for a separate receiver or bridge that sends measurements to Home Assistant. Wi-Fi and Bluetooth observations do not need this.",
+            "data": {
+              "collector_enabled": "Allow external receiver reports",
+              "collector_key": "Receiver access key",
+              "expected_receivers": "Receivers to watch for missing reports"
+            },
+            "data_description": {
+              "collector_enabled": "Keep this off unless you have set up a separate sender.",
+              "collector_key": "Required when allowing reports for the first time. Use a random key shared only with your senders.",
+              "expected_receivers": "Optional. Enter the senders’ source names, separated by commas."
+            }
+          }
         }
       }
     },
@@ -24,16 +43,35 @@
   "options": {
     "step": {
       "init": {
-        "title": "Monitor sources",
-        "description": "Leave the collector key blank to retain the current key. Disabling the feed removes the saved key.",
+        "title": "Choose what to observe",
+        "description": "Use the sources Home Assistant already knows. Missing sources are shown as unavailable, not as zero activity.",
         "data": {
-          "use_bluetooth": "Read Home Assistant’s existing Bluetooth observations",
-          "use_local_wifi": "Read the Wi-Fi cache visible to Home Assistant Core",
-          "collector_enabled": "Accept reports from external collectors",
-          "collector_key": "New collector key",
-          "use_ha_signal_strength": "Read existing Home Assistant signal-strength sensors",
-          "use_mesh_diagnostics": "Read existing Zigbee, Z-Wave, Matter and Thread diagnostics",
-          "expected_receivers": "Expected fixed-band receiver IDs (optional, comma-separated)"
+          "use_bluetooth": "Nearby Bluetooth",
+          "use_local_wifi": "Nearby Wi-Fi",
+          "use_ha_signal_strength": "Signal strength from Home Assistant sensors",
+          "use_mesh_diagnostics": "Mesh and Matter diagnostics"
+        },
+        "data_description": {
+          "use_bluetooth": "Read reports from scanners already managed by Home Assistant.",
+          "use_local_wifi": "Read existing results from Wi-Fi adapters visible to Home Assistant on Linux. Does not start a scan.",
+          "use_ha_signal_strength": "Use existing sensor reports. No devices are polled.",
+          "use_mesh_diagnostics": "Use existing Zigbee, Z-Wave, Thread and Matter reports when available."
+        },
+        "sections": {
+          "external_receivers": {
+            "name": "External receivers (optional)",
+            "description": "Wi-Fi and Bluetooth do not need an external receiver. Turning off reports removes authorization for your senders.",
+            "data": {
+              "collector_enabled": "Allow external receiver reports",
+              "collector_key": "New receiver access key",
+              "expected_receivers": "Receivers to watch for missing reports"
+            },
+            "data_description": {
+              "collector_enabled": "Keep this on only for senders you set up.",
+              "collector_key": "Leave blank to retain the current key.",
+              "expected_receivers": "Optional. Enter the senders’ source names, separated by commas."
+            }
+          }
         }
       }
     },

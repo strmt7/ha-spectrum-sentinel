@@ -1,11 +1,13 @@
 """Configuration for an observation-only installation and scoped collector feed."""
 
 import re
+import sys
 from hashlib import sha256
 
-import voluptuous as vol
+import probatio
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
@@ -23,6 +25,7 @@ WIFI = "use_local_wifi"
 ENABLE_FEED = "collector_enabled"
 KEY = "collector_key"
 DIGEST = "key_digest"
+EXTERNAL = "external_receivers"
 KEY_FORMAT = re.compile(r"[A-Za-z0-9_-]{32,128}\Z")
 
 
@@ -30,26 +33,40 @@ def preferences(entry):
     return entry.options or entry.data
 
 
-def _schema(current):
+def _schema(current, *, expand_receiver=False):
     expected = current.get(EXPECTED_RECEIVERS, ())
     if not isinstance(expected, str):
         expected = ", ".join(expected)
-    return vol.Schema(
+    return probatio.Schema(
         {
-            vol.Required(BLE, default=current.get(BLE, True)): bool,
-            vol.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
-            vol.Optional(MESH, default=current.get(MESH, True)): bool,
-            vol.Required(WIFI, default=current.get(WIFI, False)): bool,
-            vol.Required(ENABLE_FEED, default=bool(current.get(DIGEST))): bool,
-            vol.Optional(KEY): TextSelector(
-                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            probatio.Required(BLE, default=current.get(BLE, True)): bool,
+            probatio.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
+            probatio.Optional(MESH, default=current.get(MESH, True)): bool,
+            probatio.Required(
+                WIFI, default=current.get(WIFI, sys.platform == "linux")
+            ): bool,
+            probatio.Optional(EXTERNAL, default=dict): section(
+                probatio.Schema(
+                    {
+                        probatio.Required(
+                            ENABLE_FEED, default=bool(current.get(DIGEST))
+                        ): bool,
+                        probatio.Optional(KEY): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                        ),
+                        probatio.Optional(
+                            EXPECTED_RECEIVERS, default=expected
+                        ): TextSelector(),
+                    }
+                ),
+                {"collapsed": not expand_receiver},
             ),
-            vol.Optional(EXPECTED_RECEIVERS, default=expected): TextSelector(),
         }
     )
 
 
 def _validate(user_input, current):
+    receiver = user_input.get(EXTERNAL, {})
     result = {
         BLE: user_input[BLE],
         HA_SIGNAL: user_input.get(HA_SIGNAL, current.get(HA_SIGNAL, True)),
@@ -60,19 +77,35 @@ def _validate(user_input, current):
     errors = {}
     try:
         result[EXPECTED_RECEIVERS] = list(
-            parse_receiver_ids(user_input.get(EXPECTED_RECEIVERS, ""))
+            parse_receiver_ids(receiver.get(EXPECTED_RECEIVERS, ""))
         )
     except ValueError:
         errors[EXPECTED_RECEIVERS] = "invalid_receivers"
-    if user_input[ENABLE_FEED]:
-        new_key = user_input.get(KEY, "")
+    if receiver.get(ENABLE_FEED, bool(current.get(DIGEST))):
+        new_key = receiver.get(KEY, "")
         if new_key and KEY_FORMAT.fullmatch(new_key):
             result[DIGEST] = sha256(new_key.encode("ascii")).hexdigest()
         elif not new_key and current.get(DIGEST):
             result[DIGEST] = current[DIGEST]
         else:
             errors[KEY] = "invalid_key"
+    if errors:
+        errors["base"] = next(iter(errors.values()))
     return result, errors
+
+
+def _shown(current, user_input):
+    if user_input is None:
+        return current
+    receiver = user_input.get(EXTERNAL, {})
+    return {
+        **current,
+        **user_input,
+        DIGEST: receiver.get(ENABLE_FEED, bool(current.get(DIGEST))),
+        EXPECTED_RECEIVERS: receiver.get(
+            EXPECTED_RECEIVERS, current.get(EXPECTED_RECEIVERS, ())
+        ),
+    }
 
 
 class SpectrumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -86,12 +119,10 @@ class SpectrumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             result, errors = _validate(user_input, {})
             if not errors:
                 return self.async_create_entry(title=NAME, data=result)
-        shown = {
-            **(user_input or {}),
-            DIGEST: bool((user_input or {}).get(ENABLE_FEED)),
-        }
         return self.async_show_form(
-            step_id="user", data_schema=_schema(shown), errors=errors
+            step_id="user",
+            data_schema=_schema(_shown({}, user_input), expand_receiver=bool(errors)),
+            errors=errors,
         )
 
     @staticmethod
@@ -108,11 +139,10 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
             result, errors = _validate(user_input, current)
             if not errors:
                 return self.async_create_entry(title="", data=result)
-        shown = (
-            current
-            if user_input is None
-            else {**user_input, DIGEST: user_input[ENABLE_FEED]}
-        )
         return self.async_show_form(
-            step_id="init", data_schema=_schema(shown), errors=errors
+            step_id="init",
+            data_schema=_schema(
+                _shown(current, user_input), expand_receiver=bool(errors)
+            ),
+            errors=errors,
         )

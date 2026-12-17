@@ -102,69 +102,289 @@
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
   tpl.innerHTML = `
     <style>
-      :host{--ink:var(--primary-text-color,#182532);--muted:var(--secondary-text-color,#506174);--page:var(--primary-background-color,#eff4f6);--panel:var(--ha-card-background,var(--card-background-color,#fff));--line:color-mix(in srgb,var(--ink) 19%,transparent);--wash:color-mix(in srgb,var(--panel) 87%,var(--primary-color,#1883a6));--wave:color-mix(in srgb,var(--primary-color,#1481a3) 76%,var(--ink));--ref:var(--muted);--ble:color-mix(in srgb,#538355 77%,var(--ink));--alert:var(--warning-color,#b86a16);display:block;min-height:100%;color:var(--ink);background:var(--page);font-family:var(--paper-font-body1_-_font-family,inherit);color-scheme:light dark;line-height:1.5}
-      *{box-sizing:border-box} [hidden]{display:none!important} ::selection{background:var(--wave);color:var(--panel)}
-      header{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 max(16px,calc((100% - 1216px)/2));background:var(--panel);border-bottom:1px solid var(--line)}
-      header strong{font-size:1.04rem;font-weight:650;white-space:nowrap} header button{margin-inline-start:auto}
-      button,select,input{font:inherit;color:inherit;accent-color:var(--wave)}
-      button,select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:6px 12px}
-      button:hover,select:hover{background:var(--wash);cursor:pointer} button:disabled{cursor:wait;opacity:.65}
-      :focus-visible{outline:2px solid var(--wave);outline-offset:3px}
-      main{max-width:1248px;margin:auto;padding:clamp(12px,3vw,28px) clamp(12px,3vw,24px) 36px}
-      .strip{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;background:var(--wash);border:1px solid var(--line);border-radius:12px;font-size:.94rem}
-      .strip strong::before{content:'';display:inline-block;width:8px;height:8px;background:var(--wave);border-radius:50%;margin-right:10px;vertical-align:2px}
-      .strip[data-tone='warning'] strong::before{background:var(--alert)}.strip[data-tone='quiet'] strong::before{background:var(--muted)}
-      .receiver-watch{margin:-6px 0 16px;padding:8px 12px;font-size:.86rem;border-radius:8px;background:var(--panel);color:var(--muted);border:1px solid var(--line);overflow-wrap:anywhere}
-      .receiver-watch[data-fault='true']{color:var(--ink);border-color:var(--alert)}
-      time,.numeric,output,.axis{font-variant-numeric:tabular-nums} .muted,.axis,figcaption{color:var(--muted)}
-      .sheet{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(12px,2.2vw,23px)}
-      .section-top{display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-      h1,h2,h3,p,figure{margin:0} h1{font-size:clamp(1.42rem,2.5vw,1.8rem);font-weight:650;letter-spacing:-.03em}h2{font-size:1.22rem;font-weight:650;letter-spacing:-.02em}h3{font-size:.98rem;font-weight:650}
-      p{max-width:72ch}.section-top p{font-size:.88rem;margin-top:4px} .control{display:grid;gap:4px;font-size:.82rem;font-weight:600;min-width:0}.control select{max-width:100%;min-width:min(160px,100%);font-size:.91rem;font-weight:500}
-      #rf-empty,.empty{padding:20px 14px;margin-top:14px;background:var(--wash);border-radius:9px;font-size:.93rem}
-      .wifi-hardware{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
-      .metrics{display:flex;gap:clamp(12px,3.8vw,38px);margin:14px 0 6px;padding:0 0 9px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-      .metrics div{min-width:90px;min-width:min(90px,100%);overflow-wrap:anywhere}.metrics dt{font-size:.76rem;color:var(--muted)}.metrics dd{font-size:.97rem;font-weight:630;margin:0}
-      .plot{width:100%;display:block;color:var(--muted);overflow:visible;min-height:124px}.plot text{fill:currentColor;font-size:11px;font-variant-numeric:tabular-nums}.gridline{stroke:var(--line);stroke-width:1}.current{stroke:var(--wave);stroke-width:2;fill:none}.reference{stroke:var(--ref);stroke-width:1.4;stroke-dasharray:4 5;fill:none}.cursor{stroke:var(--wave);stroke-width:1;stroke-dasharray:3 3}.hot{stroke:var(--alert);stroke-width:1.5;stroke-dasharray:3 4}.trend-ble{stroke:var(--ble)}
-      .reading{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1fr);align-items:center;gap:12px;margin:4px 0 10px;font-size:.83rem}.reading label{display:grid;gap:3px}.reading input{min-height:24px;margin:0}.reading output{text-align:right;overflow-wrap:anywhere}
-      .water{padding-top:12px;border-top:1px solid var(--line)}.water h3{margin-bottom:5px}figcaption{font-size:.78rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 16px}.legend{display:inline-flex;align-items:center;gap:6px}.line-key{width:16px;border-bottom:2px solid var(--wave)}.baseline-key{border-color:var(--ref);border-bottom-style:dashed}.ble-key{border-color:var(--ble)}.heat-key{display:inline-flex;gap:1px}.heat-key i{display:inline-block;width:9px;height:9px}
-      .peak-key,.peak-hold{--peak-ink:color-mix(in srgb,#9163ab 72%,var(--ink))}.peak-key{border-color:var(--peak-ink);border-bottom-style:dotted}.peak-hold{fill:none;stroke:var(--peak-ink);stroke-width:1.7;stroke-dasharray:2 3}
-      .capture-gap-back{stroke:#132544;stroke-width:3}.capture-gap{stroke:#ffe9b9;stroke-width:1.5;stroke-dasharray:4 4}.capture-note{font-size:.78rem;margin:4px 0 6px}
-      .peak-toggle{min-height:28px;cursor:pointer}.peak-toggle input{margin:0}
-      .sweep-sheet{margin-top:16px}.sweep-pickers{display:flex;flex-wrap:wrap;gap:8px 14px;max-width:100%}.sweep-pickers .control select{width:100%;max-width:23ch}.sweep-trace{stroke:var(--wave);stroke-width:1.8;fill:none}.sweep-band-mark{fill:var(--wash);stroke:var(--line);stroke-width:1}
-      .paired{margin:16px 0;display:grid;gap:16px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.stack>*+*{margin-top:16px}.subtle{font-size:.84rem}.scroller{overflow:auto;max-height:330px;margin-top:12px;border-block:1px solid var(--line);scrollbar-color:var(--muted) var(--page)}
-      table{width:100%;border-collapse:collapse;font-size:.84rem;text-align:left} th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:650;background:var(--panel);position:sticky;top:0;z-index:1}tr:last-child td{border-bottom:0}tr:focus-within{background:var(--wash)}
-      td:first-child{overflow-wrap:anywhere}.ap-meter{height:3px;min-width:18px;background:var(--wash);margin-top:3px}.ap-meter span{display:block;height:3px;background:var(--wave)}
-      .ble-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 0}.ble-stats dt{font-size:.8rem;color:var(--muted)}.ble-stats dd{font-size:1.18rem;font-weight:620;margin:1px 0 0}
-      .coverage{margin-top:16px}.coverage .scroller{max-height:280px}.foot{margin:14px 4px;color:var(--muted);font-size:.8rem}.chart-instructions{line-height:1.35}
-      #paths-table td{vertical-align:top;overflow-wrap:anywhere}
-      #rises-rows details{min-width:9rem}
-      #rises-rows summary{cursor:pointer;font-weight:620}
-      #rises-rows summary:focus-visible{outline:2px solid var(--wave);outline-offset:3px}
-      #rises-rows ul{list-style:none;margin:8px 0 0;padding:0;line-height:1.5;overflow-wrap:anywhere}
-      #rises-rows li+li{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
-      .evidence-tools{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin-top:10px}
-      .evidence-tools p{overflow-wrap:anywhere}.evidence-tools a{display:inline-flex;align-items:center;min-height:40px;color:var(--wave);text-underline-offset:3px;font-weight:620}
-      .evidence-tools a:hover{color:var(--ink)}.prepare-evidence{white-space:nowrap}
-      @media(max-width:760px){.paired{grid-template-columns:minmax(0,1fr)}.sheet{border-radius:12px}}
-      @media(max-width:410px){header{gap:6px;padding-inline:8px}header strong{font-size:.94rem}.sheet{padding:11px}.reading{grid-template-columns:1fr}.reading output{text-align:left}.section-top .control{width:100%}}
-      @media(prefers-reduced-motion:no-preference){button,select{transition:background-color .16s ease-out}}
+      :host {
+        --ink: var(--primary-text-color, light-dark(#18243b, #eef3fa));
+        --muted: var(--secondary-text-color, light-dark(#4c5b70, #bcc9da));
+        --panel: var(--ha-card-background, var(--card-background-color, light-dark(#fff, #1a2535)));
+        --page: var(--primary-background-color, light-dark(#eef3fa, #121c2a));
+        --line: color-mix(in srgb, var(--ink) 17%, var(--panel));
+        --wave: light-dark(#2356a5, #a4c4ff);
+        --ble: light-dark(#714595, #e2b9fb);
+        --ref: var(--muted);
+        --wash: color-mix(in srgb, var(--panel) 91%, var(--wave));
+        --neutral-wash: color-mix(in srgb, var(--panel) 85%, var(--page));
+        --alert: light-dark(#8b420b, #ffc68a);
+        --positive: light-dark(#206b61, #98dcc4);
+        --radius: 15px;
+        display: block;
+        min-height: 100%;
+        container-type: inline-size;
+        color: var(--ink);
+        background: var(--page);
+        color-scheme: light dark;
+        line-height: 1.5;
+        font-family: var(--paper-font-body1_-_font-family, inherit);
+      }
+      * { box-sizing: border-box; }
+      :host([data-theme='dark']) { color-scheme: dark; }
+      :host([data-theme='light']) { color-scheme: light; }
+      [hidden] { display: none !important; }
+      ::selection { background: var(--wave); color: var(--panel); }
+      :focus-visible { outline: 2px solid var(--wave); outline-offset: 3px; }
+      .app-bar { background: var(--panel); border-bottom: 1px solid var(--line); }
+      .app-inner {
+        margin-inline: auto;
+        max-width: 1280px;
+        padding: 9px clamp(12px, 3cqw, 32px);
+        min-height: 65px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px 11px;
+      }
+      .app-inner strong { font-size: 1.05rem; font-weight: 720; min-width: 0; }
+      .brand-mark { inline-size: 29px; block-size: 29px; flex: none; color: var(--wave); }
+      .brand-mark rect { fill: var(--wash); stroke: var(--line); }
+      .brand-mark path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .app-actions { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
+      button, select, input, .action { font: inherit; color: inherit; accent-color: var(--wave); }
+      button, select, .action {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 44px; max-width: 100%; border: 1px solid var(--line);
+        border-radius: 8px; padding: 7px 13px; background: var(--panel);
+        font-size: .9rem; font-weight: 620; text-decoration: none; text-align: center;
+      }
+      select { text-align: start; }
+      button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
+      button:active, .action:active { translate: 0 1px; }
+      button:disabled { cursor: wait; opacity: .65; }
+      #go-spectrum { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #go-spectrum:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      main { max-width: 1280px; margin-inline: auto; padding: 13px clamp(12px, 3cqw, 32px) 44px; }
+      .workspaces { display: flex; flex-wrap: wrap; gap: 2px 7px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+      .workspaces button {
+        border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+        margin-bottom: -1px; background: transparent; color: var(--muted); white-space: nowrap;
+        padding-inline: 14px; font-weight: 630;
+      }
+      .workspaces button[aria-selected='true'] { color: var(--wave); border-bottom-color: currentColor; background: var(--wash); }
+      .workspaces button:hover { background: var(--wash); color: var(--ink); }
+      .strip {
+        display: flex; justify-content: space-between; align-items: center; gap: 4px 16px;
+        flex-wrap: wrap; margin-bottom: 15px; padding: 11px 15px; border-radius: 10px;
+        border: 1px solid var(--line); background: var(--neutral-wash);
+      }
+      .strip strong { font-size: .94rem; display: block; }
+      .strip strong::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-inline-end: 8px; vertical-align: .09em; }
+      .strip[data-tone='active'] strong::before { background: var(--positive); }
+      .strip[data-tone='warning'] { border-color: color-mix(in srgb, var(--alert) 46%, var(--panel)); background: color-mix(in srgb, var(--alert) 8%, var(--panel)); }
+      .strip[data-tone='warning'] strong::before { background: var(--alert); }
+      #signal-detail, #as-of { font-size: .83rem; }
+      #signal-detail { margin-top: 2px; }
+      .receiver-watch { padding: 8px 14px; margin: -5px 0 15px; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+      .receiver-watch[data-fault='true'] { border-color: var(--alert); color: var(--ink); }
+      h1, h2, h3, p, figure { margin: 0; }
+      h1 { font-size: 1.85rem; font-weight: 720; line-height: 1.15; letter-spacing: -.035em; }
+      h2 { font-size: 1.18rem; font-weight: 690; line-height: 1.26; letter-spacing: -.02em; }
+      h3 { font-size: 1rem; font-weight: 670; line-height: 1.35; }
+      p { max-width: 72ch; }
+      .muted, .axis, figcaption { color: var(--muted); }
+      time, .numeric, output, .axis { font-variant-numeric: tabular-nums; }
+      .intro { padding-block: 9px 19px; }
+      .intro p, .section-note { margin-top: 6px; }
+      .section-note { font-size: .92rem; }
+      .overview-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(230px, 1fr); gap: 17px; align-items: start; }
+      .sheet { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(13px, 2.2cqw, 24px); }
+      .activity-sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent); }
+      .source-roster { padding-block: 20px; }
+      .roster { margin: 11px 0 15px; }
+      .roster > div { padding: 11px 0; border-bottom: 1px solid var(--line); }
+      .roster dt { font-weight: 650; }
+      .roster dd { font-size: .89rem; margin: 1px 0 0 19px; color: var(--muted); }
+      .status-dot { display: inline-block; vertical-align: .1em; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-inline-end: 11px; }
+      .wifi-dot { background: var(--wave); } .ble-dot { background: var(--ble); } .mesh-dot { background: var(--positive); }
+      .next-step { margin-top: 17px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 15px; align-items: center; }
+      .next-step svg { width: 30px; height: 30px; color: var(--wave); }
+      .next-step p { margin-top: 4px; font-size: .91rem; }
+      .section-top { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .section-top p { font-size: .91rem; margin-top: 5px; }
+      .control { display: grid; gap: 4px; font-size: .84rem; font-weight: 620; min-width: 0; max-width: 100%; }
+      .control select { max-width: 100%; min-width: min(160px,100%); }
+      .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
+      .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
+      .empty { padding: 17px; margin-top: 14px; border: 1px solid var(--line); background: var(--neutral-wash); border-radius: 9px; font-size: .94rem; }
+      .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
+      .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
+      .plot-empty strong { font-size: 1.07rem; }
+      .receiver-empty p { margin-top: 6px; }
+      .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+      .example { background: var(--wash); }
+      .example figcaption { align-items: start; }
+      .wifi-hardware { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+      .metrics { display: flex; flex-wrap: wrap; gap: 9px 30px; margin: 16px 0 5px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+      .metrics div { min-width: min(92px, 100%); overflow-wrap: anywhere; }
+      .metrics dt, .ble-stats dt { font-size: .8rem; color: var(--muted); }
+      .metrics dd { font-size: 1.04rem; font-weight: 660; margin: 2px 0 0; }
+      .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; }
+      .plot text { fill: currentColor; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .gridline { stroke: var(--line); stroke-width: 1; }
+      .current, .reference, .peak-hold { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .current { stroke: var(--wave); stroke-width: 2.4; }
+      .reference { stroke: var(--ref); stroke-width: 1.4; stroke-dasharray: 5 5; }
+      .cursor, .activity-cursor { stroke: var(--wave); stroke-width: 1.2; stroke-dasharray: 3 3; }
+      .hot { stroke: var(--alert); stroke-width: 1.5; stroke-dasharray: 3 4; }
+      .trend-ble { stroke: var(--ble); stroke-dasharray: 6 4; }
+      .trend-point { stroke: var(--panel); stroke-width: 2; fill: var(--wave); }
+      .trend-point.ble { fill: var(--ble); }
+      .reading { display: grid; grid-template-columns: minmax(120px,1fr) minmax(0,1fr); align-items: center; gap: 5px 14px; padding: 9px 4px 2px; font-size: .86rem; }
+      .reading label { display: grid; gap: 1px; }
+      .reading input { min-height: 31px; min-width: 0; width: 100%; margin: 0; }
+      .reading output { text-align: end; overflow-wrap: anywhere; }
+      .chart-reading { border-top: 1px solid var(--line); }
+      .water { padding-top: 12px; }
+      .water h3 { margin-bottom: 5px; }
+      figcaption { font-size: .83rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 15px; }
+      .legend { display: inline-flex; align-items: center; gap: 6px; }
+      .line-key { width: 19px; border-bottom: 2px solid var(--wave); }
+      .baseline-key { border-color: var(--ref); border-bottom-style: dashed; }
+      .ble-key { border-color: var(--ble); border-bottom-style: dashed; }
+      .heat-key { display: inline-flex; gap: 1px; }
+      .heat-key i { display: inline-block; width: 9px; height: 9px; }
+      .peak-key { border-color: var(--ble); border-bottom-style: dotted; }
+      .peak-hold { stroke: var(--ble); stroke-width: 1.7; stroke-dasharray: 2 3; }
+      .capture-gap-back { stroke: #132544; stroke-width: 3; }
+      .capture-gap { stroke: #ffe9b9; stroke-width: 1.5; stroke-dasharray: 4 4; }
+      .capture-note { font-size: .82rem; margin: 6px 0; overflow-wrap: anywhere; }
+      .peak-toggle { min-height: 35px; cursor: pointer; }
+      .peak-toggle input { margin: 0; }
+      .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
+      .sweep-pickers select { width: 100%; max-width: 23ch; }
+      .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
+      .sweep-band-mark { fill: var(--wash); stroke: var(--line); stroke-width: 1; }
+      .paired { display: grid; gap: 16px; grid-template-columns: minmax(0,1.6fr) minmax(220px,1fr); align-items: start; }
+      .subtle { font-size: .86rem; }
+      .scroller { max-width: 100%; overflow: auto; max-height: 335px; margin-top: 12px; border-block: 1px solid var(--line); scrollbar-color: var(--muted) var(--page); }
+      table { width: 100%; border-collapse: collapse; font-size: .87rem; text-align: start; }
+      th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: start; }
+      th { font-weight: 660; background: var(--panel); position: sticky; inset-block-start: 0; z-index: 1; }
+      tr:last-child td { border-bottom: 0; }
+      tr:focus-within { background: var(--wash); }
+      td:first-child { overflow-wrap: anywhere; }
+      .ap-meter { height: 3px; min-width: 18px; background: var(--wash); margin-top: 3px; }
+      .ap-meter span { display: block; height: 3px; background: var(--wave); }
+      .channel-plot, .busy-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
+      .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
+      .bar-list li, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
+      .bar-list li { padding-block: 6px; border-top: 1px solid var(--line); }
+      .bar-detail { text-align: end; }
+      meter { width: 100%; height: .85rem; accent-color: var(--wave); }
+      meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
+      meter::-webkit-meter-optimum-value { background: var(--wave); border-radius: 4px; }
+      meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
+      #wifi-band-viz meter::-webkit-meter-optimum-value { background: var(--positive); }
+      #wifi-band-viz meter::-moz-meter-bar { background: var(--positive); }
+      .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
+      .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
+      .coverage { margin-top: 16px; }
+      .coverage .scroller { max-height: 320px; }
+      .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
+      #paths-table td { vertical-align: top; overflow-wrap: anywhere; }
+      #rises-rows details { min-width: 9rem; }
+      #rises-rows summary { cursor: pointer; font-weight: 650; }
+      #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
+      #rises-rows li+li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+      .evidence-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 10px; }
+      .evidence-tools p { overflow-wrap: anywhere; }
+      .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
+      .prepare-evidence { white-space: nowrap; }
+      @container (max-width: 760px) {
+        .overview-layout, .paired { grid-template-columns: minmax(0,1fr); }
+        .next-step { grid-template-columns: auto minmax(0,1fr); }
+        .next-step button { grid-column: 2; justify-self: start; }
+      }
+      @container (max-width: 450px) {
+        .app-inner { gap: 5px 8px; }
+        .app-inner strong { font-size: .92rem; }
+        .app-actions { margin-inline-start: 0; }
+        .brand-mark { width: 24px; height: 24px; }
+        .workspaces button { padding-inline: 8px; }
+        h1 { font-size: 1.58rem; }
+        .reading { grid-template-columns: minmax(0,1fr); }
+        .reading output { text-align: start; }
+        .bar-list li, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button, select, .action { transition: background-color .16s ease-out, color .16s ease-out; }
+      }
     </style>
-    <header><ha-menu-button id="menu"></ha-menu-button><strong>Spectrum Observatory</strong><button id="refresh" type="button">Refresh</button></header>
+    <header class="app-bar"><div class="app-inner">
+      <ha-menu-button id="menu"></ha-menu-button>
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="1" y="1" width="26" height="26" rx="7"/><path d="M6 14h3l2.5-5 3.5 10 3-7 2 2h2"/></svg>
+      <strong>Spectrum Observatory</strong>
+      <div class="app-actions"><a id="settings-link" class="action secondary" href="/config/integrations/integration/spectrum_observatory">Settings</a><button id="refresh" type="button">Refresh</button></div>
+    </div></header>
     <main>
-      <div class="strip" id="strip" data-tone="quiet"><strong id="signal-status" role="status">Loading receivers…</strong><time id="as-of" class="muted"></time></div>
+      <div id="workspaces" class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
+        <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview">Overview</button>
+        <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum">Live spectrum</button>
+        <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys">Surveys</button>
+        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources">Radio sources</button>
+        <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events">Events</button>
+      </div>
+      <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <p class="receiver-watch" id="receiver-watch" role="status" hidden></p>
+      <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+        <div class="intro"><h1>Radio overview</h1><p class="muted">See what Home Assistant is picking up and where a receiver is needed.</p></div>
+        <div class="overview-layout">
+          <section class="sheet activity-sheet" aria-labelledby="trend-title">
+            <h2 id="trend-title">Nearby activity</h2><p class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes, not signal power.</p>
+            <div id="trend-empty" class="empty plot-empty">
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <strong id="trend-empty-title">Waiting for observations</strong><p id="trend-empty-detail" class="muted">The chart fills in automatically as Home Assistant receives reports.</p>
+            </div>
+            <figure id="trend-body" class="chart-module" hidden>
+              <figcaption class="chart-legend"><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></figcaption>
+              <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
+              <div class="reading chart-reading"><label for="trend-cursor">Time in activity chart<input id="trend-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="trend-readout" for="trend-cursor" aria-live="off"></output></div>
+            </figure>
+          </section>
+          <aside class="sheet source-roster" aria-labelledby="roster-title">
+            <h2 id="roster-title">What’s reporting</h2>
+            <dl class="roster">
+              <div><dt><i class="status-dot wifi-dot" aria-hidden="true"></i>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
+              <div><dt><i class="status-dot ble-dot" aria-hidden="true"></i>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
+              <div><dt><i class="status-dot mesh-dot" aria-hidden="true"></i>Mesh networks</dt><dd id="overview-mesh">Waiting for an update</dd></div>
+            </dl>
+            <button id="go-sources" class="secondary" type="button">See Wi-Fi channels and sources</button>
+          </aside>
+        </div>
+        <section class="sheet next-step" aria-labelledby="next-step-title">
+          <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M4 22h20M6 19v-5m4 5V9m4 10V4m4 15V7m4 12v-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <div><h2 id="next-step-title">Live spectrum is separate</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
+          <button id="go-spectrum" type="button">Explore live spectrum</button>
+        </section>
+      </div>
+      <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
           <div><h1 id="rf-title">Measured spectrum</h1><p class="muted">Received RF power per frequency bin. Not Wi-Fi or Bluetooth traffic.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
-        <p id="rf-empty" class="muted">Waiting for a receiver report.</p>
+        <div id="rf-welcome" class="empty receiver-empty">
+          <h2>Live spectrum needs a receiver</h2>
+          <p id="rf-empty" class="muted">Waiting for a receiver report.</p>
+          <div class="inline-actions"><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
+          <figure id="example-spectrum" class="example chart-module" hidden>
+            <figcaption><strong>Example: simulated readings, not from your radios</strong><span>Not saved or used for alerts</span></figcaption>
+            <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example learned baseline"></svg>
+            <p class="muted">The solid line shows example power in dB relative. The dashed line shows an example baseline. Frequency is in MHz.</p>
+          </figure>
+        </div>
         <div id="rf-body" hidden>
           <dl class="metrics numeric"><div><dt>Strongest mean bin</dt><dd id="peak">—</dd></div><div><dt>Frequency</dt><dd id="peak-freq">—</dd></div><div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div><div><dt>Baseline</dt><dd id="baseline-status">—</dd></div></dl>
           <p id="capture-summary" class="muted capture-note"></p>
           <figure>
-            <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency"></svg>
+            <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
             <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span class="legend"><span class="line-key baseline-key"></span>Baseline, once learned</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
           </figure>
           <div class="reading"><label for="bin">Frequency cursor <input id="bin" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin"></output></div>
@@ -175,12 +395,14 @@
           </figure>
         </div>
       </section>
+      </div>
+      <div id="page-surveys" role="tabpanel" aria-labelledby="tab-surveys" tabindex="0" hidden>
       <section class="sheet sweep-sheet" aria-labelledby="sweep-title">
         <div class="section-top">
           <div><h2 id="sweep-title">Measured surveys</h2><p class="muted">Power from recorded captures and sequential sweeps. Surveys do not feed the live alert.</p></div>
           <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
         </div>
-        <p id="sweep-empty" class="empty muted">No survey received.</p>
+        <p id="sweep-empty" class="empty muted">No recorded survey yet. This view shows receiver captures and power surveys, separate from live monitoring.</p>
         <div id="sweep-body" hidden>
           <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest survey bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
@@ -189,12 +411,22 @@
           </figure>
         </div>
       </section>
+      </div>
+      <div id="page-sources" class="source-page" role="tabpanel" aria-labelledby="tab-sources" tabindex="0" hidden>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted">Recently cached access points, not airtime.</p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-survey" class="muted subtle" style="margin-top:12px" hidden></p>
           <p id="wifi-empty" class="muted empty">No Wi-Fi observer is reporting.</p>
+          <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
+            <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Recently seen access points, not channel usage or RF power.</p></div></figcaption>
+            <ul id="wifi-channel-bars" class="bar-list"></ul>
+          </figure>
+          <div id="wifi-busy-viz" class="busy-plot" hidden>
+            <label for="wifi-busy-meter" id="wifi-busy-label">Reported busy time</label>
+            <meter id="wifi-busy-meter" min="0" max="100" value="0"></meter><span id="wifi-busy-value" class="numeric"></span>
+          </div>
           <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
             <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median RSSI</th><th scope="col">Peak RSSI</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
@@ -209,6 +441,10 @@
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title">Driver-reported Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
+            <figure id="wifi-band-viz" class="channel-plot" aria-label="Local adapter channel inventory" hidden>
+              <figcaption>Frequencies listed by your adapter: configuration, not measured activity.</figcaption>
+              <ul id="wifi-band-bars" class="bar-list"></ul>
+            </figure>
             <div class="scroller" id="wifi-hardware-table" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
               <table><thead><tr><th scope="col">PHY</th><th scope="col">Band</th><th scope="col">Lowest to highest center</th><th scope="col">Reported</th><th scope="col">Disabled</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
@@ -216,13 +452,8 @@
         </section>
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
-            <div class="section-top"><div><h2 id="ble-title">Bluetooth advertisements</h2><p class="muted" id="ble-status">Waiting for the Home Assistant cache.</p></div></div>
-            <dl class="ble-stats numeric"><div><dt>Advertisers · last 60 s</dt><dd id="ble-count">—</dd></div><div><dt>HA scanners</dt><dd id="ble-scanners">—</dd></div><div><dt>Median RSSI</dt><dd id="ble-median">—</dd></div><div><dt>Strongest RSSI</dt><dd id="ble-peak">—</dd></div></dl>
-          </section>
-          <section class="sheet" aria-labelledby="trend-title">
-            <h2 id="trend-title">Observation trends</h2><p class="muted subtle">Rolling 20 minutes · counts, not signal power.</p>
-            <p id="trend-empty" class="empty muted">History appears when an observation source reports.</p>
-            <figure id="trend-body" hidden><svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts over time"></svg><figcaption><span class="legend"><span class="line-key"></span>Wi-Fi cache reports</span><span class="legend"><span class="line-key ble-key"></span>BLE advertisers</span></figcaption></figure>
+            <div class="section-top"><div><h2 id="ble-title">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <dl class="ble-stats numeric"><div><dt>Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt>Median signal</dt><dd id="ble-median">—</dd></div><div><dt>Strongest signal</dt><dd id="ble-peak">—</dd></div></dl>
           </section>
         </div>
       </div>
@@ -232,8 +463,17 @@
           <table><thead><tr><th scope="col">Source</th><th scope="col">Medium</th><th scope="col">Reported channel</th><th scope="col">Observations</th><th scope="col">Last report</th></tr></thead><tbody id="radio-rows"></tbody></table>
         </div>
       </section>
+      <section class="sheet coverage" aria-labelledby="coverage-title">
+        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
+        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
+        <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
+          <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
+        </div>
+      </section>
+      </div>
+      <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Recent RF rises</h2><p class="muted subtle">Per-receiver evidence since startup. Overlapping reports show context, not evidence of cause or intrusion.</p>
+        <h2 id="rises-title">Recent changes in measured power</h2><p class="muted subtle">Recorded since startup. Overlapping radio reports add context and are not evidence of cause.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
           <div><p id="evidence-privacy" class="muted subtle">JSON includes receiver labels and timestamps. Keep it private.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
@@ -244,14 +484,8 @@
           <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th><th id="evidence-column" scope="col" hidden>Evidence</th></tr></thead><tbody id="rises-rows"></tbody></table>
         </div>
       </section>
-      <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
-        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
-        <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
-          <table><thead><tr><th scope="col">Source</th><th scope="col">Evidence</th><th scope="col">State</th><th scope="col">As of</th></tr></thead><tbody id="coverage-rows"></tbody></table>
-        </div>
-      </section>
       <p class="foot">Ordinary transmitters can raise measured power. This panel does not determine intent or identify an intruder.</p>
+      </div>
     </main>`;
 
   function svg(tag, attrs = {}, text) {
@@ -261,6 +495,18 @@
     return node;
   }
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  function meterRow(label, value, max, detail) {
+    const item = element('li', '');
+    const name = element('span', label);
+    const count = element('span', detail);
+    count.className = 'bar-detail numeric';
+    const meter = document.createElement('meter');
+    meter.max = max;
+    meter.value = value;
+    meter.setAttribute('aria-label', `${label}: ${detail}`);
+    item.append(name, meter, count);
+    return item;
+  }
   const shortFreq = hz => fformat.format(hz / 1e6);
   const age = (at, now) => Number.isFinite(at) ? `${Math.round(Math.max(0, now - at))} s ago` : '—';
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
@@ -312,14 +558,39 @@
     #evidenceViewer;
     #exportState;
     #lastSource;
+    #trendTime;
+    #trendChart;
 
     constructor() {
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
+      const workspaces = this.$('workspaces');
+      workspaces.addEventListener('click', event => {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab) this.#showPage(tab.dataset.page);
+      });
+      workspaces.addEventListener('keydown', event => {
+        const tabs = Array.from(workspaces.querySelectorAll('[role="tab"]'));
+        const index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        const last = tabs.length - 1;
+        const next = {
+          ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1,
+          Home: 0, End: last,
+        }[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        this.#showPage(tabs[next].dataset.page, true);
+      });
+      this.$('go-sources').addEventListener('click', () => this.#showPage('sources', true));
+      this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
+      this.$('trend-cursor').addEventListener('input', () => this.#readTrend(true));
+      this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver').addEventListener('change', event => {
         this.#selected = event.target.value;
         this.$('rf-body').hidden = true;
+        this.$('rf-welcome').hidden = false;
         this.$('rf-empty').hidden = false;
         this.#text('rf-empty', 'Requesting receiver data…');
         this.#refresh();
@@ -350,6 +621,35 @@
 
     $(id) { return this.shadowRoot.getElementById(id); }
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
+    #showPage(name, focus = false) {
+      for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
+        const selected = tab.dataset.page === name;
+        tab.tabIndex = selected ? 0 : -1;
+        tab.setAttribute('aria-selected', String(selected));
+        this.$(tab.getAttribute('aria-controls')).hidden = !selected;
+        if (selected && focus) tab.focus();
+      }
+      if (name !== 'spectrum') this.#showExample(false);
+      this.#draw();
+    }
+    #showExample(open) {
+      this.$('example-spectrum').hidden = !open;
+      this.$('example-toggle').setAttribute('aria-expanded', String(open));
+      this.#text('example-toggle', open ? 'Hide example' : 'Preview an example');
+      this.#exampleTrace();
+    }
+    #exampleTrace() {
+      const chart = this.$('example-trace');
+      chart.replaceChildren();
+      if (this.$('example-spectrum').hidden) return;
+      const g = geometry(chart, 214);
+      const floor = Array.from({ length: 80 }, (_, i) => -82 + Math.sin(i * .73) * 1.8 + Math.cos(i * .21) * 2);
+      const shape = floor.map((noise, i) => noise + 32 * Math.exp(-((i - 42) ** 2) / 34) + 13 * Math.exp(-((i - 23) ** 2) / 14));
+      const x = i => xAt(g, i / (floor.length - 1));
+      const y = value => yAt(g, (value + 100) / 60);
+      grid(chart, g, fraction => num(-100 + fraction * 60), fraction => num(2400 + fraction * 24));
+      chart.append(svg('path', { class: 'reference', d: pathFor(floor, x, y) }), svg('path', { class: 'current', d: pathFor(shape, x, y) }));
+    }
     set hass(value) {
       const first = !this.#hass;
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
@@ -366,6 +666,8 @@
       }
       this.#evidenceViewer = viewer;
       this.#hass = value;
+      if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
+      else delete this.dataset.theme;
       this.$('menu').hass = value;
       if (changed && !first) this.#invalidate();
       this.#transport = transportFor(value?.connection);
@@ -461,12 +763,15 @@
     }
 
     #unavailable(message) {
+      this.#trendTime = undefined;
+      this.#showExample(false);
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
       const waiting = this.#transport.inFlight >= MAX_CALLS;
       this.#text('signal-status', waiting ? `${connectionWait} Receiver status is unknown.` : 'Unavailable · no current data');
       if (waiting && this.#evidenceViewer) this.#text('paths-empty', connectionWait);
       this.#text('rf-empty', message);
       this.#text('sweep-empty', message);
+      this.#text('signal-detail', 'Receiver status is unknown until Home Assistant reconnects.');
     }
 
     #select(select, rows, selected) {
@@ -489,7 +794,9 @@
       const hasData = sources.some(s => s.state !== 'stale');
       this.#text('signal-status', elevated ? 'Sustained power rise' : data.alarm === false ? 'Monitoring · no sustained rise in measured bands' : hasData ? 'Learning the power baseline' : data.sweep ? 'Not monitoring live power · survey only' : 'No measured spectrum · monitoring unavailable');
       this.$('strip').dataset.tone = elevated ? 'warning' : data.alarm === false ? 'active' : 'quiet';
+      this.#text('signal-detail', elevated ? 'A receiver measured a sustained increase. Its cause is unknown.' : hasData ? 'Live monitoring applies only to frequencies your receivers measure.' : 'Wi-Fi and Bluetooth observations work independently of live spectrum.');
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
+      this.#overview(data, online);
       this.#watch(data.receiver_health);
       this.$('receiver-control').hidden = !sources.length;
       if (online && this.#selected && !sources.some(row => row.id === this.#selected)) {
@@ -499,8 +806,11 @@
       this.#select(this.$('receiver'), [['', 'Automatic · prioritize a rise'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#selected);
       const frame = data.power;
       this.$('rf-empty').hidden = !!frame;
+      this.$('rf-welcome').hidden = !!frame;
       this.$('rf-body').hidden = !frame;
       if (frame) {
+        if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
+        if (!this.$('example-spectrum').hidden) this.#showExample(false);
         const source = sources.find(s => s.id === frame.id);
         this.#text('peak', `${num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', mhz(frame.peak_hz));
@@ -508,7 +818,7 @@
         this.#text('baseline-status', source?.state === 'learning' ? `${source.baseline_frames ?? 0} / 8 frames` : stateName(source?.state));
         this.#text('rf-unit', `${frame.unit} per bin · frequency in MHz`);
         this.$('peak-control').hidden = !frame.peak_hold_db;
-        const capture = frame.capture_mode === 'continuous' ? 'Continuous RX' : frame.capture_mode === 'burst' ? 'Burst RX' : '';
+        const capture = frame.capture_mode === 'continuous' ? 'Continuous capture' : frame.capture_mode === 'burst' ? 'Short capture' : '';
         const window = capture ? `${capture} · ${duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
         const timing = `${frame.id} · measured ${age(frame.measured_at, data.at)} · ${window}`;
         this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${timing} · ${gapText(frame.missing_windows)} since first report` : timing);
@@ -520,14 +830,14 @@
           this.#lastSource = key;
         }
       } else {
-        this.#text('rf-empty', sources.some(r => r.state === 'stale') ? 'Selected or previous receiver data is stale. Check the collector, receiver and connection.' : data.feed_enabled ? 'Collector input is enabled. Waiting for a measured-power frame.' : 'No RF power receiver. Enable collector input in the integration options and connect a compatible receiver.');
+        this.#text('rf-empty', sources.some(r => r.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.' : data.feed_enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.');
       }
       this.#sweep(data, online);
       this.#wifi(data.wifi_sources);
       this.#wifiLinks(data.wifi_link);
       this.#wifiHardware(data.wifi_hardware, data.at);
       this.#radio(data.radio_sources ?? [], data.at);
-      this.#text('ble-status', `${stateName(data.ble.state)} · Existing Home Assistant discovery cache.`);
+      this.#text('ble-status', `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
       for (const [id, value] of [['ble-count', num(data.ble.count)], ['ble-scanners', num(data.ble.scanners)], ['ble-median', dbm(data.ble.median_dbm)], ['ble-peak', dbm(data.ble.strongest_dbm)]]) this.#text(id, value);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
@@ -536,21 +846,63 @@
       this.#draw();
     }
 
+    #overview(data, online) {
+      const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
+      const paths = this.#evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
+      const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
+      const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
+      const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
+      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : 'Not reporting';
+      const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
+      this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      this.#text('overview-ble', online ? bleMessage : 'Unavailable');
+      const meshMessage = mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
+      this.#text('overview-mesh', !online ? 'Unavailable' : !this.#evidenceViewer ? 'Administrator access required' : !paths ? 'Unavailable' : meshMessage);
+      this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
+      this.#text('trend-empty-detail', online ? 'This chart fills in automatically when Wi-Fi or Bluetooth observations arrive. See Radio sources for what is available.' : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
+      const hasPower = data.power_sources.some(row => row.state !== 'stale');
+      this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
+      this.#text('next-step-detail', hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.' : 'Wi-Fi and Bluetooth observations are not a spectrum. Live power needs a compatible receiver.');
+      this.$('settings-link').hidden = !this.#evidenceViewer;
+    }
+
     #wifi(sources) {
-      const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({ key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, ...iface, backend: node.backend })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
-      const observed = observers.find(item => item.key === this.#wifiSelection) || observers.find(item => item.state === 'fresh') || observers[0];
+      const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
+        key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`,
+        ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
+      })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
+      const observed = observers.find(item => item.key === this.#wifiSelection)
+        || observers.find(item => item.state === 'fresh' && item.channels?.length)
+        || observers.find(item => item.state === 'fresh') || observers[0];
       this.$('wifi-control').hidden = !observers.length;
       this.#select(this.$('wifi-select'), observers.map(item => [item.key, item.label]), observed?.key ?? '');
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
-      const survey = observed?.survey?.[0];
+      const survey = observed?.state === 'fresh' || observed?.state === 'waiting' ? observed.survey?.[0] : undefined;
       this.$('wifi-survey').hidden = !survey;
-      if (survey) this.#text('wifi-survey', `Adapter survey · ${num(survey.frequency_mhz)} MHz · ${Number.isFinite(survey.busy_pct) ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}`);
-      const rows = observed?.channels ?? [];
+      this.#text('wifi-survey', survey ? `Adapter survey · ${num(survey.frequency_mhz)} MHz · ${Number.isFinite(survey.busy_pct) ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
+      const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
-      this.#text('wifi-empty', observed?.state === 'waiting' ? 'No fresh, timestamped access-point records in the existing cache.' : observed ? `${stateName(observed.state)}. Cache data is not available from this observer.` : 'No Wi-Fi observer is reporting. Enable the local cache or use a Linux Wi-Fi collector.');
+      const cacheMessage = observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
+        : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
+        : observed ? `${stateName(observed.state)}. No current cached access-point data.`
+        : 'No source reported access-point data. Check Nearby Wi-Fi in Settings. Home Assistant needs access to a compatible adapter.';
+      this.#text('wifi-empty', cacheMessage);
+      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
+      this.$('wifi-busy-viz').hidden = !measuredBusy;
+      this.$('wifi-busy-meter').value = measuredBusy ? survey.busy_pct : 0;
+      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${num(survey.frequency_mhz)} MHz` : 'Adapter busy time');
+      this.#text('wifi-busy-value', measuredBusy ? `${num(survey.busy_pct)}%` : '');
+      const top = rows.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
+        .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
+      this.$('wifi-channel-viz').hidden = !top.length;
+      this.#text('wifi-channel-chart-note', rows.length > 12 ? '12 channels with the most cached access points. See the table for the full list.' : 'Recently seen access points, not airtime or power.');
+      this.$('wifi-channel-bars').replaceChildren(...top.map(row => meterRow(
+        `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
+        row.count, top[0].count, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
+      )));
       const max = Math.max(1, ...rows.map(row => row.count));
       this.$('wifi-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -624,6 +976,12 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       this.$('wifi-hardware-table').hidden = !bands.length;
+      const plotted = bands.filter(row => Number.isSafeInteger(row.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported)).slice(0, 12);
+      this.$('wifi-band-viz').hidden = !plotted.length;
+      this.$('wifi-band-bars').replaceChildren(...plotted.map(row => meterRow(
+        `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
+        `${num(row.reported)} listed · ${num(row.disabled)} disabled`,
+      )));
       this.#text('wifi-hardware-status', bands.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
@@ -910,9 +1268,17 @@
         this.#trace(frame);
         this.#heat(frame);
         this.#cursor();
+      } else {
+        this.$('trace').replaceChildren();
+        this.$('waterfall').replaceChildren();
+        this.$('heat-scale').replaceChildren();
+        this.$('bin').removeAttribute('aria-valuetext');
+        this.#text('cursor-value', '');
       }
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
+      else this.$('sweep-chart').replaceChildren();
       this.#trend(this.#data.trends);
+      if (!this.$('example-spectrum').hidden) this.#exampleTrace();
     }
 
     #trace(frame) {
@@ -1005,20 +1371,55 @@
       const valid = rows.some(row => Number.isFinite(row.wifi) || Number.isFinite(row.ble));
       this.$('trend-empty').hidden = valid;
       this.$('trend-body').hidden = !valid;
-      if (!valid) return;
       const chart = this.$('trend');
-      const g = geometry(chart, 139);
+      chart.replaceChildren();
+      this.#trendChart = undefined;
+      if (!valid) {
+        this.#text('trend-readout', '');
+        this.$('trend-cursor').removeAttribute('aria-valuetext');
+        return;
+      }
+      const g = geometry(chart, 252);
       const start = rows[0].at;
       const span = Math.max(1, rows.at(-1).at - start);
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
-      chart.replaceChildren();
+      const x = i => xAt(g, rows.length === 1 ? 0.5 : (rows[i].at - start) / span);
+      const y = value => yAt(g, value / max);
       grid(chart, g, f => num(f * max), f => fmtTime(start + f * span));
-      for (const [series, cls] of [['wifi', 'current'], ['ble', 'current trend-ble']]) {
+      for (const series of ['wifi', 'ble']) {
         const values = rows.map(row => row[series]);
-        const x = i => xAt(g, (rows[i].at - start) / span);
-        const y = value => yAt(g, value / max);
-        chart.append(svg('path', { class: cls, d: pathFor(values, x, y) }));
-        for (const [i, value] of values.entries()) if (Number.isFinite(value) && !Number.isFinite(values[i - 1]) && !Number.isFinite(values[i + 1])) chart.append(svg('circle', { cx: x(i), cy: y(value), r: 2.5, fill: series === 'wifi' ? 'var(--wave)' : 'var(--ble)' }));
+        chart.append(svg('path', { class: `current trend-${series}`, d: pathFor(values, x, y) }));
+        for (const [i, value] of values.entries()) if (Number.isFinite(value) && !Number.isFinite(values[i - 1]) && !Number.isFinite(values[i + 1])) {
+          chart.append(svg('circle', { cx: x(i), cy: y(value), r: 3, fill: series === 'wifi' ? 'var(--wave)' : 'var(--ble)' }));
+        }
+      }
+      const cursor = svg('g');
+      chart.append(cursor);
+      this.#trendChart = { rows, x, y, g, cursor };
+      const previous = this.#trendTime === undefined ? -1 : rows.findIndex(row => row.at === this.#trendTime);
+      const control = this.$('trend-cursor');
+      control.max = String(rows.length - 1);
+      control.value = String(previous < 0 ? rows.length - 1 : previous);
+      control.disabled = rows.length <= 1;
+      if (previous < 0) this.#trendTime = undefined;
+      this.#readTrend();
+    }
+
+    #readTrend(fromInput = false) {
+      if (!this.#trendChart) return;
+      const { rows, x, y, g, cursor } = this.#trendChart;
+      const control = this.$('trend-cursor');
+      const index = Number(control.value);
+      const row = rows[index];
+      if (!row) return;
+      if (fromInput) this.#trendTime = index === rows.length - 1 ? undefined : row.at;
+      const count = value => Number.isFinite(value) ? num(value) : 'no reading';
+      const text = `${fmtTime(row.at)} · Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`;
+      this.#text('trend-readout', text);
+      control.setAttribute('aria-valuetext', text);
+      cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
+      for (const series of ['wifi', 'ble']) if (Number.isFinite(row[series])) {
+        cursor.append(svg('circle', { class: `trend-point ${series}`, cx: x(index), cy: y(row[series]), r: 5 }));
       }
     }
   }

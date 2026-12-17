@@ -709,11 +709,20 @@ async def run(config_dir):
         settings = {
             "use_bluetooth": True,
             "use_local_wifi": True,
+        }
+        receiver = {
             "collector_enabled": True,
             "collector_key": key,
         }
         invalid = await hass.config_entries.flow.async_configure(
-            flow["flow_id"], {**settings, "expected_receivers": "isolated,isolated"}
+            flow["flow_id"],
+            {
+                **settings,
+                "external_receivers": {
+                    **receiver,
+                    "expected_receivers": "isolated,isolated",
+                },
+            },
         )
         assert (
             invalid["type"] == "form"
@@ -721,7 +730,10 @@ async def run(config_dir):
         )
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"],
-            {**settings, "expected_receivers": "isolated"},
+            {
+                **settings,
+                "external_receivers": {**receiver, "expected_receivers": "isolated"},
+            },
         )
         assert result["type"] == "create_entry", result["type"]
         entry = result["result"]
