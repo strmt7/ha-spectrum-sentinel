@@ -395,6 +395,9 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   assert.match(get('signal-status').textContent, /Cached diagnostics/);
   assert.match(get('signal-detail').textContent, /live spectrum/i);
   assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
+  assert.equal(get('overview-wifi').textContent, 'No access-point reports');
+  assert.deepEqual([...get('mesh-preview').lastElementChild.querySelectorAll('span')].map(el => el.textContent),
+    ['Channel 6', 'Cached RSSI -64 dBm']);
   assert.equal(get('trend-empty').hidden, true);
   assert.match(get('trend-note').textContent, /sample time.*unknown/i);
   const list = get('mesh-preview');

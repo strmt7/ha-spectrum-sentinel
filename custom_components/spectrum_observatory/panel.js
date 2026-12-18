@@ -88,9 +88,9 @@
     ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
   const partialMesh = row => row.kind === 'mesh_cache' && row.state !== 'stale' &&
     row.coverage === 'partial' && boundedInt(row.loaded, 1, 3) && boundedInt(row.eligible, row.loaded + 1, 4);
-  const meshDetail = row => {
-    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`;
-    if (row.state !== 'reported') return '';
+  const meshReadings = row => {
+    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [`${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`];
+    if (row.state !== 'reported') return [];
     const values = [];
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
@@ -127,10 +127,10 @@
     } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
       values.push(`${num(row.wired_reports)} wired ${row.wired_reports === 1 ? 'report' : 'reports'} · not RF`);
     }
-    return values.join(' · ');
+    return values;
   };
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && Boolean(meshDetail(row));
+    row.state === 'reported' && meshReadings(row).length > 0;
   const meshCoverage = row => partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '';
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
@@ -254,7 +254,7 @@
       #mesh-preview li { display: grid; gap: .3rem; padding: .8rem 0; }
       #mesh-preview li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
-      #mesh-preview span { line-height: 1.5; font-variant-numeric: tabular-nums; }
+      #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
@@ -494,7 +494,7 @@
             <dl id="measurements">
               <div><dt>Wi-Fi busy time</dt><dd id="measure-busy"></dd></div>
               <div><dt>Wi-Fi noise</dt><dd id="measure-noise"></dd></div>
-              <div><dt>Wi-Fi or sensor signal</dt><dd id="measure-signal"></dd></div>
+              <div><dt>Access point or sensor signal</dt><dd id="measure-signal"></dd></div>
               <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
             </dl>
             <p class="muted">Based on current reports visible to you. Hardware may support more.</p>
@@ -1368,7 +1368,8 @@
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
-        item.append(element('strong', meshNames.get(row.family)), element('span', meshDetail(row)));
+        item.append(element('strong', meshNames.get(row.family)),
+          ...meshReadings(row).map(reading => element('span', reading)));
         const context = [row.source, meshCoverage(row)].filter(Boolean).join(' · ');
         if (context) item.append(element('small', context));
         return item;
@@ -1385,7 +1386,9 @@
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
       this.$('strip').dataset.tone = tone;
-      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : hasSurvey ? 'Operating channel only' : 'Not reporting';
+      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
+        : hasSurvey ? 'Operating channel only'
+        : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
@@ -1872,7 +1875,7 @@
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
           if (currentMesh(row)) tr.dataset.currentMesh = '';
-          detail = [meshDetail(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

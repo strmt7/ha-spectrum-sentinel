@@ -287,6 +287,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !fits(document.documentElement) || !fits(preview) || !fits(action) ||
       preview.childElementCount !== 2 || !preview.textContent.includes('-64 dBm') ||
       !preview.textContent.includes('Busy channel errors 0 to 3')) return next('Missing or clipped diagnostics');
+  const rssi = preview.querySelector('li span:nth-of-type(2)');
+  const range = document.createRange();
+  range.selectNodeContents(rssi);
+  if (!rssi.textContent.includes('-64 dBm') || range.getClientRects().length !== 1 ||
+      root.querySelector('#overview-wifi').textContent !== 'No access-point reports') return next('Ambiguous Wi-Fi reading');
   action.focus();
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
   await frame();
