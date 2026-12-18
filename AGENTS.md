@@ -23,7 +23,9 @@ needed to resume. The work items are in the plan, not unpushed branches.
    Read the [OBS-2 results](docs/evidence/obs-2/README.md).
    Read the [OBS-3 results](docs/incident-review.md).
    Read the [RX-1 software matrix](docs/evidence/rx-1/README.md).
-   Continue with **RX-2** in software and keep the Core floor checks. Add another
+   Read the [RX-2 simulation](docs/receiver-architecture.md#rx-2-offline-lifecycle).
+   RX-3 is externally gated. Continue with **PKG-1** software evidence
+   without publishing. Keep the Core floor checks. Add another
    pinned Core job when a newer stable version is available. Preserve
    legacy clients and independent collection. The virtual scheduler and
    offline models confer no hardware authority or live prediction support.
@@ -51,7 +53,7 @@ gh pr checks 16607 -R hacs/default
   and `transport.py` → `panel.js`. `sensor.py` and `binary_sensor.py` serve
   automation entities; do not make those depend on the panel being open.
 - `collectors/` and `deploy/soapy/` are optional, separate receiver tooling.
-  `receiver_broker/` is a planner, not an executor. `benchmarks/` is offline.
+  `receiver_broker/` contains a planner and offline simulation. `benchmarks/` is offline.
   Do not import them into Core. Read [PRODUCT.md](PRODUCT.md),
   [DESIGN.md](DESIGN.md) and [SECURITY.md](SECURITY.md) before changing scope.
 

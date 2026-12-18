@@ -177,6 +177,42 @@ adapter woke. Run the synthetic examples with `python -m receiver_broker`.
 They make no hardware or network calls. Duration is a whole-job budget,
 including any wake or setup, not a promised number of measured samples.
 
+## RX-2 offline lifecycle
+
+The [simulation](../receiver_broker/session.py) runs entirely in memory.
+One authority owns a fake monotonic clock, a lock, an immutable
+[registry](../receiver_broker/registry.py) and a bounded
+[lease table](../receiver_broker/leases.py). A local fixture assigns
+each route to a physical conflict domain. It must identify all aliases.
+This simulation cannot discover hidden sharing. Every alias must have
+current ready evidence for the entire transaction. The exact route also
+needs exclusive consent and a matching revision. A replacement increments
+every alias revision and drops the group's grants. Passive observations
+can be checked separately without a grant.
+
+The simulated dispatcher assigns strictly increasing request numbers
+across clients. A high-water mark prevents replay without keeping a
+request archive. Only the original in-memory lease object can advance or
+retire the current reservation. An alias cannot acquire the group while
+that reservation exists. Wake and active discovery are always denied.
+
+Each simulated adapter call advances the clock by one millisecond.
+Waiting consumes the same deadline. A successful trace contains acquire,
+receive, release and verify, in order. The simulator retains the last
+512 calls. Cancellation or a failed receive skips further acquisition
+work and attempts owned cleanup. A lost acquisition acknowledgement,
+unverified release, expired acquisition or changed device identity places
+the group in quarantine for the remainder of the simulation. No automatic
+retry or fallback is available.
+
+Run `python -B -m unittest discover -s tests -p test_receiver_leases.py -v`.
+The tests interleave aliases, interrupt every stage, advance time and
+simulate client loss. The CLI remains read-only. This model has no
+hardware adapter, listener, durable crash journal, OS isolation or
+production watchdog. Its clock and failure outcomes are synthetic.
+Removing the three simulation modules and their tests leaves the planner
+and Core unchanged.
+
 ## Required executor behavior before enabling control
 
 1. **Authenticate and reserve.** On the receiver host, look up the enrolled

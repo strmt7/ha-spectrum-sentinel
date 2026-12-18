@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with RX-2.** The product
+by custom link. Continue with PKG-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [RX-2](#rx-2-prove-a-broker-lifecycle-with-fake-drivers-only) |
+| Next code change | [Setup](../AGENTS.md), then [PKG-1](#pkg-1-separate-image-distribution-from-the-integration) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -34,7 +34,9 @@ bounded Matter reads, Z-Wave model replacement and managed report ordering.
 [OBS-3](incident-review.md) adds an admin review to a single prepared
 export. It preserves the automation event and distinguishes late telemetry
 from the decision record. [RX-1](evidence/rx-1/README.md) passed the virtual receiver
-matrix on amd64 and arm64. Continue with the RX-2 simulation. Hardware gates remain unchanged.
+matrix on amd64 and arm64. The [RX-2 simulation](receiver-architecture.md#rx-2-offline-lifecycle)
+exercises lease ownership and cleanup. RX-3 remains externally gated.
+Continue with PKG-1 software evidence without publishing an image.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -699,12 +701,14 @@ encoding or change a system driver.
 
 ### RX-2: Prove a broker lifecycle with fake drivers only
 
+**Implemented as a simulation.** See the [lifecycle and test command](receiver-architecture.md#rx-2-offline-lifecycle).
+
 **Host-service maintainer, after RX-1.** The current
 [planner](../receiver_broker/planner.py) chooses among offers and grants;
 it does not implement ownership. Follow the
 [architecture](receiver-architecture.md).
 Do not add a Core shell command, a network listener or a live provider in
-this phase. The following modules are proposed, not current interfaces.
+this phase. The following modules are offline fixtures only.
 
 1. Add `receiver_broker/registry.py` for local provider descriptions,
    generation, supported operations and physical conflict groups. Resolve
