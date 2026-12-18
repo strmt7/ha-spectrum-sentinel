@@ -12,6 +12,7 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import callback
 
+from . import observation_clock
 from .config_flow import KEY_FORMAT
 from .measurements import DOMAIN, SOURCE_ID
 from .power import EVENT_POWER_RISE, SpectrumFrame
@@ -50,6 +51,7 @@ class CollectorView(HomeAssistantView):
             )
         if not runtime.admit(telemetry=self.telemetry_only):
             raise web.HTTPTooManyRequests(headers={"Retry-After": "1"})
+        epoch = observation_clock.suspend_epoch()
         content = bytearray()
         try:
             async with asyncio.timeout(3):
@@ -65,6 +67,11 @@ class CollectorView(HomeAssistantView):
         # The entry or key may have been removed while the request body was in flight.
         if not runtime.active or runtime.digest != digest:
             raise web.HTTPNotFound()
+        # The monotonic request timeout can pause while the host sleeps.
+        if epoch != observation_clock.suspend_epoch():
+            runtime.async_publish()
+            runtime.async_schedule_receiver_timer()
+            raise web.HTTPRequestTimeout()
         evidence = None
         try:
             data = json.loads(content)

@@ -1,7 +1,9 @@
 """Cross-feed clock correction and source rotation contracts."""
 
 import unittest
+from unittest.mock import patch
 
+from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.measurements import MAX_SOURCES
 from custom_components.spectrum_observatory.power import (
     POWER_TTL,
@@ -76,6 +78,41 @@ def submit(feed, source, at, wall, steady):
 
 
 class FeedRotationTests(unittest.TestCase):
+    def test_host_resume_expires_all_feeds_without_releasing_ordering(self):
+        for factory, ttl in FEEDS:
+            with (
+                self.subTest(feed=factory.__name__),
+                patch.object(
+                    observation_clock, "suspend_epoch", return_value=1
+                ) as epoch,
+            ):
+                feed = factory()
+                for index in range(MAX_SOURCES):
+                    submit(feed, f"source-{index}", 0, 0, 10)
+                epoch.return_value = 2
+                rows = feed.summary(11)
+                self.assertEqual(len(rows), MAX_SOURCES)
+                self.assertTrue(all(row["state"] == "stale" for row in rows))
+                if isinstance(feed, SweepFeed):
+                    self.assertIsNone(feed.detail(None, 11))
+                    self.assertIsNone(feed.detail("source-0", 11))
+                if isinstance(feed, RadioTelemetry):
+                    self.assertTrue(all(row["metrics"] == {} for row in rows))
+                with self.assertRaisesRegex(ValueError, "not newer"):
+                    submit(feed, "source-0", 0, 1, 11)
+                with self.assertRaisesRegex(ValueError, "limit"):
+                    submit(feed, "replacement", 1, 1, 11)
+                self.assertEqual(feed.summary(11), rows)
+                # Wall age allows rotation even though little awake time passed.
+                submit(feed, "replacement", ttl, ttl, 12)
+                current = feed.summary(12)
+                self.assertEqual(
+                    [row["id"] for row in current if row["state"] != "stale"],
+                    ["replacement"],
+                )
+                with self.assertRaisesRegex(ValueError, "not newer"):
+                    submit(feed, "source-0", 0, 1, 13)
+
     def test_exact_deadline_expires_display_and_rejects_late_arrival(self):
         for factory, ttl in FEEDS:
             with self.subTest(feed=factory.__name__):

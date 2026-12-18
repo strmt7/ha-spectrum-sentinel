@@ -1,12 +1,15 @@
 """Contract tests for spectrum measurements and anomaly state."""
 
 import unittest
+from unittest.mock import patch
 
+from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.power import (
     POWER_TTL,
     PowerFeed,
     SpectrumFrame,
 )
+from custom_components.spectrum_observatory.receiver_health import ReceiverWatch
 
 NOW = 1_800_000_000
 
@@ -62,6 +65,62 @@ class FeedTests(unittest.TestCase):
     def warm(self):
         for i in range(8):
             self.submit(NOW + i)
+
+    def test_resume_retires_alarm_baseline_and_candidate_but_preserves_sequence(self):
+        uid = "receiver_upstairs"
+        watch = ReceiverWatch([uid], started=0)
+
+        def send(sequence, offset, high=False):
+            at = NOW + offset
+            data = payload(
+                at,
+                [-52, -52, -80, -80] if high else [-80] * 4,
+                acquisition={
+                    "mode": "continuous",
+                    "session": "test",
+                    "sequence": sequence,
+                    "window_s": 1,
+                },
+            )
+            return self.feed.accept(
+                SpectrumFrame.from_json(data, at), at, steady_now=offset
+            )
+
+        with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
+            for i in range(10):
+                self.assertIsNone(send(i + 1, i, i >= 8))
+            self.assertEqual(self.status(9), "candidate")
+            epoch.return_value = 2
+            self.assertIsNone(send(11, 10, True))
+            self.assertEqual(self.status(10), "learning")
+            self.assertIsNone(self.feed.alarm(10))
+            for i in range(11, 20):
+                self.assertIsNone(send(i + 1, i, i >= 18))
+            rise = send(21, 20, True)
+            self.assertIsNotNone(rise)
+            self.assertTrue(self.feed.alarm(20))
+            self.assertFalse(watch.snapshot(self.feed, 20, enabled=True)["fault"])
+            frozen = rise.spectrum_data()
+            epoch.return_value = 3
+            self.assertIsNone(self.feed.alarm(21))
+            self.assertIsNone(self.feed.next_expiry(21))
+            self.assertIsNone(watch.deadline(self.feed, 21, enabled=True))
+            self.assertTrue(watch.snapshot(self.feed, 21, enabled=True)["fault"])
+            self.assertIsNone(self.feed.detail(uid, 21))
+            [expired] = self.feed.summary(21)
+            self.assertEqual(expired["state"], "stale")
+            self.assertIsNone(expired["peak_db"])
+            self.assertIsNone(expired["peak_hz"])
+            with self.assertRaisesRegex(ValueError, "sequence"):
+                send(21, 21)
+            self.assertIsNone(send(22, 21))
+            self.assertEqual(self.status(21), "learning")
+            self.assertIsNone(self.feed.alarm(21))
+            self.assertFalse(watch.snapshot(self.feed, 21, enabled=True)["fault"])
+            detail = self.feed.detail(uid, 21)
+            self.assertEqual(len(detail["waterfall"]), 1)
+            self.assertIsNone(detail["baseline_db"])
+            self.assertEqual(rise.spectrum_data(), frozen)
 
     def test_requires_consecutive_rise_on_same_bins(self):
         self.warm()

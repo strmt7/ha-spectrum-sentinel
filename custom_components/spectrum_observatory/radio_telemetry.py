@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import dataclass
 
+from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
 
@@ -47,6 +48,7 @@ class _Reading:
     measured_at: float
     deadline: float
     context_deadline: float
+    epoch: int
     center_hz: int | None
     bandwidth_hz: int | None
     window_s: float | None
@@ -54,6 +56,9 @@ class _Reading:
     start: float | None
     lower_twice: int | None
     upper_twice: int | None
+
+    def stale(self, steady, epoch):
+        return self.epoch != epoch or steady >= self.deadline
 
     def describe(self, source: str, *, show_metrics: bool = True) -> dict:
         row = {
@@ -77,8 +82,8 @@ class DecisionContext:
     reasons: tuple[str, ...]
 
 
-def _reason(row, at, frequency_twice, now, steady):
-    if steady >= row.context_deadline:
+def _reason(row, at, frequency_twice, now, steady, epoch):
+    if row.epoch != epoch or steady >= row.context_deadline:
         return "expired"
     if row.measured_at > now:
         return "future_end"
@@ -148,13 +153,14 @@ class RadioTelemetry:
             metric: _number(value, *_METRICS[metric], metric)
             for metric, value in raw.items()
         }
+        epoch = observation_clock.suspend_epoch()
         if old is None and len(self._readings) >= RADIO_SOURCE_LIMIT:
             # A slightly fast producer clock can leave a reading stale for
             # display while its original timestamp is still admissible.
             evictable = (
                 key
                 for key, reading in self._readings.items()
-                if reading.deadline <= steady and reading.measured_at <= oldest_time
+                if reading.stale(steady, epoch) and reading.measured_at <= oldest_time
             )
             oldest = min(
                 evictable, key=lambda key: self._readings[key].deadline, default=None
@@ -172,6 +178,7 @@ class RadioTelemetry:
             measured_at=at,
             deadline=steady + remaining,
             context_deadline=steady + CONTEXT_TTL,
+            epoch=epoch,
             center_hz=center,
             bandwidth_hz=width,
             window_s=window,
@@ -188,6 +195,7 @@ class RadioTelemetry:
 
     def _selected(self, at, frequency_hz, now, steady):
         """One representative per route. On failure explain its latest reading."""
+        epoch = observation_clock.suspend_epoch()
         twice = 2 * frequency_hz
         for source, latest in sorted(self._readings.items()):
             best = None
@@ -196,7 +204,7 @@ class RadioTelemetry:
             for row in reversed(self._context.get(source, ())):
                 if row.measured_at < at:
                     break
-                if _reason(row, at, twice, now, steady) != "matched":
+                if _reason(row, at, twice, now, steady, epoch) != "matched":
                     continue
                 if best is None or (row.window_s, row.measured_at) < (
                     best.window_s,
@@ -206,7 +214,7 @@ class RadioTelemetry:
             if best is not None:
                 yield source, best, "matched"
             else:
-                yield source, latest, _reason(latest, at, twice, now, steady)
+                yield source, latest, _reason(latest, at, twice, now, steady, epoch)
 
     def matching_rise(
         self, at: float, frequency_hz: float, *, now: float, steady: float
@@ -250,9 +258,10 @@ class RadioTelemetry:
         return matches, {"at_detection": list(decision.reasons), "at_export": checks}
 
     def summary(self, steady: float) -> list[dict]:
+        epoch = observation_clock.suspend_epoch()
         readings = []
         for source, row in sorted(self._readings.items()):
-            fresh = steady < row.deadline
+            fresh = not row.stale(steady, epoch)
             readings.append(
                 {
                     **row.describe(source, show_metrics=fresh),

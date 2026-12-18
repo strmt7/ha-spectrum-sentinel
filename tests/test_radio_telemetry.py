@@ -1,7 +1,9 @@
 """Passive radio statistics are bounded observations, not spectrum frames."""
 
 import unittest
+from unittest.mock import patch
 
+from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.radio_telemetry import (
     RADIO_SOURCE_LIMIT,
     RADIO_TTL,
@@ -28,6 +30,33 @@ def report(**changes):
 class RadioTelemetryTests(unittest.TestCase):
     def setUp(self):
         self.feed = RadioTelemetry()
+
+    def test_suspend_expires_even_shortest_context_and_keeps_frozen_decision(self):
+        event = {"measured_at": NOW, "frequency_hz": 2440000000}
+        with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
+            self.feed.accept(report(window_s=1, bandwidth_hz=1000), NOW, STEADY)
+            decision = self.feed.decision(event, NOW, STEADY)
+            self.assertEqual(decision.reasons, ("matched",))
+            epoch.return_value = 2
+            matches, review = self.feed.review(event, decision, NOW + 1, STEADY + 1)
+            self.assertEqual(matches, [])
+            self.assertEqual(
+                review,
+                {
+                    "at_detection": ["matched"],
+                    "at_export": [{"reason": "expired", "received_later": False}],
+                },
+            )
+            self.assertEqual(self.feed.summary(STEADY + 1)[0]["metrics"], {})
+            self.feed.accept(
+                report(window_s=5, bandwidth_hz=1000, measured_at=NOW + 2),
+                NOW + 2,
+                STEADY + 2,
+            )
+            matches, review = self.feed.review(event, decision, NOW + 2, STEADY + 2)
+            self.assertEqual([item["window_s"] for item in matches], [5])
+            self.assertEqual(review["at_detection"], ["matched"])
+            self.assertTrue(review["at_export"][0]["received_later"])
 
     def test_missing_clock_rejected_and_unknown_window_never_guessed(self):
         data = report(bandwidth_hz=1)

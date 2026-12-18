@@ -967,6 +967,89 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     )
 
 
+async def check_rf_suspend(
+    hass,
+    runtime,
+    client,
+    endpoint,
+    payload,
+    auth,
+    admin,
+    ids,
+    watch_id,
+    alarm_id,
+    first_export,
+    rises,
+):
+    """Simulate a clock break between the two intake checks of one HTTP upload."""
+    clock = sys.modules[f"custom_components.{DOMAIN}.observation_clock"]
+    transport = sys.modules[f"custom_components.{DOMAIN}.transport"]
+    epoch = clock.suspend_epoch()
+    samples = iter((epoch, epoch + 1))
+    # Keep the normal watchdog test on its original clock after this scenario.
+    try:
+        with (
+            patch.object(clock, "suspend_epoch", return_value=epoch + 1) as resumed,
+            patch.object(
+                transport,
+                "observation_clock",
+                SimpleNamespace(suspend_epoch=lambda: next(samples)),
+            ),
+        ):
+            resumed.boundary = time.monotonic()
+            interrupted = {
+                **payload,
+                "measured_at": time.time(),
+                "acquisition": {**payload["acquisition"], "sequence": 16},
+            }
+            async with client.post(
+                endpoint, json=interrupted, headers=auth
+            ) as response:
+                assert response.status == 408, response.status
+            assert hass.states.get(alarm_id).state == "unavailable"
+            assert hass.states.get(watch_id).state == "on"
+            assert runtime.receiver_timer is None
+            snapshot = await ws_call(
+                admin, next(ids), DOMAIN + "/snapshot", source="isolated"
+            )
+            assert snapshot["alarm"] is None and snapshot["power"] is None
+            assert snapshot["receiver_health"]["fault"] is True
+            [source] = snapshot["power_sources"]
+            assert source["state"] == "stale" and source["peak_db"] is None
+            assert source["measured_at"] == payload["measured_at"]
+            assert snapshot["sweep"] is None and snapshot["sweep_sources"]
+            assert all(row["state"] == "stale" for row in snapshot["sweep_sources"])
+            assert snapshot["radio_sources"] and all(
+                row["state"] == "stale" and not row["metrics"]
+                for row in snapshot["radio_sources"]
+            )
+            saved = await ws_call(
+                admin,
+                next(ids),
+                EVIDENCE_COMMAND,
+                evidence_id=first_export["evidence_id"],
+            )
+            assert (
+                saved["rise"] == first_export["rise"]
+                and saved["spectrum"] == first_export["spectrum"]
+            )
+            assert (
+                saved["context_review"]["at_detection"]
+                == first_export["context_review"]["at_detection"]
+            )
+            assert (
+                saved["context_review"]["at_export"]
+                == [{"reason": "expired", "received_later": False}] * 2
+            )
+            assert not saved["radio_context"] and rises == [saved["rise"]]
+    finally:
+        runtime.async_publish()
+        runtime.async_schedule_receiver_timer()
+    print(
+        "PASS: simulated RF suspend rejected the interrupted upload, expired live coverage and preserved incident evidence"
+    )
+
+
 def check_rollback_does_not_revive_observations(hass, entry, integration):
     now = 1_800_000_000.0
     clock = SimpleNamespace(time=lambda: now, monotonic=lambda: steady)
@@ -2115,6 +2198,20 @@ async def run(config_dir):
                         if "expected_rf_receiver_not_reporting" in s.entity_id
                     )
                     assert hass.states.get(watch_id).state == "off"
+                    await check_rf_suspend(
+                        hass,
+                        runtime,
+                        client,
+                        endpoint,
+                        payload,
+                        auth,
+                        admin,
+                        admin_ids,
+                        watch_id,
+                        entity.entity_id,
+                        first_export,
+                        rises,
+                    )
                     went_offline = asyncio.Event()
 
                     @callback

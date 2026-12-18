@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from . import observation_clock
 from .measurements import (
     MAX_SOURCES,
     POWER_UNITS,
@@ -61,6 +62,7 @@ class Sweep:
     peak_hz: float
     peak_db: float
     deadline: float
+    epoch: int
 
     @classmethod
     def from_json(cls, data, now, *, steady_now=None):
@@ -143,11 +145,14 @@ class Sweep:
             peak_hz,
             peak_db,
             steady + remaining_lifetime(SWEEP_TTL, now, oldest),
+            observation_clock.suspend_epoch(),
         )
 
     def stale(self, steady):
         # One recent segment must not make an entire older sweep look recent.
-        return steady >= self.deadline
+        return (
+            steady >= self.deadline or self.epoch != observation_clock.suspend_epoch()
+        )
 
     def report(self):
         return {

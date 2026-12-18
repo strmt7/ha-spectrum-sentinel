@@ -39,7 +39,7 @@ bin center f. A bin spacing is not an observed receiver bandwidth.
 
 | Outcome | Meaning |
 | --- | --- |
-| expired | At least 180 monotonic seconds since admission. Times and band detail are omitted. |
+| expired | At least 180 monotonic seconds since admission or an observation clock break. Times and band detail are omitted. |
 | future_end | The report ends after the review clock. |
 | unknown_window | No aggregate duration was supplied. |
 | unknown_band | The report lacks either center or bandwidth. |
@@ -55,6 +55,52 @@ A source replacement retires its previous context. A noisy route cannot
 evict a different route's reports by filling its own queue. Routes can
 share hardware. Neither overlaps nor exclusions establish causation,
 independent corroboration or absence of interference.
+
+## Host suspend
+
+Consider a receiver that reported a sustained rise just before the Core
+host went to sleep. The integration can no longer confirm the rise when
+the host wakes. At the next check it marks that report stale. At the next
+entity update the alarm becomes unavailable if no other receiver has a
+usable baseline. A configured receiver with a stale report raises the
+coverage fault independently. Neither transition emits another rise.
+
+The [shared observation clock](local-wifi-links.md#timing-and-resume)
+compares Linux boot time with monotonic time. The event loop also uses
+monotonic scheduling, so its ordinary expiry timer alone can miss time
+spent suspended. There is no wake lock. Without a readable suspend-aware
+clock, existing monotonic deadlines still apply. This check covers the
+Core host. Remote collector sleep and producer timestamps remain subject
+to the existing cadence, sequence and measurement-age checks.
+
+| Data | Result after a detected interruption |
+| --- | --- |
+| Fixed-band measurements | Hide peaks, bins and waterfall. Restart learning on the next valid frame. A pending candidate cannot complete its streak across the interruption. |
+| Receiver watchdog | Remove stale deadlines. A valid frame restores reporting while the alarm is still learning. An expected ID that has never reported retains its ordinary startup grace. |
+| Sweep | Keep the stale source summary. Hide survey segments and peaks until a new report arrives. |
+| Radio telemetry | Hide live metrics and expire earlier context reports. A newer report can still qualify for historical review under the normal time and frequency rules. |
+| Historical evidence | Preserve the original rise, spectrum, reference and reasons recorded at detection. Recompute export matches from eligible context only. |
+| Upload in progress | If the clock changes while reading an authenticated body, return HTTP 408 before admission. Recheck receiver state. Source timestamp and sequence cutoffs are unchanged. |
+
+An expired source can still occupy a slot until its measurement timestamp
+is outside the replay window. This prevents a reused slot from making an
+older frame eligible again. The integration exports no internal clock
+marker.
+
+The isolated Core test in `tests/ha_smoke.py` simulates an interruption
+between the HTTP body's two clock checks with an active alarm. It checks
+the HTTP response, binary sensors, timer, admin snapshot, evidence export
+and event count. `tests/test_power.py`, `tests/test_feed_rotation.py` and
+`tests/test_radio_telemetry.py` exercise recovery, replay, rotation and
+late matching. These fixtures leave the host awake.
+
+[Python's event loop](https://docs.python.org/3/library/asyncio-eventloop.html#scheduling-delayed-callbacks),
+[Python clock definitions](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
+and the [Linux manual](https://man7.org/linux/man-pages/man3/clock_gettime.3.html)
+describe the timing assumptions. [Home Assistant binary sensors](https://www.home-assistant.io/integrations/binary_sensor/)
+distinguish unavailability from a negative reading. See the [page receipts](evidence/rf-clock/receipts.json).
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Cost and reproduction
 

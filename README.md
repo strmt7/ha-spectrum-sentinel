@@ -281,8 +281,8 @@ of the RF rise. A report without an explicit width or window remains valid
 telemetry but never matches a rise.
 
 Context is bounded in memory to 32 usable reports for each active source ID.
-A report stops matching 180 seconds after receipt and a retired source loses
-its history. At most one report per source is shown: the shortest matching
+A report stops matching after 180 seconds or a detected Core host suspend,
+whichever comes first. A retired source loses its history. At most one report per source is shown: the shortest matching
 window, then the earliest end in a tie. Late reports can add context to a
 past event. This does not modify the automation event, re-fire it, or change
 the RF alarm. Overlap is not evidence of cause; no retained overlap does not
@@ -514,6 +514,12 @@ without automatically turning on the alert. The reference does not learn
 candidate frames. There is no fixed latency guarantee: alerts depend on
 collection cadence, compatible coverage, clock, and delivery. If all receivers
 are stale or still learning, the binary sensor is **unavailable**, not `off`.
+
+After a [detected Core host suspend](docs/incident-review.md#host-suspend),
+pre-suspend RF reports become stale. The next valid power frame restores
+receiver coverage and starts a new baseline. An upload interrupted during
+the request body returns HTTP 408. The original rise and its spectrum
+remain available in the current session's event history.
 
 Use the **Sustained power rise** entity in HA automations for advisory
 notifications. Check **Reporting power receivers** separately for outages. Find

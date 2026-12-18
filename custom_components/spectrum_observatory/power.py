@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 from statistics import median
 
+from . import observation_clock
 from .measurements import (
     DOMAIN,
     MAX_SOURCES,
@@ -201,7 +202,8 @@ class PowerRise:
 
 
 class _Track:
-    def __init__(self, frame, deadline):
+    def __init__(self, frame, deadline, epoch):
+        self.epoch = epoch
         self.latest = frame
         self.baseline = deque(maxlen=BASELINE_WINDOW)
         self.waterfall = deque(maxlen=HISTORY_ROWS)
@@ -283,8 +285,8 @@ class _Track:
                 )
             )
 
-    def stale(self, now):
-        return now >= self.deadline
+    def stale(self, now, epoch):
+        return self.epoch != epoch or now >= self.deadline
 
     def rise_evidence(self) -> PowerRise | None:
         """Describe the strongest sustained change, not the loudest raw bin."""
@@ -313,6 +315,7 @@ class PowerFeed:
             raise ValueError("Report is past its freshness deadline")
         steady = now if steady_now is None else steady_now
         deadline = steady + remaining
+        epoch = observation_clock.suspend_epoch()
         old = self._tracks.get(frame.source)
         # Expected receivers have reserved slots and can never be evicted.
         # Their first report must not depend on unrelated source churn.
@@ -325,7 +328,7 @@ class PowerFeed:
         if frame.measured_at <= cutoff:
             raise ValueError("Measurement is not newer than the last frame")
         already_elevated = (
-            old is not None and old.state == "elevated" and not old.stale(steady)
+            old is not None and old.state == "elevated" and not old.stale(steady, epoch)
         )
         missing = 0
         if old and frame.acquisition and old.latest.acquisition:
@@ -343,7 +346,7 @@ class PowerFeed:
                     (
                         source
                         for source in unreserved
-                        if self._tracks[source].stale(steady)
+                        if self._tracks[source].stale(steady, epoch)
                         # The next report can use a different cadence. Keep
                         # the cutoff until its time is outside all profiles.
                         and now - self._tracks[source].latest.measured_at >= POWER_TTL
@@ -361,9 +364,9 @@ class PowerFeed:
             or frame.grid != old.latest.grid
             or frame.capture_profile != old.latest.capture_profile
             or frame.measured_at - old.latest.measured_at >= old.latest.freshness_s
-            or old.stale(steady)
+            or old.stale(steady, epoch)
         ):
-            self._tracks[frame.source] = _Track(frame, deadline)
+            self._tracks[frame.source] = _Track(frame, deadline, epoch)
         else:
             old.update(frame, deadline, missing)
         if not already_elevated:
@@ -371,11 +374,12 @@ class PowerFeed:
         return None
 
     def next_expiry(self, now, sources=None):
+        epoch = observation_clock.suspend_epoch()
         return min(
             (
                 track.deadline
                 for uid, track in self._tracks.items()
-                if not track.stale(now) and (sources is None or uid in sources)
+                if not track.stale(now, epoch) and (sources is None or uid in sources)
             ),
             default=None,
         )
@@ -386,7 +390,9 @@ class PowerFeed:
             return None
         return {
             "id": source,
-            "state": "stale" if track.stale(now) else "reporting",
+            "state": "stale"
+            if track.stale(now, observation_clock.suspend_epoch())
+            else "reporting",
             "measured_at": track.latest.measured_at,
             "report_interval_s": track.latest.acquisition.report_interval
             if track.latest.acquisition
@@ -394,18 +400,22 @@ class PowerFeed:
         }
 
     def alarm(self, now: float) -> bool | None:
+        epoch = observation_clock.suspend_epoch()
         states = {
-            track.state for track in self._tracks.values() if not track.stale(now)
+            track.state
+            for track in self._tracks.values()
+            if not track.stale(now, epoch)
         }
         if "elevated" in states:
             return True
         return False if states.intersection({"observing", "candidate"}) else None
 
     def summary(self, now: float) -> list[dict]:
+        epoch = observation_clock.suspend_epoch()
         rows = []
         for source, track in sorted(self._tracks.items()):
             frame = track.latest
-            state = "stale" if track.stale(now) else track.state
+            state = "stale" if track.stale(now, epoch) else track.state
             peak_hz, peak_db = frame.peak
             rows.append(
                 {
@@ -426,7 +436,7 @@ class PowerFeed:
 
     def detail(self, source: str, now: float) -> dict | None:
         track = self._tracks.get(source)
-        if track is None or track.stale(now):
+        if track is None or track.stale(now, observation_clock.suspend_epoch()):
             return None
         frame = track.latest
         peak_hz, peak_db = frame.peak

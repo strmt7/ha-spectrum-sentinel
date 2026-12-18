@@ -690,6 +690,11 @@ underlying integration and its configuration untouched.
 
 See the [review contract and verification](incident-review.md).
 
+**Host suspend.** [RF continuity and recovery](incident-review.md#host-suspend)
+covers power, sweep and telemetry expiry, receiver health, interrupted
+uploads and the retained incident evidence. Verify with the cross-feed
+tests and isolated Core fixture. Physical host suspend remains unqualified.
+
 **Telemetry maintainer, after PATH-1.** Trace `radio_telemetry.py`,
 `power.py`, `receiver_health.py`, `integration.py` and `transport.py`.
 Preserve the current event contract. Add a bounded, admin-only explanation
