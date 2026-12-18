@@ -48,7 +48,11 @@
     wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: cachedCount, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
     wifi_hardware: { state: 'reported', bands, checked_at: now - 4 },
     ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends, ble_signal_history: signals,
-    receiver_paths: { version: 1, rows: [{ kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] }] },
+    receiver_paths: { version: 1, rows: [
+      { kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] },
+      { kind: 'ble_scanner', scope: 'ha', basis: 'check', source: 'BLE scanner 1', state: 'reported', mode: 'auto', scanner_type: 'remote', check_age_s: 2, selected_age_s: 4, at: now - 2 },
+      { kind: 'ble_scanner', scope: 'ha', basis: 'check', source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', scanner_type: 'usb', check_age_s: 2, at: now - 2 },
+    ] },
   };
   window.loadFixture = (mode, dark) => {
     const panel = document.createElement('spectrum-observatory-panel');

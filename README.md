@@ -59,7 +59,10 @@ On Linux, it also shows whether visible Wi-Fi interfaces are administratively
 up or down, without treating that as reception.
 [Bluetooth scanner diagnostics](docs/bluetooth-scanner-paths.md) show existing
 Home Assistant scanners and the age of cache records selected from them,
-without starting discovery or exposing device identities.
+without starting discovery or exposing device identities. An incomplete
+scanner list is shown separately from the advertiser count.
+See [how we test compatibility without owning every adapter](docs/evidence/device-compatibility/README.md)
+for test methods, evidence limits and a guide to reporting device differences.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible
 existing sensors without opening a device or assuming what medium they observed.
 [Mesh diagnostics](docs/mesh-diagnostics.md) read existing ZHA Zigbee and

@@ -557,6 +557,11 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
+documents the 512-case synthetic scanner matrix, partial roster recovery
+and independent physical qualification requirements. No extra radio access
+or hardware claim follows from these checks.
+
 **18 December 2026 frequency follow-up.** The [offset and signed mBm fixtures](observation-continuity.md#linux-frequency-offsets)
 exercise current Linux cache formats and separate survey intervals at kHz
 resolution. Hardware acceptance remains a separate RX-3 decision.

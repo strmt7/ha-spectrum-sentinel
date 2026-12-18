@@ -22,7 +22,7 @@ does not set up Bluetooth or start, stop, connect, or change a scanner.
 - **Stale:** The cache check was not renewed within 40 seconds. The row keeps
   its alias and check age, but hides the mode, type, and record age.
 
-When available, the row shows Home Assistant's reported active or passive mode
+When available, the row shows Home Assistant's reported active, passive or automatic mode
 and USB, UART, or remote type.[3] Mode is configuration and scanner metadata,
 not an RF reading. The newest record must be at most 60 seconds old. Both ages
 use elapsed monotonic time, consistent with the timestamp Home Assistant
@@ -37,7 +37,17 @@ no scanner or advertiser addresses, names, payloads, or private identifiers.
 A complete roster check can confirm removal. An incomplete roster hides
 omitted rows without treating them as removals. A retained cache entry from
 before the last complete roster check does not count for a newly listed
-scanner. Aliases can be reused and do not identify hardware across sessions.
+scanner. Aliases can be reused after confirmed removal and do not identify
+hardware across sessions.
+
+During a partial check, missing aliases remain reserved. If all 16 slots
+are reserved, newly observed scanners can remain unnamed until a complete
+check. Duplicate source entries cannot claim a record. If one adapter cannot
+supply optional mode or type information, the other readings stay visible.
+The administrator overview summarizes how many registered scanners supplied
+selected records only when attribution is complete. A missing selection
+does not measure reception quality. See the [compatibility matrix](evidence/device-compatibility/README.md#what-changed-in-this-repository).
+
 The aggregate Bluetooth chart, RF receiver
 watch, power alarm and RF event exports remain separate. Bluetooth cache data
 cannot provide channel power, I/Q samples, or interference attribution.

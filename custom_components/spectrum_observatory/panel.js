@@ -75,7 +75,7 @@
   }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
-  const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode']]);
+  const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode'], ['auto', 'Automatic mode']]);
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
@@ -700,6 +700,18 @@
     const label = num(relative[metric]) + '/100';
     cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + num(relative.count) + ')' : label));
     return cell;
+  }
+
+  function scannerSummary(ble, paths) {
+    if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return '';
+    const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
+    if (!rows.length) return '';
+    if (ble.state === 'partial' || rows.length !== ble.scanners ||
+        rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
+        new Set(rows.map(row => row.source)).size !== rows.length) return ' · Scanner check incomplete';
+    const selected = rows.filter(row => row.state === 'reported').length;
+    return ' · HA selected records from ' + num(selected) + ' of ' + num(rows.length) +
+      (rows.length === 1 ? ' scanner' : ' scanners');
   }
 
   function observationModel(data, evidenceViewer) {
@@ -1335,7 +1347,7 @@
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : hasSurvey ? 'Operating channel only' : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
-      this.#text('overview-ble', online ? bleMessage : 'Unavailable');
+      this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
       const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);

@@ -1,7 +1,11 @@
 """Tests for the passive receiver path projection, not a hardware census."""
 
+import json
 import unittest
+from itertools import product
+from types import SimpleNamespace
 
+from custom_components.spectrum_observatory.observations import BluetoothCache
 from custom_components.spectrum_observatory.receiver_paths import describe_paths
 
 NOW = 1_800_000_000
@@ -59,6 +63,118 @@ class ReceiverPathTests(unittest.TestCase):
         stale = index(result(mesh=(diagnostic,)))["mesh_cache", "ha_mesh", None]
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
+
+    def test_bluetooth_scanner_compatibility_matrix(self):
+        """Cross the observable API fields, not hardware model names."""
+        cases = product(
+            ("active", "passive", "auto", None),
+            ("usb", "uart", "remote", "unknown"),
+            ("complete", "omitted", "duplicate", "unavailable"),
+            ("selected", "other", "anonymous", "empty"),
+            (False, True),
+        )
+        for mode, kind, roster, selection, reverse in cases:
+            with self.subTest(
+                mode=mode,
+                kind=kind,
+                roster=roster,
+                selection=selection,
+                reverse=reverse,
+            ):
+                self.check_scanner_profile(mode, kind, roster, selection, reverse)
+
+    def check_scanner_profile(self, mode, kind, roster, selection, reverse):
+        cache = BluetoothCache(enabled=True)
+        target = SimpleNamespace(
+            source="private-target",
+            current_mode=SimpleNamespace(value=mode),
+            details=SimpleNamespace(scanner_type=SimpleNamespace(value=kind)),
+        )
+        other = SimpleNamespace(source="private-other")
+        initial = [other, target] if reverse else [target, other]
+        cache.record([], scanners=2, at=NOW, steady=100, scanner_inventory=initial)
+        source = {"selected": target.source, "other": other.source}.get(selection)
+        infos = (
+            []
+            if selection == "empty"
+            else [
+                SimpleNamespace(
+                    time=104, source=source, rssi=-61, address="private-address"
+                )
+            ]
+        )
+        inventory = {
+            "complete": [target, other],
+            "omitted": [other],
+            "duplicate": [target, other, target],
+            "unavailable": None,
+        }[roster]
+        cache.record(
+            iter(infos),
+            scanners=2,
+            at=NOW + 5,
+            steady=105,
+            scanner_inventory=inventory,
+            scanner_state="unavailable" if inventory is None else None,
+        )
+        current = cache.snapshot(105)
+        self.assertEqual(current["count"], len(infos))
+        self.assertEqual(current["strongest_dbm"], -61 if infos else None)
+
+        def rows(at):
+            view = result(ble=cache.snapshot(at), ble_scanners=cache.scanner_paths(at))
+            self.assertNotIn("private-", json.dumps(view))
+            return {r["source"]: r for r in view["rows"] if r["kind"] == "ble_scanner"}
+
+        projected = rows(105)
+        first, second = "BLE scanner 1", "BLE scanner 2"
+        if reverse:
+            first, second = second, first
+        if roster == "complete":
+            self.assertEqual(set(projected), {first, second})
+        elif roster == "unavailable":
+            self.assertEqual(set(projected), {None})
+            self.assertEqual(projected[None]["state"], "unavailable")
+        else:
+            self.assertEqual(set(projected), {second, None})
+            self.assertEqual(projected[None]["state"], "partial")
+
+        # Restore the full list in reverse registration order. A retained
+        # report must still describe the right scanner without a new sample.
+        cache.record(
+            infos,
+            scanners=2,
+            at=NOW + 10,
+            steady=110,
+            scanner_inventory=reversed(initial),
+        )
+        restored = rows(110)
+        self.assertEqual(set(restored), {first, second})
+        self.assertEqual(restored[first].get("mode"), mode)
+        self.assertEqual(
+            restored[first].get("scanner_type"), None if kind == "unknown" else kind
+        )
+        for alias, selected in ((first, "selected"), (second, "other")):
+            expected = (
+                "reported"
+                if selection == selected
+                else "partial"
+                if selection == "anonymous"
+                else "no_selected"
+            )
+            self.assertEqual(restored[alias]["state"], expected)
+            self.assertEqual(
+                restored[alias].get("selected_age_s"),
+                6 if expected == "reported" else None,
+            )
+            if alias in projected:
+                self.assertEqual(projected[alias]["state"], expected)
+        self.assertEqual(cache.signal_history(110)[-1], {"at": NOW + 10})
+        expired = rows(150)
+        self.assertEqual(set(expired), {first, second})
+        for row in expired.values():
+            self.assertEqual(row["state"], "stale")
+            self.assertFalse({"mode", "scanner_type", "selected_age_s"} & row.keys())
 
     def test_scanner_rows_project_only_known_context_and_are_not_rf_paths(self):
         diagnostic = {

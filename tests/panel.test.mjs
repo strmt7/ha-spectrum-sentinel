@@ -1174,6 +1174,25 @@ test('receiver paths distinguish Wi-Fi administrative flags from measured RF', a
   assert.doesNotMatch(rows.textContent, /\d (?:up|down|unreadable)|MHz|Measured/);
 });
 
+test('overview distinguishes HA scanner selection, partial attribution and hidden metadata', async t => {
+  const scanner = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', selected_age_s: 2, mode: 'auto'};
+  const other = { ...scanner, source: 'BLE scanner 2', state: 'no_selected' };
+  const snapshot = { ...empty, ble: {state: 'fresh', count: 4, scanners: 2}, receiver_paths: pathView(scanner,other) };
+  const { root, setViewer } = mount(t, () => snapshot);
+  const overview = root.querySelector('#overview-ble');
+  await tick();
+  assert.match(overview.textContent, /4 advertisers.*1 of 2 scanners/);
+  assert.match(root.querySelector('#coverage-rows').textContent, /Automatic mode/);
+  snapshot.receiver_paths = pathView(scanner, {kind:'ble_scanner',scope:'ha',source:null,state:'partial'});
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(overview.textContent, /4 advertisers.*incomplete/i);
+  assert.doesNotMatch(overview.textContent, /1 of 2/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
+});
+
 test('Bluetooth receiver paths distinguish HA-selected records, registrations and stale checks', async t => {
   const seen = { kind: 'ble_scanner', scope: 'ha', source: 'BLE scanner 1', state: 'reported', at: empty.at + 60, basis: 'check', check_age_s: 3, selected_age_s: 9, mode: 'active', scanner_type: 'usb' };
   const noMatch = { ...seen, source: 'BLE scanner 2', state: 'no_selected', scanner_type: 'remote', mode: 'passive' };

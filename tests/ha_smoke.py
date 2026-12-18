@@ -587,6 +587,45 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 for ident in (*identifiers, address, "Synthetic beacon")
             )
 
+            # Exercise a count/list mismatch against real registered proxies.
+            # Only the list is shortened. The selected advertisement and
+            # scanner count still come from the isolated manager.
+            newcomer_id = "02:00:00:00:01:03"
+            newcomer = BaseHaRemoteScanner(
+                newcomer_id, newcomer_id, current_mode=BluetoothScanningMode.AUTO
+            )
+            registrations.append(manager.async_register_scanner(newcomer))
+            survivor = next(
+                item
+                for item in bluetooth.async_current_scanners(hass)
+                if item.source == identifiers[1]
+            )
+            with patch.object(
+                bluetooth, "async_current_scanners", return_value=[newcomer, survivor]
+            ):
+                runtime._read_bluetooth_cache()
+                partial = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert [
+                    (row["source"], row["state"]) for row in scanner_rows(partial)
+                ] == [
+                    ("BLE scanner 2", "no_selected"),
+                    ("BLE scanner 3", "no_selected"),
+                    (None, "partial"),
+                ]
+                assert partial["ble"]["count"] == 1 and partial["ble"]["scanners"] == 3
+                assert newcomer_id not in json.dumps(partial)
+            runtime._read_bluetooth_cache()
+            restored = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            first, second, third = scanner_rows(restored)
+            assert first["source"] == seen["source"] and first["state"] == "reported"
+            assert second["source"] == not_selected["source"]
+            assert third["source"] == "BLE scanner 3" and third["mode"] == "auto"
+            assert newcomer_id not in json.dumps(restored)
+            registrations.pop()()
+            print(
+                "PASS: incomplete proxy list kept aliases reserved and recovered without a second discovery pass"
+            )
+
             with patch.object(
                 bluetooth, "async_current_scanners", side_effect=RuntimeError
             ):

@@ -435,9 +435,26 @@ def bluetooth_summary(infos, scanners, now):
     return _summarize_bluetooth(infos, scanners, now, {})[0]
 
 
-def _allowed_value(value, allowed):
-    token = getattr(value, "value", value)
-    return token if type(token) is str and token in allowed else None
+_SCANNER_ERRORS = (
+    AttributeError,
+    KeyError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+
+def _scanner_field(scanner, field, allowed, *, nested=None):
+    """Optional metadata can disappear independently during a roster change."""
+    try:
+        value = getattr(scanner, field, None)
+        if nested:
+            value = getattr(value, nested, None)
+        token = getattr(value, "value", value)
+        return token if type(token) is str and token in allowed else None
+    except _SCANNER_ERRORS:
+        return None
 
 
 class BluetoothCache:
@@ -465,51 +482,64 @@ class BluetoothCache:
 
     def _inventory(self, inventory, scanners, steady):
         candidates = {}
+        seen = set()
         partial = False
         for index, scanner in enumerate(inventory):
             if index >= MAX_BLE_SCANNERS:
                 partial = True
                 break
-            source = getattr(scanner, "source", None)
+            try:
+                source = getattr(scanner, "source", None)
+            except _SCANNER_ERRORS:
+                partial = True
+                continue
             if (
                 type(source) is not str
                 or not 1 <= len(source) <= 128
                 or not source.isprintable()
-                or source in candidates
             ):
                 partial = True
                 continue
+            if source in seen:
+                # A selected record cannot distinguish duplicate registrations.
+                candidates.pop(source, None)
+                partial = True
+                continue
+            seen.add(source)
             fingerprint = blake2b(
                 source.encode(), key=self._alias_key, digest_size=16
             ).digest()
-            mode = _allowed_value(
-                getattr(scanner, "current_mode", None), ("active", "passive")
+            mode = _scanner_field(
+                scanner, "current_mode", ("active", "passive", "auto")
             )
-            details = getattr(scanner, "details", None)
-            kind = _allowed_value(
-                getattr(details, "scanner_type", None), ("usb", "uart", "remote")
+            kind = _scanner_field(
+                scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
             candidates[source] = (fingerprint, mode, kind)
-        occupied = {
-            self._aliases[key][0]
-            for key, _, _ in candidates.values()
-            if key in self._aliases
+
+        partial = partial or len(candidates) != scanners
+        # A partial roster cannot release absent aliases. Reserve them even
+        # when doing so leaves no room to identify a newly observed proxy.
+        keys = {key for key, _, _ in candidates.values()}
+        aliases = {
+            key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
+        occupied = {slot for slot, _ in aliases.values()}
         slots = iter(
             slot for slot in range(1, MAX_BLE_SCANNERS + 1) if slot not in occupied
         )
-        aliases, registered = {}, {}
+        registered = {}
         for source, (key, mode, kind) in candidates.items():
-            if key in self._aliases:
-                slot, after = self._aliases[key]
-            else:
-                slot, after = next(slots), self._roster_checked
-            aliases[key] = (slot, after)
+            if key not in aliases:
+                slot = next(slots, None)
+                if slot is None:
+                    continue
+                aliases[key] = (slot, self._roster_checked)
+            slot, after = aliases[key]
             registered[source] = _Scanner(slot, after, mode, kind)
-        if partial or len(registered) != scanners:
-            # Omission from an incomplete roster is not confirmed removal.
-            return registered, "partial"
         self._aliases = aliases
+        if partial:
+            return registered, "partial"
         self._roster_checked = steady
         return registered, None
 
@@ -530,14 +560,7 @@ class BluetoothCache:
                 registered, scanner_state = self._inventory(
                     scanner_inventory, scanners, steady
                 )
-            except (
-                AttributeError,
-                KeyError,
-                OSError,
-                RuntimeError,
-                TypeError,
-                ValueError,
-            ):
+            except _SCANNER_ERRORS:
                 scanner_state = "unavailable"
         report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
             infos, scanners, steady, registered, after=self._through

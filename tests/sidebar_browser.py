@@ -80,6 +80,7 @@ function verify() {
     if (getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length !== expectedColumns) return fail('Unexpected overview layout');
     if (mode === 'empty' ? !visible(root.querySelector('#trend-empty')) || root.querySelector('#trend path') !== null :
         !marks.every(sel => pathDrawn(root.querySelector(sel), 'stroke'))) return fail('Wrong activity state');
+    if (mode === 'activity' && !root.querySelector('#overview-ble').textContent.includes('1 of 2 scanners')) return fail('Missing scanner selection summary');
     const preview = root.querySelector('#overview-wifi-plot');
     if (preview.dataset.kind !== (mode === 'empty' ? 'inventory' : 'channels') ||
         preview.querySelector('meter')?.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong overview Wi-Fi evidence');

@@ -237,6 +237,86 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual(cache.scanner_paths(106)[1]["selected_age_s"], 7)
         self.assertEqual(cache.scanner_paths(106)[1]["source"], "BLE scanner 2")
 
+    def test_partial_rosters_reserve_aliases_until_confirmed_removal(self):
+        cache = BluetoothCache(enabled=True)
+        a, b, c, d = [SimpleNamespace(source=f"private-{i}") for i in range(4)]
+
+        def check(at, roster, count):
+            cache.record(
+                [SimpleNamespace(time=at - 1, rssi=-56, source=c.source)],
+                scanners=count,
+                at=1000 + at,
+                steady=at,
+                scanner_inventory=roster,
+            )
+            return [(row["source"], row["state"]) for row in cache.scanner_paths(at)]
+
+        with patch.object(observations, "MAX_BLE_SCANNERS", 3):
+            check(100, [a, b], 2)
+            self.assertEqual(
+                check(105, [b, c], 3),
+                [
+                    ("BLE scanner 2", "no_selected"),
+                    ("BLE scanner 3", "reported"),
+                    (None, "partial"),
+                ],
+            )
+            self.assertEqual(
+                check(110, [d, c], 3),
+                [("BLE scanner 3", "reported"), (None, "partial")],
+            )
+            self.assertEqual(
+                check(115, [c, a, b], 3),
+                [
+                    ("BLE scanner 1", "no_selected"),
+                    ("BLE scanner 2", "no_selected"),
+                    ("BLE scanner 3", "reported"),
+                ],
+            )
+            self.assertEqual(
+                check(120, [c, d], 2),
+                [("BLE scanner 1", "no_selected"), ("BLE scanner 3", "reported")],
+            )
+            self.assertNotIn("private-", repr(cache.__dict__))
+
+    def test_duplicate_scanner_id_cannot_claim_a_selected_record(self):
+        cache = BluetoothCache(enabled=True)
+        a = SimpleNamespace(source="private-a", current_mode="active")
+        clone = SimpleNamespace(source=a.source, current_mode="passive")
+        b = SimpleNamespace(source="private-b", current_mode="auto")
+        record = SimpleNamespace(time=99, rssi=-55, source=a.source)
+        cache.record(
+            [record], scanners=3, at=1000, steady=100, scanner_inventory=[a, b, clone]
+        )
+        self.assertEqual(cache.snapshot(100)["count"], 1)
+        rows = cache.scanner_paths(100)
+        self.assertEqual([row["state"] for row in rows], ["no_selected", "partial"])
+        self.assertEqual(rows[0]["mode"], "auto")
+        self.assertNotIn("selected_age_s", repr(rows))
+
+    def test_optional_scanner_metadata_failure_is_local(self):
+        class Scanner:
+            source = "private"
+            current_mode = "passive"
+
+            @property
+            def details(self):
+                raise RuntimeError("proxy disconnected")
+
+        cache = BluetoothCache(enabled=True)
+        other = SimpleNamespace(source="other", current_mode="active")
+        cache.record(
+            [SimpleNamespace(time=99, rssi=-61, source=other.source)],
+            scanners=2,
+            at=1000,
+            steady=100,
+            scanner_inventory=[Scanner(), other],
+        )
+        rows = cache.scanner_paths(100)
+        self.assertEqual([row["state"] for row in rows], ["no_selected", "reported"])
+        self.assertEqual(rows[0]["mode"], "passive")
+        self.assertNotIn("scanner_type", rows[0])
+
     def test_caps_scanner_and_cache_work_without_claiming_no_match(self):
         cache = BluetoothCache(enabled=True)
         roster = [SimpleNamespace(source=f"scanner-fixture-{i}") for i in range(4)]
