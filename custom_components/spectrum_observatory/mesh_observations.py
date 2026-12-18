@@ -230,6 +230,8 @@ _PROVIDERS = (
 
 def _availability(rows):
     """Fold one provider check across bridges, never across sample times."""
+    if len(rows) == 1 and not rows[0].get("coverage"):
+        return rows[0]["state"]
     states = {row["state"] for row in rows}
     if len(states) != 1 or any(row.get("coverage") == "partial" for row in rows):
         return "partial"
@@ -244,6 +246,7 @@ class MeshCache:
         self._checked = None
         self._rows = ()
         self._history = deque(maxlen=HISTORY_LIMIT)
+        self._packed = None
 
     def _read(self, domain, family, provider):
         try:
@@ -299,19 +302,32 @@ class MeshCache:
                 self._history.clear()
         while self._history and steady - self._history[0][0] >= HISTORY_SECONDS:
             self._history.popleft()
-        self._history.append((steady, check))
+        if self._history or any(
+            check[key] != "not_configured" for _, key, _ in _PROVIDERS
+        ):
+            self._history.append((steady, check))
+        self._packed = None
         self._rows = tuple(rows)
         self._checked = steady
 
     def history(self, steady):
-        """Return anonymous check states only while the latest check is current."""
-        if self._checked is None or not 0 <= steady - self._checked < CHECK_TTL:
-            return []
-        return [
-            point.copy()
-            for end, point in self._history
-            if steady - end < HISTORY_SECONDS
-        ]
+        """Share check times and send only changes per family, without identifiers."""
+        if not self._history or not 0 <= steady - self._checked < CHECK_TTL:
+            return None
+        while steady - self._history[0][0] >= HISTORY_SECONDS:
+            self._history.popleft()
+            self._packed = None
+        if self._packed is None:
+            packed = {"at": tuple(point["at"] for _, point in self._history)}
+            for _, key, _ in _PROVIDERS:
+                changes = []
+                for index, (_, point) in enumerate(self._history):
+                    if not changes or changes[-1][1] != point[key]:
+                        changes.append((index, point[key]))
+                if len(changes) > 1 or changes[0][1] != "not_configured":
+                    packed[key] = tuple(changes)
+            self._packed = packed
+        return self._packed.copy() if len(self._packed) > 1 else None
 
     def rows(self, steady):
         if self._checked is None:

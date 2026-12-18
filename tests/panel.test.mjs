@@ -1046,7 +1046,10 @@ test('partial mesh coverage keeps loaded values and explains missing entries', a
 test('mesh availability follows the selected check until eviction and clears on logout', async t => {
   const point = (index, zigbee) => ({ at: empty.at + index * 30, zigbee, matter: 'not_configured', thread_router: 'loaded' });
   let history = [point(-3, 'unavailable'), point(-2, 'partial'), point(-1, 'reported')];
-  const { root, setViewer } = mount(t, () => ({ ...empty, mesh_history: history }));
+  const { root, setViewer } = mount(t, () => ({ ...empty, mesh_history: {
+    at: history.map(point => point.at), zigbee: history.map((point, i) => [i, point.zigbee]),
+    thread_router: [[0, 'loaded']],
+  } }));
   await tick();
   const tracks = root.querySelector('#mesh-tracks');
   const control = root.querySelector('#mesh-cursor');
@@ -1070,6 +1073,29 @@ test('mesh availability follows the selected check until eviction and clears on 
   assert.equal(tracks.childElementCount, 0);
   assert.equal(control.hasAttribute('aria-valuetext'), false);
   assert.equal(root.querySelector('#mesh-history').hidden, true);
+});
+
+test('mesh history rejects invalid transitions and excessive checks without stale marks', async t => {
+  const valid = { at: [empty.at - 30, empty.at], zigbee: [[0, 'reported']] };
+  let history = valid;
+  const { root } = mount(t, () => ({ ...empty, mesh_history: history }));
+  await tick();
+  const section = root.querySelector('#mesh-history');
+  assert.equal(section.hidden, false);
+  for (history of [
+    { ...valid, zigbee: [[1, 'reported']] },
+    { ...valid, zigbee: [[0, 'reported'], [0, 'partial']] },
+    { ...valid, zigbee: [[0, 'private']] },
+    { ...valid, at: [empty.at, empty.at] },
+    { ...valid, at: Array.from({ length: 41 }, (_, i) => empty.at - 40 + i) },
+    undefined,
+  ]) {
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.equal(section.hidden, true);
+    assert.equal(section.querySelectorAll('i').length, 0);
+    assert.doesNotMatch(section.textContent, /private/);
+  }
 });
 
 test('mesh sources show cached units and never imply measured spectrum', async t => {

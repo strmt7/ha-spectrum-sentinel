@@ -235,13 +235,12 @@ async def exercise(hass):
                     for row in snapshot["receiver_paths"]["rows"]
                     if row["kind"] == "mesh_cache"
                 }
-                [first] = snapshot["mesh_history"]
-                assert first == {
-                    "at": rows["zigbee"]["at"],
-                    "zigbee": "reported",
-                    "zwave": "reported",
-                    "matter": "reported",
-                    "thread_router": "loaded",
+                assert snapshot["mesh_history"] == {
+                    "at": [rows["zigbee"]["at"]],
+                    "zigbee": [[0, "reported"]],
+                    "zwave": [[0, "reported"]],
+                    "matter": [[0, "reported"]],
+                    "thread_router": [[0, "loaded"]],
                 }
                 assert set(rows) == {
                     "zigbee",
@@ -300,7 +299,7 @@ async def exercise(hass):
                             "matter": "matter",
                             "otbr": "thread_router",
                         }[domain]
-                        assert mixed["mesh_history"][-1][family] == "partial"
+                        assert mixed["mesh_history"][family] == [[0, "partial"]]
                         assert mixed["alarm"] is None
                         partial = [
                             row

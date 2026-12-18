@@ -750,6 +750,32 @@
       row.strongest_dbm !== 0 && row.strongest_dbm <= 20 ? row : { at: row.at });
   }
 
+  const meshFamilies = [['zigbee', 'Zigbee'], ['zwave', 'Z-Wave'], ['matter', 'Matter'], ['thread_router', 'Thread router']];
+  function meshChecks(history) {
+    const times = history?.at;
+    if (!Array.isArray(times) || times.length > 40 || times.some((at, i) =>
+      !Number.isFinite(at) || at <= 0 || at > 8640000000000 || (i && at <= times[i - 1]))) return [];
+    const rows = times.map(at => ({ at }));
+    for (const [family] of meshFamilies) {
+      const changes = history[family];
+      if (!Array.isArray(changes) || !changes.length || changes.length > rows.length) continue;
+      let next = 0;
+      let state;
+      for (const [i, row] of rows.entries()) {
+        const change = changes[next];
+        if (change && change[0] === i) {
+          if (!Array.isArray(change) || !pathState.has(change[1])) return [];
+          state = change[1];
+          next++;
+        }
+        if (!state) return [];
+        row[family] = state;
+      }
+      if (next !== changes.length) return [];
+    }
+    return rows;
+  }
+
   class SpectrumPanel extends HTMLElement {
     #hass;
     #data;
@@ -1126,8 +1152,7 @@
       this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
       this.#text('ble-median', dbm(recent.median_dbm));
       this.#text('ble-peak', dbm(recent.strongest_dbm));
-      this.#meshRows = online && this.#evidenceViewer && Array.isArray(data.mesh_history)
-        ? data.mesh_history.slice(-40).filter(row => Number.isFinite(row?.at) && row.at <= data.at && data.at - row.at < 1200) : [];
+      this.#meshRows = online && this.#evidenceViewer ? meshChecks(data.mesh_history) : [];
       this.#drawMesh();
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
@@ -1487,7 +1512,7 @@
       const rows = this.#meshRows;
       const control = this.$('mesh-cursor');
       const tracks = this.$('mesh-tracks');
-      const families = [['zigbee', 'Zigbee'], ['zwave', 'Z-Wave'], ['matter', 'Matter'], ['thread_router', 'Thread router']]
+      const families = meshFamilies
         .filter(([key]) => rows.some(row => pathState.has(row[key]) && row[key] !== 'not_configured'));
       const visible = families.length > 0 && rows.length > 1;
       this.$('mesh-history').hidden = !visible;

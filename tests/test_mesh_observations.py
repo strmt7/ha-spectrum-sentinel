@@ -127,32 +127,28 @@ class MeshObservationTests(unittest.TestCase):
         for tick in range(41):
             cache.refresh(at=1000 + tick * 30, steady=tick * 30)
         rows = cache.history(1200)
-        self.assertEqual(len(rows), 40)
-        self.assertEqual(
-            rows[0],
-            {
-                "at": 1030,
-                "zigbee": "not_configured",
-                "matter": "not_configured",
-                "zwave": "not_configured",
-                "thread_router": "loaded",
-            },
-        )
-        rows[-1].clear()
+        self.assertEqual(len(rows["at"]), 40)
+        self.assertEqual(rows["at"][0], 1030)
+        self.assertEqual(rows["thread_router"], ((0, "loaded"),))
+        self.assertNotIn("matter", rows)
+        rows.clear()
         cache.refresh(at=2229, steady=1229)
-        self.assertEqual(cache.history(1229)[-1]["at"], 2200)
+        self.assertEqual(cache.history(1229)["at"][-1], 2200)
         entries.append(Obj(state="setup_retry"))
         cache.refresh(at=2230, steady=1230)
-        self.assertEqual(cache.history(1230)[-1]["thread_router"], "partial")
-        self.assertEqual(cache.history(1305), [])
+        self.assertEqual(
+            cache.history(1230)["thread_router"], ((0, "loaded"), (39, "partial"))
+        )
+        self.assertEqual(cache.history(1260)["thread_router"][-1], (38, "partial"))
+        self.assertIsNone(cache.history(1305))
         cache.refresh(at=2305, steady=1305)
-        self.assertEqual(len(cache.history(1305)), 1)
+        self.assertEqual(len(cache.history(1305)["at"]), 1)
         cache.refresh(at=2337, steady=1335)
-        self.assertEqual(len(cache.history(1335)), 2)
+        self.assertEqual(len(cache.history(1335)["at"]), 2)
         cache.refresh(at=2370, steady=1365)
-        self.assertEqual(len(cache.history(1365)), 1)
+        self.assertEqual(len(cache.history(1365)["at"]), 1)
         cache.refresh(at=1000, steady=5)
-        self.assertEqual(len(cache.history(5)), 1)
+        self.assertEqual(len(cache.history(5)["at"]), 1)
 
     def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
         client = Obj(
@@ -173,13 +169,13 @@ class MeshObservationTests(unittest.TestCase):
             )
         )
         cache.refresh(at=100, steady=0)
-        self.assertEqual(cache.history(0)[0]["matter"], "partial")
+        self.assertEqual(cache.history(0)["matter"][-1][1], "partial")
         entries.pop()
         cache.refresh(at=130, steady=30)
-        self.assertEqual(cache.history(30)[-1]["matter"], "reported")
+        self.assertEqual(cache.history(30)["matter"][-1][1], "reported")
         client._nodes = {}
         cache.refresh(at=160, steady=60)
-        self.assertEqual(cache.history(60)[-1]["matter"], "no_data")
+        self.assertEqual(cache.history(60)["matter"][-1][1], "no_data")
         self.assertNotIn("-64", repr(cache.history(60)))
 
     def test_mesh_check_expiry_hides_numbers_and_throttles_reads(self):
@@ -188,6 +184,7 @@ class MeshObservationTests(unittest.TestCase):
         self.assertEqual(cache.rows(120), ({"family": "mesh", "state": "waiting"},))
         cache.refresh(at=600, steady=120)
         self.assertEqual(entries.call_count, 4)
+        self.assertIsNone(cache.history(120))
         self.assertEqual(
             cache.rows(120)[0],
             {
