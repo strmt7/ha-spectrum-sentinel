@@ -127,7 +127,7 @@ def zha_row(gateway):
     if not isinstance(devices, Mapping):
         return _row("zigbee", "unavailable")
     if len(devices) > MAX_NODES:
-        return _row("zigbee", "partial")
+        return _row("zigbee", "partial", cache_limit="nodes")
     rssi, lqi = [], []
     for device in devices.values():
         if getattr(device, "is_coordinator", None) is True:
@@ -219,7 +219,7 @@ def matter_rows(nodes):
     """Read selected cached values, never refresh attributes or topology."""
     records = tuple(islice(nodes, MAX_NODES + 1))
     if len(records) > MAX_NODES:
-        return (_row("matter", "partial"),)
+        return (_row("matter", "partial", cache_limit="nodes"),)
     # Check all sizes before walking any endpoint map. A large bridge can
     # use spare capacity without publishing a server-order-dependent subset.
     caches = []
@@ -234,7 +234,7 @@ def matter_rows(nodes):
         size = len(endpoints)
         remaining -= size
         if remaining < 0:
-            return (_row("matter", "partial"),)
+            return (_row("matter", "partial", cache_limit="endpoints"),)
         caches.append((endpoints, attributes, size))
 
     thread_channels, wifi_channels = set(), set()
@@ -293,7 +293,7 @@ def matter_rows(nodes):
 
 def _read_zha(hass, entries):
     if len(entries) != 1:
-        return (_row("zigbee", "partial"),)
+        return (_row("zigbee", "partial", cache_limit="gateways"),)
     # A loaded ZHA integration already owns the gateway and these modules.
     from homeassistant.components.zha.const import DATA_ZHA
     from homeassistant.components.zha.helpers import get_zha_gateway
@@ -326,7 +326,9 @@ def _read_matter(_hass, entries):
                 nodes = getattr(client, "_nodes", None)
                 if isinstance(nodes, Mapping):
                     if len(nodes) > MAX_NODES:
-                        yield _row("matter", "partial", source=source)
+                        yield _row(
+                            "matter", "partial", source=source, cache_limit="nodes"
+                        )
                     else:
                         for row in matter_rows(nodes.values()):
                             yield {**row, "source": source}
@@ -378,12 +380,12 @@ class MeshCache:
                 return (_row(family, "not_configured"),)
             # Bound the registry walk too. Disabled siblings consume no reader slots.
             if len(entries) > 2 * MAX_BRIDGES:
-                return (_row(family, "partial"),)
+                return (_row(family, "partial", cache_limit="registry"),)
             entries = [e for e in entries if getattr(e, "disabled_by", None) is None]
             if not entries:
                 return (_row(family, "disabled"),)
             if len(entries) > MAX_BRIDGES:
-                return (_row(family, "partial"),)
+                return (_row(family, "partial", cache_limit="enabled_entries"),)
             loaded = []
             counts = {}
             for entry in entries:

@@ -222,6 +222,15 @@ def _entry_states(pairs, expected):
     return tuple(counts.items())
 
 
+_ENTRY_LIMITS = ("registry", "enabled_entries")
+_CACHE_LIMITS = {
+    "zigbee": (*_ENTRY_LIMITS, "nodes", "gateways"),
+    "matter": (*_ENTRY_LIMITS, "nodes", "endpoints"),
+    "zwave": _ENTRY_LIMITS,
+    "thread_router": _ENTRY_LIMITS,
+}
+
+
 def _mesh_path(row):
     family, state = row["family"], _state(row["state"])
     aliases = (
@@ -241,6 +250,13 @@ def _mesh_path(row):
         for key in ("network_channel", "tx_power_dbm"):
             if key in row:
                 detail[key] = row[key]
+    limit = row.get("cache_limit")
+    if (
+        state == "partial"
+        and type(limit) is str
+        and limit in _CACHE_LIMITS.get(family, ())
+    ):
+        detail["cache_limit"] = limit
     loaded, eligible = row.get("loaded"), row.get("eligible")
     if (
         row.get("coverage") == "partial"

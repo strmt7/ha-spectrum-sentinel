@@ -64,6 +64,21 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_mesh_limit_codes_are_scoped_and_expire_with_the_check(self):
+        def view(code, family="matter", state="partial"):
+            row = dict(family=family, state=state, cache_limit=code, at=NOW)
+            return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
+
+        for code in ("nodes", "endpoints", "registry", "enabled_entries"):
+            self.assertEqual(view(code)["cache_limit"], code)
+        self.assertEqual(view("gateways", "zigbee")["cache_limit"], "gateways")
+        for code in ("private", "gateways", None, [], 42):
+            self.assertNotIn("cache_limit", view(code))
+        for family in ("zigbee", "thread_router", "zwave", "matter_wifi"):
+            self.assertNotIn("cache_limit", view("endpoints", family))
+        for state in ("reported", "unavailable", "stale", "no_data"):
+            self.assertNotIn("cache_limit", view("nodes", state=state))
+
     def test_entry_counts_require_valid_coverage_and_never_pass_private_text(self):
         row = dict(
             family="thread_router",

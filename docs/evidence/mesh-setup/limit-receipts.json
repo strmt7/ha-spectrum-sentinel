@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4119c820e1a4e835550126e4fc38af26ed04ae31c950fffc24afef7b288b87d3",
+    "chars": 7803,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p10-status-feedback/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f63ce650fb7222c3244abeab7050d56c7b7986708aff55ca9815edbd034bec56",
+    "chars": 9161,
+    "reviewable": true
+  },
+  {
+    "url": "https://design-system.service.gov.uk/components/error-message/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5ca9a893f7770368bd0aae771e4dfdb20987ef408b301402fb78de7c3f642797",
+    "chars": 34677,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4abfeeffd352f812947ba0c4be4455524ef05cba3b4a1fbf4be587aede89f9db",
+    "chars": 31352,
+    "reviewable": true
+  }
+]

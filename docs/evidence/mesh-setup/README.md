@@ -33,6 +33,43 @@ and [unload transitions](https://contributors.home-assistant.io/blog/2025/02/19/
 Where failure and retry coexist, guidance prioritizes the failed entry.
 The counts describe the last check. They are not a live countdown.
 
+## When a cache check is skipped
+
+Choose **Inspect mesh limit** under **Mesh networks** to jump to the first
+affected row in Receiver paths. Other rows can still report diagnostics.
+A limit describes what Observatory can read in one check. It says nothing
+about whether a device is online. You can continue to use the companion
+integration in Settings → Devices & services.
+
+| Optional `cache_limit` on a partial row | What exceeded the reader's budget |
+| --- | --- |
+| `registry` | Eight entries for one integration, counting disabled entries and excluding ignored entries |
+| `enabled_entries` | Four enabled entries for one integration |
+| `gateways` | One loaded ZHA gateway |
+| `nodes` | 256 devices in ZHA or 256 nodes on one Matter server |
+| `endpoints` | [4,096 endpoints](../matter-replay/README.md#large-bridges) across available nodes on one Matter server |
+
+The administrator receives a fixed reason code. No device roster, observed
+size or exception text is added. A setup retry can coexist with a limit.
+The two explanations remain separate. The reason expires with the current
+check and is omitted from history. Older clients still see a partial check.
+
+The [GOV.UK guidance on errors](https://design-system.service.gov.uk/components/error-message/)
+informs the decision to describe reader capacity without asking users to
+correct their devices. The overview keeps the [status visible](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p10-status-feedback/)
+and uses a [status region](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+with [explicit atomic updates](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html).
+The text changes only when the summary changes. Activating the shortcut
+focuses the table. If the shortcut itself has focus when the limit clears,
+focus returns to the main source action.
+
+The [browser exercise](../../../tests/sidebar_browser.py) uses two synthetic
+Matter servers with 125% text at 320 CSS pixels. The [Core exercise](../../../tests/mesh_ha_smoke.py)
+checks an oversized node map through the administrator summary. Neither
+exercise measures screen reader announcements or physical radio behavior.
+[Limit research receipts](limit-receipts.json) use the same crawler and
+attribution as the other sources below.
+
 ## Compatibility and privacy
 
 The existing version 1 receiver paths keep their top-level state.

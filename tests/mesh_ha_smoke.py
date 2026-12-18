@@ -339,7 +339,7 @@ def check_models(hass, entries, module):
     try:
         client._nodes = Oversized.fromkeys(range(module.MAX_NODES + 1))
         [row] = module._read_matter(None, [matter])
-        assert row["state"] == "partial"
+        assert row["state"] == "partial" and row["cache_limit"] == "nodes"
         client._nodes = None
         [row] = module._read_matter(None, [matter])
         assert row["state"] == "unavailable"
@@ -535,6 +535,31 @@ async def exercise(hass):
                 print(
                     "PASS: mixed companion coverage and recovery preserved loaded caches"
                 )
+                matter_client = fixture_entries[2].runtime_data.adapter.matter_client
+                original = matter_client._nodes
+                try:
+                    matter_client._nodes = dict.fromkeys(range(module.MAX_NODES + 1))
+                    runtime.mesh = module.MeshCache(hass)
+                    runtime.mesh.refresh(at=1800000002, steady=time.monotonic())
+                    limited = await ws_call(
+                        admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
+                    )
+                    assert limited["mesh_history"]["matter"] == [[0, "partial"]]
+                    [skipped] = [
+                        r
+                        for r in limited["receiver_paths"]["rows"]
+                        if r.get("family", "").startswith("matter")
+                    ]
+                    assert (
+                        skipped["state"] == "partial"
+                        and skipped["cache_limit"] == "nodes"
+                    )
+                    assert skipped["source"] == "Matter server 1"
+                    assert "channels" not in skipped and "rssi_dbm" not in skipped
+                    print("PASS: Matter cache limit reached the administrator summary")
+                finally:
+                    matter_client._nodes = original
+                    runtime.mesh = module.MeshCache(hass)
                 cfg = await hass.config_entries.options.async_init(entry.entry_id)
                 disabled = await hass.config_entries.options.async_configure(
                     cfg["flow_id"], {**opts, "use_mesh_diagnostics": False}

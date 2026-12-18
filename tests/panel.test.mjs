@@ -1686,6 +1686,68 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   assert.equal(rows.childElementCount, 0);
 });
 
+test('mesh limits retain other reports and link to the affected server until recovery', async t => {
+  const limited = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', source: 'Matter server 2', state: 'partial', cache_limit: 'endpoints' };
+  const working = { ...limited, family: 'matter_wifi', state: 'reported', source: 'Matter server 1', rssi_dbm: [-62, -62] };
+  let paths = pathView(working, limited);
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const status = root.querySelector('#overview-mesh');
+  assert.match(status.textContent, /1 diagnostic report.*partial coverage/i);
+  const link = root.querySelector('#mesh-limit-link');
+  assert.equal(link.hidden, false);
+  assert.match(root.querySelector('#mesh-preview').textContent, /-62/);
+  const target = root.querySelector('[data-mesh-limit]');
+  assert.match(target.textContent, /Matter server 2.*4,096 endpoints/);
+  link.click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  root.querySelector('#tab-overview').click();
+  paths = pathView(limited);
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(root.querySelector('#setup-preview').textContent, /4,096 endpoints/);
+  assert.doesNotMatch(status.textContent, /No readings/);
+  link.focus();
+  paths = pathView(working);
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.doesNotMatch(status.textContent, /partial/i);
+  paths = pathView(limited);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /endpoints/);
+});
+
+test('mesh limits distinguish device, gateway and integration entry budgets', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'partial'};
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(
+    {...row, cache_limit:'nodes'}, {...row, cache_limit:'gateways'},
+    {...row, family:'matter', cache_limit:'nodes', coverage:'partial', loaded:1, eligible:2, entry_states:[['setup_retry',1]]},
+    {...row, family:'zwave', cache_limit:'registry'},
+    {...row, family:'thread_router', cache_limit:'enabled_entries'}) }));
+  await tick();
+  const rows = root.querySelectorAll('[data-mesh-limit]');
+  assert.equal(rows.length, 5);
+  for (const [i, reason] of [/256 devices/, /one loaded ZHA gateway/, /256 nodes.*Retry scheduled/, /8 integration entries/, /4 enabled integration entries/].entries()) {
+    assert.match(rows[i].textContent, reason);
+  }
+  assert.match(root.querySelector('#overview-mesh').textContent, /limit exceeded.*not loaded/);
+  assert.match(root.querySelector('#trend-note').textContent, /skipped/);
+});
+
+test('mesh limit notices reject unrelated and stale codes', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'partial'};
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(
+    {...row, cache_limit:'endpoints'}, {...row, cache_limit:'private'},
+    {...row, cache_limit:'nodes', state:'stale'}, {...row, cache_limit:['nodes']}) }));
+  await tick();
+  assert.equal(root.querySelector('#mesh-limit-link').hidden, true);
+  assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /private|256 devices|endpoints/);
+});
+
 test('partial mesh coverage keeps loaded values and explains missing entries', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported',
     coverage: 'partial', loaded: 1, eligible: 2, lqi: [45, 50] };

@@ -524,6 +524,26 @@ return root.activeElement === table && target.textContent.includes('relay-north'
   });
 """
 
+MESH_LIMIT = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('mesh-limit', false).shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const link = root.querySelector('#mesh-limit-link');
+  const status = root.querySelector('#overview-mesh');
+  if (link.hidden || !status.textContent.includes('1 diagnostic report') ||
+      !status.textContent.includes('cache limit exceeded') ||
+      status.getAttribute('role') !== 'status' || status.getAttribute('aria-atomic') !== 'true' ||
+      document.documentElement.scrollWidth > innerWidth + 1) return next('Missing mesh limit notice');
+  link.click();
+  const target = root.querySelector('[data-mesh-limit]');
+  const box = target.getBoundingClientRect();
+  if (root.activeElement.id !== 'paths-table' || !target.textContent.includes('Matter server 2') ||
+      !target.textContent.includes('4,096 endpoints') || box.bottom > innerHeight || box.top < 28 ||
+      document.documentElement.scrollWidth > innerWidth + 1) return next('Wrong mesh limit target');
+  next('ok');
+}));
+"""
+
 THREAD_SETUP = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('thread-setup', false);
@@ -1012,6 +1032,13 @@ def exercise(root, session, output):
     print(
         "PASS: external radio metrics, table headers and selection at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": MESH_LIMIT, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "mesh-limit-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: mesh limit shortcut at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": THREAD_SETUP, "args": []})
     if result != "ok":
         raise AssertionError(result)

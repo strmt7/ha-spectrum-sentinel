@@ -83,6 +83,7 @@
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
       if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
     }
+    if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
     if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
@@ -126,8 +127,21 @@
     if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return '';
     return [...counts].map(([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')').join(' · ');
   }
+  function meshLimit(row) {
+    if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
+        !['matter', 'zigbee', 'thread_router', 'zwave'].includes(row.family)) return '';
+    switch (row.cache_limit) {
+      case 'registry': return 'More than 8 integration entries, including disabled entries';
+      case 'enabled_entries': return 'More than 4 enabled integration entries';
+      case 'gateways': return row.family === 'zigbee' ? 'More than one loaded ZHA gateway' : '';
+      case 'nodes': return row.family === 'matter' ? 'More than 256 nodes on this server'
+        : row.family === 'zigbee' ? 'More than 256 devices in the ZHA cache' : '';
+      case 'endpoints': return row.family === 'matter' ? 'More than 4,096 endpoints on this server' : '';
+      default: return '';
+    }
+  }
   const meshSetup = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
-    (row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
+    (Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
       (row.state === 'no_data' && zigbeeSettings(row).length > 0));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
@@ -212,6 +226,7 @@
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && meshReadings(row).length > 0;
   const meshCoverage = row => [
+    meshLimit(row),
     partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '',
     entrySummary(row),
   ].filter(Boolean).join(' · ');
@@ -527,6 +542,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
+      #mesh-limit-link { display: block; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
@@ -640,7 +656,7 @@
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd id="overview-mesh">Waiting for an update</dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button></dd></div>
             </dl>
             <h2>Measurement coverage</h2>
             <dl id="measurements">
@@ -1230,6 +1246,7 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
+      this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
       this.$('go-sources').addEventListener('click', () => {
         const action = this.$('go-sources');
         if (action.dataset.observer) {
@@ -1664,11 +1681,12 @@
 
     #inspectSource(id) {
       this.#showPage('sources');
-      const mesh = id === 'mesh-report' || id === 'mesh-setup';
+      const mesh = id === 'mesh-report' || id === 'mesh-setup' || id === 'mesh-limit';
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
+        : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
@@ -1677,9 +1695,12 @@
     #setupPreview(rows) {
       const list = this.$('setup-preview');
       list.hidden = !rows.length;
+      list.dataset.limited = String(rows.some(meshLimit));
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
+        const reason = meshLimit(row);
+        if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
           : meshReadings(row)[0] || pathState.get(row.state);
         item.append(element('span', status));
@@ -1752,7 +1773,16 @@
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
-      const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'diagnostic report' : 'diagnostic reports'}` : 'No readings reported';
+      const limited = online && Boolean(paths?.some(meshLimit));
+      const link = this.$('mesh-limit-link');
+      if (!limited && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
+      link.hidden = !limited;
+      const reports = mesh.length ? num(mesh.length) + (mesh.length === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
+      const gaps = [];
+      if (limited) gaps.push('cache limit exceeded');
+      if (paths?.some(partialMesh)) gaps.push('some entries have not loaded');
+      const meshMessage = gaps.length ? [reports, 'Partial coverage', ...gaps].filter(Boolean).join(' · ')
+        : reports || 'No readings reported';
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', !online ? 'Reconnect to see observations'
@@ -2329,6 +2359,7 @@
         if (row.kind === 'mesh_cache') {
           if (currentMesh(row)) tr.dataset.currentMesh = '';
           if (meshSetup(row)) tr.dataset.meshSetup = '';
+          if (meshLimit(row)) tr.dataset.meshLimit = '';
           detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
@@ -2547,7 +2578,9 @@
         const total = Number(mesh.dataset.total);
         const limit = total > mesh.childElementCount ? 'Showing ' + num(mesh.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
         this.#text('trend-note', limit + (setup
-          ? 'Home Assistant reports setup status. Radio reception is unknown.'
+          ? (this.$('setup-preview').dataset.limited === 'true'
+            ? 'Some diagnostics were skipped. Radio reception is unknown.'
+            : 'Home Assistant reports setup status. Radio reception is unknown.')
           : 'Home Assistant checked the cache. The sample time is unknown.'));
         this.$('trend-body').hidden = true;
         return this.#activity.clear();

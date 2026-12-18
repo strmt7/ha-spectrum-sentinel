@@ -896,7 +896,9 @@ as reports, not separate caches. The [Z-Wave cache check](evidence/zwave-cache/R
 exercises all 256 signed RSSI codes and separates estimates, driver updates
 and controller link counters. [Integration status](evidence/mesh-setup/README.md)
 distinguishes scheduled retries, failures and transitions across four
-companions without opening a Thread network. [External radio telemetry](evidence/external-radio/README.md)
+companions without opening a Thread network. [Cache limits](evidence/mesh-setup/README.md#when-a-cache-check-is-skipped)
+now identify the affected provider or server from Overview, even when
+another source has a current reading. [External radio telemetry](evidence/external-radio/README.md)
 now takes precedence over cached mesh diagnostics when no activity chart
 or signal sensor takes priority. Main push verification prepares five
 self-contained synthetic exercises and tests navigation in hosted Chrome.

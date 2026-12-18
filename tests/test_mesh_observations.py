@@ -111,7 +111,10 @@ class MeshObservationTests(unittest.TestCase):
 
     def test_zha_over_budget_is_not_a_complete_summary(self):
         radio = Obj(devices=dict.fromkeys(range(MAX_NODES + 1), object()))
-        self.assertEqual(zha_row(radio), {"family": "zigbee", "state": "partial"})
+        self.assertEqual(
+            zha_row(radio),
+            {"family": "zigbee", "state": "partial", "cache_limit": "nodes"},
+        )
 
     def test_zwave_reads_counters_and_excludes_special_rssi_codes(self):
         stats = Obj(
@@ -229,6 +232,22 @@ class MeshObservationTests(unittest.TestCase):
             )
         )
 
+    def test_limits_distinguish_registry_size_from_loaded_gateways(self):
+        def lookup(domain, **kwargs):
+            return {
+                "zha": [Obj(state="loaded")] * 2,
+                "matter": [Obj(disabled_by="user")] * 9,
+            }.get(domain, [])
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+        cache.refresh(at=90, steady=0)
+        rows = {r["family"]: r for r in cache.rows(74)}
+        self.assertEqual(rows["zigbee"]["cache_limit"], "gateways")
+        self.assertEqual(rows["matter"]["cache_limit"], "registry")
+        self.assertTrue(all("cache_limit" not in row for row in cache.rows(75)))
+        [row] = matter_rows([None] * 257)
+        self.assertEqual(row["cache_limit"], "nodes")
+
     def test_matter_large_bridge_shares_budget_with_other_nodes(self):
         bridge = endpoint_record({"0/53/36": 0, "65534/53/36": 42, "65534/54/4": -60})
         bridge.endpoints = dict.fromkeys([*range(4094), 65534])
@@ -249,7 +268,8 @@ class MeshObservationTests(unittest.TestCase):
             self.assertEqual(matter_rows(nodes), expected)
             other.endpoints[1] = None
             self.assertEqual(
-                matter_rows(nodes), (dict(family="matter", state="partial"),)
+                matter_rows(nodes),
+                (dict(family="matter", state="partial", cache_limit="endpoints"),),
             )
             del other.endpoints[1]
             self.assertEqual(matter_rows(nodes), expected)
@@ -283,7 +303,8 @@ class MeshObservationTests(unittest.TestCase):
         large.endpoints = Guarded.fromkeys(range(4096))
         for nodes in ([small, large], [large, small]):
             self.assertEqual(
-                matter_rows(nodes), (dict(family="matter", state="partial"),)
+                matter_rows(nodes),
+                (dict(family="matter", state="partial", cache_limit="endpoints"),),
             )
 
     def test_matter_diagnostic_bounds_and_independent_fields(self):
@@ -557,6 +578,7 @@ class MeshObservationTests(unittest.TestCase):
         row = read(150)
         self.assertEqual(row["state"], "partial")
         self.assertNotIn("eligible", row)
+        self.assertEqual(row["cache_limit"], "enabled_entries")
         entries[:] = [disabled]
         self.assertEqual(read(180)["state"], "disabled")
         entries[:] = [retry]
