@@ -1,6 +1,7 @@
 """Receive-only burst or continuous collector for dedicated SoapySDR receivers."""
 
 import argparse
+import hashlib
 import math
 import re
 import sys
@@ -110,6 +111,22 @@ def choose_rx_format(api, device, rx, channel):
     return StreamFormat(
         name, layout, float(int(np.iinfo(layout).max) + 1), "dB relative"
     )
+
+
+def burst_reference(channel, gain_db, sample_format):
+    """Compare RX settings without retaining device selectors or hardware IDs."""
+    # Hash only the requested gain, channel and sample conversion. The frame
+    # already carries its frequency grid, units and acquisition duration.
+    settings = "|".join(
+        (
+            "soapy-burst-v1",
+            str(channel),
+            float(gain_db or 0.0).hex(),
+            sample_format.name,
+            float(sample_format.scale).hex(),
+        )
+    )
+    return hashlib.sha256(settings.encode("ascii")).hexdigest()[:32]
 
 
 def _stream(soapy, device, stream, args, center, rate, output, sample_format):
@@ -263,11 +280,16 @@ def main(argv=None, *, dedicated_snapshot=False):
     channel = args.channel
     if channel >= device.getNumChannels(rx):
         parser.error("The requested RX channel does not exist")
-    if device.hasGainMode(rx, channel):
+    gain_control = device.hasGainMode(rx, channel)
+    if gain_control:
         device.setGainMode(rx, channel, False)
     device.setSampleRate(rx, channel, args.rate_hz)
     device.setFrequency(rx, channel, args.center_hz)
     device.setGain(rx, channel, args.gain_db)
+    if gain_control and device.getGainMode(rx, channel):
+        parser.error(
+            "The receiver still reports automatic gain after requesting fixed gain"
+        )
     center = device.getFrequency(rx, channel)
     rate = device.getSampleRate(rx, channel)
     if dedicated_snapshot and not 1e3 <= rate <= max_rate:
@@ -289,6 +311,7 @@ def main(argv=None, *, dedicated_snapshot=False):
             return _stream(
                 soapy, device, stream, args, center, rate, submit, sample_format
             )
+        reference = burst_reference(channel, args.gain_db, sample_format)
         blocks = np.empty((args.averages, args.fft_size), dtype=np.complex64)
         consecutive_gaps = 0
         while True:
@@ -314,16 +337,16 @@ def main(argv=None, *, dedicated_snapshot=False):
                     ) from err
             else:
                 try:
-                    submit(
-                        make_frame(
-                            blocks,
-                            args.source,
-                            center,
-                            rate,
-                            time.time(),
-                            unit=sample_format.unit,
-                        )
+                    frame = make_frame(
+                        blocks,
+                        args.source,
+                        center,
+                        rate,
+                        time.time(),
+                        unit=sample_format.unit,
                     )
+                    frame["acquisition"]["reference_id"] = reference
+                    submit(frame)
                 except OSError as err:
                     print(f"Snapshot not delivered: {err}", file=sys.stderr)
                     if args.once:

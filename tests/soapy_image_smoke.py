@@ -283,13 +283,23 @@ def native_rx(image, fixture, reports_native_scale):
         low_amplitude = high_amplitude / 2
         expected_mean = 10 * math.log10((low_amplitude**2 + high_amplitude**2) / 2)
         expected_peak = 20 * math.log10(high_amplitude)
+        # Expected references from the fixture's declared scale, or the
+        # storage conversion used by bindings without native scale output.
+        scales = (
+            {"CF32": 1, "CS16": 16384, "CF64": 2, "CS8": 64, "CS32": 2**30}
+            if reports_native_scale
+            else {"CF32": 1, "CS16": 32768, "CF64": 1, "CS8": 128, "CS32": 2**31}
+        )
+        settings = f"soapy-burst-v1|0|{float.hex(10.0)}|{sample_format}|{float(scales[sample_format]).hex()}"
+        expected_reference = sha256(settings.encode("ascii")).hexdigest()[:32]
         if (
             frame["source"] != "fixture"
             or frame["start_hz"] != 99_948_000
             or frame["step_hz"] != 1_000
             or frame["start_hz"] + peak * frame["step_hz"] != frequency
             or frame["unit"] != unit
-            or frame["acquisition"] != {"mode": "burst", "window_s": 0.002}
+            or frame["acquisition"]
+            != {"mode": "burst", "window_s": 0.002, "reference_id": expected_reference}
             or peaks[peak] != max(peaks)
             or not math.isclose(values[peak], expected_mean, abs_tol=tolerance)
             or not math.isclose(peaks[peak], expected_peak, abs_tol=tolerance)

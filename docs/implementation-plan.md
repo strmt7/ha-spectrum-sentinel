@@ -785,6 +785,11 @@ by more than one bin. The [full tone corpus](wifi-fft-recordings.md#full-tone-co
 recorded samples through the survey JSON contract, including all six remaining
 labeled files. Live radio qualification remains open.
 
+The [burst reference check](receiver-compatibility-testing.md#burst-power-reference)
+separates changed gain requests and sample conversions from an RF rise.
+The native fixture covers the five unpacked encodings. Physical gain accuracy
+and changes outside the collector remain unverified.
+
 **Receiver maintainer, device-free.** Use the
 [existing hardware-independent strategy](receiver-compatibility-testing.md).
 The first PR adds a named capability matrix and missing negative cases,

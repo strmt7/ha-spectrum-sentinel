@@ -1,5 +1,6 @@
 """Bounded, receiver-specific RF power measurements; no hardware I/O here."""
 
+import re
 from collections import deque
 from dataclasses import dataclass
 from statistics import median
@@ -32,6 +33,7 @@ class Acquisition:
     session: str | None = None
     sequence: int | None = None
     report_interval: float | None = None
+    reference_id: str | None = None
 
     @classmethod
     def from_json(cls, raw):
@@ -55,11 +57,17 @@ class Acquisition:
         cadence = raw.get("report_interval_s")
         if cadence is not None:
             cadence = _number(cadence, 0.5, 10, "report interval")
-        return cls(mode, duration, session, seq, cadence)
+        reference = raw.get("reference_id")
+        if "reference_id" in raw and (
+            not isinstance(reference, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", reference)
+        ):
+            raise ValueError("Invalid acquisition reference ID")
+        return cls(mode, duration, session, seq, cadence, reference)
 
     @property
     def profile(self):
-        return self.mode, self.duration, self.session
+        return self.mode, self.duration, self.session, self.reference_id
 
 
 @dataclass(frozen=True, slots=True)

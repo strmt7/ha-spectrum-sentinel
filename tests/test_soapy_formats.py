@@ -353,6 +353,51 @@ class SoapyFormatTests(unittest.TestCase):
                     frames.close()
                 self.assertEqual(device.stops, 1)
 
+    def test_automatic_gain_still_active_prevents_stream_setup(self):
+        device = NativeDevice()
+        library, argv = self.receiver_cli(device)
+        with (
+            patch.dict(sys.modules, {"SoapySDR": library}),
+            patch.object(device, "hasGainMode", return_value=True),
+            patch.object(device, "setGainMode", create=True) as manual,
+            patch.object(device, "getGainMode", create=True, return_value=True),
+            patch.object(device, "setupStream") as setup,
+            redirect_stderr(io.StringIO()) as errors,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            soapy_rx.main([*argv, "--once"])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("automatic gain", errors.getvalue())
+        manual.assert_called_once_with(API.SOAPY_SDR_RX, 0, False)
+        setup.assert_not_called()
+
+    def test_burst_reference_tracks_requested_settings_across_restarts(self):
+        def run(gain, scale, selector):
+            dev = NativeDevice(native=("CS16", scale))
+            library, argv = self.receiver_cli(dev)
+            argv[argv.index("--gain-db") + 1] = str(gain)
+            argv[argv.index("--device") + 1] = selector
+            with (
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(dev, "setGain") as configured,
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(soapy_rx.main([*argv, "--averages", "2", "--once"]), 0)
+            configured.assert_called_once_with(API.SOAPY_SDR_RX, 0, gain)
+            return json.loads(output.getvalue())["acquisition"]["reference_id"]
+
+        ref = run(10, 2048.0, "fixture")
+        self.assertRegex(ref, r"^[0-9a-f]{32}$")
+        self.assertEqual(ref, run(10.0, 2048, "driver=test,serial=ignored"))
+        self.assertNotEqual(ref, run(20, 2048, "fixture"))
+        self.assertNotEqual(ref, run(10, 4096, "fixture"))
+        fmt = soapy_rx.StreamFormat("CS16", scale=2048)
+        self.assertNotEqual(ref, soapy_rx.burst_reference(1, 10, fmt))
+        self.assertNotEqual(
+            ref,
+            soapy_rx.burst_reference(0, 10, soapy_rx.StreamFormat("CS32", scale=2048)),
+        )
+
     def test_burst_cli_uses_native_capture_when_cf32_is_not_advertised(self):
         dev = NativeDevice()
 

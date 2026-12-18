@@ -31,6 +31,41 @@ boundary catches problems a Python mock cannot.[2][4] The fixture's data is
 generated in memory. The production image contains neither this driver nor
 a compiler.
 
+## Burst power reference
+
+The [SoapySDR interface](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp)
+separates gain mode, gain setting and native sample scale. Drivers can
+translate the requested value into stages, as in the
+[HackRF implementation](https://github.com/pothosware/SoapyHackRF/blob/master/HackRF_Settings.cpp).
+The collector asks for manual gain when the driver advertises control and
+checks [gain mode](https://pothosware.github.io/SoapySDR/doxygen/latest/Device_8h.html)
+after configuration. No extra radio discovery or acquisition occurs.
+See the [source review](evidence/rx-1/gain-receipts.json).
+
+Each Soapy burst carries the first 32 lowercase hexadecimal digits of SHA-256
+over five ASCII fields joined by a single `|` with no trailing newline.
+They are `soapy-burst-v1`, decimal RX channel, requested gain in Python
+`float.hex()` form with zero normalized to positive zero, stream format
+and conversion scale in the same hexadecimal float form. Independent checks
+already compare the grid, power unit, capture mode and duration.
+
+The ID excludes hardware identifiers, selectors, sample values and time.
+It is a comparison key. It offers no authentication or secrecy, and a
+driver's actual gain may differ from the request. Replacing an adapter or
+antenna under the same settings still requires a deliberate baseline reset.
+The integration uses the ID internally and leaves event and snapshot formats
+unchanged. Legacy reports without an ID remain comparable to one another.
+
+The image check derives the expected key independently for each native
+fixture format. The Core exercise sends eight baseline frames then three
+higher frames on the same grid with a new reference. It checks that only
+the three new frames remain, learning has restarted, and no event was
+recorded. Unit tests also cover legacy transitions, malformed IDs, gain
+mode refusal and a simulated sustained rise after relearning.
+
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
 ## Native conformance profiles
 
 - Burst reads through `CF32`, `CF64`, `CS8`, `CS16`, and `CS32` exercise

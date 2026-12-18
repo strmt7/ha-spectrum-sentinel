@@ -371,8 +371,12 @@ gain for the dedicated receiver. Check supported values in the receiver's
 documentation and Soapy driver. `--stdout --once` provides a single local
 measurement with no network access. The example center frequency is only
 appropriate for a receiver and antenna that support it. Re-tuning, gain, antenna
-or sample-rate changes require a fresh baseline; change the source ID or reload
-the integration after a gain/antenna change. Do not run a collector against the
+or sample-rate changes require a fresh baseline. The development collector
+and integration together restart learning when the requested burst gain,
+RX channel, sample format or conversion scale changes. Continuous capture
+already uses a new session on restart. Change the source ID or reload the
+integration after an antenna or hardware change, for older versions, or if
+the actual gain changes independently. Do not run a collector against the
 radio carrying your network.
 
 To use uploads, enable **Accept reports from external collectors** in the
@@ -429,8 +433,9 @@ format is usable, the collector uses that scale.[23] Otherwise signed integer
 formats use storage width as the numerical reference and both integer and
 `CF64` fallbacks report dB relative. A driver with no format list retains the
 existing `CF32` behavior. The collector does not guess packed sample layouts.
-Treat a format or power-reference change like a gain
-change: use a fresh source ID or relearn the baseline.
+The [burst settings check](docs/receiver-compatibility-testing.md#burst-power-reference)
+covers reported settings only. If automatic gain remains enabled according
+to a driver advertising gain control, the collector exits before stream setup.
 
 ## Wideband surveys
 
@@ -668,6 +673,13 @@ including windows dropped before delivery. The `session` uses the same
 identifier format as `source`. Missing-window counts measure sequence gaps for
 the currently retained session, not missing I/Q samples. If these fields are
 omitted, HA accepts the legacy mean-only report and does not claim continuity.
+
+An optional `acquisition.reference_id` identifies comparable power settings.
+Supply exactly 32 lowercase hexadecimal characters or omit the field. Keep
+it stable across comparable reports. Adding, removing or changing the ID
+restarts learning and clears that source's waterfall. A reference change
+does not permit a replayed timestamp or a repeated sequence in the same
+continuous session. Never use a credential or device identifier as this ID.
 
 Wi-Fi relays use `kind: "wifi_cache"`, `source`, `measured_at`, `state`, and an
 `interfaces` list. Optionally report `backend` as `iw`, `nl80211` or `null`;

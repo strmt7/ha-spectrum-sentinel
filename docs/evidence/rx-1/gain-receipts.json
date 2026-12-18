@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://pothosware.github.io/SoapySDR/doxygen/latest/Device_8h.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4079f8fdf937d4dea56640ba0897721400852e0d6e452503ad53ed6923e77200",
+    "chars": 193426,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6cb589f64f70e1dd5094376f39c7a78dffa96fb999854f436f1ec96745ceb9ed",
+    "chars": 48310,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapyHackRF/blob/master/HackRF_Settings.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "050c98af0bd522cce11c531eb8272e0cc3121558507b2bd859943912e91a03bc",
+    "chars": 27887,
+    "reviewable": true
+  }
+]

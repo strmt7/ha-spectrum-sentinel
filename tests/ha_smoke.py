@@ -2222,6 +2222,46 @@ async def run(config_dir):
                         "step_hz": 10_000,
                         "peak_hold_db": [-72, -32, -32, -72],
                     }
+                    # Same source, unit, duration and frequency grid. A scale
+                    # change alone must not produce an event or retain old bins.
+                    burst_start = time.time() - 26
+                    for index in range(11):
+                        reference = ("a" if index < 8 else "b") * 32
+                        burst = {
+                            **payload,
+                            "measured_at": burst_start + index,
+                            "values_db": [-80] * 4
+                            if index < 8
+                            else [-80, -50, -50, -80],
+                            "acquisition": {
+                                "mode": "burst",
+                                "window_s": 0.002,
+                                "reference_id": reference,
+                            },
+                        }
+                        async with client.post(
+                            endpoint, json=burst, headers=auth
+                        ) as received:
+                            assert received.status == 202, await received.text()
+                        if index in (7, 10):
+                            check = await ws_call(
+                                admin,
+                                next(admin_ids),
+                                DOMAIN + "/snapshot",
+                                view="power",
+                                source="isolated",
+                            )
+                            assert check["alarm"] is (False if index == 7 else None)
+                            assert len(check["power"]["waterfall"]) == (
+                                8 if index == 7 else 3
+                            )
+                            assert not check[
+                                "recent_rises"
+                            ] and reference not in json.dumps(check)
+                        await asyncio.sleep(0.1)
+                    print(
+                        "PASS: changed burst reference retired the baseline without an RF rise"
+                    )
                     advisory_calls = []
                     notified = asyncio.Event()
 

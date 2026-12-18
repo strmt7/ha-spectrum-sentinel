@@ -66,6 +66,53 @@ class FeedTests(unittest.TestCase):
         for i in range(8):
             self.submit(NOW + i)
 
+    def test_reference_change_restarts_baseline_without_a_false_rise(self):
+        settings = {"mode": "burst", "window_s": 0.1}
+        a, b = ({**settings, "reference_id": key * 32} for key in ("a", "b"))
+        for old, new in ((a, b), (settings, b), (a, settings)):
+            self.feed = PowerFeed()
+            for i in range(8):
+                self.submit(NOW + i, acquisition=old)
+            self.assertEqual(self.status(NOW + 7), "observing")
+            for i in range(8, 11):
+                self.submit(NOW + i, [-55] * 8, acquisition=new)
+            self.assertEqual(self.status(NOW + 10), "learning")
+            self.assertIsNone(self.feed.alarm(NOW + 10))
+            detail = self.feed.detail("receiver_upstairs", NOW + 10)
+            self.assertEqual(len(detail["waterfall"]), 3)
+            self.assertIsNone(detail["baseline_db"])
+            for i in range(11, 19):
+                self.submit(NOW + i, [-55 if i < 16 else -35] * 8, acquisition=new)
+            self.assertTrue(self.feed.alarm(NOW + 18))
+            self.submit(NOW + 19, acquisition=old)
+            self.assertIsNone(self.feed.alarm(NOW + 19))
+            self.assertEqual(self.status(NOW + 19), "learning")
+
+    def test_malformed_reference_does_not_replace_baseline_or_relax_sequence(self):
+        capture = {
+            "mode": "continuous",
+            "session": "current",
+            "sequence": 1,
+            "window_s": 1,
+            "reference_id": "a" * 32,
+        }
+        self.submit(NOW, acquisition=capture)
+        for value in (None, False, 12, {}, [], "a" * 31, "a" * 33, "A" * 32, "z" * 32):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, "reference"),
+            ):
+                self.submit(
+                    NOW + 1,
+                    acquisition={**capture, "sequence": 2, "reference_id": value},
+                )
+        with self.assertRaisesRegex(ValueError, "sequence"):
+            self.submit(NOW + 1, acquisition={**capture, "reference_id": "b" * 32})
+        self.submit(NOW + 1, acquisition={**capture, "sequence": 2})
+        self.assertEqual(
+            len(self.feed.detail("receiver_upstairs", NOW + 1)["waterfall"]), 2
+        )
+
     def test_resume_retires_alarm_baseline_and_candidate_but_preserves_sequence(self):
         uid = "receiver_upstairs"
         watch = ReceiverWatch([uid], started=0)
