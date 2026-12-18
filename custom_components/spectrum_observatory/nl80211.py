@@ -48,7 +48,7 @@ STA_INACTIVE_TIME, STA_BEACON_SIGNAL_AVG, STA_ACK_SIGNAL, STA_ACK_SIGNAL_AVG = (
     35,
 )
 MAX_CHAINS = 4
-SURVEY_RX, SURVEY_TX = 7, 8
+SURVEY_EXT_BUSY, SURVEY_RX, SURVEY_TX, SURVEY_BSS_RX = 6, 7, 8, 11
 SURVEY_FREQUENCY_OFFSET = 12
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
 NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
@@ -88,6 +88,8 @@ class SurveyCounters(NamedTuple):
     busy: int | None
     receive: int | None = None
     transmit: int | None = None
+    bss_rx: int | None = None
+    ext_busy: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,6 +401,8 @@ def _survey(messages, index, wdev):
                 SURVEY_BUSY,
                 SURVEY_RX,
                 SURVEY_TX,
+                SURVEY_BSS_RX,
+                SURVEY_EXT_BUSY,
             ),
         )
         if info is None:
@@ -414,6 +418,8 @@ def _survey(messages, index, wdev):
                 _scalar(info, SURVEY_BUSY, _U64),
                 _scalar(info, SURVEY_RX, _U64),
                 _scalar(info, SURVEY_TX, _U64),
+                _scalar(info, SURVEY_BSS_RX, _U64),
+                _scalar(info, SURVEY_EXT_BUSY, _U64),
             )
     return reading
 

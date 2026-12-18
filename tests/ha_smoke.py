@@ -1334,6 +1334,74 @@ async def check_rf_suspend(
     )
 
 
+async def check_local_channel_times(runtime, admin, ids, integration, kernel):
+    """Run Core's own observer without an uploader, host command or radio."""
+    observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
+
+    async def missing_iw(*args):
+        assert args == ("dev",)
+        raise FileNotFoundError
+
+    def snapshot(active, local, extension, wdev):
+        return [
+            kernel.InterfaceSnapshot(
+                4,
+                (),
+                kernel.SurveyCounters(
+                    5180, None, active, None, bss_rx=local, ext_busy=extension
+                ),
+                wdev,
+            )
+        ]
+
+    with (
+        patch.object(integration, "run_iw", new=missing_iw),
+        patch.object(observations, "run_iw", new=missing_iw),
+        patch.object(
+            kernel,
+            "read_snapshot",
+            side_effect=[
+                snapshot(100, 30, 18, 42),
+                snapshot(200, 45, 18, 42),
+                snapshot(300, 90, 35, 43),
+                [],
+            ],
+        ) as read,
+    ):
+        for index in range(4):
+            await runtime.async_refresh()
+            view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert read.call_count == index + 1, "Opening the panel caused another read"
+            [observer] = view["wifi_sources"]
+            assert (
+                observer["id"] == "Home Assistant" and observer["backend"] == "nl80211"
+            )
+            assert not view["power_sources"] and view["alarm"] is None
+            paths = [
+                r
+                for r in view["receiver_paths"]["rows"]
+                if r["kind"] == "wifi_survey" and r["scope"] == "core"
+            ]
+            if index == 3:
+                assert not observer["interfaces"] and not paths
+                continue
+            [interface] = observer["interfaces"]
+            [survey] = interface["survey"]
+            assert survey["busy_pct"] is None and survey["noise_dbm"] is None
+            if index == 1:
+                assert survey["channel_times_ms"] == {
+                    "active": 100,
+                    "bss_rx": 15,
+                    "ext_busy": 0,
+                }
+                assert len(paths) == 1 and paths[0]["state"] == "reported"
+            else:
+                assert "channel_times_ms" not in survey and not paths
+    print(
+        "PASS: built-in Core Wi-Fi survey reached the panel and reset after adapter replacement"
+    )
+
+
 def check_rollback_does_not_revive_observations(hass, entry, integration):
     now = 1_800_000_000.0
     clock = SimpleNamespace(time=lambda: now, monotonic=lambda: steady)
@@ -1905,6 +1973,9 @@ async def run(config_dir):
                     )
                     if previous_refresh := runtime.refresh_task:
                         await asyncio.wait_for(previous_refresh, 9)
+                    await check_local_channel_times(
+                        runtime, admin, admin_ids, integration, kernel
+                    )
                     prior_wifi = runtime.wifi
                     started, release = asyncio.Event(), asyncio.Event()
                     link_started, link_release = asyncio.Event(), asyncio.Event()
@@ -2894,6 +2965,11 @@ async def run(config_dir):
                                         "frequency_mhz": 2412,
                                         "active_ms": 10000,
                                         "busy_ms": 1,
+                                        "channel_times_ms": {
+                                            "active": 10000,
+                                            "bss_rx": 0,
+                                            "ext_busy": 500,
+                                        },
                                         "airtime_ms": {
                                             "active": 10000,
                                             "rx": 0,
@@ -2956,11 +3032,19 @@ async def run(config_dir):
                             "frequency_mhz": 2412,
                             "active_ms": 10000,
                             "busy_ms": 1,
+                            "channel_times_ms": {
+                                "active": 10000,
+                                "bss_rx": 0,
+                                "ext_busy": 500,
+                            },
                             "airtime_ms": {"active": 10000, "rx": 0, "tx": 124},
                             "busy_pct": 0.01,
                             "noise_dbm": None,
                         }
                     ]
+                    print(
+                        "PASS: local BSS and extension channel durations survived relay"
+                    )
                     print(
                         "PASS: Wi-Fi busy duration survived relay and snapshot at 0.01 percent with RX 0 ms and TX 124 ms"
                     )

@@ -1191,17 +1191,28 @@
     return lines;
   }
   function wifiAirtime(survey) {
-    const times = survey?.airtime_ms;
-    if (!boundedInt(times?.active, 1, 0xffffffff) ||
-        ('active_ms' in survey && survey.active_ms !== times.active) ||
-        Object.keys(times).some(key => !['active', 'rx', 'tx'].includes(key))) return null;
+    if (!survey || typeof survey !== 'object') return null;
     const rows = [];
-    for (const [key, label] of [['rx', 'Receiving'], ['tx', 'Transmitting']]) {
-      if (!(key in times)) continue;
-      if (!boundedInt(times[key], 0, times.active)) return null;
-      rows.push({ label, value: times[key] });
+    let active = survey.active_ms;
+    for (const [group, labels] of [
+      ['airtime_ms', [['rx', 'Receiving'], ['tx', 'Transmitting']]],
+      ['channel_times_ms', [['bss_rx', 'Local network receive'], ['ext_busy', 'Extension channel busy']]],
+    ]) {
+      if (!(group in survey)) continue;
+      const times = survey[group];
+      if (!boundedInt(times?.active, 1, 0xffffffff) ||
+          (active !== undefined && active !== times.active) ||
+          Object.keys(times).some(key => key !== 'active' && !labels.some(([name]) => name === key))) return null;
+      active = times.active;
+      const start = rows.length;
+      for (const [key, label] of labels) {
+        if (!(key in times)) continue;
+        if (!boundedInt(times[key], 0, active)) return null;
+        rows.push({ label, value: times[key] });
+      }
+      if (rows.length === start) return null;
     }
-    return rows.length ? { rows, active: times.active } : null;
+    return rows.length ? { rows, active, extended: !!survey.channel_times_ms } : null;
   }
   function airtimeMarks({ rows, active }) {
     return rows.map(({ label, value }) => {
@@ -2511,7 +2522,7 @@
       const measuredBusy = observed?.measuredBusy;
       const airtime = observed?.airtime;
       this.$('wifi-airtime').hidden = !airtime;
-      this.#text('wifi-airtime-note', airtime ? num(airtime.active) + ' ms active on this channel. Each bar uses the same interval.' : '');
+      this.#text('wifi-airtime-note', airtime ? num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;

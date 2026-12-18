@@ -638,7 +638,10 @@ driver row. Association rechecks and the shared deadline still apply.
 **18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
 uses optional receive and transmit counters from the existing Linux survey.
 Both readers, receiver paths, relay and dashboard support either direction
-without requiring access-point records or a busy counter. Hardware accuracy
+without requiring access-point records or a busy counter. The
+[additional channel times](observation-continuity.md#additional-channel-times)
+include local BSS reception and extension-channel occupancy where reported.
+Hardware accuracy
 remains unqualified.
 
 **18 December 2026 clock follow-up.** [Collector clocks and slot reuse](observation-continuity.md#collector-clocks-and-slot-reuse)

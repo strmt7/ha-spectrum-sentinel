@@ -576,7 +576,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(observations, "monotonic", return_value=now),
             ):
                 [row], point = observations._survey_reading(
-                    mhz, -90, active, busy, rx, None, point
+                    nl80211.SurveyCounters(mhz, -90, active, busy, rx), point
                 )
                 self.assertEqual(row.get("busy_issue"), issue)
                 self.assertEqual(row.get("airtime_ms", {}).get("rx"), received)

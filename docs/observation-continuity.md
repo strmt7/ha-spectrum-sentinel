@@ -261,8 +261,8 @@ We checked the [iw 6.17 source archive](https://www.kernel.org/pub/software/netw
 with SHA-256 `7d182e498289ab39b257da6780d562e415377107f50358ee5b55b8cfe40b1e33`.
 Its `survey.c` prints channel receive and transmit times in milliseconds.
 The bundled `nl80211.h` assigns attributes 7 and 8 to RX and TX. The
-readers use these counters from the existing survey response. They
-exclude extension-channel busy time and local BSS receive time.
+readers use these counters from the existing survey response. The
+[additional channel times](#additional-channel-times) stay separate.
 
 Both paths compare consecutive checks of the same interface and channel
 less than 40 seconds apart. Each direction requires two usable unsigned
@@ -288,6 +288,51 @@ qualify physical radios or the accuracy of firmware counters.
 robots-checked HTTP extractions and local record digests.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+## Additional channel times
+
+**Local network receive** counts milliseconds spent receiving frames for
+the local Wi-Fi network (the basic service set, or BSS). **Extension
+channel busy** counts milliseconds the driver sensed a busy extension
+channel. These bars can overlap with receive, transmit or primary busy
+time. Do not add them. Neither establishes packet counts, the source of
+interference or received power. The integration does not identify a
+network, infer an extension frequency or start a scan.
+
+Home Assistant reads these fields locally when Wi-Fi observation is enabled
+and the runtime can access them. No separate program needs to upload data.
+The isolated Core test follows two synthetic local reads through the admin
+WebSocket, then replaces and removes the interface. Opening the panel
+causes no extra read. Hardware visible only outside the runtime may remain
+unavailable.
+
+Both bars use the existing operating-channel survey and comparison rules.
+A driver must mark the channel in use. A second reading must match the
+interface and center frequency within 40 seconds. A missing, reset or
+implausible counter cannot produce a delta. Zero is valid. Losing one
+counter does not invalidate another usable counter. An extension-only
+reading leaves the primary busy percentage unknown.
+
+The optional survey object `channel_times_ms` has an integer `active`
+from 1 through 4,294,967,295 and at least one of `bss_rx` and `ext_busy`.
+Each integer duration must be between zero and `active` inclusive. Any
+other keys are invalid. The active duration must match `airtime_ms.active`
+and `active_ms` when present. Keeping this group separate lets earlier
+relays retain their existing field sets.
+
+[Linux 6.1](https://docs.kernel.org/6.1/driver-api/80211/cfg80211.html#c.survey_info)
+and [Linux 7.3](https://docs.kernel.org/7.3/driver-api/80211/cfg80211.html#c.survey_info)
+document independent flags. In five source releases the nl80211 encoder
+writes extension busy time as attribute 6 and local BSS receive time as
+attribute 11. Both are unsigned 64-bit millisecond counts. In Linux 7.3.9,
+`drivers/net/wireless/mediatek/mt76/mac80211.c` illustrates optional
+local BSS time, and `ralink/rt2x00/rt2800lib.c` under the same wireless
+tree illustrates extension busy time. The [iw source archives](https://www.kernel.org/pub/software/network/iw/)
+for 6.7, 6.9 and 6.17 print extension busy time in `survey.c`. They omit
+local BSS time. The text reader does not estimate it from total receive
+time. See the [source checks](evidence/wifi-airtime/channel-times.json).
+Source and synthetic tests cannot establish the accuracy of firmware
+counters on a physical radio.
 
 ## Wi-Fi driver restrictions
 

@@ -1,0 +1,115 @@
+{
+  "linux": [
+    {
+      "version": "6.1.195",
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.195.tar.xz",
+      "sha256": "b0199736e06457d8d255956ddf57a7585cc875ec4d44745c6665a2ab9ab61a86",
+      "attributes": {
+        "TIME_BSS_RX": 11,
+        "TIME_EXT_BUSY": 6
+      },
+      "encoder": {
+        "TIME_BSS_RX": true,
+        "TIME_EXT_BUSY": true
+      }
+    },
+    {
+      "version": "6.12.122",
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz",
+      "sha256": "9996dbb27157f37ead16b49d64fef540a5a49e87165aeb129dd088d1dfc18f3a",
+      "attributes": {
+        "TIME_BSS_RX": 11,
+        "TIME_EXT_BUSY": 6
+      },
+      "encoder": {
+        "TIME_BSS_RX": true,
+        "TIME_EXT_BUSY": true
+      }
+    },
+    {
+      "version": "6.18.68",
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.68.tar.xz",
+      "sha256": "9d7f704852de64d324b3583de3c639762895dfb4a00ef788a7109ac6591e340b",
+      "attributes": {
+        "TIME_BSS_RX": 11,
+        "TIME_EXT_BUSY": 6
+      },
+      "encoder": {
+        "TIME_BSS_RX": true,
+        "TIME_EXT_BUSY": true
+      }
+    },
+    {
+      "version": "6.6.165",
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.165.tar.xz",
+      "sha256": "d843e7bf83dda952fd3630f3eca90130898c96727af8801eaf12b5b27d6b4d08",
+      "attributes": {
+        "TIME_BSS_RX": 11,
+        "TIME_EXT_BUSY": 6
+      },
+      "encoder": {
+        "TIME_BSS_RX": true,
+        "TIME_EXT_BUSY": true
+      }
+    },
+    {
+      "version": "7.3.9",
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
+      "sha256": "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae",
+      "attributes": {
+        "TIME_BSS_RX": 11,
+        "TIME_EXT_BUSY": 6
+      },
+      "encoder": {
+        "TIME_BSS_RX": true,
+        "TIME_EXT_BUSY": true
+      }
+    }
+  ],
+  "iw": [
+    {
+      "url": "https://www.kernel.org/pub/software/network/iw/iw-6.17.tar.xz",
+      "sha256": "7d182e498289ab39b257da6780d562e415377107f50358ee5b55b8cfe40b1e33"
+    },
+    {
+      "url": "https://www.kernel.org/pub/software/network/iw/iw-6.7.tar.xz",
+      "sha256": "aacf49c266b29d500d73086798a1c652e760c19126a8599fd811850430789a35"
+    },
+    {
+      "url": "https://www.kernel.org/pub/software/network/iw/iw-6.9.tar.xz",
+      "sha256": "3f2db22ad41c675242b98ae3942dbf3112548c60a42ff739210f2de4e98e4894"
+    }
+  ],
+  "pages": [
+    {
+      "url": "https://docs.kernel.org/7.3/driver-api/80211/cfg80211.html",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "d505fa7bfd78a37f287380ff4829cb32f9e5a9843cd3ba50495409293d2fd6d1",
+      "chars": 205990,
+      "reviewable": true
+    },
+    {
+      "url": "https://docs.kernel.org/6.1/driver-api/80211/cfg80211.html",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "782e12bf5d3307ec0c5872d551e6d5ec7e738f116cd35262c101e2234619cdc5",
+      "chars": 196055,
+      "reviewable": true
+    },
+    {
+      "url": "https://www.kernel.org/pub/software/network/iw/",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "7f75d221eb122cbbb2f42e0824827329461dff213f139d1a42552a11d293673a",
+      "chars": 29208,
+      "reviewable": true
+    }
+  ]
+}

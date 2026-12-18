@@ -102,6 +102,7 @@ def _wifi_paths(reading, scope, *, source=None):
         point["noise_dbm"] is not None
         or point.get("busy_pct") is not None
         or bool(point.get("airtime_ms"))
+        or bool(point.get("channel_times_ms"))
         for interface in reading["interfaces"]
         for point in interface.get("survey", ())
     )

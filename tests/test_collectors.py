@@ -63,6 +63,33 @@ class CollectorContractTests(unittest.TestCase):
             "http://127.0.0.1:8123/api/spectrum_observatory/power",
         )
 
+    def test_channel_times_require_one_consistent_interval(self):
+        from custom_components.spectrum_observatory.remote_wifi import _survey
+
+        row = {
+            "frequency_mhz": 2412,
+            "channel_times_ms": {"active": 100, "ext_busy": 0},
+        }
+        [clean] = _survey([row])
+        self.assertEqual(clean["channel_times_ms"], row["channel_times_ms"])
+        self.assertIsNot(clean["channel_times_ms"], row["channel_times_ms"])
+        for invalid in (
+            {"airtime_ms": {"active": 99, "rx": 1}},
+            {"active_ms": 99, "busy_ms": 5},
+            {"busy_issue": "gap"},
+            {"channel_times_ms": {"active": 100, "bss_rx": False}},
+            {"channel_times_ms": {"active": 100, "ext_busy": 101}},
+            {"channel_times_ms": {"active": 100, "rx": 1}},
+            {"channel_times_ms": {"active": 100}},
+            {
+                "channel_times_ms": {"active": 1.0, "ext_busy": 0},
+                "active_ms": 1,
+                "busy_ms": 0,
+            },
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                _survey([{**row, **invalid}])
+
     def test_wifi_airtime_is_independent_and_bounded(self):
         from custom_components.spectrum_observatory.remote_wifi import _survey
 

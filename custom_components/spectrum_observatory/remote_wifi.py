@@ -135,29 +135,38 @@ def _survey(raw):
             or not isinstance(issue, str)
             or issue not in BUSY_ISSUES
             or (
-                "airtime_ms" in row
+                ("airtime_ms" in row or "channel_times_ms" in row)
                 and issue
                 in {"unknown_identity", "channel_changed", "gap", "no_active_time"}
             )
         ):
             raise ValueError("Invalid Wi-Fi busy time explanation")
         clean["busy_issue"] = issue
-    if "airtime_ms" in row:
-        times = row["airtime_ms"]
+    active = clean.get("active_ms")
+    for group, fields in (
+        ("airtime_ms", {"rx", "tx"}),
+        ("channel_times_ms", {"bss_rx", "ext_busy"}),
+    ):
+        if group not in row:
+            continue
+        times = row[group]
         if (
             not isinstance(times, dict)
-            or not times.keys() <= {"active", "rx", "tx"}
-            or not times.keys() & {"rx", "tx"}
+            or not times.keys() <= ({"active"} | fields)
+            or not times.keys() & fields
         ):
             raise ValueError("Invalid Wi-Fi airtime fields")
-        active = times.get("active")
-        if active != clean.get("active_ms", active) or any(
-            not valid_duration(active, times[key])
-            for key in ("rx", "tx")
-            if key in times
+        if active is None:
+            active = times.get("active")
+        if (
+            type(times.get("active")) is not int
+            or active != times["active"]
+            or any(
+                not valid_duration(active, times[key]) for key in fields if key in times
+            )
         ):
             raise ValueError("Invalid Wi-Fi airtime interval")
-        clean["airtime_ms"] = dict(times)
+        clean[group] = dict(times)
     return [clean]
 
 

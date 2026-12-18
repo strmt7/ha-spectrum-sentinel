@@ -121,7 +121,7 @@
     }
     if (mode === 'busy' || mode === 'airtime') {
       const survey = mode === 'airtime'
-        ? [{ frequency_mhz: 2412, airtime_ms: { active: 10000, rx: 4213, tx: 690 } }]
+        ? [{ frequency_mhz: 2412, airtime_ms: { active: 10000, rx: 4213, tx: 690 }, channel_times_ms: { active: 10000, bss_rx: 1329, ext_busy: 0 } }]
         : [{ frequency_mhz: 2412, active_ms: 10000, busy_ms: 1, busy_pct: 0.01, noise_dbm: -94 }];
       const iface = { name: 'Radio 1', state: 'unavailable', channels: [], survey };
       const noise = { ...iface, name: 'Radio 2', survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };

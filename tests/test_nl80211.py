@@ -219,8 +219,83 @@ class NetlinkTests(unittest.TestCase):
         current = row(2412, attr(3), number(4, 250, "Q"), number(5, 120, "Q"))
         for records in ([default, current, historical], [current, historical, default]):
             self.assertEqual(
-                nl80211._survey(records, 8, None), (2412, None, 250, 120, None, None)
+                nl80211._survey(records, 8, None),
+                nl80211.SurveyCounters(2412, None, 250, 120),
             )
+
+    def test_extension_and_local_network_counters_are_independent(self):
+        from custom_components.spectrum_observatory import observations
+        from custom_components.spectrum_observatory.remote_wifi import _survey as relay
+
+        base = 2**40
+        previous = fallback = None
+        for now, extension, local, expected in (
+            (1, 15, 20, {}),
+            (2, 15, 42, {"ext_busy": 0, "bss_rx": 22}),
+            (3, 5, 65, {"bss_rx": 23}),
+            (4, 20, None, {"ext_busy": 15}),
+            (5, 140, 70, {}),
+            (6, 141, 71, {"ext_busy": 1, "bss_rx": 1}),
+            (46, 142, 72, {}),
+        ):
+            active = base + now * 100
+            fields = (
+                number(1, 5180)
+                + attr(3)
+                + number(4, active, "Q")
+                + number(6, base + extension, "Q")
+            )
+            if local is not None:
+                fields += number(11, base + local, "Q")
+            text = (
+                f"frequency: 5180 MHz [in use]\nchannel active time: {active} ms\n"
+                f"extension channel busy time: {base + extension} ms\n"
+            )
+            with (
+                self.subTest(now=now),
+                patch.object(observations, "monotonic", return_value=now),
+            ):
+                raw = nl80211._survey([genl(51, attr(84, fields))], 8, None)
+                native, previous = observations._survey_reading(raw, previous)
+                iw, fallback = observations._survey(text, fallback)
+                for rows, keys in (
+                    (native, expected),
+                    (iw, {k: v for k, v in expected.items() if k == "ext_busy"}),
+                ):
+                    self.assertEqual(relay(rows), rows)
+                    self.assertIsNone(rows[0]["busy_pct"])
+                    self.assertNotIn("airtime_ms", rows[0])
+                    self.assertEqual(
+                        rows[0].get("channel_times_ms"),
+                        {"active": 100, **keys} if keys else None,
+                    )
+        self.assertEqual(
+            observations._survey(
+                text + "extension channel busy time: 0 ms\n", fallback
+            ),
+            ([], None),
+        )
+        for key in (6, 11):
+            self.assertIsNone(
+                nl80211._survey(
+                    [genl(51, attr(84, fields + number(key, 0, "Q")))], 8, None
+                )
+            )
+        raw = nl80211._survey(
+            [
+                genl(
+                    51,
+                    attr(
+                        84,
+                        number(1, 5180) + attr(3) + number(11, 3) + number(6, 0, "Q"),
+                    ),
+                )
+            ],
+            8,
+            None,
+        )
+        self.assertIsNone(raw.bss_rx)
+        self.assertEqual(raw.ext_busy, 0)
 
     def test_survey_airtime_matches_iw_and_drops_reset_or_missing_fields(self):
         from custom_components.spectrum_observatory import observations
@@ -250,7 +325,7 @@ class NetlinkTests(unittest.TestCase):
                 patch.object(observations, "monotonic", return_value=index + 1),
             ):
                 raw = nl80211._survey([genl(51, attr(84, fields))], 8, None)
-                native, raw_previous = observations._survey_reading(*raw, raw_previous)
+                native, raw_previous = observations._survey_reading(raw, raw_previous)
                 iw, text_previous = observations._survey(text, text_previous)
                 self.assertEqual(native, iw)
                 self.assertEqual(relay(iw), iw)
@@ -286,9 +361,9 @@ class NetlinkTests(unittest.TestCase):
             "custom_components.spectrum_observatory.observations.monotonic",
             side_effect=[1, 2, 3],
         ):
-            _, previous = _survey_reading(*survey(number(12, 5)), None)
-            changed, previous = _survey_reading(*survey(number(12, 15), 200), previous)
-            stable, _ = _survey_reading(*survey(number(12, 15), 300), previous)
+            _, previous = _survey_reading(survey(number(12, 5)), None)
+            changed, previous = _survey_reading(survey(number(12, 15), 200), previous)
+            stable, _ = _survey_reading(survey(number(12, 15), 300), previous)
         self.assertIsNone(changed[0]["busy_pct"])
         self.assertEqual(stable[0]["busy_pct"], 50)
         self.assertEqual(stable[0]["frequency_mhz"], 915.015)
@@ -335,7 +410,9 @@ class NetlinkTests(unittest.TestCase):
         self.assertEqual(len(snapshots), 1)
         self.assertEqual(snapshots[0].index, 8)
         self.assertEqual(snapshots[0].records[0], (2412, -54, 15))
-        self.assertEqual(snapshots[0].survey, (2412, -95, 1000, 400, None, None))
+        self.assertEqual(
+            snapshots[0].survey, nl80211.SurveyCounters(2412, -95, 1000, 400)
+        )
         self.assertNotIn("private", repr(snapshots))
 
     def test_no_registered_family_returns_no_interfaces_without_probing_again(self):

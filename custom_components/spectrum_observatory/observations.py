@@ -45,7 +45,7 @@ _AGE = re.compile(r"last seen:\s+(\d{1,10})\s+ms ago")
 _SURVEY_FREQ = re.compile(r"frequency:\s+(\d{1,6})\s+MHz(\s+\[in use\])?")
 _SURVEY_NOISE = re.compile(r"noise:\s+(-?\d{1,3})\s+dBm")
 _SURVEY_TIME = re.compile(
-    r"channel (active|busy|receive|transmit) time:\s+(\d{1,20})\s+ms"
+    r"(channel (?:active|busy|receive|transmit)|extension channel busy) time:\s+(\d{1,20})\s+ms"
 )
 
 
@@ -180,13 +180,18 @@ def _survey(text, previous, *, identity_known=True):
                 if match[1] in times:
                     return [], None
                 times[match[1]] = int(match[2])
+    if frequency is None:
+        return [], None
     return _survey_reading(
-        frequency,
-        noise,
-        times.get("active"),
-        times.get("busy"),
-        times.get("receive"),
-        times.get("transmit"),
+        nl80211.SurveyCounters(
+            frequency,
+            noise,
+            times.get("channel active"),
+            times.get("channel busy"),
+            receive=times.get("channel receive"),
+            transmit=times.get("channel transmit"),
+            ext_busy=times.get("extension channel busy"),
+        ),
         previous,
         identity_known=identity_known,
     )
@@ -242,25 +247,22 @@ def _comparison_issue(point, previous, identity_known):
     return None
 
 
-def _survey_reading(
-    frequency,
-    noise,
-    active_time,
-    busy_time,
-    receive,
-    transmit,
-    previous,
-    *,
-    identity_known=True,
-):
-    if frequency is None or not 100 <= frequency <= 100_000:
+def _survey_reading(reading: nl80211.SurveyCounters, previous, *, identity_known=True):
+    frequency, noise, active_time = reading.frequency, reading.noise, reading.active
+    if not 100 <= frequency <= 100_000:
         return [], None
     if noise is not None and not -127 <= noise <= 0:
         noise = None
     checked = monotonic()
     counters = {}
     if active_time is not None and 0 <= active_time < 2**64:
-        for key, value in (("busy", busy_time), ("rx", receive), ("tx", transmit)):
+        for key, value in (
+            ("busy", reading.busy),
+            ("rx", reading.receive),
+            ("tx", reading.transmit),
+            ("bss_rx", reading.bss_rx),
+            ("ext_busy", reading.ext_busy),
+        ):
             if value is not None and 0 <= value <= active_time:
                 counters[key] = value
     point = (
@@ -279,6 +281,7 @@ def _survey_reading(
         # A missing or reset direction cannot supply a delta. Other counters
         # on the same channel may still be comparable.
         airtime = {}
+        channel_times = {}
         for key, value in counters.items():
             if key not in previous.counters:
                 continue
@@ -293,7 +296,12 @@ def _survey_reading(
                 else:
                     row["busy_issue"] = "invalid_interval"
             elif valid_duration(active, delta):
-                airtime[key] = delta
+                if key in ("rx", "tx"):
+                    airtime[key] = delta
+                else:
+                    channel_times[key] = delta
+        if channel_times:
+            row["channel_times_ms"] = {"active": active, **channel_times}
         if airtime:
             row["airtime_ms"] = {"active": active, **airtime}
     return [row], point
@@ -335,7 +343,7 @@ async def _read_native_cache(previous):
         key = (snap.index, snap.wdev)
         survey, counts = (
             _survey_reading(
-                *snap.survey, old.get(key), identity_known=snap.wdev is not None
+                snap.survey, old.get(key), identity_known=snap.wdev is not None
             )
             if snap.survey
             else ([], None)

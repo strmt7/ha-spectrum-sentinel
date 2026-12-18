@@ -500,7 +500,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
-    return fits(plot) && bars.length === 2 && bars[0].value === 4213 && bars[1].value === 690 &&
+    return fits(plot) && bars.length === 4 && bars[0].value === 4213 && bars[1].value === 690 &&
+      bars[2].value === 1329 && bars[3].value === 0 &&
+      plot.textContent.includes('Local network receive') && plot.textContent.includes('Extension channel busy') &&
       bars.every(bar => bar.max === 10000 && bar.getBoundingClientRect().width > 100) &&
       Array.from(plot.querySelectorAll('li, span')).every(fits);
   };

@@ -1333,6 +1333,34 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('channel counters do not imply primary busy time or signal power', async t => {
+  const survey = { frequency_mhz: 5180, channel_times_ms: {active: 200, ext_busy: 0, bss_rx: 14} };
+  const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [survey] };
+  const source = { id: 'relay', state: 'waiting', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('overview-wifi-plot').dataset.kind, 'airtime');
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-power').textContent, 'No report');
+  get('go-sources').click();
+  const bars = () => [...get('wifi-airtime-bars').querySelectorAll('meter')];
+  assert.deepEqual(bars().map(bar => [bar.value, bar.max]), [[14, 200], [0, 200]]);
+  assert.match(get('wifi-airtime-note').textContent, /overlap/);
+  survey.airtime_ms = {active: 200, rx: 30};
+  for (const change of [{active: 199}, {ext_busy: true}, {bss_rx: -1}, {tx: 12}, {bss_rx: 201}]) {
+    survey.channel_times_ms = {active: 200, bss_rx: 14, ...change};
+    get('refresh').click();
+    await tick();
+    assert.equal(bars().length, 0);
+  }
+  delete survey.channel_times_ms;
+  get('refresh').click();
+  await tick();
+  assert.equal(bars().length, 1);
+  assert.doesNotMatch(get('wifi-airtime-note').textContent, /overlap/);
+});
+
 test('independent receive and transmit time works without a busy or noise reading', async t => {
   const survey = { frequency_mhz: 2412, airtime_ms: { active: 500, rx: 0, tx: 220 } };
   const iface = { name: 'adapter', state: 'unavailable', channels: [], survey: [survey] };
