@@ -1060,6 +1060,21 @@
       return row;
     });
   }
+  const surveyIssues = new Map([
+    ['not_supported', 'Linux reported that this channel survey request is unsupported.'],
+    ['denied', 'Linux denied access to the channel survey.'],
+    ['timeout', 'The channel survey check timed out.'],
+    ['unavailable', 'The channel survey could not be read.'],
+    ['no_reading', 'No usable survey reading for the operating channel.'],
+    ['imprecise_frequency', 'The survey frequency was too imprecise to match this channel.'],
+  ]);
+  function surveyIssue(row) {
+    if (!['fresh', 'waiting', 'unavailable'].includes(row?.state) ||
+        !['iw', 'nl80211'].includes(row.backend) || row.survey?.length) return '';
+    if (row.backend === 'iw' && ['not_supported', 'denied'].includes(row.survey_issue)) return '';
+    if (row.backend !== 'iw' && row.survey_issue === 'imprecise_frequency') return '';
+    return surveyIssues.get(row.survey_issue) ?? '';
+  }
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
@@ -1974,8 +1989,9 @@
       this.$('wifi-airtime').hidden = !airtime;
       this.#text('wifi-airtime-note', airtime ? num(airtime.active) + ' ms active on this channel. Each bar uses the same interval.' : '');
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
-      this.$('wifi-survey').hidden = !survey;
-      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
+      const issue = surveyIssue(observed);
+      this.$('wifi-survey').hidden = !survey && !issue;
+      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : issue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;

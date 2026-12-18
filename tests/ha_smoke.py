@@ -2497,6 +2497,7 @@ async def run(config_dir):
                             {
                                 "name": "wlan1",
                                 "state": "fresh",
+                                "survey_issue": "not_supported",
                                 "channels": [
                                     {
                                         "frequency_mhz": 915.005,
@@ -2538,6 +2539,14 @@ async def run(config_dir):
                     ]
                     print(
                         "PASS: Wi-Fi busy duration survived relay and snapshot at 0.01 percent with RX 0 ms and TX 124 ms"
+                    )
+                    assert (
+                        reporting["survey_issue"] == "not_supported"
+                        and not reporting["survey"]
+                    )
+                    assert "survey_issue" not in idle
+                    print(
+                        "PASS: relay survey status stayed separate from sibling measurements and cached access points"
                     )
                     [channel] = reporting["channels"]
                     assert channel["relative_signal"] == relative

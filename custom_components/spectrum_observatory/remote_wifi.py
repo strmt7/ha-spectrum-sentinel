@@ -10,6 +10,7 @@ from .nl80211 import MAX_CHAINS
 from .observations import (
     _IFACE,
     MAX_INTERFACES,
+    SURVEY_ISSUES,
     WIFI_BACKENDS,
     _wifi_reading,
     survey_interval,
@@ -328,14 +329,23 @@ class RemoteWifiFeed:
             if bool(channels) != (status == "fresh"):
                 raise ValueError("Wi-Fi status does not match the channel list")
             names.add(name)
-            clean.append(
-                {
-                    "name": name,
-                    "state": status,
-                    "channels": channels,
-                    "survey": _survey(item.get("survey", [])),
-                }
-            )
+            survey = _survey(item.get("survey", []))
+            interface = {
+                "name": name,
+                "state": status,
+                "channels": channels,
+                "survey": survey,
+            }
+            if "survey_issue" in item:
+                issue = item["survey_issue"]
+                if (
+                    survey
+                    or not isinstance(issue, str)
+                    or issue not in SURVEY_ISSUES.get(backend, ())
+                ):
+                    raise ValueError("Invalid Wi-Fi survey status")
+                interface["survey_issue"] = issue
+            clean.append(interface)
         flags = {item["state"] for item in clean}
         expected = next(
             (flag for flag in ("fresh", "waiting", "unavailable") if flag in flags),

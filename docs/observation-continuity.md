@@ -431,3 +431,40 @@ conflicts and bounds. [Isolated Core](../tests/ha_smoke.py) checks the
 admin response. [Panel tests](../tests/panel.test.mjs) cover missing bands
 and stale counts. [Research receipts](evidence/phyant/receipts.json)
 identify the source pages. Physical antenna wiring remains unverified.
+
+## Missing operating-channel surveys
+
+On Radio sources, choose a Wi-Fi observer to see why its current check
+has no channel survey. A working access-point cache can coexist with
+any of these results. The next valid survey replaces the explanation.
+The first counter observation after a gap establishes a new baseline.
+
+| Optional interface field `survey_issue` | What the check established |
+| --- | --- |
+| `not_supported` | The native Linux survey request returned EOPNOTSUPP. The outcome applies to this request on this interface. |
+| `denied` | The native request returned EACCES or EPERM. The capability remains unknown. |
+| `timeout` | The operation or its shared time budget expired. |
+| `unavailable` | The read failed. A generic iw failure cannot establish the kernel error. |
+| `no_reading` | No usable operating-channel measurement or counter baseline could be extracted. |
+| `imprecise_frequency` | A whole-MHz iw result could refer to a fractional center in the cache. The observer discarded the ambiguous reading. |
+
+Older reports can omit the field. The relay accepts it only with an empty
+or absent survey and a matching backend. Only fixed codes travel through
+the snapshot. No raw error messages are exposed. These outcomes neither
+establish a quiet channel nor qualify a device for spectrum capture.
+The reader adds no query, retry or scan.
+
+The [Linux survey handler](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L13220-L13246)
+returns EOPNOTSUPP when the driver has no survey callback and can also
+propagate a driver error. The [advertised command list](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L3394-L3421)
+does not establish which counters the driver will supply.
+See [nl80211](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html),
+[optional survey fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info),
+[channel timing](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html#survey-based-algorithm)
+and [Python error codes](https://docs.python.org/3/library/errno.html).
+[Review receipts](evidence/surveyreason/receipts.json) identify the source pages.
+
+[Wire and relay tests](../tests/test_nl80211.py) exercise failure,
+recovery and legacy frames. [Core fixtures](../tests/ha_smoke.py) pair
+one adapter's missing survey with another adapter's valid durations.
+These are simulated outcomes, independent of physical driver qualification.

@@ -1232,6 +1232,53 @@ test('independent receive and transmit time works without a busy or noise readin
   assert.ok(get('overview-wifi-plot').hidden);
 });
 
+test('channel survey explanations follow the selected adapter and clear on expiry or recovery', async t => {
+  const local = live.wifi_sources[0];
+  const iface = { ...local.interfaces[0], survey: [], survey_issue: 'denied' };
+  const source = { ...local, backend: 'nl80211', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const status = root.querySelector('#wifi-survey');
+  const update = async () => { root.querySelector('#refresh').click(); await tick(); };
+  source.interfaces.push({ ...iface, name: 'other', survey_issue: 'timeout' });
+  await update();
+  const select = root.querySelector('#wifi-select');
+  select.value = source.id + ':other';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.match(status.textContent, /timed out/);
+  select.value = source.id + ':' + iface.name;
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.match(status.textContent, /denied access/);
+  for (const [backend, issue, label] of [
+    ['nl80211', 'denied', /denied access/], ['nl80211', 'not_supported', /unsupported/],
+    ['iw', 'imprecise_frequency', /too imprecise/], ['iw', 'timeout', /timed out/],
+    ['iw', 'no_reading', /No usable/], ['nl80211', 'unavailable', /could not be read/],
+  ]) {
+    source.backend = backend;
+    iface.survey_issue = issue;
+    await update();
+    assert.equal(status.hidden, false);
+    assert.match(status.textContent, label);
+    assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
+    assert.equal(root.querySelector('#wifi-channel-viz').hidden, false);
+  }
+  for (const issue of ['private', 'imprecise_frequency', null, ['denied']]) {
+    iface.survey_issue = issue;
+    await update();
+    assert.equal(status.hidden, true);
+    assert.equal(status.textContent, '');
+  }
+  iface.survey_issue = 'denied';
+  source.state = 'stale';
+  await update();
+  assert.equal(status.hidden, true);
+  source.state = 'fresh';
+  iface.survey = [{frequency_mhz: 2412, busy_pct: 0, noise_dbm: -90}];
+  await update();
+  assert.match(status.textContent, /0% busy/);
+  assert.doesNotMatch(status.textContent, /denied/);
+});
+
 test('a denied AP dump can still supply an operating-channel survey', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], state: 'unavailable', channels: [] };

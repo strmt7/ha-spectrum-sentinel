@@ -96,6 +96,7 @@ class InterfaceSnapshot:
     records: tuple[tuple[int | float, float | RelativeSignal, int], ...] | None
     survey: SurveyCounters | None
     wdev: int | None = field(default=None, repr=False)
+    survey_issue: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -456,11 +457,20 @@ def read_snapshot(*, dump=_kernel_dump):
             records = _records(request(family, GET_SCAN, index), index, wdev)
         except OSError:
             records = None
+        issue = None
         try:
             survey = _survey(request(family, GET_SURVEY, index), index, wdev)
-        except OSError:
+        except OSError as err:
             survey = None
-        snapshots.append(InterfaceSnapshot(index, records, survey, wdev))
+            if isinstance(err, TimeoutError):
+                issue = "timeout"
+            elif err.errno == errno.EOPNOTSUPP:
+                issue = "not_supported"
+            elif err.errno in (errno.EACCES, errno.EPERM):
+                issue = "denied"
+            else:
+                issue = "unavailable"
+        snapshots.append(InterfaceSnapshot(index, records, survey, wdev, issue))
     return snapshots
 
 

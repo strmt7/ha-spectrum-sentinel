@@ -421,6 +421,26 @@ class BluetoothCheckTests(unittest.TestCase):
 
 
 class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_iw_errors_do_not_infer_driver_capabilities(self):
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface wifi0"
+            if args[2] == "scan" or error is None:
+                return ""
+            raise error
+
+        for error, issue in (
+            (TimeoutError(), "timeout"),
+            (PermissionError("private"), "unavailable"),
+            (None, "no_reading"),
+        ):
+            with self.subTest(error=error):
+                reading = await read_wifi_cache(run)
+                [row] = reading["interfaces"]
+                self.assertEqual(row["survey_issue"], issue)
+                self.assertEqual(row["state"], "waiting")
+                self.assertNotIn("private", repr(reading))
+
     async def test_iw_survey_cannot_identify_sub_mhz_center(self):
         async def run(*args):
             if args == ("dev",):
@@ -434,6 +454,9 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         previous = {}
         reading = await read_wifi_cache(run, previous)
         self.assertEqual(reading["interfaces"][0]["survey"], [])
+        self.assertEqual(
+            reading["interfaces"][0]["survey_issue"], "imprecise_frequency"
+        )
         self.assertEqual(
             reading["interfaces"][0]["channels"][0]["frequency_mhz"], 915.5
         )

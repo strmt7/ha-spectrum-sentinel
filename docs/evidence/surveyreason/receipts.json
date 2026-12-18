@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "895cc2901d9cc37a9438f0e8a3ff2fd094b90cfeb8648adca0bb569eaaf57c99",
+    "chars": 42145,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/errno.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2151e732207a65cbf12c1f6dbc275faa6ef06bfc4007cfc5c9e550a3c43f7b9f",
+    "chars": 29209,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "995daa49416e4c2145669e3e07a546b863398cb1a9c58c88b3b994acc7671819",
+    "chars": 31838,
+    "reviewable": true
+  }
+]

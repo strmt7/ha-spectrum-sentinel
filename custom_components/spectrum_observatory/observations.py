@@ -25,6 +25,11 @@ MAX_BLE_RECORDS = 2048
 MAX_BLE_SCANNERS = 16
 MAX_INTERFACES = nl80211.MAX_INTERFACES
 WIFI_BACKENDS = ("iw", "nl80211")
+_COMMON_SURVEY_ISSUES = frozenset({"timeout", "unavailable", "no_reading"})
+SURVEY_ISSUES = {
+    "nl80211": _COMMON_SURVEY_ISSUES | {"not_supported", "denied"},
+    "iw": _COMMON_SURVEY_ISSUES | {"imprecise_frequency"},
+}
 MAX_IW_OUTPUT = 768 * 1024
 _IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}\Z")
 _FREQ = re.compile(r"freq:\s+(\d{1,6})(?:\.(\d{1,3})|\s+MHz)?")
@@ -250,6 +255,13 @@ def _survey_reading(
     return [row], point
 
 
+def _interface_result(name, state, channels, survey, issue):
+    result = {"name": name, "state": state, "channels": channels, "survey": survey}
+    if not survey:
+        result["survey_issue"] = issue or "no_reading"
+    return result
+
+
 def _interface_reading(interfaces, backend):
     states = {item["state"] for item in interfaces}
     state = next(
@@ -283,7 +295,7 @@ async def _read_native_cache(previous):
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
         interfaces.append(
-            {"name": name, "state": state, "channels": channels, "survey": survey}
+            _interface_result(name, state, channels, survey, snap.survey_issue)
         )
     return _interface_reading(interfaces, "nl80211")
 
@@ -348,11 +360,13 @@ async def read_wifi_cache(run, previous=None):
             channels, state = [], "unavailable"
         else:
             state = "fresh" if channels else "waiting"
+        issue = None
         try:
             survey, point = _survey(
                 await run("dev", name, "survey", "dump"), old.get(names[name])
             )
-        except (OSError, TimeoutError):
+        except OSError as err:
+            issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"
             survey, point = [], None
         # iw 6.17 survey.c omits offsets. Never attribute a truncated
         # survey or carry its counters forward if a matching offset is visible.
@@ -362,10 +376,11 @@ async def read_wifi_cache(run, previous=None):
             < survey[0]["frequency_mhz"] + 1
             for row in channels
         ):
+            issue = "imprecise_frequency"
             survey, point = [], None
         if point is not None and names[name] is not None:
             previous[names[name]] = point
-        return {"name": name, "state": state, "channels": channels, "survey": survey}
+        return _interface_result(name, state, channels, survey, issue)
 
     interfaces = await asyncio.gather(*(read_interface(name) for name in names))
     return _interface_reading(interfaces, "iw")

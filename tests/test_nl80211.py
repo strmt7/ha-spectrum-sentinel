@@ -393,6 +393,53 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_survey_outcome_is_scoped_and_recovers_without_a_retry(self):
+        from custom_components.spectrum_observatory.observations import (
+            _read_native_cache,
+        )
+
+        kernel = KernelFixture()
+        real_read = nl80211.read_snapshot
+
+        def dump(*args):
+            result = kernel.dump(*args)
+            if args[1] == nl80211.GET_SURVEY:
+                if isinstance(outcome, OSError):
+                    raise outcome
+                if outcome is not None:
+                    return outcome
+            return result
+
+        counters = {}
+        with patch.object(
+            nl80211, "read_snapshot", side_effect=lambda: real_read(dump=dump)
+        ):
+            for outcome, expected in (
+                (OSError(errno.EOPNOTSUPP, "private"), "not_supported"),
+                (PermissionError(errno.EACCES, "private"), "denied"),
+                (PermissionError(errno.EPERM, "private"), "denied"),
+                (TimeoutError("private"), "timeout"),
+                (OSError(errno.ENODEV, "private"), "unavailable"),
+                ([], "no_reading"),
+                (None, None),
+            ):
+                with self.subTest(outcome=outcome):
+                    kernel.calls.clear()
+                    reading = await _read_native_cache(counters)
+                    [row] = reading["interfaces"]
+                    self.assertEqual(row["state"], "fresh")
+                    self.assertEqual(reading["count"], 2)
+                    self.assertEqual(len(kernel.calls), 4)
+                    self.assertNotIn("private", repr(reading))
+                    if expected:
+                        self.assertEqual(row["survey_issue"], expected)
+                        self.assertEqual(row["survey"], [])
+                        self.assertEqual(counters, {})
+                    else:
+                        self.assertNotIn("survey_issue", row)
+                        self.assertEqual(row["survey"][0]["noise_dbm"], -95)
+                        self.assertIsNone(row["survey"][0]["busy_pct"])
+
     @patch("custom_components.spectrum_observatory.observations.sys.platform", "linux")
     @patch(
         "custom_components.spectrum_observatory.observations.asyncio.create_subprocess_exec",
@@ -437,6 +484,51 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RelayTests(unittest.TestCase):
+    def test_survey_issue_is_backend_specific_optional_and_never_a_measurement(self):
+        feed = RemoteWifiFeed()
+        interface = {"name": "wifi0", "state": "waiting", "channels": []}
+
+        def send(backend, at, **extra):
+            feed.accept(
+                {
+                    "source": "bridge",
+                    "measured_at": at,
+                    "state": "waiting",
+                    "backend": backend,
+                    "interfaces": [{**interface, **extra}],
+                },
+                at,
+            )
+
+        send("iw", 100, survey_issue="imprecise_frequency")
+        for backend, issue in (
+            ("iw", "denied"),
+            ("iw", "not_supported"),
+            ("nl80211", "imprecise_frequency"),
+            ("nl80211", "private"),
+            ("nl80211", []),
+            (None, "timeout"),
+        ):
+            with self.assertRaises(ValueError):
+                send(backend, 101, survey_issue=issue)
+        with self.assertRaises(ValueError):
+            send(
+                "nl80211",
+                101,
+                survey_issue="denied",
+                survey=[{"frequency_mhz": 2412, "noise_dbm": -95}],
+            )
+        self.assertEqual(
+            feed.summary(101)[0]["interfaces"][0]["survey_issue"], "imprecise_frequency"
+        )
+        send("nl80211", 101, survey_issue="denied")
+        self.assertEqual(
+            feed.summary(101)[0]["interfaces"][0]["survey_issue"], "denied"
+        )
+        self.assertEqual(feed.summary(150)[0]["interfaces"], [])
+        send("nl80211", 151)
+        self.assertNotIn("survey_issue", feed.summary(151)[0]["interfaces"][0])
+
     def test_preserves_only_known_backend_labels(self):
         feed = RemoteWifiFeed()
         base = {

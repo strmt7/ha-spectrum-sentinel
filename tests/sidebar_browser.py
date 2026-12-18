@@ -92,6 +92,9 @@ function verify() {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
     if (mode === 'empty') {
+      const reason = root.querySelector('#wifi-survey');
+      if (!visible(reason) || !reason.textContent.includes('survey request is unsupported') ||
+          reason.scrollWidth > reason.clientWidth + 1) return fail('Missing or clipped survey outcome');
       const antennas = root.querySelector('#wifi-antennas');
       if (!visible(antennas) || antennas.scrollWidth > antennas.clientWidth + 1 ||
           !antennas.textContent.includes('2 of 3') || !antennas.textContent.includes('2 listed'))
@@ -927,7 +930,7 @@ def exercise(root, session, output):
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
-        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1790),
+        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1870),
         ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
     marks = {
