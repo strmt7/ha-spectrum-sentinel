@@ -28,6 +28,13 @@
   const eventClock = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
   const num = value => Number.isFinite(value) ? nformat.format(value) : '—';
   const mhz = hz => Number.isFinite(hz) ? `${fformat.format(hz / 1e6)} MHz` : '—';
+  const frequencyWidth = hz => hz >= 1e6 ? mhz(hz) : hz >= 1000
+    ? fformat.format(hz / 1000) + ' kHz' : fformat.format(hz) + ' Hz';
+  function powerCaption(unit) {
+    const reference = unit === 'dBFS' ? 'digital full scale'
+      : unit === 'dBm' ? '0 dBm = 1 mW' : 'source-specific scale';
+    return `${unit} per bin · ${reference} · frequency in MHz`;
+  }
   const fmtTime = at => Number.isFinite(at) ? clock.format(new Date(at * 1000)) : '—';
   const stateNames = {
     fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking rise', elevated: 'Sustained rise', learning: 'Learning baseline',
@@ -385,7 +392,7 @@
       if (fresh && boundedInt(center, 1, 1e12)) {
         channel.push(mhz(center));
         if (boundedInt(width, 1, 2e12) && width < 2 * center && 2 * center + width <= 2e12) {
-          const label = width >= 1e6 ? mhz(width) : width >= 1000 ? fformat.format(width / 1000) + ' kHz' : num(width) + ' Hz';
+          const label = frequencyWidth(width);
           channel.push(label + ' wide');
         }
       }
@@ -770,6 +777,9 @@
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
+        #sweep-body .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        #sweep-body .metrics > div:nth-child(3) { grid-column: 1 / -1; }
+        #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
       @media (prefers-reduced-motion: no-preference) {
@@ -877,7 +887,7 @@
             <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
             <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span class="legend"><span class="line-key baseline-key"></span>Baseline, once learned</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
           </figure>
-          <div class="reading"><label for="bin">Frequency cursor <input id="bin" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin"></output></div>
+          <div class="reading"><label for="bin">Frequency cursor <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin"></output></div>
           <figure class="water">
             <h3>Power over time</h3>
             <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Use the frequency cursor and waterfall report selector to inspect individual bins."></svg>
@@ -904,8 +914,8 @@
           <figure>
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
             <svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
-            <div class="reading chart-reading"><label for="sweep-bin">Measured bin<input type="range" min="0" max="0" step="1" id="sweep-bin"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
-            <figcaption><span id="sweep-unit"></span><span id="sweep-gap-key" hidden>Striped areas were not measured</span></figcaption>
+            <div class="reading chart-reading"><label for="sweep-bin">Measured bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
+            <figcaption><span id="sweep-unit"></span><span id="sweep-resolution"></span><span id="sweep-gap-key" hidden>Striped areas were not measured</span></figcaption>
           </figure>
         </div>
       </section>
@@ -1547,11 +1557,16 @@
     const segments = selected ? view.segments.filter(([start, end]) => start >= lo && end <= hi) : view.segments;
     const bins = [];
     let first = Infinity, last = -Infinity, peak;
+    let narrowest = Infinity, widest = 0;
     for (const [start, end, at, values] of segments) {
       first = Math.min(first, at);
       last = Math.max(last, at);
+      const width = (end - start) / values.length;
+      narrowest = Math.min(narrowest, width);
+      widest = Math.max(widest, width);
+      const widthLabel = frequencyWidth(width);
       values.forEach((db, i) => {
-        const bin = { db, at, hz: start + (i + .5) * (end - start) / values.length };
+        const bin = { db, at, widthLabel, hz: start + (i + .5) * (end - start) / values.length };
         bins.push(bin);
         if (!peak || db > peak.db) peak = bin;
       });
@@ -1562,7 +1577,10 @@
     const range = `${mhz(lo)} – ${mhz(hi)}`;
     const coverage = gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${mhz(hi - lo - covered)} unmeasured` :
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
-    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage };
+    const minWidth = frequencyWidth(narrowest), maxWidth = frequencyWidth(widest);
+    const resolution = minWidth === maxWidth ? '' :
+      `Bins span ${minWidth} to ${maxWidth}. Match widths to compare noise.`;
+    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution };
   }
 
   function pathFor(points, x, y) {
@@ -2113,7 +2131,7 @@
         const source = sources.find(s => s.id === frame.id);
         this.#text('peak', `${num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', mhz(frame.peak_hz));
-        this.#text('bin-size', `${num(frame.step_hz / 1000)} kHz`);
+        this.#text('bin-size', frequencyWidth(frame.step_hz));
         const learning = source?.state === 'learning';
         const target = Number.isSafeInteger(frame.baseline_target) && frame.baseline_target > 0 ? frame.baseline_target : 8;
         this.#text('baseline-status', learning ? `${source.baseline_frames ?? 0} / ${target} frames` : stateName(source?.state));
@@ -2121,7 +2139,7 @@
         this.#text('baseline-note', learning
           ? `${reason ? reason + ' ' : ''}Rise detection for ${frame.id} starts after ${target} comparable reports.`
           : '');
-        this.#text('rf-unit', `${frame.unit} per bin · frequency in MHz`);
+        this.#text('rf-unit', powerCaption(frame.unit));
         this.$('peak-control').hidden = !frame.peak_hold_db;
         const capture = frame.capture_mode === 'continuous' ? 'Continuous capture' : frame.capture_mode === 'burst' ? 'Short capture' : '';
         const window = capture ? `${capture} · ${duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
@@ -3122,13 +3140,14 @@
         return;
       }
       const chipset = view.backend === 'ath9k_fft' || view.backend === 'ath10k_fft';
-      this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : `${view.unit} per bin · frequency in MHz`);
+      this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : powerCaption(view.unit));
     }
 
     #wideband(view) {
       const scope = surveyWindow(view, this.#sweepBand);
       const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
       if (!bins.length) return;
+      this.#text('sweep-resolution', scope.resolution);
       const powers = bins.map(bin => bin.db);
       const peakText = `${num(peak.db)} ${view.unit} · ${mhz(peak.hz)}`;
       this.#text('sweep-width', mhz(covered));
@@ -3177,8 +3196,8 @@
       chart.append(guide, dot);
       slider.oninput = () => {
         const index = Number(slider.value);
-        const { hz, db, at } = bins[index];
-        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${fmtTime(at)}`;
+        const { hz, db, at, widthLabel } = bins[index];
+        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${fmtTime(at)}`;
         slider.setAttribute('aria-valuetext', description);
         measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
@@ -3224,7 +3243,7 @@
       this.$('sweep-band').replaceChildren();
       this.$('sweep-bin').removeAttribute('aria-valuetext');
       this.#sweepBinKey = undefined;
-      for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak', 'unit']) this.#text('sweep-' + id, '');
+      for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak', 'unit', 'resolution']) this.#text('sweep-' + id, '');
     }
 
     #trace(frame) {

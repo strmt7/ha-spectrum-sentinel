@@ -992,6 +992,8 @@ use separate options. A malformed watch edit cannot veto disabling active input.
 older forms after another change, including while reload is pending.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
+[Power references and bin widths](evidence/ux-1/README.md#power-references-and-bin-widths)
+now distinguish narrow live spacing and mixed survey grids.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

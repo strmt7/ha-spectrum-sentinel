@@ -214,6 +214,29 @@ The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/t
 and [control labels](https://www.w3.org/WAI/tutorials/forms/labels/).
 See the [survey research receipts](survey-receipts.json).
 
+### Power references and bin widths
+
+A valid 1 Hz separation used to display as 0 kHz. The live chart now uses
+Hz below 1 kHz and retains fractional spacing. The unit caption distinguishes
+digital full scale, a source-specific reference and reported dBm. The
+[UHD power manual](https://files.ettus.com/manual/page_power.html) describes
+how a calibrated reference connects dBFS and [dBm](https://en.wikipedia.org/wiki/DBm).
+The panel does no conversion and cannot verify an external calibration.
+
+For surveys, divide each segment's span by its own bin count. Preserve
+that width with the reading through frequency sorting, overlap and zoom.
+The phone fixture spans 500 kHz, 1 MHz and 2 MHz bins. Selecting the
+uniform lower range removes the mixed-width guidance. Compare reported
+noise only with matching receiver and processing settings. Grid width
+alone cannot establish equivalent noise bandwidth. See the [SciPy signal
+tutorial](https://docs.scipy.org/doc/scipy/tutorial/signal.html) and its
+[power scaling equations](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.periodogram.html).
+
+The [research record](power-units-receipts.json) excludes an Analog Devices
+HTTP 403 and a Keysight extraction error despite its HTTP 200 response.
+After tightening the extraction check, the crawler returned substantive
+UHD and SciPy pages. No error page supports the display rules.
+
 ## Survey source recovery
 
 The panel keeps a manually selected source ID when a sweep expires or leaves

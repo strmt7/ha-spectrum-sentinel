@@ -839,6 +839,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !getComputedStyle(gap).fill.includes('survey-hatch') ||
       !get('coverage').textContent.includes('8 MHz unmeasured') ||
       !slider.getAttribute('aria-valuetext')?.includes('111.5 MHz') ||
+      !slider.getAttribute('aria-valuetext')?.includes('1 MHz wide') ||
+      !get('resolution').textContent.includes('500 kHz to 2 MHz') ||
+      !get('unit').textContent.includes('source-specific scale') ||
       body.left < 0 || body.right > innerWidth || body.top < 40 || body.bottom > innerHeight ||
       document.documentElement.scrollWidth > innerWidth + 1 ||
       parseFloat(getComputedStyle(document.documentElement).fontSize) < 20)
@@ -1425,6 +1428,7 @@ def exercise(root, session, output):
       return get('peak').textContent === '-58 dB relative · 92.5 MHz' &&
         get('width').textContent === '8 MHz' && get('bins').textContent === '8' &&
         !get('chart').querySelector('.sweep-gap') && get('bin').value === '2' &&
+        !get('resolution').textContent && get('reading').textContent.includes('1 MHz wide') &&
         get('coverage').textContent === 'Range 1 of 2' && document.documentElement.scrollWidth <= innerWidth + 1;
     """,
             "args": [],

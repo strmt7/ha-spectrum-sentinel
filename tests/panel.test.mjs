@@ -2275,6 +2275,26 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
 });
 
+test('live power explains the reported scale and preserves narrow bin spacing', async t => {
+  const { poll } = controlTimers(t);
+  let power;
+  const { root } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  for (const [step_hz, spacing, unit, reference] of [
+    [1, '1 Hz', 'dBFS', 'digital full scale'],
+    [12.5, '12.5 Hz', 'dB relative', 'source-specific scale'],
+    [1001, '1.001 kHz', 'dBm', '0 dBm = 1 mW'],
+    [2000000, '2 MHz', 'dBFS', 'digital full scale'],
+  ]) {
+    power = { ...frame, unit, step_hz, peak_hz: frame.start_hz + step_hz };
+    await tick();
+    poll();
+    await tick();
+    assert.equal(root.getElementById('bin-size').textContent.replace(',', '.'), spacing);
+    assert.ok(root.getElementById('rf-unit').textContent.includes(reference));
+    assert.equal(root.getElementById('bin').getAttribute('aria-describedby'), 'rf-unit');
+  }
+});
+
 test('range selection updates the peak, time, coverage and cursor together', async t => {
   const timers = controlTimers(t);
   const overview = { id: 'relay', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 11, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 6e6, band_count: 2, bin_count: 8 };
@@ -2294,7 +2314,15 @@ test('range selection updates the peak, time, coverage and cursor together', asy
   assert.ok(el('chart').querySelector('.sweep-gap'));
   assert.equal(slider.max, '7');
   assert.equal(slider.value, '7');
+  assert.match(text('resolution'), /500 kHz to 2 MHz/);
+  assert.match(text('reading'), /1 MHz wide/);
+  assert.equal(slider.getAttribute('aria-describedby'), 'sweep-unit sweep-resolution');
+  select('1');
+  assert.equal(text('resolution'), '');
+  const upperTime = text('time');
+  select('');
   const allTime = text('time');
+  assert.notEqual(allTime, upperTime);
   select('0');
   assert.equal(text('range'), '90 MHz – 94 MHz');
   assert.equal(text('coverage'), 'Range 1 of 2');
@@ -2311,6 +2339,7 @@ test('range selection updates the peak, time, coverage and cursor together', asy
     slider.value = String(i);
     slider.dispatchEvent(new dom.window.Event('input'));
     assert.ok(text('reading').includes(hz + ' MHz'));
+    assert.ok(text('reading').includes(i === 0 || i === 5 ? '2 MHz wide' : '500 kHz wide'));
     assert.equal(slider.getAttribute('aria-valuetext'), text('reading'));
   }
   survey.segments[0][3][1] = -49;
@@ -2329,6 +2358,7 @@ test('range selection updates the peak, time, coverage and cursor together', asy
   root.querySelector('#tab-overview').click();
   await tick();
   assert.equal(text('reading'), '');
+  assert.equal(text('resolution'), '');
   assert.equal(slider.oninput, null);
   assert.equal(slider.getAttribute('aria-valuetext'), null);
 });

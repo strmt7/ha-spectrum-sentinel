@@ -1,0 +1,102 @@
+[
+  {
+    "url": "https://files.ettus.com/manual/page_power.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "225088ff8b7c3a58f6217ce0875480218dc0dfa79782c0442a4899f5f19bc22b",
+    "chars": 15918,
+    "reviewable": true
+  },
+  {
+    "url": "https://files.ettus.com/manual_archive/v4.8.0.0/html/page_power.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "91aa35e417c717ea9890c3e0fc9b4851ae12f8b62c5f7a08f85369baa7320c92",
+    "chars": 16322,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.analog.com/en/resources/app-notes/an-835.html",
+    "status": null,
+    "success": false,
+    "error": "HTTP 403 from origin, no extracted text",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "64f1e52b2fbd0dab561e7d5de42ba980779a526f4cf949701ffe9a62ca08d38f",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://docs.scipy.org/doc/scipy/tutorial/signal.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2f77f0598f1ef4073bedac1f25a646df4d7c9868769ed2f09324ab9629078345",
+    "chars": 134719,
+    "reviewable": true
+  },
+  {
+    "url": "https://files.ettus.com/manual/page_calibration.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "93ef1485b474c6707f64fa979716fd50643f6cad4f8093a9342a66531bb436e8",
+    "chars": 15293,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.periodogram.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5ca2958d35e3fdb062d617cb60baa8d8f827875572d1c882bc4466f6f3212a61",
+    "chars": 9763,
+    "reviewable": true
+  },
+  {
+    "url": "https://helpfiles.keysight.com/csg/e5080a/glossary.htm",
+    "status": 200,
+    "success": true,
+    "error": "Crawl4AI extraction failed on an encoding declaration",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "08104b5c36cda2027768f3c566fde5cb7ae6ef39702f1a6f958f1e8375c21410",
+    "chars": 546,
+    "reviewable": false
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/DBm",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f3a32400953b083107c46b9c8da67c8379f0d2399149bb5a3553200495b54449",
+    "chars": 39801,
+    "reviewable": true
+  },
+  {
+    "url": "https://files.ettus.com/manual/page_power.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "225088ff8b7c3a58f6217ce0875480218dc0dfa79782c0442a4899f5f19bc22b",
+    "chars": 15918,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.welch.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3506149c35a4292f2a6b12e8e3ccaca524f2450b43346338120fe5c56d53377f",
+    "chars": 12407,
+    "reviewable": true
+  }
+]
