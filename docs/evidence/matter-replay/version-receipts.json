@@ -1,0 +1,82 @@
+[
+  {
+    "url": "https://pkg.go.dev/thingfabric.dev/go-fabric/cluster/spec/wifinetworkdiagnostics",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8d581b5747371f00df7377aa49e1f480650c7ff51164c10cf0db4e862d814bb1",
+    "chars": 129069,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "128ee6b0a10924e4ed0459297ef794e50ce949026f733e61308f25f95365084d",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.rs/matter-kit/latest/src/matter_kit/clusters/generated/wi_fi_network_diagnostics.rs.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e15f4fbc4e16b7c2b123611c682166307c82b2dee9e97544d651eb2078dd4484",
+    "chars": 76411,
+    "reviewable": true
+  },
+  {
+    "url": "https://matter-learn.flyooo.uk/en/clusters/wifi-network-diagnostics/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b9edde783b94f1bf11fd4c70b675e8b2cbe3061e1f65bdf85bbab48ba4af1ed0",
+    "chars": 24088,
+    "reviewable": true
+  },
+  {
+    "url": "https://openthread.io/reference/config/group/config-mac",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b6d854f7e17f04e89bc3f1b8e191c286c44802a2de66014e9bdbafb45a69d778",
+    "chars": 90777,
+    "reviewable": true
+  },
+  {
+    "url": "https://openthread.io/reference/group/api-link-link",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "afbed89d61ff320aae0c97d0dcf8524283900e1cec8af51803423832622ad1b3",
+    "chars": 143174,
+    "reviewable": true
+  },
+  {
+    "url": "https://openthread.io/reference/struct/ot-mac-counters",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f534b5629e7c5093099ee0fc4a7498113786f38d02076ba8f36b8aa5e9b74414",
+    "chars": 76250,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/openthread/2.4.2/openthread-api/ot-mac-counters",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "257f3c064f4ff12b1d2a0ac5244c2cca4d355e8a40ecf1db2dc0e56b98d6df09",
+    "chars": 36345,
+    "reviewable": true
+  }
+]

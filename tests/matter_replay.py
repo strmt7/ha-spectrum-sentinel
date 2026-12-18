@@ -19,9 +19,10 @@ PATHS = (
     "0/54/6",
     "0/55/2",
 )
+VERSION_PATH = "0/54/2"
 
 
-def project(directory):
+def project(directory, paths=PATHS):
     """Authenticate the complete Core nodes tree before parsing any input."""
     files = sorted(directory.iterdir(), key=lambda f: f.name)
     if len(files) != 137:
@@ -48,7 +49,7 @@ def project(directory):
     for raw in inputs:
         node = json.loads(raw)
         attrs = node["attributes"]
-        selected = {k: attrs[k] for k in PATHS if k in attrs}
+        selected = {k: attrs[k] for k in paths if k in attrs}
         groups[json.dumps([node["available"], selected], sort_keys=True)] += 1
     return [
         {"count": count, "available": available, "attributes": attrs}
@@ -86,6 +87,9 @@ def expected(attrs):
         if wifi is not None:
             row["channel_reports"] = 1
             row["channels"] = (wifi,)
+            if attrs.get(VERSION_PATH) is not None:
+                assert attrs[VERSION_PATH] == 3
+                row["wifi_versions"] = ((3, 1),)
         if rssi is not None:
             row["rssi_reports"] = 1
             row["rssi_dbm"] = (rssi, rssi)
@@ -109,6 +113,18 @@ def replay(read, combined):
     )
     profiles = json.loads(raw)
     assert len(profiles) == 52
+    _check_profiles(profiles, read, combined, extended=False)
+    raw = (EVIDENCE / "profiles-with-version.json").read_bytes()
+    assert (
+        hashlib.sha256(raw).hexdigest()
+        == "669a82df83f7071df9cefe2b170f747a375b11671081b1585cb0bccd0d456fa8"
+    )
+    profiles = json.loads(raw)
+    assert len(profiles) == 53
+    _check_profiles(profiles, read, combined, extended=True)
+
+
+def _check_profiles(profiles, read, combined, *, extended):
     # Each public file becomes one synthetic node. These counts describe the
     # pinned examples only. Repeated profiles must retain their multiplicity.
     nodes = [
@@ -129,6 +145,18 @@ def replay(read, combined):
         wifi["beacons_lost_reports"],
     ) == (26, 26, 1)
     assert "beacons_received_reports" not in wifi
+    if extended:
+        assert wifi["wifi_versions"] == ((3, 26),)
+        assert (
+            sum(
+                p["count"]
+                for p in profiles
+                if p["available"] and p["attributes"].get(VERSION_PATH) == 3
+            )
+            == 34
+        )
+    else:
+        assert "wifi_versions" not in wifi
     assert ethernet["wired_reports"] == 14
     totals = Counter()
     for profile in profiles:
@@ -155,4 +183,8 @@ if __name__ == "__main__":
         (EVIDENCE / "profiles.json").read_bytes()
     ):
         raise SystemExit("Projection differs from the checked-in profiles")
-    print("Verified 137 inputs and their projection")
+    if project(Path(sys.argv[1]), (*PATHS, VERSION_PATH)) != json.loads(
+        (EVIDENCE / "profiles-with-version.json").read_bytes()
+    ):
+        raise SystemExit("Wi-Fi version projection differs from pinned inputs")
+    print("Verified 137 inputs and both projections")

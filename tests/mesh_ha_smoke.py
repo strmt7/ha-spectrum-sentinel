@@ -139,6 +139,7 @@ def seed_matter(hass, session):
             {
                 **{f"{ep}/29/0": [{"0": 256, "1": 1}] for ep in range(1, 33)},
                 "0/29/3": list(range(1, 33)),
+                "0/54/2": 5,
                 "0/54/4": -57,
                 "0/54/3": 6,
                 "0/54/5": 0,
@@ -323,7 +324,9 @@ def check_models(hass, entries, module):
         ),
     )
     print("PASS: combined Matter node counts for all 137 Core fixtures")
-    print("PASS: native Matter replay of 52 profiles from 137 Core fixtures")
+    print(
+        "PASS: native Matter replay of 52 baseline and 53 extended profiles from 137 Core fixtures"
+    )
     # The client can retain endpoint objects after their attributes disappear.
     # Only current paths may supply values, even during bridge churn.
     many = {f"{ep}/29/0": [{"0": 256, "1": 1}] for ep in range(1, 33)}
@@ -471,6 +474,7 @@ async def exercise(hass):
                 assert rows["matter_thread"]["busy_errors"] == [0, 0]
                 assert rows["matter_thread"]["fcs_errors"] == [3, 3]
                 assert rows["matter_wifi"]["channels"] == [6]
+                assert rows["matter_wifi"]["wifi_versions"] == [[5, 1]]
                 assert rows["matter_wifi"]["beacons_lost"] == [0, 0]
                 assert rows["matter_wifi"]["beacons_received"] == [7, 7]
                 assert rows["matter_wifi"]["rssi_dbm"] == [-57, -57]

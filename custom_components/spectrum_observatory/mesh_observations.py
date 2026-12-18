@@ -54,6 +54,7 @@ _ZWAVE_RSSI_STATUS = {125: "no_signal", 126: "saturated", 127: "unavailable"}
 # a heuristic based on a device name or the presence of Matter itself.
 _THREAD_CHANNEL = "53/0"
 _UINT32 = (1 << 32) - 1
+_WIFI_VERSION = "54/2"
 _WIFI_CHANNEL = "54/3"
 _WIFI_CHANNEL_LIMIT = 16
 _THREAD_RANGES = (
@@ -237,9 +238,11 @@ def matter_rows(nodes):
 
     thread_channels, wifi_channels = set(), set()
     thread, wifi = {}, {}
+    version_counts = [0] * 7  # WiFiVersionEnum a, b, g, n, ac, ax, ah
     wired_reports = 0
     for endpoints, attributes, size in caches:
         thread_fields, wifi_fields = set(), set()
+        versions = set()
         wired = False
         seen = 0
         for endpoint in islice(endpoints, size + 1):
@@ -258,6 +261,15 @@ def matter_rows(nodes):
             if channel is not None:
                 wifi_channels.add(channel)
                 wifi_fields.add("channel_reports")
+                # Some caches report a version alongside a null channel.
+                # Never borrow a channel from another endpoint on the bridge.
+                version = _integer(
+                    attributes.get(f"{endpoint}/{_WIFI_VERSION}"),
+                    0,
+                    len(version_counts) - 1,
+                )
+                if version is not None:
+                    versions.add(version)
             wired |= (
                 _integer(
                     attributes.get(f"{endpoint}/{_ETHERNET_PACKETS_RX}"),
@@ -271,6 +283,8 @@ def matter_rows(nodes):
         for row, fields in ((thread, thread_fields), (wifi, wifi_fields)):
             for field in sorted(fields):
                 row[field] = row.get(field, 0) + 1
+        for version in versions:
+            version_counts[version] += 1
         wired_reports += wired
     rows = []
     if thread_channels or thread:
@@ -285,6 +299,10 @@ def matter_rows(nodes):
         )
     if wifi_channels:
         wifi["channels"] = tuple(sorted(wifi_channels)[:_WIFI_CHANNEL_LIMIT])
+        if any(version_counts):
+            wifi["wifi_versions"] = tuple(
+                (v, n) for v, n in enumerate(version_counts) if n
+            )
         if len(wifi_channels) > _WIFI_CHANNEL_LIMIT:
             wifi["channels_truncated"] = True
     if wifi:

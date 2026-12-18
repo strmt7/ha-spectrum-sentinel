@@ -399,6 +399,39 @@ class MeshObservationTests(unittest.TestCase):
             ):
                 self.assertEqual(wifi[key], 1)
 
+    def test_matter_versions_require_a_channel_on_the_same_endpoint(self):
+        for code in range(256):
+            node = endpoint_record({"0/54/2": code, "0/54/3": 6})
+            [wifi] = matter_rows([node])
+            self.assertEqual(
+                wifi.get("wifi_versions"), ((code, 1),) if code <= 6 else None
+            )
+        for value in (True, False, None, "3", 3.0, -1):
+            [wifi] = matter_rows([endpoint_record({"0/54/2": value, "0/54/3": 1})])
+            self.assertNotIn("wifi_versions", wifi)
+        for channel in (None, 0, 65535, False):
+            [row] = matter_rows([endpoint_record({"0/54/2": 3, "0/54/3": channel})])
+            self.assertEqual(row, {"family": "matter", "state": "no_data"})
+        bridge = endpoint_record(
+            {
+                "0/54/2": 3,
+                "1/54/3": 6,
+                "2/54/2": 5,
+                "2/54/3": 6,
+                "3/54/2": 5,
+                "3/54/3": 44,
+                "4/54/2": 0,
+                "4/54/3": 36,
+            }
+        )
+        bridge.endpoints = dict.fromkeys(range(5))
+        peer = endpoint_record({"0/54/2": 5, "0/54/3": 6})
+        offline = endpoint_record({"0/54/2": 2, "0/54/3": 11}, available=False)
+        for nodes in ([bridge, peer, offline], [offline, peer, bridge]):
+            [row] = matter_rows(nodes)
+            self.assertEqual(row["wifi_versions"], ((0, 1), (5, 2)))
+            self.assertEqual(row["channel_reports"], 2)
+
     def test_matter_channel_only_and_overflow(self):
         nodes = [endpoint_record({"0/54/3": i}) for i in range(17, 0, -1)]
         row = {

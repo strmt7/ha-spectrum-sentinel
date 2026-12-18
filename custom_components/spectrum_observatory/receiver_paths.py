@@ -239,6 +239,23 @@ _CACHE_LIMITS = {
 }
 
 
+def _wifi_versions(values, reports):
+    """Expose only canonical version codes and per-version contributing node counts."""
+    if type(values) is not tuple or not 1 <= len(values) <= 7 or reports is None:
+        return ()
+    previous = -1
+    for pair in values:
+        if type(pair) is not tuple or len(pair) != 2:
+            return ()
+        code, count = pair
+        if type(code) is not int or not previous < code <= 6:
+            return ()
+        if type(count) is not int or not 1 <= count <= reports:
+            return ()
+        previous = code
+    return values
+
+
 def _mesh_path(row):
     family, state = row["family"], _state(row["state"])
     aliases = (
@@ -272,6 +289,12 @@ def _mesh_path(row):
             count = row.get(counter)
             if detail.get(metric) and type(count) is int and 1 <= count <= MAX_NODES:
                 detail[counter] = count
+        if family == "matter_wifi":
+            versions = _wifi_versions(
+                row.get("wifi_versions"), detail.get("channel_reports")
+            )
+            if versions:
+                detail["wifi_versions"] = versions
     limit = row.get("cache_limit")
     if (
         state == "partial"

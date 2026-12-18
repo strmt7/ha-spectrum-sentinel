@@ -594,6 +594,37 @@ test('mesh setup rejects inconsistent counts and yields to device evidence', asy
   }
 });
 
+test('Matter Wi-Fi version counts require current channel context and known codes', async t => {
+  const versions = ['a','b','g','n','ac','ax','ah'];
+  const wifi = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_wifi', state:'reported',
+    channels:[6,11], channel_reports:2, wifi_versions:versions.map((_, code) => [code, code % 2 + 1])};
+  let paths = pathView(wifi);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  for (const view of views) {
+    for (const [i, suffix] of versions.entries()) {
+      assert.ok(view.textContent.includes('Reported 802.11' + suffix + (view === views[0] ? ' ' : ' · ') +
+        (i % 2 ? '2 nodes' : '1 node')));
+    }
+  }
+  for (const bad of [null, [[7,1]], [[3,3]], [[0,true]], [[1,1],[1,1]], [[3,1],[2,1]], [['private',1]], [[]]]) {
+    paths = pathView({...wifi, wifi_versions:bad});
+    root.querySelector('#refresh').click();
+    await tick();
+    for (const view of views) {
+      assert.match(view.textContent, /Channels 6, 11/);
+      assert.doesNotMatch(view.textContent, /802\.11|private/);
+    }
+  }
+  for (const change of [{state:'stale'}, {channels:[0]}, {channel_reports:null}, {family:'matter_thread'}]) {
+    paths = pathView({...wifi, ...change});
+    root.querySelector('#refresh').click();
+    await tick();
+    for (const view of views) assert.doesNotMatch(view.textContent, /802\.11/);
+  }
+});
+
 test('Matter node counts follow individual fields in previews and paths', async t => {
   const wifi = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_wifi', state:'reported',
     channels:[6,11], channel_reports:1, rssi_dbm:[-75,-52], rssi_reports:2,

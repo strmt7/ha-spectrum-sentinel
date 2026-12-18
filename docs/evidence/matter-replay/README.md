@@ -46,6 +46,7 @@ The reader checks exact integer types and retains independent ranges.
 | --- | --- |
 | 53/0 | Thread channels 11 through 26 |
 | 53/36, 53/38, 53/54 | Unsigned 32-bit CCA, busy channel and frame check sequence error counts |
+| 54/2 | Nullable Wi-Fi version enum, accepted only with valid 54/3 on the same endpoint |
 | 54/3 | Positive channel number excluding the nullable 16-bit sentinel. No band inference |
 | 54/4 | RSSI from −120 through 0 dBm |
 | 54/5, 54/6 | Lost and received beacon counters excluding the nullable 32-bit sentinel |
@@ -54,6 +55,51 @@ The reader checks exact integer types and retains independent ranges.
 The public examples include only one numeric lost beacon count (zero)
 and no numeric received beacon counts. Synthetic cases exercise both
 counters, malformed values, extreme integers and channel truncation.
+
+## Reported Wi-Fi versions
+
+[profiles-with-version.json](profiles-with-version.json) is a second
+modified projection of the same 137 Home Assistant Core inputs under the
+[Apache License 2.0](LICENSE.txt). It adds endpoint-zero Wi-Fi version
+to the original nine paths, splitting one group for 53 distinct profiles.
+
+In 34 available examples, the version code is 3 (802.11n). Eight of those
+have null channel and RSSI fields. The reader therefore requires a valid
+channel on the same endpoint before including a version. This conservative
+choice leaves 26 contributing examples. The fields can have different
+sample times. A version alone never creates a diagnostic report, and
+missing or unknown versions never suppress channel or RSSI readings.
+
+The pinned Wi-Fi schema above has Git blob
+`c09c011c486582de84feff32e57017efcd0185c5`. Codes 0 through 6 map in order
+to 802.11a, b, g, n, ac, ax and ah. See the [generated enum](https://docs.rs/matter-kit/latest/src/matter_kit/clusters/generated/wi_fi_network_diagnostics.rs.html#263-278),
+[attribute definition](https://pkg.go.dev/thingfabric.dev/go-fabric/cluster/spec/wifinetworkdiagnostics)
+and [cluster guide](https://matter-learn.flyooo.uk/en/clusters/wifi-network-diagnostics/).
+The [ESP32 provider](https://github.com/project-chip/connectedhomeip/blob/bcf4ac1745391d9aef781578934908097cca1ce4/src/platform/ESP32/DiagnosticDataProviderImpl.cpp#L77-L88)
+selects among flags in an access point record. A reported version cannot
+establish actual throughput, active route, band or hardware limits.
+
+The optional administrator field `wifi_versions` holds up to seven
+ordered pairs of version code and reporting node count. A node contributes
+once per version and can contribute several versions through different
+endpoints. Counts cover all valid channels before display truncation.
+The reader exports no version-to-channel pairing or node identity.
+Tests cover all 256 byte values, malformed types, missing channels,
+multiple endpoints, unavailable nodes and stale rows. Only the n code
+has a numeric example in this public corpus.
+
+### Thread retry counters considered
+
+Thirty available examples contain numeric values at 53/33 through 53/35.
+[OpenThread](https://openthread.io/reference/struct/ot-mac-counters)
+and [Silicon Labs](https://docs.silabs.com/openthread/2.4.2/openthread-api/ot-mac-counters)
+distinguish retry attempts from packets reaching a retry limit. Direct
+and indirect limits [can be configured](https://openthread.io/reference/config/group/config-mac)
+and have [separate accessors](https://openthread.io/reference/group/api-link-link).
+The aggregate cache lacks per-counter timing, identity continuity and
+reset evidence required by [OBS-2](../../implementation-plan.md#obs-2-zigbee-z-wave-thread-and-matter).
+This change leaves those counters out. [Research receipts](version-receipts.json)
+record the eight page reads. The crawler attribution below applies.
 
 ## Which nodes contributed
 
@@ -71,8 +117,8 @@ can expose several devices through a [single bridge](https://docs.silabs.com/mat
 The counts describe the cache at check time. They cannot establish
 the number of physical radios, sample times or the active transport.
 
-The [replay](../../../tests/matter_replay.py) checks all 52 profiles
-individually and expands their multiplicities into one synthetic server
+The [replay](../../../tests/matter_replay.py) checks both sets of profiles
+individually and expands each set into one synthetic server
 with 137 nodes, one per pinned input. The following expected counts come
 from the available inputs with a numeric value at the corresponding path.
 
@@ -151,9 +197,9 @@ python -B -m unittest discover -s tests -p test_mesh_observations.py
 ```
 
 The first command verifies the directory before parsing and compares the
-projection. The second runs offline. Both the unit suite and the existing
-isolated Core mesh job check the frozen file digest and compare all 52
-distinct profiles against exact expected rows and weighted totals. The
+two projections. The second runs offline. Both the unit suite and the
+isolated Core mesh job check the two file digests and compare both sets
+of profiles against exact expected rows and weighted totals. The
 native model receives a synthetic root descriptor. A separate synthetic
 cache exercises administrator WebSocket output and opt-out. Revisit the
 tree, field domains, projection and expected results together on updates.

@@ -22,7 +22,10 @@ table reads only integrations that Home Assistant has already loaded:
   Wi-Fi can contribute channel numbers, RSSI in dBm and beacon counts
   (lost and received). The table shows up to 16 distinct Wi-Fi channels
   in ascending order and flags omitted channels. A channel number alone
-  cannot establish the band. Each range summarizes its own available
+  cannot establish the band. [Reported Wi-Fi versions](evidence/matter-replay/README.md#reported-wi-fi-versions)
+  require a channel on the same endpoint. A version describes the cached
+  report and cannot identify the fastest mode the hardware supports.
+  Each range summarizes its own available
   values across nodes and endpoints. The [count beside each field](evidence/matter-replay/README.md#which-nodes-contributed)
   tells you how many available nodes supplied it. One bridge can provide
   several endpoint values but counts once for that field. Counts can

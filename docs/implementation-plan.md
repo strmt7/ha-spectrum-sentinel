@@ -361,7 +361,9 @@ a unit. No storage migration or reconfiguration of companions.
 
 The [Matter replay suite](evidence/matter-replay/README.md) checks nine
 optional cache fields against 52 reduced profiles from 137 public Core
-examples. [Per-field node counts](evidence/matter-replay/README.md#which-nodes-contributed)
+examples. A [second projection](evidence/matter-replay/README.md#reported-wi-fi-versions)
+adds the cached Wi-Fi version to produce 53 profiles. Both sets run
+independently. [Per-field node counts](evidence/matter-replay/README.md#which-nodes-contributed)
 are checked again with all 137 inputs in one synthetic server. The
 dashboard shows each count beside its measurement. The [large bridge checks](evidence/matter-replay/README.md#large-bridges)
 exercise a shared 4,096-endpoint server limit, a 33-endpoint client cache
@@ -669,7 +671,7 @@ if only cache-check time exists, graph availability, not new measurements.
 | ZHA | [Cached RSSI and LQI ranges, counts and coordinator settings](evidence/zigbee-cache/README.md) | Whole link, calibrated LQI or actual radiated power |
 | Z-Wave JS | Reported counters and indexed RSSI | Loss or MHz from index |
 | OTBR | Loaded entry coverage | Physical devices or signal strength |
-| Matter | Thread CCA, Wi-Fi RSSI, Ethernet presence | Active route |
+| Matter | Thread CCA, Wi-Fi RSSI and reported version with a matching channel, Ethernet presence | Active route or maximum radio capabilities |
 | Managed signals | Explicit source, unit and HA write | RF sample time |
 
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)

@@ -473,7 +473,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const range = document.createRange();
   const counts = [...preview.querySelectorAll('.node-reading small')];
   if (counts.map(el => el.textContent.trim()).join('|') !==
-      '4 nodes|2 nodes|1 node|2 nodes|3 nodes|2 nodes|1 node' ||
+      '4 nodes|2 nodes|1 node|2 nodes|2 nodes|1 node|3 nodes|2 nodes|1 node' ||
+      !preview.textContent.includes('Reported 802.11n 2 nodes') ||
+      !preview.textContent.includes('Reported 802.11ax 1 node') ||
       counts.some(el => !fits(el.parentElement) || el.getClientRects().length !== 1))
     return next('Incorrect or clipped Matter node counts');
   range.selectNodeContents(rssi.firstChild);
@@ -630,6 +632,7 @@ root.querySelector('#go-sources').click();
 const target = root.querySelector('[data-current-mesh]');
 const box = target.getBoundingClientRect();
 return root.activeElement.id === 'paths-table' && target.textContent.includes('Beacons received 47')
+  && target.textContent.includes('Reported 802.11ax · 1 node')
   && box.bottom > 0 && box.top < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
 """
 

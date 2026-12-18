@@ -64,6 +64,42 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_wifi_version_counts_are_bounded_by_channel_coverage(self):
+        def project(**changes):
+            row = dict(
+                family="matter_wifi",
+                state="reported",
+                at=NOW,
+                channels=(6, 11),
+                channel_reports=2,
+                wifi_versions=((0, 1), (5, 2)),
+            )
+            row.update(changes)
+            return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
+
+        self.assertEqual(project()["wifi_versions"], ((0, 1), (5, 2)))
+        for bad in (
+            None,
+            (),
+            ((0, 0),),
+            ((False, 1),),
+            ((5, True),),
+            ((5, 3),),
+            ((-1, 1),),
+            ((7, 1),),
+            ((1, 1), (1, 1)),
+            ((6, 1), (0, 1)),
+            (["private", 1],),
+        ):
+            self.assertNotIn("wifi_versions", project(wifi_versions=bad))
+        for changes in (
+            dict(channels=()),
+            dict(channel_reports=None),
+            dict(family="matter_thread"),
+            dict(state="stale"),
+        ):
+            self.assertNotIn("wifi_versions", project(**changes))
+
     def test_matter_counts_require_a_current_matching_metric(self):
         def project(**changes):
             row = dict(
