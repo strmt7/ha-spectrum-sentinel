@@ -1,0 +1,62 @@
+[
+  {
+    "url": "https://design-system.service.gov.uk/components/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "de8971ddca8aa5af40e9f37889e41bdd4129cfb5ddc10426e74fe0ee16c868f8",
+    "chars": 34225,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "11d5702f2db66c933d4d5e807038932eae57d7489b7bd50c0b464dcb04ba2baf",
+    "chars": 21994,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d0c6744d99e79017a594976a9095035c1a664581a1420b9b14587f63774b5c6e",
+    "chars": 23204,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e381162373988ebd83d7788055158477956f8e6de1666fe1e11f876ca42edc93",
+    "chars": 17487,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/TR/webdriver2/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "21a1c943cafc5d99d8e106e6ca06618398310b1657636afcf2e5a4c37fc05a4a",
+    "chars": 1078533,
+    "reviewable": true
+  }
+]

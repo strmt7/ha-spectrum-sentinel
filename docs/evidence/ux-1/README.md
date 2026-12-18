@@ -59,8 +59,8 @@ Keep the expected observations below out of view.
 2. **sensors** — You have no extra radio equipment. Find a signal reading
    and show where it came from. Can you tell how much power is present
    across the band?
-3. **coverage** — One of two configured integrations of the same kind
-   failed to start. What information can you still use? What is missing?
+3. **coverage** — You have two entries for the same integration. Are both
+   working? Show what you can still use and where you would investigate.
 4. **empty** — A new installation shows no activity. What would you check
    first? Can you conclude the channel is quiet?
 5. **live** — What is being measured? How would you tell whether the
@@ -74,8 +74,9 @@ Keep the expected observations below out of view.
   or determine its loss rate.
 - For sensors, the report belongs to a Home Assistant sensor. A dBm value
   alone does not establish a spectrum trace or an alarm.
-- For partial coverage, a loaded entry retains its own observations. The
-  other entry's state limits coverage.
+- For partial coverage, one ZHA entry retains its cached RSSI. The second
+  has a setup error. Look for the entry count and explicit failure on the
+  same row. The count alone cannot distinguish a failure from a retry.
 - For empty input, configuration and supported bands cannot establish
   channel activity. Check existing sources before adding hardware.
 - For live input, identify frequency, units and receiver state. The collector
@@ -88,6 +89,27 @@ page. If someone reads an old cache as live power or interprets missing
 coverage as silence, reproduce that path, revise the design, and repeat
 with a new participant. Report the sample size and limitations. A single
 session can reveal problems but cannot establish population-wide reliability.
+
+## Checking the first action
+
+Earlier versions of C described a failure in the prompt but displayed
+only the number of loaded entries. C now shows one explicit setup failure
+and a usable reading together. Wi-Fi still provides an independent
+reading. **Inspect failed setup** under Mesh networks goes to the first
+confirmed setup error, ahead of any pending entry. Where only the missing
+entry is known, **Inspect unloaded entries** avoids guessing why.
+
+D previously offered a primary action that opened an empty Receiver paths
+table. **Inspect Wi-Fi bands** now leads to the driver inventory when
+there is no stronger observation to inspect. The driver reports configuration.
+Channel activity remains unknown. E identifies the receiver host as the
+place where the collector runs.
+
+These are design findings from reviewing the synthetic cases. No participant
+outcomes are implied. The [moderation guide](https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing)
+informs the revised task wording. The [button guidance](https://design-system.service.gov.uk/components/button/)
+and [W3C guidance on labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)
+inform the action names.
 
 ## Automated checks and research
 
@@ -106,7 +128,16 @@ to inspect a reading. These checks do not certify accessibility.
 
 The hosted check opens all five generated files, follows an evidence
 path in each and checks the synthetic label, width and disabled settings
-link. Inline script hashes cover the exact script text, including
+link. A second pass reloads each file, uses WebDriver
+[Tab and Enter actions](https://www.w3.org/TR/webdriver2/#actions)
+to activate the overview shortcut, and checks the focus destination and
+visible evidence without scripted scrolling. The check allows up to 24
+Tab presses and tests viewport intersection, including the scrollable
+Receiver paths region and the sticky exercise label. It cannot establish
+that someone would find or understand the control. See the [shortcut
+research receipts](shortcut-receipts.json).
+
+Inline script hashes cover the exact script text, including
 whitespace, following [MDN's script policy guidance](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src).
 The page blocks network connections and reserves scroll space for the
 sticky label. Check keyboard focus manually as well, especially with

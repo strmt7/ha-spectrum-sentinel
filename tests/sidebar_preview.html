@@ -200,8 +200,11 @@
     }
     if (mode === 'coverage') {
       data.receiver_paths = { version: 1, rows: [
-        { ...overview.receiver_paths.rows[0], coverage: 'partial', loaded: 1, eligible: 2 },
-        { kind: 'wifi_cache', scope: 'core', state: 'no_recent', has_survey: false, at: now, basis: 'check' },
+        { ...overview.receiver_paths.rows[0], source: null, coverage: 'partial', loaded: 1, eligible: 2,
+          entry_states: [['setup_error', 1]] },
+        { kind: 'wifi_cache', scope: 'core', state: 'reported', method: 'nl80211', has_survey: true, at: now, basis: 'check' },
+        { kind: 'wifi_survey', scope: 'core', state: 'reported', method: 'nl80211', at: now, basis: 'check' },
+        ...overview.receiver_paths.rows.slice(1),
       ] };
     }
     const rise = { evidence_id: 'a'.repeat(32), source: 'Receiver 1', measured_at: now - 12,

@@ -254,6 +254,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const row = root.querySelector('#coverage-rows tr');
   if (root.activeElement !== region || !row?.textContent.includes('1 of 2 entries loaded') ||
+      !row.textContent.includes('Setup failed (1)') || !row.textContent.includes('RSSI -77 to -52') ||
       !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
   if (region.scrollWidth > region.clientWidth + 1) return fail('Receiver table overflows');
   for (const cell of row.cells) {
@@ -792,6 +793,89 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+def press_key(post, key):
+    post(
+        "/actions",
+        {
+            "actions": [
+                {
+                    "type": "key",
+                    "id": "exercise-keyboard",
+                    "actions": [
+                        {"type": action, "value": key}
+                        for action in ("keyDown", "keyUp")
+                    ],
+                }
+            ]
+        },
+    )
+
+
+def check_keyboard_path(post, code):
+    """Reach each shortcut by Tab alone and inspect the resulting viewport."""
+    shortcut, focus, evidence = {
+        "A": ("go-sources", "paths-table", "[data-current-mesh]"),
+        "B": ("go-sources", "paths-table", "[data-current-signal]"),
+        "C": ("mesh-entry-link", "paths-table", "[data-mesh-failed]"),
+        "D": ("go-sources", "wifi-hardware-title", "#wifi-band-viz meter"),
+        "E": ("go-spectrum", "tab-spectrum", "#peak"),
+    }[code]
+    for _ in range(24):
+        press_key(post, "\ue004")
+        reached = post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const control = root.activeElement;
+          if (control?.id !== arguments[0]) return false;
+          const box = control.getBoundingClientRect();
+          return box.top < innerHeight && box.bottom > document.querySelector('.fixture').getBoundingClientRect().bottom;
+        """,
+                "args": [shortcut],
+            },
+        )
+        if reached:
+            break
+    else:
+        raise AssertionError(f"Exercise {code}: Tab did not reach visible {shortcut}")
+    press_key(post, "\ue007")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const [code, focus, evidence, done] = arguments;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const focused = root.activeElement;
+        const target = root.querySelector(evidence);
+        const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+        if (focused?.id !== focus || !target) return done('Missing focus or evidence');
+        const rect = focused.getBoundingClientRect();
+        const box = target.getBoundingClientRect();
+        const table = target.closest('#paths-table');
+        if (rect.top >= innerHeight || rect.bottom <= top ||
+            box.top >= Math.min(innerHeight, table ? rect.bottom : innerHeight) ||
+            box.bottom <= Math.max(top, table ? rect.top : top))
+          return done('Focus or evidence outside visible area');
+        const text = target.textContent;
+        const valid = {
+          A: text.includes('Matter server 1') && text.includes('Cache checked'),
+          B: text.includes('HA signal 1') && text.includes('-62 dBm'),
+          C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('RSSI'),
+          D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('not measured'),
+          E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('receiver host'),
+        };
+        done(valid[code] ? 'ok' : 'Missing scenario detail: ' + text.slice(0, 150));
+      }));
+    """,
+            "args": [code, focus, evidence],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Exercise {code}: {result}")
+
+
 def check_sessions(post, output):
     revision = os.environ["GITHUB_SHA"]
     build_sessions(output, revision)
@@ -801,6 +885,9 @@ def check_sessions(post, output):
         result = post("/execute/async", {"script": SESSION_CHECK, "args": [code]})
         if result != "ok":
             raise AssertionError(f"Exercise {code}: {result}")
+        post("/url", {"url": uri})
+        check_keyboard_path(post, code)
+        print(f"PASS: exercise {code} keyboard shortcut, focus and evidence")
     print("PASS: five self-contained synthetic exercises and their evidence paths")
 
 

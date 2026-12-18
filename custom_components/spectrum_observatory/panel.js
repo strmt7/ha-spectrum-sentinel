@@ -129,6 +129,10 @@
     if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return '';
     return [...counts].map(([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')').join(' · ');
   }
+  const meshEntryGap = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
+    (row.state === 'not_loaded' || partialMesh(row));
+  const setupFailed = row => meshEntryGap(row) && Boolean(entrySummary(row)) &&
+    row.entry_states.some(([name]) => name === 'setup_error');
   const meshUnavailable = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'unavailable' && ['matter', 'zwave', 'zigbee', 'thread_router'].includes(row.family);
   function serverClosed(row) {
@@ -272,16 +276,17 @@
     if (closed) gaps.push('no server connection');
     if (closed < unavailable.length) gaps.push('cache unavailable');
     if (limited) gaps.push('cache limit exceeded');
-    const pending = paths.some(partialMesh);
-    if (pending) gaps.push('some entries have not loaded');
+    const pending = paths.some(meshEntryGap);
+    const failed = paths.some(setupFailed);
+    if (pending) gaps.push(failed ? 'setup failed for at least one entry' : 'some entries have not loaded');
     const reports = count ? num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
     let message = reports || 'No readings reported';
     if (gaps.length) {
-      const prefix = reports || limited || pending ? 'Partial coverage' : '';
+      const prefix = reports || limited || paths.some(partialMesh) ? 'Partial coverage' : '';
       message = [reports, prefix, ...gaps].filter(Boolean).join(' · ');
       if (!prefix) message = message.charAt(0).toUpperCase() + message.slice(1);
     }
-    return { message, limited, unavailable: unavailable.length > 0 };
+    return { message, limited, pending, failed, unavailable: unavailable.length > 0 };
   }
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm', -180, 50], ['snr_db', 'SNR', ' dB', -100, 150],
@@ -597,7 +602,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #mesh-limit-link, #mesh-unavailable-link { display: block; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
@@ -711,7 +716,7 @@
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button><button id="mesh-entry-link" type="button" hidden>Inspect unloaded entries</button></dd></div>
             </dl>
             <h2>Measurement coverage</h2>
             <dl id="measurements">
@@ -814,7 +819,7 @@
             </div>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
-            <h3 id="wifi-hardware-title">Driver-reported Wi-Fi bands</h3>
+            <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Driver-reported Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <figure id="wifi-band-viz" class="channel-plot" aria-label="Local adapter channel inventory" hidden>
               <figcaption>Frequencies listed by your adapter: configuration, not measured activity.</figcaption>
@@ -1070,7 +1075,8 @@
       power,
     };
     const surveySource = measurements.busy || measurements.noise || adapters.find(item => item.airtime);
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, surveySource, linkSignal };
+    const hasInventory = inventoryRows(data.wifi_hardware).length > 0;
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, surveySource, linkSignal, hasInventory };
   }
 
   function signalSummary(data, model) {
@@ -1097,7 +1103,7 @@
     if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
-    if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
   const shortFreq = hz => fformat.format(hz / 1e6);
@@ -1301,6 +1307,7 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
+      this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
       this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
       this.$('go-sources').addEventListener('click', () => {
@@ -1737,16 +1744,18 @@
 
     #inspectSource(id) {
       this.#showPage('sources');
-      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable'].includes(id);
+      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
+        : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
         : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
         : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
+      if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'center' });
     }
 
     #setupPreview(rows) {
@@ -1823,6 +1832,7 @@
         : model.radio.length ? ['Inspect telemetry', 'radio-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : setup.length ? ['Inspect setup', 'mesh-setup']
+        : model.hasInventory ? ['Inspect Wi-Fi bands', 'wifi-hardware-title']
         : ['Check available sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
@@ -1839,7 +1849,12 @@
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
       const status = meshStatus(online && paths ? paths : [], mesh.length);
-      for (const [id, visible] of [['mesh-limit-link', status.limited], ['mesh-unavailable-link', status.unavailable]]) {
+      this.#text('mesh-entry-link', status.failed ? 'Inspect failed setup' : 'Inspect unloaded entries');
+      for (const [id, visible] of [
+        ['mesh-entry-link', status.pending],
+        ['mesh-limit-link', status.limited],
+        ['mesh-unavailable-link', status.unavailable],
+      ]) {
         const link = this.$(id);
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
         link.hidden = !visible;
@@ -1850,11 +1865,12 @@
         : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'Waiting for observations');
       this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
         : hasSurvey || model.linkSignal ? 'Link readings and channel surveys do not supply access-point or Bluetooth counts.'
+        : model.hasInventory ? 'Channel activity is unknown. Check enabled sources in Settings for Wi-Fi cache data or a Bluetooth scanner.'
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
       this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
-        : hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.'
+        : hasPower ? 'The collector runs on the receiver host. Open the spectrum to inspect power by frequency over time.'
         : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
         : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
         : data.feed_enabled ? 'Input is enabled. Check the sender’s access key and destination on its receiver host.'
@@ -2422,6 +2438,8 @@
           if (meshSetup(row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
+          if (meshEntryGap(row)) tr.dataset.meshEntry = '';
+          if (setupFailed(row)) tr.dataset.meshFailed = '';
           detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {

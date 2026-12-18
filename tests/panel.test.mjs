@@ -1260,6 +1260,40 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('inventory-only overview leads to the local driver and yields to readings', async t => {
+  const hardware = { state:'reported', bands:[{phy:0,band:'5 GHz',low_khz:5180000,high_khz:5180000,reported:1,disabled:1}] };
+  let snapshot = {...empty, wifi_hardware:hardware, receiver_paths:pathView()};
+  const {root, requests} = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const action = get('go-sources');
+  const before = requests.length;
+  assert.equal(action.textContent, 'Inspect Wi-Fi bands');
+  assert.match(get('trend-empty-detail').textContent, /activity is unknown/i);
+  assert.equal(get('measure-power').textContent, 'No report');
+  action.click();
+  assert.equal(requests.length, before);
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  assert.equal(get('wifi-hardware-title').getAttribute('aria-describedby'), 'wifi-hardware-status');
+  assert.equal(get('wifi-band-viz').hidden, false);
+  snapshot = empty;
+  get('refresh').click();
+  await tick();
+  assert.equal(root.activeElement, get('tab-sources'));
+  get('tab-overview').click();
+  for (const [view, label] of [
+    [{...empty, wifi_hardware:{...hardware,state:'stale'}},'Check available sources'],
+    [{...empty, wifi_hardware:{...hardware,bands:[]}},'Check available sources'],
+    [{...empty, wifi_hardware:hardware,ble:{state:'fresh',count:0}},'Inspect Bluetooth'],
+    [{...live,wifi_hardware:hardware},'Inspect Wi-Fi'],
+  ]) {
+    snapshot = view;
+    get('refresh').click();
+    await tick();
+    assert.equal(action.textContent, label);
+  }
+});
+
 test('Wi-Fi plots driver inventory even when the cache is empty and removes it when stale', async t => {
   let state = 'reported';
   const wifi = { id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interfaces: [] };
@@ -1842,6 +1876,44 @@ test('mesh limit notices reject unrelated and stale codes', async t => {
   await tick();
   assert.equal(root.querySelector('#mesh-limit-link').hidden, true);
   assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /private|256 devices|endpoints/);
+});
+
+test('entry shortcut prioritizes a confirmed failure over pending setup and clears on recovery', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'reported',
+    coverage:'partial', loaded:1, eligible:2, lqi:[45,50], entry_states:[['setup_error',1]]};
+  const retry = {kind:'mesh_cache', scope:'ha_mesh', family:'matter', state:'not_loaded', entry_states:[['setup_retry',1]]};
+  let paths = pathView(retry, row);
+  const {root, requests, setViewer} = mount(t, () => ({...live, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('mesh-entry-link');
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'Inspect failed setup');
+  assert.equal(get('go-sources').textContent, 'Inspect Wi-Fi');
+  assert.match(get('overview-mesh').textContent, /1 diagnostic report.*setup failed/i);
+  const before = requests.length;
+  link.click();
+  assert.equal(requests.length, before);
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(root.querySelector('[data-mesh-failed]'), get('coverage-rows').children[1]);
+  assert.match(root.querySelector('[data-mesh-failed]').textContent, /LQI.*1 of 2 entries loaded.*Setup failed/);
+  get('tab-overview').click();
+  const change = async (...rows) => { paths = pathView(...rows); get('refresh').click(); await tick(); };
+  await change({...row, entry_states:[['setup_error',2]]});
+  assert.equal(link.textContent, 'Inspect unloaded entries');
+  assert.doesNotMatch(get('overview-mesh').textContent, /failed/);
+  await change(retry);
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'Inspect unloaded entries');
+  link.focus();
+  await change({...row,state:'stale'});
+  assert.equal(link.hidden, true);
+  assert.equal(root.activeElement, get('go-sources'));
+  await change(row);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.doesNotMatch(get('overview-mesh').textContent, /failed/i);
 });
 
 test('partial mesh coverage keeps loaded values and explains missing entries', async t => {

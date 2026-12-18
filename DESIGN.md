@@ -33,6 +33,12 @@ adapter is selected. Keyboard focus survives refresh or returns to the
 overview action when the reading expires. Bars share column tracks so
 digit counts cannot change the comparison scale. No extra polling is needed.
 
+When the driver inventory is the only Wi-Fi evidence and no reading or
+setup action takes priority, the overview leads to the band list. It keeps
+configuration separate from channel activity. An unloaded mesh entry has
+its own shortcut so it stays reachable alongside working sources. Only an
+explicit setup error justifies the failed setup label.
+
 ## Visual language
 
 Teal marks Wi-Fi counts or received power only within their separate scales,
