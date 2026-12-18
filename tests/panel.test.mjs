@@ -1126,6 +1126,55 @@ test('coverage opens a current receiver even if a stale receiver was listed firs
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('Overview follows the reporting adapter independently of the Sources selection', async t => {
+  const local = live.wifi_sources[0];
+  const idle = { name: 'idle', state: 'waiting', channels: [], survey: [] };
+  const cached = { ...local.interfaces[0], survey: [] };
+  const source = { ...local, interfaces: [idle, cached] };
+  const relay = { id: 'relay', state: 'waiting', interfaces: [
+    { ...idle, name: 'noise', survey: [{ frequency_mhz: 2412, noise_dbm: -89 }] },
+    { ...idle, name: 'air', survey: [{ frequency_mhz: 5180, airtime_ms: { active: 500, rx: 30 } }] },
+  ] };
+  const { root, dom } = mount(t, () => ({ ...empty, wifi_sources: [source, relay] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('wifi-select');
+  const plot = get('overview-wifi-plot');
+  function chooseIdle() {
+    get('tab-sources').click();
+    select.value = local.id + ':idle';
+    select.dispatchEvent(new dom.window.Event('change'));
+    get('tab-overview').click();
+  }
+  chooseIdle();
+  assert.equal(plot.dataset.kind, 'channels');
+  assert.match(plot.textContent, /wifi0/);
+  get('go-sources').click();
+  assert.equal(select.value, local.id + ':wifi0');
+  chooseIdle();
+  source.state = 'stale';
+  get('refresh').click();
+  await tick();
+  assert.equal(select.value, local.id + ':idle');
+  assert.equal(plot.dataset.kind, 'airtime');
+  assert.match(plot.textContent, /relay \/ air/);
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(select.value, 'relay:air');
+  get('tab-overview').click();
+  get('measure-noise').querySelector('button').click();
+  assert.equal(select.value, 'relay:noise');
+  assert.match(get('wifi-survey').textContent, /-89/);
+  get('tab-overview').click();
+  assert.equal(plot.dataset.kind, 'airtime');
+  relay.interfaces.pop();
+  get('refresh').click();
+  await tick();
+  assert.ok(plot.hidden);
+  get('go-sources').click();
+  assert.equal(select.value, 'relay:noise');
+});
+
 test('coverage follows actual driver fields across interfaces and drops stale reports', async t => {
   const local = live.wifi_sources[0];
   const iface = { name: 'other', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 2412, busy_pct: 0 }] };

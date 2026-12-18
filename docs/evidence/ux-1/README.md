@@ -144,6 +144,32 @@ sticky label. Check keyboard focus manually as well, especially with
 [overlapping content](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
 [Exercise research receipts](exercise-receipts.json) cover these sources.
 
+## Multiple Wi-Fi adapters
+
+An inspection choice in Radio sources used to change the Overview chart.
+Selecting an idle interface could hide another adapter's live data.
+Overview now chooses the first adapter with usable cached channel counts,
+then falls back to busy time, RX or TX airtime, and finally noise. The first
+three choices support a chart. Noise alone remains a numerical reading.
+The overview count can cover several sources. Each chart names one adapter.
+
+Opening **Inspect Wi-Fi** selects that adapter and focuses the Wi-Fi
+heading. The individual measurement links still open their own sources.
+A refresh preserves a manual selection while that interface remains
+listed, even if it becomes stale. Stale values disappear from the chart.
+
+The [DOM regression](../../../tests/panel.test.mjs) covers a manual idle
+selection, stale local data, a relay with two interfaces and removal.
+The [hosted browser fixture](../../../tests/sidebar_browser.py) opens noise
+on Radio 2, returns to Overview and follows the airtime chart to Radio 1
+at 320 CSS pixels and 125% root text. The check uses scripted clicks.
+Human observation remains open.
+
+The design draws on W3C guidance for [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html),
+[consistent labels](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html)
+and [meter values](https://www.w3.org/WAI/ARIA/apg/patterns/meter/).
+[Source receipts](wifi-route-receipts.json) identify the reviewed pages.
+
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.
 This product includes software developed by UncleCode (https://x.com/unclecode)

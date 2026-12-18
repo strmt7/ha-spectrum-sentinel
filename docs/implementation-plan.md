@@ -923,7 +923,8 @@ or signal sensor takes priority. Main push verification prepares five
 self-contained synthetic exercises and tests navigation in hosted Chrome.
 [First actions](evidence/ux-1/README.md#checking-the-first-action) now lead
 to the reported bands or failed entry where relevant. The hosted check
-also exercises Tab and Enter in all five files.
+also exercises Tab and Enter in all five files. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
+keeps the Wi-Fi chart and its shortcut on the same reporting interface.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

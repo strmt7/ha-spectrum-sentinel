@@ -1090,11 +1090,27 @@
       key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
       ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
     })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
-    return observers.map(observed => {
+    const adapters = observers.map(observed => {
       const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
       const measuredBusy = wifiBusy(survey);
-      return { ...observed, surveyReading: survey, measuredBusy, airtime: wifiAirtime(survey) };
+      const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
+      let top;
+      return {
+        ...observed, channels, surveyReading: survey, measuredBusy, airtime: wifiAirtime(survey),
+        // Only rank channels for visible adapters, once per snapshot projection.
+        get top() {
+          return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
+            .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
+        },
+      };
     });
+    const busy = adapters.find(item => item.measuredBusy);
+    const noise = adapters.find(item => Number.isFinite(item.surveyReading?.noise_dbm));
+    const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
+    // The preview and its shortcut share one choice, independent of the inspector.
+    const primary = adapters.find(item => item.top.length) ?? surveySource
+      ?? adapters.find(item => item.state === 'fresh');
+    return { adapters, primary, surveySource, busy, noise };
   }
 
   function relativeSignal(row) {
@@ -1144,20 +1160,19 @@
     const power = data.power_sources.find(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
-    const adapters = wifiObservers(data.wifi_sources);
+    const observers = wifiObservers(data.wifi_sources);
+    const { adapters, busy, noise, surveySource } = observers;
     const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
     const measurements = {
-      busy: adapters.find(adapter => adapter.measuredBusy),
-      noise: adapters.find(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
+      busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
         adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal,
       power,
     };
-    const surveySource = measurements.busy || measurements.noise || adapters.find(item => item.airtime);
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
     const antennaOnly = !hasBands && antennaRows(data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, surveySource, linkSignal, hasInventory, antennaOnly };
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
   function signalSummary(data, model) {
@@ -1396,7 +1411,7 @@
         const action = this.$('go-sources');
         if (action.dataset.observer) {
           this.#wifiSelection = action.dataset.observer;
-          this.#wifi(this.#data.wifi_sources);
+          this.#wifi();
         }
         this.#inspectSource(action.dataset.target);
       });
@@ -1423,7 +1438,7 @@
       });
       this.$('wifi-select').addEventListener('change', event => {
         this.#wifiSelection = event.target.value;
-        this.#wifi(this.#data?.wifi_sources ?? []);
+        this.#wifi();
       });
       this.$('mesh-cursor').addEventListener('input', event => {
         this.#meshAt = this.#meshRows[Number(event.target.value)]?.at;
@@ -1722,7 +1737,8 @@
       this.#data = data;
       const sources = data.power_sources;
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
-      this.#overview(data, online);
+      const model = observationModel(data, this.#evidenceViewer);
+      this.#overview(data, online, model);
       this.#watch(data.receiver_health);
       this.$('receiver-control').hidden = !sources.length;
       if (online && this.#selected && !sources.some(row => row.id === this.#selected)) {
@@ -1759,7 +1775,7 @@
         this.#text('rf-empty', sources.some(r => r.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.' : data.feed_enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.');
       }
       this.#sweep(data, online);
-      this.#wifi(data.wifi_sources);
+      this.#wifi(model.observers);
       this.#wifiLinks(stationReports(data));
       this.#wifiHardware(data.wifi_hardware, data.at);
       const rebuilding = rebuildingBluetooth(data.ble);
@@ -1817,7 +1833,7 @@
             this.#inspectSource('paths-table');
           } else {
             this.#wifiSelection = source.key;
-            this.#wifi(this.#data.wifi_sources);
+            this.#wifi();
             this.#inspectSource('wifi-title');
           }
         };
@@ -1861,8 +1877,8 @@
       }));
     }
 
-    #overview(data, online) {
-      const model = observationModel(data, this.#evidenceViewer);
+    #overview(data, online, model) {
+      this.#wifiPreview(model.observers.primary);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource;
@@ -1919,7 +1935,7 @@
         : ['Check available sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
-      this.$('go-sources').dataset.observer = !wifi.length && hasSurvey ? hasSurvey.key : '';
+      this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
         : hasSurvey ? 'Operating channel only'
@@ -1979,12 +1995,8 @@
       }));
     }
 
-    #wifi(sources) {
-      const observers = wifiObservers(sources);
-      const observed = observers.find(item => item.key === this.#wifiSelection)
-        || observers.find(item => item.state === 'fresh' && item.channels?.length)
-        || observers.find(item => item.measuredBusy || item.airtime || Number.isFinite(item.surveyReading?.noise_dbm))
-        || observers.find(item => item.state === 'fresh') || observers[0];
+    #wifi({ adapters: observers, primary } = wifiObservers(this.#data?.wifi_sources ?? [])) {
+      const observed = observers.find(item => item.key === this.#wifiSelection) ?? primary ?? observers[0];
       this.$('wifi-control').hidden = !observers.length;
       this.$('wifi-observer').hidden = !observed;
       this.#text('wifi-observer', observed?.label ?? '');
@@ -2017,12 +2029,10 @@
       else meter.removeAttribute('aria-valuetext');
       this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${fformat.format(survey.frequency_mhz)} MHz` : 'Adapter busy time');
       this.#text('wifi-busy-value', measuredBusy?.label ?? '');
-      const top = rows.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
-        .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
+      const top = observed?.top ?? [];
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? '12 channels with the most cached access points. See the table for the full list.' : 'Recently seen access points, not airtime or power.');
       this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(row, top[0].count)));
-      this.#wifiPreview(observed, top, measuredBusy ? survey : null);
       const max = Math.max(1, ...rows.map(row => row.count));
       this.$('wifi-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -2039,7 +2049,9 @@
       }));
     }
 
-    #wifiPreview(observer, channels, survey) {
+    #wifiPreview(observer) {
+      const channels = observer?.top ?? [];
+      const survey = observer?.measuredBusy ? observer.surveyReading : null;
       const plot = this.$('overview-wifi-plot');
       const inventory = inventoryRows(this.#data?.wifi_hardware);
       let kind = '', title = '', note = '', marks = [];

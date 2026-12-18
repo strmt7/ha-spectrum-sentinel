@@ -425,8 +425,20 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   };
   if (!fits(document.documentElement) || !check(root.querySelector('#overview-wifi-plot')))
     return next('Missing or clipped airtime preview');
+  root.querySelector('#measure-noise button').click();
+  await frame();
+  const selected = () => root.querySelector('#wifi-observer').textContent;
+  if (selected() !== 'Home Assistant / Radio 2' || !root.querySelector('#wifi-survey').textContent.includes('-89'))
+    return next('Noise shortcut selected a different adapter');
+  root.querySelector('#tab-overview').click();
+  await frame();
+  const preview = root.querySelector('#overview-wifi-plot');
+  if (!check(preview) || !preview.textContent.includes('Home Assistant / Radio 1'))
+    return next('Inspector replaced the airtime preview');
   root.querySelector('#go-sources').click();
   await frame();
+  if (selected() !== 'Home Assistant / Radio 1' || root.activeElement?.id !== 'wifi-title')
+    return next('Airtime shortcut lost its adapter or focus');
   const plot = root.querySelector('#wifi-airtime');
   plot.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
@@ -1114,6 +1126,7 @@ def exercise(root, session, output):
         screenshot(root, session, 320, 1080)
     )
     print("PASS: independent Wi-Fi RX and TX at 320 CSS pixels and 125% root text")
+    print("PASS: noise and airtime shortcuts preserved distinct adapters and focus")
     result = post("/execute/async", {"script": WIFI_BUSY, "args": []})
     if result != "ok":
         raise AssertionError(result)

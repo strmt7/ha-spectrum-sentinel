@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bc537a4d47626181cc67d29217d889c2cb11d968c999399e569af60a2fe402ea",
+    "chars": 23395,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/meter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5d50b53c0828deff31d5b6d7a19077d6c20e883988efb2aa7f457d8ee91271fa",
+    "chars": 5246,
+    "reviewable": true
+  }
+]

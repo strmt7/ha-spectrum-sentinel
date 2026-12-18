@@ -63,8 +63,9 @@
         ? [{ frequency_mhz: 2412, airtime_ms: { active: 10000, rx: 4213, tx: 690 } }]
         : [{ frequency_mhz: 2412, active_ms: 10000, busy_ms: 1, busy_pct: 0.01, noise_dbm: -94 }];
       const iface = { name: 'Radio 1', state: 'unavailable', channels: [], survey };
+      const noise = { ...iface, name: 'Radio 2', survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
       Object.assign(data, {
-        wifi_sources: [{ id: 'Home Assistant', backend: 'nl80211', state: 'unavailable', count: null, interfaces: [iface] }],
+        wifi_sources: [{ id: 'Home Assistant', backend: 'nl80211', state: 'unavailable', count: null, interfaces: mode === 'airtime' ? [noise, iface] : [iface] }],
         wifi_hardware: null, ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [],
         receiver_paths: { version: 1, rows: [] },
       });
