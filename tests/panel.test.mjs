@@ -2302,6 +2302,40 @@ test('expired evidence requests share the panel transport limit with refresh', a
   assert.equal(deadlines.size, 0);
 });
 
+test('relay station identity, time, shortcut and expiry stay separate from the local adapter and cache', async t => {
+  const local = { state: 'checked', checked_at: empty.at, links: [{ id: 'radio-3', state: 'no_association' }] };
+  const relay = { id: 'studio', state: 'no_interface', interfaces: [], measured_at: empty.at - 9,
+    station: { state: 'checked', links: [{ id: 'radio-3', state: 'reported', ack_dbm: -66, tx_retries: 12 }] } };
+  const data = { ...empty, wifi_link: local, wifi_sources: [relay] };
+  const { root } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  assert.match(get('signal-status').textContent, /Relayed Wi-Fi signal/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('overview-wifi').textContent, 'Relayed link signal');
+  get('measure-signal').querySelector('button').click();
+  assert.equal(root.activeElement, get('wifi-link-table'));
+  const rows = get('wifi-link-rows');
+  assert.equal(rows.childElementCount, 2);
+  assert.match(rows.firstChild.textContent, /Home Assistantradio-3/);
+  assert.match(rows.lastChild.textContent, /Relay studioradio-3Check started.*Last ACK -66 dBm.*12 retries/);
+  data.wifi_link = null;
+  await refresh();
+  assert.equal(rows.childElementCount, 1);
+  relay.station.state = 'stale';
+  await refresh();
+  assert.equal(rows.childElementCount, 0);
+  assert.equal(root.activeElement, get('wifi-link-status'));
+  assert.match(root.activeElement.textContent, /Relay studio.*expired/);
+  assert.equal(get('measure-signal').textContent, 'No report');
+  relay.state = 'stale';
+  relay.station.state = 'checked';
+  await refresh();
+  assert.equal(get('wifi-link').hidden, true);
+  assert.equal(rows.childElementCount, 0);
+});
+
 test('station inactivity is separate from beacon and acknowledgement signal and sample time', async t => {
   const local = { id: 'radio-3', state: 'reported', inactive_ms: 0 };
   const report = { state: 'checked', checked_at: empty.at, links: [local] };

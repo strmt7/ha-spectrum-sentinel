@@ -1,9 +1,11 @@
 """Validation and freshness of optional Wi-Fi observation relays."""
 
+import re
 from dataclasses import dataclass
 
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
+from .nl80211 import MAX_CHAINS
 from .observations import (
     _IFACE,
     MAX_INTERFACES,
@@ -13,6 +15,7 @@ from .observations import (
     valid_duration,
     wifi_channel,
 )
+from .wifi_link import LINK_STALE_S
 
 WIFI_TTL = 45
 _NODE_STATES = {
@@ -141,10 +144,132 @@ def _survey(raw):
     return [clean]
 
 
+_LEVELS = {"signal_dbm", "signal_avg_dbm"}
+_SIGNALS = _LEVELS | {"ack_dbm", "ack_avg_dbm", "beacon_avg_dbm"}
+_TOTALS = {"tx_retries", "tx_failed"}
+_DELTAS = {"retry_delta", "failed_delta"}
+_COUNTS = _TOTALS | _DELTAS | {"inactive_ms"}
+
+
+def _chain_rows(raw):
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_CHAINS:
+        raise ValueError("Invalid receive chains")
+    seen = set()
+    for chain in raw:
+        if not isinstance(chain, dict) or not chain.keys() <= _LEVELS | {"index"}:
+            raise ValueError("Unexpected receive chain fields")
+        index = chain.get("index")
+        levels = [chain[key] for key in _LEVELS if chain.get(key) is not None]
+        if (
+            type(index) is not int
+            or not 0 <= index < MAX_CHAINS
+            or index in seen
+            or not levels
+            or any(
+                type(value) is not int or not -128 <= value <= 127 for value in levels
+            )
+        ):
+            raise ValueError("Invalid receive chain")
+        seen.add(index)
+    return [dict(chain) for chain in raw]
+
+
+def _station_row(row):
+    fields = (
+        _SIGNALS | _COUNTS | {"id", "state", "interval_reason", "window_s", "chains"}
+    )
+    if not isinstance(row, dict) or not row.keys() <= fields:
+        raise ValueError("Unexpected station fields")
+    name = row.get("id")
+    if (
+        not isinstance(name, str)
+        or not re.fullmatch(r"radio-[1-9][0-9]{0,9}", name)
+        or int(name[6:]) > 0x7FFFFFFF
+    ):
+        raise ValueError("Invalid station alias")
+    state = row.get("state")
+    metrics = {
+        k: v for k, v in row.items() if k not in ("id", "state") and v is not None
+    }
+    if state != "reported":
+        if metrics or state not in (
+            "no_metrics",
+            "no_association",
+            "ambiguous",
+            "unavailable",
+        ):
+            raise ValueError("Invalid station state")
+        return {"id": name, "state": state}
+    for key in metrics.keys() & (_SIGNALS | _COUNTS):
+        low, high = (-128, 127) if key in _SIGNALS else (0, 0xFFFFFFFF)
+        if type(metrics[key]) is not int or not low <= metrics[key] <= high:
+            raise ValueError("Invalid station reading")
+    if "chains" in metrics:
+        metrics["chains"] = _chain_rows(metrics["chains"])
+    if not metrics.keys() & (_SIGNALS | _TOTALS | {"chains", "inactive_ms"}):
+        raise ValueError("Missing station readings")
+    reason = metrics.get("interval_reason")
+    if metrics.keys() & _DELTAS:
+        pairs = (("retry_delta", "tx_retries"), ("failed_delta", "tx_failed"))
+        if reason is not None or any(
+            delta in metrics and metrics[delta] > metrics.get(total, -1)
+            for delta, total in pairs
+        ):
+            raise ValueError("Invalid transmit delta")
+        window = _number(metrics.get("window_s"), 0, LINK_STALE_S, "window_s")
+        if not 0 < window < LINK_STALE_S:
+            raise ValueError("Invalid transmit interval")
+    elif (
+        "window_s" in metrics
+        or reason
+        not in (
+            "baseline",
+            "no_counters",
+            "unknown_identity",
+            "gap",
+            "changed",
+            "reset",
+        )
+        or (reason == "no_counters") != _TOTALS.isdisjoint(metrics)
+    ):
+        raise ValueError("Invalid transmit baseline")
+    return {"id": name, "state": state, **metrics}
+
+
+def _station(raw):
+    if not isinstance(raw, dict) or raw.keys() != {"state", "links"}:
+        raise ValueError("Invalid station report")
+    state, links = raw["state"], raw["links"]
+    if (
+        state not in ("checked", "unsupported", "no_interface", "unavailable")
+        or not isinstance(links, list)
+        or len(links) > MAX_INTERFACES
+        or bool(links) != (state == "checked")
+    ):
+        raise ValueError("Invalid station status")
+    rows = [_station_row(row) for row in links]
+    if len({row["id"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate station alias")
+    return {"state": state, "links": rows}
+
+
 @dataclass(frozen=True, slots=True)
 class _Report:
     reading: dict
     deadline: float
+    station: dict | None
+
+    def snapshot(self, steady):
+        if steady >= self.deadline:
+            return {**self.reading, "state": "stale", "count": None, "interfaces": []}
+        if self.station is None:
+            return self.reading
+        station = (
+            self.station
+            if steady < self.deadline - (WIFI_TTL - LINK_STALE_S)
+            else {"state": "stale", "links": []}
+        )
+        return {**self.reading, "station": station}
 
 
 class RemoteWifiFeed:
@@ -218,6 +343,7 @@ class RemoteWifiFeed:
             and state in {"fresh", "waiting"}
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
+        station = _station(data["station"]) if "station" in data else None
         if old is None and len(self._nodes) >= MAX_SOURCES:
             oldest = min(
                 (
@@ -241,12 +367,8 @@ class RemoteWifiFeed:
                 **_wifi_reading(state, clean, backend=backend),
             },
             steady + remaining,
+            station,
         )
 
     def summary(self, steady):
-        return [
-            {**record.reading, "state": "stale", "count": None, "interfaces": []}
-            if steady >= record.deadline
-            else record.reading
-            for _, record in sorted(self._nodes.items())
-        ]
+        return [record.snapshot(steady) for _, record in sorted(self._nodes.items())]

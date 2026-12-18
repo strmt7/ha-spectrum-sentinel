@@ -136,3 +136,4 @@ class WifiLinks:
             link.index: link for link in links if link.state == "reported"
         }
         self.report = {"state": state, "checked_at": time(), "links": rows}
+        return self.report

@@ -2184,6 +2184,18 @@ async def run(config_dir):
                     remote = {
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
+                        "station": {
+                            "state": "checked",
+                            "links": [
+                                {
+                                    "id": "radio-3",
+                                    "state": "reported",
+                                    "ack_avg_dbm": -72,
+                                    "inactive_ms": 0,
+                                    "interval_reason": "no_counters",
+                                }
+                            ],
+                        },
                         "measured_at": time.time(),
                         "backend": "nl80211",
                         "state": "fresh",
@@ -2234,6 +2246,7 @@ async def run(config_dir):
                         if row["id"] == "remote-wifi"
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
+                    assert remote_snapshot["station"] == remote["station"]
                     idle, reporting = remote_snapshot["interfaces"]
                     assert idle["state"] == "waiting" and remote_snapshot["count"] == 2
                     assert idle["survey"] == [

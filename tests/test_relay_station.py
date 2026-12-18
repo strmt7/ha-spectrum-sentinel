@@ -1,0 +1,216 @@
+"""Exercise the actual relay projection with synthetic operating-system replies."""
+
+import json
+import unittest
+from argparse import Namespace
+from dataclasses import replace
+from unittest.mock import patch
+
+from collectors import wifi_cache
+from custom_components.spectrum_observatory import wifi_link
+from custom_components.spectrum_observatory.nl80211 import ChainSignal, StationLink
+from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
+
+CACHE = {"state": "no_interface", "interfaces": []}
+FRAME = {**CACHE, "source": "relay", "measured_at": 100}
+ROW = {
+    "state": "reported",
+    "id": "radio-2",
+    "ack_dbm": -72,
+    "interval_reason": "no_counters",
+}
+
+
+def report(*rows):
+    return {**FRAME, "station": {"state": "checked", "links": list(rows)}}
+
+
+class StationAdmission(unittest.TestCase):
+    def test_deadlines_include_transit_time_and_bound_future_skew(self):
+        for measured, budget in [(61, 1), (100, 40), (105, 40)]:
+            feed = RemoteWifiFeed()
+            data = report(dict(ROW))
+            feed.accept({**data, "measured_at": measured}, 100, steady_now=10)
+            data["station"]["links"][0]["ack_dbm"] = 0
+            self.assertEqual(
+                feed.summary(10 + budget - 0.01)[0]["station"]["links"], [ROW]
+            )
+            self.assertEqual(
+                feed.summary(10 + budget)[0]["station"], {"state": "stale", "links": []}
+            )
+            self.assertNotIn("station", feed.summary(15 + budget)[0])
+            self.assertEqual(feed.summary(15 + budget)[0]["state"], "stale")
+
+    def test_malformed_extension_does_not_replace_valid_report_or_advance_cutoff(self):
+        feed = RemoteWifiFeed()
+        feed.accept(report(ROW), 100)
+        bad_rows = [
+            {"id": "radio-0"},
+            {"id": "radio-2147483648"},
+            {"id": "radio-1 "},
+            {"state": []},
+            {"state": "unavailable"},
+            {"ack_dbm": False},
+            {"ack_dbm": 128},
+            {"inactive_ms": 2**32},
+            {"ack_dbm": None},
+            {"chains": []},
+            {"chains": [{"index": 3}]},
+            {"chains": [{"index": 4, "signal_dbm": 0}]},
+            {"chains": [{"index": 0, "signal_dbm": -1}] * 2},
+            {"chains": [{"index": 0, "signal_dbm": -129}]},
+            {"chains": [{"index": 1, "signal_dbm": 0, "peer": "private"}]},
+            {"peer": "private"},
+            {"interval_reason": {}},
+            {"tx_retries": 0},
+            {"window_s": 1},
+            {"retry_delta": 0, "window_s": 20, "interval_reason": None},
+            {
+                "tx_failed": 0,
+                "failed_delta": 1,
+                "window_s": 20,
+                "interval_reason": None,
+            },
+            *[
+                {
+                    "tx_failed": 1,
+                    "failed_delta": 1,
+                    "window_s": window,
+                    "interval_reason": None,
+                }
+                for window in (None, False, 0, 40, float("nan"))
+            ],
+        ]
+        for data in [
+            report(ROW, ROW),
+            report(),
+            report(None),
+            report(*[dict(ROW, id=f"radio-{i}") for i in range(1, 6)]),
+            {**FRAME, "station": None},
+            {
+                **FRAME,
+                "station": {"state": "checked", "links": [ROW], "peer": "private"},
+            },
+            *[report({**ROW, **bad}) for bad in bad_rows],
+        ]:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                feed.accept({**data, "measured_at": 101}, 101)
+            self.assertEqual(feed.summary(101)[0]["station"]["links"], [ROW])
+        feed.accept({**FRAME, "measured_at": 101}, 101)
+        self.assertNotIn("station", feed.summary(101)[0])
+
+
+class RelayCollection(unittest.IsolatedAsyncioTestCase):
+    async def run_once(self, enabled, frames):
+        args = Namespace(source="relay", once=True, station_links=enabled)
+        with patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE):
+            self.assertEqual(await wifi_cache.collect(args, frames.append), 0)
+
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_no_default_access_and_failed_driver_leaves_cache_intact(self):
+        frames = []
+        with patch.object(
+            wifi_link.nl80211, "read_station_links", side_effect=PermissionError
+        ) as reader:
+            await self.run_once(False, frames)
+            reader.assert_not_called()
+            self.assertNotIn("station", frames[0])
+            await self.run_once(True, frames)
+            reader.assert_called_once_with()
+        feed = RemoteWifiFeed()
+        feed.accept(frames[1], frames[1]["measured_at"])
+        [row] = feed.summary(frames[1]["measured_at"])
+        self.assertEqual(row["station"], {"state": "unavailable", "links": []})
+        self.assertEqual(row["state"], CACHE["state"])
+
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_collector_throttle_never_redates_or_sends_identity(self):
+        frames = []
+        first = StationLink(
+            2,
+            "reported",
+            2412000,
+            -68,
+            None,
+            15,
+            0,
+            b"private",
+            chains=(ChainSignal(3, None, -69),),
+            inactive_ms=0,
+            ack_avg_dbm=-60,
+        )
+        second = replace(first, tx_retries=17)
+        args = Namespace(source="relay", once=False, interval=20, station_links=True)
+
+        async def stop(_):
+            if len(frames) == 3:
+                raise StopAsyncIteration
+
+        with (
+            patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE),
+            patch.object(wifi_cache.asyncio, "sleep", side_effect=stop),
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(wifi_link, "monotonic", side_effect=[1, 2, 20, 21, 22]),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_links",
+                side_effect=[(first,), (second,)],
+            ) as reader,
+            self.assertRaises(StopAsyncIteration),
+        ):
+            clock.time.side_effect = [100, 119, 120]
+            clock.monotonic.return_value = 1
+            await wifi_cache.collect(args, frames.append)
+        self.assertEqual(reader.call_count, 2)
+        self.assertNotIn("station", frames[1])
+        self.assertNotIn("private", json.dumps(frames))
+        self.assertNotIn("2412000", json.dumps(frames))
+        feed = RemoteWifiFeed()
+        for frame in frames:
+            feed.accept(frame, frame["measured_at"])
+        [row] = feed.summary(120)[0]["station"]["links"]
+        self.assertEqual(
+            (row["retry_delta"], row["failed_delta"], row["window_s"]), (2, 0, 20)
+        )
+        self.assertEqual(
+            row["chains"], [{"index": 3, "signal_dbm": None, "signal_avg_dbm": -69}]
+        )
+        self.assertEqual(row["inactive_ms"], 0)
+        self.assertEqual(row["ack_avg_dbm"], -60)
+
+
+class StationCLI(unittest.TestCase):
+    def test_interval_floor_before_output_setup(self):
+        for flags, expected in [
+            ([], 15),
+            (["--station-links"], 20),
+            (["--station-links", "--interval", "30"], 30),
+        ]:
+            with (
+                patch("sys.argv", ["relay", "--source", "relay", "--stdout", *flags]),
+                patch.object(
+                    wifi_cache, "make_output", side_effect=KeyboardInterrupt
+                ) as setup,
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                wifi_cache.main()
+            self.assertEqual(setup.call_args.args[0].interval, expected)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "relay",
+                    "--source",
+                    "relay",
+                    "--stdout",
+                    "--station-links",
+                    "--interval",
+                    "19.99",
+                ],
+            ),
+            patch("sys.stderr") as stderr,
+            self.assertRaises(SystemExit) as caught,
+        ):
+            wifi_cache.main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("at least 20 seconds", str(stderr.write.call_args_list))

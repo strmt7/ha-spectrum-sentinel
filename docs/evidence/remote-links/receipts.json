@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://docs.python.org/3/library/asyncio-task.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "51834d797cdd15b241d2dc31be3bdde5cc6a1d9ba8f23bc0679576d3efeb6489",
+    "chars": 76985,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "29f6b3bf09768e1a2daf7dd17151fd9756a3fbced894c3204a23f8a70b0a6d5d",
+    "chars": 51674,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  }
+]

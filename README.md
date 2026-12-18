@@ -351,6 +351,12 @@ python -m collectors.wifi_cache --source wifi_probe --stdout --once
 python -m collectors.soapy_rx --help
 ```
 
+On a Linux relay, add `--station-links` to the Wi-Fi command to include
+existing managed connections. The default interval becomes 20 seconds.
+Look under **Wi-Fi links** for the relay name, driver signals and transmit
+counters. Remove the flag to return to cache-only reporting.
+See [relay support and privacy](docs/local-wifi-links.md#linux-relays).
+
 The SoapySDR collector requires an explicit unique selector, RX tuning and fixed
 gain for the dedicated receiver. Check supported values in the receiver's
 documentation and Soapy driver. `--stdout --once` provides a single local
@@ -657,6 +663,10 @@ Channel and operating survey frequencies use MHz with up to three
 fractional digits. Whole-MHz observations retain integer values. Upgrade
 Core's integration before using a relay that sends fractional centers.
 See [Linux frequency handling](docs/observation-continuity.md#linux-frequency-offsets).
+
+The optional [`station` object](docs/local-wifi-links.md#linux-relays)
+travels alongside `interfaces`. Its status is independent of cached channel
+availability. The relay timestamps the start of the collection cycle.
 
 An optional `survey` list holds one operating-channel object
 with `frequency_mhz`, `noise_dbm` and `busy_pct`. Unknown values are `null`.

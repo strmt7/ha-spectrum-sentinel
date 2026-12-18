@@ -274,6 +274,29 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_RELAY = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('relay-links', true).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  root.querySelector('#measure-signal button').click();
+  await frame();
+  const region = root.querySelector('#wifi-link-table');
+  const row = region.querySelector('[data-link-signal]');
+  const box = row.getBoundingClientRect();
+  if (root.activeElement !== region || !row.textContent.includes('Relay studio-upstairs') ||
+      !row.textContent.includes('Check started') || !row.textContent.includes('ACK avg -71 dBm') ||
+      !row.textContent.includes('2 retries') || !region.textContent.includes('Home Assistant') ||
+      box.top < 40 || box.bottom > innerHeight + 1 || region.scrollWidth > region.clientWidth + 1 ||
+      [...row.cells].some(cell => cell.scrollWidth > cell.clientWidth + 1))
+    return next('Relay station clipped or shortcut missed');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_CHAINS = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -864,6 +887,11 @@ def exercise(root, session, output):
             },
         },
     )
+    result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-relay-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: relayed station counters and shortcut at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_CHAINS, "args": []})
     if result != "ok":
         raise AssertionError(result)

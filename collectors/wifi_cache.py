@@ -7,19 +7,29 @@ import time
 
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
+from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, WifiLinks
 
 from .upload import add_output_args, make_output
 
 
 async def collect(args, output):
     previous = {}
+    station = WifiLinks() if args.station_links else None
     while True:
         start = time.monotonic()
+        measured_at = time.time()
+        extra = {}
+        if station is not None:
+            # Never stamp an earlier, rate-limited check with a new frame time.
+            report = await station.async_refresh()
+            if report is not None:
+                extra["station"] = {key: report[key] for key in ("state", "links")}
         data = await read_wifi_cache(run_iw, previous)
         frame = {
             "kind": "wifi_cache",
             "source": args.source,
-            "measured_at": time.time(),
+            "measured_at": measured_at,
+            **extra,
             **data,
         }
         try:
@@ -38,11 +48,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, help="Unique collector name")
     parser.add_argument(
-        "--interval", type=float, default=15, help="Seconds between cache reads (10–30)"
+        "--interval", type=float, help="Seconds between cache reads (10-30, default 15)"
+    )
+    parser.add_argument(
+        "--station-links",
+        action="store_true",
+        help="Include managed Linux link diagnostics (20-30 seconds, default 20)",
     )
     parser.add_argument("--once", action="store_true")
     add_output_args(parser)
     args = parser.parse_args()
+    if args.interval is None:
+        args.interval = LINK_REFRESH_S if args.station_links else 15
+    if args.station_links and args.interval < LINK_REFRESH_S:
+        parser.error("Station links require an interval of at least 20 seconds")
     if not SOURCE_ID.fullmatch(args.source) or not 10 <= args.interval <= 30:
         parser.error("Invalid source or interval")
     try:

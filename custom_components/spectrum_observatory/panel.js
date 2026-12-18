@@ -512,6 +512,7 @@
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
       #mesh-history input { width: 100%; margin: 8px 0; accent-color: var(--wave); }
       #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
+      #wifi-link-status { overflow-wrap: anywhere; }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
       #radio-preview li + li { border-top: 1px solid var(--line); }
@@ -868,6 +869,15 @@
     return { label: label + '%', detail, rate };
   }
   const linkRows = report => report?.state === 'checked' && Array.isArray(report.links) ? report.links.slice(0, 4) : [];
+  function stationReports(data) {
+    const reports = data.wifi_link ? [{ report: data.wifi_link, relay: null }] : [];
+    for (const source of data.wifi_sources.slice(0, 9)) {
+      if (source.station && source.state !== 'stale' && source.id) {
+        reports.push({ report: source.station, relay: source.id, at: source.measured_at });
+      }
+    }
+    return reports;
+  }
   function linkSignals(row) {
     if (row?.state !== 'reported') return [];
     const levels = item => [
@@ -969,7 +979,7 @@
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const adapters = wifiObservers(data.wifi_sources);
-    const linkSignal = linkRows(data.wifi_link).some(row => linkSignals(row).length) ? { localLink: true } : null;
+    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
     const measurements = {
       busy: adapters.find(adapter => adapter.measuredBusy),
       noise: adapters.find(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
@@ -1000,6 +1010,7 @@
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
     if (model.surveySource) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
+    if (model.linkSignal?.relay) return ['Relayed Wi-Fi signal reported · No measured spectrum', 'The time marks the start of the relay check. The signal may be older.', 'quiet'];
     if (model.linkSignal) return ['Local Wi-Fi signal reported · No measured spectrum', 'The check time tells you when Home Assistant read the driver. The signal may be older.', 'quiet'];
     if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
@@ -1525,7 +1536,7 @@
       }
       this.#sweep(data, online);
       this.#wifi(data.wifi_sources);
-      this.#wifiLinks(data.wifi_link);
+      this.#wifiLinks(stationReports(data));
       this.#wifiHardware(data.wifi_hardware, data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
       const recent = data.ble.state === 'fresh' ? data.ble : {};
@@ -1546,8 +1557,8 @@
       }
     }
 
-    #coverageLinks(measurements, online) {
-      for (const [key, source] of Object.entries(measurements)) {
+    #coverageLinks(model, online) {
+      for (const [key, source] of Object.entries(model.measurements)) {
         const value = this.$('measure-' + key);
         value.dataset.present = String(Boolean(online && source));
         if (!online || !source) {
@@ -1569,7 +1580,7 @@
             this.#selected = source.id;
             this.#selectionRevision++;
             this.#showPage('spectrum', true);
-          } else if (source.localLink) {
+          } else if (source === model.linkSignal) {
             this.#inspectSource('wifi-link-table');
           } else if (currentSignal(source)) {
             this.#inspectSource('paths-table');
@@ -1613,8 +1624,8 @@
 
     #overview(data, online) {
       const model = observationModel(data, this.#evidenceViewer);
-      const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements } = model;
-      this.#coverageLinks(measurements, online);
+      const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
+      this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource;
       this.#sensorPreview(sensors, data.at);
       const preview = this.$('mesh-preview');
@@ -1653,7 +1664,7 @@
       const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
-        : model.linkSignal ? ['Inspect local link', 'wifi-link-table']
+        : model.linkSignal ? [model.linkSignal.relay ? 'Inspect relayed link' : 'Inspect local link', 'wifi-link-table']
         : model.radio.length ? ['Inspect telemetry', 'radio-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : setup.length ? ['Inspect setup', 'mesh-setup']
@@ -1664,7 +1675,7 @@
       this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
         : hasSurvey ? 'Operating channel only'
-        : model.linkSignal ? 'Local link signal'
+        : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
@@ -1801,15 +1812,20 @@
       this.$('overview-wifi-bars').replaceChildren(...marks);
     }
 
-    #wifiLinks(report) {
+    #wifiLinks(reports) {
       const section = this.$('wifi-link');
       const table = this.$('wifi-link-table');
       const status = this.$('wifi-link-status');
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
-      const rows = linkRows(report).filter(row => row && typeof row === 'object');
+      const relayed = reports.some(item => item.relay);
+      const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
+        .filter(row => row && typeof row === 'object')
+        .map(row => ({ ...row, relay, at })));
+      this.#text('wifi-link-title', relayed ? 'Wi-Fi links' : 'Local Wi-Fi links');
+      table.setAttribute('aria-label', (relayed ? '' : 'Local ') + 'Wi-Fi association signal and transmit counters');
       const headers = table.querySelectorAll('th');
-      section.hidden = !report;
+      section.hidden = !reports.length;
       table.hidden = !rows.length;
       const messages = {
         waiting: 'Waiting for the local driver check.',
@@ -1817,9 +1833,17 @@
         unavailable: 'Local driver readings are unavailable.',
         unsupported: 'Direct Wi-Fi link counters require Linux.',
         stale: 'Local Wi-Fi check is overdue.',
-        checked: `Linux driver checked at ${fmtTime(report?.checked_at)}.`,
       };
-      this.#text('wifi-link-status', messages[report?.state] ?? '');
+      const relayStates = {
+        no_interface: 'No managed interface visible.', unavailable: 'Driver unavailable.',
+        unsupported: 'Linux required.', stale: 'Check expired.',
+      };
+      const notices = reports.map(({ relay, report }) => {
+        if (relay) return report.state === 'checked' ? '' : 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.');
+        return report.state === 'checked' ? 'Linux driver checked at ' + fmtTime(report.checked_at) + '.' : messages[report.state];
+      }).filter(Boolean);
+      status.hidden = !notices.length && rows.length > 0;
+      this.#text('wifi-link-status', notices.join(' '));
       const reported = rows.filter(row => row.state === 'reported');
       const help = [
         reported.some(row => linkSignals(row).length) ? 'Signal sample times are unknown.' : '',
@@ -1845,6 +1869,10 @@
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const radio = element('td', row.id);
+        if (relayed) {
+          radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
+          if (row.relay) radio.append(element('div', 'Check started ' + fmtTime(row.at)));
+        }
         const note = element('div', linkStates[row.state] ?? 'Unknown');
         note.className = 'muted';
         radio.append(note);
@@ -1876,8 +1904,8 @@
         });
         return tr;
       }));
-      if (!report && section.contains(active)) this.$('wifi-title').focus({ preventScroll: true });
-      else if (report && !rows.length && fromTable) status.focus({ preventScroll: true });
+      if (!reports.length && section.contains(active)) this.$('wifi-title').focus({ preventScroll: true });
+      else if (reports.length && !rows.length && fromTable) status.focus({ preventScroll: true });
       else if (rows.length && active === status) table.focus({ preventScroll: true });
     }
 

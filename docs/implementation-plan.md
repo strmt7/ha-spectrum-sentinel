@@ -561,6 +561,11 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**Relay station diagnostics.** [Linux relays](local-wifi-links.md#linux-relays)
+can opt into the same bounded managed-link checks as Core. Synthetic
+collector, admission, panel and isolated Core fixtures cover the new
+extension. Physical driver qualification and observed UX-1 remain open.
+
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access

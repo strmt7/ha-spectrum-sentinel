@@ -82,6 +82,18 @@
         ] },
       });
     }
+    if (mode === 'relay-links') {
+      Object.assign(data, {
+        wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,
+          station: { state: 'checked', links: [
+            { id: 'radio-3', state: 'reported', signal_dbm: -69, ack_avg_dbm: -71,
+              tx_retries: 107, tx_failed: 5, retry_delta: 2, failed_delta: 0, window_s: 20 },
+          ] } }],
+        wifi_link: { state: 'checked', checked_at: now - 2, links: [{ id: 'radio-3', state: 'no_association' }] },
+        wifi_hardware: null, ble: { state: 'no_scanner', count: null },
+        trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] },
+      });
+    }
     if (mode === 'sensors') {
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },

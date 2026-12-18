@@ -2,8 +2,9 @@
 
 **Local Wi-Fi links** is available when the optional local Wi-Fi observer is
 on. It reports existing managed associations on Linux adapters visible to Home
-Assistant Core. It does not describe a selected remote Wi-Fi relay, nearby
-access points, or spectrum coverage.
+Assistant Core. When a [Linux relay](#linux-relays) also supplies station
+diagnostics, the table is called **Wi-Fi links**. It lists the source for
+each radio independently of the selected cache adapter.
 
 The integration uses the registered `nl80211` family directly. It reads the
 interface list and existing scan cache, then requests station information only
@@ -42,6 +43,82 @@ exports, and automation events. A retry increase is not proof of interference.
 Verification covers the Linux wire contract with synthetic frames and the
 admin snapshot in isolated Home Assistant. Actual metrics depend on the
 connected adapter, driver and Core's permissions.
+
+## Linux relays
+
+When Core cannot see a Linux adapter directly, the optional Wi-Fi collector
+can read managed connections on its own host. To inspect one frame locally
+on a permitted test host, use
+`python -m collectors.wifi_cache --source studio --station-links --stdout --once`.
+This opt-in uses the same bounded station query and comparison logic as
+Core. It does not install drivers or initiate scans. The station check runs
+before cache collection. Its 3.5-second query budget adds potential latency.
+Keep a single collector per host. Rate limiting is local to that process.
+
+The default interval is 20 seconds with the flag and 15 without it.
+Use 20–30 seconds for station collection. A failed station query leaves
+cache collection available. A skipped check sends no previous readings.
+The relay stamps the frame before reading either source. The receiver
+deducts elapsed transit and collection time at admission and limits the
+remaining life with a monotonic clock. Future skew grants no extra time.
+After 40 seconds station readings disappear. At 45 seconds the entire
+cache report expires. Removing the flag drops station data on the next
+accepted frame. Older senders need no changes.
+
+### Wire example
+
+```json
+{
+  "station": {
+    "state": "checked",
+    "links": [
+      {
+        "id": "radio-3", "state": "reported", "ack_avg_dbm": -71,
+        "tx_retries": 107, "retry_delta": 2, "window_s": 20
+      }
+    ]
+  }
+}
+```
+
+Add this member to a Wi-Fi cache frame. Only `checked` includes rows
+(one to four unique aliases). Other states are `unavailable`, `unsupported`
+and `no_interface`, with an empty list. A radio alias uses the positive
+Linux interface index on that host. It can be reused after device removal.
+A radio can report `no_association`, `ambiguous`, `unavailable` or
+`no_metrics` without any readings. For a reported link the receiver accepts
+the following optional fields.
+
+| Field | Meaning and limits |
+| --- | --- |
+| `signal_dbm`, `signal_avg_dbm`, `beacon_avg_dbm`, `ack_dbm`, `ack_avg_dbm` | Signed byte values in dBm |
+| `chains` | Up to four distinct indexes 0–3 with last or average signal or both |
+| `inactive_ms`, `tx_retries`, `tx_failed` | Unsigned 32-bit integers |
+| `retry_delta`, `failed_delta` | Nonnegative changes bounded by their respective totals, with a shared `window_s` strictly between 0 and 40 seconds |
+| `interval_reason` | Required without deltas. Use `no_counters` when neither total exists. Otherwise use `baseline`, `reset`, `changed`, `gap` or `unknown_identity` |
+
+The receiver rejects the entire frame on malformed station data before
+advancing the source timestamp or evicting any source. It cannot verify
+a sender's private association comparisons. The sidebar distinguishes
+local and relay checks even when the aliases match. Relay check start
+times do not date the underlying signal samples. The cache path and counts
+still refer to cache data alone. Station diagnostics add no power alarm.
+
+### Evidence and limits
+
+[Linux station fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+and [iw station queries](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
+describe the driver boundary. Python documents the
+[monotonic clock](https://docs.python.org/3/library/time.html#time.monotonic)
+and [worker thread](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread).
+See the [crawl receipts](evidence/remote-links/receipts.json).
+`tests/test_relay_station.py` exercises the collector with synthetic driver
+replies through admission and expiry. `tests/ha_smoke.py` checks the HTTP
+and admin snapshot path. The browser fixture checks a relayed signal
+shortcut with a local alias collision at 320 CSS pixels. These checks
+cannot establish adapter or firmware support.
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Station activity and frame signals
 
