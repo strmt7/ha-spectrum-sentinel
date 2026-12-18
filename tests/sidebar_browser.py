@@ -802,8 +802,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const slider = get('bin');
   slider.focus({preventScroll:true});
   get('body').scrollIntoView({block:'center',behavior:'instant'});
+  window.scrollBy({top:-20,behavior:'instant'});
   await frame();
   const body = get('body').getBoundingClientRect();
+  const source = get('source');
+  const label = document.createElement('span');
+  label.style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap';
+  label.style.font = getComputedStyle(source).font;
+  label.textContent = source.selectedOptions[0].textContent;
+  document.body.append(label);
+  const labelWidth = label.getBoundingClientRect().width;
+  label.remove();
+  if (label.textContent !== 'Newest survey' || labelWidth + 40 > source.clientWidth)
+    throw Error('Survey receiver label clipped');
   const gap = get('chart').querySelector('.sweep-gap');
   for (const id of ['peak', 'reading', 'range']) {
     const units = get(id).querySelectorAll('span');

@@ -2835,7 +2835,7 @@
         if (this.#view === 'survey') this.#active.pending = true;
       }
       this.$('sweep-source-control').hidden = !sources.length;
-      this.#select(this.$('sweep-source'), [['', 'Automatic · newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
+      this.#select(this.$('sweep-source'), [['', 'Newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
       const view = data.sweep;
       this.$('sweep-body').hidden = !view;
       this.$('sweep-empty').hidden = !!view;
