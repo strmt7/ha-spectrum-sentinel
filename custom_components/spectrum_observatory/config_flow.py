@@ -144,8 +144,19 @@ class SpectrumConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class SpectrumOptionsFlow(config_entries.OptionsFlow):
+    """Apply a form only to the preferences that supplied its defaults."""
+
+    _opened_preferences = None
+
     async def async_step_init(self, user_input=None):
         current = preferences(self.config_entry)
+        # Core replaces the mapping on change, even if a later edit restores
+        # the same values. Keep the original across validation retries.
+        if self._opened_preferences is None:
+            self._opened_preferences = current
+        elif self._opened_preferences is not current:
+            return self.async_abort(reason="options_changed")
+
         errors = {}
         if user_input is not None:
             result, errors = _validate(user_input, current)

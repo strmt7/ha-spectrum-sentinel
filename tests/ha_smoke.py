@@ -952,6 +952,19 @@ async def check_rise_retention(admin, ids, runtime):
     )
 
 
+async def assert_superseded_form(hass, entry, flow, submitted):
+    """A form opened against an earlier mapping must not commit or reload."""
+    before = entry.options
+    runtime = entry.runtime_data
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], submitted
+    )
+    assert result["type"] == "abort" and result["reason"] == "options_changed"
+    assert result.get("description_placeholders") is None
+    assert "data" not in result and "data_schema" not in result
+    assert entry.options is before and entry.runtime_data is runtime
+
+
 async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     new_key = secrets.token_urlsafe(32)
     new_digest = sha256(new_key.encode("ascii")).hexdigest()
@@ -980,6 +993,18 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
         entry.runtime_data is runtime
         and runtime.digest == sha256(old_key.encode("ascii")).hexdigest()
     )
+    # Another open copy has an invalid submission in progress when the
+    # first form commits. Correcting it later must not replace the new key.
+    retry_flow = await hass.config_entries.options.async_init(entry.entry_id)
+    retry_input = retry_flow["data_schema"]({})
+    retry_input["external_receivers"]["expected_receivers"] = "bad id"
+    retry = await hass.config_entries.options.async_configure(
+        retry_flow["flow_id"], retry_input
+    )
+    assert retry["type"] == "form" and retry["errors"]["base"] == "invalid_receiver_id"
+    retry_input["external_receivers"].update(
+        expected_receivers="other", collector_key=old_key
+    )
     sender["collector_key"] = new_key
     saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
     assert saved["type"] == "create_entry" and dict(entry.options) == options
@@ -987,6 +1012,8 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and entry.runtime_data.digest == new_digest
     assert new_key not in json.dumps(dict(entry.options))
+    await assert_superseded_form(hass, entry, retry_flow, retry_input)
+    assert entry.runtime_data.digest == new_digest
     power = {
         "source": "rotated-fixture",
         "measured_at": time.time(),
@@ -1018,6 +1045,12 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     runtime = entry.runtime_data
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     shown = flow["data_schema"]({})
+    stale_enabled = await hass.config_entries.options.async_init(entry.entry_id)
+    restored_copy = await hass.config_entries.options.async_init(entry.entry_id)
+    restored_input = restored_copy["data_schema"]({})
+    restored_input["external_receivers"]["clear_receiver_watch"] = True
+    stale_input = stale_enabled["data_schema"]({})
+    stale_input["external_receivers"]["collector_key"] = new_key
     # Neither a browser-autofilled key nor an invalid watch edit can veto revocation.
     shown["external_receivers"].update(
         collector_enabled=False, collector_key=new_key, expected_receivers="bad id"
@@ -1028,6 +1061,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     assert not runtime.digest, "Disabling the feed left the prior credential effective"
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and not entry.runtime_data.digest
+    await assert_superseded_form(hass, entry, stale_enabled, stale_input)
     disabled = await ws_call(
         admin, next(ids), DOMAIN + "/snapshot", view="power", source="rotated-fixture"
     )
@@ -1063,13 +1097,26 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     runtime = entry.runtime_data
     assert runtime.digest == new_digest
+    # Values are back to the original set, but the form predates disablement.
+    await assert_superseded_form(hass, entry, restored_copy, restored_input)
     print(
         "PASS: malformed watch edits cannot block revocation or silently restore input"
     )
 
+    # A pending clear must not apply to a later replacement list.
+    stale_watch = await hass.config_entries.options.async_init(entry.entry_id)
+    clear_input = stale_watch["data_schema"]({})
+    clear_input["external_receivers"]["clear_receiver_watch"] = True
+
     # Clearing the watch is independent of disabling input and is never persisted as a flag.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     shown = flow["data_schema"]({})
+    unchanged = await hass.config_entries.options.async_init(entry.entry_id)
+    before = entry.options
+    noop = await hass.config_entries.options.async_configure(
+        unchanged["flow_id"], unchanged["data_schema"]({})
+    )
+    assert noop["type"] == "create_entry" and entry.options is before
     shown["external_receivers"].update(
         clear_receiver_watch=True, expected_receivers="bad id"
     )
@@ -1100,6 +1147,11 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     )
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and entry.runtime_data.digest == new_digest
+    await assert_superseded_form(hass, entry, stale_watch, clear_input)
+    assert entry.runtime_data.watch.expected == ("rotated-fixture",)
+    print(
+        "PASS: superseded options and validation retries preserve rotation, disablement and watch changes"
+    )
     print("PASS: collector rotation and disablement revoke prior authorization")
 
 
@@ -1112,6 +1164,9 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     publications = []
     unsubscribe = old.async_listen(lambda: publications.append(old.wifi))
     initial = dict(entry.options)
+    stale = await hass.config_entries.options.async_init(entry.entry_id)
+    stale_input = stale["data_schema"]({})
+    assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
     async def finish_during_update(_run, _counters):
@@ -1140,6 +1195,9 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
             with patch.object(integration, "read_wifi_cache", new=finish_during_update):
                 await old.async_refresh()
             assert old.ready and not old.current_options
+            await assert_superseded_form(hass, entry, stale, stale_input)
+            assert dict(entry.options) == final
+            print("PASS: old form cannot reverse opt-outs while reload is pending")
             assert old.wifi is before and list(old.trends) == history, (
                 "Old options accepted a late cache result"
             )

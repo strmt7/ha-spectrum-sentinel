@@ -308,6 +308,27 @@ a new watch. The cold restart test checks that a collapsed form preserves
 the migrated list with the clear control off. These exercise Core forms
 and synthetic senders. They do not operate an installed receiver service.
 
+## Concurrent options
+
+An [options flow](https://contributors.home-assistant.io/core/integrations/options-flow/)
+saves a complete set of preferences. Core 2026.12.2
+[replaces changed mappings](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/config_entries.py#L2867-L2870)
+and [commits a successful form](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/config_entries.py#L4180-L4218).
+Spectrum Observatory retains the original preferences object for each open
+form, including through validation retries. If that object has been replaced,
+the form [stops](https://contributors.home-assistant.io/core/integrations/flow-steps/#abort)
+with a [translated reason](https://contributors.home-assistant.io/core/integrations/translations/).
+No submitted values are included in the message. Reopen options to review
+the latest state and submit again. This rule also applies to a stale request
+to disable input. A conflict leaves the latest settings in force.
+
+The isolated Home Assistant checks submit older forms after rotation,
+disablement, restoration of identical values and watch replacement. A
+delayed reload exercises opt-outs after the options commit and before the
+old runtime unloads. A second form saving unchanged options leaves the
+first usable. These checks cover Core's in-process flow manager and
+supported entry updates. They do not simulate browser autofill behavior.
+
 ## Baseline learning
 
 During learning, the selected power detail includes the detector's frame

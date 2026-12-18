@@ -613,6 +613,11 @@ the key and keeps the previous list unless you explicitly clear the watch.
 Re-enabling input requires entering a key. Manage sender services separately
 on their own hosts.
 
+If the settings changed while the options form was open, that form closes
+without saving any edits. Reopen options and review the current settings
+before trying again. This also applies when turning off external reports.
+Confirm the switch is off after saving.
+
 Use **Expected RF receiver not reporting** for a separate advisory notification
 when a listed collector stops supplying fresh measured-power frames. A
 previously reporting ID turns stale at its deadline. A never-seen ID waits 15

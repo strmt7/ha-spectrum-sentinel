@@ -985,6 +985,8 @@ setup, options and a case-only difference after the startup grace period.
 The phone check verifies the compact selector and single-receiver watch text.
 [Watch removal and input revocation](evidence/ux-1/README.md#watch-removal-and-input-revocation)
 use separate options. A malformed watch edit cannot veto disabling active input.
+[Concurrent options](evidence/ux-1/README.md#concurrent-options) reject
+older forms after another change, including while reload is pending.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

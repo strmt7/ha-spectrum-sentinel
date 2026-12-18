@@ -90,6 +90,9 @@
       "empty_receiver_id": "Remove extra commas or fill in the missing receiver ID.",
       "invalid_receiver_id": "Use 1 to 32 characters per ID. Start with an English letter or digit, then use letters, digits, underscores or hyphens.",
       "duplicate_receiver_id": "Remove repeated receiver IDs. Enter each sender's exact source ID only once."
+    },
+    "abort": {
+      "options_changed": "Settings changed while this form was open. Your edits were not saved. Reopen Spectrum Observatory options, review the current settings and apply your changes again."
     }
   }
 }
