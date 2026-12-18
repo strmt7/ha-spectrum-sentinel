@@ -15,6 +15,17 @@ HISTORY_LIMIT = HISTORY_SECONDS // CHECK_INTERVAL
 MAX_BRIDGES = 4
 MAX_NODES = 256
 MAX_ENDPOINTS = 16
+# HA integration lifecycle only. Never copy a config entry reason or title.
+ENTRY_STATES = (
+    "setup_retry",
+    "setup_error",
+    "migration_error",
+    "failed_unload",
+    "setup_in_progress",
+    "unload_in_progress",
+    "not_loaded",
+    "unknown",
+)
 MAX_COUNT = (1 << 53) - 1  # Exact integers on the sidebar wire.
 _ACCESS_ERRORS = (
     AttributeError,
@@ -357,13 +368,20 @@ class MeshCache:
                 return (_row(family, "disabled"),)
             if len(entries) > MAX_BRIDGES:
                 return (_row(family, "partial"),)
-            loaded = [
-                entry
-                for entry in entries
-                if getattr(entry.state, "value", entry.state) == "loaded"
-            ]
+            loaded = []
+            counts = {}
+            for entry in entries:
+                state = entry.state
+                name = getattr(state, "value", state)
+                if name == "loaded":
+                    loaded.append(entry)
+                    continue
+                if type(name) is not str or name not in ENTRY_STATES:
+                    name = "unknown"
+                counts[name] = counts.get(name, 0) + 1
+            pending = tuple((key, counts[key]) for key in ENTRY_STATES if key in counts)
             if not loaded:
-                return (_row(family, "not_loaded"),)
+                return (_row(family, "not_loaded", entry_states=pending),)
             rows = tuple(provider(self._hass, loaded))
             if len(loaded) == len(entries):
                 return rows
@@ -374,6 +392,7 @@ class MeshCache:
                     "coverage": "partial",
                     "loaded": len(loaded),
                     "eligible": len(entries),
+                    "entry_states": pending,
                 }
                 for row in rows
             )

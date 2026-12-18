@@ -383,6 +383,70 @@ test('overview leads with observed channels, never with a missing spectrum recei
   assert.equal(root.querySelector('#signal-status').textContent, 'No measured spectrum · RF monitoring unavailable');
 });
 
+test('Thread setup shows entry state without claiming reception and clears after expiry or logout', async t => {
+  const base = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'thread_router', state: 'loaded',
+    routers: 1, check_age_s: 3, basis: 'cache_check', coverage: 'partial', loaded: 1, eligible: 3,
+    entry_states: [['setup_retry', 1], ['setup_error', 1]] };
+  let paths = pathView({ ...base, family: 'zigbee', state: 'not_configured', coverage: undefined }, base);
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const update = async row => {
+    paths = pathView(row);
+    get('refresh').click();
+    await tick();
+  };
+  const list = get('setup-preview');
+  assert.equal(get('mesh-preview').hidden, true);
+  assert.equal(get('trend-title').textContent, 'Integration status');
+  assert.match(list.textContent, /Thread border router.*1 of 3 entries loaded.*Retry scheduled.*Setup failed/s);
+  assert.match(get('trend-note').textContent, /reception.*unknown/i);
+  assert.doesNotMatch(get('signal-status').textContent, /reporting|diagnostics available/i);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('go-sources').textContent, 'Inspect setup');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.equal(root.querySelector('[data-mesh-setup]'), get('coverage-rows').children[1]);
+  assert.match(get('coverage-rows').textContent, /Retry scheduled.*Setup failed/);
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  const loaded = { ...base, coverage: undefined, entry_states: undefined };
+  await update(loaded);
+  assert.match(list.textContent, /1 loaded OTBR entry/);
+  assert.doesNotMatch(list.textContent, /Retry|failed/);
+  await update({ ...loaded, state: 'not_loaded', entry_states: [['setup_retry', 2]] });
+  assert.match(list.textContent, /Retry scheduled.*2.*retry setup automatically/);
+  await update({ ...loaded, state: 'not_loaded', entry_states: [['migration_error', 1], ['setup_retry', 1]] });
+  assert.match(list.textContent, /Migration failed.*Review the failed entry/);
+  assert.doesNotMatch(list.textContent, /retry setup automatically/);
+  assert.doesNotMatch(list.textContent, /1 loaded OTBR/);
+  await update({ ...base, state: 'stale' });
+  assert.equal(list.childElementCount, 0);
+  assert.equal(get('trend-empty').hidden, false);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Retry scheduled|Setup failed/);
+  await update(base);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(get('page-overview').textContent, /OTBR|Retry scheduled|Setup failed/);
+});
+
+test('mesh setup rejects inconsistent counts and yields to device evidence', async t => {
+  const setup = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'thread_router', state: 'not_loaded' };
+  const report = { ...setup, family: 'zigbee', state: 'reported', lqi: [12, 12] };
+  let paths = pathView(setup, report);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  assert.equal(root.querySelector('#trend-title').textContent, 'Device diagnostics');
+  assert.equal(root.querySelector('#go-sources').textContent, 'Inspect diagnostics');
+  for (const entry_states of [[['setup_retry', true]], [['setup_retry', 5]], [['setup_retry', 1], ['setup_retry', 1]], [['private-fixture', 1]], [[null, 1]], [null]]) {
+    paths = pathView({ ...setup, entry_states });
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.doesNotMatch(root.textContent, /private-fixture|Retry scheduled/);
+  }
+});
+
 test('mesh-only overview identifies cached diagnostics and leads to their first usable row', async t => {
   const thread = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', family: 'matter_thread',
     basis: 'cache_check', state: 'reported', channels: [18], check_age_s: 6 };
@@ -1360,7 +1424,9 @@ test('ZHA settings stay separate from received signal and survive only current c
     root.querySelector('#refresh').click();
     await tick();
     assert.equal(preview.hidden, true);
-    assert.doesNotMatch(evidence(), /RSSI -86|LQI 0/);
+    const setup = root.querySelector('#setup-preview');
+    assert.equal(setup.hidden, state !== 'no_data');
+    assert.doesNotMatch(setup.textContent + evidence(), /RSSI -86|LQI 0/);
     if (state === 'no_data') assert.match(evidence(), /Network channel 15.*Transmit setting 0 dBm.*No readings/);
     else assert.doesNotMatch(evidence(), /Network channel|Transmit setting/);
   }

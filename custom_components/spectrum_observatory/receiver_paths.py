@@ -1,6 +1,6 @@
 """Project existing observation paths; never discover, identify or control radios."""
 
-from .mesh_observations import MAX_BRIDGES
+from .mesh_observations import ENTRY_STATES, MAX_BRIDGES
 
 _DIRECT_STATES = frozenset(
     {
@@ -196,6 +196,30 @@ def _ble_scanner_path(row):
     )
 
 
+def _entry_states(pairs, expected):
+    """Only publish a complete bounded breakdown of non-loaded entries."""
+    if not isinstance(pairs, tuple) or not 1 <= len(pairs) <= MAX_BRIDGES:
+        return ()
+    counts = {}
+    for pair in pairs:
+        if not isinstance(pair, tuple) or len(pair) != 2:
+            return ()
+        key, count = pair
+        if (
+            type(key) is not str
+            or key not in ENTRY_STATES
+            or key in counts
+            or type(count) is not int
+            or not 1 <= count <= MAX_BRIDGES
+        ):
+            return ()
+        counts[key] = count
+    total = sum(counts.values())
+    if total > MAX_BRIDGES or (expected is not None and total != expected):
+        return ()
+    return tuple(counts.items())
+
+
 def _mesh_path(row):
     family, state = row["family"], _state(row["state"])
     aliases = (
@@ -221,9 +245,17 @@ def _mesh_path(row):
         and type(loaded) is int
         and type(eligible) is int
         and 0 < loaded < eligible <= MAX_BRIDGES
-        and state != "stale"
+        and state in {"loaded", "reported", "no_data", "unavailable", "partial"}
     ):
         detail.update(coverage="partial", loaded=loaded, eligible=eligible)
+    if (
+        family in _MESH_FIELDS
+        and family != "mesh"
+        and (state == "not_loaded" or "coverage" in detail)
+    ):
+        expected = eligible - loaded if "coverage" in detail else None
+        if states := _entry_states(row.get("entry_states"), expected):
+            detail["entry_states"] = states
     if "check_age_s" in row:
         detail["check_age_s"] = row["check_age_s"]
     return _path(

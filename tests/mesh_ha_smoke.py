@@ -190,6 +190,49 @@ def check_zigbee(gateway, device, module):
     print("PASS: native Zigbee packet cache for 256 LQI-only and 256 paired inputs")
 
 
+def check_otbr_states(hass, module, router):
+    """Use Core's enum and real registry without setting up a border router."""
+    states = config_entries.ConfigEntryState
+    expected = {
+        states.NOT_LOADED: "not_loaded",
+        states.SETUP_IN_PROGRESS: "setup_in_progress",
+        states.UNLOAD_IN_PROGRESS: "unload_in_progress",
+        states.SETUP_RETRY: "setup_retry",
+        states.SETUP_ERROR: "setup_error",
+        states.MIGRATION_ERROR: "migration_error",
+        states.FAILED_UNLOAD: "failed_unload",
+    }
+    assert set(states) == {states.LOADED, *expected}
+    cache = module.MeshCache(hass)
+    registry = hass.config_entries._entries
+    del registry[router.entry_id]
+    try:
+        for index, (state, key) in enumerate(expected.items()):
+            entry = seeded_entry(hass, "otbr", None, state=state)
+            try:
+                at = index * 30
+                cache.refresh(at=1800000000 + at, steady=at)
+                [row] = [
+                    row for row in cache.rows(at) if row["family"] == "thread_router"
+                ]
+                assert row["state"] == "not_loaded" and row["entry_states"] == (
+                    (key, 1),
+                )
+                assert "routers" not in row and entry.entry_id not in str(row)
+            finally:
+                del registry[entry.entry_id]
+    finally:
+        registry[router.entry_id] = router
+    cache.refresh(at=1800000240, steady=240)
+    [row] = [row for row in cache.rows(240) if row["family"] == "thread_router"]
+    assert (
+        row["state"] == "loaded" and row["routers"] == 1 and "entry_states" not in row
+    )
+    print(
+        "PASS: native OTBR lifecycle for eight Core entry states without a router connection"
+    )
+
+
 def check_models(hass, entries, module):
     """Probe only the native caches already constructed in this harness."""
     zha, zwave, matter, router = entries
@@ -285,6 +328,7 @@ def check_models(hass, entries, module):
         thread = next(module._read_matter(None, [matter]))
         assert thread.get("cca_errors") == expected and "delta" not in thread
 
+    check_otbr_states(hass, module, router)
     assert module._read_otbr(None, [router]) == (
         {"family": "thread_router", "state": "loaded", "routers": 1},
     )
@@ -448,6 +492,7 @@ async def exercise(hass):
                         assert {row["family"] for row in partial} == affected, partial
                         assert all(
                             (row["loaded"], row["eligible"]) == (1, 2)
+                            and row["entry_states"] == [["setup_retry", 1]]
                             and row["state"] == rows[row["family"]]["state"]
                             for row in partial
                         )
@@ -459,7 +504,7 @@ async def exercise(hass):
                         admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
                     )
                     assert not any(
-                        row.get("coverage")
+                        row.get("coverage") or "entry_states" in row
                         for row in restored["receiver_paths"]["rows"]
                         if row["kind"] == "mesh_cache"
                     )

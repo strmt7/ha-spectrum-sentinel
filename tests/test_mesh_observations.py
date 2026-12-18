@@ -395,6 +395,75 @@ class MeshObservationTests(unittest.TestCase):
         self.assertEqual(entries.call_count, 8)
         self.assertEqual(cache.rows(195)[0]["at"], 42)
 
+    def test_otbr_entry_lifecycle_never_opens_runtime_or_publishes_reasons(self):
+        class Entry:
+            disabled_by = None
+
+            def __init__(self, state):
+                self.state = Obj(value=state)
+
+            @property
+            def runtime_data(self):
+                raise AssertionError("OTBR runtime must remain untouched")
+
+            @property
+            def reason(self):
+                raise AssertionError("Do not read diagnostic strings")
+
+        entries = []
+
+        def lookup(domain, *, include_ignore):
+            self.assertFalse(include_ignore)
+            return entries if domain == "otbr" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+
+        def read(t):
+            cache.refresh(at=600 + t, steady=t)
+            return cache.rows(t)[-1]
+
+        states = (
+            "setup_retry",
+            "setup_error",
+            "migration_error",
+            "failed_unload",
+            "setup_in_progress",
+            "unload_in_progress",
+            "not_loaded",
+            "private-future-value",
+        )
+        for i, state in enumerate(states):
+            entries[:] = [Entry(state), Entry(state), Obj(disabled_by="user")]
+            row = read(i * 30)
+            self.assertEqual(row["state"], "not_loaded")
+            self.assertEqual(
+                row["entry_states"], (("unknown" if state == states[-1] else state, 2),)
+            )
+            self.assertNotIn("routers", row)
+        self.assertNotIn("private-future-value", repr(cache.rows(210)))
+        entries[:] = [
+            Entry("loaded"),
+            Entry("setup_error"),
+            Entry("setup_retry"),
+            Entry("setup_retry"),
+        ]
+        mixed = read(240)
+        self.assertEqual(mixed["routers"], 1)
+        self.assertEqual(
+            dict(mixed["entry_states"]), {"setup_error": 1, "setup_retry": 2}
+        )
+        entries.reverse()
+        self.assertEqual(read(270)["entry_states"], mixed["entry_states"])
+        self.assertNotIn("entry_states", cache.rows(345)[-1])
+        entries[:] = [Entry("loaded")]
+        self.assertNotIn("entry_states", read(300))
+        self.assertEqual(
+            cache.history(300)["thread_router"],
+            ((0, "not_loaded"), (8, "partial"), (10, "loaded")),
+        )
+        entries[:] = [Entry("setup_retry")] * 5
+        self.assertNotIn("entry_states", read(330))
+
     def test_mixed_coverage_is_bounded_and_recovers(self):
         loaded = Obj(state="loaded")
         retry = Obj(state="setup_retry")

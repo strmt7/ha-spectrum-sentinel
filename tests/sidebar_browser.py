@@ -301,6 +301,37 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+THREAD_SETUP = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('thread-setup', false);
+const root = panel.shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#setup-preview');
+  const action = root.querySelector('#go-sources');
+  action.focus();
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  const box = preview.getBoundingClientRect();
+  if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
+      preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
+      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Inspect setup' ||
+      !root.querySelector('#mesh-preview').hidden || !root.querySelector('#trend-empty').hidden ||
+      !preview.textContent.includes('1 of 3 entries loaded') || !preview.textContent.includes('Retry scheduled (1)') ||
+      !preview.textContent.includes('Setup failed (1)') || !preview.textContent.includes('Starting (1)') ||
+      root.querySelector('#measure-power').textContent !== 'No report') return next('Ambiguous or clipped setup status');
+  next('ok');
+}));
+"""
+
+SETUP_TARGET = """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.querySelector('#go-sources').click();
+const target = root.querySelector('[data-mesh-setup]');
+const box = target.getBoundingClientRect();
+return root.activeElement.id === 'paths-table' && target.textContent.includes('Thread border router') &&
+  target.textContent.includes('Setup failed (1)') && box.bottom > 0 && box.top < innerHeight &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+"""
+
 ZIGBEE = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('zigbee', true);
@@ -592,6 +623,15 @@ def exercise(root, session, output):
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": THREAD_SETUP, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "thread-setup-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if post("/execute/sync", {"script": SETUP_TARGET, "args": []}) is not True:
+        raise AssertionError("Setup shortcut missed the Thread entry")
+    print("PASS: mixed Thread setup and source focus at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": ZIGBEE, "args": []})
     if result != "ok":
         raise AssertionError(result)

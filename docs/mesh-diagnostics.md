@@ -39,6 +39,15 @@ hold their last value through a long quiet period. A stale check hides numeric
 detail. These paths do not draw spectrum bins, generate RF alarms, or infer
 who transmitted anything.
 
+### Checking setup
+
+If no device readings are available, **Integration status** can show
+what Home Assistant has loaded. **Inspect setup** opens the corresponding
+Receiver paths row. A retry is automatic. Check failed entries under
+Settings → Devices & services. When several transports share the same
+integration, their setup counts describe the same entries. Do not sum
+them. See [entry states and guidance](evidence/mesh-setup/README.md).
+
 ### Reading the availability chart
 
 Under **Radio sources**, **Mesh availability** appears after two checks

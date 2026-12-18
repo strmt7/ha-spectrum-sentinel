@@ -64,6 +64,41 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_entry_counts_require_valid_coverage_and_never_pass_private_text(self):
+        row = dict(
+            family="thread_router",
+            state="loaded",
+            routers=1,
+            coverage="partial",
+            loaded=1,
+            eligible=3,
+            at=NOW,
+        )
+
+        def project(**changes):
+            return index(result(mesh=({**row, **changes},)))[
+                "mesh_cache", "ha_mesh", None
+            ]
+
+        valid = (("setup_retry", 1), ("setup_error", 1))
+        self.assertEqual(project(entry_states=valid)["entry_states"], valid)
+        for invalid in (
+            None,
+            (),
+            (("setup_retry", 1),),
+            (("setup_error", 2), ("failed_unload", 1)),
+            (("setup_retry", True), ("setup_error", 1)),
+            (("private", 2),),
+            (("setup_retry", 1), ("setup_retry", 1)),
+            (("loaded", 2),),
+            ("bad",),
+            ([[], 2],),
+        ):
+            self.assertNotIn("entry_states", project(entry_states=invalid))
+        for state in ("disabled", "stale", "not_configured", "waiting"):
+            self.assertNotIn("entry_states", project(state=state, entry_states=valid))
+        self.assertNotIn("entry_states", project(entry_states=valid, coverage=None))
+
     def test_zha_metadata_cannot_promote_no_data_or_survive_expiry(self):
         fields = dict(network_channel=20, tx_power_dbm=0)
         metrics = dict(rssi_dbm=(-82, -61), lqi=(0, 30), rssi_reports=3, lqi_reports=5)

@@ -70,9 +70,16 @@
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
+    if (row.kind === 'mesh_cache' && entrySummary(row)) {
+      const has = key => row.entry_states.some(([name]) => name === key);
+      if (has('setup_error') || has('migration_error') || has('failed_unload')) return 'Review the failed entry in Settings → Devices & services.';
+      if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
+      if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
+    }
+    if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
     if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
-    if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Router status cannot establish reception. Check the Thread integration.';
+    if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
   }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
@@ -88,8 +95,33 @@
   const rangeText = (pair, min, max) => Array.isArray(pair) && pair.length === 2
     && pair.every(n => boundedInt(n, min, max)) && pair[0] <= pair[1]
     ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
-  const partialMesh = row => row.kind === 'mesh_cache' && row.state !== 'stale' &&
+  const partialMesh = row => row.kind === 'mesh_cache' &&
+    ['loaded', 'reported', 'no_data', 'unavailable', 'partial'].includes(row.state) &&
     row.coverage === 'partial' && boundedInt(row.loaded, 1, 3) && boundedInt(row.eligible, row.loaded + 1, 4);
+  const entryLabels = new Map([
+    ['setup_retry', 'Retry scheduled'], ['setup_error', 'Setup failed'],
+    ['migration_error', 'Migration failed'], ['failed_unload', 'Unload failed'],
+    ['setup_in_progress', 'Starting'], ['unload_in_progress', 'Unloading'],
+    ['not_loaded', 'Not loaded'], ['unknown', 'Unknown state'],
+  ]);
+  function entrySummary(row) {
+    const pairs = row.entry_states;
+    if ((row.state !== 'not_loaded' && !partialMesh(row)) ||
+        !Array.isArray(pairs) || !boundedInt(pairs.length, 1, 4)) return '';
+    const counts = new Map();
+    let total = 0;
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2 || !entryLabels.has(pair[0]) ||
+          counts.has(pair[0]) || !boundedInt(pair[1], 1, 4)) return '';
+      counts.set(pair[0], pair[1]);
+      total += pair[1];
+    }
+    if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return '';
+    return [...counts].map(([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')').join(' · ');
+  }
+  const meshSetup = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
+    (row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
+      (row.state === 'no_data' && zigbeeSettings(row).length > 0));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
   ]);
@@ -172,7 +204,10 @@
   };
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && meshReadings(row).length > 0;
-  const meshCoverage = row => partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '';
+  const meshCoverage = row => [
+    partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '',
+    entrySummary(row),
+  ].filter(Boolean).join(' · ');
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
     ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
@@ -291,6 +326,11 @@
       .muted, .axis, figcaption { color: var(--muted); }
       time, .numeric, output, .axis { font-variant-numeric: tabular-nums; }
       .intro { padding-block: 9px 19px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+      #setup-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+      #setup-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
+      #setup-preview li + li { border-top: 1px solid var(--line); }
+      #setup-preview strong { color: var(--wave); }
+      #setup-preview small { font-size: .85rem; color: var(--muted); line-height: 1.4; }
       #mesh-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #mesh-preview li { display: grid; gap: .3rem; padding: .8rem 0; }
       #mesh-preview li + li { border-top: 1px solid var(--line); }
@@ -509,6 +549,7 @@
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes.</p>
+            <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -790,6 +831,7 @@
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
     const mesh = paths?.filter(currentMesh) ?? [];
+    const setup = paths?.filter(meshSetup) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
     const power = data.power_sources.find(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
@@ -803,10 +845,14 @@
         adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))),
       power,
     };
-    return { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements };
+    return { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements };
   }
 
-  function signalSummary(data, wifi, ble, hasPower, sensorCount, hasSurvey, hasMesh) {
+  function signalSummary(data, model) {
+    const { hasPower, measurements, sensors, mesh, setup } = model;
+    const wifi = model.wifi.length > 0;
+    const ble = Number.isFinite(model.bleCount);
+    const sensorCount = sensors.length;
     if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
@@ -820,8 +866,9 @@
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
-    if (hasSurvey) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
-    if (hasMesh) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
+    if (measurements.busy || measurements.noise) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
+    if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
+    if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
@@ -1396,21 +1443,41 @@
 
     #inspectSource(id) {
       this.#showPage('sources');
-      const mesh = id === 'mesh-report';
+      const mesh = id === 'mesh-report' || id === 'mesh-setup';
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
-      const row = mesh ? target.querySelector('[data-current-mesh]')
+      const row = mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
     }
 
+    #setupPreview(rows) {
+      const list = this.$('setup-preview');
+      list.hidden = !rows.length;
+      list.replaceChildren(...rows.slice(0, 4).map(row => {
+        const item = element('li', '');
+        item.append(element('strong', meshNames.get(row.family)));
+        const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
+          : meshReadings(row)[0] || pathState.get(row.state);
+        item.append(element('span', status));
+        for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
+        const summary = entrySummary(row);
+        if (summary) item.append(element('span', summary));
+        item.append(element('small', pathGuide(row)));
+        return item;
+      }));
+    }
+
     #overview(data, online) {
-      const { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements } = observationModel(data, this.#evidenceViewer);
+      const model = observationModel(data, this.#evidenceViewer);
+      const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements } = model;
       this.#coverageLinks(measurements, online);
       const hasSurvey = measurements.busy || measurements.noise;
       this.#sensorPreview(sensors, data.at);
       const preview = this.$('mesh-preview');
-      const shown = sensors.length || data.trends.some(hasActivity) ? [] : mesh.slice(0, 3);
+      const hasChart = sensors.length || data.trends.some(hasActivity);
+      const shown = hasChart ? [] : mesh.slice(0, 3);
+      this.#setupPreview(hasChart || shown.length ? [] : setup);
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
@@ -1436,13 +1503,14 @@
         return item;
       }));
       preview.dataset.total = String(mesh.length);
-      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower, sensors.length, hasSurvey, mesh.length > 0);
+      const [title, detail, tone] = signalSummary(data, model);
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
       const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
+        : setup.length ? ['Inspect setup', 'mesh-setup']
         : ['Check available sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
@@ -1936,6 +2004,7 @@
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
           if (currentMesh(row)) tr.dataset.currentMesh = '';
+          if (meshSetup(row)) tr.dataset.meshSetup = '';
           detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
@@ -2135,15 +2204,18 @@
       const valid = rows.some(hasActivity);
       const mesh = this.$('mesh-preview');
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
-      this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden;
+      const setup = !this.$('setup-preview').hidden;
+      this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden || setup;
       this.$('sensor-preview').dataset.primary = String(sensorOnly);
       this.$('sensor-title').hidden = sensorOnly;
       this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
-      if (!mesh.hidden) {
-        this.#text('trend-title', 'Device diagnostics');
+      if (setup || !mesh.hidden) {
+        this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
         const total = Number(mesh.dataset.total);
         const limit = total > mesh.childElementCount ? 'Showing ' + num(mesh.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
-        this.#text('trend-note', limit + 'Home Assistant checked the cache. The sample time is unknown.');
+        this.#text('trend-note', limit + (setup
+          ? 'Home Assistant reports setup status. Radio reception is unknown.'
+          : 'Home Assistant checked the cache. The sample time is unknown.'));
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }

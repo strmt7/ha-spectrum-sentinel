@@ -1,0 +1,72 @@
+[
+  {
+    "url": "https://developers.home-assistant.io/docs/config_entries_index/",
+    "status": null,
+    "success": false,
+    "error": "HTTP 301: Unexpected status code",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "51e4d26ebcb5206b5a988227a1dfc59d2f0aae7a60de31954ff9df6b04a9c28c",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://openthread.io/guides/border-router",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "26c4298aadc937fcc2c180fa711b02305565a1b22edf4f3a33783f916c452633",
+    "chars": 11427,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/otbr/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "094183c775c7cc05421a5acafc480e7bc200e5315ca48c9bab1031260324382e",
+    "chars": 10332,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/thread/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8543abb971b23e09dc47721bbb7b03e1bd42ebab5e3a41d138de249000704476",
+    "chars": 46080,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/config-entries/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "adcc25120c1a308442d9f628ba76adf78d664bc28724c3be3f099d8d91b5c666",
+    "chars": 63157,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/setup-failures/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e61af886b807db901c2ea687f330e9587642fceca1e54744234d64d2717f684f",
+    "chars": 53932,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/blog/2025/02/19/new-config-entry-states/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "18a7e5e6fb88bf2b086e36209d295e70334f16d6ae6727f949e1bcd6cbdb9cb4",
+    "chars": 8510,
+    "reviewable": true
+  }
+]
