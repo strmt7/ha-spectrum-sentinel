@@ -62,6 +62,12 @@ function verify() {
     && getComputedStyle(path)[attribute] !== 'none';
   if (root.querySelectorAll('[role=tabpanel]:not([hidden])').length !== 1) return fail('Several workspaces visible');
   if (root.querySelector(`#tab-${tab}`).getAttribute('aria-selected') !== 'true') return fail('Tab is not announced');
+  for (const list of root.querySelectorAll('.bar-list')) {
+    if (!visible(list)) continue;
+    const bars = [...list.querySelectorAll('meter')].map(m => m.getBoundingClientRect());
+    if (bars.some(b => Math.abs(b.left - bars[0].left) > 1 || Math.abs(b.width - bars[0].width) > 1))
+      return fail('Bar scales do not align');
+  }
   const expectedColumns = narrow ? 1 : 2;
   if (mode === 'sensors') {
     const meters = [...root.querySelectorAll('#sensor-preview meter')];

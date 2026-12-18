@@ -8,6 +8,11 @@ shows which paths Home Assistant can use. Open **Settings** to choose
 passive sources. Leave External receivers closed unless you already run a
 sender on another host.
 
+Under **Measurement coverage**, choose **Reported** to inspect the source
+of a reading. Different adapters can supply different fields. **No report**
+means that no current value is visible to you. See the [comparison and
+hardware guide](docs/evidence/competitive-review/README.md).
+
 When Home Assistant reports signal strength, the overview shows up to
 three anonymized readings in dBm. The time beside each bar is the age of
 the Home Assistant report. A sensor may repeat an older measurement.

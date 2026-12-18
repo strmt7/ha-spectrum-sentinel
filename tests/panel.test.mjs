@@ -425,11 +425,17 @@ test('sensor-only overview shows reported dBm and jumps to evidence without anot
   assert.equal(get('page-sources').hidden, false);
   assert.equal(requests.length, 1);
   get('tab-overview').click();
+  get('measure-signal').querySelector('button').click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  get('tab-overview').click();
+  get('measure-signal').querySelector('button').focus();
   snapshot = { ...empty, receiver_paths: pathView({ ...report, state: 'stale' }, { ...report, signal_dbm: 101 }, { ...report, signal_dbm: null }) };
   get('refresh').click();
   await tick();
   assert.equal(plot.hidden, true);
   assert.equal(plot.querySelectorAll('meter').length, 0);
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal(get('measure-signal').querySelector('button'), null);
   assert.equal(get('overview-sensor-row').hidden, true);
   assert.equal(get('overview-sensors').textContent, '');
   assert.doesNotMatch(plot.textContent, /HA signal 1|-67/);
@@ -718,6 +724,15 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
+test('coverage opens a current receiver even if a stale receiver was listed first', async t => {
+  const { root, requests } = mount(t, () => ({ ...live, power_sources: [...live.power_sources].reverse() }));
+  await tick();
+  root.querySelector('#measure-power button').click();
+  await tick();
+  assert.equal(requests.at(-1).source, 'sdr');
+  assert.equal(root.activeElement.id, 'tab-spectrum');
+});
+
 test('coverage follows actual driver fields across interfaces and drops stale reports', async t => {
   const local = live.wifi_sources[0];
   const iface = { name: 'other', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 2412, busy_pct: 0 }] };
@@ -727,6 +742,14 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   const values = () => Array.from(root.querySelectorAll('#measurements dd'), el => el.textContent);
   await tick();
   assert.deepEqual(values(), ['Reported', 'No report', 'Reported', 'Reported']);
+  root.querySelector('#measure-busy button').click();
+  assert.equal(root.querySelector('#wifi-select').value, local.id + ':other');
+  assert.equal(root.querySelector('#wifi-busy-meter').value, 0);
+  assert.equal(root.activeElement.id, 'wifi-title');
+  root.querySelector('#tab-overview').click();
+  root.querySelector('#measure-signal button').click();
+  assert.equal(root.querySelector('#wifi-select').value, local.id + ':wifi0');
+  root.querySelector('#tab-overview').click();
   iface.survey[0] = { frequency_mhz: 2412, busy_pct: 101, noise_dbm: -89 };
   snapshot.power_sources = [{ state: 'unknown' }];
   root.querySelector('#refresh').click();

@@ -26,7 +26,7 @@ needed to resume. The work items are in the plan, not unpushed branches.
    Read the [RX-2 simulation](docs/receiver-architecture.md#rx-2-offline-lifecycle).
    Read the [PKG-1 archive and rollback record](docs/evidence/pkg-1/README.md).
    Keep image distribution on hold and RX-3 externally gated. Continue
-   with **UX-1**. Keep the Core floor checks. Add another
+   with **UX-1** observed usability. Read the [hardware review](docs/evidence/competitive-review/README.md). Keep the Core floor checks. Add another
    pinned Core job when a newer stable version is available. Preserve
    legacy clients and independent collection. The virtual scheduler and
    offline models confer no hardware authority or live prediction support.

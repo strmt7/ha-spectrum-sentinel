@@ -235,7 +235,7 @@
       .intro { padding-block: 9px 19px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
-      #sensor-preview .bar-list li { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
+      #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
       #sensor-preview meter::-moz-meter-bar { background: var(--positive); }
       .section-note { margin-top: 6px; font-size: .92rem; }
@@ -244,10 +244,10 @@
       .activity-sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent); }
       .source-roster { padding-block: 20px; }
       #measurements { font-size: .88rem; margin: 8px 0; }
-      #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; padding-block: 6px; }
+      #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; align-items: center; min-height: 44px; }
       #measurements dd { margin: 0; color: var(--muted); font-weight: 620; }
       #measurements dd[data-present="true"] { color: var(--positive); }
-      #measurements dd[data-present="true"]::before { content: '✓ '; }
+      #measurements button { color: inherit; border: 0; padding: 0 5px; text-decoration: underline; text-underline-offset: 3px; }
       .roster { margin: 11px 0 15px; }
       .roster > div { padding: 11px 0; border-bottom: 1px solid var(--line); }
       .roster dt { display: flex; align-items: center; font-weight: 680; }
@@ -336,8 +336,9 @@
       .ap-meter span { display: block; height: 3px; background: var(--wave); }
       .channel-plot, .busy-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
-      .bar-list li, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
-      .bar-list li { padding-block: 6px; border-top: 1px solid var(--line); }
+      .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
+      .bar-list { row-gap: 0; }
+      .bar-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 6px; border-top: 1px solid var(--line); }
       .bar-detail { text-align: end; }
       meter { width: 100%; height: .85rem; accent-color: var(--wave); }
       meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
@@ -409,7 +410,7 @@
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
-        .bar-list li, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
+        .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
       @media (prefers-reduced-motion: no-preference) {
         button, select, .action { transition: background-color .16s ease-out, color .16s ease-out; }
@@ -469,7 +470,7 @@
             <dl id="measurements">
               <div><dt>Wi-Fi busy time</dt><dd id="measure-busy"></dd></div>
               <div><dt>Wi-Fi noise</dt><dd id="measure-noise"></dd></div>
-              <div><dt>Wi-Fi or sensor RSSI</dt><dd id="measure-signal"></dd></div>
+              <div><dt>Wi-Fi or sensor signal</dt><dd id="measure-signal"></dd></div>
               <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
             </dl>
             <p class="muted">Based on current reports visible to you. Hardware may support more.</p>
@@ -687,15 +688,16 @@
     const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
-    const hasPower = data.power_sources.some(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
+    const power = data.power_sources.find(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
+    const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const adapters = wifiObservers(data.wifi_sources);
     const measurements = {
-      busy: adapters.some(adapter => adapter.measuredBusy),
-      noise: adapters.some(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
-      signal: sensors.length > 0 || adapters.some(adapter => adapter.state === 'fresh' &&
+      busy: adapters.find(adapter => adapter.measuredBusy),
+      noise: adapters.find(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
+      signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
         adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm))),
-      power: hasPower,
+      power,
     };
     return { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements };
   }
@@ -909,11 +911,7 @@
         this.#showPage(tabs[next].dataset.page, true);
       });
       this.$('go-sources').addEventListener('click', () => {
-        this.#showPage('sources');
-        const target = this.$(this.$('go-sources').dataset.target);
-        target.focus();
-        const row = target.id === 'paths-table' && target.querySelector('[data-current-signal]');
-        if (row) row.scrollIntoView?.({ block: 'center' });
+        this.#inspectSource(this.$('go-sources').dataset.target);
       });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
@@ -1257,13 +1255,51 @@
       }
     }
 
+    #coverageLinks(measurements, online) {
+      for (const [key, source] of Object.entries(measurements)) {
+        const value = this.$('measure-' + key);
+        value.dataset.present = String(Boolean(online && source));
+        if (!online || !source) {
+          if (value.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
+          value.textContent = online ? 'No report' : 'Unavailable';
+          continue;
+        }
+        // Keep the focused control stable across refreshes. Resolve the latest
+        // source even if the previous adapter stopped reporting.
+        const button = value.querySelector('button') ?? document.createElement('button');
+        if (!button.parentNode) {
+          button.type = 'button';
+          button.textContent = 'Reported';
+          button.setAttribute('aria-label', 'Inspect ' + value.previousElementSibling.textContent);
+          value.replaceChildren(button);
+        }
+        button.onclick = () => {
+          if (key === 'power') {
+            this.#selected = source.id;
+            this.#selectionRevision++;
+            this.#showPage('spectrum', true);
+          } else if (currentSignal(source)) {
+            this.#inspectSource('paths-table');
+          } else {
+            this.#wifiSelection = source.key;
+            this.#wifi(this.#data.wifi_sources);
+            this.#inspectSource('wifi-title');
+          }
+        };
+      }
+    }
+
+    #inspectSource(id) {
+      this.#showPage('sources');
+      const target = this.$(id);
+      target.focus();
+      const row = id === 'paths-table' && target.querySelector('[data-current-signal]');
+      if (row) row.scrollIntoView?.({ block: 'center' });
+    }
+
     #overview(data, online) {
       const { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements } = observationModel(data, this.#evidenceViewer);
-      for (const [key, present] of Object.entries(measurements)) {
-        const value = this.$('measure-' + key);
-        value.dataset.present = String(online && present);
-        value.textContent = online ? (present ? 'Reported' : 'No report') : 'Unavailable';
-      }
+      this.#coverageLinks(measurements, online);
       const hasSurvey = measurements.busy || measurements.noise;
       this.#sensorPreview(sensors, data.at);
       const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower, sensors.length, hasSurvey);

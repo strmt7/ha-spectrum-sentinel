@@ -24,6 +24,15 @@ can use the legacy request for that connection. Status and the
 refresh action remain reachable from every workspace. Side-by-side plots
 and source information stack inside the available Home Assistant panel width.
 
+## From snapshot to chart
+
+A pure observation model selects current sources before rendering. The
+Wi-Fi inspector and overview share adapter and survey interpretation.
+Each reported field points to one supporting source, even if a different
+adapter is selected. Keyboard focus survives refresh or returns to the
+overview action when the reading expires. Bars share column tracks so
+digit counts cannot change the comparison scale. No extra polling is needed.
+
 ## Visual language
 
 Teal marks Wi-Fi counts or received power only within their separate scales,

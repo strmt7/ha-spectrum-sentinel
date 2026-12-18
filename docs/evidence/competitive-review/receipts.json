@@ -1,0 +1,432 @@
+[
+  {
+    "url": "https://www.home-assistant.io/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "87201f89932ea326e526638f8e263f7c94a58429f6b11c4de6bc2f253dd83f3d",
+    "chars": 25696,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/networking/netlink_spec/nl80211.html",
+    "status": null,
+    "success": false,
+    "error": "Unable to serialize unknown type: <class 'property'>",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0faab13221d5a9f84bd4c06501beccfe2aceaa0eeafe7cc3674a38c3b5be5661",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath9k/spectral_scan.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "27dedc174bb92baaad2fefcba53eabfe416fceb89f07b01a583791be8c39e9d2",
+    "chars": 34653,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/agittins/bermuda",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1c4a9dfd1fdfe0ef849774e342034e536e6fa945f4f96af1b03bf2f77e71f536",
+    "chars": 32372,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/iio/buffers.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ee5d94103ea4f35eaf5dc595c8153f791b82207eb1559d7e90b8efceef7d4b9f",
+    "chars": 21388,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/networking/netlink_spec/nl80211.html",
+    "status": null,
+    "success": false,
+    "error": "HTTP 404 (local traceback omitted)",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1fbc1ec91d14af9baef2a90d19c93dabb8e4728975957ddf1fa1a865d057cf65",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fdbc0dc67003bc3da3c2c790a209c3f6e47b4b8722350b6a76adeb515a888f9b",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/rtl-433-hass/rtl_433",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b9804a65ce663aa46d163e842b0a2cbc423937bf8400afd9c9ab9a21fb0bbf79",
+    "chars": 23701,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e8e069fe62567b52f0f78a7c87b9b53d98663d44096b2d430a152f52f7456146",
+    "chars": 14513,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/thread/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "92c1360785077d56542e80b37c5e29d1d77f8d7813ddf7e43aef443aca401542",
+    "chars": 46080,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zha/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "20a2a893dd8568b21182aa76de0fc983fdc58ba1690503f74a58fa29aaa1b663",
+    "chars": 86724,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/agittins/bermuda/tree/cc780eaf0c48e099809eb4e02aba0764f243439f",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e44af21a091a6d69d2b970a488dcf98ba8afa858f0ae62292c61e285ab549512",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/custom-components/ble_monitor/tree/50c7245879ed3260f4270a2c3dbdea95e7df859c",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f9155bd231fecc268b0a429d9771bb822948df70fbb7151778a9552cfaef13f5",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/TheDigital1/ESP-WiFi-Jam-Detector/tree/0f259af3e42f5f8ae6e20409cfb9b2f8a4839db8",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fe9e2ed2c97dcc8b6f9c06d5b6e84f15291150f9819bc73ff38ff6eda992fed3",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/gigabytegrove/hasdr/tree/42b4154e74726f30e5a7c2fd9f189322c8364ccc",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "dc651884424c5e5af9a39e1cfeb05427bd1012478feab9f3fb87b86b822fef30",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/1technophile/OpenMQTTGateway/tree/91aed795a7a446d7960a582aa5302eaa0f166005",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "01dcfd4450364db14724437c6ca712f31142d58f62749ad7621a137acf2df4e0",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/rtg-engineering/rf-sentinel/tree/def9c2f197d2a2fcbc2b187eb39cf7e081b59451",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b6e533285b3741842a27ad3e86e765c25c0d908db3c6c5151ba5264736437fbc",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/rtl-433-hass/rtl_433/tree/71dac26b73f63060307bf460d3f26f514e7bf901",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "80dbe313e8c31440ec49389b472b5a68687350f3dedb3b963afea718b1c6d743",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/merbanan/rtl_433/tree/81c4bbb32b9cd7a5d35a7cc2da8e7b4f4a271265",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "72aa00389952529bb7fef1b04c6a97cde1a9095a24fda3412694a09a031bdc73",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/brandontict/rtl-pulse/tree/ea671901ec1e43a2d65d9f54de1161a54b382502",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "37d9db052972319667b005f03ddc398c1753a35db0e57a962414e52710a6dd60",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/8408323/ha-sdr/tree/a10bb5662987df3fea6a46c28431d929948d1186",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "af3f9401368f2c4b47d2c4dfb9170668d5e887b61a9926b47bb47a519a49b257",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/AlexandreRouma/SDRPlusPlus/tree/cd06c7d19214b6c5250d9d46c21d5294f8d89fa0",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "97dcf45e2e3a9230e496e7abb428ec9a240528df6f33a28d84b53bef1c3881ea",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/SigRift/SigRift/tree/d1bd0405b4dc3cc6aed90e1b67b3fb9d39b24327",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2ed3526fc7e456c3dbf1bbe06c4a80d8897781f33418c89e17766414b8c855a8",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/z2labs/Sniff-Sight/tree/f9d64cba0ad6876d7daac2a378a30b964e30d538",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "afc7f734edd517aeda45da29c5ef7fff5bc0612b735567f54e40539ef34f1f96",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/tree/c7113ac3bf6adbda3fd97c036acb622f77012425",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "94745da4b1411ed4cc13d6256f6ed57243085a99f6cf74c42a91b347c48c564d",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/micgresham/zigbee-sniffer/tree/6ca8ed9c706c1464e5937d3005247bb03ab93473",
+    "status": 403,
+    "success": false,
+    "error": "Access denied by robots.txt",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7893e4e403454073a0ec7e83400dd4bf28dcfc0bea60a20adbcfc94faf8be8a8",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath10k/spectral.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "63254a5470e5b4bdba679ab7a6da9ea71ce77da23ebcfca466782e4ede7e276e",
+    "chars": 29962,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/custom-components/ble_monitor",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "43a2b16684182ccbdc1a48059458b8d78adf51869a482cd9c008ae811b579ede",
+    "chars": 20259,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/TheDigital1/ESP-WiFi-Jam-Detector",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fed3472c37c51a1e5d2fd5be1e4a248d5342159f375c54fe6a87383654d4a909",
+    "chars": 38418,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/gigabytegrove/hasdr",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bb128f35c3c3ce8633792ebdbd89c023be08ab12343a035260dc7f99ce50f4e8",
+    "chars": 31628,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/1technophile/OpenMQTTGateway",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "38c533d6243050b205dea7422f7f25ec0c43e92ea4c26ae30a66836597c9390a",
+    "chars": 26464,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/rtg-engineering/rf-sentinel",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9dd1b50b000cb9c57324d8db4483b962cd868f6c9a09aba948df5ece364b4712",
+    "chars": 56084,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/merbanan/rtl_433",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "14d70bfad59bad02005cd43386a7edf313e1eecd262465ed5d82347f5c9752d4",
+    "chars": 52760,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/brandontict/rtl-pulse",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "21acb5e1f19671d49a4c49189bc9647b239adc71b33e6dafcd79017977bafd29",
+    "chars": 18885,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/8408323/ha-sdr",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9b75d438857a79de13f2f1995f22f3963f8bd66f60c90f89b1b88bdf5fb6d057",
+    "chars": 19302,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/AlexandreRouma/SDRPlusPlus",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2ca798b25c3563f9546266e5995983dcb2fb710c067580f23a79144a5a0d449c",
+    "chars": 40671,
+    "reviewable": true
+  },
+  {
+    "url": "https://sigmf.org/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f5f5ac921650ea514cae5f3b0ea6c25a7c4c64276ca68f30a70b6abb43ff7cb",
+    "chars": 53324,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/SigRift/SigRift",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c1bcf80e3ee5896d39e220cec445a27c716cf4341e54c870ae0d3a5b03b4b879",
+    "chars": 41430,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/z2labs/Sniff-Sight",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "719713f024db0f94441666bb13eff7a4ba4f8e8f2b758fb8df792880e84c6b3f",
+    "chars": 29878,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "895cc2901d9cc37a9438f0e8a3ff2fd094b90cfeb8648adca0bb569eaaf57c99",
+    "chars": 42145,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/userspace-api/media/v4l/dev-sdr.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "62f257886f13e2306ea9cd1d620a72d3cb9f2c4ff9feddc72f84ef6681774405",
+    "chars": 9606,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/micgresham/zigbee-sniffer",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e7c81fdaac329a74407f6495a2813f961a9dd5960e6b592383be5a0031dd1aad",
+    "chars": 22273,
+    "reviewable": true
+  }
+]

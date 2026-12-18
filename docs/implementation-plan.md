@@ -809,6 +809,13 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+**Development status, 18 December 2026.** The [initial dashboard run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50244596565)
+and [coverage redesign](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50246977144)
+exercise synthetic reports. The overview now routes individual measurements
+to their source. Keep UX-1 open for observed usability with a new user.
+Use the [hardware review](evidence/competitive-review/README.md) to scope
+future acquisition work. RX-3 remains gated.
+
 **Frontend and onboarding, after PATH-1.** In `config_flow.py`, translations
 and the sidebar, start with what is already observable. Explain missing
 coverage in one sentence and show a useful passive chart first. Advanced
