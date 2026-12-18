@@ -68,9 +68,11 @@ alone. Tabular numbers, quiet rules and flat surfaces keep data readable.
 - Mean power, dashed baseline and optional peak hold share the selected
   receiver's scale. The frequency cursor and waterfall use the same bins.
   The waterfall labels time direction and known capture gaps.
-- Surveys keep original measurement time. Segments have separate traces and
-  unmeasured ranges are blank. Chipset FFT surveys are peak-relative, not
-  comparable absolute power.
+- Surveys keep each segment's measurement time. Striped gaps carry no
+  trace. The range selector scopes bandwidth, peak, time and bin count to
+  the visible segments. The slider follows measured bin centers in frequency
+  order, retaining overlapping readings and skipping gaps. Chipset FFT
+  surveys use a relative scale. Each ath9k HT40 half has its own reference.
 - No receiver is needed for passive observations. An explicitly requested
   example is labeled simulated, never uses the measurement channel, and
   never reaches Events. Losing the real connection clears outdated plots.

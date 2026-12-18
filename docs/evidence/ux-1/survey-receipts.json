@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/tutorials/images/complex/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c32535ab465397c60e01387dff220604854fbec7e6b47417312a23454a878dc4",
+    "chars": 17873,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/tutorials/forms/labels/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3febc34c71fd2d2120e80da04cb129d43768fe2b6229b7a55390aa7ed0faa8e2",
+    "chars": 19542,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG21/Techniques/general/G111",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1d1a5c0630f4615f47958181c2381e06d8d31f5a116ff81e26d96e8ce5a563fd",
+    "chars": 5824,
+    "reviewable": true
+  }
+]

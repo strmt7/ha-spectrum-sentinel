@@ -713,6 +713,13 @@ stale 120 seconds after its oldest segment timestamp. A later segment cannot
 renew older segments or change the live alert. The dashboard holds only the
 latest sweep per source.
 
+In **Surveys**, choose a frequency range to see its peak, bin count and
+observation times. Stripes show gaps between measured ranges. Focus
+**Measured bin** and use the arrow keys to step through samples or Home and
+End to reach the first and last. The slider moves by reading, so crossing a
+gap can move the marker a long way. Overlapping segments can contain more
+than one reading at the same frequency.
+
 ## Verification
 
 ```sh

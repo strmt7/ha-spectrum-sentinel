@@ -633,6 +633,9 @@
       .peak-toggle input { margin: 0; }
       .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
       .sweep-pickers select { width: 100%; max-width: 23ch; }
+      #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: .88rem; margin-bottom: 8px; overflow-wrap: anywhere; }
+      #sweep-coverage { color: var(--wave); }
+      .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
       .sweep-band-mark { fill: var(--wash); stroke: var(--line); stroke-width: 1; }
       .paired { display: grid; gap: 16px; grid-template-columns: minmax(0,1.6fr) minmax(220px,1fr); align-items: start; }
@@ -877,10 +880,13 @@
         </div>
         <p id="sweep-empty" class="empty muted">No recorded survey yet. This view shows receiver captures and power surveys, separate from live monitoring.</p>
         <div id="sweep-body" hidden>
-          <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest survey bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
+          <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest visible bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
-          <figure><svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
-            <figcaption><span id="sweep-unit"></span><span>Blank ranges were not measured</span></figcaption>
+          <figure>
+            <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
+            <svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
+            <div class="reading chart-reading"><label for="sweep-bin">Measured bin<input type="range" min="0" max="0" step="1" id="sweep-bin"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
+            <figcaption><span id="sweep-unit"></span><span id="sweep-gap-key" hidden>Striped areas were not measured</span></figcaption>
           </figure>
         </div>
       </section>
@@ -1354,6 +1360,32 @@
     }
   }
 
+  // Survey segments can overlap or have different resolutions. Keep each
+  // measurement and its own time, using the merged bands for coverage only.
+  function surveyWindow(view, band) {
+    const selected = band === '' ? null : view.bands_hz[Number(band)];
+    const [lo, hi] = selected ?? [view.low_hz, view.high_hz];
+    const segments = selected ? view.segments.filter(([start, end]) => start >= lo && end <= hi) : view.segments;
+    const bins = [];
+    let first = Infinity, last = -Infinity, peak;
+    for (const [start, end, at, values] of segments) {
+      first = Math.min(first, at);
+      last = Math.max(last, at);
+      values.forEach((db, i) => {
+        const bin = { db, at, hz: start + (i + .5) * (end - start) / values.length };
+        bins.push(bin);
+        if (!peak || db > peak.db) peak = bin;
+      });
+    }
+    bins.sort((a, b) => a.hz - b.hz);
+    const covered = selected ? hi - lo : view.covered_hz;
+    const gaps = selected ? 0 : view.bands_hz.length - 1;
+    const range = `${mhz(lo)} – ${mhz(hi)}`;
+    const coverage = gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${mhz(hi - lo - covered)} unmeasured` :
+      selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
+    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage };
+  }
+
   function pathFor(points, x, y) {
     let joined = false;
     return points.map((p, i) => {
@@ -1499,6 +1531,7 @@
     #sweepSource = '';
     #sweepBand = '';
     #sweepKey;
+    #sweepBinKey;
     #wifiSelection = '';
     #risesKey;
     #evidenceViewer;
@@ -2811,12 +2844,6 @@
       }
       const bands = view.bands_hz.map(([lo, hi], index) => [String(index), `${mhz(lo)} – ${mhz(hi)}`]);
       this.#select(this.$('sweep-band'), [['', 'All measured ranges'], ...bands], this.#sweepBand);
-      this.#text('sweep-width', mhz(view.covered_hz));
-      this.#text('sweep-span', mhz(view.span_hz));
-      this.#text('sweep-peak', `${num(view.peak_db)} ${view.unit} · ${mhz(view.peak_hz)}`);
-      this.#text('sweep-bins', num(view.bin_count));
-      const period = view.first_at === view.measured_at ? fmtTime(view.measured_at) : `${fmtTime(view.first_at)} to ${fmtTime(view.measured_at)}`;
-      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
       if (view.backend === 'ath9k_ht40_lower' || view.backend === 'ath9k_ht40_upper') {
         this.#text('sweep-unit', 'dB relative to the strongest bin in this half only · MHz · Center and two adjacent bins omitted · Zero codes shown at −120 dB');
         return;
@@ -2826,12 +2853,26 @@
     }
 
     #wideband(view) {
-      const selected = this.#sweepBand === '' ? null : view.bands_hz[Number(this.#sweepBand)];
-      const [lo, hi] = selected ?? [view.low_hz, view.high_hz];
-      const segments = selected ? view.segments.filter(([start, end]) => start >= lo && end <= hi) : view.segments;
-      const powers = segments.flatMap(segment => segment[3]);
-      if (!powers.length) return;
+      const scope = surveyWindow(view, this.#sweepBand);
+      const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
+      if (!bins.length) return;
+      const powers = bins.map(bin => bin.db);
+      const peakText = `${num(peak.db)} ${view.unit} · ${mhz(peak.hz)}`;
+      this.#text('sweep-width', mhz(covered));
+      this.#text('sweep-span', mhz(hi - lo));
+      this.#text('sweep-peak', peakText);
+      this.#text('sweep-bins', num(bins.length));
+      this.#text('sweep-range', range);
+      this.#text('sweep-coverage', coverage);
+      const period = first === last ? fmtTime(last) : `${fmtTime(first)} to ${fmtTime(last)}`;
+      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(last, this.#data.at)}`);
+      const slider = this.$('sweep-bin');
+      const key = JSON.stringify([view.id, view.backend, view.unit, this.#sweepBand, segments.map(([a, b, , v]) => [a, b, v.length])]);
+      slider.max = String(bins.length - 1);
+      if (key !== this.#sweepBinKey) slider.value = String(bins.indexOf(peak));
+      this.#sweepBinKey = key;
       const chart = this.$('sweep-chart');
+      chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range}. ${coverage}. Peak ${peakText}. Inspect each reading with the measured bin slider.`);
       const g = geometry(chart, 184);
       const floor = Math.floor(Math.min(...powers) / 5) * 5 - 5;
       const ceiling = Math.max(floor + 10, Math.ceil(Math.max(...powers) / 5) * 5 + 5);
@@ -2839,6 +2880,14 @@
       const y = value => yAt(g, (value - floor) / (ceiling - floor));
       chart.replaceChildren();
       grid(chart, g, f => num(floor + f * (ceiling - floor)), f => shortFreq(lo + f * (hi - lo)));
+      this.$('sweep-gap-key').hidden = !gaps;
+      if (gaps) {
+        const pattern = svg('pattern', { id: 'survey-hatch', width: 7, height: 7, patternUnits: 'userSpaceOnUse' });
+        pattern.append(svg('path', { d: 'M0 7L7 0', stroke: 'currentColor', opacity: .32 }));
+        const missing = view.bands_hz.slice(1).map(([start], i) =>
+          `M${x(view.bands_hz[i][1])} ${g.t}H${x(start)}V${g.b}H${x(view.bands_hz[i][1])}Z`).join('');
+        chart.append(pattern, svg('path', { class: 'sweep-gap', d: missing }));
+      }
       for (const [start, end] of (selected ? [selected] : view.bands_hz)) {
         chart.append(svg('rect', { class: 'sweep-band-mark', x: x(start), y: g.b - 5, height: 5, width: x(end) - x(start) }));
       }
@@ -2850,6 +2899,21 @@
         }).join('');
       }).join('');
       chart.append(svg('path', { class: 'sweep-trace', d: path }));
+      const guide = svg('line', { class: 'cursor', y1: g.t, y2: g.b });
+      const dot = svg('circle', { class: 'trend-point', r: 4.5 });
+      chart.append(guide, dot);
+      slider.oninput = () => {
+        const index = Number(slider.value);
+        const { hz, db, at } = bins[index];
+        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${fmtTime(at)}`;
+        slider.setAttribute('aria-valuetext', description);
+        this.#text('sweep-reading', description);
+        guide.setAttribute('x1', x(hz));
+        guide.setAttribute('x2', x(hz));
+        dot.setAttribute('cx', x(hz));
+        dot.setAttribute('cy', y(db));
+      };
+      slider.oninput();
     }
 
     #draw() {
@@ -2867,7 +2931,14 @@
         this.#text('cursor-value', '');
       }
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
-      else this.$('sweep-chart').replaceChildren();
+      else {
+        this.$('sweep-chart').replaceChildren();
+        this.$('sweep-chart').removeAttribute('aria-label');
+        this.$('sweep-bin').oninput = null;
+        this.$('sweep-bin').removeAttribute('aria-valuetext');
+        this.#sweepBinKey = undefined;
+        for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak']) this.#text('sweep-' + id, '');
+      }
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
       if (!this.$('example-spectrum').hidden) this.#exampleTrace();

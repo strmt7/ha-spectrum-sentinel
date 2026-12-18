@@ -1914,6 +1914,64 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum|Not monitoring/);
 });
 
+test('range selection updates the peak, time, coverage and cursor together', async t => {
+  const timers = controlTimers(t);
+  const overview = { id: 'relay', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 11, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 6e6, band_count: 2, bin_count: 8 };
+  const survey = { ...overview, peak_db: -30, peak_hz: 111.5e6, bands_hz: [[90e6, 94e6], [110e6, 112e6]],
+    segments: [[90e6, 94e6, empty.at - 11, [-82, -76]], [91e6, 93e6, empty.at - 8, [-70, -63, -61, -65]], [110e6, 112e6, empty.at, [-70, -30]]] };
+  const { dom, root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [overview], sweep: survey }), {}, false, 'surveys');
+  await tick();
+  const el = key => root.querySelector('#sweep-' + key);
+  const text = key => el(key).textContent;
+  const slider = el('bin');
+  const select = value => {
+    el('band').value = value;
+    el('band').dispatchEvent(new dom.window.Event('change'));
+  };
+  assert.equal(text('coverage'), '1 gap · 16 MHz unmeasured');
+  assert.match(el('chart').getAttribute('aria-label'), /16 MHz unmeasured.*111.5 MHz/);
+  assert.ok(el('chart').querySelector('.sweep-gap'));
+  assert.equal(slider.max, '7');
+  assert.equal(slider.value, '7');
+  const allTime = text('time');
+  select('0');
+  assert.equal(text('range'), '90 MHz – 94 MHz');
+  assert.equal(text('coverage'), 'Range 1 of 2');
+  assert.equal(text('width'), '4 MHz');
+  assert.equal(text('span'), '4 MHz');
+  assert.equal(text('bins'), '6');
+  assert.equal(text('peak'), '-61 dB relative · 92.25 MHz');
+  assert.notEqual(text('time'), allTime);
+  assert.equal(el('chart').querySelector('.sweep-gap'), null);
+  assert.ok(el('gap-key').hidden);
+  assert.equal(slider.value, '3');
+  assert.equal(slider.max, '5');
+  for (const [i, hz] of [91, 91.25, 91.75, 92.25, 92.75, 93].entries()) {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+    assert.ok(text('reading').includes(hz + ' MHz'));
+    assert.equal(slider.getAttribute('aria-valuetext'), text('reading'));
+  }
+  survey.segments[0][3][1] = -49;
+  await timers.advance(1);
+  assert.equal(slider.value, '5');
+  assert.match(text('reading'), /93 MHz · -49 dB/);
+  survey.segments[0][3] = [-90, -80, -77, -50];
+  await timers.advance(1);
+  assert.equal(slider.max, '7');
+  assert.equal(slider.value, '7');
+  assert.match(text('reading'), /93.5 MHz · -50 dB/);
+  select('');
+  assert.equal(text('time'), allTime);
+  assert.equal(text('width'), '6 MHz');
+  assert.equal(slider.value, '9');
+  root.querySelector('#tab-overview').click();
+  await tick();
+  assert.equal(text('reading'), '');
+  assert.equal(slider.oninput, null);
+  assert.equal(slider.getAttribute('aria-valuetext'), null);
+});
+
 test('labels SigMF capture power as an imported survey rather than live monitoring', async t => {
   const overview = { id: 'portable', state: 'fresh', backend: 'sigmf', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 90e6, high_hz: 91e6, span_hz: 1e6, covered_hz: 1e6, band_count: 1, bin_count: 2 };
   const capture = { ...overview, peak_db: -16, peak_hz: 90.75e6, bands_hz: [[90e6, 91e6]], segments: [[90e6, 91e6, empty.at, [-63, -16]]] };

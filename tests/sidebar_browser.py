@@ -788,6 +788,36 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+SURVEY = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('survey', true);
+const root = panel.shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  root.querySelector('#tab-surveys').click();
+  await frame();
+  await frame();
+  const get = id => root.querySelector('#sweep-' + id);
+  const slider = get('bin');
+  slider.focus({preventScroll:true});
+  get('body').scrollIntoView({block:'center',behavior:'instant'});
+  await frame();
+  const body = get('body').getBoundingClientRect();
+  const gap = get('chart').querySelector('.sweep-gap');
+  if (root.activeElement !== slider || !gap || gap.getBBox().width < 10 ||
+      !getComputedStyle(gap).fill.includes('survey-hatch') ||
+      !get('coverage').textContent.includes('8 MHz unmeasured') ||
+      !slider.getAttribute('aria-valuetext')?.includes('111.5 MHz') ||
+      body.left < 0 || body.right > innerWidth || body.top < 40 || body.bottom > innerHeight ||
+      document.documentElement.scrollWidth > innerWidth + 1 ||
+      parseFloat(getComputedStyle(document.documentElement).fontSize) < 20)
+    throw Error('Survey coverage, selection or layout: ' + JSON.stringify(body));
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 REVIEW = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '100%';
@@ -1334,6 +1364,24 @@ def exercise(root, session, output):
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Z-Wave controller cache at 320 CSS pixels and 125% text")
+    result = post("/execute/async", {"script": SURVEY, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "survey-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue011")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement.id === 'sweep-bin' &&
+        root.activeElement.getAttribute('aria-valuetext').includes('90.5 MHz');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Home did not select the first survey bin")
+    print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
     post(
         "/goog/cdp/execute",
         {

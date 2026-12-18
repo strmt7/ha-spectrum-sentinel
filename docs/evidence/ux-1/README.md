@@ -193,6 +193,24 @@ synthetic readings at [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understandi
 with 125% root text, captures the focused button and uses Enter to inspect
 the second adapter. See [source receipts](noise-receipts.json).
 
+## Survey inspection
+
+A multi-range survey used to retain the global peak and timing after zooming.
+The DOM regression uses overlapping segments of different resolutions and
+checks the selected range's coverage, strongest bin, time and slider after
+polling. The cursor stays on a reading when only values change and resets
+to the visible peak when the frequency grid changes.
+
+The hosted `survey-phone.png` fixture uses 320 CSS pixels and 125% text.
+It checks the gap pattern, gap width, initial peak and focus. A WebDriver
+Home key must move the measured-bin control to 90.5 MHz. This synthetic
+test cannot establish whether a first-time user understands missing coverage.
+
+The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/),
+[patterns alongside color](https://www.w3.org/WAI/WCAG21/Techniques/general/G111)
+and [control labels](https://www.w3.org/WAI/tutorials/forms/labels/).
+See the [survey research receipts](survey-receipts.json).
+
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.
 This product includes software developed by UncleCode (https://x.com/unclecode)
