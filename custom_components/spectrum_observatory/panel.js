@@ -3158,7 +3158,11 @@
             for (const text of [scannerModes(row), activity, support, selected]) {
               if (text) details.append(element('span', text));
             }
-            if (signal) details.append(element('strong', signal));
+            if (signal) {
+              const received = element('span', 'Received signal · ');
+              received.append(element('strong', signal));
+              details.append(received);
+            }
             if (selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126)) {
               details.append(element('span', 'Cached advertiser TX power · ' + dbm(row.cached_tx_dbm) + ' · Update time unknown'));
             }

@@ -151,7 +151,9 @@ Do not use the private Node test package's version as the release number.
    [Cached advertiser TX power](bluetooth-scanner-paths.md#cached-advertiser-tx-power)
    is optional administrator metadata from the same cache pass. Tests
    cover all 256 signed byte codes, ambiguity, expiry and isolated Core
-   delivery. The advertiser's actual output remains unverified.
+   delivery. The sidebar explicitly labels both received signal and cached
+   TX power because they share a unit. The advertiser's actual output remains
+   unverified.
    [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
    advertiser counts and signal statistics now follow the same cutoff.
    The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)

@@ -2826,6 +2826,7 @@ test('cached advertiser TX stays separate from received signal and live power', 
   };
   await tick();
   assert.match(get('coverage-rows').textContent, /Cached advertiser TX power · 0 dBm · Update time unknown/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Received signal/);
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-signal').textContent, 'No report');
   assert.equal(root.querySelector('[data-scanner-signal]'), null);
@@ -2835,7 +2836,7 @@ test('cached advertiser TX stays separate from received signal and live power', 
     assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
   }
   await refresh({selected_dbm:-48, cached_tx_dbm:-10});
-  assert.match(get('coverage-rows').textContent, /-48 dBm.*advertiser TX power · -10 dBm/);
+  assert.match(get('coverage-rows').textContent, /Received signal · -48 dBm.*advertiser TX power · -10 dBm/);
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
