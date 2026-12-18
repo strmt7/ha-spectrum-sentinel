@@ -20,7 +20,8 @@ needed to resume. The work items are in the plan, not unpushed branches.
    on main. Read the [scoped snapshot record](docs/scoped-snapshots.md).
    See the [CORE-1 and QA-1 results](docs/evidence/qa-1/README.md).
    Read the [OBS-1 results](docs/observation-continuity.md).
-   Continue with **OBS-2** and keep the Core floor checks. Add another
+   Read the [OBS-2 results](docs/evidence/obs-2/README.md).
+   Continue with **OBS-3** and keep the Core floor checks. Add another
    pinned Core job when a newer stable version is available. Preserve
    legacy clients and independent collection. The virtual scheduler and
    offline models confer no hardware authority or live prediction support.

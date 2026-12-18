@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with OBS-2.** The product
+by custom link. Continue with OBS-3.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [OBS-2](#obs-2-zigbee-z-wave-thread-and-matter) |
+| Next code change | [Setup](../AGENTS.md), then [OBS-3](#obs-3-independent-evidence-and-incident-review) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -27,7 +27,10 @@ separate compatibility job when a newer stable version is available.
 The [OBS-1 record](observation-continuity.md) covers Wi-Fi survey identity,
 station intervals, independent Bluetooth checks during a stalled Wi-Fi
 read, proxy replacement and the remaining limits of passive observations.
-Continue with OBS-2. Hardware gates remain unchanged.
+
+The [OBS-2 checks](evidence/obs-2/README.md) cover mesh availability,
+bounded Matter reads, Z-Wave model replacement and managed report ordering.
+Continue with OBS-3. Hardware gates remain unchanged.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -577,6 +580,8 @@ backend must not stall Bluetooth, mesh or an independent RF receiver.
 **Rollback:** remove any new derived series, keeping simpler cache results.
 
 ### OBS-2: Zigbee, Z-Wave, Thread and Matter
+
+See [development evidence and limitations](evidence/obs-2/README.md).
 
 **Companion maintainer, after MESH-1 and PATH-1.** Add separate, pinned
 model fixtures per family. Use the existing cache translation boundary in

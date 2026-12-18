@@ -27,11 +27,31 @@ hold their last value through a long quiet period. A stale check hides numeric
 detail. These paths do not draw spectrum bins, generate RF alarms, or infer
 who transmitted anything.
 
+### Reading the availability chart
+
+Under **Radio sources**, **Mesh availability** appears after two checks
+when at least one family was configured or had a check failure. Move the
+slider with the arrow keys to inspect each check. The cursor follows a
+selected time until it leaves the window. Each column represents one
+check, so spacing does not measure elapsed time. The labels show the
+state at the selected time. A loaded Thread router entry only establishes
+that Home Assistant loaded the integration.
+
+Multiple transports from one Matter server share a single history row.
+Mixed bridge results and incomplete entry coverage show as partial.
+Use **Receiver paths** for the latest per-bridge detail. History stores
+only check times and family states. It holds up to 40 checks over 20
+minutes in memory. A 75-second gap, a backward elapsed clock or a wall
+clock change exceeding two seconds relative to elapsed time starts a new
+window. Disabling mesh diagnostics clears the chart on reload.
+
+### Limits
+
 The reader runs at most once every 30 seconds and expires a check at 75
 seconds. It processes up to four entries per integration, 256 devices per
-cache, and 16 endpoints per Matter node. A Matter client may allocate its
-node list before the reader bounds processing. Excess data is marked partial
-rather than giving a truncated total. Z-Wave and Matter aliases are local to
+cache, and 16 endpoints per Matter node. The reader checks the Matter
+node map size before visiting it. Excess data is marked partial. A client
+without the expected cache shape is unavailable. Z-Wave and Matter aliases are local to
 the current check and not hardware identities. The admin response carries no
 addresses, node IDs, network names, raw packets, or topology.
 
@@ -43,6 +63,8 @@ software can use the existing [radio telemetry input][radio-telemetry]
 when it can provide a documented aggregate with its own measurement time and
 units. A supported dedicated I/Q receiver is still needed to measure a
 spectrum band directly.
+
+See the [OBS-2 verification record](evidence/obs-2/README.md) for the tested versions and private cache dependencies.
 
 [radio-telemetry]: ../README.md#passive-telemetry-from-other-radios
 
