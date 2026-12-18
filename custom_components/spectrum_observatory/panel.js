@@ -124,6 +124,17 @@
     const time = new Date(at * 1000);
     return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
   };
+  const contextReasons = new Map([
+    ['matched', 'Time and bin center overlap'],
+    ['expired', 'Retention expired'],
+    ['future_end', 'Report ends after the review clock'],
+    ['unknown_window', 'No reported time window'],
+    ['unknown_band', 'No complete frequency range'],
+    ['outside_window', 'Rise outside the time window'],
+    ['outside_band', 'Bin center outside the channel'],
+  ]);
+  const utcStamp = at => Number.isFinite(at) && Math.abs(at) <= 8640000000000
+    ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : 'Time unknown';
   const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
@@ -345,6 +356,12 @@
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
       #rises-rows li+li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
       .evidence-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 10px; }
+      #context-review { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+      #context-review h4 { margin: 14px 0 4px; color: var(--wave); }
+      #context-review p { margin: 6px 0; }
+      #context-review ul { list-style: none; padding: 0; margin: 0; }
+      #context-review li { padding: 10px 0; border-top: 1px solid var(--line); }
+      #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
       .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
       .prepare-evidence { white-space: nowrap; }
@@ -575,10 +592,11 @@
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Recent changes in measured power</h2><p class="muted subtle">Recorded since startup. Overlapping radio reports add context and are not evidence of cause.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">JSON includes receiver labels and timestamps. Keep it private.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Prepare JSON to review one rise. The file includes receiver labels and timestamps. Keep it private.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
+        <section id="context-review" aria-label="Prepared evidence review" hidden></section>
         <p id="rises-empty" class="empty muted" tabindex="-1">No sustained rises recorded in this session.</p>
         <div class="scroller" id="rises-table" tabindex="0" aria-label="Recent sustained RF rises" hidden>
           <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th><th id="evidence-column" scope="col" hidden>Evidence</th></tr></thead><tbody id="rises-rows"></tbody></table>
@@ -1380,7 +1398,55 @@
       this.#text('receiver-watch', `Coverage · ${coverage}${detail}`);
     }
 
+    #contextReview(file) {
+      const section = this.$('context-review');
+      section.hidden = true;
+      section.replaceChildren();
+      const review = file?.context_review;
+      if (!Array.isArray(review?.at_detection) || !Array.isArray(review.at_export)) return;
+      const rise = file.rise;
+      const counts = new Map();
+      for (const reason of review.at_detection.slice(0, 8)) {
+        const name = contextReasons.get(reason) ?? 'Unknown';
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+      const detected = [...counts].map(([name, count]) => num(count) + ' × ' + name).join(' · ');
+      const gap = boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
+        ? num(rise.missing_windows) + ' missing windows' : 'Window gaps unknown';
+      const power = Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
+        ? num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
+      const list = element('ul', '');
+      for (const check of review.at_export.slice(0, 8)) {
+        if (!contextReasons.has(check?.reason)) continue;
+        const item = element('li', '');
+        const report = check.reason === 'matched' && boundedInt(check.context_index, 0, 7)
+          ? file.radio_context?.[check.context_index] : null;
+        const label = report ? report.id + ' · ' : '';
+        item.append(element('strong', label + contextReasons.get(check.reason)));
+        const timing = check.received_later ? 'Received after detection' : 'Received by detection';
+        item.append(element('div', timing));
+        if (check.reason !== 'expired') {
+          const windowText = Number.isFinite(check.window_s) ? fformat.format(check.window_s) + ' s' : 'Unknown duration';
+          const band = Number.isFinite(check.center_hz) && Number.isFinite(check.bandwidth_hz)
+            ? fformat.format(check.center_hz - check.bandwidth_hz / 2) + ' – ' + fformat.format(check.center_hz + check.bandwidth_hz / 2) + ' Hz'
+            : 'Band unknown';
+          item.append(element('div', windowText + ' ending ' + utcStamp(check.measured_at)), element('div', band));
+        }
+        if (report) item.append(element('div', metricText(report.metrics)));
+        list.append(item);
+      }
+      section.append(element('h3', 'Prepared evidence · ' + rise.source),
+        element('p', 'Measured ' + utcStamp(rise.measured_at) + ' · ' + fformat.format(rise.frequency_hz) + ' Hz · ' + power),
+        element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap),
+        element('h4', 'At detection'), element('p', detected || 'No telemetry routes retained.'),
+        element('h4', 'At export · ' + utcStamp(file.exported_at)),
+        element('p', 'One result per route. Without a match, the latest report explains the exclusion. Routes can share hardware. Overlap cannot establish cause.'),
+        list.childElementCount ? list : element('p', 'No telemetry routes retained.'));
+      section.hidden = false;
+    }
+
     #clearExport() {
+      this.#contextReview();
       if (this.#exportState) {
         if (this.#exportState.pending) clearTimeout(this.#exportState.timer);
         if (this.#exportState.url) URL.revokeObjectURL(this.#exportState.url);
@@ -1419,6 +1485,7 @@
         if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
           throw new Error('Unexpected evidence response');
         }
+        this.#contextReview(file);
         state.url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2), '\n'], { type: 'application/json' }));
         const save = this.$('evidence-save');
         save.href = state.url;
@@ -1428,6 +1495,7 @@
         if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
       } catch (error) {
         if (!current()) return;
+        this.#contextReview();
         this.#text('evidence-status', error?.code === 'not_found'
           ? 'This rise is no longer retained. Refresh history.'
           : 'Could not prepare JSON. Check the connection and try again.');

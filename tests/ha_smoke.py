@@ -1811,7 +1811,12 @@ async def run(config_dir):
                     ), evidence
                     assert evidence["receiver_coverage"] == "reporting", evidence
                     assert (
-                        not {"evidence_id", "spectrum", "radio_context"}
+                        not {
+                            "evidence_id",
+                            "spectrum",
+                            "radio_context",
+                            "context_review",
+                        }
                         & evidence.keys()
                     )
                     [history_row] = snap["recent_rises"]
@@ -1826,6 +1831,17 @@ async def run(config_dir):
                         EVIDENCE_COMMAND,
                         evidence_id=evidence_id,
                     )
+                    initial_checks = [
+                        {
+                            "reason": "unknown_band",
+                            "received_later": False,
+                            "measured_at": report["measured_at"],
+                            "window_s": 5,
+                            "center_hz": report["center_hz"],
+                            "bandwidth_hz": None,
+                        }
+                        for report in (relay_metrics, other_radio)
+                    ]
                     assert first_export == {
                         "kind": "rf_rise_evidence",
                         "version": 1,
@@ -1842,6 +1858,10 @@ async def run(config_dir):
                             "acquisition": {**acquisition, "report_interval_s": None},
                         },
                         "context_basis": "reported_timestamp_and_bin_center",
+                        "context_review": {
+                            "at_detection": ["unknown_band"] * 2,
+                            "at_export": initial_checks,
+                        },
                         "radio_context": [],
                     }, first_export
                     assert (
@@ -1995,12 +2015,44 @@ async def run(config_dir):
                         linked["power"]["start_hz"]
                         != first_export["spectrum"]["start_hz"]
                     )
+
+                    def later_check(data, reason):
+                        return {
+                            "reason": reason,
+                            "received_later": True,
+                            **{
+                                key: data[key]
+                                for key in (
+                                    "measured_at",
+                                    "window_s",
+                                    "center_hz",
+                                    "bandwidth_hz",
+                                )
+                            },
+                        }
+
                     assert second_export == {
                         **first_export,
                         "exported_at": second_export["exported_at"],
                         "radio_context": [related],
+                        "context_review": {
+                            "at_detection": first_export["context_review"][
+                                "at_detection"
+                            ],
+                            "at_export": [
+                                initial_checks[0],
+                                later_check(conflicting, "outside_band"),
+                                initial_checks[1],
+                                {**later_check(late, "matched"), "context_index": 0},
+                            ],
+                        },
                     }, second_export
                     assert first_export["exported_at"] < second_export["exported_at"]
+                    assert "other-band-fixture" not in json.dumps(second_export)
+                    assert "context_review" not in linked["recent_rises"][0]
+                    print(
+                        "PASS: admin review separates detection from late matches and anonymous exclusions"
+                    )
                     print(
                         "PASS: admin-only JSON export preserved the original spectrum and reference after receiver recovery"
                     )

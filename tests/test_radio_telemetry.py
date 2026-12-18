@@ -29,6 +29,19 @@ class RadioTelemetryTests(unittest.TestCase):
     def setUp(self):
         self.feed = RadioTelemetry()
 
+    def test_missing_clock_rejected_and_unknown_window_never_guessed(self):
+        data = report(bandwidth_hz=1)
+        del data["measured_at"]
+        with self.assertRaisesRegex(ValueError, "measured_at"):
+            self.feed.accept(data, NOW, STEADY)
+        event = {"measured_at": NOW, "frequency_hz": data["center_hz"]}
+        decision = self.feed.decision(event, NOW, STEADY)
+        self.assertEqual(decision.reasons, ())
+        self.feed.accept(report(bandwidth_hz=1), NOW, STEADY)
+        matches, review = self.feed.review(event, decision, NOW, STEADY)
+        self.assertFalse(matches)
+        self.assertEqual(review["at_export"][0]["reason"], "unknown_window")
+
     def test_accepts_documented_metrics_without_a_vendor_allowlist(self):
         raw = report(medium="generic-fsk", center_hz=None)
         self.feed.accept(raw, NOW, STEADY)

@@ -66,7 +66,13 @@ class TestRiseEvidence(unittest.TestCase):
         self.submit("receiver-a", 10, HIGH)
         values = [*HIGH[:3], -49.987654, *HIGH[4:]]
         hit = self.submit("receiver-a", 11, values, peaks=[-4] * len(HIGH))
+        original = hit.event_data()
         self.assertIsNone(self.submit("receiver-a", 12, BASELINE, step=2 * STEP))
+        hit.spectrum_data()["reference_db"].clear()
+        self.assertEqual(hit.event_data(), original)
+        self.assertFalse(
+            {"context_review", "radio_context", "evidence_id"} & original.keys()
+        )
         self.assertEqual(
             hit.spectrum_data(),
             {

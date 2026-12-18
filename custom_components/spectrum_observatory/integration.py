@@ -25,7 +25,7 @@ from .measurements import DOMAIN
 from .mesh_observations import MeshCache
 from .observations import WIFI_STALE_S, BluetoothCache, read_wifi_cache, run_iw
 from .power import PowerFeed, PowerRise
-from .radio_telemetry import RadioTelemetry
+from .radio_telemetry import DecisionContext, RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
 from .remote_wifi import RemoteWifiFeed
 from .snapshots import build_snapshot
@@ -57,6 +57,7 @@ class _RecordedRise:
     detection: PowerRise
     received_at: float
     receiver_coverage: str
+    decision: DecisionContext
 
     def event_data(self) -> dict:
         return {
@@ -126,8 +127,13 @@ class Runtime:
 
     @callback
     def async_record_power_rise(self, evidence: PowerRise, received_at: float) -> dict:
+        steady = time.monotonic()
         record = _RecordedRise(
-            uuid4().hex, evidence, received_at, self.receiver_health()["state"]
+            uuid4().hex,
+            evidence,
+            received_at,
+            self.receiver_health(steady)["state"],
+            self.radio_telemetry.decision(evidence.event_data(), received_at, steady),
         )
         self.recent_rises.appendleft(record)
         return record.event_data()
@@ -154,6 +160,9 @@ class Runtime:
         now = time.time()
         steady = time.monotonic()
         event = record.event_data()
+        matches, review = self.radio_telemetry.review(
+            event, record.decision, now, steady
+        )
         return {
             "kind": "rf_rise_evidence",
             "version": 1,
@@ -162,7 +171,8 @@ class Runtime:
             "rise": event,
             "spectrum": record.detection.spectrum_data(),
             "context_basis": "reported_timestamp_and_bin_center",
-            "radio_context": self._rise_context(event, now, steady),
+            "radio_context": matches,
+            "context_review": review,
         }
 
     def receiver_health(self, steady=None):

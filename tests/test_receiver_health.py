@@ -97,6 +97,17 @@ class WatchTests(unittest.TestCase):
         power.accept(frame(source="legacy", include_clock=False), UTC, steady_now=100)
         self.assertEqual(power.next_expiry(125), 100 + POWER_TTL)
 
+    def test_expiry_requires_no_panel_and_does_not_assert_power_alarm(self):
+        power = PowerFeed()
+        watch = ReceiverWatch(("Probe_A",), started=100)
+        power.accept(frame(cadence=1), UTC, steady_now=100)
+        deadline = watch.deadline(power, 100, enabled=True)
+        self.assertEqual(deadline, 104)
+        self.assertFalse(watch.snapshot(power, 103.999, enabled=True)["fault"])
+        self.assertTrue(watch.snapshot(power, deadline, enabled=True)["fault"])
+        self.assertIsNone(power.alarm(deadline))
+        self.assertIsNone(watch.deadline(power, deadline, enabled=True))
+
     def test_wall_clock_age_shortens_deadline_and_future_skew_cannot_extend_it(self):
         power = PowerFeed()
         power.accept(

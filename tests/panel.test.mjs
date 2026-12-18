@@ -1574,6 +1574,40 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('prepared review separates late telemetry, refuses unknown labels and clears with its export', async t => {
+  const match = { id: '<img src=x>', metrics: { busy_pct: 0 } };
+  const report = { measured_at: empty.at + 1, window_s: 2, center_hz: 2440000000, bandwidth_hz: 1 };
+  const file = { ...exportFile, exported_at: empty.at + 2, radio_context: [match],
+    rise: { ...exportRise, received_at: empty.at, power_db: -41, unit: 'dBFS', missing_windows: 0 },
+    context_review: { at_detection: ['unknown_band'], at_export: [
+      { ...report, reason: 'matched', received_later: true, context_index: 0 },
+      { ...report, reason: 'unknown_band', received_later: false, bandwidth_hz: null },
+      { reason: 'expired', received_later: false },
+      { reason: 'private-label' },
+    ] } };
+  const { root, setViewer, requests } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: [exportRise] } : file);
+  dom.window.URL.createObjectURL = () => 'blob:review';
+  dom.window.URL.revokeObjectURL = () => {};
+  await tick();
+  const review = root.querySelector('#context-review');
+  assert.equal(review.hidden, true);
+  root.querySelector('#rises-rows button').click();
+  await tick();
+  assert.equal(requests.length, 2);
+  assert.equal(review.hidden, false);
+  assert.match(review.textContent, /-41 dBFS.*0 missing windows.*At detection.*No complete frequency range.*At export/);
+  assert.match(review.textContent, /Received after detection.*UTC.*999[.,]5.*Busy 0%/);
+  assert.match(review.textContent, /Band unknown.*Retention expired/);
+  assert.equal(review.querySelectorAll('li').length, 3);
+  assert.equal(review.querySelector('img'), null);
+  assert.doesNotMatch(review.textContent, /private-label/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(review.hidden, true);
+  assert.equal(review.textContent, '');
+});
+
 test('prepares only the requested rise and provides an explicit local JSON download', async t => {
   let finish;
   const { dom, node, root, requests } = mount(t, request => {

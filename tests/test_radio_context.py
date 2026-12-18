@@ -29,6 +29,66 @@ class RadioContextTests(unittest.TestCase):
     def setUp(self):
         self.feed = radio_telemetry.RadioTelemetry()
 
+    def test_review_uses_exact_time_and_frequency_edges_and_no_bin_expansion(self):
+        self.feed.accept(packet(), NOW, STEADY)
+        for at, frequency, reason in (
+            (NOW - 10, CENTER, "outside_window"),
+            (NOW - 9.999, CENTER, "matched"),
+            (NOW, CENTER - WIDTH / 2, "matched"),
+            (NOW, CENTER + WIDTH / 2, "outside_band"),
+            (NOW, CENTER + WIDTH / 2 + 1, "outside_band"),
+            (NOW + 0.001, CENTER, "outside_window"),
+        ):
+            with self.subTest(at=at, frequency=frequency):
+                event = {"measured_at": at, "frequency_hz": frequency, "step_hz": 20000}
+                decision = self.feed.decision(event, NOW, STEADY)
+                matches, review = self.feed.review(event, decision, NOW, STEADY)
+                self.assertEqual(
+                    matches,
+                    self.feed.matching_rise(at, frequency, now=NOW, steady=STEADY),
+                )
+                self.assertEqual(review["at_detection"], [reason])
+                [row] = review["at_export"]
+                self.assertEqual(row["reason"], reason)
+                self.assertEqual(bool(matches), reason == "matched")
+                self.assertFalse(row["received_later"])
+                self.assertNotIn("fixture-radio", repr(review))
+
+    def test_clock_skew_expiry_and_equal_receipt_clocks_preserve_decision(self):
+        event = {"measured_at": NOW, "frequency_hz": CENTER}
+        self.feed.accept(packet(measured_at=NOW + 1), NOW, STEADY)
+        decision = self.feed.decision(event, NOW, STEADY)
+        self.feed.accept(packet(source="other"), NOW, STEADY)
+        matches, review = self.feed.review(event, decision, NOW + 1, STEADY + 1)
+        self.assertEqual(review["at_detection"], ["future_end"])
+        self.assertEqual(
+            [r["received_later"] for r in review["at_export"]], [False, True]
+        )
+        self.assertEqual([r["context_index"] for r in review["at_export"]], [0, 1])
+        self.assertEqual(len(matches), 2)
+        review["at_detection"].clear()
+        matches, review = self.feed.review(event, decision, NOW - 5, STEADY + 180)
+        self.assertFalse(matches)
+        self.assertEqual(review["at_detection"], ["future_end"])
+        for row in review["at_export"]:
+            self.assertEqual(set(row), {"reason", "received_later"})
+            self.assertEqual(row["reason"], "expired")
+
+    def test_noisy_route_explains_latest_failure_without_losing_quiet_match(self):
+        event = {"measured_at": NOW, "frequency_hz": CENTER}
+        self.feed.accept(packet(source="quiet"), NOW, STEADY)
+        decision = self.feed.decision(event, NOW, STEADY)
+        for i in range(33):
+            self.feed.accept(
+                packet(measured_at=NOW + i, window_s=1), NOW + i, STEADY + i
+            )
+        matches, review = self.feed.review(event, decision, NOW + 32, STEADY + 32)
+        self.assertEqual([r["id"] for r in matches], ["quiet"])
+        self.assertEqual(
+            [r["reason"] for r in review["at_export"]], ["outside_window", "matched"]
+        )
+        self.assertEqual(review["at_export"][0]["measured_at"], NOW + 32)
+
     def test_requires_both_reported_window_and_span(self):
         self.feed.accept(packet(), NOW, STEADY)
         for invalid in (

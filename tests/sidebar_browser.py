@@ -279,6 +279,33 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+REVIEW = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '100%';
+const panel = loadFixture('review', false);
+const root = panel.shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  root.querySelector('#tab-events').click();
+  await frame();
+  const prepare = root.querySelector('.prepare-evidence');
+  prepare.focus();
+  prepare.click();
+  await frame();
+  const section = root.querySelector('#context-review');
+  section.scrollIntoView({block:'center',behavior:'instant'});
+  await frame();
+  const box = section.getBoundingClientRect();
+  if (root.activeElement !== root.querySelector('#evidence-save') ||
+      !section.textContent.includes('Received after detection') || section.querySelectorAll('li').length !== 2 ||
+      box.left < 0 || box.right > innerWidth || section.scrollWidth > section.clientWidth + 1 ||
+      document.documentElement.scrollWidth > innerWidth + 1) return next('Invalid review layout');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -414,6 +441,12 @@ def exercise(root, session, output):
         screenshot(root, session, width, height)
     )
     print("PASS: mesh availability with 40 checks on phone at 125% root text")
+
+    result = post("/execute/async", {"script": REVIEW, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
+    print("PASS: prepared evidence and late telemetry on phone")
 
 
 def main():

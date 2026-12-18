@@ -67,9 +67,22 @@
         { kind: 'wifi_cache', scope: 'core', state: 'no_recent', has_survey: false, at: now, basis: 'check' },
       ] };
     }
+    const rise = { evidence_id: 'a'.repeat(32), source: 'Receiver 1', measured_at: now - 12,
+      received_at: now - 11.5, rise_db: 23, frequency_hz: 2437000000, power_db: -46, unit: 'dBFS',
+      receiver_coverage: 'reporting', missing_windows: 0 };
+    const related = { id: 'Bridge 1', medium: 'FSK', measured_at: now - 8, window_s: 10,
+      center_hz: 2437000000, bandwidth_hz: 2000000, metrics: { snr_db: 14 } };
+    if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
     // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
-    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view }) => {
+    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type }) => {
+      if (mode === 'review' && type.endsWith('/export_rise')) return {
+        kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise, exported_at: now,
+        radio_context: [related], context_review: { at_detection: ['unknown_band'], at_export: [
+          { ...related, reason: 'matched', context_index: 0, received_later: true },
+          { measured_at: now - 11, window_s: 5, reason: 'unknown_band', received_later: false },
+        ] },
+      };
       const scoped = { ...data, view };
       if (view !== 'power') delete scoped.power;
       else scoped.power ??= null;

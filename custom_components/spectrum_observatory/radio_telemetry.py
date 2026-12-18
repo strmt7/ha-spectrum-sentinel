@@ -42,6 +42,7 @@ def _identifier(value, field):
 
 @dataclass(frozen=True, slots=True)
 class _Reading:
+    sequence: int
     medium: str
     measured_at: float
     deadline: float
@@ -65,10 +66,36 @@ class _Reading:
         return row
 
 
+@dataclass(frozen=True, slots=True)
+class DecisionContext:
+    """Admission order survives equal wall timestamps and later clock steps."""
+
+    sequence: int
+    reasons: tuple[str, ...]
+
+
+def _reason(row, at, frequency_twice, now, steady):
+    if steady >= row.context_deadline:
+        return "expired"
+    if row.measured_at > now:
+        return "future_end"
+    if row.window_s is None:
+        return "unknown_window"
+    if row.center_hz is None or row.bandwidth_hz is None:
+        return "unknown_band"
+    if not row.measured_at - row.window_s < at <= row.measured_at:
+        return "outside_window"
+    offset = frequency_twice - 2 * row.center_hz
+    if not -row.bandwidth_hz <= offset < row.bandwidth_hz:
+        return "outside_band"
+    return "matched"
+
+
 class RadioTelemetry:
     """Latest telemetry and a bounded set of reports eligible for context."""
 
     def __init__(self):
+        self._sequence = 0
         self._readings: dict[str, _Reading] = {}
         self._context: dict[str, deque[_Reading]] = {}
 
@@ -132,7 +159,9 @@ class RadioTelemetry:
                 raise ValueError("Radio telemetry source limit reached")
             del self._readings[oldest]
             self._context.pop(oldest, None)
+        self._sequence += 1
         reading = _Reading(
+            sequence=self._sequence,
             medium=medium,
             measured_at=at,
             deadline=steady + remaining,
@@ -148,32 +177,64 @@ class RadioTelemetry:
                 reading
             )
 
+    def _selected(self, at, frequency_hz, now, steady):
+        """One representative per route. On failure explain its latest reading."""
+        twice = 2 * frequency_hz
+        for source, latest in sorted(self._readings.items()):
+            best = None
+            for row in self._context.get(source, ()):
+                if _reason(row, at, twice, now, steady) != "matched":
+                    continue
+                if best is None or (row.window_s, row.measured_at) < (
+                    best.window_s,
+                    best.measured_at,
+                ):
+                    best = row
+            if best is not None:
+                yield source, best, "matched"
+            else:
+                yield source, latest, _reason(latest, at, twice, now, steady)
+
     def matching_rise(
         self, at: float, frequency_hz: float, *, now: float, steady: float
     ) -> list[dict]:
-        """One report per source covering the rise timestamp and strongest bin center."""
-        matches = []
-        frequency_twice = 2 * frequency_hz
-        for source, reports in sorted(self._context.items()):
-            best = None
-            best_key = (float("inf"), float("inf"))
-            for row in reports:
-                center, width, window = row.center_hz, row.bandwidth_hz, row.window_s
-                if center is None or width is None or window is None:
-                    continue
-                end = row.measured_at
-                if not (
-                    steady < row.context_deadline
-                    and end - window < at <= end <= now
-                    and 2 * center - width <= frequency_twice < 2 * center + width
-                ):
-                    continue
-                key = (window, end)
-                if key < best_key:
-                    best, best_key = row, key
-            if best is not None:
-                matches.append(best.describe(source))
-        return matches
+        """Return the original matching reports without review metadata."""
+        return [
+            row.describe(source)
+            for source, row, reason in self._selected(at, frequency_hz, now, steady)
+            if reason == "matched"
+        ]
+
+    def decision(self, event, now, steady):
+        selected = self._selected(
+            event["measured_at"], event["frequency_hz"], now, steady
+        )
+        return DecisionContext(
+            self._sequence, tuple(reason for _, _, reason in selected)
+        )
+
+    def review(self, event, decision, now, steady):
+        """Explain the export using the same clock pair and selection as its matches."""
+        matches, checks = [], []
+        for source, row, reason in self._selected(
+            event["measured_at"], event["frequency_hz"], now, steady
+        ):
+            check = {
+                "reason": reason,
+                "received_later": row.sequence > decision.sequence,
+            }
+            if reason != "expired":
+                check.update(
+                    measured_at=row.measured_at,
+                    window_s=row.window_s,
+                    center_hz=row.center_hz,
+                    bandwidth_hz=row.bandwidth_hz,
+                )
+            if reason == "matched":
+                check["context_index"] = len(matches)
+                matches.append(row.describe(source))
+            checks.append(check)
+        return matches, {"at_detection": list(decision.reasons), "at_export": checks}
 
     def summary(self, steady: float) -> list[dict]:
         readings = []
