@@ -40,6 +40,8 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "high_khz": 2437000,
                     "reported": 2,
                     "disabled": 0,
+                    "no_ir": 0,
+                    "radar_required": 0,
                 },
                 {
                     "phy": 1,
@@ -48,6 +50,8 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "high_khz": 5975000,
                     "reported": 2,
                     "disabled": 2,
+                    "no_ir": 0,
+                    "radar_required": 0,
                 },
                 {
                     "phy": 1,
@@ -56,6 +60,8 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "high_khz": 7600000,
                     "reported": 1,
                     "disabled": 0,
+                    "no_ir": 0,
+                    "radar_required": 0,
                 },
             ],
         )
@@ -64,9 +70,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
     async def test_groups_by_center_even_if_the_driver_mixes_band_ids(self):
         channels = (
             PhyChannel(0, 1, 5200000, False),
-            PhyChannel(0, 1, 5965000, True),
+            PhyChannel(0, 1, 5965000, True, no_ir=True),
             PhyChannel(0, 1, 5985000, True),
-            PhyChannel(0, 3, 5965000, False),
+            PhyChannel(0, 3, 5965000, False, no_ir=True, radar_required=True),
         )
         inventory = wifi_hardware.WifiHardware()
         with patch.object(
@@ -80,6 +86,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             ],
             [("5 GHz", 5200000, 1, 0), ("6 GHz", 5965000, 2, 2)],
         )
+
+        merged = inventory.report["bands"][1]
+        self.assertEqual((merged["no_ir"], merged["radar_required"]), (1, 1))
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_unmapped_frequencies_do_not_form_an_invented_band_span(self):

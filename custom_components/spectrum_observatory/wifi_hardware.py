@@ -22,6 +22,8 @@ class BandSummary(TypedDict):
     high_khz: int
     reported: int
     disabled: int
+    no_ir: int
+    radar_required: int
 
 
 class HardwareSnapshot(TypedDict):
@@ -47,27 +49,30 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
     centers = {}
     for channel in channels:
         key = (channel.phy, channel.frequency_khz)
-        prior_band, disabled = centers.get(key, (channel.band, False))
-        centers[key] = min(prior_band, channel.band), disabled or channel.disabled
+        centers[key] = centers[key].merge(channel) if key in centers else channel
 
     groups = {}
-    for (phy, khz), (driver_band, disabled) in sorted(centers.items()):
+    for (phy, khz), channel in sorted(centers.items()):
         label = next(
             (band for lo, hi, band in _FREQUENCY_GROUPS if lo <= khz < hi),
             None,
         )
         # The driver ID describes an unmapped center but does not establish
         # that two such centers belong to the same frequency group.
-        key = (phy, f"Band {driver_band}", khz) if label is None else (phy, label, None)
-        groups.setdefault(key, []).append((khz, disabled))
+        key = (
+            (phy, f"Band {channel.band}", khz) if label is None else (phy, label, None)
+        )
+        groups.setdefault(key, []).append(channel)
     return [
         {
             "phy": phy,
             "band": label,
-            "low_khz": values[0][0],
-            "high_khz": values[-1][0],
+            "low_khz": values[0].frequency_khz,
+            "high_khz": values[-1].frequency_khz,
             "reported": len(values),
-            "disabled": sum(disabled for _, disabled in values),
+            "disabled": sum(c.disabled for c in values),
+            "no_ir": sum(c.no_ir for c in values),
+            "radar_required": sum(c.radar_required for c in values),
         }
         for (phy, label, _), values in groups.items()
     ]

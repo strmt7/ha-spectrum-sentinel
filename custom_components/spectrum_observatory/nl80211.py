@@ -24,7 +24,8 @@ IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
 IFTYPE_STATION = 2
 WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
 BAND_FREQS = 1
-FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET = 1, 2, 20
+FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
+FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
 BSS_MLO_LINK_ID, BSS_MLD_ADDR = 21, 22
@@ -99,6 +100,21 @@ class PhyChannel:
     band: int
     frequency_khz: int
     disabled: bool
+    no_ir: bool = False
+    radar_required: bool = False
+
+    def merge(self, other: "PhyChannel") -> "PhyChannel":
+        """Retain every restriction reported for a single physical center."""
+        if self.phy != other.phy or self.frequency_khz != other.frequency_khz:
+            raise ValueError("Cannot combine distinct PHY frequencies")
+        return PhyChannel(
+            self.phy,
+            min(self.band, other.band),
+            self.frequency_khz,
+            self.disabled or other.disabled,
+            self.no_ir or other.no_ir,
+            self.radar_required or other.radar_required,
+        )
 
 
 class ChainSignal(NamedTuple):
@@ -448,23 +464,30 @@ def _phy_channels(messages):
         for band, attrs in _attr_items(root.get(WIPHY_BANDS, b"")):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
-                info = _attrs(raw, (FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET))
+                info = _attrs(raw, (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS))
                 mhz = _scalar(info, FREQ_MHZ, _U32)
                 offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
-                disabled = info.get(FREQ_DISABLED)
-                if mhz is None or offset is None or not 0 <= offset < 1000 or disabled:
+                if (
+                    mhz is None
+                    or offset is None
+                    or not 0 <= offset < 1000
+                    or any(info.get(flag) for flag in FREQ_FLAGS)
+                ):
                     raise OSError(errno.EPROTO, "Malformed PHY frequency data")
                 khz = mhz * 1000 + offset
                 if not 100_000 <= khz <= 100_000_000:
                     raise OSError(errno.EPROTO, "Out-of-range PHY frequency")
                 groups.add((phy, band))
                 key = (phy, band, khz)
-                channels[key] = channels.get(key, False) or disabled is not None
+                channel = PhyChannel(
+                    *key, FREQ_DISABLED in info, FREQ_NO_IR in info, FREQ_RADAR in info
+                )
+                channels[key] = (
+                    channels[key].merge(channel) if key in channels else channel
+                )
                 if len(groups) > MAX_PHY_BANDS or len(channels) > MAX_PHY_CHANNELS:
                     raise OSError(errno.E2BIG, "PHY inventory limit exceeded")
-    return tuple(
-        PhyChannel(*key, disabled) for key, disabled in sorted(channels.items())
-    )
+    return tuple(channels[key] for key in sorted(channels))
 
 
 def read_phy_channels(*, dump=_kernel_dump):

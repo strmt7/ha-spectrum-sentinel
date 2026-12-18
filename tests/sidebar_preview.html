@@ -40,8 +40,8 @@
   });
   signals[signals.length - 1] = { at: now, count: 6, median_dbm: -69, strongest_dbm: -54 };
   const bands = [
-    { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1 },
-    { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6 },
+    { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1, no_ir: 2, radar_required: 0 },
+    { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6, no_ir: 8, radar_required: 12 },
   ];
   const overview = {
     at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],

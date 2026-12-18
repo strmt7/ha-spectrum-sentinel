@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "995daa49416e4c2145669e3e07a546b863398cb1a9c58c88b3b994acc7671819",
+    "chars": 31838,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/processing_rules.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "60ef5dce897c23fb59a61ae6fef9c248bfee636714532818d0e29bf53a64a538",
+    "chars": 56263,
+    "reviewable": true
+  }
+]

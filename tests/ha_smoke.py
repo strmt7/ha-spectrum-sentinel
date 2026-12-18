@@ -1452,7 +1452,7 @@ async def run(config_dir):
                             "read_phy_channels",
                             return_value=(
                                 kernel.PhyChannel(0, 0, 2412000, False),
-                                kernel.PhyChannel(0, 3, 5955000, True),
+                                kernel.PhyChannel(0, 3, 5955000, True, no_ir=True),
                             ),
                         ) as query,
                         patch.object(
@@ -1470,9 +1470,15 @@ async def run(config_dir):
                     )
                     assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
                     assert [
-                        (row["band"], row["reported"], row["disabled"])
+                        (
+                            row["band"],
+                            row["reported"],
+                            row["disabled"],
+                            row["no_ir"],
+                            row["radar_required"],
+                        )
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [("2.4 GHz", 1, 0), ("6 GHz", 1, 1)], snapshot
+                    ] == [("2.4 GHz", 1, 0, 0, 0), ("6 GHz", 1, 1, 1, 0)], snapshot
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot
                     assert (
                         snapshot["alarm"] is None and not snapshot["power_sources"]

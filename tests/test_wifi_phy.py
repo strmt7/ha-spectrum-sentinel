@@ -67,6 +67,25 @@ class PhyFixture:
 
 
 class PhyWireTests(unittest.TestCase):
+    def test_restrictions_merge_across_fragments_and_reject_payloads(self):
+        def fragment(*flags):
+            center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
+            return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
+
+        fixture = PhyFixture(
+            [fragment(attr(3), attr(4)), fragment(attr(3), attr(5)), fragment()]
+        )
+        self.assertEqual(
+            nl80211.read_phy_channels(dump=fixture.dump),
+            (nl80211.PhyChannel(1, 1, 5260000, False, True, True),),
+        )
+        self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
+        for flag in (2, 3, 5):
+            with self.subTest(flag=flag), self.assertRaises(OSError):
+                nl80211.read_phy_channels(
+                    dump=PhyFixture([fragment(), fragment(u32(flag, 1))]).dump
+                )
+
     def test_split_dump_merges_frequencies_per_phy_and_remembers_disabled(self):
         fixture = PhyFixture(
             [

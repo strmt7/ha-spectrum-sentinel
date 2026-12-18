@@ -91,6 +91,11 @@ function verify() {
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
+    if (mode === 'empty') {
+      const flags = root.querySelector('#wifi-band-bars li:last-child span:last-child');
+      if (!visible(flags) || !flags.textContent.includes('No initiating transmissions: 8 · Radar detection required: 12') ||
+          flags.scrollWidth > flags.clientWidth + 1) return fail('Missing or clipped driver restrictions');
+    }
     const scale = root.querySelector('#wifi-scale');
     const first = root.querySelector('#wifi-rows tr');
     if (mode === 'empty' ? !scale.hidden : !visible(scale) || !first?.textContent.includes('55/100') ||
@@ -914,7 +919,7 @@ def exercise(root, session, output):
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
-        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1040),
+        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1320),
         ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
     marks = {

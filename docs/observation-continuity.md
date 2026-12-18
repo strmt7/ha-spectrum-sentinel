@@ -288,3 +288,36 @@ qualify physical radios or the accuracy of firmware counters.
 robots-checked HTTP extractions and local record digests.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+## Wi-Fi driver restrictions
+
+A radio can list 24 centers, mark six disabled and require radar detection
+on twelve. The bar still shows 18 centers without a disabled flag. You
+cannot subtract twelve again to infer which channels are usable. The
+sets can overlap, and other restrictions may apply.
+
+On Radio sources, each local band reports two additional counts from the
+existing Linux inventory. Each physical center contributes at most once
+to each count, even across split replies or different driver band IDs.
+
+- `no_ir` counts centers where initiating transmissions such as probes or
+  beacons is prohibited.
+- `radar_required` counts centers requiring radar detection. This measures
+  neither radar events nor current occupancy.
+
+Zero means the flag was absent on all listed centers. A dash means the
+count itself is missing or invalid. Stale reports clear the counts.
+The first twelve groups have bars. The table covers all reported groups.
+This adds no driver requests, scans, or changes to radio settings. No
+combination of counts establishes transmission permission or RF coverage.
+
+Linux exposes a common [nl80211 interface](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html).
+See [channel flags](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+and [regulatory processing](https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/processing_rules.html)
+for why restrictions can change. The pinned
+[header](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4839-L4845)
+and [producer](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L1504-L1515)
+define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
+[Research receipts](evidence/phyflags/receipts.json) identify the reviewed pages.
+Synthetic replies verify parsing and aggregation. A physical adapter can
+omit metadata or report different restrictions with another firmware build.

@@ -572,6 +572,7 @@
         grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere;
       }
       :is(#wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
+      #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--secondary-text-color); }
       .bar-detail { text-align: end; }
       meter { width: 100%; height: .85rem; accent-color: var(--wave); }
       meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
@@ -822,11 +823,11 @@
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Driver-reported Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <figure id="wifi-band-viz" class="channel-plot" aria-label="Local adapter channel inventory" hidden>
-              <figcaption>Frequencies listed by your adapter: configuration, not measured activity.</figcaption>
+              <figcaption>Adapter configuration, not measured activity. Bars count frequencies without a disabled flag. Restrictions can overlap. A dash means no count was provided.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table><thead><tr><th scope="col">PHY</th><th scope="col">Band</th><th scope="col">Lowest to highest center</th><th scope="col">Reported</th><th scope="col">Disabled</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+              <table><thead><tr><th scope="col">PHY</th><th scope="col">Band</th><th scope="col">Lowest to highest center</th><th scope="col">Reported</th><th scope="col">Disabled</th><th scope="col">Driver restrictions</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
           </section>
         </section>
@@ -928,7 +929,16 @@
     Number.isFinite(row.signal_dbm) && row.signal_dbm >= -200 && row.signal_dbm <= 100;
   function inventoryRows(hardware) {
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
-    return hardware.bands.filter(row => Number.isSafeInteger(row.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported)).slice(0, 12);
+    return hardware.bands.filter(row => Number.isSafeInteger(row?.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported));
+  }
+  function driverLimits(row) {
+    const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
+    return `No initiating transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
+  }
+  function detailedInventoryMeter(row) {
+    const item = inventoryMeter(row);
+    item.append(element('span', driverLimits(row)));
+    return item;
   }
   const inventoryMeter = row => meterRow(
     `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
@@ -1980,7 +1990,7 @@
       } else if (inventory.length) {
         kind = 'inventory';
         title = 'Wi-Fi adapter inventory';
-        note = 'Local frequencies not marked disabled. Configuration, not measured activity.';
+        note = 'Local frequencies not marked disabled. Configuration, not measured activity. Other restrictions may apply.';
         marks = inventory.slice(0, 3).map(inventoryMeter);
         if (inventory.length > 3) note += ' First three groups shown.';
       }
@@ -2089,7 +2099,7 @@
     }
 
     #wifiHardware(hardware, now) {
-      const bands = hardware?.state === 'reported' && Array.isArray(hardware.bands) ? hardware.bands : [];
+      const bands = inventoryRows(hardware);
       const status = {
         waiting: 'Waiting for the local driver inventory.',
         not_reported: 'No local Wi-Fi frequencies were reported by the driver.',
@@ -2099,16 +2109,16 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       this.$('wifi-hardware-table').hidden = !bands.length;
-      const plotted = inventoryRows(hardware);
+      const plotted = bands.slice(0, 12);
       this.$('wifi-band-viz').hidden = !plotted.length;
-      this.$('wifi-band-bars').replaceChildren(...plotted.map(inventoryMeter));
+      this.$('wifi-band-bars').replaceChildren(...plotted.map(detailedInventoryMeter));
       this.#text('wifi-hardware-status', bands.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
         const low = mhz(band.low_khz * 1000);
         const high = mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
-        tr.append(...[`PHY ${band.phy}`, band.band, span, num(band.reported), num(band.disabled)].map(value => element('td', value)));
+        tr.append(...[`PHY ${band.phy}`, band.band, span, num(band.reported), num(band.disabled), driverLimits(band)].map(value => element('td', value)));
         return tr;
       }));
     }

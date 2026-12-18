@@ -1313,6 +1313,21 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.match(inventoryPlot.textContent, /configuration, not measured activity/);
   assert.match(inventoryPlot.textContent, /8 listed.*2 disabled/s);
   assert.equal(inventoryPlot.querySelector('meter').value, 6);
+  assert.match(inventoryPlot.textContent, /No initiating transmissions: — · Radar detection required: —/);
+  const flags = root.querySelector('#wifi-hardware-rows');
+  for (const [no_ir, radar_required, expected] of [
+    [0, 0, '0 · Radar detection required: 0'],
+    [8, 8, '8 · Radar detection required: 8'],
+    [9, -1, '— · Radar detection required: —'],
+    [true, '0', '— · Radar detection required: —'],
+  ]) {
+    Object.assign(inventory[0], { no_ir, radar_required });
+    root.querySelector('#refresh').click();
+    await tick();
+    for (const target of [inventoryPlot, flags]) {
+      assert.ok(target.textContent.includes('No initiating transmissions: ' + expected));
+    }
+  }
   state = 'stale';
   root.querySelector('#refresh').click();
   await tick();
