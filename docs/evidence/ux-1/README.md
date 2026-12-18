@@ -214,6 +214,29 @@ The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/t
 and [control labels](https://www.w3.org/WAI/tutorials/forms/labels/).
 See the [survey research receipts](survey-receipts.json).
 
+### Overlapping survey segments
+
+Two segments can cover the same frequency. Even timestamps can coincide,
+as illustrated by the timestamp option in [hackrf_sweep](https://github.com/greatscottgadgets/hackrf/blob/main/host/hackrf-tools/src/hackrf_sweep.c).
+Use the segment and its original bin position to preserve selection while
+isolating a trace and returning. The cursor follows a position on a stable
+grid as fresh data arrives. A source, unit, backend, range or grid change
+resets isolation. Adjacent ranges sharing only an edge need no isolation.
+
+The phone fixture has two 91.5 MHz readings. Left moves from −40 dBFS to
+−51 dBFS. Tab and Enter isolate the four-bin segment and another Enter
+restores the combined six bins. The strongest visible reading changes,
+while the cursor stays at −51 dBFS. The DOM check covers polling, gap
+restoration, changed geometry, focus and zero extra requests.
+
+The [button guidance](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+informs the changing action label. The button follows the
+[slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) in
+[focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html).
+The segment number and edges identify traces without depending on
+[color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+See [source receipts](overlap-receipts.json).
+
 ### Power references and bin widths
 
 A valid 1 Hz separation used to display as 0 kHz. The live chart now uses

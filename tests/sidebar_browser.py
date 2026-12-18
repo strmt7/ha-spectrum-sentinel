@@ -1487,6 +1487,58 @@ def exercise(root, session, output):
         raise AssertionError("Keyboard switch to newest survey failed")
     print("PASS: stale survey stays empty until explicit keyboard switch")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('overlap', false).shadowRoot;
+      const get = id => root.querySelector('#sweep-' + id);
+      requestAnimationFrame(() => {
+        root.getElementById('tab-surveys').click();
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          get('bin').focus({preventScroll:true});
+          get('chart').scrollIntoView({block:'center',behavior:'instant'});
+          next(get('reading').textContent.includes('91.5 MHz · -40 dBFS') &&
+            get('segment').textContent.includes('91 MHz – 93 MHz'));
+        }));
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing second segment at the shared frequency")
+    press_key(post, "\ue012")  # Left selects the other reading at 91.5 MHz.
+    press_key(post, "\ue004")
+    for step, isolated in enumerate((False, True, False)):
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.querySelector('#sweep-' + id);
+          const isolated = arguments[0];
+          const button = get('isolate');
+          const rect = button.getBoundingClientRect();
+          return root.activeElement === button && rect.top > 25 && rect.bottom < innerHeight &&
+            get('reading').textContent.includes('91.5 MHz · -51 dBFS') &&
+            get('segment').textContent.includes('90 MHz – 94 MHz') &&
+            get('bins').textContent === (isolated ? '4' : '6') &&
+            get('peak').textContent.startsWith(isolated ? '-51 dBFS' : '-40 dBFS') &&
+            button.textContent === (isolated ? 'Show all segments' : 'Isolate segment') &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
+        """,
+                "args": [isolated],
+            },
+        ):
+            raise AssertionError("Keyboard inspection lost the selected survey segment")
+        if isolated:
+            (output / "survey-isolated-phone.png").write_bytes(
+                screenshot(root, session, 320, 1080)
+            )
+        if step < 2:
+            press_key(post, "\ue007")
+    print("PASS: keyboard isolation preserves coincident survey bins")
     result = post(
         "/execute/async",
         {

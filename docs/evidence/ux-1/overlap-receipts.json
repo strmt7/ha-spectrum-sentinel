@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d2e13a1224da7c45c5c0fce5c377e0a654f48f63d5bea54114d73a78e0dc9f3a",
+    "chars": 8433,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b06428535e6a396b3c2eb1d2942aa9c6840c8e768bb9652e12a412239802eb62",
+    "chars": 7659,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e87e6201ef084f387647d7ca1f079eb93864531e29d9495d90e2151a01e8ac58",
+    "chars": 16231,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/greatscottgadgets/hackrf/blob/main/host/hackrf-tools/src/hackrf_sweep.c",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7b1f31f4496bc3b8ad87acdca34d500933ca62cf66dc0b5fe1932de2e4d10979",
+    "chars": 34476,
+    "reviewable": true
+  }
+]

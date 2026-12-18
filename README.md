@@ -482,7 +482,12 @@ importer removes the repeated value only when the two literals match and only
 the shorter row fits. It rejects ambiguous geometry, duplicate segments,
 multiple RTL reporting intervals and nonfinite values instead of guessing.
 Overlapping ranges with different edges remain separate and count once toward
-measured bandwidth. The cursor shows each bin's nominal width. When widths
+measured bandwidth. If segments overlap, use **Measured bin** to pick a
+reading and **Isolate segment** to inspect its range, peak and timing.
+**Show all segments** restores the combined view at the same bin, even
+if another segment has a reading at the same frequency.
+
+The cursor shows each bin's nominal width. When widths
 vary, the panel shows the narrowest and widest bins in the selected range.
 Match widths, gain, receiver and processing settings before comparing noise
 levels. A wider bin can include more noise. The reported width describes

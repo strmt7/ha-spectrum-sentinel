@@ -2295,6 +2295,65 @@ test('live power explains the reported scale and preserves narrow bin spacing', 
   }
 });
 
+test('overlapping survey segments retain the exact bin through isolation, polling and return', async t => {
+  const timers = controlTimers(t);
+  const a = [90e6, 94e6, empty.at - 5, [-70, -51, -65, -62]];
+  const b = [91e6, 93e6, empty.at, [-40, -60]];
+  const survey = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 94e6,
+    covered_hz: 4e6, bands_hz: [[90e6, 94e6]], segments: [a, b] };
+  const { root, requests } = mount(t, () => ({ ...empty, sweep: survey }), {}, false, 'surveys');
+  await tick();
+  const get = id => root.getElementById('sweep-' + id);
+  const text = id => get(id).textContent;
+  const slider = get('bin');
+  const move = i => {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+  };
+  const button = get('isolate');
+  assert.equal(get('overlap').hidden, false);
+  assert.match(text('reading'), /91.5 MHz · -40 dBFS.*Segment 2 of 2/);
+  move(1);
+  assert.match(text('reading'), /91.5 MHz · -51 dBFS.*Segment 1 of 2/);
+  assert.match(text('segment'), /90 MHz – 94 MHz/);
+  button.focus();
+  button.click();
+  assert.equal(root.activeElement, button);
+  assert.equal(text('bins'), '4');
+  assert.equal(text('peak'), '-51 dBFS · 91.5 MHz');
+  assert.match(text('time'), /5 s ago/);
+  assert.equal(text('coverage'), 'Segment 1 of 2');
+  move(2);
+  button.click();
+  assert.equal(slider.value, '3');
+  assert.match(text('reading'), /92.5 MHz · -65 dBFS.*Segment 1 of 2/);
+  move(4);
+  button.click();
+  assert.equal(requests.length, 1);
+  assert.equal(text('width'), '2 MHz');
+  assert.equal(text('range'), '91 MHz – 93 MHz');
+  assert.equal(text('bins'), '2');
+  assert.equal(slider.value, '1');
+  b[3][1] = -38;
+  await timers.advance(1);
+  assert.equal(text('peak'), '-38 dBFS · 92.5 MHz');
+  assert.equal(slider.value, '1');
+  assert.equal(text('isolate'), 'Show all segments');
+  b[3] = [-55];
+  await timers.advance(1);
+  assert.equal(text('bins'), '5');
+  assert.equal(text('isolate'), 'Isolate segment');
+  assert.match(text('reading'), /91.5 MHz · -51 dBFS/);
+  a[1] = 92e6;
+  b[0] = 92e6;
+  b[1] = 94e6;
+  await timers.advance(1);
+  assert.ok(get('overlap').hidden);
+  assert.equal(text('segment'), '');
+  assert.equal(button.onclick, null);
+  assert.equal(root.activeElement, root.getElementById('tab-surveys'));
+});
+
 test('range selection updates the peak, time, coverage and cursor together', async t => {
   const timers = controlTimers(t);
   const overview = { id: 'relay', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 11, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 6e6, band_count: 2, bin_count: 8 };
@@ -2315,6 +2374,12 @@ test('range selection updates the peak, time, coverage and cursor together', asy
   assert.equal(slider.max, '7');
   assert.equal(slider.value, '7');
   assert.match(text('resolution'), /500 kHz to 2 MHz/);
+  el('isolate').click();
+  assert.equal(text('width'), '2 MHz');
+  assert.equal(text('coverage'), 'Segment 3 of 3');
+  assert.equal(el('chart').querySelector('.sweep-gap'), null);
+  el('isolate').click();
+  assert.ok(el('chart').querySelector('.sweep-gap'));
   assert.match(text('reading'), /1 MHz wide/);
   assert.equal(slider.getAttribute('aria-describedby'), 'sweep-unit sweep-resolution');
   select('1');

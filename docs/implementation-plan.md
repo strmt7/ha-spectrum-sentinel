@@ -996,6 +996,8 @@ The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
 [Power references and bin widths](evidence/ux-1/README.md#power-references-and-bin-widths)
 now distinguish narrow live spacing and mixed survey grids.
+[Survey segment isolation](evidence/ux-1/README.md#overlapping-survey-segments)
+preserves coincident readings through keyboard zoom and return.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

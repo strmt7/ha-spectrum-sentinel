@@ -654,6 +654,8 @@
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: .88rem; margin-bottom: 8px; overflow-wrap: anywhere; }
       #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
+      #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: .86rem; }
+      #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
       .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
       .sweep-band-mark { fill: var(--wash); stroke: var(--line); stroke-width: 1; }
@@ -915,6 +917,10 @@
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
             <svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
             <div class="reading chart-reading"><label for="sweep-bin">Measured bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
+            <div id="sweep-overlap" hidden>
+              <span id="sweep-segment" class="numeric"></span>
+              <button id="sweep-isolate" class="secondary" type="button" aria-describedby="sweep-segment">Isolate segment</button>
+            </div>
             <figcaption><span id="sweep-unit"></span><span id="sweep-resolution"></span><span id="sweep-gap-key" hidden>Striped areas were not measured</span></figcaption>
           </figure>
         </div>
@@ -1551,14 +1557,18 @@
 
   // Survey segments can overlap or have different resolutions. Keep each
   // measurement and its own time, using the merged bands for coverage only.
-  function surveyWindow(view, band) {
-    const selected = band === '' ? null : view.bands_hz[Number(band)];
+  function surveyWindow(view, band, isolated) {
+    const rangeBand = band === '' ? null : view.bands_hz[Number(band)];
+    const available = rangeBand ? view.segments.filter(([start, end]) => start >= rangeBand[0] && end <= rangeBand[1]) : view.segments;
+    // The survey feed sorts by lower edge. Touching edges share no bandwidth.
+    const overlap = available.some(([start], i) => i > 0 && start < available[i - 1][1]);
+    const segments = isolated === undefined ? available : [available[isolated]];
+    const selected = isolated === undefined ? rangeBand : segments[0].slice(0, 2);
     const [lo, hi] = selected ?? [view.low_hz, view.high_hz];
-    const segments = selected ? view.segments.filter(([start, end]) => start >= lo && end <= hi) : view.segments;
     const bins = [];
     let first = Infinity, last = -Infinity, peak;
     let narrowest = Infinity, widest = 0;
-    for (const [start, end, at, values] of segments) {
+    for (const [part, [start, end, at, values]] of segments.entries()) {
       first = Math.min(first, at);
       last = Math.max(last, at);
       const width = (end - start) / values.length;
@@ -1566,7 +1576,7 @@
       widest = Math.max(widest, width);
       const widthLabel = frequencyWidth(width);
       values.forEach((db, i) => {
-        const bin = { db, at, widthLabel, hz: start + (i + .5) * (end - start) / values.length };
+        const bin = { db, at, widthLabel, segment: isolated ?? part, position: i, hz: start + (i + .5) * (end - start) / values.length };
         bins.push(bin);
         if (!peak || db > peak.db) peak = bin;
       });
@@ -1575,12 +1585,13 @@
     const covered = selected ? hi - lo : view.covered_hz;
     const gaps = selected ? 0 : view.bands_hz.length - 1;
     const range = `${mhz(lo)} – ${mhz(hi)}`;
-    const coverage = gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${mhz(hi - lo - covered)} unmeasured` :
+    const coverage = isolated !== undefined ? `Segment ${isolated + 1} of ${available.length}` :
+      gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${mhz(hi - lo - covered)} unmeasured` :
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
     const minWidth = frequencyWidth(narrowest), maxWidth = frequencyWidth(widest);
     const resolution = minWidth === maxWidth ? '' :
       `Bins span ${minWidth} to ${maxWidth}. Match widths to compare noise.`;
-    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution };
+    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution, available, overlap };
   }
 
   function pathFor(points, x, y) {
@@ -1729,6 +1740,7 @@
     #sweepBand = '';
     #sweepKey;
     #sweepBinKey;
+    #sweepSegment;
     #wifiSelection = '';
     #risesKey;
     #evidenceViewer;
@@ -3143,8 +3155,10 @@
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : powerCaption(view.unit));
     }
 
-    #wideband(view) {
-      const scope = surveyWindow(view, this.#sweepBand);
+    #wideband(view, anchor) {
+      const key = JSON.stringify([view.id, view.backend, view.unit, this.#sweepBand, view.segments.map(([a, b, , v]) => [a, b, v.length])]);
+      if (key !== this.#sweepBinKey) this.#sweepSegment = undefined;
+      const scope = surveyWindow(view, this.#sweepBand, this.#sweepSegment);
       const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
       if (!bins.length) return;
       this.#text('sweep-resolution', scope.resolution);
@@ -3159,9 +3173,19 @@
       const period = first === last ? fmtTime(last) : `${fmtTime(first)} to ${fmtTime(last)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(last, this.#data.at)}`);
       const slider = this.$('sweep-bin');
-      const key = JSON.stringify([view.id, view.backend, view.unit, this.#sweepBand, segments.map(([a, b, , v]) => [a, b, v.length])]);
       slider.max = String(bins.length - 1);
-      if (key !== this.#sweepBinKey) slider.value = String(bins.indexOf(peak));
+      if (anchor) {
+        const match = bins.findIndex(bin => bin.segment === anchor.segment && bin.position === anchor.position);
+        slider.value = String(match < 0 ? bins.indexOf(peak) : match);
+      } else if (key !== this.#sweepBinKey) slider.value = String(bins.indexOf(peak));
+      const isolated = this.#sweepSegment !== undefined;
+      this.$('sweep-overlap').hidden = !scope.overlap;
+      this.#text('sweep-isolate', isolated ? 'Show all segments' : 'Isolate segment');
+      this.$('sweep-isolate').onclick = !scope.overlap ? null : () => {
+        const reading = bins[Number(slider.value)];
+        this.#sweepSegment = isolated ? undefined : reading.segment;
+        this.#wideband(view, reading);
+      };
       this.#sweepBinKey = key;
       const chart = this.$('sweep-chart');
       chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range}. ${coverage}. Peak ${peakText}. Inspect each reading with the measured bin slider.`);
@@ -3196,8 +3220,12 @@
       chart.append(guide, dot);
       slider.oninput = () => {
         const index = Number(slider.value);
-        const { hz, db, at, widthLabel } = bins[index];
-        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${fmtTime(at)}`;
+        const { hz, db, at, widthLabel, segment } = bins[index];
+        const [start, end] = scope.available[segment];
+        const part = scope.overlap ? ` · Segment ${segment + 1} of ${scope.available.length}` : '';
+        const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
+        this.#text('sweep-segment', scope.overlap ? `${context} · ${mhz(start)} – ${mhz(end)}` : '');
+        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${fmtTime(at)}${part}`;
         slider.setAttribute('aria-valuetext', description);
         measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
@@ -3243,6 +3271,10 @@
       this.$('sweep-band').replaceChildren();
       this.$('sweep-bin').removeAttribute('aria-valuetext');
       this.#sweepBinKey = undefined;
+      this.#sweepSegment = undefined;
+      this.$('sweep-isolate').onclick = null;
+      this.$('sweep-overlap').hidden = true;
+      this.#text('sweep-segment', '');
       for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak', 'unit', 'resolution']) this.#text('sweep-' + id, '');
     }
 

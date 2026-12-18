@@ -88,6 +88,14 @@
         power_sources: [{ id: 'attic', state: 'stale', measured_at: now - 233 },
           { id: 'studio', state: 'elevated', measured_at: now }] });
     }
+    if (mode === 'overlap') {
+      const survey = { id: 'recorder', state: 'fresh', backend: 'sigmf', unit: 'dBFS',
+        first_at: now - 7, measured_at: now - 2, low_hz: 90e6, high_hz: 94e6,
+        span_hz: 4e6, covered_hz: 4e6, band_count: 1, bin_count: 6 };
+      Object.assign(data, { feed_enabled: true, sweep_sources: [survey],
+        sweep: { ...survey, peak_db: -40, peak_hz: 91.5e6, bands_hz: [[90e6, 94e6]],
+          segments: [[90e6, 94e6, now - 7, [-70,-51,-65,-62]], [91e6, 93e6, now - 2, [-40,-60]]] } });
+    }
     if (mode === 'survey') {
       const survey = { id: 'studio', state: 'fresh', backend: 'rtl_power', unit: 'dB relative',
         first_at: now - 11, measured_at: now - 4, low_hz: 90e6, high_hz: 112e6,
