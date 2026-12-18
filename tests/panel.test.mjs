@@ -1260,6 +1260,45 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('antenna-only inventory stays separate from chain signals and expires without leaving counts', async t => {
+  const radio = { phy: 7, available_rx: 3, allowed_rx: 2, available_tx: 2, allowed_tx: null };
+  const hardware = { state: 'reported', bands: [], checked_at: empty.at, antennas: [radio] };
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('go-sources').textContent, 'Inspect Wi-Fi antennas');
+  assert.match(get('signal-detail').textContent, /no frequency list/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  const before = requests.length;
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  assert.equal(requests.length, before);
+  assert.equal(get('wifi-band-viz').hidden, true);
+  const table = get('wifi-antennas');
+  const cells = () => [...table.querySelectorAll('td')].map(cell => cell.textContent);
+  assert.deepEqual(cells(), ['7', '2 of 3', '2 listed']);
+  assert.doesNotMatch(table.textContent, /dBm|MHz/);
+  const refresh = async antennas => {
+    hardware.antennas = antennas;
+    get('refresh').click();
+    await tick();
+  };
+  await refresh([{ ...radio, allowed_rx: 4, available_tx: '2' }]);
+  assert.deepEqual(cells(), ['7', '3 listed', '—']);
+  for (const invalid of [[radio, radio], [null], [{ ...radio, phy: 'private' }],
+      [{ phy: 0, available_rx: 0, available_tx: 33 }], Array.from({ length: 129 }, (_, phy) => ({ ...radio, phy }))]) {
+    await refresh(invalid);
+    assert.equal(table.hidden, true);
+    assert.deepEqual(cells(), []);
+  }
+  await refresh([radio]);
+  hardware.state = 'stale';
+  await refresh([radio]);
+  assert.equal(table.hidden, true);
+  assert.deepEqual(cells(), []);
+  assert.equal(get('go-sources').textContent, 'Check available sources');
+});
+
 test('inventory-only overview leads to the local driver and yields to readings', async t => {
   const hardware = { state:'reported', bands:[{phy:0,band:'5 GHz',low_khz:5180000,high_khz:5180000,reported:1,disabled:1}] };
   let snapshot = {...empty, wifi_hardware:hardware, receiver_paths:pathView()};

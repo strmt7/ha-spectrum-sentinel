@@ -5,7 +5,11 @@ import unittest
 from unittest.mock import patch
 
 from custom_components.spectrum_observatory import wifi_hardware, wifi_interface_flags
-from custom_components.spectrum_observatory.nl80211 import PhyChannel
+from custom_components.spectrum_observatory.nl80211 import (
+    AntennaCounts,
+    PhyChannel,
+    PhyInventory,
+)
 
 
 @patch.object(wifi_hardware.sys, "platform", "linux")
@@ -31,7 +35,11 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.flags = {"state": "reported", "counts": {"up": 1, "down": 0, "unknown": 0}}
         self.phy = self.enterContext(
             patch.object(
-                wifi_hardware.nl80211, "read_phy_channels", return_value=self.channels
+                wifi_hardware.nl80211,
+                "read_phy_inventory",
+                return_value=PhyInventory(
+                    self.channels, (AntennaCounts(0, 3, 2, 1, None),)
+                ),
             )
         )
         self.sysfs = self.enterContext(
@@ -54,6 +62,7 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         initial = self.inventory.snapshot(10)
         self.assertEqual(initial["bands"][0]["tx_limits"]["low_mbm"], 1750)
         self.assertEqual(initial["interfaces"], self.flags)
+        self.assertEqual(initial["antennas"][0]["allowed_rx"], 2)
         self.now = 11
         self.wall.return_value = 800
         self.assertEqual(self.inventory.snapshot(self.now), initial)
@@ -64,10 +73,11 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.phy.assert_called_once_with()
         self.sysfs.assert_called_once_with()
         self.now = 70
-        self.phy.return_value = (PhyChannel(1, 1, 5200000, True),)
+        self.phy.return_value = PhyInventory((PhyChannel(1, 1, 5200000, True),))
         self.sysfs.return_value = {"state": "no_interface", "counts": None}
         await self.inventory.async_refresh()
         current = self.inventory.snapshot(70)
+        self.assertNotIn("antennas", current)
         self.assertEqual(current["checked_at"], 800)
         self.assertEqual(current["interfaces"]["state"], "no_interface")
         self.assertEqual([row["band"] for row in current["bands"]], ["5 GHz"])
@@ -76,7 +86,7 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
     async def test_suspend_between_reads_skips_sysfs(self):
         def read():
             self.epoch += 1
-            return self.channels
+            return PhyInventory(self.channels)
 
         self.phy.side_effect = read
         await self.inventory.async_refresh()
@@ -164,7 +174,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         inventory = wifi_hardware.WifiHardware()
         self.assertEqual(inventory.report["state"], "waiting")
         with patch.object(
-            wifi_hardware.nl80211, "read_phy_channels", return_value=channels
+            wifi_hardware.nl80211,
+            "read_phy_inventory",
+            return_value=PhyInventory(channels),
         ):
             await inventory.async_refresh()
         report = inventory.report
@@ -222,7 +234,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         )
         inventory = wifi_hardware.WifiHardware()
         with patch.object(
-            wifi_hardware.nl80211, "read_phy_channels", return_value=channels
+            wifi_hardware.nl80211,
+            "read_phy_inventory",
+            return_value=PhyInventory(channels),
         ):
             await inventory.async_refresh()
         self.assertEqual(
@@ -244,7 +258,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         )
         inventory = wifi_hardware.WifiHardware()
         with patch.object(
-            wifi_hardware.nl80211, "read_phy_channels", return_value=channels
+            wifi_hardware.nl80211,
+            "read_phy_inventory",
+            return_value=PhyInventory(channels),
         ):
             await inventory.async_refresh()
         self.assertEqual(
@@ -264,8 +280,11 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 wifi_hardware.nl80211,
-                "read_phy_channels",
-                side_effect=[sample, PermissionError(errno.EPERM, "fixture")],
+                "read_phy_inventory",
+                side_effect=[
+                    PhyInventory(sample),
+                    PermissionError(errno.EPERM, "fixture"),
+                ],
             ) as probe,
             patch.object(
                 wifi_hardware,
@@ -289,8 +308,8 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 wifi_hardware.nl80211,
-                "read_phy_channels",
-                return_value=(PhyChannel(0, 0, 2412000, False),),
+                "read_phy_inventory",
+                return_value=PhyInventory((PhyChannel(0, 0, 2412000, False),)),
             ),
             patch.object(wifi_hardware, "monotonic", return_value=10),
         ):
@@ -306,8 +325,8 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 wifi_hardware.nl80211,
-                "read_phy_channels",
-                return_value=(PhyChannel(0, 0, 2412000, False),),
+                "read_phy_inventory",
+                return_value=PhyInventory((PhyChannel(0, 0, 2412000, False),)),
             ),
             patch.object(wifi_hardware, "monotonic", side_effect=[10, 10, 11, 12, 14]),
         ):
@@ -316,9 +335,49 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inventory.snapshot(135)["state"], "stale")
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
+    async def test_antenna_only_driver_preserves_empty_frequency_inventory(self):
+        inventory = wifi_hardware.WifiHardware()
+        with (
+            patch.object(
+                wifi_hardware.nl80211,
+                "read_phy_inventory",
+                return_value=PhyInventory(
+                    antennas=(AntennaCounts(7, None, None, 2, 1),)
+                ),
+            ) as probe,
+            patch.object(
+                wifi_interface_flags,
+                "read_flags",
+                return_value={"state": "no_interface", "counts": None},
+            ),
+            patch.object(wifi_hardware, "monotonic", return_value=10),
+        ):
+            await inventory.async_refresh()
+            await inventory.async_refresh()
+            probe.assert_called_once_with()
+        report = inventory.snapshot(11)
+        self.assertEqual(report["state"], "reported")
+        self.assertEqual(report["bands"], [])
+        self.assertEqual(
+            report["antennas"],
+            [
+                {
+                    "phy": 7,
+                    "available_rx": None,
+                    "allowed_rx": None,
+                    "available_tx": 2,
+                    "allowed_tx": 1,
+                }
+            ],
+        )
+        self.assertNotIn("antennas", inventory.snapshot(131))
+
+    @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_no_reported_frequencies_is_distinct_from_access_error(self):
         inventory = wifi_hardware.WifiHardware()
-        with patch.object(wifi_hardware.nl80211, "read_phy_channels", return_value=()):
+        with patch.object(
+            wifi_hardware.nl80211, "read_phy_inventory", return_value=PhyInventory()
+        ):
             await inventory.async_refresh()
         self.assertEqual(inventory.report["state"], "not_reported")
         self.assertEqual(inventory.report["bands"], [])
@@ -327,7 +386,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
     async def test_non_linux_is_explicit_and_never_opens_netlink(self):
         inventory = wifi_hardware.WifiHardware()
         with (
-            patch.object(wifi_hardware.nl80211, "read_phy_channels") as probe,
+            patch.object(wifi_hardware.nl80211, "read_phy_inventory") as probe,
             patch.object(wifi_interface_flags, "read_flags") as flags,
         ):
             await inventory.async_refresh()
@@ -345,7 +404,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         report = {"state": "reported", "counts": {"up": 0, "down": 1, "unknown": 0}}
         with (
             patch.object(
-                wifi_hardware.nl80211, "read_phy_channels", side_effect=PermissionError
+                wifi_hardware.nl80211, "read_phy_inventory", side_effect=PermissionError
             ),
             patch.object(
                 wifi_interface_flags, "read_flags", return_value=report

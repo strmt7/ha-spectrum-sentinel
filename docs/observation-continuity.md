@@ -393,3 +393,41 @@ interrupted reads, wall-clock changes, rate limits and recovery.
 both path summaries with a simulated suspend boundary. These tests do not
 exercise firmware suspend or physical hotplug.
 [Research receipts](evidence/phyresume/receipts.json) identify the source pages.
+
+## Wi-Fi antenna configuration
+
+On Radio sources, **2 of 3** under Receive means the driver allows two
+of the three antennas it lists for receive configuration. **2 listed**
+means only the available count is reliable. A dash means that direction
+has no usable availability count. Receive and transmit can differ.
+A driver can supply this information even when it omits its frequency
+list. In that case the overview offers **Inspect Wi-Fi antennas**.
+
+An antenna can be available for configuration without being physically
+attached. Antenna diversity can associate multiple antennas with one
+signal chain. The counts cannot establish a spatial stream count, identify
+which antenna was used for a packet or explain missing chain levels.
+The link table retains its own chain indices and measured signal units.
+See [cfg80211 antenna and station fields](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+and [mac80211 receive status](https://docs.kernel.org/driver-api/80211/mac80211.html).
+
+The existing [nl80211](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html)
+inventory reads the [kernel antenna fields](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L2136-L2162).
+The [kernel producer](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L3263-L3289)
+can supply availability without returning a selection. The parser merges
+attributes 105, 106, 113 and 114 across fragments by radio. It counts
+set bits, including sparse high bits, and accepts a selection only when
+it is a nonempty subset of the available mask. Empty, malformed,
+duplicate or conflicting fields cannot establish a count. An ambiguous
+selection leaves independent availability intact.
+
+Only counts and the existing radio index reach the optional
+`wifi_hardware.antennas` list. At most 128 radios are accepted per dump.
+Expiry and detected suspend clear the list. There are no new kernel
+requests, antenna changes, scans or effects on RF alarms.
+
+[Wire fixtures](../tests/test_wifi_phy.py) cover split replies, high bits,
+conflicts and bounds. [Isolated Core](../tests/ha_smoke.py) checks the
+admin response. [Panel tests](../tests/panel.test.mjs) cover missing bands
+and stale counts. [Research receipts](evidence/phyant/receipts.json)
+identify the source pages. Physical antenna wiring remains unverified.

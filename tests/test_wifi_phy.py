@@ -72,6 +72,49 @@ class PhyWireTests(unittest.TestCase):
         center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
         return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
 
+    def test_antenna_masks_merge_per_radio_without_assuming_chain_indices(self):
+        fragments = [
+            phy(4, bands(0, (2412, False, 0))),
+            genl(3, u32(1, 4), u32(114, 0x80000005), u32(113, 9)),
+            genl(3, u32(1, 1), u32(113, 0xFFFFFFFF), u32(105, 0x80000000)),
+            genl(3, u32(1, 4), u32(106, 0x80000001), u32(105, 2)),
+            genl(3, u32(1, 2), u32(113, 0), u32(114, 0)),
+        ]
+        for sequence in (fragments, list(reversed(fragments))):
+            fixture = PhyFixture(sequence)
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
+            self.assertEqual(
+                inventory.channels, (nl80211.PhyChannel(4, 0, 2412000, False),)
+            )
+            self.assertEqual(
+                inventory.antennas,
+                (
+                    nl80211.AntennaCounts(1, None, None, 32, 1),
+                    nl80211.AntennaCounts(4, 3, 2, 2, None),
+                ),
+            )
+
+    def test_antenna_conflict_is_local_to_one_direction_and_stays_unknown(self):
+        for bad in (u32(114, 1), attr(114), u32(114, 3) * 2):
+            fixture = PhyFixture(
+                [
+                    genl(3, u32(1, 0), u32(114, 3), u32(106, 1), u32(113, 7)),
+                    genl(3, u32(1, 0), bad, u32(105, 0)),
+                    genl(3, u32(1, 0), u32(114, 3)),
+                ]
+            )
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(
+                inventory.antennas, (nl80211.AntennaCounts(0, None, None, 3, None),)
+            )
+        for replies in (
+            [genl(3, u32(1, 1), u32(1, 2))],
+            [genl(3, u32(1, i), u32(113, 1)) for i in range(nl80211.MAX_RADIOS + 1)],
+        ):
+            with self.assertRaises(OSError):
+                nl80211.read_phy_inventory(dump=PhyFixture(replies).dump)
+
     def test_signed_transmit_limits_and_ambiguous_evidence(self):
         def read(*records):
             fixture = PhyFixture([self.fragment(attr(3), record) for record in records])

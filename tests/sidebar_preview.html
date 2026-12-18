@@ -46,7 +46,7 @@
   const overview = {
     at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],
     wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: cachedCount, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
-    wifi_hardware: { state: 'reported', bands, checked_at: now - 4 },
+    wifi_hardware: { state: 'reported', bands, checked_at: now - 4, antennas: [{ phy: 0, available_rx: 3, allowed_rx: 2, available_tx: 2, allowed_tx: null }] },
     ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends, ble_signal_history: signals,
     receiver_paths: { version: 1, rows: [
       { kind: 'mesh_cache', family: 'zigbee', scope: 'ha_mesh', source: 'ZHA', state: 'reported', at: now, basis: 'cache_check', rssi_dbm: [-77, -52] },

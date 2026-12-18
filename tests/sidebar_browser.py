@@ -92,6 +92,10 @@ function verify() {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
     if (mode === 'empty') {
+      const antennas = root.querySelector('#wifi-antennas');
+      if (!visible(antennas) || antennas.scrollWidth > antennas.clientWidth + 1 ||
+          !antennas.textContent.includes('2 of 3') || !antennas.textContent.includes('2 listed'))
+        return fail('Wi-Fi antenna counts missing or clipped');
       const table = root.querySelector('#wifi-hardware-table');
       if (!visible(table) || table.scrollWidth > table.clientWidth + 1 || table.scrollHeight > table.clientHeight + 1 ||
           !table.textContent.includes('Transmit limit · 17 to 23 dBm (16 of 18 frequencies') ||
@@ -923,7 +927,7 @@ def exercise(root, session, output):
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
-        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1600),
+        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1790),
         ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
     marks = {

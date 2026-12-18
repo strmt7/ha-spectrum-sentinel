@@ -3,7 +3,7 @@
 import asyncio
 import sys
 from time import monotonic, time
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from . import nl80211, observation_clock, wifi_interface_flags
 
@@ -37,6 +37,7 @@ class HardwareSnapshot(TypedDict):
     state: InventoryState
     checked_at: float | None
     bands: list[BandSummary]
+    antennas: NotRequired[list[dict[str, int | None]]]
     interfaces: wifi_interface_flags.FlagReport
 
 
@@ -165,8 +166,8 @@ class WifiHardware:
                 return True
             return False
 
-        started, channels = await asyncio.to_thread(
-            _read_before_deadline, nl80211.read_phy_channels, requested
+        started, inventory = await asyncio.to_thread(
+            _read_before_deadline, nl80211.read_phy_inventory, requested
         )
         self._next_due = started + PHY_REFRESH_S
         if interrupted(monotonic()):
@@ -177,13 +178,13 @@ class WifiHardware:
             _read_before_deadline, wifi_interface_flags.read_flags, requested
         )
         self._next_due = started + PHY_REFRESH_S
-        bands = _summarize(channels) if channels is not None else []
+        bands = _summarize(inventory.channels) if inventory is not None else []
         checked = monotonic()
         if interrupted(checked):
             return
         state: InventoryState = "unavailable"
-        if channels is not None:
-            state = "reported" if bands else "not_reported"
+        if inventory is not None:
+            state = "reported" if bands or inventory.antennas else "not_reported"
         self._checked = checked
         self._epoch = epoch
         self.report = {
@@ -194,3 +195,5 @@ class WifiHardware:
             if interfaces is not None
             else {"state": "unavailable", "counts": None},
         }
+        if inventory is not None and inventory.antennas:
+            self.report["antennas"] = [row._asdict() for row in inventory.antennas]

@@ -1484,14 +1484,22 @@ async def run(config_dir):
                     with (
                         patch.object(
                             kernel,
-                            "read_phy_channels",
-                            return_value=(
-                                kernel.PhyChannel(
-                                    0, 0, 2412000, False, tx_limit_mbm=1750
+                            "read_phy_inventory",
+                            return_value=kernel.PhyInventory(
+                                (
+                                    kernel.PhyChannel(
+                                        0, 0, 2412000, False, tx_limit_mbm=1750
+                                    ),
+                                    kernel.PhyChannel(
+                                        0,
+                                        3,
+                                        5955000,
+                                        True,
+                                        no_ir=True,
+                                        tx_limit_mbm=2000,
+                                    ),
                                 ),
-                                kernel.PhyChannel(
-                                    0, 3, 5955000, True, no_ir=True, tx_limit_mbm=2000
-                                ),
+                                (kernel.AntennaCounts(0, 3, 2, 2, None),),
                             ),
                         ) as query,
                         patch.object(
@@ -1508,6 +1516,18 @@ async def run(config_dir):
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
                     assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
+                    assert snapshot["wifi_hardware"]["antennas"] == [
+                        {
+                            "phy": 0,
+                            "available_rx": 3,
+                            "allowed_rx": 2,
+                            "available_tx": 2,
+                            "allowed_tx": None,
+                        }
+                    ]
+                    print(
+                        "PASS: PHY antenna counts stayed separate from station signal chains"
+                    )
                     assert [
                         row["tx_limits"] for row in snapshot["wifi_hardware"]["bands"]
                     ] == [{"count": 1, "low_mbm": 1750, "high_mbm": 1750}, None], (

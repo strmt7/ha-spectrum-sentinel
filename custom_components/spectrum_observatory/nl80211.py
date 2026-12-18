@@ -23,6 +23,8 @@ IFINDEX, BSS, SURVEY_INFO = 3, 47, 84
 IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
 IFTYPE_STATION = 2
 WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
+ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
+_ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER = 6
@@ -54,6 +56,7 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
+MAX_RADIOS = 128
 MAX_PHY_BANDS = 128
 MAX_PHY_CHANNELS = 4096
 MAX_DATAGRAM = 64 * 1024
@@ -482,16 +485,68 @@ def _frequency_fields(raw):
     return info, None if invalid else limit, invalid
 
 
-def _phy_channels(messages):
+class AntennaCounts(NamedTuple):
+    phy: int
+    available_rx: int | None
+    allowed_rx: int | None
+    available_tx: int | None
+    allowed_tx: int | None
+
+
+class PhyInventory(NamedTuple):
+    channels: tuple[PhyChannel, ...] = ()
+    antennas: tuple[AntennaCounts, ...] = ()
+
+
+def _antenna_counts(phy, masks):
+    def counts(available, allowed):
+        # A zero availability mask is common for drivers without this API.
+        if not available:
+            return None, None
+        if not allowed or allowed & ~available:
+            return available.bit_count(), None
+        return available.bit_count(), allowed.bit_count()
+
+    rx = counts(masks.get(ANTENNA_AVAIL_RX), masks.get(ANTENNA_RX))
+    tx = counts(masks.get(ANTENNA_AVAIL_TX), masks.get(ANTENNA_TX))
+    return AntennaCounts(phy, *rx, *tx)
+
+
+def _phy_fragment(message, radios):
+    if len(message) < _GENL.size or message[0] != NEW_WIPHY:
+        raise OSError(errno.EPROTO, "Unexpected PHY response")
+    root = {}
+    for key, value in _attr_items(memoryview(message)[_GENL.size :]):
+        if key in (WIPHY, WIPHY_BANDS):
+            if key in root:
+                raise OSError(errno.EPROTO, "Ambiguous PHY fragment")
+            root[key] = value
+        elif key in _ANTENNA_FIELDS:
+            # Duplicate values within one message are ambiguous.
+            root[key] = value if key not in root else None
+    phy = _scalar(root, WIPHY, _U32)
+    if phy is None:
+        raise OSError(errno.EPROTO, "PHY inventory fragment lacks an identifier")
+    masks = radios.setdefault(phy, {})
+    if len(radios) > MAX_RADIOS:
+        raise OSError(errno.E2BIG, "PHY radio limit exceeded")
+    for key in _ANTENNA_FIELDS:
+        if key in root:
+            mask = _scalar(root, key, _U32)
+            # Conflicts stay unknown even if another fragment repeats a value.
+            if masks.setdefault(key, mask) != mask:
+                masks[key] = None
+    return phy, root.get(WIPHY_BANDS, b"")
+
+
+def _phy_inventory(messages):
     """Merge fragments of split dumps without interpreting vendor attributes."""
     channels = {}
     groups = set()
+    radios = {}
     for message in messages:
-        root = _reply(message, NEW_WIPHY, (WIPHY, WIPHY_BANDS))
-        phy = _scalar(root, WIPHY, _U32)
-        if phy is None:
-            raise OSError(errno.EPROTO, "PHY inventory fragment lacks an identifier")
-        for band, attrs in _attr_items(root.get(WIPHY_BANDS, b"")):
+        phy, band_data = _phy_fragment(message, radios)
+        for band, attrs in _attr_items(band_data):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
                 info, limit, invalid = _frequency_fields(raw)
@@ -522,14 +577,26 @@ def _phy_channels(messages):
                 )
                 if len(groups) > MAX_PHY_BANDS or len(channels) > MAX_PHY_CHANNELS:
                     raise OSError(errno.E2BIG, "PHY inventory limit exceeded")
-    return tuple(channels[key] for key in sorted(channels))
+    antennas = tuple(
+        _antenna_counts(phy, masks)
+        for phy, masks in sorted(radios.items())
+        if masks.get(ANTENNA_AVAIL_RX) or masks.get(ANTENNA_AVAIL_TX)
+    )
+    return PhyInventory(tuple(channels[key] for key in sorted(channels)), antennas)
+
+
+def read_phy_inventory(*, dump=_kernel_dump) -> PhyInventory:
+    """Collect both kinds of driver metadata from one split dump."""
+    request = _requester(dump, 2 * DUMP_TIMEOUT)
+    family = _find_family(request)
+    return (
+        PhyInventory() if family is None else _phy_inventory(request(family, GET_WIPHY))
+    )
 
 
 def read_phy_channels(*, dump=_kernel_dump):
     """Return driver-reported channel centers, not actual activity or RF power."""
-    request = _requester(dump, 2 * DUMP_TIMEOUT)
-    family = _find_family(request)
-    return () if family is None else _phy_channels(request(family, GET_WIPHY))
+    return read_phy_inventory(dump=dump).channels
 
 
 def _associated_bss(messages, index, wdev):
