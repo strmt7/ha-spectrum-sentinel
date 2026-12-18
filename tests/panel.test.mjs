@@ -2021,6 +2021,39 @@ test('mesh availability follows the selected check until eviction and clears on 
   assert.equal(root.querySelector('#mesh-history').hidden, true);
 });
 
+test('interrupted mesh checks clear the preview and chart together and recover on a new pass', async t => {
+  const reading = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
+    basis: 'cache_check', at: empty.at, source: 'Matter server 1', rssi_dbm: [-64, -64], channels: [6] };
+  const history = { at: [empty.at - 30, empty.at], matter: [[0, 'reported']] };
+  let data = { ...empty, receiver_paths: pathView(reading), mesh_history: history };
+  const { root } = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.match(get('mesh-preview').textContent, /-64 dBm/);
+  assert.equal(get('mesh-history').hidden, false);
+  data = { ...empty, receiver_paths: pathView(...['zigbee', 'zwave', 'matter', 'thread_router'].map(family => ({
+    kind: 'mesh_cache', scope: 'ha_mesh', family, state: 'stale', at: null, basis: null, source: null,
+  }))) };
+  get('refresh').click();
+  await tick();
+  assert.equal(get('mesh-preview').hidden, true);
+  assert.equal(get('mesh-history').hidden, true);
+  assert.equal(get('mesh-tracks').childElementCount, 0);
+  assert.equal(get('mesh-cursor').hasAttribute('aria-valuetext'), false);
+  assert.doesNotMatch(get('coverage-rows').textContent, /server 1|dBm|Channel 6|ago/i);
+  assert.equal(get('coverage-rows').children.length, 4);
+  for (const row of get('coverage-rows').children) {
+    assert.match(row.textContent, /Wait for the next local cache check/);
+    assert.equal(row.lastElementChild.textContent, '—');
+  }
+  data = { ...empty, receiver_paths: pathView({ ...reading, rssi_dbm: [-70, -70] }),
+    mesh_history: { at: [empty.at], matter: [[0, 'reported']] } };
+  get('refresh').click();
+  await tick();
+  assert.match(get('mesh-preview').textContent, /-70 dBm/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /-64 dBm|Observation was interrupted/);
+});
+
 test('mesh history rejects invalid transitions and excessive checks without stale marks', async t => {
   const valid = { at: [empty.at - 30, empty.at], zigbee: [[0, 'reported']] };
   let history = valid;

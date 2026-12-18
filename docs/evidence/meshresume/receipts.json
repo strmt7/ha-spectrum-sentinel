@@ -1,0 +1,62 @@
+[
+  {
+    "url": "https://docs.kernel.org/core-api/timekeeping.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4ca1c9efffdd8939e1d7eec86f12577de6da81097412ae913607fa81ecdab317",
+    "chars": 20429,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c2ca152d3ca723107dcd565011d06c7d831adc5f9a9565c3e755f4a2e5d86384",
+    "chars": 73976,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/otbr/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7b4358231a8d6eb6181152f15836f55b83d60e437213cec6bd401b4500abc8df",
+    "chars": 10141,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zha/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b1a8169f46fd5a2c0d7ff6590ac25bf3c2b13d4ef0462fdc431951ae47dd252e",
+    "chars": 86533,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zwave_js/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "65afcc3731b699873d75108e6ab37fcac73fd548bc850c62ddd7c06eb399d717",
+    "chars": 110105,
+    "reviewable": true
+  }
+]

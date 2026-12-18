@@ -8,6 +8,8 @@ from collections import deque
 from collections.abc import Mapping
 from itertools import islice
 
+from . import observation_clock
+
 CHECK_INTERVAL = 30
 CHECK_TTL = 75
 HISTORY_SECONDS = 20 * 60
@@ -403,6 +405,7 @@ class MeshCache:
     def __init__(self, hass):
         self._hass = hass
         self._checked = None
+        self._epoch = None
         self._rows = ()
         self._history = deque(maxlen=HISTORY_LIMIT)
         self._packed = None
@@ -456,10 +459,23 @@ class MeshCache:
     def refresh(self, *, at, steady):
         if self._checked is not None and 0 <= steady - self._checked < CHECK_INTERVAL:
             return
+        epoch = observation_clock.suspend_epoch()
+        if self._epoch != epoch:
+            self._history.clear()
+            self._packed = None
         rows = []
         check = {"at": at}
         for domain, family, provider in _PROVIDERS:
             readings = self._read(domain, family, provider)
+            if observation_clock.suspend_epoch() != epoch:
+                # Discard the entire pass, including providers read before
+                # the interruption. The attempt still consumes its interval.
+                self._checked = steady
+                self._epoch = None
+                self._rows = ()
+                self._history.clear()
+                self._packed = None
+                return
             rows.extend({**row, "at": at} for row in readings)
             check[family] = _availability(readings)
         if self._history:
@@ -476,10 +492,11 @@ class MeshCache:
         self._packed = None
         self._rows = tuple(rows)
         self._checked = steady
+        self._epoch = epoch
 
-    def history(self, steady):
+    def _pack_history(self, steady):
         """Share check times and send only changes per family, without identifiers."""
-        if not self._history or not 0 <= steady - self._checked < CHECK_TTL:
+        if not self._history:
             return None
         while steady - self._history[0][0] >= HISTORY_SECONDS:
             self._history.popleft()
@@ -496,13 +513,25 @@ class MeshCache:
             self._packed = packed
         return self._packed.copy() if len(self._packed) > 1 else None
 
-    def rows(self, steady):
+    def snapshot(self, steady):
+        """Project the current rows and history from one continuity decision."""
         if self._checked is None:
-            return (_row("mesh", "waiting"),)
+            return (_row("mesh", "waiting"),), None
+        if self._epoch != observation_clock.suspend_epoch():
+            # A paused clock cannot establish age. Drop even the prior
+            # transport breakdown and aliases until the next complete pass.
+            return tuple(_row(family, "stale") for _, family, _ in _PROVIDERS), None
         age = steady - self._checked
         if not 0 <= age < CHECK_TTL:
             return tuple(
                 _row(r["family"], "stale", at=r["at"], check_age_s=max(0, age))
                 for r in self._rows
-            )
-        return tuple({**row, "check_age_s": age} for row in self._rows)
+            ), None
+        rows = tuple({**row, "check_age_s": age} for row in self._rows)
+        return rows, self._pack_history(steady)
+
+    def rows(self, steady):
+        return self.snapshot(steady)[0]
+
+    def history(self, steady):
+        return self.snapshot(steady)[1]

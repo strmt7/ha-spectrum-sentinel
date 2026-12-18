@@ -500,6 +500,46 @@ async def exercise(hass):
                 print(
                     "PASS: real Core published private Zigbee, Z-Wave, Matter and Thread cache routes without RF or device commands"
                 )
+                # Invalidate the prior check without waiting for TTL or changing
+                # any real companion, host clock or hardware state.
+                cache = entry.runtime_data.mesh
+                cache._epoch -= 1
+                for view in ({}, {"view": "summary"}):
+                    resumed = await ws_call(
+                        admin, next(ids), f"{DOMAIN}/snapshot", **view
+                    )
+                    assert "mesh_history" not in resumed
+                    stale = [
+                        row
+                        for row in resumed["receiver_paths"]["rows"]
+                        if row["kind"] == "mesh_cache"
+                    ]
+                    assert stale == [
+                        {
+                            "kind": "mesh_cache",
+                            "scope": "ha_mesh",
+                            "source": None,
+                            "state": "stale",
+                            "family": family,
+                            "at": None,
+                            "basis": None,
+                        }
+                        for family in ("zigbee", "zwave", "matter", "thread_router")
+                    ], stale
+                cache._checked -= module.CHECK_INTERVAL
+                cache.refresh(at=time.time(), steady=time.monotonic())
+                recovered = await ws_call(
+                    admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
+                )
+                assert len(recovered["mesh_history"]["at"]) == 1
+                assert {
+                    r["family"]: r["state"]
+                    for r in recovered["receiver_paths"]["rows"]
+                    if r["kind"] == "mesh_cache"
+                } == {f: r["state"] for f, r in rows.items()}
+                print(
+                    "PASS: simulated mesh resume cleared all cached detail and history before a new check"
+                )
                 for domain, affected in (
                     ("zha", {"zigbee"}),
                     ("zwave_js", {"zwave"}),

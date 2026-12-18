@@ -134,7 +134,9 @@ Do not use the private Node test package's version as the release number.
    [detected resume](ha-signal-strength.md#after-a-detected-host-resume),
    a later HA write is required to show a signal again. Separately,
    `mesh_observations.py` checks loaded integrations at 30-second intervals
-   with a 75-second expiry. A check time is not a sample timestamp.
+   with a 75-second expiry. [Interrupted mesh checks](mesh-diagnostics.md#when-observation-is-interrupted)
+   invalidate the diagnostic rows and availability chart together.
+   A check time is not a sample timestamp.
    See [mesh meanings](mesh-diagnostics.md) and
    [HA signals](ha-signal-strength.md).
 5. The optional collector views in `transport.py` enforce content and

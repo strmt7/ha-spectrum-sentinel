@@ -71,6 +71,7 @@
   function pathGuide(row) {
     if (row.state === 'disabled') return 'This path is off. Review the integration options if needed.';
     if (row.state === 'missing') return 'No report has arrived. Check the expected receiver and collector.';
+    if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Observation was interrupted. Wait for the next local cache check.';
     if (row.state === 'stale') return 'This reading expired. Check when the source last reported.';
     if (row.state === 'waiting') return 'Coverage is unknown. Wait for the first check or report.';
     if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';

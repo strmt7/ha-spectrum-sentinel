@@ -2,10 +2,11 @@
 
 import unittest
 from types import SimpleNamespace as Obj
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from matter_replay import replay
 
+from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.mesh_observations import (
     MAX_NODES,
     MeshCache,
@@ -582,6 +583,77 @@ class MeshObservationTests(unittest.TestCase):
         cache.refresh(at=160, steady=60)
         self.assertEqual(cache.history(60)["matter"][-1][1], "no_data")
         self.assertNotIn("-64", repr(cache.history(60)))
+
+    def test_resume_hides_cached_history_and_values_until_due(self):
+        def lookup(domain, **kwargs):
+            return [Obj(state="loaded")] if domain == "otbr" else []
+
+        entries = Mock(side_effect=lookup)
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=entries)))
+        with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
+            cache.refresh(at=600, steady=0)
+            cache.refresh(at=630, steady=30)
+            rows, history = cache.snapshot(30)
+            self.assertEqual(rows[-1]["routers"], 1)
+            self.assertEqual(history["at"], (600, 630))
+            epoch.return_value = 2
+            epoch.reset_mock()
+            rows, history = cache.snapshot(31)
+            epoch.assert_called_once_with()
+            self.assertIsNone(history)
+            self.assertEqual(
+                rows,
+                tuple(
+                    {"family": family, "state": "stale"}
+                    for family in ("zigbee", "zwave", "matter", "thread_router")
+                ),
+            )
+            cache.refresh(at=631, steady=31)
+            self.assertEqual(entries.call_count, 8)
+            self.assertIsNone(cache.history(59))
+            # Even a wall adjustment masking the suspend must break history.
+            cache.refresh(at=660, steady=60)
+            self.assertEqual(entries.call_count, 12)
+            rows, history = cache.snapshot(60)
+            self.assertEqual(rows[-1]["routers"], 1)
+            self.assertEqual(history, {"at": (660,), "thread_router": ((0, "loaded"),)})
+
+    def test_resume_during_any_provider_discards_the_pass_and_throttles_recovery(self):
+        for interrupt in ("zha", "zwave_js", "matter", "otbr"):
+            with self.subTest(interrupt=interrupt):
+                self._interrupt_provider(interrupt)
+
+    def _interrupt_provider(self, interrupt):
+        with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
+            seen = []
+
+            def lookup(domain, **kwargs):
+                seen.append(domain)
+                if domain == interrupt and interrupted:
+                    epoch.return_value = 2
+                return [Obj(state="loaded")] if domain == "otbr" else []
+
+            cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+            interrupted = False
+            cache.refresh(at=1000, steady=0)
+            self.assertIsNotNone(cache.history(0))
+            seen.clear()
+            interrupted = True
+            cache.refresh(at=1030, steady=30)
+            self.assertEqual(seen[-1], interrupt)
+            rows, history = cache.snapshot(31)
+            self.assertIsNone(history)
+            self.assertEqual(len(rows), 4)
+            for row in rows:
+                self.assertEqual(set(row), {"family", "state"})
+                self.assertEqual(row["state"], "stale")
+            seen.clear()
+            cache.refresh(at=1059, steady=59)
+            self.assertEqual(seen, [])
+            interrupted = False
+            cache.refresh(at=1060, steady=60)
+            self.assertEqual(len(seen), 4)
+            self.assertEqual(cache.history(60)["at"], (1060,))
 
     def test_mesh_check_expiry_hides_numbers_and_throttles_reads(self):
         entries = Mock(return_value=[])

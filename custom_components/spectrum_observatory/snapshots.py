@@ -64,23 +64,25 @@ def build_snapshot(runtime, now, steady, source=None, sweep_source=None, *, view
         "ble_signal_history": runtime.ble.signal_history(steady),
         "trends": list(runtime.trends),
     }
+    if runtime.mesh is None:
+        mesh_rows = ({"family": "mesh", "state": "disabled"},)
+    else:
+        mesh_rows, history = runtime.mesh.snapshot(steady)
+        if history:
+            data["mesh_history"] = history
     data["receiver_paths"] = describe_paths(
         data,
         local_wifi=local_wifi,
         wifi_relays=relays,
         wifi_enabled=runtime.wifi_hardware is not None,
         ble_scanners=runtime.ble.scanner_paths(steady),
-        mesh=runtime.mesh.rows(steady)
-        if runtime.mesh is not None
-        else ({"family": "mesh", "state": "disabled"},),
+        mesh=mesh_rows,
         ha_signals=(
             (runtime.managed_signals.summary(steady) or ({"state": "waiting"},))
             if runtime.managed_signals is not None
             else ({"state": "disabled"},)
         ),
     )
-    if runtime.mesh is not None and (history := runtime.mesh.history(steady)):
-        data["mesh_history"] = history
     if view is not None:
         data["view"] = view
     return data

@@ -72,6 +72,40 @@ minutes in memory. A 75-second gap, a backward elapsed clock or a wall
 clock change exceeding two seconds relative to elapsed time starts a new
 window. Disabling mesh diagnostics clears the chart on reload.
 
+### When observation is interrupted
+
+After a detected host suspend, Receiver paths shows one stale row each
+for Zigbee, Z-Wave, Matter and the Thread router. The previous values,
+server aliases and transport breakdown disappear along with the chart.
+The panel leaves the check age blank because a paused clock cannot
+establish how long the host slept.
+
+The next scheduled check starts a new chart. If suspend interrupts a
+check, the reader drops the whole pass and skips the remaining providers.
+The attempt still counts toward the 30-second interval. A dashboard
+refresh cannot trigger a replacement check.
+
+[Linux timekeeping](https://docs.kernel.org/core-api/timekeeping.html)
+and [Python's boot clock](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
+explain how the shared clock detects sleep. Without a usable boot clock,
+the ordinary 75-second monotonic limit still applies and sleep detection
+cannot be guaranteed.
+
+The new check describes what Home Assistant can see in its existing
+[ZHA](https://www.home-assistant.io/integrations/zha/),
+[Z-Wave JS](https://www.home-assistant.io/integrations/zwave_js/),
+[Matter](https://www.home-assistant.io/integrations/matter/) and
+[OpenThread Border Router](https://www.home-assistant.io/integrations/otbr/)
+integrations. A companion may retain a value across sleep. A new check
+cannot establish that the radio sampled it again.
+
+[Unit tests](../tests/test_mesh_observations.py) interrupt each provider
+in turn. [Isolated Core tests](../tests/mesh_ha_smoke.py) exercise full
+and summary WebSocket responses with simulated suspend and native cache
+models. [Panel tests](../tests/panel.test.mjs) check that old values and
+the chart cursor disappear together. [Source receipts](evidence/meshresume/receipts.json)
+record the reviewed documentation.
+
 ### Limits
 
 The reader runs at most once every 30 seconds and expires a check at 75
@@ -110,3 +144,5 @@ See the [OBS-2 verification record](evidence/obs-2/README.md) for the tested ver
 [4] <https://pypi.org/pypi/matter-python-client/1.6.1/json>
 
 [5] <https://raw.githubusercontent.com/home-assistant/core/2026.12.2/homeassistant/components/otbr/__init__.py>
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
