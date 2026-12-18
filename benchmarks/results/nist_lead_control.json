@@ -1,0 +1,283 @@
+{
+  "schema": 1,
+  "purpose": "offline link-loss forecast; not RF attribution or live alerts",
+  "dataset": {
+    "doi": "10.18434/mds2-2789",
+    "archive": "https://data.nist.gov/od/ds/ark:/88434/mds2-2789/LTE_WiFi_data.zip",
+    "captures": "conducted laboratory measurements; only loss workbook columns used",
+    "archive_range_bytes": 63938,
+    "workbooks": [
+      {
+        "topology": "lte-pair",
+        "run": "lte-pair-first",
+        "sha256": "5e420bb9c9d4b2097291fa76b92259224f2c3c777f92a6feeb22af1f76be7a70"
+      },
+      {
+        "topology": "lte-pair",
+        "run": "lte-pair-second",
+        "sha256": "439483984c12ad1c735958ee70b838c36242f31b96efb76ecdd2cfcfd1b307c4"
+      },
+      {
+        "topology": "lte-wifi",
+        "run": "cross-tech-lte",
+        "sha256": "db7aa4dc8df8a5f11cb6fa3c68309d44dc99163e3562634865f0dfa327b048b1"
+      },
+      {
+        "topology": "lte-wifi",
+        "run": "cross-tech-wifi",
+        "sha256": "fd96dc4a42412fff8f89844d3313918df4cd179f670159bbdab00680a83a7750"
+      }
+    ]
+  },
+  "input_rows": 1320,
+  "previous_seconds": 10,
+  "forecast_seconds": 10,
+  "high_loss_mean_pct": 5.0,
+  "training_topologies": [
+    "lte-pair"
+  ],
+  "lead_control": {
+    "block_seconds": 25,
+    "forecast_lead_seconds": 5,
+    "earlier": {
+      "fit": {
+        "training_windows": 26,
+        "positive": 22,
+        "logistic": {
+          "bias": -0.24401599957639833,
+          "slope": 3.7061711207698744
+        },
+        "stump": {
+          "cut_pct": 0.568,
+          "below": 0.16666666666666666,
+          "above": 0.9583333333333334,
+          "support": [
+            4,
+            22
+          ]
+        }
+      },
+      "holdout": "lte-wifi",
+      "forecast_seconds": 10,
+      "abstained": 0,
+      "scores": {
+        "logistic": {
+          "windows": 26,
+          "brier": 0.09404397822032783,
+          "confusion": {
+            "tp": 16,
+            "tn": 10,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "stump": {
+          "windows": 26,
+          "brier": 0.03839476495726496,
+          "confusion": {
+            "tp": 15,
+            "tn": 10,
+            "fp": 0,
+            "fn": 1
+          }
+        },
+        "persistence": {
+          "windows": 26,
+          "brier": 0.038461538461538464,
+          "confusion": {
+            "tp": 15,
+            "tn": 10,
+            "fp": 0,
+            "fn": 1
+          }
+        }
+      },
+      "by_run": {
+        "cross-tech-lte": {
+          "logistic": {
+            "windows": 13,
+            "brier": 0.06398183702696383,
+            "confusion": {
+              "tp": 10,
+              "tn": 3,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "stump": {
+            "windows": 13,
+            "brier": 0.061030982905982904,
+            "confusion": {
+              "tp": 9,
+              "tn": 3,
+              "fp": 0,
+              "fn": 1
+            }
+          },
+          "persistence": {
+            "windows": 13,
+            "brier": 0.07692307692307693,
+            "confusion": {
+              "tp": 9,
+              "tn": 3,
+              "fp": 0,
+              "fn": 1
+            }
+          }
+        },
+        "cross-tech-wifi": {
+          "logistic": {
+            "windows": 13,
+            "brier": 0.12410611941369185,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "stump": {
+            "windows": 13,
+            "brier": 0.015758547008547005,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "persistence": {
+            "windows": 13,
+            "brier": 0.0,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          }
+        }
+      }
+    },
+    "immediate": {
+      "fit": {
+        "training_windows": 26,
+        "positive": 22,
+        "logistic": {
+          "bias": -0.5118835612433655,
+          "slope": 3.9822932053233178
+        },
+        "stump": {
+          "cut_pct": 1.9,
+          "below": 0.16666666666666666,
+          "above": 0.9583333333333334,
+          "support": [
+            4,
+            22
+          ]
+        }
+      },
+      "holdout": "lte-wifi",
+      "forecast_seconds": 10,
+      "abstained": 0,
+      "scores": {
+        "logistic": {
+          "windows": 26,
+          "brier": 0.07526944810667768,
+          "confusion": {
+            "tp": 16,
+            "tn": 10,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "stump": {
+          "windows": 26,
+          "brier": 0.03839476495726496,
+          "confusion": {
+            "tp": 15,
+            "tn": 10,
+            "fp": 0,
+            "fn": 1
+          }
+        },
+        "persistence": {
+          "windows": 26,
+          "brier": 0.038461538461538464,
+          "confusion": {
+            "tp": 15,
+            "tn": 10,
+            "fp": 0,
+            "fn": 1
+          }
+        }
+      },
+      "by_run": {
+        "cross-tech-lte": {
+          "logistic": {
+            "windows": 13,
+            "brier": 0.05037508678097391,
+            "confusion": {
+              "tp": 10,
+              "tn": 3,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "stump": {
+            "windows": 13,
+            "brier": 0.061030982905982904,
+            "confusion": {
+              "tp": 9,
+              "tn": 3,
+              "fp": 0,
+              "fn": 1
+            }
+          },
+          "persistence": {
+            "windows": 13,
+            "brier": 0.07692307692307693,
+            "confusion": {
+              "tp": 9,
+              "tn": 3,
+              "fp": 0,
+              "fn": 1
+            }
+          }
+        },
+        "cross-tech-wifi": {
+          "logistic": {
+            "windows": 13,
+            "brier": 0.10016380943238144,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "stump": {
+            "windows": 13,
+            "brier": 0.015758547008547005,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          },
+          "persistence": {
+            "windows": 13,
+            "brier": 0.0,
+            "confusion": {
+              "tp": 6,
+              "tn": 7,
+              "fp": 0,
+              "fn": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

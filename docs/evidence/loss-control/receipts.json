@@ -1,0 +1,182 @@
+[
+  {
+    "url": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bc38393ae05feb6bb2155c2d271f8414a4adb4070d63a93b9beb45eda481fe98",
+    "chars": 81266,
+    "reviewable": true
+  },
+  {
+    "url": "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b7bb1789e3c2b8e1d22be43996944bc9e85f8472a37e11054131861dc25edb2c",
+    "chars": 85204,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.nist.gov/data-publications/lte-and-wi-fi-coexistence-measurement-data",
+    "status": null,
+    "success": false,
+    "error": "HTTP 303 redirect refused",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c9301578f839c6069a77e8011d6cd5de2ff0c5419d28c5c36b87ed7f3223d376",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://www.nist.gov/publications/sdr-based-performance-measurement-lte-and-wlan-coexistence",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e6bc0019eba44bec63e82778b89a9691f4c73832d402f771dc7fc6d84c858451",
+    "chars": 12817,
+    "reviewable": true
+  },
+  {
+    "url": "https://catalog.data.gov/dataset/lte-and-wi-fi-coexistence-measurement-data",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "138cf6ec48e075e3acc9c6b7768ba575261fa7ca1abcd9f3906bbd757fc3a5cd",
+    "chars": 10022,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/10482897",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5acef0cf5a9c6a765c16cbc2e6fa034349826d58bae2f8e7547403129ab54c50",
+    "chars": 8327,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/10785465",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f40c18db1992693780b13dacf54665a024555af5556035306a7a866a3973d546",
+    "chars": 4889,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/10829862",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "027c3d57c6b91015427707649777d70f6f2c7252fa33291bfac2121d5f8f4b9c",
+    "chars": 5202,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/15205236",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c9363eafe2fd6c64f0a19ce57199302b9aeb9cfcef57bcc88e046ac2148eb4db",
+    "chars": 6143,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/15685956",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fe095d88b606f484993f29cfc487b4e779fbfbbaa9c98e3e32e123bcebe1951f",
+    "chars": 31747,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/16275284",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1d972c5ada2aa73770b29d84d4e433346143ba35c07392ec5ad0a490c43b18e5",
+    "chars": 6631,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/17255307",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "19579039a9af463f9ec8a81fe7596dfa42ced391bd7fef61f93ff16cb38e0af5",
+    "chars": 13660,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/20035549",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2aeaac91a77e5119fab7e2e484c4899e707799ea5615d9f4cf947d3780af69d7",
+    "chars": 33359,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/20377422",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "748dba42531bc47440d553b8e39f4cfbe700188304e99442964ce7a6bbe8a197",
+    "chars": 5190,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/21217754",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8ff669ff3c780edd0410845e6fe1e22e12e88646d304228a0af864570a4b3831",
+    "chars": 5287,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/21645499",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "89024ae20524f74c66d0d34c3fbe073394040fbeaf7a8bdb6bceed8efe8b551f",
+    "chars": 14212,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/24471374",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0a099a481ce4a80f3186154b05b29243f9e1fe5d2ff10e7a097bc0e76c8bda37",
+    "chars": 6806,
+    "reviewable": true
+  },
+  {
+    "url": "https://zenodo.org/records/7683903",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f53af3ace5c29d0dd162f14cb5c2d8b6e3fbfde958637d4e9fc9e10e308f026",
+    "chars": 11205,
+    "reviewable": true
+  }
+]

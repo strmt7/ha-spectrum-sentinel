@@ -3,7 +3,14 @@
 from math import exp, log1p
 from statistics import fmean
 
-from .link_loss import MIN_SUPPORT, WINDOW_SECONDS, _metrics, _persistence, examples
+from .link_loss import (
+    MIN_SUPPORT,
+    WINDOW_SECONDS,
+    _metrics,
+    _persistence,
+    examples,
+    matched_examples,
+)
 
 
 def _feature(loss):
@@ -60,7 +67,22 @@ def _fit(train):
 
 
 def compare(rows, *, holdout):
-    cases = examples(rows)
+    return _compare(examples(rows), holdout)
+
+
+def compare_leads(rows, *, holdout):
+    """Fixed five-second earlier control with disjoint 25-second blocks."""
+    lead = 5
+    earlier, immediate = matched_examples(rows, lead=lead)
+    return {
+        "block_seconds": 2 * WINDOW_SECONDS + lead,
+        "forecast_lead_seconds": lead,
+        "earlier": _compare(earlier, holdout),
+        "immediate": _compare(immediate, holdout),
+    }
+
+
+def _compare(cases, holdout):
     train = [r for r in cases if r.scenario != holdout]
     test = [r for r in cases if r.scenario == holdout]
     if not test or len({r.high_loss for r in train}) != 2:

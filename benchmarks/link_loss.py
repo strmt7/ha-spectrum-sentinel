@@ -71,15 +71,14 @@ def parse_csv(stream: TextIO) -> list[Observation]:
     return rows
 
 
-def examples(rows: list[Observation]) -> list[Example]:
+def _blocks(rows: list[Observation], size: int) -> Iterable[list[Observation]]:
     """Use consecutive, disjoint blocks; never bridge an unobserved second."""
     if len(rows) > MAX_ROWS:
         raise ValueError("Too many loss observations")
     by_run: dict[str, list[Observation]] = defaultdict(list)
     for row in rows:
         by_run[row.run].append(row)
-    cases = []
-    for run, observations in sorted(by_run.items()):
+    for _, observations in sorted(by_run.items()):
         if len({row.scenario for row in observations}) != 1:
             raise ValueError("A run belongs to multiple topologies")
         block: list[Observation] = []
@@ -91,20 +90,35 @@ def examples(rows: list[Observation]) -> list[Example]:
                 block.clear()
             prior = row.second
             block.append(row)
-            if len(block) == 2 * WINDOW_SECONDS:
-                before = fmean(item.loss_pct for item in block[:WINDOW_SECONDS])
-                after = fmean(item.loss_pct for item in block[WINDOW_SECONDS:])
-                cases.append(
-                    Example(
-                        row.scenario,
-                        run,
-                        block[0].second,
-                        before,
-                        after >= LOSS_THRESHOLD,
-                    )
-                )
-                block.clear()
-    return cases
+            if len(block) == size:
+                yield block
+                block = []
+
+
+def matched_examples(
+    rows: list[Observation], *, lead: int
+) -> tuple[list[Example], list[Example]]:
+    """Compare earlier and immediate histories on identical targets, without reuse across blocks."""
+    if type(lead) is not int or not 1 <= lead <= WINDOW_SECONDS:
+        raise ValueError("Invalid forecast lead")
+    early, immediate = [], []
+    for block in _blocks(rows, 2 * WINDOW_SECONDS + lead):
+        early.append(_example(block, 0))
+        immediate.append(_example(block, lead))
+    return early, immediate
+
+
+def _example(block: list[Observation], start: int) -> Example:
+    first = block[start]
+    before = fmean(item.loss_pct for item in block[start : start + WINDOW_SECONDS])
+    after = fmean(item.loss_pct for item in block[-WINDOW_SECONDS:])
+    return Example(
+        first.scenario, first.run, first.second, before, after >= LOSS_THRESHOLD
+    )
+
+
+def examples(rows: list[Observation]) -> list[Example]:
+    return [_example(block, 0) for block in _blocks(rows, 2 * WINDOW_SECONDS)]
 
 
 def _metrics(predictions: Iterable[tuple[bool, float]]) -> dict:

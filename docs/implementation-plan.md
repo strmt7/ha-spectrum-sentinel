@@ -1064,7 +1064,8 @@ existing detector and event schema. Do not tune against the test set.
 did not beat persistence. The [multi-radio pilot](offline-multi-radio-pilot.md)
 compared 675 common windows with only ten positives. Additional signals did
 not establish a reliable benefit. Do not add a prediction sensor or change
-alarm policy on these results.
+alarm policy on these results. The [matched five-second control](offline-loss-benchmark.md#five-second-forecast-control)
+reuses the cabled NIST study. It leaves independent qualification open.
 
 - Extend `benchmarks/link_loss.py`, `nist_loss.py` and `vehicle_fusion.py`
   with independently licensed data from other topologies and days where

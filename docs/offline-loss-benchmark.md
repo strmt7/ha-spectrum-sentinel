@@ -83,6 +83,65 @@ count in the table. The decision stump and persistence still missed the
 same number of positives. Reusing these recordings provides no independent
 validation or basis for controlling devices.
 
+## Five-second forecast control
+
+On 18 December 2026 the original compact run reproduced the previous
+JSON byte for byte. Run `python -B -m benchmarks.nist_loss --compact --lead-control`
+to repeat that benchmark and fit two additional pairs of models. The
+[recorded comparison](../benchmarks/results/nist_lead_control.json)
+retains the input fingerprints, fitted coefficients, decision thresholds
+and results by run. The same four verified workbooks used 63,938 range bytes.
+
+Each uninterrupted 25-second block supplies one target at seconds 15–24.
+The earlier model uses seconds 0–9 and the immediate control uses seconds
+5–14. Both predict whether mean reported loss reaches 5% over the target.
+History overlaps between controls only. Missing seconds invalidate the
+unfinished block even inside the five-second gap. No observation crosses
+from training to test. Changing test labels leaves both fits unchanged,
+and changing only the five withheld seconds leaves the earlier scores intact.
+
+Each training split had 26 windows with 22 positives. The 26 identical
+held-out targets included 16 positives. Each run contributed 13 targets.
+All methods scored all targets. Each 330-second run left five seconds
+outside complete blocks. The operating point remained 0.5.
+
+| Method | Earlier Brier | Immediate Brier | TP / TN / FP / FN at either timing |
+| --- | ---: | ---: | --- |
+| Logistic | 0.094044 | 0.075269 | 16 / 10 / 0 / 0 |
+| Stump | 0.038395 | 0.038395 | 15 / 10 / 0 / 1 |
+| Persistence | 0.038462 | 0.038462 | 15 / 10 / 0 / 1 |
+
+The earlier logistic model caught one more LTE target but gave worse
+probability estimates overall. Its Wi-Fi Brier loss was 0.124106 versus
+zero for persistence. The stump's small aggregate advantage also reversed
+on Wi-Fi. Five seconds describes a gap before a target window. These labels
+cannot establish how early a model would detect the onset of a problem.
+The original 20-second benchmark has different targets. Comparing its raw
+score to these scores would confound timing and sample selection.
+
+### Independent data screening
+
+The [research ledger](evidence/loss-control/receipts.json) covers 13 Zenodo
+records and method sources. [Gavrielides, DEDICAT6G, v1.0](https://zenodo.org/records/10829862)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) was checked for
+one-second UDP loss observations. The 645,120-byte `DEDICAT-data.tar`
+matched the publisher MD5 and had SHA-256
+`80ceb78d28836fc30238fa38883cc779bbe520402df520264c6a6d7e954f93bc`.
+The two SQLite MEASUREMENTS tables contained 38 and 144 non-null downlink
+loss reports. Sorting their timestamps within each file gave minimum gaps
+of 23 and 17.619975 seconds. Neither yields a single eligible window.
+No interpolation, location, identifier or row was used for fitting.
+The other records did not establish equivalent observations during screening.
+
+The original NIST landing page returned HTTP 303. The
+[federal catalog](https://catalog.data.gov/dataset/lte-and-wi-fi-coexistence-measurement-data)
+and [study](https://www.nist.gov/publications/sdr-based-performance-measurement-lte-and-wlan-coexistence)
+describe the source. See [Brier loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html)
+for probability scoring. The gap here is between features and target within
+each case, distinct from a [train/test split gap](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html).
+This remains exploratory work on a previously examined study. No deployed
+detector, device control or threshold changed.
+
 ## Reproduce outside Home Assistant
 
 Run on a separate Python 3.11+ environment. Only the NIST workbook reader

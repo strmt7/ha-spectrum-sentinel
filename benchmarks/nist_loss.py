@@ -204,6 +204,11 @@ def main(argv=None) -> int:
         action="store_true",
         help="Also fit offline logistic and decision stump controls",
     )
+    parser.add_argument(
+        "--lead-control",
+        action="store_true",
+        help="Compare five-second and zero-gap histories on identical future targets",
+    )
     args = parser.parse_args(argv)
     try:
         # Check the optional extra before making any network request.
@@ -236,6 +241,10 @@ def main(argv=None) -> int:
             from .compact_loss import compare
 
             report["compact"] = compare(rows, holdout=HOLDOUT)
+        if args.lead_control:
+            from .compact_loss import compare_leads
+
+            report["lead_control"] = compare_leads(rows, holdout=HOLDOUT)
         report["dataset"] = {
             "doi": "10.18434/mds2-2789",
             "archive": ARCHIVE_URL,
