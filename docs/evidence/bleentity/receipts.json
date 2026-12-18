@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/core/entities/lifecycle/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2c49b40490cf8b21811018ad52b46976072129af772dc0b92d47d1ef4ba0f0be",
+    "chars": 63089,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/quality-scale/entity-event-setup/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "28aaf7dc746c53bc7126dbc91d1d13e1721d2d4f2e1c5feb23559779848bff92",
+    "chars": 49233,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cc2c2cca54831df06c3a1c4cbf085899e5266bb7fd10147215710ed96966a926",
+    "chars": 120501,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/entities/state-updates/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "33500bf9d22061c840dfe180193c7b3492340b890109d13e842e29862896814d",
+    "chars": 59592,
+    "reviewable": true
+  }
+]

@@ -124,7 +124,7 @@ Do not use the private Node test package's version as the release number.
    sample. See [busy counter continuity](observation-continuity.md#busy-counter-continuity),
    [missing survey explanations](observation-continuity.md#missing-operating-channel-surveys)
    and [local link semantics](local-wifi-links.md).
-3. For Bluetooth, `integration.py:267-293` reuses selected HA cache
+3. For Bluetooth, `Runtime._observe_bluetooth` reuses selected HA cache
    records. `observations.py` bounds processing at 2,048 records and 16
    scanners. A first pass establishes time; later signal points use
    `(previous, current]`, not packet counts. At most 120 checks over
@@ -138,6 +138,8 @@ Do not use the private Node test package's version as the release number.
    pairs the value with its own timestamp and expires it with the record.
    [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
    advertiser counts and signal statistics now follow the same cutoff.
+   The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)
+   publishes expiry independently of Wi-Fi and the next cache read.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
    signals with a 120-second report lifetime. `last_reported` means HA
    received a write, not that RF acquisition happened then. After a

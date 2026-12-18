@@ -248,9 +248,8 @@ This example assumes uninterrupted elapsed time. The implementation uses
 and the existing suspend checks. A snapshot projects the last complete
 [Home Assistant discovery cache](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 read. New advertisements enter only on a scheduled read. Historical points
-stay at their original check times. The entity updates on its next
-publication. No additional timer, radio query or per-viewer cache pass
-is needed.
+stay at their original check times. The entity uses the same expiry groups.
+Neither viewing the sidebar nor expiring a record queries a radio.
 
 During a check, records sharing a timestamp expire together. Two
 [heaps](https://docs.python.org/3/library/heapq.html) track the
@@ -271,6 +270,26 @@ Run `python -B -m benchmarks.sidebar_load --mode expiry` for the
 measured samples times one cache build and a separate batch of 2,049
 snapshots. The batch time covers every count from 2,048 through zero.
 See the [source receipts](evidence/bleexpiry/receipts.json).
+
+## Bluetooth entity publication
+
+The advertiser sensor keeps one cancellable deadline while the cache
+supplies a count. Intermediate expirations within a second share the
+next whole monotonic second. A snapshot can therefore show a lower count
+for up to a second, plus event loop delay. The last advertiser remains
+eligible at exactly 60 seconds. Its expiry schedules zero immediately
+after that boundary. At 40 seconds without a new cache check the entity
+becomes unavailable, even if an advertiser would otherwise still qualify.
+
+A Bluetooth refresh updates the deadline before waiting for Wi-Fi.
+The [entity lifecycle](https://contributors.home-assistant.io/core/entities/lifecycle/)
+provides the first write. Later [state updates](https://contributors.home-assistant.io/core/entities/state-updates/)
+occur only when the count or availability changes. Each
+[scheduled callback](https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.call_later)
+rechecks the window in case it runs early or late. The
+[removal hooks](https://contributors.home-assistant.io/core/quality-scale/entity-event-setup/)
+cancel the timer and detach the listener. See the
+[source receipts](evidence/bleentity/receipts.json).
 
 ## Sources
 

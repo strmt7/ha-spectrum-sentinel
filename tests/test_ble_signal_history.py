@@ -105,6 +105,44 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertEqual(initial["count"], 4)
         self.assertEqual(self.cache.snapshot(140)["state"], "stale")
 
+    def test_entity_deadlines_batch_dense_expiries_but_preserve_last_and_stale(self):
+        cache = self.cache
+        self.assertEqual(cache.count_update(100), (None, None))
+        records = [info(40 + i / 64, -45) for i in range(MAX_BLE_RECORDS)]
+        self.check(100, records)
+        now = 100
+        updates = []
+        while True:
+            count, deadline = cache.count_update(now)
+            self.assertEqual(count, cache.snapshot(now)["count"])
+            updates.append(count)
+            if deadline is None:
+                break
+            self.assertGreater(deadline, now)
+            if count == 0:
+                self.assertEqual(deadline, 140)
+            now = deadline
+            self.assertLessEqual(len(updates), 42)
+        self.assertEqual(updates[-2:], [0, None])
+        self.assertEqual(updates[0], MAX_BLE_RECORDS)
+        self.assertLessEqual(len(updates), 35)
+
+    def test_entity_final_expiry_and_replacement(self):
+        self.check(100, [info(41.25, -47)])
+        count, deadline = self.cache.count_update(101.25)
+        self.assertEqual(count, 1)
+        self.assertGreater(deadline, 101.25)
+        self.assertLessEqual(deadline, 101.251)
+        self.assertEqual(self.cache.count_update(deadline), (0, 140))
+        self.check(110, [info(110, -61)])
+        self.assertEqual(self.cache.count_update(130), (1, 150))
+        self.cache.unavailable(1130, 130)
+        self.assertEqual(self.cache.count_update(131), (None, None))
+        self.check(140, [], scanners=0)
+        self.assertEqual(self.cache.count_update(140), (None, None))
+        self.cache.clear()
+        self.assertEqual(self.cache.count_update(141), (None, None))
+
     def test_dense_expiry_matches_an_independent_window_and_retains_history(self):
         # Descending and interleaved times, repeated expirations, fractional
         # RSSI, placeholders and fresh values that outlive the cache check.

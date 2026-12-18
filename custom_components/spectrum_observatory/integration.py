@@ -95,7 +95,7 @@ class Runtime:
         self._trend_epoch = self.wifi_epoch
         self._trends = deque(maxlen=120)
         self.recent_rises: deque[_RecordedRise] = deque(maxlen=RECENT_RISES)
-        self.listeners = set()
+        self.listeners = {}
         self.requests = deque(maxlen=32)
         self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
         self.refresh_task = None
@@ -114,15 +114,22 @@ class Runtime:
         return self.options.get(DIGEST, "")
 
     @callback
-    def async_listen(self, listener):
-        self.listeners.add(listener)
-        return lambda: self.listeners.discard(listener)
+    def async_listen(self, listener, *, bluetooth=False):
+        self.listeners[listener] = bluetooth
+
+        @callback
+        def unsubscribe():
+            self.listeners.pop(listener, None)
+
+        return unsubscribe
 
     @callback
-    def async_publish(self):
+    def async_publish(self, *, bluetooth_only=False):
         if not self.active:
             return
-        for listener in tuple(self.listeners):
+        for listener, bluetooth in tuple(self.listeners.items()):
+            if bluetooth_only and not bluetooth:
+                continue
             try:
                 listener()
             except Exception:
@@ -262,6 +269,8 @@ class Runtime:
                     return
         self._observe_bluetooth()
         if self.wifi_hardware is not None:
+            # Update the Bluetooth sensor and its deadline before waiting on Wi-Fi.
+            self.async_publish(bluetooth_only=True)
             tick = self._tick
             self._wifi_pending = True
             started = time.monotonic()

@@ -9,6 +9,7 @@ from collections import deque
 from dataclasses import dataclass
 from hashlib import blake2b
 from heapq import heappush, heappushpop
+from math import floor, inf, nextafter
 from secrets import token_bytes
 from statistics import median
 from time import monotonic
@@ -921,6 +922,30 @@ class BluetoothCache:
             )
         return rows
 
+    def _expired_groups(self, steady):
+        # At exactly 60 seconds the record is still eligible.
+        return bisect_left(
+            self._expiries, steady - BLE_AGE_S, key=lambda group: group.seen
+        )
+
+    def count_update(self, steady):
+        """Return the count and next monotonic publication deadline for HA."""
+        count = self.snapshot(steady)["count"]
+        if count is None:
+            return None, None
+        deadline = self._checked + BLE_CHECK_STALE_S
+        if self._expiries:
+            index = self._expired_groups(steady)
+            if index < len(self._expiries):
+                # Multiple advertisers can expire within milliseconds. Coalesce
+                # intermediate writes at whole seconds, but do not delay zero.
+                first = self._expiries[index].seen + BLE_AGE_S
+                last = self._expiries[-1]
+                deadline = min(deadline, floor(first) + 1)
+                if last.count == 0:
+                    deadline = min(deadline, nextafter(last.seen + BLE_AGE_S, inf))
+        return count, deadline
+
     def snapshot(self, steady):
         if self._checked is not None and not self._current(steady):
             return {
@@ -930,10 +955,7 @@ class BluetoothCache:
                 "measured_at": self._report["measured_at"],
             }
         if self._expiries:
-            # At exactly 60 seconds the record is still eligible.
-            index = bisect_left(
-                self._expiries, steady - BLE_AGE_S, key=lambda group: group.seen
-            )
+            index = self._expired_groups(steady)
             if index:
                 window = self._expiries[index - 1]
                 return {

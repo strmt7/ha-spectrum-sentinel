@@ -447,6 +447,38 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         print(
             "PASS: Bluetooth entity, paths and snapshot expired together without another cache read"
         )
+
+        async def expect_expiry(records, checked, initial, target):
+            changed = asyncio.Event()
+
+            @callback
+            def on_change(event):
+                state = event.data.get("new_state")
+                if (
+                    event.data["entity_id"] == sensor
+                    and state
+                    and state.state == target
+                ):
+                    changed.set()
+
+            runtime.ble.clear()
+            runtime.ble.record(records, scanners=1, at=time.time(), steady=checked)
+            runtime.async_publish()
+            assert hass.states.get(sensor).state == initial
+            unsubscribe = hass.bus.async_listen(EVENT_STATE_CHANGED, on_change)
+            try:
+                await asyncio.wait_for(changed.wait(), 3)
+                assert hass.states.get(sensor).state == target
+            finally:
+                unsubscribe()
+
+        now = time.monotonic()
+        await expect_expiry(
+            [SimpleNamespace(time=now - 59.6, rssi=-55, source=origin)], now, "1", "0"
+        )
+        await expect_expiry([], time.monotonic() - 39.6, "0", "unavailable")
+        assert cache_reads == ["discovery", "count"] * 3
+        print("PASS: Bluetooth entity reached zero then unavailable without polling")
     runtime.ble.clear()
     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()
@@ -475,6 +507,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         pending = runtime.refresh_task
         try:
             await asyncio.wait_for(started.wait(), 3)
+            assert hass.states.get(sensor).state == "1"
             fixture.time = time.monotonic()
             fixture.rssi = -53
             fixture.source = origin
@@ -2662,7 +2695,18 @@ async def run(config_dir):
                             steady=now,
                         )
                         assert runtime.ble.signal_history(now)[-1]["count"] == 1
+                        runtime.async_publish()
+                        [entity] = [
+                            listener.__self__
+                            for listener, bluetooth in runtime.listeners.items()
+                            if bluetooth
+                        ]
+                        timer = entity._timer
+                        assert timer is not None
+                        runtime.async_publish()
+                        assert entity._timer is timer
                         assert await hass.config_entries.async_unload(entry.entry_id)
+                        assert timer.cancelled() and entity._timer is None
                     assert not runtime.ble.signal_history(time.monotonic())
                     assert pending_inventory.cancelled()
                     assert pending_links.cancelled()
