@@ -51,6 +51,9 @@ class _Reading:
     bandwidth_hz: int | None
     window_s: float | None
     metrics: dict[str, float]
+    start: float | None
+    lower_twice: int | None
+    upper_twice: int | None
 
     def describe(self, source: str, *, show_metrics: bool = True) -> dict:
         row = {
@@ -79,14 +82,13 @@ def _reason(row, at, frequency_twice, now, steady):
         return "expired"
     if row.measured_at > now:
         return "future_end"
-    if row.window_s is None:
+    if row.start is None:
         return "unknown_window"
-    if row.center_hz is None or row.bandwidth_hz is None:
+    if row.lower_twice is None:
         return "unknown_band"
-    if not row.measured_at - row.window_s < at <= row.measured_at:
+    if not row.start < at <= row.measured_at:
         return "outside_window"
-    offset = frequency_twice - 2 * row.center_hz
-    if not -row.bandwidth_hz <= offset < row.bandwidth_hz:
+    if not row.lower_twice <= frequency_twice < row.upper_twice:
         return "outside_band"
     return "matched"
 
@@ -170,6 +172,9 @@ class RadioTelemetry:
             bandwidth_hz=width,
             window_s=window,
             metrics=values,
+            start=at - window if window is not None else None,
+            lower_twice=2 * center - width if width is not None else None,
+            upper_twice=2 * center + width if width is not None else None,
         )
         self._readings[source] = reading
         if width is not None and window is not None:
@@ -182,7 +187,11 @@ class RadioTelemetry:
         twice = 2 * frequency_hz
         for source, latest in sorted(self._readings.items()):
             best = None
-            for row in self._context.get(source, ()):
+            # Source clocks are strictly increasing at admission. Walk back
+            # from the newest report and stop before the first impossible end.
+            for row in reversed(self._context.get(source, ())):
+                if row.measured_at < at:
+                    break
                 if _reason(row, at, twice, now, steady) != "matched":
                     continue
                 if best is None or (row.window_s, row.measured_at) < (

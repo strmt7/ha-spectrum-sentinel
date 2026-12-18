@@ -150,6 +150,24 @@ class RadioContextTests(unittest.TestCase):
             self.feed.matching_rise(NOW, CENTER, now=NOW + 60, steady=STEADY + ttl), []
         )
 
+    def test_shortest_window_tie_breaks_by_earliest_end_after_newer_rejections(self):
+        for i in range(32):
+            self.feed.accept(
+                packet(
+                    measured_at=NOW + i,
+                    window_s=40,
+                    center_hz=CENTER if i < 31 else CENTER + WIDTH,
+                ),
+                NOW + i,
+                STEADY + i,
+            )
+        event = {"measured_at": NOW, "frequency_hz": CENTER}
+        decision = self.feed.decision(event, NOW + 31, STEADY + 31)
+        matches, review = self.feed.review(event, decision, NOW + 31, STEADY + 31)
+        self.assertEqual(matches[0]["measured_at"], NOW)
+        self.assertEqual(review["at_export"][0]["measured_at"], NOW)
+        self.assertEqual(review["at_export"][0]["reason"], "matched")
+
     def test_picks_narrowest_observation_window_for_a_source(self):
         self.feed.accept(packet(window_s=2), NOW, STEADY)
         self.feed.accept(packet(measured_at=NOW + 1, window_s=10), NOW + 1, STEADY + 1)
