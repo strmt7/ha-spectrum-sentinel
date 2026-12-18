@@ -8,6 +8,8 @@ import sys
 import time
 from contextlib import closing
 from importlib import import_module
+from itertools import islice
+from numbers import Real
 
 import numpy as np
 
@@ -34,6 +36,7 @@ INTERLEAVED = {
     )
 }
 MAX_SNAPSHOT_RATE = 32_000_000
+MAX_GAIN_STAGES = 16
 SELECTOR_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 SELECTOR_DRIVER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 
@@ -113,17 +116,67 @@ def choose_rx_format(api, device, rx, channel):
     )
 
 
-def burst_reference(channel, gain_db, sample_format):
+def gain_stages(device, rx, channel):
+    """Read advertised RX gain elements once, before setting up a burst stream."""
+    list_gains = getattr(device, "listGains", None)
+    if list_gains is None:
+        return ()
+    try:
+        advertised = list_gains(rx, channel)
+        if isinstance(advertised, (str, bytes, dict)):
+            raise ValueError
+        names = tuple(islice(advertised, MAX_GAIN_STAGES + 1))
+        if (
+            len(names) > MAX_GAIN_STAGES
+            or any(
+                not isinstance(name, str)
+                or not name.isprintable()
+                or not 1 <= len(name) <= 128
+                or not name.strip()
+                for name in names
+            )
+            or len(set(names)) != len(names)
+        ):
+            raise ValueError
+        result = []
+        for name in sorted(names):
+            value = device.getGain(rx, channel, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, Real)
+                or not math.isfinite(value)
+            ):
+                raise ValueError
+            result.append((name, float(value)))
+        return tuple(result)
+    except (
+        AttributeError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ):
+        # Native exception messages may contain device settings. Never publish
+        # a partial set under the fallback reference for unnamed stages.
+        raise ValueError("Invalid or unavailable RX gain stage readback") from None
+
+
+def burst_reference(channel, gain_db, sample_format, stages=()):
     """Compare RX settings without retaining device selectors or hardware IDs."""
-    # Hash only the requested gain, channel and sample conversion. The frame
-    # already carries its frequency grid, units and acquisition duration.
+    # Preserve v1 when there are no named stages. Use hex for stage names
+    # so delimiters in driver-provided labels cannot alias another profile.
     settings = "|".join(
         (
-            "soapy-burst-v1",
+            "soapy-burst-v2" if stages else "soapy-burst-v1",
             str(channel),
             float(gain_db or 0.0).hex(),
             sample_format.name,
             float(sample_format.scale).hex(),
+            *(
+                f"{name.encode('utf-8').hex()}={float(value or 0.0).hex()}"
+                for name, value in stages
+            ),
         )
     )
     return hashlib.sha256(settings.encode("ascii")).hexdigest()[:32]
@@ -286,10 +339,17 @@ def main(argv=None, *, dedicated_snapshot=False):
     device.setSampleRate(rx, channel, args.rate_hz)
     device.setFrequency(rx, channel, args.center_hz)
     device.setGain(rx, channel, args.gain_db)
-    if gain_control and device.getGainMode(rx, channel):
-        parser.error(
-            "The receiver still reports automatic gain after requesting fixed gain"
-        )
+    if gain_control:
+        try:
+            automatic = device.getGainMode(rx, channel)
+        except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
+            parser.error("Cannot verify RX gain mode after requesting fixed gain")
+        if type(automatic) not in (int, bool) or automatic not in (0, 1):
+            parser.error("Invalid RX gain mode after requesting fixed gain")
+        if automatic:
+            parser.error(
+                "The receiver still reports automatic gain after requesting fixed gain"
+            )
     center = device.getFrequency(rx, channel)
     rate = device.getSampleRate(rx, channel)
     if dedicated_snapshot and not 1e3 <= rate <= max_rate:
@@ -303,6 +363,10 @@ def main(argv=None, *, dedicated_snapshot=False):
         )
     try:
         sample_format = choose_rx_format(soapy, device, rx, channel)
+        if not args.continuous:
+            reference = burst_reference(
+                channel, args.gain_db, sample_format, gain_stages(device, rx, channel)
+            )
     except ValueError as error:
         parser.error(str(error))
     stream = device.setupStream(rx, sample_format.name, [channel])
@@ -311,7 +375,6 @@ def main(argv=None, *, dedicated_snapshot=False):
             return _stream(
                 soapy, device, stream, args, center, rate, submit, sample_format
             )
-        reference = burst_reference(channel, args.gain_db, sample_format)
         blocks = np.empty((args.averages, args.fft_size), dtype=np.complex64)
         consecutive_gaps = 0
         while True:

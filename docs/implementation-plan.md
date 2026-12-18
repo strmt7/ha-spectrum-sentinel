@@ -787,7 +787,8 @@ labeled files. Live radio qualification remains open.
 
 The [burst reference check](receiver-compatibility-testing.md#burst-power-reference)
 separates changed gain requests and sample conversions from an RF rise.
-The native fixture covers the five unpacked encodings. Physical gain accuracy
+The native fixture covers the five unpacked encodings, two equal-total
+CS16 gain allocations and a nonfinite stage value. Physical gain accuracy
 and changes outside the collector remain unverified.
 
 **Receiver maintainer, device-free.** Use the

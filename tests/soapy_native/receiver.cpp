@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -62,6 +63,7 @@ constexpr Profile profiles[] = {
     {"cf64_reverse", SOAPY_SDR_CF64, Encoding::cf64, 2.0, 27},
     {"cs8_reverse", SOAPY_SDR_CS8, Encoding::cs8, 64.0, 16},
     {"cs32_reverse", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, -21},
+    {"bad_gain", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, -19},
     {"failed_stop", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedStop},
     {"packed_only", SOAPY_SDR_CS12, Encoding::packed, 2048.0, 0},
     {"early_end", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::earlyEnd},
@@ -157,6 +159,30 @@ public:
         requireRx(direction, channel);
         if (gain != 10) throw std::invalid_argument("Unexpected fixture gain");
         gainSet_ = true;
+    }
+
+    std::vector<std::string> listGains(int direction, std::size_t channel) const override
+    {
+        requireRx(direction, channel);
+        if (!gainSet_ || state_ != StreamState::closed)
+            throw std::logic_error("Gain query outside configuration");
+        if (profile_.encoding != Encoding::cs16) return {};
+        return {"VGA", "LNA"};
+    }
+
+    double getGain(int direction, std::size_t channel, const std::string &name) const override
+    {
+        requireRx(direction, channel);
+        if (!gainSet_ || state_ != StreamState::closed || profile_.encoding != Encoding::cs16)
+            throw std::logic_error("Unadvertised gain read");
+        // Both profiles sum to 10 dB but allocate gain differently.
+        const bool reversed = profile_.toneBin > 0;
+        if (name == "LNA") return reversed ? 2.0 : 8.0;
+        if (name == "VGA") {
+            if (profile_.name == "bad_gain") return std::numeric_limits<double>::quiet_NaN();
+            return reversed ? 8.0 : 2.0;
+        }
+        throw std::invalid_argument("Unknown gain stage");
     }
 
     SoapySDR::Stream *setupStream(int direction, const std::string &encoding,

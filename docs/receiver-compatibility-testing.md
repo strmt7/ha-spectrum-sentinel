@@ -43,13 +43,38 @@ after configuration. No extra radio discovery or acquisition occurs.
 See the [source review](evidence/rx-1/gain-receipts.json).
 
 Each Soapy burst carries the first 32 lowercase hexadecimal digits of SHA-256
-over five ASCII fields joined by a single `|` with no trailing newline.
+over ASCII fields joined by a single `|` with no trailing newline. If no gain
+stages are advertised, the five original fields remain unchanged.
 They are `soapy-burst-v1`, decimal RX channel, requested gain in Python
 `float.hex()` form with zero normalized to positive zero, stream format
 and conversion scale in the same hexadecimal float form. Independent checks
 already compare the grid, power unit, capture mode and duration.
 
-The ID excludes hardware identifiers, selectors, sample values and time.
+When the driver lists named gain stages, the first field becomes
+`soapy-burst-v2`. After the five fields, the collector appends one field per
+stage in ascending Unicode name order. Each field contains the lowercase hex
+of the UTF-8 name, an equals sign and the gain in the same hexadecimal float
+format. Upgrading a named-stage receiver from v1 therefore restarts learning
+once. Raw stage names and values stay on the receiver host.
+
+The [API](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp)
+allows a chain of gain elements. The [default implementation](https://github.com/pothosware/SoapySDR/blob/master/lib/Device.cpp)
+can sum normalized stages and return zero for an empty list. A sum cannot
+distinguish different allocations. [Airspy](https://github.com/pothosware/SoapyAirspy/blob/master/Settings.cpp)
+reports stored stage settings and [UHD](https://github.com/pothosware/SoapyUHD/blob/master/SoapyUHDDevice.cpp)
+delegates stage enumeration and reads to the underlying driver.
+See the [stage research receipts](evidence/rx-1/gain-stage-receipts.json).
+
+The burst collector reads each advertised stage once after configuration
+and before stream setup. It makes no stage calls during streaming. It accepts
+up to 16 distinct printable labels of 1–128 characters, excluding blank
+labels. Invalid inventories, nonfinite values and failed stage reads stop
+setup. The bound limits Python iteration and calls to the driver. It cannot
+time out a blocked native call. A missing list API or an empty list leaves
+the v1 comparison in place. Driver readback can be cached or incomplete.
+Settings changed after startup remain outside this check.
+
+The ID excludes device selectors, sample values and time.
 It is a comparison key. It offers no authentication or secrecy, and a
 driver's actual gain may differ from the request. Replacing an adapter or
 antenna under the same settings still requires a deliberate baseline reset.
@@ -57,7 +82,9 @@ The integration uses the ID internally and leaves event and snapshot formats
 unchanged. Legacy reports without an ID remain comparable to one another.
 
 The image check derives the expected key independently for each native
-fixture format. The Core exercise sends eight baseline frames then three
+fixture format. Two CS16 profiles swap 2 dB and 8 dB between LNA and VGA.
+A third returns a nonfinite VGA reading and must never reach stream setup.
+The Core exercise sends eight baseline frames then three
 higher frames on the same grid with a new reference. It checks that only
 the three new frames remain, learning has restarted, and no event was
 recorded. Unit tests also cover legacy transitions, malformed IDs, gain

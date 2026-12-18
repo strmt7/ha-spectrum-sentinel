@@ -291,6 +291,10 @@ def native_rx(image, fixture, reports_native_scale):
             else {"CF32": 1, "CS16": 32768, "CF64": 1, "CS8": 128, "CS32": 2**31}
         )
         settings = f"soapy-burst-v1|0|{float.hex(10.0)}|{sample_format}|{float(scales[sample_format]).hex()}"
+        if sample_format == "CS16":
+            lna, vga = (2.0, 8.0) if mode.endswith("_reverse") else (8.0, 2.0)
+            settings = settings.replace("soapy-burst-v1", "soapy-burst-v2")
+            settings += f"|4c4e41={lna.hex()}|564741={vga.hex()}"
         expected_reference = sha256(settings.encode("ascii")).hexdigest()[:32]
         if (
             frame["source"] != "fixture"
@@ -312,6 +316,13 @@ def native_rx(image, fixture, reports_native_scale):
             "unit": unit,
             "reads": len(reads),
         }
+    invalid_gain = native_snapshot(image, fixture, "bad_gain", status=2)
+    if (
+        invalid_gain.stdout
+        or "RX gain stage readback" not in invalid_gain.stderr
+        or fixture_trace(invalid_gain) != ["load"]
+    ):
+        raise RuntimeError("Invalid native gain reached stream setup")
     incomplete = native_snapshot(image, fixture, "early_end", status=1)
     if (
         incomplete.stdout
@@ -338,6 +349,7 @@ def native_rx(image, fixture, reports_native_scale):
     return {
         **spectra,
         "fixture_sha256": sha256(fixture.read_bytes()).hexdigest(),
+        "invalid_gain_rejected": True,
         "failed_stop_rejected": True,
         "premature_burst_rejected": True,
         "packed_only_rejected": True,
@@ -444,6 +456,8 @@ def main():
         "test_conflicting_device_options_do_not_override_the_receiver",
         "test_repeated_snapshot_options_never_enumerate",
         "test_burst_cli_uses_native_capture_when_cf32_is_not_advertised",
+        "test_gain_distribution_is_order_independent_and_distinct_from_total",
+        "test_incomplete_gain_readback_rejects_before_stream_setup",
     )
     if (
         not re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", subset.stderr)

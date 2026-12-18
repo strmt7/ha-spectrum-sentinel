@@ -373,7 +373,8 @@ measurement with no network access. The example center frequency is only
 appropriate for a receiver and antenna that support it. Re-tuning, gain, antenna
 or sample-rate changes require a fresh baseline. The development collector
 and integration together restart learning when the requested burst gain,
-RX channel, sample format or conversion scale changes. Continuous capture
+RX channel, sample format, conversion scale or driver-reported gain stages
+change. Stage readings are taken once during burst setup. Continuous capture
 already uses a new session on restart. Change the source ID or reload the
 integration after an antenna or hardware change, for older versions, or if
 the actual gain changes independently. Do not run a collector against the
@@ -434,8 +435,10 @@ formats use storage width as the numerical reference and both integer and
 `CF64` fallbacks report dB relative. A driver with no format list retains the
 existing `CF32` behavior. The collector does not guess packed sample layouts.
 The [burst settings check](docs/receiver-compatibility-testing.md#burst-power-reference)
-covers reported settings only. If automatic gain remains enabled according
-to a driver advertising gain control, the collector exits before stream setup.
+covers reported settings only. The collector stops before stream setup if
+advertised gain control cannot confirm manual mode or if advertised burst
+gain stages return incomplete or invalid values. Drivers without named stages
+retain the requested-gain check.
 
 ## Wideband surveys
 

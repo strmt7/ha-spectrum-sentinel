@@ -353,6 +353,128 @@ class SoapyFormatTests(unittest.TestCase):
                     frames.close()
                 self.assertEqual(device.stops, 1)
 
+    def test_gain_distribution_is_order_independent_and_distinct_from_total(self):
+        def collect(names, values):
+            dev = NativeDevice()
+            library, argv = self.receiver_cli(dev)
+            with (
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(
+                    dev, "listGains", create=True, return_value=names
+                ) as listed,
+                patch.object(
+                    dev,
+                    "getGain",
+                    create=True,
+                    side_effect=lambda rx, ch, name: values[name],
+                ) as read,
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(soapy_rx.main([*argv, "--averages", "2", "--once"]), 0)
+            listed.assert_called_once_with(API.SOAPY_SDR_RX, 0)
+            self.assertEqual(
+                [c.args for c in read.call_args_list],
+                [(API.SOAPY_SDR_RX, 0, name) for name in sorted(names)],
+            )
+            self.assertTrue(dev.closed)
+            frame = json.loads(output.getvalue())
+            assert_tone(self, frame)
+            self.assertEqual(
+                set(frame["acquisition"]), {"mode", "window_s", "reference_id"}
+            )
+            self.assertNotIn("LNA", output.getvalue())
+            return frame["acquisition"]["reference_id"]
+
+        first = collect(["VGA", "LNA"], {"VGA": 2, "LNA": 8})
+        self.assertEqual(first, collect(["LNA", "VGA"], {"VGA": 2.0, "LNA": 8.0}))
+        self.assertNotEqual(first, collect(["LNA", "VGA"], {"VGA": 8, "LNA": 2}))
+        self.assertNotEqual(first, collect(["LNA"], {"LNA": 10}))
+        self.assertEqual(
+            collect([], {}),
+            soapy_rx.burst_reference(0, 10, soapy_rx.StreamFormat("CS16", scale=2048)),
+        )
+        self.assertEqual(
+            collect(["LNA|A=1"], {"LNA|A=1": -0.0}),
+            collect(["LNA|A=1"], {"LNA|A=1": 0.0}),
+        )
+
+    def test_invalid_gain_inventory_is_bounded_before_stage_access(self):
+        def oversized():
+            yield from map(str, range(soapy_rx.MAX_GAIN_STAGES + 1))
+            self.fail("read beyond the stage limit")
+
+        for names in (
+            oversized(),
+            ["LNA", "LNA"],
+            ["x" * 129],
+            ["bad\nname"],
+            [" "],
+            [False],
+            None,
+            "LNA",
+            {"LNA": 2},
+        ):
+            device = NativeDevice()
+            with (
+                self.subTest(names=names),
+                patch.object(device, "listGains", create=True, return_value=names),
+                patch.object(device, "getGain", create=True) as read,
+                self.assertRaisesRegex(ValueError, "stage readback"),
+            ):
+                soapy_rx.gain_stages(device, API.SOAPY_SDR_RX, 0)
+            read.assert_not_called()
+
+    def test_incomplete_gain_readback_rejects_before_stream_setup(self):
+        for value in (
+            RuntimeError("private selector"),
+            None,
+            False,
+            "1",
+            float("nan"),
+            float("inf"),
+            1 << 4096,
+        ):
+            device = NativeDevice()
+            library, argv = self.receiver_cli(device)
+            with (
+                self.subTest(value=value),
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(
+                    device, "listGains", create=True, return_value=["LNA", "VGA"]
+                ),
+                patch.object(device, "getGain", create=True, side_effect=[2, value]),
+                patch.object(device, "setupStream") as setup,
+                redirect_stdout(io.StringIO()) as output,
+                redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                soapy_rx.main([*argv, "--once"])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("stage readback", errors.getvalue())
+            self.assertNotIn("private selector", errors.getvalue())
+            self.assertEqual(output.getvalue(), "")
+            setup.assert_not_called()
+
+    def test_missing_or_invalid_gain_mode_stops_before_stream_setup(self):
+        for result in (None, 2, "false", RuntimeError("private selector")):
+            dev = NativeDevice()
+            library, argv = self.receiver_cli(dev)
+            with (
+                self.subTest(result=result),
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(dev, "hasGainMode", return_value=True),
+                patch.object(dev, "setGainMode", create=True),
+                patch.object(dev, "getGainMode", create=True, side_effect=[result]),
+                patch.object(dev, "setupStream") as setup,
+                redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                soapy_rx.main([*argv, "--once"])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("RX gain mode", errors.getvalue())
+            self.assertNotIn("private selector", errors.getvalue())
+            setup.assert_not_called()
+
     def test_automatic_gain_still_active_prevents_stream_setup(self):
         device = NativeDevice()
         library, argv = self.receiver_cli(device)
