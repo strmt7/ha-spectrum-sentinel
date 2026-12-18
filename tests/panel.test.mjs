@@ -594,6 +594,43 @@ test('mesh setup rejects inconsistent counts and yields to device evidence', asy
   }
 });
 
+test('Matter Thread roles require current channel evidence and administrator access', async t => {
+  const labels = ['Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
+  const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',
+    channels:[11,26], channel_reports:2, thread_roles:labels.map((_, i) => [i+1, i%2+1])};
+  let paths = pathView(thread);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  for (const view of views) {
+    for (const [i, label] of labels.entries()) {
+      assert.ok(view.textContent.includes('Role · ' + label + (view === views[0] ? ' ' : ' · ') +
+        (i % 2 ? '2 nodes' : '1 node')));
+    }
+  }
+  assert.match(views[1].textContent, /do not identify border routers/);
+  const refresh = async changes => {
+    paths = pathView({...thread, ...changes});
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  for (const bad of [null, [[0,1]], [[7,1]], [[3,3]], [[1,true]], [[1,1],[1,1]], [[3,1],[2,1]], [['private',1]], [[]]]) {
+    await refresh({thread_roles:bad});
+    for (const view of views) {
+      assert.match(view.textContent, /Channels 11, 26/);
+      assert.doesNotMatch(view.textContent, /Role ·|private|Cached roles/);
+    }
+  }
+  for (const change of [{state:'stale'}, {channels:[11,27]}, {channels:Array(17).fill(11)}, {channel_reports:null}, {family:'matter_wifi'}]) {
+    await refresh(change);
+    for (const view of views) assert.doesNotMatch(view.textContent, /Role ·|Cached roles/);
+  }
+  await refresh({});
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  for (const view of views) assert.doesNotMatch(view.textContent, /Role ·|Cached roles/);
+});
+
 test('Matter Wi-Fi version counts require current channel context and known codes', async t => {
   const versions = ['a','b','g','n','ac','ax','ah'];
   const wifi = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_wifi', state:'reported',

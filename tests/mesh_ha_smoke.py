@@ -133,7 +133,7 @@ def seed_matter(hass, session):
     client.connection._ws_client = SimpleNamespace(closed=False)
     now = datetime.now(UTC)
     reports = (
-        ({"0/53/0": 20, "0/53/36": 12, "0/53/38": 0, "0/53/54": 3}, True),
+        ({"0/53/0": 20, "0/53/1": 2, "0/53/36": 12, "0/53/38": 0, "0/53/54": 3}, True),
         # A multi-endpoint node must not suppress the other transports.
         (
             {
@@ -325,7 +325,7 @@ def check_models(hass, entries, module):
     )
     print("PASS: combined Matter node counts for all 137 Core fixtures")
     print(
-        "PASS: native Matter replay of 52 baseline and 53 extended profiles from 137 Core fixtures"
+        "PASS: native Matter replay of 52 baseline, 53 version and 58 role profiles from 137 Core fixtures"
     )
     # The client can retain endpoint objects after their attributes disappear.
     # Only current paths may supply values, even during bridge churn.
@@ -357,6 +357,10 @@ def check_models(hass, entries, module):
         client._nodes = original_nodes
 
     attributes = original_nodes[1].node_data.attributes
+    for code, expected in ((5, ((5, 1),)), (None, None), (True, None), (2, ((2, 1),))):
+        attributes["0/53/1"] = code
+        thread = next(module._read_matter(None, [matter]))
+        assert thread.get("thread_roles") == expected and thread["channels"] == (20,)
     for value, expected in ((0, (0, 0)), (None, None), (True, None), (12, (12, 12))):
         attributes["0/53/36"] = value
         thread = next(module._read_matter(None, [matter]))
@@ -471,6 +475,7 @@ async def exercise(hass):
                 assert rows["matter_thread"]["channels"] == [20] and rows[
                     "matter_thread"
                 ]["cca_errors"] == [12, 12]
+                assert rows["matter_thread"]["thread_roles"] == [[2, 1]]
                 assert rows["matter_thread"]["busy_errors"] == [0, 0]
                 assert rows["matter_thread"]["fcs_errors"] == [3, 3]
                 assert rows["matter_wifi"]["channels"] == [6]
@@ -632,7 +637,14 @@ async def exercise(hass):
                                 for r in servers
                             )
                             assert not any(
-                                {"channels", "rx", "rssi_dbm", "background_dbm"}
+                                {
+                                    "channels",
+                                    "thread_roles",
+                                    "wifi_versions",
+                                    "rx",
+                                    "rssi_dbm",
+                                    "background_dbm",
+                                }
                                 & r.keys()
                                 for r in servers
                             )

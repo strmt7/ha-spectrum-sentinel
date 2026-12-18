@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://www.home-assistant.io/integrations/thread/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "a8e07862aa1c30aee49c059ed6a45e5b177f9ce61e0996535af5d3546ebc1a2c",
+    "chars": 45889,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "af4df31eb216244adf234ea71ad6e0fa6aed0e9b46ed9dace5f04b019bd82ca2",
+    "chars": 73976,
+    "reviewable": true
+  },
+  {
+    "url": "https://matter-learn.flyooo.uk/en/clusters/thread-network-diagnostics/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "66b21abc618f19d55bc909752bb88bc3f71c6b8f8aaa1ece55569f7f06689a4a",
+    "chars": 30206,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.rs/matter-kit/latest/matter_kit/clusters/generated/thread_network_diagnostics/enum.RoutingRoleEnum.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "66afc79832aeb1daaa3278aba4e34d4300be4f2e31b596298ea6bd3fc5f8d5ed",
+    "chars": 50809,
+    "reviewable": true
+  },
+  {
+    "url": "https://openthread.io/guides/thread-primer/node-roles-and-types",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fa857bac8cd1aba90b525bd98a84115660533601eb3f998ce425df59f84dada2",
+    "chars": 17873,
+    "reviewable": true
+  }
+]

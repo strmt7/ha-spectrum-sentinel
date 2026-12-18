@@ -386,7 +386,9 @@ a unit. No storage migration or reconfiguration of companions.
 The [Matter replay suite](evidence/matter-replay/README.md) checks nine
 optional cache fields against 52 reduced profiles from 137 public Core
 examples. A [second projection](evidence/matter-replay/README.md#reported-wi-fi-versions)
-adds the cached Wi-Fi version to produce 53 profiles. Both sets run
+adds the cached Wi-Fi version to produce 53 profiles. A third projection
+includes [Thread roles](evidence/matter-replay/README.md#cached-thread-roles)
+and produces 58 profiles. All three sets run
 independently. [Per-field node counts](evidence/matter-replay/README.md#which-nodes-contributed)
 are checked again with all 137 inputs in one synthetic server. The
 dashboard shows each count beside its measurement. The [large bridge checks](evidence/matter-replay/README.md#large-bridges)
@@ -695,7 +697,7 @@ if only cache-check time exists, graph availability, not new measurements.
 | ZHA | [Cached RSSI and LQI ranges, counts and coordinator settings](evidence/zigbee-cache/README.md) | Whole link, calibrated LQI or actual radiated power |
 | Z-Wave JS | Reported counters and indexed RSSI | Loss or MHz from index |
 | OTBR | Loaded entry coverage | Physical devices or signal strength |
-| Matter | Thread CCA, Wi-Fi RSSI and reported version with a matching channel, Ethernet presence | Active route or maximum radio capabilities |
+| Matter | Thread CCA and [cached roles](evidence/matter-replay/README.md#cached-thread-roles), Wi-Fi RSSI and reported version with a matching channel, Ethernet presence | Active route, border router identity or maximum radio capabilities |
 | Managed signals | Explicit source, unit and HA write | RF sample time |
 
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
@@ -709,7 +711,7 @@ published Zigbee bridge statistics only if their units, age and ownership
 can be established. Do not query a coordinator for missing samples. Preserve
 Z-Wave's distinction between a real report and a model initialized with
 zeroes. Matter is not a radio. Report only available transport data:
-Thread channels and cumulative clear-channel assessment errors, Wi-Fi
+Thread channels, roles on those endpoints and cumulative clear-channel assessment errors, Wi-Fi
 RSSI and Ethernet presence. Wired evidence is not RF. Never read a Thread
 dataset or infer a network route. For new cumulative counters require
 stable identity, scope, timestamp and known reset semantics; suppress

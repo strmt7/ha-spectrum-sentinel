@@ -400,6 +400,64 @@ class MeshObservationTests(unittest.TestCase):
             ):
                 self.assertEqual(wifi[key], 1)
 
+    def test_thread_role_uses_only_cached_diagnostics_on_eligible_endpoints(self):
+        class Cache(dict):
+            def get(self, key, default=None):
+                if key.split("/", 1)[1] not in allowed:
+                    raise AssertionError("Unexpected Matter attribute")
+                visited.append(key)
+                return super().get(key, default)
+
+        visited = []
+        allowed = {
+            "53/0",
+            "53/1",
+            "53/36",
+            "53/38",
+            "53/54",
+            "54/3",
+            "54/4",
+            "54/5",
+            "54/6",
+            "55/2",
+        }
+        node = endpoint_record(Cache({"0/53/0": 15, "0/53/1": 5, "1/53/1": 2}))
+        node.endpoints = {0: object(), 1: object()}
+        [row] = matter_rows([node])
+        self.assertEqual(row["thread_roles"], ((5, 1),))
+        self.assertEqual(visited.count("0/53/1"), 1)
+        self.assertNotIn("1/53/1", visited)
+        node.read_attribute.assert_not_called()
+
+    def test_thread_roles_are_per_node_and_require_matching_endpoint_channels(self):
+        for code in (*range(256), -1, True, False, None, "5", 5.0, []):
+            [row] = matter_rows([endpoint_record({"0/53/0": 11, "0/53/1": code})])
+            expected = ((code, 1),) if type(code) is int and 1 <= code <= 6 else None
+            self.assertEqual(row.get("thread_roles"), expected)
+            self.assertEqual(row["channels"], (11,))
+        for channel in (None, 10, 27, True, 11.0):
+            [row] = matter_rows([endpoint_record({"0/53/0": channel, "0/53/1": 5})])
+            self.assertEqual(row, {"family": "matter", "state": "no_data"})
+        bridge = endpoint_record(
+            {
+                "0/53/1": 6,
+                "1/53/0": 23,
+                "2/53/0": 11,
+                "2/53/1": 2,
+                "3/53/0": 26,
+                "3/53/1": 2,
+                "4/53/0": 12,
+                "4/53/1": 4,
+            }
+        )
+        bridge.endpoints = dict.fromkeys(range(5))
+        peer = endpoint_record({"0/53/0": 17, "0/53/1": 2})
+        offline = endpoint_record({"0/53/0": 21, "0/53/1": 5}, available=False)
+        for nodes in ([bridge, peer, offline], [offline, peer, bridge]):
+            [row] = matter_rows(nodes)
+            self.assertEqual(row["thread_roles"], ((2, 2), (4, 1)))
+            self.assertEqual(row["channel_reports"], 2)
+
     def test_matter_versions_require_a_channel_on_the_same_endpoint(self):
         for code in range(256):
             node = endpoint_record({"0/54/2": code, "0/54/3": 6})

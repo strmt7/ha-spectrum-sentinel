@@ -86,7 +86,8 @@
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
       if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
     }
-    if (row.kind === 'mesh_cache' && wifiVersions(row).length) return 'Cached Wi-Fi versions do not establish the active route or maximum radio capability.';
+    if (row.kind === 'mesh_cache' && row.family === 'matter_thread' && channelCounts(row).length) return 'Cached roles can change. They do not identify border routers or the active route.';
+    if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'Cached Wi-Fi versions do not establish the active route or maximum radio capability.';
     if (meshUnavailable(row)) return 'Check the integration in Devices & services. Device reception is unknown.';
     if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
@@ -214,16 +215,19 @@
   }
   const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
   const wifiVersionNames = ['a', 'b', 'g', 'n', 'ac', 'ax', 'ah'];
-  function wifiVersions(row) {
-    const pairs = row.wifi_versions;
-    if (row.family !== 'matter_wifi' || row.state !== 'reported' ||
+  const threadRoleNames = [null, 'Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
+  function channelCounts(row) {
+    const wifi = row.family === 'matter_wifi';
+    const pairs = wifi ? row.wifi_versions : row.thread_roles;
+    if ((!wifi && row.family !== 'matter_thread') || row.state !== 'reported' ||
         !boundedInt(row.channel_reports, 1, 256) || !Array.isArray(row.channels) ||
-        !row.channels.slice(0, 16).some(ch => boundedInt(ch, 1, 65534)) ||
-        !Array.isArray(pairs) || pairs.length > wifiVersionNames.length) return [];
-    let last = -1;
+        !boundedInt(row.channels.length, 1, 16) ||
+        !row.channels.every(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26)) ||
+        !Array.isArray(pairs) || pairs.length > (wifi ? 7 : 6)) return [];
+    let last = wifi ? -1 : 0;
     for (const pair of pairs) {
       if (!Array.isArray(pair) || pair.length !== 2 ||
-          !boundedInt(pair[0], last + 1, wifiVersionNames.length - 1) ||
+          !boundedInt(pair[0], last + 1, 6) ||
           !boundedInt(pair[1], 1, row.channel_reports)) return [];
       last = pair[0];
     }
@@ -254,7 +258,7 @@
         const received = rangeText(row.beacons_received, 0, 0xfffffffe);
         if (lost) add('Beacons lost ' + lost, row.beacons_lost_reports);
         if (received) add('Beacons received ' + received, row.beacons_received_reports);
-        for (const [code, count] of wifiVersions(row)) add('Reported 802.11' + wifiVersionNames[code], count);
+        for (const [code, count] of channelCounts(row)) add('Reported 802.11' + wifiVersionNames[code], count);
       }
     } else if (row.family === 'zwave') {
       for (const [label, items] of controllerGroups(row)) add(label + ': ' + items.join(' / '));
@@ -265,6 +269,7 @@
       const fcs = rangeText(row.fcs_errors, 0, 0xffffffff);
       if (busy) add('Busy channel errors ' + busy, row.busy_reports);
       if (fcs) add('FCS errors ' + fcs, row.fcs_reports);
+      for (const [code, count] of channelCounts(row)) add('Role · ' + threadRoleNames[code], count);
     } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
       add('Ethernet wired counter · no RF data', row.wired_reports);
     }

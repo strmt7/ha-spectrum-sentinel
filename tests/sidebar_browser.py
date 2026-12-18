@@ -567,7 +567,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const range = document.createRange();
   const counts = [...preview.querySelectorAll('.node-reading small')];
   if (counts.map(el => el.textContent.trim()).join('|') !==
-      '4 nodes|2 nodes|1 node|2 nodes|2 nodes|1 node|3 nodes|2 nodes|1 node' ||
+      '4 nodes|2 nodes|1 node|2 nodes|2 nodes|1 node|3 nodes|2 nodes|1 node|2 nodes|1 node' ||
+      !preview.textContent.includes('Role · Sleepy end device 2 nodes') ||
+      !preview.textContent.includes('Role · Router-eligible end device 1 node') ||
       !preview.textContent.includes('Reported 802.11n 2 nodes') ||
       !preview.textContent.includes('Reported 802.11ax 1 node') ||
       counts.some(el => !fits(el.parentElement) || el.getClientRects().length !== 1))

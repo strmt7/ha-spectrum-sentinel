@@ -268,11 +268,15 @@ _CACHE_LIMITS = {
 }
 
 
-def _wifi_versions(values, reports):
-    """Expose only canonical version codes and per-version contributing node counts."""
-    if type(values) is not tuple or not 1 <= len(values) <= 7 or reports is None:
+def _channel_counts(values, reports, minimum):
+    """Validate ordered role or version counts against their channel coverage."""
+    if (
+        type(values) is not tuple
+        or not 1 <= len(values) <= 7 - minimum
+        or reports is None
+    ):
         return ()
-    previous = -1
+    previous = minimum - 1
     for pair in values:
         if type(pair) is not tuple or len(pair) != 2:
             return ()
@@ -318,12 +322,21 @@ def _mesh_path(row):
             count = row.get(counter)
             if detail.get(metric) and type(count) is int and 1 <= count <= MAX_NODES:
                 detail[counter] = count
-        if family == "matter_wifi":
-            versions = _wifi_versions(
-                row.get("wifi_versions"), detail.get("channel_reports")
+        key, minimum = (
+            ("wifi_versions", 0) if family == "matter_wifi" else ("thread_roles", 1)
+        )
+        channels = detail.get("channels")
+        low, high = (1, 65534) if family == "matter_wifi" else (11, 26)
+        if (
+            type(channels) is tuple
+            and 1 <= len(channels) <= 16
+            and all(type(ch) is int and low <= ch <= high for ch in channels)
+        ):
+            counts = _channel_counts(
+                row.get(key), detail.get("channel_reports"), minimum
             )
-            if versions:
-                detail["wifi_versions"] = versions
+            if counts:
+                detail[key] = counts
     limit = row.get("cache_limit")
     if (
         state == "partial"

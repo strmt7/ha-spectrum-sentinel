@@ -20,6 +20,7 @@ PATHS = (
     "0/55/2",
 )
 VERSION_PATH = "0/54/2"
+ROLE_PATH = "0/53/1"
 
 
 def project(directory, paths=PATHS):
@@ -73,6 +74,9 @@ def expected(attrs):
         )
         if channel is not None:
             row["channel_reports"] = 1
+            if (role := attrs.get(ROLE_PATH)) is not None:
+                assert role in (2, 3, 4, 5)
+                row["thread_roles"] = ((role, 1),)
         if cca is not None:
             row["cca_errors"] = (cca, cca)
         if busy is not None:
@@ -123,8 +127,17 @@ def replay(read, combined):
     assert len(profiles) == 53
     _check_profiles(profiles, read, combined, extended=True)
 
+    raw = (EVIDENCE / "profiles-with-roles.json").read_bytes()
+    assert (
+        hashlib.sha256(raw).hexdigest()
+        == "de8a88aa843b2a047eba1a63236b1591f9c152328b2c98686353cd5c84dcb3d8"
+    )
+    profiles = json.loads(raw)
+    assert len(profiles) == 58
+    _check_profiles(profiles, read, combined, extended=True, roles=True)
 
-def _check_profiles(profiles, read, combined, *, extended):
+
+def _check_profiles(profiles, read, combined, *, extended, roles=False):
     # Each public file becomes one synthetic node. These counts describe the
     # pinned examples only. Repeated profiles must retain their multiplicity.
     nodes = [
@@ -145,6 +158,10 @@ def _check_profiles(profiles, read, combined, *, extended):
         wifi["beacons_lost_reports"],
     ) == (26, 26, 1)
     assert "beacons_received_reports" not in wifi
+    if roles:
+        assert thread["thread_roles"] == ((2, 18), (3, 1), (4, 7), (5, 16))
+    else:
+        assert "thread_roles" not in thread
     if extended:
         assert wifi["wifi_versions"] == ((3, 26),)
         assert (
@@ -187,4 +204,8 @@ if __name__ == "__main__":
         (EVIDENCE / "profiles-with-version.json").read_bytes()
     ):
         raise SystemExit("Wi-Fi version projection differs from pinned inputs")
-    print("Verified 137 inputs and both projections")
+    if project(Path(sys.argv[1]), (*PATHS, VERSION_PATH, ROLE_PATH)) != json.loads(
+        (EVIDENCE / "profiles-with-roles.json").read_bytes()
+    ):
+        raise SystemExit("Thread role projection differs from pinned inputs")
+    print("Verified 137 inputs and three projections")

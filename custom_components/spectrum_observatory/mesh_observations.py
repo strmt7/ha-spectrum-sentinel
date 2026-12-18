@@ -55,6 +55,7 @@ _ZWAVE_RSSI_STATUS = {125: "no_signal", 126: "saturated", 127: "unavailable"}
 # decimal paths. These are standard diagnostic-cluster attributes, not
 # a heuristic based on a device name or the presence of Matter itself.
 _THREAD_CHANNEL = "53/0"
+_THREAD_ROLE = "53/1"
 _UINT32 = (1 << 32) - 1
 _WIFI_VERSION = "54/2"
 _WIFI_CHANNEL = "54/3"
@@ -240,10 +241,12 @@ def matter_rows(nodes):
 
     thread_channels, wifi_channels = set(), set()
     thread, wifi = {}, {}
+    role_counts = [0] * 7  # RoutingRoleEnum, excluding unspecified (0)
     version_counts = [0] * 7  # WiFiVersionEnum a, b, g, n, ac, ax, ah
     wired_reports = 0
     for endpoints, attributes, size in caches:
         thread_fields, wifi_fields = set(), set()
+        roles = set()
         versions = set()
         wired = False
         seen = 0
@@ -257,6 +260,9 @@ def matter_rows(nodes):
             if channel is not None:
                 thread_channels.add(channel)
                 thread_fields.add("channel_reports")
+                role = _integer(attributes.get(f"{endpoint}/{_THREAD_ROLE}"), 1, 6)
+                if role is not None:
+                    roles.add(role)
             _merge_ranges(thread, _THREAD_RANGES, attributes, endpoint, thread_fields)
             _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint, wifi_fields)
             channel = _integer(attributes.get(f"{endpoint}/{_WIFI_CHANNEL}"), 1, 65534)
@@ -285,11 +291,17 @@ def matter_rows(nodes):
         for row, fields in ((thread, thread_fields), (wifi, wifi_fields)):
             for field in sorted(fields):
                 row[field] = row.get(field, 0) + 1
+        for role in roles:
+            role_counts[role] += 1
         for version in versions:
             version_counts[version] += 1
         wired_reports += wired
     rows = []
     if thread_channels or thread:
+        if any(role_counts):
+            thread["thread_roles"] = tuple(
+                (r, n) for r, n in enumerate(role_counts) if n
+            )
         thread.setdefault("cca_reports", 0)
         rows.append(
             _row(

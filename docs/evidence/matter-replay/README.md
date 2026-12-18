@@ -45,6 +45,7 @@ The reader checks exact integer types and retains independent ranges.
 | Attribute paths | Reader policy |
 | --- | --- |
 | 53/0 | Thread channels 11 through 26 |
+| 53/1 | Cached Thread routing role, accepted with a valid channel on the same endpoint |
 | 53/36, 53/38, 53/54 | Unsigned 32-bit CCA, busy channel and frame check sequence error counts |
 | 54/2 | Nullable Wi-Fi version enum, accepted only with valid 54/3 on the same endpoint |
 | 54/3 | Positive channel number excluding the nullable 16-bit sentinel. No band inference |
@@ -88,6 +89,48 @@ Tests cover all 256 byte values, malformed types, missing channels,
 multiple endpoints, unavailable nodes and stale rows. Only the n code
 has a numeric example in this public corpus.
 
+## Cached Thread roles
+
+A sleepy end device can normally sleep between checks with its parent.
+A router-eligible end device can become a router. A cached role cannot
+establish current connectivity, the active route or which device provides
+[border routing](https://www.home-assistant.io/integrations/thread/).
+[OpenThread explains the distinction](https://openthread.io/guides/thread-primer/node-roles-and-types)
+between the role within a partition and connectivity to another network.
+
+[profiles-with-roles.json](profiles-with-roles.json) is a third modified
+projection of the same 137 Home Assistant Core inputs under the
+[Apache License 2.0](LICENSE.txt). Adding endpoint-zero `53/1` to the version
+projection yields 58 distinct profiles. The following counts are weighted
+by the number of inputs in each profile.
+
+| Cached role | Code | Available inputs with a valid channel |
+| --- | ---: | ---: |
+| Unassigned | 1 | 0 |
+| Sleepy end device | 2 | 18 |
+| End device | 3 | 1 |
+| Router-eligible end device | 4 | 7 |
+| Router | 5 | 16 |
+| Leader | 6 | 0 |
+
+Six available inputs have a null role and 88 omit the field. One more input
+is unavailable. The [pinned Thread schema](https://github.com/project-chip/connectedhomeip/blob/bcf4ac1745391d9aef781578934908097cca1ce4/src/app/zap-templates/zcl/data-model/chip/thread-network-diagnostics-cluster.xml#L31-L40)
+has blob `51e8542b6cc6e370e75a264d24574eadb8ad33c4`. See also the
+[generated enum](https://docs.rs/matter-kit/latest/matter_kit/clusters/generated/thread_network_diagnostics/enum.RoutingRoleEnum.html),
+[role definitions](https://matter-learn.flyooo.uk/en/clusters/thread-network-diagnostics/)
+and [research receipts](role-receipts.json). Code 0 means unspecified
+and contributes no role. Unknown codes leave other diagnostics intact.
+
+The administrator snapshot adds optional `thread_roles` pairs of role code
+and reporting node count. A node counts once per distinct role per server.
+A bridge can contribute more than one role, so adding counts can overstate
+the number of nodes. Roles and channels can have different measurement
+times. Only a cached channel from 11 through 26 on that same endpoint
+allows the additional role lookup. The integration sends no request,
+reads no network credentials or topology tables, and exports no node IDs
+or association between a role and a particular channel. Stale reports
+and history omit the role counts.
+
 ### Thread retry counters considered
 
 Thirty available examples contain numeric values at 53/33 through 53/35.
@@ -117,7 +160,7 @@ can expose several devices through a [single bridge](https://docs.silabs.com/mat
 The counts describe the cache at check time. They cannot establish
 the number of physical radios, sample times or the active transport.
 
-The [replay](../../../tests/matter_replay.py) checks both sets of profiles
+The [replay](../../../tests/matter_replay.py) checks all three sets of profiles
 individually and expands each set into one synthetic server
 with 137 nodes, one per pinned input. The following expected counts come
 from the available inputs with a numeric value at the corresponding path.
@@ -197,8 +240,8 @@ python -B -m unittest discover -s tests -p test_mesh_observations.py
 ```
 
 The first command verifies the directory before parsing and compares the
-two projections. The second runs offline. Both the unit suite and the
-isolated Core mesh job check the two file digests and compare both sets
+three projections. The second runs offline. Both the unit suite and the
+isolated Core mesh job check the three file digests and compare all sets
 of profiles against exact expected rows and weighted totals. The
 native model receives a synthetic root descriptor. A separate synthetic
 cache exercises administrator WebSocket output and opt-out. Revisit the
