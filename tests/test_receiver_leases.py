@@ -15,11 +15,11 @@ INTENT = Intent(Mode.RECEIVE, "power", 10, BAND)
 
 
 def offer(key=KEY, state=State.READY):
-    return Offer(key, Mode.RECEIVE, "power", state, 0, 500, (BAND,))
+    return Offer(key, Mode.RECEIVE, "power", state, 0, 120_000, (BAND,))
 
 
 def grant(key=KEY):
-    return Grant(key, Mode.RECEIVE, "power", BAND, 10, 500, True)
+    return Grant(key, Mode.RECEIVE, "power", BAND, 1000, 120_000, True)
 
 
 def simulation():
@@ -40,6 +40,7 @@ class LeaseTests(unittest.TestCase):
         self.assertIsNone(sim.reserve(2, ALIAS, INTENT))
         self.assertEqual(sim.finish(job), "verified")
         self.assertIsNone(sim.reserve(1, KEY, INTENT))
+        sim.advance(5000)
         other = sim.reserve(3, ALIAS, INTENT)
         self.assertIsNotNone(other)
         self.assertEqual(sim.finish(job), "stale")
@@ -84,7 +85,7 @@ class LeaseTests(unittest.TestCase):
                 job = sim.reserve(1, KEY, INTENT, fault=fault)
                 self.assertEqual(sim.finish(job) if job else "denied", expected)
                 self.assertEqual(sim.calls, calls)
-                sim.advance(20)
+                sim.advance(5000)
                 self.assertEqual(
                     sim.reserve(2, ALIAS, INTENT) is None, expected == "quarantined"
                 )
@@ -96,6 +97,7 @@ class LeaseTests(unittest.TestCase):
             self.assertEqual(sim.step(job), "acquired")
             self.assertEqual(sim.cancel(job, cause), "cancelled")
             self.assertEqual(sim.calls, ["acquire", "release", "verify"])
+            sim.advance(5000)
             if cause == "shutdown":
                 self.assertIsNone(sim.reserve(2, ALIAS, INTENT))
             if cause == "revoke":
@@ -153,7 +155,7 @@ class LeaseTests(unittest.TestCase):
     def test_expired_reservation_cannot_complete_a_new_generation(self):
         sim = simulation()
         old = sim.reserve(1, KEY, INTENT)
-        sim.advance(10)
+        sim.advance(5010)
         current = sim.reserve(2, KEY, INTENT)
         self.assertEqual(sim.finish(old), "stale")
         self.assertEqual(sim.cancel(replace(current), "disconnect"), "stale")
@@ -169,12 +171,28 @@ class LeaseTests(unittest.TestCase):
             self.assertIsNone(sim.reserve(1, KEY, INTENT))
             self.assertFalse(sim.calls)
 
+    def test_cooldown_and_rolling_charge_survive_alias_changes(self):
+        sim = simulation()
+        intent = replace(INTENT, duration_ms=500)
+        self.assertEqual(sim.finish(sim.reserve(1, KEY, intent)), "verified")
+        sim.advance(4999)
+        self.assertIsNone(sim.reserve(2, ALIAS, intent))
+        sim.advance(1)
+        self.assertEqual(sim.finish(sim.reserve(3, ALIAS, intent)), "verified")
+        sim.advance(5000)
+        self.assertIsNone(sim.reserve(4, KEY, intent))
+        sim.advance(50_491)
+        self.assertIsNone(sim.reserve(5, ALIAS, intent))
+        sim.advance(1)
+        self.assertIsNotNone(sim.reserve(6, KEY, intent))
+
     def test_wait_and_cleanup_share_deadline(self):
         sim = simulation()
         job = sim.reserve(1, KEY, INTENT)
         sim.advance(7)
         self.assertEqual(sim.finish(job), "cancelled")
         self.assertFalse(sim.calls)
+        sim.advance(5000)
         job = sim.reserve(2, KEY, INTENT)
         sim.step(job)
         sim.advance(10)

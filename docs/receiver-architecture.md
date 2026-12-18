@@ -196,6 +196,12 @@ request archive. Only the original in-memory lease object can advance or
 retire the current reservation. An alias cannot acquire the group while
 that reservation exists. Wake and active discovery are always denied.
 
+The [scheduler](../receiver_broker/scheduler.py) charges the full requested
+duration against a 1,000 ms budget per physical group. Each charge remains
+until 60,000 ms after its reserved deadline. Verified completion starts a
+5,000 ms cooldown across aliases. These conservative simulation settings
+have no measured hardware safety guarantee.
+
 Each simulated adapter call advances the clock by one millisecond.
 Waiting consumes the same deadline. A successful trace contains acquire,
 receive, release and verify, in order. The simulator retains the last

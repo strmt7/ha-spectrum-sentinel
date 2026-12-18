@@ -31,13 +31,23 @@ class Simulation:
     @property
     def quarantined(self):
         with self._lock:
-            return frozenset(self._leases.quarantined)
+            return self._leases.quarantined
 
     def advance(self, ms):
         with self._lock:
             _integer(ms, 0, MAX_CLOCK_MS - self._now, "elapsed time")
-            self._now += ms
-            self._expire()
+            target = self._now + ms
+            # Process timers at their deadlines even on a large virtual jump.
+            for deadline in sorted(
+                {
+                    job.deadline
+                    for job in self._leases.current()
+                    if job.deadline <= target
+                }
+            ):
+                self._now = deadline
+                self._expire()
+            self._now = target
 
     def _expire(self, completing=None):
         # A silent client cannot keep ownership past the whole-job deadline.
@@ -69,7 +79,14 @@ class Simulation:
                 or not self._registry.permits(key, intent, self._now)
             ):
                 return None
-            return self._leases.reserve(request, key, intent, self._now, fault)
+            return self._leases.reserve(
+                request,
+                self._registry.lookup(key),
+                self._registry.grants,
+                intent,
+                self._now,
+                fault,
+            )
 
     def _call(self, lease, operation):
         # A fault here models a lost acknowledgement after dispatch.
@@ -86,7 +103,7 @@ class Simulation:
 
     def _retire(self, lease, result):
         self._acquired.discard(lease)
-        self._leases.retire(lease, uncertain=result == "quarantined")
+        self._leases.retire(lease, self._now, uncertain=result == "quarantined")
         return result
 
     def _cleanup(self, lease, result):

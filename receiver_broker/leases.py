@@ -2,16 +2,24 @@
 
 from dataclasses import dataclass
 
-from .planner import MAX_CLOCK_MS, Intent, RouteKey, _integer
+from .planner import MAX_CLOCK_MS, Intent, _integer
+from .scheduler import Reservation, Scheduler
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Lease:
     request: int
-    key: RouteKey
+    ticket: Reservation
     intent: Intent
-    deadline: int
     fault: str | None
+
+    @property
+    def key(self):
+        return self.ticket.choice.key
+
+    @property
+    def deadline(self):
+        return self.ticket.deadline_ms
 
 
 class Leases:
@@ -19,32 +27,34 @@ class Leases:
 
     def __init__(self):
         self._active: dict[str, Lease] = {}
-        self.quarantined: set[str] = set()
+        self._scheduler = Scheduler()
         self._watermark = 0
 
-    def reserve(self, request, key, intent, now, fault):
+    @property
+    def quarantined(self):
+        return self._scheduler.quarantined
+
+    def reserve(self, request, row, grants, intent, now, fault):
         _integer(request, 1, MAX_CLOCK_MS, "request sequence")
         if request <= self._watermark:
             return None
         self._watermark = request
-        domain = key.domain
-        if domain in self.quarantined or domain in self._active:
+        domain = row.key.domain
+        ticket = self._scheduler.reserve((row,), intent, grants, now_ms=now)
+        if ticket is None:
             return None
-        deadline = now + intent.duration_ms
-        _integer(deadline, 1, MAX_CLOCK_MS, "deadline")
-        lease = Lease(request, key, intent, deadline, fault)
+        lease = Lease(request, ticket, intent, fault)
         self._active[domain] = lease
         return lease
 
     def owns(self, lease):
         return type(lease) is Lease and self._active.get(lease.key.domain) is lease
 
-    def retire(self, lease, *, uncertain=False):
+    def retire(self, lease, now, *, uncertain=False):
         if not self.owns(lease):
             raise ValueError("Stale lease")
         domain = lease.key.domain
-        if uncertain:
-            self.quarantined.add(domain)
+        self._scheduler.finish(lease.ticket, now_ms=now, verified=not uncertain)
         del self._active[domain]
 
     def current(self):

@@ -72,6 +72,17 @@ fits. All three methods made the same decisions. The small Brier difference
 on one previously examined study does not justify promotion. These models
 have no role in device scheduling, HA entities or alarms.
 
+### Repeat run on 18 December 2026
+
+At commit `41dc49b29e030c601d00f6265d3f0c641bcd42cf`, a separate
+Python 3.14.10 environment with the pinned workbook dependencies retrained
+both compact fits using the command above. The bounded archive read again
+used 63,938 bytes. The 1,320 rows reproduced the split, both parameter
+sets, all three Brier scores to six decimal places and every confusion
+count in the table. The decision stump and persistence still missed the
+same number of positives. Reusing these recordings provides no independent
+validation or basis for controlling devices.
+
 ## Reproduce outside Home Assistant
 
 Run on a separate Python 3.11+ environment. Only the NIST workbook reader
