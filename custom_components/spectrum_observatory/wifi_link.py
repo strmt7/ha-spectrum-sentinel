@@ -4,7 +4,7 @@ import asyncio
 import sys
 from time import monotonic, time
 
-from . import nl80211
+from . import nl80211, wifi_clock
 
 LINK_REFRESH_S = 20
 LINK_STALE_S = 2 * LINK_REFRESH_S
@@ -70,20 +70,41 @@ def _station_details(link: nl80211.StationLink) -> dict:
     return details
 
 
+def _read_station(requested):
+    """Measure worker dispatch separately from the event loop request."""
+    started = monotonic()
+    if started - requested >= LINK_STALE_S:
+        return started, None
+    try:
+        return started, nl80211.read_station_links()
+    except OSError:
+        return started, None
+
+
 class WifiLinks:
     """Keep the last local check and one private counter baseline per interface."""
 
     def __init__(self):
         self._next_due: float | None = None
+        self._epoch = wifi_clock.suspend_epoch()
+        self._requested: float | None = None
         self._checked: float | None = None
         self._previous: dict[int, nl80211.StationLink] = {}
         self.report = {"state": "waiting", "checked_at": None, "links": []}
 
+    @property
+    def next_due(self) -> float | None:
+        """Earliest monotonic start for the next managed link check."""
+        return self._next_due
+
     def snapshot(self, steady: float) -> dict:
         if (
             self.report["state"] != "unsupported"
-            and self._checked is not None
-            and steady - self._checked >= LINK_STALE_S
+            and self._requested is not None
+            and (
+                steady - self._requested >= LINK_STALE_S
+                or self._epoch != wifi_clock.suspend_epoch()
+            )
         ):
             return {
                 "state": "stale",
@@ -97,18 +118,28 @@ class WifiLinks:
         if self._next_due is not None and now < self._next_due:
             return
         self._next_due = now + LINK_REFRESH_S
+        epoch = wifi_clock.suspend_epoch()
         links = ()
         if sys.platform != "linux":
             state = "unsupported"
         else:
-            try:
-                links = await asyncio.to_thread(nl80211.read_station_links)
-            except OSError:
+            started, result = await asyncio.to_thread(_read_station, now)
+            self._next_due = started + LINK_REFRESH_S
+            if result is None:
                 state = "unavailable"
             else:
+                links = result
                 state = "checked" if links else "no_interface"
         checked = monotonic()
-        elapsed = 0.0 if self._checked is None else checked - self._checked
+        if epoch != wifi_clock.suspend_epoch() or checked - now >= LINK_STALE_S:
+            # A stalled worker cannot establish a fresh comparison point.
+            state, links = "unavailable", ()
+        elapsed = (
+            0.0
+            if self._checked is None or self._epoch != epoch
+            else checked - self._checked
+        )
+        self._epoch = epoch
         rows = []
         for link in links:
             retry_delta, failed_delta, reason = _deltas(
@@ -131,6 +162,7 @@ class WifiLinks:
                     else None,
                 }
             )
+        self._requested = now
         self._checked = checked
         self._previous = {
             link.index: link for link in links if link.state == "reported"

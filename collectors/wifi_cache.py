@@ -5,6 +5,7 @@ import asyncio
 import sys
 import time
 
+from custom_components.spectrum_observatory import wifi_clock
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
 from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, WifiLinks
@@ -12,10 +13,24 @@ from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, Wif
 from .upload import add_output_args, make_output
 
 
+async def _wait_until(deadline):
+    # An event loop may wake a timer a clock tick early.
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        await asyncio.sleep(remaining)
+
+
 async def collect(args, output):
     previous = {}
     station = WifiLinks() if args.station_links else None
+    previous_epoch = None
     while True:
+        epoch = wifi_clock.suspend_epoch()
+        if previous_epoch != epoch:
+            previous.clear()
+            previous_epoch = epoch
         start = time.monotonic()
         measured_at = time.time()
         extra = {}
@@ -25,6 +40,11 @@ async def collect(args, output):
             if report is not None:
                 extra["station"] = {key: report[key] for key in ("state", "links")}
         data = await read_wifi_cache(run_iw, previous)
+        if epoch != wifi_clock.suspend_epoch():
+            # No part of a check spanning suspend should be sent as current.
+            previous.clear()
+            data = {"state": "unavailable", "interfaces": []}
+            extra.clear()
         frame = {
             "kind": "wifi_cache",
             "source": args.source,
@@ -41,7 +61,10 @@ async def collect(args, output):
         else:
             if args.once:
                 return 0
-        await asyncio.sleep(max(0, args.interval - (time.monotonic() - start)))
+        deadline = start + args.interval
+        if station is not None and station.next_due is not None:
+            deadline = max(deadline, station.next_due)
+        await _wait_until(deadline)
 
 
 def main():

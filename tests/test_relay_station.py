@@ -148,9 +148,9 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE),
-            patch.object(wifi_cache.asyncio, "sleep", side_effect=stop),
+            patch.object(wifi_cache, "_wait_until", side_effect=stop),
             patch.object(wifi_cache, "time") as clock,
-            patch.object(wifi_link, "monotonic", side_effect=[1, 2, 20, 21, 22]),
+            patch.object(wifi_link, "monotonic", side_effect=[1, 1, 2, 20, 21, 21, 22]),
             patch.object(
                 wifi_link.nl80211,
                 "read_station_links",

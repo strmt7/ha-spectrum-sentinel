@@ -561,6 +561,11 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**Wi-Fi timing.** [Scheduling and suspend handling](local-wifi-links.md#timing-and-resume)
+covers relay timer jitter, station worker delays and stale Wi-Fi readings
+after detected Linux resume. Reproduce with `tests/test_wifi_clock.py`
+and the isolated Core checks.
+
 **Relay station diagnostics.** [Linux relays](local-wifi-links.md#linux-relays)
 can opt into the same bounded managed-link checks as Core. Synthetic
 collector, admission, panel and isolated Core fixtures cover the new

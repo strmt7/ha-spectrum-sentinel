@@ -939,6 +939,20 @@ def check_rollback_does_not_revive_observations(hass, entry, integration):
         assert all(
             row["state"] != "stale" for row in isolated.snapshot()["wifi_sources"]
         )
+        with patch.object(
+            integration.wifi_clock,
+            "suspend_epoch",
+            return_value=isolated.wifi_epoch + 1,
+        ):
+            resumed = isolated.snapshot()
+            assert all(
+                row["state"] == "stale" and not row["interfaces"]
+                for row in resumed["wifi_sources"]
+            )
+            assert isolated.wifi_count(steady) is None
+            print(
+                "PASS: simulated suspend invalidated local and relayed Wi-Fi before monotonic expiry"
+            )
         steady += 45
         now -= 60
         boundary = isolated.snapshot()

@@ -19,6 +19,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_track_time_interval
 
+from . import wifi_clock
 from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
@@ -85,6 +86,7 @@ class Runtime:
         )
         self.mesh = MeshCache(hass) if self.options.get(MESH, True) else None
         self.wifi = None
+        self.wifi_epoch = wifi_clock.suspend_epoch()
         self.wifi_checked: float | None = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
@@ -262,6 +264,9 @@ class Runtime:
             tick = self._tick
             self._wifi_pending = True
             started = time.monotonic()
+            epoch = wifi_clock.suspend_epoch()
+            if epoch != self.wifi_epoch:
+                self.survey_counters.clear()
             try:
                 cache = await read_wifi_cache(run_iw, self.survey_counters)
             finally:
@@ -273,6 +278,7 @@ class Runtime:
                 **cache,
                 "measured_at": time.time(),
             }
+            self.wifi_epoch = epoch
             self.wifi_checked = started
             if tick != self._tick:
                 # The newer tick already sampled the aggregate while we waited.
@@ -336,7 +342,10 @@ class Runtime:
         if (
             self.wifi is not None
             and self.wifi_checked is not None
-            and steady - self.wifi_checked >= WIFI_STALE_S
+            and (
+                steady - self.wifi_checked >= WIFI_STALE_S
+                or self.wifi_epoch != wifi_clock.suspend_epoch()
+            )
         ):
             return {**self.wifi, "state": "stale", "interfaces": [], "count": None}
         return self.wifi

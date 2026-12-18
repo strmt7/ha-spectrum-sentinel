@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from . import wifi_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
 from .nl80211 import MAX_CHAINS
@@ -258,9 +259,13 @@ class _Report:
     reading: dict
     deadline: float
     station: dict | None
+    epoch: int
 
-    def snapshot(self, steady):
-        if steady >= self.deadline:
+    def expired(self, steady, epoch):
+        return steady >= self.deadline or epoch != self.epoch
+
+    def snapshot(self, steady, epoch):
+        if self.expired(steady, epoch):
             return {**self.reading, "state": "stale", "count": None, "interfaces": []}
         if self.station is None:
             return self.reading
@@ -344,12 +349,13 @@ class RemoteWifiFeed:
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
         station = _station(data["station"]) if "station" in data else None
+        epoch = wifi_clock.suspend_epoch()
         if old is None and len(self._nodes) >= MAX_SOURCES:
             oldest = min(
                 (
                     key
                     for key, record in self._nodes.items()
-                    if record.deadline <= steady
+                    if record.expired(steady, epoch)
                     and now - record.reading["measured_at"] >= WIFI_TTL
                 ),
                 key=lambda key: self._nodes[key].deadline,
@@ -368,7 +374,11 @@ class RemoteWifiFeed:
             },
             steady + remaining,
             station,
+            epoch,
         )
 
     def summary(self, steady):
-        return [record.snapshot(steady) for _, record in sorted(self._nodes.items())]
+        epoch = wifi_clock.suspend_epoch()
+        return [
+            record.snapshot(steady, epoch) for _, record in sorted(self._nodes.items())
+        ]

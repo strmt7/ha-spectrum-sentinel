@@ -38,7 +38,9 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         )
         newer = replace(FIRST, tx_retries=28)
         with (
-            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 12, 30, 31]),
+            patch.object(
+                wifi_link, "monotonic", side_effect=[10, 10, 11, 12, 30, 30, 31]
+            ),
             patch.object(wifi_link, "time", side_effect=[100, 120]),
             patch.object(
                 wifi_link.nl80211,
@@ -95,7 +97,9 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
                         "read_station_links",
                         side_effect=[(FIRST,), (next_read,)],
                     ),
-                    patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31]),
+                    patch.object(
+                        wifi_link, "monotonic", side_effect=[10, 10, 11, 30, 30, 31]
+                    ),
                 ):
                     await source.async_refresh()
                     await source.async_refresh()
@@ -119,7 +123,9 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
                     (expected,),
                 ],
             ),
-            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31, 50, 51]),
+            patch.object(
+                wifi_link, "monotonic", side_effect=[10, 10, 11, 30, 30, 31, 50, 50, 51]
+            ),
         ):
             await source.async_refresh()
             await source.async_refresh()
@@ -144,7 +150,7 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
                 "read_station_links",
                 side_effect=[(replace(FIRST, **extra),), (FIRST,)],
             ),
-            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31]),
+            patch.object(wifi_link, "monotonic", side_effect=[10, 10, 11, 30, 30, 31]),
         ):
             await source.async_refresh()
             [initial] = source.snapshot(11)["links"]

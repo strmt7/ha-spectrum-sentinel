@@ -27,7 +27,7 @@ aggregated counters to a single frequency.
 The observer checks at most four managed interfaces within a shared 3.5-second
 query budget. It starts checks at least 20 seconds apart. An incomplete or
 rejected query is not repeated with extra privileges. The sidebar hides readings
-40 seconds after the last completed check. Deltas require two consecutive,
+40 seconds after the check was requested. Deltas require two consecutive,
 non-stale reads with matching interface, peer, cached primary frequency and
 driver-reported association timestamp.[1] A gap, observed re-association or
 retune, or decrease in either comparable counter suppresses the delta. The
@@ -64,6 +64,40 @@ remaining life with a monotonic clock. Future skew grants no extra time.
 After 40 seconds station readings disappear. At 45 seconds the entire
 cache report expires. Removing the flag drops station data on the next
 accepted frame. Older senders need no changes.
+
+### Timing and resume
+
+The collector waits until both its configured interval and the station
+reader's cooldown have elapsed. It checks the monotonic deadline again
+after waking. A busy executor may start later than requested. The station
+reader measures its 20-second minimum from worker start. A request still
+queued at 40 seconds skips the driver. If a running check reaches that
+age, its results cannot establish a fresh counter baseline. The local
+check time shown is completion time, while expiry starts at request.
+
+On hosts with a working Linux boot clock, Core and the collector each
+compare boot time with monotonic time. The difference includes time
+suspended. When the difference changes by more than 100 ms, Wi-Fi checks
+from the preceding period become stale. We also break continuity if
+clock availability changes or a sample takes over 100 ms. That tolerance
+is a design choice to ignore small sampling differences. Very short
+suspends can go undetected. Hosts without this clock retain ordinary
+monotonic expiry.
+
+Core invalidates both local and received Wi-Fi activity on detected
+resume. A relay discards a frame's readings if collection spans the
+transition. Survey and station comparisons restart. No boot time or
+suspend marker leaves the host. A sleeping relay cannot notify a
+separate Core host until it resumes, so the usual 40 and 45 second
+limits still apply there. No wake lock or background alarm is required.
+
+See Python's [event loop timing](https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.call_later)
+and [boot clock](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME),
+the [Linux clock reference](https://man7.org/linux/man-pages/man3/clock_gettime.3.html)
+and the [research receipts](evidence/relay-clock/receipts.json).
+`tests/test_wifi_clock.py` models queue delay, early wake, expiry,
+resume and recovery. The isolated Core fixture checks local and relay
+visibility across a simulated suspend. These tests do not suspend a host.
 
 ### Wire example
 

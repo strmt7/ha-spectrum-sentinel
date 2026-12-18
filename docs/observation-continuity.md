@@ -36,8 +36,10 @@ channels. A reused interface name could give a false 0% busy result.
 The shared matrix now exercises denied cache access, genuine zero, reset,
 retune, impossible totals, stale intervals, disappearance and recovery
 through both readers and RemoteWifiFeed. Association and multi-link cases
-belong to the native station reader. The iw cache and relay have no
-station query. [Local link semantics](local-wifi-links.md) still apply.
+belong to the native station reader. The iw cache path does not query stations.
+A [relay can now opt into the native station reader](local-wifi-links.md#linux-relays).
+[Resume handling](local-wifi-links.md#timing-and-resume) breaks continuity
+for both station and survey comparisons.
 Changes between polls can go undetected. A channel survey cannot establish
 wideband RF power or trigger an alarm.
 

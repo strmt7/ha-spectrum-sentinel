@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://man7.org/linux/man-pages/man3/clock_gettime.3.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2507de9de6102844efeb2b3e6b70edb167d3f90b71881ec857e865a0b5a6dadd",
+    "chars": 22002,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cc2c2cca54831df06c3a1c4cbf085899e5266bb7fd10147215710ed96966a926",
+    "chars": 120501,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  }
+]
