@@ -188,20 +188,30 @@
         !['reported','no_data'].includes(row.state) || typeof row.source !== 'string' ||
         !/^Controller [1-4]$/.test(row.source) || !info || typeof info !== 'object' || Array.isArray(info)) return [];
     const settings = [];
-    if (typeof info.long_range === 'boolean') settings.push(info.long_range ? 'Long Range supported' : 'Long Range unsupported');
+    if (typeof info.long_range === 'boolean') settings.push(['Long Range', info.long_range ? 'supported' : 'unsupported']);
     if (info.long_range === true) {
-      if (info.channel === 0) settings.push('Long Range unavailable in configured region');
-      if (info.channel === 1 || info.channel === 2) settings.push('LR channel ' + (info.channel === 1 ? 'A' : 'B'));
-      if (info.channel === 255 && info.auto_channel === true) settings.push('LR channel Auto');
-      else if (typeof info.auto_channel === 'boolean') settings.push('Auto selection ' + (info.auto_channel ? 'supported' : 'unsupported'));
+      if (info.channel === 0) settings.push(['LR channel', 'unavailable in configured region']);
+      if (info.channel === 1 || info.channel === 2) settings.push(['LR channel', info.channel === 1 ? 'A' : 'B']);
+      if (info.channel === 255 && info.auto_channel === true) settings.push(['LR channel', 'Auto']);
+      else if (typeof info.auto_channel === 'boolean') settings.push(['Auto selection', info.auto_channel ? 'supported' : 'unsupported']);
       const limit = info.max_tx_dbm;
       if (Number.isFinite(limit) && limit >= -10 && limit <= 30 && Number.isInteger(limit * 10)) {
-        settings.push('LR transmit limit ' + num(limit) + ' dBm');
+        settings.push(['LR transmit limit', num(limit) + ' dBm']);
       }
-      if (boundedInt(info.lr_bytes, 1, 255)) settings.push('LR frame payload up to ' + num(info.lr_bytes) + ' bytes');
+      if (boundedInt(info.lr_bytes, 1, 255)) settings.push(['LR payload limit', num(info.lr_bytes) + ' bytes']);
     }
-    if (boundedInt(info.explorer_bytes, 1, 255)) settings.push('Explorer frame payload up to ' + num(info.explorer_bytes) + ' bytes');
+    if (boundedInt(info.explorer_bytes, 1, 255)) settings.push(['Explorer payload limit', num(info.explorer_bytes) + ' bytes']);
     return settings;
+  }
+  function appendControllerSettings(item, settings) {
+    if (!settings.length) return;
+    const list = element('dl', '');
+    list.className = 'controller-settings';
+    list.setAttribute('aria-label', 'Cached controller settings');
+    for (const [label, value] of settings) {
+      list.append(element('dt', label), ' ', element('dd', value));
+    }
+    item.append(list);
   }
   function controllerGroups(row) {
     const values = [];
@@ -518,6 +528,13 @@
       #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
       #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
       #mesh-preview dd { margin: 0; max-width: 100%; line-height: 1.4; font-size: .9rem; }
+      :is(#setup-preview, #mesh-preview) dl.controller-settings {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(48%); gap: .45rem .6rem;
+        margin: .25rem 0; padding-block: .6rem; border-block: 1px solid var(--line);
+        font-size: .85rem; line-height: 1.4; font-variant-numeric: tabular-nums;
+      }
+      :is(#setup-preview, #mesh-preview) .controller-settings dt { color: var(--muted); font-size: inherit; }
+      :is(#setup-preview, #mesh-preview) .controller-settings dd { margin: 0; font-size: inherit; text-align: end; font-weight: 600; }
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
@@ -1977,13 +1994,15 @@
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
-        if (serverClosed(row) || controllerSettings(row).length) item.append(element('span', row.source));
+        const controller = controllerSettings(row);
+        if (serverClosed(row) || controller.length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
           : meshReadings(row)[0] || pathState.get(row.state);
         item.append(element('span', status));
-        for (const setting of [...zigbeeSettings(row), ...controllerSettings(row)]) item.append(element('span', setting));
+        for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
+        appendControllerSettings(item, controller);
         const summary = entrySummary(row);
         if (summary) item.append(element('span', summary));
         item.append(element('small', pathGuide(row)));
@@ -2011,15 +2030,15 @@
         item.append(element('strong', meshNames.get(row.family)));
         if (row.family === 'zwave') {
           const list = element('dl', '');
-          const groups = controllerGroups(row);
-          const settings = controllerSettings(row);
-          if (settings.length) groups.push(['Cached controller settings', settings]);
-          for (const [label, readings] of groups) {
+          for (const [label, readings] of controllerGroups(row)) {
             const group = element('div', '');
             group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
             list.append(group);
           }
           item.append(list);
+          const settings = controllerSettings(row);
+          if (settings.length) item.append(element('small', 'Cached controller settings'));
+          appendControllerSettings(item, settings);
         } else {
           for (const { text, nodes } of meshMeasurements(row)) {
             const reading = element('span', text);
@@ -2740,7 +2759,7 @@
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (setupFailed(row)) tr.dataset.meshFailed = '';
-          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' ')), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

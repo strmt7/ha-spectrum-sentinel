@@ -705,6 +705,10 @@ denominator. They show how many cached entries supplied either metric.
 The [phone check](../tests/sidebar_browser.py) exercises labels and
 counts at 320 CSS pixels and 125% root text.
 
+The [Z-Wave settings preview](evidence/zwave-cache/README.md#long-range-controller-settings)
+keeps each payload or transmit limit with its unit at 320 CSS pixels.
+Capabilities alone appear under setup with no measurement or alarm.
+
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
 found no per-field measurement time in generic combined state. Skip automatic
 ingestion. The external feed now protects against repeated timestamps after

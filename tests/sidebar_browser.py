@@ -712,6 +712,12 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const preview = root.querySelector('#setup-preview');
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
   const box = preview.getBoundingClientRect();
+  const values = [...preview.querySelectorAll('.controller-settings dd')];
+  if (values.length !== 5 || values.some(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length !== 1 || el.scrollWidth > el.clientWidth + 1;
+  })) return next('Split Z-Wave setting or unit');
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
       !preview.textContent.includes('LR channel Auto') || !preview.textContent.includes('LR transmit limit 12.3 dBm') ||

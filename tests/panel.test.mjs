@@ -2557,6 +2557,8 @@ test('Z-Wave controller configuration is distinct from measured power and disapp
   get('go-sources').click();
   assert.equal(root.activeElement.id, 'paths-table');
   assert.match(get('coverage-rows').textContent, /LR channel Auto/);
+  assert.deepEqual([...get('setup-preview').querySelectorAll('dd')].map(el => el.textContent),
+    ['supported', 'Auto', '12.3 dBm', '150 bytes', '46 bytes']);
   for (const [channel, label] of [[0,'unavailable in configured region'],[1,'channel A'],[2,'channel B'],[255,'channel Auto']]) {
     await refresh({state:'reported',rx:0,controller_info:{...info,channel,max_tx_dbm:30}});
     assert.ok(get('mesh-preview').textContent.includes(label));
@@ -2572,7 +2574,7 @@ test('Z-Wave controller configuration is distinct from measured power and disapp
   for (const changes of [{state:'stale'}, {state:'unavailable'}, {source:null}, {family:'zigbee'},
       {controller_info:{long_range:1,channel:1,max_tx_dbm:0,explorer_bytes:'private'}}]) {
     await refresh(changes);
-    assert.doesNotMatch(get('coverage-rows').textContent + get('setup-preview').textContent, /Long Range|LR channel|dBm|private|frame payload/);
+    assert.doesNotMatch(get('coverage-rows').textContent + get('setup-preview').textContent, /Long Range|LR channel|dBm|private|payload limit/);
   }
   await refresh({});
   setViewer({id:'limited',is_admin:false});
