@@ -129,6 +129,9 @@
     }
     return values.join(' · ');
   };
+  const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
+    row.state === 'reported' && Boolean(meshDetail(row));
+  const meshCoverage = row => partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '';
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
     ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
@@ -247,6 +250,12 @@
       .muted, .axis, figcaption { color: var(--muted); }
       time, .numeric, output, .axis { font-variant-numeric: tabular-nums; }
       .intro { padding-block: 9px 19px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+      #mesh-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+      #mesh-preview li { display: grid; gap: .3rem; padding: .8rem 0; }
+      #mesh-preview li + li { border-top: 1px solid var(--line); }
+      #mesh-preview strong { color: var(--wave); }
+      #mesh-preview span { line-height: 1.5; font-variant-numeric: tabular-nums; }
+      #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
@@ -454,6 +463,7 @@
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes.</p>
+            <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <strong id="trend-empty-title">Waiting for observations</strong><p id="trend-empty-detail" class="muted">The chart fills in automatically as Home Assistant receives reports.</p>
@@ -728,10 +738,12 @@
       (rows.length === 1 ? ' scanner' : ' scanners');
   }
 
+  const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
+
   function observationModel(data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
-    const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
+    const mesh = paths?.filter(currentMesh) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
     const power = data.power_sources.find(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
@@ -748,7 +760,7 @@
     return { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements };
   }
 
-  function signalSummary(data, wifi, ble, hasPower, sensorCount, hasSurvey) {
+  function signalSummary(data, wifi, ble, hasPower, sensorCount, hasSurvey, hasMesh) {
     if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
@@ -763,6 +775,7 @@
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
     if (hasSurvey) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
+    if (hasMesh) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
@@ -1337,9 +1350,11 @@
 
     #inspectSource(id) {
       this.#showPage('sources');
-      const target = this.$(id);
+      const mesh = id === 'mesh-report';
+      const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
-      const row = id === 'paths-table' && target.querySelector('[data-current-signal]');
+      const row = mesh ? target.querySelector('[data-current-mesh]')
+        : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
     }
 
@@ -1348,12 +1363,24 @@
       this.#coverageLinks(measurements, online);
       const hasSurvey = measurements.busy || measurements.noise;
       this.#sensorPreview(sensors, data.at);
-      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower, sensors.length, hasSurvey);
+      const preview = this.$('mesh-preview');
+      const shown = sensors.length || data.trends.some(hasActivity) ? [] : mesh.slice(0, 3);
+      preview.hidden = !shown.length;
+      preview.replaceChildren(...shown.map(row => {
+        const item = element('li', '');
+        item.append(element('strong', meshNames.get(row.family)), element('span', meshDetail(row)));
+        const context = [row.source, meshCoverage(row)].filter(Boolean).join(' · ');
+        if (context) item.append(element('small', context));
+        return item;
+      }));
+      preview.dataset.total = String(mesh.length);
+      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower, sensors.length, hasSurvey, mesh.length > 0);
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
       const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
+        : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : ['Check available sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
@@ -1362,7 +1389,7 @@
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
-      const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'cache reporting' : 'caches reporting'}` : 'No readings reported';
+      const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'diagnostic report' : 'diagnostic reports'}` : 'No readings reported';
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
@@ -1844,10 +1871,8 @@
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
-          detail = meshDetail(row);
-          if (partialMesh(row)) {
-            detail = [detail, `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded`].filter(Boolean).join(' · ');
-          }
+          if (currentMesh(row)) tr.dataset.currentMesh = '';
+          detail = [meshDetail(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
@@ -2043,12 +2068,21 @@
     }
 
     #trend(rows) {
-      const valid = rows.some(row => Number.isFinite(row.wifi) || Number.isFinite(row.ble));
+      const valid = rows.some(hasActivity);
+      const mesh = this.$('mesh-preview');
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
-      this.$('trend-empty').hidden = valid || sensorOnly;
+      this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden;
       this.$('sensor-preview').dataset.primary = String(sensorOnly);
       this.$('sensor-title').hidden = sensorOnly;
       this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
+      if (!mesh.hidden) {
+        this.#text('trend-title', 'Device diagnostics');
+        const total = Number(mesh.dataset.total);
+        const limit = total > mesh.childElementCount ? 'Showing ' + num(mesh.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
+        this.#text('trend-note', limit + 'Home Assistant checked the cache. The sample time is unknown.');
+        this.$('trend-body').hidden = true;
+        return this.#activity.clear();
+      }
       this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Times show when Home Assistant received each report. A sensor can repeat an older reading.' : 'Wi-Fi and Bluetooth observations over the last 20 minutes.');
       this.$('trend-body').hidden = !valid;

@@ -383,6 +383,66 @@ test('overview leads with observed channels, never with a missing spectrum recei
   assert.equal(root.querySelector('#signal-status').textContent, 'No measured spectrum · RF monitoring unavailable');
 });
 
+test('mesh-only overview identifies cached diagnostics and leads to their first usable row', async t => {
+  const thread = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', family: 'matter_thread',
+    basis: 'cache_check', state: 'reported', channels: [18], check_age_s: 6 };
+  const wifi = { ...thread, family: 'matter_wifi', channels: [6], rssi_dbm: [-64, -64] };
+  const stale = { ...thread, channels: [22], state: 'stale' };
+  let paths = pathView(stale, { ...wifi, channels: [], rssi_dbm: [-121, -5] }, thread, wifi);
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.match(get('signal-status').textContent, /Cached diagnostics/);
+  assert.match(get('signal-detail').textContent, /live spectrum/i);
+  assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
+  assert.equal(get('trend-empty').hidden, true);
+  assert.match(get('trend-note').textContent, /sample time.*unknown/i);
+  const list = get('mesh-preview');
+  assert.equal(list.hidden, false);
+  assert.equal(list.childElementCount, 2);
+  assert.match(list.textContent, /Matter Thread.*Channel 18.*Matter Wi-Fi.*-64 dBm/s);
+  assert.doesNotMatch(list.textContent, /22|121/);
+  assert.equal(get('go-sources').textContent, 'Inspect diagnostics');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.equal(root.querySelector('[data-current-mesh]'), get('coverage-rows').children[2]);
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  paths = pathView(stale);
+  get('refresh').click();
+  await tick();
+  assert.equal(list.hidden, true);
+  assert.equal(list.childElementCount, 0);
+  assert.equal(get('trend-empty').hidden, false);
+  assert.equal(get('go-sources').textContent, 'Check available sources');
+  paths = pathView(thread);
+  get('refresh').click();
+  await tick();
+  assert.equal(list.childElementCount, 1);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(get('page-overview').textContent, /Matter server|Channel 18/);
+});
+
+test('mesh preview bounds reports, keeps partial coverage and yields to history', async t => {
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported',
+    coverage: 'partial', loaded: 1, eligible: 2, lqi: [0, 0] };
+  const receiver_paths = pathView(row, ...[1,2,3,4].map(i => ({ ...row, family: 'zwave', source: 'Controller ' + i, rx: 0 })));
+  let trends = [];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths, trends }));
+  await tick();
+  const preview = root.querySelector('#mesh-preview');
+  assert.equal(preview.childElementCount, 3);
+  assert.match(preview.textContent, /LQI 0.*1 of 2 entries loaded/);
+  assert.match(root.querySelector('#trend-note').textContent, /3 of 5/);
+  trends = [{ at: empty.at, wifi: 0, ble: null }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(preview.hidden, true);
+  assert.equal(root.querySelector('#trend-body').hidden, false);
+});
+
 test('overview distinguishes a quiet receiver, delayed reports, paused intake and first setup', async t => {
   let snapshot = { ...live, alarm: false, power_sources: [{ id: 'one', state: 'observing' }] };
   const { root, requests } = mount(t, () => snapshot);

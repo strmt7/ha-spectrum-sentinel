@@ -272,6 +272,40 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+DIAGNOSTICS = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('diagnostics', true);
+const root = panel.shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const preview = root.querySelector('#mesh-preview');
+  const action = root.querySelector('#go-sources');
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+      !fits(document.documentElement) || !fits(preview) || !fits(action) ||
+      preview.childElementCount !== 2 || !preview.textContent.includes('-64 dBm') ||
+      !preview.textContent.includes('Busy channel errors 0 to 3')) return next('Missing or clipped diagnostics');
+  action.focus();
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  await frame();
+  const box = preview.getBoundingClientRect();
+  if (box.top < 40 || box.bottom > innerHeight) return next('Preview outside viewport');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+DIAGNOSTIC_TARGET = """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.querySelector('#go-sources').click();
+const target = root.querySelector('[data-current-mesh]');
+const box = target.getBoundingClientRect();
+return root.activeElement.id === 'paths-table' && target.textContent.includes('Beacons received 47')
+  && box.bottom > 0 && box.top < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+"""
+
+
 MESH_HISTORY = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('mesh', true);
@@ -487,6 +521,41 @@ def exercise(root, session, output):
     )
     print("PASS: mesh availability with 40 checks on phone at 125% root text")
 
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 320,
+                "height": 1080,
+                "deviceScaleFactor": 1,
+                "mobile": True,
+            },
+        },
+    )
+    result = post("/execute/async", {"script": DIAGNOSTICS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "diagnostics-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if post("/execute/sync", {"script": DIAGNOSTIC_TARGET, "args": []}) is not True:
+        raise AssertionError("Diagnostic shortcut missed the first usable row")
+    print(
+        "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
+    )
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": width,
+                "height": height,
+                "deviceScaleFactor": 1,
+                "mobile": True,
+            },
+        },
+    )
     result = post("/execute/async", {"script": REVIEW, "args": []})
     if result != "ok":
         raise AssertionError(result)

@@ -829,7 +829,11 @@ image; never change the working integration to mask an image failure.
 **Development status, 18 December 2026.** The [initial dashboard run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50244596565)
 and [coverage redesign](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50246977144)
 exercise synthetic reports. The overview now routes individual measurements
-to their source. Keep UX-1 open for observed usability with a new user.
+to their source. Where there is no activity history or sensor preview,
+the dashboard shows up to three usable cached diagnostic reports and links
+to the first matching source. Multiple transports from one server count
+as reports, not separate caches. Keep UX-1 open for the
+[first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope
 future acquisition work. RX-3 remains gated.
 
