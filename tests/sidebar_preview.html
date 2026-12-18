@@ -129,11 +129,13 @@
         ],
       });
     }
-    if (mode === 'mesh-limit') {
+    if (mode === 'mesh-limit' || mode === 'mesh-connection') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };
       data.receiver_paths = { version: 1, rows: [
         { ...row, family: 'matter_wifi', state: 'reported', source: 'Matter server 1', rssi_dbm: [-62, -62] },
-        { ...row, family: 'matter', state: 'partial', source: 'Matter server 2', cache_limit: 'endpoints' },
+        mode === 'mesh-limit'
+          ? { ...row, family: 'matter', state: 'partial', source: 'Matter server 2', cache_limit: 'endpoints' }
+          : { ...row, family: 'matter', state: 'unavailable', source: 'Matter server 2', server_connected: false },
       ] };
     }
     if (mode === 'thread-setup') {

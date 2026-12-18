@@ -33,6 +33,55 @@ and [unload transitions](https://contributors.home-assistant.io/blog/2025/02/19/
 Where failure and retry coexist, guidance prioritizes the failed entry.
 The counts describe the last check. They are not a live countdown.
 
+## When a cache is unavailable
+
+**Inspect unavailable cache** opens the first affected row in Receiver
+paths. A working server can still contribute several diagnostic reports.
+If a second server has no connection, Overview shows partial coverage
+alongside those reports. If a reader skips an oversized cache as well,
+the separate limit shortcut remains available.
+
+- **No server connection** means the Home Assistant client reported no
+  open WebSocket at the last cache check. Review the integration in
+  Settings → Devices & services. The radio and individual devices may
+  still be working.
+- **Cache unavailable** means the reader could not use the cache and has
+  no explicit evidence of a closed connection. This includes an unexpected
+  client model. An accessible cache with no usable values can instead
+  report no readings.
+- The next successful check replaces the notice. This is a periodic
+  observation, so the connection can change before the panel updates.
+
+[Home Assistant's Matter integration](https://www.home-assistant.io/integrations/matter/)
+and [Z-Wave integration](https://www.home-assistant.io/integrations/zwave_js/)
+use separate server processes. See also the [Z-Wave JS server](https://github.com/zwave-js/zwave-js-server),
+the [availability rule](https://contributors.home-assistant.io/core/quality-scale/entity-unavailable/)
+and the [glossary](https://contributors.home-assistant.io/glossary/unavailable/).
+The panel describes the reader's access to diagnostics. It never changes
+the availability of entities owned by another integration.
+
+The version 1 administrator projection adds `server_connected: false`
+only for a current unavailable Matter or Z-Wave row with a valid local
+alias and an explicit false client flag. The field is absent on unknown
+status, expiry and recovery. No address or server error is copied.
+No new connection is made. The history still stores only family states.
+
+Both pinned clients check whether the socket exists and is open. We
+verified these wheel contents against the SHA-256 values from PyPI.
+
+| Client | Property location | Wheel SHA-256 |
+| --- | --- | --- |
+| [matter-python-client 1.6.1](https://pypi.org/project/matter-python-client/1.6.1/) | `matter_server/client/connection.py` | `d7d82da4be17dc1c6c100cdf4bdb2a379e0f6df6d3846a61ddae42ca94f4ffe8` |
+| [zwave-js-server-python 0.75.0](https://pypi.org/project/zwave-js-server-python/0.75.0/) | `zwave_js_server/client.py` | `b91dcfdc0e4c71b8d686bef065fae1cb225dfb63b82b2d8de364e23cb53c66d0` |
+
+The isolated Core test switches synthetic sockets between closed and open
+while retaining the client models. The phone fixture combines two synthetic
+Matter servers and checks the shortcut at 320 CSS pixels and 125% text.
+Neither test establishes physical device reachability. [Research receipts](connection-receipts.json)
+include the old developer URL that returned HTTP 301 with null provider
+status. The current contributor rule was read separately. The crawler
+attribution below applies.
+
 ## When a cache check is skipped
 
 Choose **Inspect mesh limit** under **Mesh networks** to jump to the first

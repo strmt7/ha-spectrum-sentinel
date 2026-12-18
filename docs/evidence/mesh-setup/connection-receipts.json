@@ -1,0 +1,62 @@
+[
+  {
+    "url": "https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/",
+    "status": null,
+    "success": false,
+    "error": "HTTP 301 (provider traceback with local paths omitted)",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "da389494bc07f294cb0975ec7d034d868cfa3abf45c3c59d0054abf5b1d13cb2",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "209d7f1acff5d2d2132a04d6cab79f5164fae03bc5dfe8b9b624f71f67561b36",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/zwave-js/zwave-js-server",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "06c234e29de6cf514bd93350bc3e5480071015288af04446f0655ba9be04f7f3",
+    "chars": 85255,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zwave_js/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ee7534596f453a1a77d2f1c38386a5fcd93a9ffe233d118305ddbd799acd4ca5",
+    "chars": 110296,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/glossary/unavailable/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bb463352146b178118d78a0af2ed41fd46b015456e02429e88b0475c03fe5975",
+    "chars": 27611,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/quality-scale/entity-unavailable/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ffd87a5fd794ad41e98880b92ebe051c2146e88939ffd5dcd47cb1c8b01f98f1",
+    "chars": 51960,
+    "reviewable": true
+  }
+]

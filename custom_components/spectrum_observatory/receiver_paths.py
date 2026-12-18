@@ -241,6 +241,8 @@ def _mesh_path(row):
         else ()
     )
     source = row.get("source")
+    if type(source) is not str or source not in aliases:
+        source = None
     detail = (
         {key: row[key] for key in _MESH_FIELDS.get(family, ()) if key in row}
         if state in {"reported", "loaded"}
@@ -250,6 +252,13 @@ def _mesh_path(row):
         for key in ("network_channel", "tx_power_dbm"):
             if key in row:
                 detail[key] = row[key]
+    if (
+        state == "unavailable"
+        and family in {"matter", "zwave"}
+        and source is not None
+        and row.get("server_connected") is False
+    ):
+        detail["server_connected"] = False
     limit = row.get("cache_limit")
     if (
         state == "partial"
@@ -281,7 +290,7 @@ def _mesh_path(row):
         "ha_mesh",
         state,
         family=family if family in _MESH_FIELDS else "mesh",
-        source=source if isinstance(source, str) and source in aliases else None,
+        source=source,
         at=row.get("at"),
         basis="cache_check",
         **detail,

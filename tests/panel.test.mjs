@@ -1686,6 +1686,46 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   assert.equal(rows.childElementCount, 0);
 });
 
+test('closed server links stay visible alongside usable Matter reports and clear on recovery', async t => {
+  const base = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'matter', source:'Matter server 2', server_connected:false};
+  const wifi = {...base, family:'matter_wifi', source:'Matter server 1', state:'reported', rssi_dbm:[-66,-66]};
+  const thread = {...wifi, family:'matter_thread', channels:[12]};
+  let paths = pathView(wifi, thread, base);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.match(get('overview-mesh').textContent, /2 diagnostic reports.*Partial coverage.*no server connection/);
+  assert.match(get('mesh-preview').textContent, /-66/);
+  const link = get('mesh-unavailable-link');
+  assert.equal(link.hidden, false);
+  link.click();
+  const target = root.querySelector('[data-mesh-unavailable]');
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.match(target.textContent, /Matter server 2.*No server connection/);
+  get('tab-overview').click();
+  const change = async (...rows) => { paths = pathView(...rows); get('refresh').click(); await tick(); };
+  await change({...base, family:'zwave', source:'Controller 1'});
+  assert.match(get('setup-preview').textContent, /Controller 1.*No server connection/);
+  assert.doesNotMatch(get('overview-mesh').textContent, /Partial coverage|No readings/);
+  await change(base, {...base, family:'zigbee', source:null});
+  assert.equal(get('overview-mesh').textContent, 'No server connection · cache unavailable');
+  for (const server_connected of [undefined, 0, true, 'false']) {
+    await change({...base, server_connected});
+    assert.match(get('overview-mesh').textContent, /cache unavailable/i);
+    assert.doesNotMatch(get('coverage-rows').textContent, /no server connection/i);
+  }
+  link.focus();
+  await change(wifi, thread, {...base,state:'stale'});
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal(link.hidden, true);
+  assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
+  await change(base);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.doesNotMatch(get('setup-preview').textContent, /no server connection/i);
+});
+
 test('mesh limits retain other reports and link to the affected server until recovery', async t => {
   const limited = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', source: 'Matter server 2', state: 'partial', cache_limit: 'endpoints' };
   const working = { ...limited, family: 'matter_wifi', state: 'reported', source: 'Matter server 1', rssi_dbm: [-62, -62] };

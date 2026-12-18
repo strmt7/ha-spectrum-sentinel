@@ -83,6 +83,7 @@
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
       if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
     }
+    if (meshUnavailable(row)) return 'Check the integration in Devices & services. Device reception is unknown.';
     if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
@@ -127,6 +128,13 @@
     if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return '';
     return [...counts].map(([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')').join(' · ');
   }
+  const meshUnavailable = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
+    row.state === 'unavailable' && ['matter', 'zwave', 'zigbee', 'thread_router'].includes(row.family);
+  function serverClosed(row) {
+    if (!meshUnavailable(row) || row.server_connected !== false || typeof row.source !== 'string') return false;
+    return (row.family === 'matter' && /^Matter server [1-4]$/.test(row.source)) ||
+      (row.family === 'zwave' && /^Controller [1-4]$/.test(row.source));
+  }
   function meshLimit(row) {
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
         !['matter', 'zigbee', 'thread_router', 'zwave'].includes(row.family)) return '';
@@ -141,7 +149,7 @@
     }
   }
   const meshSetup = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
-    (Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
+    (serverClosed(row) || Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
       (row.state === 'no_data' && zigbeeSettings(row).length > 0));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
@@ -226,10 +234,30 @@
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && meshReadings(row).length > 0;
   const meshCoverage = row => [
+    serverClosed(row) ? 'No server connection' : '',
     meshLimit(row),
     partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '',
     entrySummary(row),
   ].filter(Boolean).join(' · ');
+  function meshStatus(paths, count) {
+    const limited = paths.some(meshLimit);
+    const unavailable = paths.filter(meshUnavailable);
+    const closed = unavailable.filter(serverClosed).length;
+    const gaps = [];
+    if (closed) gaps.push('no server connection');
+    if (closed < unavailable.length) gaps.push('cache unavailable');
+    if (limited) gaps.push('cache limit exceeded');
+    const pending = paths.some(partialMesh);
+    if (pending) gaps.push('some entries have not loaded');
+    const reports = count ? num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
+    let message = reports || 'No readings reported';
+    if (gaps.length) {
+      const prefix = reports || limited || pending ? 'Partial coverage' : '';
+      message = [reports, prefix, ...gaps].filter(Boolean).join(' · ');
+      if (!prefix) message = message.charAt(0).toUpperCase() + message.slice(1);
+    }
+    return { message, limited, unavailable: unavailable.length > 0 };
+  }
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm', -180, 50], ['snr_db', 'SNR', ' dB', -100, 150],
     ['noise_dbm', 'Noise', ' dBm', -220, 50], ['lqi', 'LQI', '', 0, 255],
@@ -542,7 +570,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #mesh-limit-link { display: block; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #mesh-limit-link, #mesh-unavailable-link { display: block; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
@@ -656,7 +684,7 @@
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button></dd></div>
             </dl>
             <h2>Measurement coverage</h2>
             <dl id="measurements">
@@ -1246,6 +1274,7 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
+      this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
       this.$('go-sources').addEventListener('click', () => {
         const action = this.$('go-sources');
@@ -1681,11 +1710,12 @@
 
     #inspectSource(id) {
       this.#showPage('sources');
-      const mesh = id === 'mesh-report' || id === 'mesh-setup' || id === 'mesh-limit';
+      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable'].includes(id);
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
+        : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
         : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
@@ -1699,7 +1729,8 @@
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
-        const reason = meshLimit(row);
+        if (serverClosed(row)) item.append(element('span', row.source));
+        const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
           : meshReadings(row)[0] || pathState.get(row.state);
@@ -1773,18 +1804,14 @@
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
-      const limited = online && Boolean(paths?.some(meshLimit));
-      const link = this.$('mesh-limit-link');
-      if (!limited && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
-      link.hidden = !limited;
-      const reports = mesh.length ? num(mesh.length) + (mesh.length === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
-      const gaps = [];
-      if (limited) gaps.push('cache limit exceeded');
-      if (paths?.some(partialMesh)) gaps.push('some entries have not loaded');
-      const meshMessage = gaps.length ? [reports, 'Partial coverage', ...gaps].filter(Boolean).join(' · ')
-        : reports || 'No readings reported';
+      const status = meshStatus(online && paths ? paths : [], mesh.length);
+      for (const [id, visible] of [['mesh-limit-link', status.limited], ['mesh-unavailable-link', status.unavailable]]) {
+        const link = this.$(id);
+        if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
+        link.hidden = !visible;
+      }
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
-        !online || !paths ? 'Unavailable' : meshMessage);
+        !online || !paths ? 'Unavailable' : status.message);
       this.#text('trend-empty-title', !online ? 'Reconnect to see observations'
         : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'Waiting for observations');
       this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
@@ -2360,6 +2387,7 @@
           if (currentMesh(row)) tr.dataset.currentMesh = '';
           if (meshSetup(row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
+          if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {

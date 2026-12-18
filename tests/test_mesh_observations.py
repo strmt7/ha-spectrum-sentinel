@@ -419,6 +419,45 @@ class MeshObservationTests(unittest.TestCase):
         cache.refresh(at=1000, steady=5)
         self.assertEqual(len(cache.history(5)["at"]), 1)
 
+    def test_client_connection_is_explicit_and_never_opens_disconnected_caches(self):
+        class Client:
+            connected = False
+
+            @property
+            def driver(self):
+                raise AssertionError("Closed Z-Wave client accessed")
+
+            @property
+            def _nodes(self):
+                raise AssertionError("Closed Matter client accessed")
+
+        client = Client()
+        client.connection = client
+        entry = Obj(
+            state="loaded",
+            runtime_data=Obj(client=client, adapter=Obj(matter_client=client)),
+        )
+
+        def lookup(domain, **kwargs):
+            return [entry] if domain in ("matter", "zwave_js") else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+        for t, connected in enumerate((False, None, 0, "offline", False)):
+            client.connected = connected
+            cache.refresh(at=100 + t * 30, steady=t * 30)
+            rows = [r for r in cache.rows(t * 30) if r.get("source")]
+            self.assertEqual(
+                [r["source"] for r in rows], ["Controller 1", "Matter server 1"]
+            )
+            for row in rows:
+                self.assertEqual(row["state"], "unavailable")
+                if connected is False:
+                    self.assertIs(row["server_connected"], False)
+                else:
+                    self.assertNotIn("server_connected", row)
+        self.assertNotIn("server_connected", repr(cache.history(120)))
+        self.assertNotIn("server_connected", repr(cache.rows(195)))
+
     def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
         client = Obj(
             connection=Obj(connected=True),

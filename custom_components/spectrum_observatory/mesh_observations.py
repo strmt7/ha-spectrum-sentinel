@@ -307,7 +307,16 @@ def _read_zwave(_hass, entries):
     for slot, entry in enumerate(entries, 1):
         try:
             client = entry.runtime_data.client
-            if client.connected is True and client.driver is not None:
+            connected = client.connected
+            if connected is False:
+                yield _row(
+                    "zwave",
+                    "unavailable",
+                    source=f"Controller {slot}",
+                    server_connected=False,
+                )
+                continue
+            if connected is True and client.driver is not None:
                 yield zwave_row(client.driver.controller, slot)
                 continue
         except _ACCESS_ERRORS:
@@ -320,7 +329,13 @@ def _read_matter(_hass, entries):
         source = f"Matter server {slot}"
         try:
             client = entry.runtime_data.adapter.matter_client
-            if client.connection.connected is True:
+            connected = client.connection.connected
+            if connected is False:
+                yield _row(
+                    "matter", "unavailable", source=source, server_connected=False
+                )
+                continue
+            if connected is True:
                 # matter-python-client 1.6.1 get_nodes() copies the entire map.
                 # Check the cache shape and size before even requesting values.
                 nodes = getattr(client, "_nodes", None)

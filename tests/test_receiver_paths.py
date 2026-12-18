@@ -64,6 +64,41 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_closed_server_flags_require_the_matching_alias_and_state(self):
+        def project(family, source, state="unavailable", connected=False):
+            row = dict(
+                family=family,
+                state=state,
+                source=source,
+                at=NOW,
+                server_connected=connected,
+                rssi_dbm=(-66, -66),
+            )
+            return next(
+                r for r in result(mesh=(row,))["rows"] if r["kind"] == "mesh_cache"
+            )
+
+        for family, source in (
+            ("matter", "Matter server 2"),
+            ("zwave", "Controller 4"),
+        ):
+            row = project(family, source)
+            self.assertIs(row["server_connected"], False)
+            self.assertNotIn("rssi_dbm", row)
+            for connected in (0, True, None, "false", []):
+                self.assertNotIn(
+                    "server_connected", project(family, source, connected=connected)
+                )
+            for state in ("reported", "stale", "partial", "no_data"):
+                self.assertNotIn("server_connected", project(family, source, state))
+        for family, source in (
+            ("matter", "Controller 1"),
+            ("zwave", "private"),
+            ("matter_thread", "Matter server 1"),
+            ("zigbee", None),
+        ):
+            self.assertNotIn("server_connected", project(family, source))
+
     def test_mesh_limit_codes_are_scoped_and_expire_with_the_check(self):
         def view(code, family="matter", state="partial"):
             row = dict(family=family, state=state, cache_limit=code, at=NOW)

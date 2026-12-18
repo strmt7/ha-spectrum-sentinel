@@ -536,6 +536,53 @@ async def exercise(hass):
                     "PASS: mixed companion coverage and recovery preserved loaded caches"
                 )
                 matter_client = fixture_entries[2].runtime_data.adapter.matter_client
+                zwave_client = fixture_entries[1].runtime_data.client
+                sockets = (matter_client.connection._ws_client, zwave_client._client)
+                try:
+                    for connected in (False, True):
+                        for socket in sockets:
+                            socket.closed = not connected
+                        assert matter_client.connection.connected is connected
+                        assert zwave_client.connected is connected
+                        runtime.mesh = module.MeshCache(hass)
+                        runtime.mesh.refresh(at=1800000002, steady=time.monotonic())
+                        checked = await ws_call(
+                            admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
+                        )
+                        servers = [
+                            r
+                            for r in checked["receiver_paths"]["rows"]
+                            if r.get("source") in {"Matter server 1", "Controller 1"}
+                        ]
+                        if connected:
+                            assert {r["family"] for r in servers} == {
+                                "zwave",
+                                "matter_thread",
+                                "matter_wifi",
+                                "matter_ethernet",
+                            }
+                            assert all(
+                                r["state"] == "reported" and "server_connected" not in r
+                                for r in servers
+                            )
+                        else:
+                            assert {r["family"] for r in servers} == {"matter", "zwave"}
+                            assert all(
+                                r["state"] == "unavailable"
+                                and r["server_connected"] is False
+                                for r in servers
+                            )
+                            assert not any(
+                                {"channels", "rx", "rssi_dbm", "background_dbm"}
+                                & r.keys()
+                                for r in servers
+                            )
+                    print(
+                        "PASS: closed and restored Matter and Z-Wave server connections"
+                    )
+                finally:
+                    for socket in sockets:
+                        socket.closed = False
                 original = matter_client._nodes
                 try:
                     matter_client._nodes = dict.fromkeys(range(module.MAX_NODES + 1))
