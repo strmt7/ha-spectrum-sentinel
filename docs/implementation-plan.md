@@ -645,8 +645,10 @@ include local BSS reception and extension-channel occupancy where reported.
 to preserve optional counters even when `iw` is installed.
 [Device selection](observation-continuity.md#interface-replacement-during-a-read)
 now covers interface reuse within a refresh. The Core fixture exercises
-the parser through the panel with synthetic kernel messages. Hardware
-accuracy remains unqualified.
+the parser through the panel with synthetic kernel messages.
+[Multi-adapter checks](observation-continuity.md#multiple-wi-fi-interfaces)
+isolate conflicting device identifiers and keep valid interfaces visible
+within the existing query limit. Hardware accuracy remains unqualified.
 
 **18 December 2026 clock follow-up.** [Collector clocks and slot reuse](observation-continuity.md#collector-clocks-and-slot-reuse)
 covers four upload paths, bounded duplicate suppression after eviction

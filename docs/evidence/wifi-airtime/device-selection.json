@@ -7,7 +7,8 @@
     "nl80211_prepare_wdev_dump": 986,
     "nl80211_dump_scan": 10405,
     "nl80211_dump_survey": 10532,
-    "nl80211_send_survey": 10453
+    "nl80211_send_survey": 10453,
+    "nl80211_send_iface": 3838
   },
   {
     "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz",
@@ -17,7 +18,8 @@
     "nl80211_prepare_wdev_dump": 987,
     "nl80211_dump_scan": 10629,
     "nl80211_dump_survey": 10769,
-    "nl80211_send_survey": 10690
+    "nl80211_send_survey": 10690,
+    "nl80211_send_iface": 3952
   },
   {
     "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.68.tar.xz",
@@ -27,7 +29,8 @@
     "nl80211_prepare_wdev_dump": 1156,
     "nl80211_dump_scan": 11823,
     "nl80211_dump_survey": 11963,
-    "nl80211_send_survey": 11884
+    "nl80211_send_survey": 11884,
+    "nl80211_send_iface": 4278
   },
   {
     "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.165.tar.xz",
@@ -37,7 +40,8 @@
     "nl80211_prepare_wdev_dump": 987,
     "nl80211_dump_scan": 10524,
     "nl80211_dump_survey": 10651,
-    "nl80211_send_survey": 10572
+    "nl80211_send_survey": 10572,
+    "nl80211_send_iface": 3859
   },
   {
     "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
@@ -47,6 +51,7 @@
     "nl80211_prepare_wdev_dump": 1252,
     "nl80211_dump_scan": 12584,
     "nl80211_dump_survey": 12724,
-    "nl80211_send_survey": 12645
+    "nl80211_send_survey": 12645,
+    "nl80211_send_iface": 4660
   }
 ]

@@ -5,6 +5,7 @@ import os
 import socket
 import struct
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from hashlib import blake2s
 from typing import NamedTuple
@@ -315,11 +316,17 @@ def _attrs(payload, fields):
 def _reply(payload, command, fields):
     if len(payload) < _GENL.size or payload[0] != command:
         raise OSError(errno.EPROTO, "Unexpected Generic Netlink response")
-    return _attrs(memoryview(payload)[_GENL.size :], fields)
+    attrs = _unique_fields(memoryview(payload)[_GENL.size :], fields)
+    if attrs is None:
+        raise OSError(errno.EPROTO, "Duplicate Generic Netlink reply attribute")
+    return attrs
 
 
 def _scalar(attrs, key, layout):
-    value = attrs.get(key)
+    return _decode_scalar(attrs.get(key), layout)
+
+
+def _decode_scalar(value, layout):
     return (
         layout.unpack(value)[0]
         if value is not None and len(value) == layout.size
@@ -474,23 +481,61 @@ def _find_family(request):
     return None
 
 
+def _interface_inventory(messages, *, stations_only=False):
+    """Resolve selectors across all roles before applying the query limit."""
+    devices = {}
+    stations = set()
+    ambiguous = set()
+    claims = Counter()
+    for message in messages:
+        if len(message) < _GENL.size or message[0] != NEW_INTERFACE:
+            raise OSError(errno.EPROTO, "Unexpected interface reply")
+        indexes, identities, roles = [], [], []
+        for key, raw in _attr_items(memoryview(message)[_GENL.size :]):
+            if key == IFINDEX:
+                indexes.append(_decode_scalar(raw, _U32))
+            elif key == WDEV:
+                identities.append(_decode_scalar(raw, _U64))
+            elif key == IFTYPE:
+                roles.append(_decode_scalar(raw, _U32))
+
+        # A wireless device without a network interface can still claim
+        # a WDEV. It cannot be queried by this reader.
+        valid = {i for i in indexes if i is not None and 0 < i <= 0x7FFFFFFF}
+        if len(indexes) != 1 or len(identities) > 1 or None in identities:
+            ambiguous.update(valid)
+        if IFTYPE_STATION in roles:
+            stations.update(valid)
+            if len(roles) != 1:
+                ambiguous.update(valid)
+        claims.update(i for i in identities if i is not None)
+        for index in valid:
+            if index in devices:
+                ambiguous.add(index)
+            devices[index] = identities[0] if identities else None
+
+    ambiguous.update(
+        index for index, identity in devices.items() if claims[identity] > 1
+    )
+    candidates = stations if stations_only else devices.keys()
+    # Invalid rows must not crowd healthy radios out of the bounded report.
+    selected = sorted(candidates, key=lambda i: (i in ambiguous, i))[:MAX_INTERFACES]
+    return [(i, devices[i], i in ambiguous) for i in sorted(selected)]
+
+
 def read_snapshot(*, dump=_kernel_dump):
     """Return cached readings and optional survey counters, without opening radios."""
     request = _requester(dump, TOTAL_TIMEOUT)
     family = _find_family(request)
     if family is None:
         return []
-    indexes = {}
-    for reply in request(family, GET_INTERFACE):
-        attrs = _reply(reply, NEW_INTERFACE, (IFINDEX, WDEV))
-        index = _scalar(attrs, IFINDEX, _U32)
-        if index is not None and 0 < index <= 0x7FFFFFFF:
-            if index in indexes:
-                raise OSError(errno.EPROTO, "Duplicate Wi-Fi interface")
-            indexes[index] = _device_id(attrs)
     snapshots = []
-    for index in sorted(indexes)[:MAX_INTERFACES]:
-        wdev = indexes[index]
+    for index, wdev, ambiguous in _interface_inventory(request(family, GET_INTERFACE)):
+        if ambiguous:
+            snapshots.append(
+                InterfaceSnapshot(index, None, None, survey_issue="unavailable")
+            )
+            continue
         try:
             records = _records(request(family, GET_SCAN, index, wdev=wdev), index, wdev)
         except OSError:
@@ -674,7 +719,7 @@ def _associated_bss(messages, index, wdev):
             wdev is not None and cache_wdev != wdev
         ):
             raise OSError(errno.EPROTO, "Scan cache belongs to another interface")
-        info = _attrs(
+        info = _unique_fields(
             attrs.get(BSS, b""),
             (
                 BSS_STATUS,
@@ -685,6 +730,8 @@ def _associated_bss(messages, index, wdev):
                 BSS_MLD_ADDR,
             ),
         )
+        if info is None:
+            raise OSError(errno.EPROTO, "Ambiguous cached association")
         if _scalar(info, BSS_STATUS, _U32) != BSS_ASSOCIATED:
             continue
         if BSS_MLO_LINK_ID in info or BSS_MLD_ADDR in info:
@@ -807,25 +854,13 @@ def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
     family = _find_family(request)
     if family is None:
         return ()
-    interfaces = {}
-    ambiguous = set()
-    for message in request(family, GET_INTERFACE):
-        info = _reply(message, NEW_INTERFACE, (IFINDEX, IFTYPE, WDEV))
-        index = _scalar(info, IFINDEX, _U32)
-        if (
-            index is not None
-            and 0 < index <= 0x7FFFFFFF
-            and _scalar(info, IFTYPE, _U32) == IFTYPE_STATION
-        ):
-            if index in interfaces:
-                ambiguous.add(index)
-            interfaces[index] = _device_id(info)
     links = []
-    for index in sorted(interfaces)[:MAX_INTERFACES]:
-        if index in ambiguous:
+    for index, wdev, ambiguous in _interface_inventory(
+        request(family, GET_INTERFACE), stations_only=True
+    ):
+        if ambiguous:
             links.append(StationLink(index, "ambiguous"))
             continue
-        wdev = interfaces[index]
         try:
             peers = _associated_bss(
                 request(family, GET_SCAN, index, wdev=wdev), index, wdev

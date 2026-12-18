@@ -450,9 +450,57 @@ class NetlinkTests(unittest.TestCase):
                 return [rows[0] + number(153, 70)]
             return rows
 
-        with self.assertRaises(OSError):
-            nl80211.read_snapshot(dump=dump)
+        [row] = nl80211.read_snapshot(dump=dump)
+        self.assertIsNone(row.records)
+        self.assertIsNone(row.survey)
+        self.assertEqual(row.survey_issue, "unavailable")
         self.assertEqual(len(kernel.calls), 2)
+
+    def test_mixed_inventory_preserves_healthy_radio_and_query_limit(self):
+        for broken, expected in (
+            ([genl(7, number(3, 1), number(153, 90))], [1, 8]),
+            ([genl(7, number(3, 1), number(153, 90, "Q"))] * 2, [1, 8]),
+            (
+                [genl(7, number(3, 1), number(153, 90, "Q"), number(153, 91, "Q"))],
+                [1, 8],
+            ),
+            (
+                [genl(7, number(3, i), number(153, 90, "Q")) for i in range(1, 7)],
+                [1, 2, 3, 8],
+            ),
+            ([genl(7, number(3, 1), number(3, 2))], [1, 2, 8]),
+        ):
+            kernel = KernelFixture()
+
+            def dump(*args, kernel=kernel, broken=broken, **kwargs):
+                rows = kernel.dump(*args, **kwargs)
+                return broken + rows if args[1] == 5 else rows
+
+            with self.subTest(broken=broken):
+                rows = nl80211.read_snapshot(dump=dump)
+                self.assertEqual([row.index for row in rows], expected)
+                self.assertEqual(rows[-1].index, 8)
+                self.assertTrue(rows[-1].records)
+                self.assertEqual(rows[-1].survey.busy, 400)
+                for bad in rows[:-1]:
+                    self.assertIsNone(bad.records)
+                    self.assertIsNone(bad.survey)
+                    self.assertEqual(bad.survey_issue, "unavailable")
+                self.assertEqual(len(kernel.calls), 4)
+
+    def test_duplicate_scope_invalidates_only_the_affected_reply(self):
+        for cmd in (32, 50):
+            kernel = KernelFixture()
+
+            def dump(*args, kernel=kernel, cmd=cmd, **kwargs):
+                rows = kernel.dump(*args, **kwargs)
+                if args[1] == cmd:
+                    return [rows[0] + number(3, 9) + number(3, 8)]
+                return rows
+
+            [row] = nl80211.read_snapshot(dump=dump)
+            self.assertEqual(row.records is None, cmd == 32)
+            self.assertEqual(row.survey is None, cmd == 50)
 
     def test_multiple_operating_channels_are_not_one_survey(self):
         kernel = KernelFixture()
@@ -554,6 +602,33 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_resolved_inventory_conflict_starts_a_new_baseline(self):
+        kernel = KernelFixture()
+        read = nl80211.read_snapshot
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] == 5 and kernel.active == 2000:
+                return rows + [genl(7, number(3, 9), number(153, kernel.wdev, "Q"))]
+            return rows
+
+        counters = {}
+        with patch.object(
+            nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)
+        ):
+            await observations._read_native_cache(counters)
+            self.assertTrue(counters)
+            kernel.active = 2000
+            conflict = await observations._read_native_cache(counters)
+            self.assertEqual(conflict["state"], "unavailable")
+            self.assertEqual(counters, {})
+            self.assertEqual(len(kernel.calls), 6)
+            kernel.active = 3000
+            resumed = await observations._read_native_cache(counters)
+            [survey] = resumed["interfaces"][0]["survey"]
+            self.assertIsNone(survey["busy_pct"])
+            self.assertEqual(survey["busy_issue"], "baseline")
+
     async def test_reused_index_between_cache_and_survey_cannot_bridge_counters(self):
         kernel = KernelFixture()
         identity = (17 << 32) | 70

@@ -28,8 +28,8 @@ def message(command, *attrs):
     return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
 
 
-def interface(index=INDEX, mode=2):
-    return message(7, n(3, index), n(5, mode), n(153, WDEV, "Q"))
+def interface(index=INDEX, mode=2, wdev=WDEV):
+    return message(7, n(3, index), n(5, mode), n(153, wdev, "Q"))
 
 
 def bss(
@@ -52,7 +52,7 @@ def station(peer=PEER, index=INDEX, *, fields=None):
 
 class Kernel:
     def __init__(self):
-        self.interfaces = [interface(), interface(9, 3), interface(12, 6)]
+        self.interfaces = [interface(), interface(9, 3, 13), interface(12, 6, 14)]
         self.cache = [bss(), bss(OTHER_PEER, status=0)]
         self.cache_after: list[bytes] | None = None
         self.reply: list[bytes] | OSError = [station()]
@@ -94,6 +94,53 @@ class StationTests(unittest.TestCase):
                 self.assertEqual(row.state, expected)
                 if expected == "unavailable":
                     self.assertIsNone(row.tx_retries)
+
+    def test_other_roles_cannot_alias_a_station_or_change_its_role(self):
+        for other in (
+            interface(9, 3, WDEV),
+            interface(INDEX, 3, WDEV + 1),
+            message(7, n(153, WDEV, "Q")),
+            interface(9, 3, WDEV + 1) + n(3, INDEX),
+        ):
+            for inventory in ([interface(), other], [other, interface()]):
+                with self.subTest(inventory=inventory):
+                    kernel = Kernel()
+                    kernel.interfaces = inventory
+                    [row] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(row.state, "ambiguous")
+                    self.assertEqual(len(kernel.calls), 2)
+
+    def test_malformed_neighbor_does_not_hide_valid_station(self):
+        kernel = Kernel()
+        kernel.interfaces.append(message(7, n(3, 1), n(5, 2), n(153, 99)))
+        bad, good = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual((bad.index, bad.state), (1, "ambiguous"))
+        self.assertEqual((good.index, good.state), (INDEX, "reported"))
+        self.assertEqual([call[2] for call in kernel.calls[2:]], [INDEX] * 3)
+
+    def test_duplicated_fields_cannot_authorize_station_lookup(self):
+        for extra in (n(3, INDEX), n(153, WDEV, "Q"), n(5, 2)):
+            kernel = Kernel()
+            kernel.interfaces = [interface() + extra]
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual(row.state, "ambiguous")
+            self.assertEqual(len(kernel.calls), 2)
+
+        for row in (
+            bss() + n(3, INDEX),
+            bss() + n(153, WDEV, "Q"),
+            message(
+                34,
+                n(3, INDEX),
+                n(153, WDEV, "Q"),
+                attr(47, attr(1, OTHER_PEER) + attr(1, PEER) + n(2, 5180) + n(9, 1)),
+            ),
+        ):
+            kernel = Kernel()
+            kernel.cache = [row]
+            [link] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual(link.state, "unavailable")
+            self.assertEqual(len(kernel.calls), 3)
 
     def test_conflicting_interface_identity_never_selects_last_device(self):
         kernel = Kernel()

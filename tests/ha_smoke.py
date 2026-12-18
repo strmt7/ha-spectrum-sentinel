@@ -1379,7 +1379,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                     []
                     if sample is None
                     else [
-                        message(7, interface, attr(153, struct.pack("=Q", sample[0])))
+                        message(7, attr(3, struct.pack("=I", 1)), attr(153, b"bad")),
+                        message(7, interface, attr(153, struct.pack("=Q", sample[0]))),
                     ]
                 )
             identity, active, local, extension = sample
@@ -1424,7 +1425,10 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             if index == 5:
                 assert not observer["interfaces"] and not paths
                 continue
-            [interface] = observer["interfaces"]
+            broken, interface = observer["interfaces"]
+            assert broken["name"] == "radio-1" and broken["state"] == "unavailable"
+            assert not broken["survey"] and not broken["channels"]
+            assert interface["name"] == "radio-4" and observer["state"] == "waiting"
             if index == 3:
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths
@@ -1441,7 +1445,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             else:
                 assert "channel_times_ms" not in survey and not paths
     print(
-        "PASS: built-in Core Wi-Fi survey reached the panel and reset after adapter replacement"
+        "PASS: built-in Core Wi-Fi survey isolated a malformed neighbor and reset after adapter replacement"
     )
 
 

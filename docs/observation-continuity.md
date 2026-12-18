@@ -371,12 +371,38 @@ replies include the index and omit WDEV. Selecting by WDEV alone avoids
 accepting that index match. This adds no queries or retries.
 
 A missing WDEV leaves the index-only path available without cross-sample
-survey deltas. A malformed WDEV invalidates the inventory. Losing the
-device during a survey clears its counter baseline. These reads cannot
+survey deltas. Losing the device during a survey clears its counter
+baseline. These reads cannot
 guarantee an atomic snapshot or detect reuse of both identifiers.
 `tests/test_nl80211.py` checks the wire bytes and simulates device loss.
 `tests/ha_smoke.py` checks the same transition through Core's WebSocket
 snapshot, including the absence of stale survey evidence.
+
+## Multiple Wi-Fi interfaces
+
+The native cache and station readers check the entire interface list
+before choosing up to four entries each. A repeated interface index,
+malformed wireless device ID or ID claimed by two devices prevents
+queries to the affected entries. This includes conflicts with other
+interface roles and devices without a network interface. An adapter
+with no ID can still use its index. An unreadable message boundary
+invalidates the dump because the remaining attributes cannot be trusted.
+
+Valid interfaces take priority within the limit. If room remains, Core
+shows affected entries as unavailable for surveys or ambiguous for
+station readings. An interrupted survey history starts a new baseline
+when the conflict disappears. No identity fields are added to the panel.
+Duplicate fields in a cached association cannot select a peer for lookup.
+
+The Linux [interface specification](https://docs.kernel.org/netlink/specs/nl80211.html#get-interface)
+and [wireless device structure](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.wireless_dev)
+describe the interface and wireless device. In the
+[five archived kernel sources](evidence/wifi-airtime/device-selection.json),
+`nl80211_send_iface` emits the interface index only for a network device.
+It emits one wireless device ID and one role for each interface.
+See the [documentation receipts](evidence/wifi-airtime/interface-docs.json).
+Synthetic Core checks cover a malformed neighbor beside a working
+adapter. They do not establish how often conflicts occur on hardware.
 
 ## Wi-Fi driver restrictions
 
