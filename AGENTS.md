@@ -24,8 +24,9 @@ needed to resume. The work items are in the plan, not unpushed branches.
    Read the [OBS-3 results](docs/incident-review.md).
    Read the [RX-1 software matrix](docs/evidence/rx-1/README.md).
    Read the [RX-2 simulation](docs/receiver-architecture.md#rx-2-offline-lifecycle).
-   RX-3 is externally gated. Continue with **PKG-1** software evidence
-   without publishing. Keep the Core floor checks. Add another
+   Read the [PKG-1 archive and rollback record](docs/evidence/pkg-1/README.md).
+   Keep image distribution on hold and RX-3 externally gated. Continue
+   with **UX-1**. Keep the Core floor checks. Add another
    pinned Core job when a newer stable version is available. Preserve
    legacy clients and independent collection. The virtual scheduler and
    offline models confer no hardware authority or live prediction support.

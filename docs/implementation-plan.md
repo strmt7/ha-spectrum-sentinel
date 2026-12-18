@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with PKG-1.** The product
+by custom link. Continue with UX-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [PKG-1](#pkg-1-separate-image-distribution-from-the-integration) |
+| Next code change | [Setup](../AGENTS.md), then [UX-1](#ux-1-keep-advanced-hardware-optional) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -36,7 +36,8 @@ export. It preserves the automation event and distinguishes late telemetry
 from the decision record. [RX-1](evidence/rx-1/README.md) passed the virtual receiver
 matrix on amd64 and arm64. The [RX-2 simulation](receiver-architecture.md#rx-2-offline-lifecycle)
 exercises lease ownership and cleanup. RX-3 remains externally gated.
-Continue with PKG-1 software evidence without publishing an image.
+[PKG-1](evidence/pkg-1/README.md) covers local archive reinstallation
+and rollback. Distribution review is open. Continue with UX-1.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -775,6 +776,10 @@ unavailable; any recovery outside proven ownership needs the operator.
 No physical result is required to preserve existing passive functions.
 
 ### PKG-1: Separate image distribution from the integration
+
+**Partial.** See the [package evidence and remaining gates](evidence/pkg-1/README.md).
+The native jobs verify saved image contents and local rollback. Keep the
+distribution gate closed until advisory, licensing and promotion work is complete.
 
 **Package maintainer, after RX-1.** Reuse the
 [package workflow](../.github/workflows/soapy-package.yml) and

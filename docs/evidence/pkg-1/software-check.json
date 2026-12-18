@@ -1,0 +1,1 @@
+{"schema":1,"mode":"software_only","runtime":"software_ready","soapy_abi":"0.8","soapy_library":"0.8.1-5+b2","modules":["libHackRFSupport.so","libLMS7Support.so","libRedPitaya.so","libairspySupport.so","libaudioSupport.so","libbladeRFSupport.so","libmiriSupport.so","libosmosdrSupport.so","libremoteSupport.so","librfspaceSupport.so","librtlsdrSupport.so","libuhdSupport.so"]}

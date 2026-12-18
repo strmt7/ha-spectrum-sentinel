@@ -13,7 +13,7 @@ HEX = re.compile("[0-9a-f]{64}")
 MAX_JSON = 1024 * 1024
 
 
-def verify_archive(stream, image, arch, *, base_layers=()):
+def verify_archive(stream, image, arch, *, revision, base_layers):
     """Follow a single local OCI manifest to its configuration and all layers."""
     with tarfile.open(fileobj=stream, mode="r:") as archive:
         members = {}
@@ -67,9 +67,12 @@ def verify_archive(stream, image, arch, *, base_layers=()):
             "65534:65534",
         ):
             raise ValueError("Wrong target or runtime user")
+        labels = config["config"].get("Labels") or {}
+        if labels.get("org.opencontainers.image.revision") != revision:
+            raise ValueError("Unexpected source revision")
         if (
-            base_layers
-            and config["rootfs"]["diff_ids"][: len(base_layers)] != base_layers
+            not base_layers
+            or config["rootfs"]["diff_ids"][: len(base_layers)] != base_layers
         ):
             raise ValueError("Unexpected base filesystem")
         for layer in manifest["layers"]:
@@ -232,12 +235,14 @@ def main():
         or not re.fullmatch("sha256:[0-9a-f]{64}", args.rollback)
     ):
         raise ValueError("Build and inventory identities disagree")
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     proof = provenance(metadata, arch)
     with args.archive.open("rb") as stream:
-        manifest = verify_archive(stream, image, arch, base_layers=proof["base_layers"])
+        manifest = verify_archive(
+            stream, image, arch, revision=revision, base_layers=proof["base_layers"]
+        )
     notices = collect_notices(image, folder / "copyright")
     rows = packages((folder / "debian-packages.tsv").read_text(), notices, arch)
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     report = dict(
         schema=1,
         revision=revision,

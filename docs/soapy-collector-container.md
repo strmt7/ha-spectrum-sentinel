@@ -42,6 +42,43 @@ compiler or test module is installed in the receiver image. These receiver
 tests have no radio mappings or network and a read-only root filesystem.
 They do not qualify a physical adapter, firmware, or RF performance.[4]
 
+## Validate the package and rehearse rollback
+
+The [native package record](evidence/pkg-1/README.md) includes the
+tested local image and rollback IDs, Debian source and binary versions
+and notice hashes for each platform. Keep a known working local image
+available when testing another build. The two IDs must be different.
+A registry tag can change and a rebuild can select newer packages.
+
+The [native workflow](../.github/workflows/soapy-package.yml) runs the
+following checks independently on each disposable runner.
+
+1. Build the previous source and the candidate. Save the candidate by
+   configuration digest. Verify the archive index, native manifest,
+   config, revision label, user and each layer. Compare the base filesystem prefix to
+   the architecture selected by the pinned Debian index.
+2. Collect installed packages and the corresponding distribution copyright
+   files. The workflow retains these notices and their checksums in the
+   inventory artifact for 14 days. In the extracted artifact directory,
+   run `sha256sum -c PACKAGE-SHA256SUMS && sha256sum -c SHA256SUMS`.
+   Confirm the revision and architecture in `receiver-bom.json` against
+   the selected run. The two checksum lists cover the package evidence
+   and the original inventory format, respectively.
+3. Check startup on the previous ID, remove only the untagged candidate
+   built for this CI attempt, verify its absence, then load its saved
+   archive. Run the default check by candidate ID. Switch back to the
+   previous ID and require the same diagnostic bytes as before. The
+   reloaded candidate must also pass the native fixture suite.
+4. Keep distribution on hold pending advisory and license review. The
+   notice hashes identify the files used for review. They do not determine
+   which license terms apply to a particular downstream distribution.
+
+All runtime checks use disposable containers with no network or mapped
+hardware. The ordinary software report accepts at most 128 module paths
+of up to 4,096 characters each. Excess input yields `inventory_limit`
+with no partial list. The limit applies to processing the binding result.
+The binding can allocate its own list before returning it.
+
 ## One authorized receive snapshot
 
 The `snapshot` command requires `--dedicated` and exactly one `--device`

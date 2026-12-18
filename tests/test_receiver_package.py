@@ -9,8 +9,12 @@ from unittest.mock import patch
 
 from release_tools.receiver_package import packages, registry_json, verify_archive
 
+REVISION = "1" * 40
+LAYERS = ["sha256:" + hashlib.sha256(b"example").hexdigest()]
 
-def archive(*, corrupt=False, duplicate=False):
+
+def archive(*, corrupt=False, duplicate=False, revision=REVISION, user="65534:65534"):
+
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w") as tar:
 
@@ -29,7 +33,11 @@ def archive(*, corrupt=False, duplicate=False):
                 {
                     "architecture": "amd64",
                     "os": "linux",
-                    "config": {"User": "65534:65534"},
+                    "config": {
+                        "User": user,
+                        "Labels": {"org.opencontainers.image.revision": revision},
+                    },
+                    "rootfs": {"diff_ids": LAYERS},
                 }
             ).encode()
         )
@@ -62,13 +70,18 @@ class ReceiverPackageTests(unittest.TestCase):
 
     def test_exact_native_manifest(self):
         data, image, manifest = archive()
-        self.assertEqual(verify_archive(data, image, "amd64"), manifest)
+        self.assertEqual(
+            verify_archive(data, image, "amd64", revision=REVISION, base_layers=LAYERS),
+            manifest,
+        )
 
     def test_wrong_platform_identity_duplicate_and_corrupt_layer(self):
         for options, arch, wrong in (
             ({}, "arm64", False),
             ({}, "amd64", True),
             ({"duplicate": True}, "amd64", False),
+            ({"revision": "2" * 40}, "amd64", False),
+            ({"user": "0:0"}, "amd64", False),
             ({"corrupt": True}, "amd64", False),
         ):
             data, image, _ = archive(**options)
@@ -76,7 +89,24 @@ class ReceiverPackageTests(unittest.TestCase):
                 self.subTest(options=options, arch=arch, wrong=wrong),
                 self.assertRaises(ValueError),
             ):
-                verify_archive(data, "sha256:" + "0" * 64 if wrong else image, arch)
+                verify_archive(
+                    data,
+                    "sha256:" + "0" * 64 if wrong else image,
+                    arch,
+                    revision=REVISION,
+                    base_layers=LAYERS,
+                )
+
+    def test_wrong_base_layer_fails(self):
+        data, image, _ = archive()
+        with self.assertRaisesRegex(ValueError, "base filesystem"):
+            verify_archive(
+                data,
+                image,
+                "amd64",
+                revision=REVISION,
+                base_layers=["sha256:" + "0" * 64],
+            )
 
     def test_package_identity_and_notices_must_match(self):
         line = "installed\tliba:arm64\tarm64\tsource-a\t1.0\t1.0+b1\n"
