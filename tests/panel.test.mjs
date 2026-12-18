@@ -2126,6 +2126,9 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   assert.match(rows(), /Requested Auto.*Passive mode at check.*Not scanning at check/);
   await refresh({mode: 'active', scan_state: 'scanning'});
   assert.match(rows(), /Requested Auto.*Active mode at check.*Scanning at check/);
+  await refresh({state: 'reported', mode: 'active', selected_dbm: -51, selected_age_s: 2});
+  assert.match(rows(), /Auto can switch between active and passive scans/);
+  assert.equal(root.querySelector('.scanner-details strong').textContent, '-51 dBm');
   await refresh({mode: undefined, requested_mode: 'passive'});
   assert.match(rows(), /Requested Passive/);
   assert.doesNotMatch(rows(), /mode at check/);

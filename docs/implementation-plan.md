@@ -134,6 +134,8 @@ Do not use the private Node test package's version as the release number.
    [registered connection support](bluetooth-scanner-paths.md#registered-connection-support).
    [Requested and current modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes)
    show when an Auto request coincides with an active or passive check.
+   At phone widths the selected scanner uses the full evidence column
+   and separates the signal from the age of the selected record.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
    [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)

@@ -76,6 +76,8 @@
     if (row.state === 'waiting') return 'Coverage is unknown. Wait for the first check or report.';
     if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
+    if (row.kind === 'ble_scanner' && row.state === 'reported' && row.requested_mode === 'auto' &&
+        ['passive', 'active'].includes(row.mode)) return 'Auto can switch between active and passive scans.';
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
     if (row.kind === 'mesh_cache' && entrySummary(row)) {
@@ -631,6 +633,8 @@
       #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
+      .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
+      .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary { cursor: pointer; font-weight: 650; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
@@ -672,6 +676,9 @@
         }
         #coverage-rows td:first-child { font-weight: 650; }
         #coverage-rows td .muted { font-weight: 400; }
+        #coverage-rows .scanner-row td:nth-child(-n+2) { padding-inline-start: .25rem; }
+        #coverage-rows .scanner-row td:nth-child(-n+2)::before { position: static; display: block; }
+        #coverage-rows .scanner-row .path-guide { margin-top: .2rem; }
       }
       @container (max-width: 450px) {
         .app-inner { gap: 5px 8px; }
@@ -2641,6 +2648,7 @@
         if (currentSignal(row)) tr.dataset.currentSignal = '';
         if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
+          tr.className = 'scanner-row';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0
@@ -2650,7 +2658,15 @@
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
               : row.connectable === false ? 'Advertisements only' : '';
             const activity = row.source ? scanStates.get(row.scan_state) : '';
-            detail = [bleTypes.get(row.scanner_type), scannerModes(row), activity, support, selected, signal].filter(Boolean).join(' · ');
+            const type = bleTypes.get(row.scanner_type);
+            if (type) evidence.append(' · ' + type);
+            const details = element('div', '');
+            details.className = 'scanner-details muted';
+            for (const text of [scannerModes(row), activity, support, selected]) {
+              if (text) details.append(element('span', text));
+            }
+            if (signal) details.append(element('strong', signal));
+            if (details.childElementCount) evidence.append(details);
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;

@@ -349,7 +349,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const table = root.querySelector('#paths-table');
     const box = reading.getBoundingClientRect();
     const viewport = table.getBoundingClientRect();
-    if (!reading.textContent.includes('Requested Auto · Active mode at check') ||
+    const details = reading.querySelector('.scanner-details');
+    if (!details || details.clientWidth < table.clientWidth * 0.85 ||
+        details.querySelector('strong')?.textContent !== '-54 dBm' ||
+        !reading.textContent.includes('Requested Auto · Active mode at check') ||
         !table.textContent.includes('Requested Auto · Passive mode at check') ||
         table.scrollWidth > table.clientWidth + 1 ||
         box.top < Math.max(viewport.top, 40) - 1 || box.bottom > Math.min(viewport.bottom, innerHeight) + 1)
