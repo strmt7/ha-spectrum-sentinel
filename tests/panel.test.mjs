@@ -1337,6 +1337,35 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(overview.querySelectorAll('meter').length, 0);
 });
 
+test('Wi-Fi transmit limits preserve precision, coverage and separation from measured power', async t => {
+  const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interfaces: [] }] }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const table = root.querySelector('#wifi-hardware-rows');
+  assert.doesNotMatch(table.textContent, /Transmit limit/);
+  for (const [count, low_mbm, high_mbm, expected] of [
+    [6, 0, 0, '0 dBm (6 of 6'],
+    [2, -125, 1725, '-1.25 to 17.25 dBm (2 of 6'],
+    [1, 0, 20], [7, 0, 0], [0, 0, 0], [2, 1, 0], [2, '0', 0],
+    [2, -10001, 0], [2, 0, 10001], [false, 0, 0], [1, 0.01, 0.01],
+    [1, 2000, 2000, '20 dBm (1 of 6'],
+  ]) {
+    band.tx_limits = { count, low_mbm, high_mbm };
+    root.querySelector('#refresh').click();
+    await tick();
+    if (expected) assert.ok(table.textContent.includes('Transmit limit · ' + expected));
+    else assert.doesNotMatch(table.textContent, /Transmit limit/);
+    assert.doesNotMatch(root.querySelector('#overview-wifi-plot').textContent, /dBm/);
+    assert.equal(root.querySelector('#trend').childElementCount, 0);
+  }
+  hardware.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.childElementCount, 0);
+});
+
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
   const { root, requests } = mount(t, () => empty);
   await tick();

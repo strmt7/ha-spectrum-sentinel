@@ -94,6 +94,7 @@ function verify() {
     if (mode === 'empty') {
       const table = root.querySelector('#wifi-hardware-table');
       if (!visible(table) || table.scrollWidth > table.clientWidth + 1 ||
+          !table.textContent.includes('Transmit limit · 17 to 23 dBm (16 of 18 frequencies') ||
           !table.textContent.includes('Radar detection required: 12')) return fail('Driver table does not fit');
       const flags = root.querySelector('#wifi-band-bars li:last-child span:last-child');
       if (!visible(flags) || !flags.textContent.includes('No initiating transmissions: 8 · Radar detection required: 12') ||
@@ -922,7 +923,7 @@ def exercise(root, session, output):
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
-        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1460),
+        ("wifi-no-cache-phone", "empty", True, "sources", 390, 1520),
         ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
     marks = {

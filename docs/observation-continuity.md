@@ -321,3 +321,40 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 [Research receipts](evidence/phyflags/receipts.json) identify the reviewed pages.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
+
+## Wi-Fi transmit limits
+
+On Radio sources, a range of 17 to 23 dBm for 16 of 18 frequencies means
+that 16 centers supplied consistent limits. The range describes the lowest
+and highest of those limits. The other two have no usable limit in this
+report. The denominator excludes disabled centers. Other restrictions
+still apply. No value grants permission to transmit.
+
+The [Linux channel structure](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+distinguishes the channel maximum from a separate regulatory maximum.
+[Regulatory processing](https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/processing_rules.html)
+can change the constraints. The integration uses only the channel maximum
+in the existing driver inventory. The actual configured power, emitted
+power, received signal and noise floor remain separate questions. This
+field never feeds RF alerts, activity history or the receiver scheduler.
+
+At the pinned Linux revision, the [encoder](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L1611-L1613)
+writes the [signed channel maximum](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/net/cfg80211.h#L205)
+as a 32-bit pattern in [attribute 6](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4839-L4846).
+Each band exposes `tx_limits` with `count`, `low_mbm` and `high_mbm`,
+or null when none qualify. The panel divides by 100 for
+[dBm display](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
+Older snapshots can omit the field. Zero is a reported value.
+
+The parser accepts four-byte values from -10000 to 10000 mBm as a
+defensive implementation bound. This is no statement of legal limits.
+Malformed or duplicate power attributes and contradictory fragments
+exclude just that center's power for this inventory pass. Missing fragments
+cannot erase valid evidence. Conflicting center identifiers or duplicate
+restriction fields invalidate the inventory because attribution is ambiguous.
+
+[Research receipts](evidence/phytx/receipts.json) identify the reviewed pages.
+[Wire fixtures](../tests/test_wifi_phy.py) cover signed values, ambiguity
+and request count. [Aggregation tests](../tests/test_wifi_hardware.py)
+exercise repeated centers and disabled entries in both orders. These
+synthetic cases cannot establish a particular adapter's calibration.

@@ -15,6 +15,12 @@ InventoryState = Literal[
 ]
 
 
+class TransmitLimits(TypedDict):
+    count: int
+    low_mbm: int
+    high_mbm: int
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -24,6 +30,7 @@ class BandSummary(TypedDict):
     disabled: int
     no_ir: int
     radar_required: int
+    tx_limits: TransmitLimits | None
 
 
 class HardwareSnapshot(TypedDict):
@@ -43,6 +50,17 @@ _FREQUENCY_GROUPS = (
     (5_925_000, 7_125_001, "6 GHz"),
     (57_000_000, 71_000_001, "60 GHz"),
 )
+
+
+def _transmit_limits(channels: list[nl80211.PhyChannel]) -> TransmitLimits | None:
+    limits = [
+        c.tx_limit_mbm
+        for c in channels
+        if not c.disabled and not c.tx_limit_invalid and c.tx_limit_mbm is not None
+    ]
+    if not limits:
+        return None
+    return {"count": len(limits), "low_mbm": min(limits), "high_mbm": max(limits)}
 
 
 def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
@@ -73,6 +91,7 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             "disabled": sum(c.disabled for c in values),
             "no_ir": sum(c.no_ir for c in values),
             "radar_required": sum(c.radar_required for c in values),
+            "tx_limits": _transmit_limits(values),
         }
         for (phy, label, _), values in groups.items()
     ]

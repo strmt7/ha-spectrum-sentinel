@@ -25,6 +25,7 @@ IFTYPE_STATION = 2
 WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
+FREQ_MAX_TX_POWER = 6
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
@@ -102,11 +103,17 @@ class PhyChannel:
     disabled: bool
     no_ir: bool = False
     radar_required: bool = False
+    tx_limit_mbm: int | None = None
+    tx_limit_invalid: bool = False
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
         if self.phy != other.phy or self.frequency_khz != other.frequency_khz:
             raise ValueError("Cannot combine distinct PHY frequencies")
+        # Missing fields are normal in split dumps. Once evidence conflicts,
+        # a later fragment cannot make the same center trustworthy again.
+        limits = {self.tx_limit_mbm, other.tx_limit_mbm} - {None}
+        invalid = self.tx_limit_invalid or other.tx_limit_invalid or len(limits) > 1
         return PhyChannel(
             self.phy,
             min(self.band, other.band),
@@ -114,6 +121,8 @@ class PhyChannel:
             self.disabled or other.disabled,
             self.no_ir or other.no_ir,
             self.radar_required or other.radar_required,
+            None if invalid else next(iter(limits), None),
+            invalid,
         )
 
 
@@ -452,6 +461,27 @@ def read_snapshot(*, dump=_kernel_dump):
     return snapshots
 
 
+def _frequency_fields(raw):
+    """Keep ambiguous optional power data from hiding channel restrictions."""
+    info = {}
+    invalid = False
+    for key, value in _attr_items(raw):
+        if key == FREQ_MAX_TX_POWER:
+            invalid |= key in info
+        elif key in (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS):
+            if key in info:
+                raise OSError(errno.EPROTO, "Duplicate PHY frequency attribute")
+        else:
+            continue
+        info[key] = value
+    # Linux writes DBM_TO_MBM(int max_power) through nla_put_u32. Recover
+    # the signed bit pattern, including negative ceilings. Bound bad data.
+    limit = _scalar(info, FREQ_MAX_TX_POWER, _I32)
+    if FREQ_MAX_TX_POWER in info and (limit is None or not -10000 <= limit <= 10000):
+        invalid = True
+    return info, None if invalid else limit, invalid
+
+
 def _phy_channels(messages):
     """Merge fragments of split dumps without interpreting vendor attributes."""
     channels = {}
@@ -464,7 +494,7 @@ def _phy_channels(messages):
         for band, attrs in _attr_items(root.get(WIPHY_BANDS, b"")):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
-                info = _attrs(raw, (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS))
+                info, limit, invalid = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
                 offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
                 if (
@@ -480,7 +510,12 @@ def _phy_channels(messages):
                 groups.add((phy, band))
                 key = (phy, band, khz)
                 channel = PhyChannel(
-                    *key, FREQ_DISABLED in info, FREQ_NO_IR in info, FREQ_RADAR in info
+                    *key,
+                    FREQ_DISABLED in info,
+                    FREQ_NO_IR in info,
+                    FREQ_RADAR in info,
+                    limit,
+                    invalid,
                 )
                 channels[key] = (
                     channels[key].merge(channel) if key in channels else channel

@@ -67,10 +67,39 @@ class PhyFixture:
 
 
 class PhyWireTests(unittest.TestCase):
+    @staticmethod
+    def fragment(*flags):
+        center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
+        return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
+
+    def test_signed_transmit_limits_and_ambiguous_evidence(self):
+        def read(*records):
+            fixture = PhyFixture([self.fragment(attr(3), record) for record in records])
+            (channel,) = nl80211.read_phy_channels(dump=fixture.dump)
+            self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
+            self.assertTrue(channel.no_ir)
+            return channel.tx_limit_mbm, channel.tx_limit_invalid
+
+        self.assertEqual(read(b""), (None, False))
+        for value in (-10000, -125, 0, 1700, 10000):
+            field = u32(6, value & 0xFFFFFFFF)
+            self.assertEqual(read(field, b"", field), (value, False))
+        valid = u32(6, 1700)
+        for ambiguous in (
+            attr(6),
+            attr(6, b"x"),
+            u32(6, 10001),
+            u32(6, 0x80000000),
+            valid + valid,
+            u32(6, 2000),
+        ):
+            self.assertEqual(read(valid, ambiguous, valid), (None, True))
+        for duplicate in (attr(3), u32(1, 5260), u32(20, 0) * 2):
+            with self.assertRaises(OSError):
+                read(duplicate)
+
     def test_restrictions_merge_across_fragments_and_reject_payloads(self):
-        def fragment(*flags):
-            center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
-            return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
+        fragment = self.fragment
 
         fixture = PhyFixture(
             [fragment(attr(3), attr(4)), fragment(attr(3), attr(5)), fragment()]

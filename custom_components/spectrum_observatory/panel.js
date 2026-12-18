@@ -935,6 +935,16 @@
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
     return hardware.bands.filter(row => Number.isSafeInteger(row?.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported));
   }
+  const txLimitFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  function transmitLimits(row) {
+    const { count, low_mbm: low, high_mbm: high } = row.tx_limits ?? {};
+    const total = row.reported - row.disabled;
+    if (!boundedInt(count, 1, total) || !boundedInt(low, -10000, 10000) ||
+        !boundedInt(high, low, 10000) || (count === 1 && low !== high)) return null;
+    const min = txLimitFormat.format(low / 100);
+    const range = low === high ? min : min + ' to ' + txLimitFormat.format(high / 100);
+    return `Transmit limit · ${range} dBm (${num(count)} of ${num(total)} frequencies without a disabled flag)`;
+  }
   function driverLimits(row) {
     const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
     return `No initiating transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
@@ -2127,6 +2137,8 @@
         radio.append(element('div', band.band), element('div', `Radio ${band.phy}`));
         const limits = element('td', '');
         limits.append(element('div', span), element('div', inventoryCounts(band)), element('div', driverLimits(band)));
+        const power = transmitLimits(band);
+        if (power) limits.append(element('div', power));
         tr.append(radio, limits);
         return tr;
       }));

@@ -9,6 +9,26 @@ from custom_components.spectrum_observatory.nl80211 import PhyChannel
 
 
 class HardwareTests(unittest.IsolatedAsyncioTestCase):
+    def test_limit_range_counts_distinct_consistent_non_disabled_centers(self):
+        channels = (
+            PhyChannel(0, 1, 5200000, False, tx_limit_mbm=0),
+            PhyChannel(0, 3, 5200000, False, tx_limit_mbm=0),
+            PhyChannel(0, 1, 5220000, False, tx_limit_mbm=-125),
+            PhyChannel(0, 1, 5240000, False, tx_limit_mbm=3000),
+            PhyChannel(0, 3, 5240000, True),
+            PhyChannel(0, 1, 5260000, False, tx_limit_mbm=1800),
+            PhyChannel(0, 3, 5260000, False, tx_limit_mbm=1700),
+            PhyChannel(0, 1, 5280000, False),
+            PhyChannel(1, 1, 5200000, True, tx_limit_mbm=500),
+        )
+        for sequence in (channels, tuple(reversed(channels))):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(first["reported"], 5)
+            self.assertEqual(
+                first["tx_limits"], {"count": 2, "low_mbm": -125, "high_mbm": 0}
+            )
+            self.assertIsNone(second["tx_limits"])
+
     @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_separates_phy_groups_and_disabled_counts(self):
         channels = (
@@ -42,6 +62,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "disabled": 0,
                     "no_ir": 0,
                     "radar_required": 0,
+                    "tx_limits": None,
                 },
                 {
                     "phy": 1,
@@ -52,6 +73,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "disabled": 2,
                     "no_ir": 0,
                     "radar_required": 0,
+                    "tx_limits": None,
                 },
                 {
                     "phy": 1,
@@ -62,6 +84,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "disabled": 0,
                     "no_ir": 0,
                     "radar_required": 0,
+                    "tx_limits": None,
                 },
             ],
         )

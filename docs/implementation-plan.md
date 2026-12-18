@@ -112,7 +112,8 @@ Do not use the private Node test package's version as the release number.
    initiate a scan, a new collection pass or an adapter wake.
 2. For Wi-Fi, distinguish `observations.py` cache counts and operating
    survey data from `wifi_hardware.py` driver centers,
-   [channel restrictions](observation-continuity.md#wi-fi-driver-restrictions) and
+   [channel restrictions](observation-continuity.md#wi-fi-driver-restrictions),
+   [transmit limits](observation-continuity.md#wi-fi-transmit-limits) and
    `wifi_interface_flags.py` administrative flags. `wifi_link.py` checks
    associated-link counters separately. The hardware and link cadences
    are 60 and 20 seconds, respectively. A visible PHY need not have an
