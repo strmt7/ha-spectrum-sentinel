@@ -389,13 +389,17 @@ def _iw_devices(text):
 async def read_wifi_cache(run, previous=None):
     """Read the cache and any channel survey counters without starting a scan."""
     previous = {} if previous is None else previous
-    if sys.platform != "linux" and run is run_iw:
-        return _wifi_reading("unsupported")
+    if run is run_iw:
+        if sys.platform != "linux":
+            previous.clear()
+            return _wifi_reading("unsupported")
+        # iw can omit frequency offsets and BSS receive time. Choose once,
+        # before any I/O, so a failed read never triggers a second transport.
+        if nl80211.native_available():
+            return await _read_native_cache(previous)
     try:
         text = await run("dev")
     except FileNotFoundError:
-        if run is run_iw:
-            return await _read_native_cache(previous)
         previous.clear()
         return _wifi_reading("no_iw")
     except (OSError, TimeoutError):

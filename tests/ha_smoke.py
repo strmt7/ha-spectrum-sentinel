@@ -1338,9 +1338,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     """Run Core's own observer without an uploader, host command or radio."""
     observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
 
-    async def missing_iw(*args):
-        assert args == ("dev",)
-        raise FileNotFoundError
+    async def unexpected_iw(*args):
+        raise AssertionError(f"Core attempted an unnecessary iw command {args}")
 
     def snapshot(active, local, extension, wdev):
         return [
@@ -1355,8 +1354,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         ]
 
     with (
-        patch.object(integration, "run_iw", new=missing_iw),
-        patch.object(observations, "run_iw", new=missing_iw),
+        patch.object(integration, "run_iw", new=unexpected_iw),
+        patch.object(observations, "run_iw", new=unexpected_iw),
         patch.object(
             kernel,
             "read_snapshot",
@@ -1708,9 +1707,7 @@ async def run(config_dir):
                         if row["kind"] != "ha_signal"
                     )
                     [local_wifi] = empty["wifi_sources"]
-                    assert local_wifi["backend"] == (
-                        "iw" if shutil.which("iw") else "nl80211"
-                    ), local_wifi
+                    assert local_wifi["backend"] == "nl80211", local_wifi
                     assert (
                         local_wifi["state"] in {"no_interface", "unavailable"}
                         and local_wifi["count"] is None

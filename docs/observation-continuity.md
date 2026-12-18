@@ -334,6 +334,24 @@ time. See the [source checks](evidence/wifi-airtime/channel-times.json).
 Source and synthetic tests cannot establish the accuracy of firmware
 counters on a physical radio.
 
+## Wi-Fi reader selection
+
+Core checks the [Python socket API](https://docs.python.org/3/library/socket.html)
+before reading Wi-Fi data on Linux. With Generic Netlink and message
+truncation support it uses [nl80211](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html)
+directly. The [kernel commands](https://docs.kernel.org/netlink/specs/nl80211.html)
+for reading interfaces, cached results and surveys are separate from
+triggering a scan. Installing `iw` cannot hide local BSS time or survey
+frequency offsets from this reader. The dashboard may now show
+`radio-<index>` in place of an operating system interface name.
+
+Only a missing Python socket feature selects the bounded `iw` reader.
+A timeout or access denial ends the affected read without a second
+transport. A missing executable in that fallback leaves the cache
+unavailable. The integration does not install software, elevate privileges
+or change the container's device visibility. See the
+[documentation receipts](evidence/wifi-airtime/transport-receipts.json).
+
 ## Wi-Fi driver restrictions
 
 A radio can list 24 centers, mark six disabled and require radar detection

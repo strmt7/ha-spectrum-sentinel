@@ -103,8 +103,8 @@ third-party components keep their own licenses.
   starts again with newer cache records.
 - **Local or relayed Linux Wi-Fi:** Cached access points and signal by primary
   frequency. Adapters can report dBm or a relative value out of 100.
-  Operating-channel busy time and noise appear when the driver provides them. Reads the existing cache through `iw` or through the Linux `nl80211`
-  interface directly. No scan is triggered and no radio settings are
+  Operating-channel busy time and noise appear when the driver provides them. Home Assistant reads the Linux `nl80211` cache directly, even with `iw`
+  installed. It uses `iw` only when Python lacks the required socket API. No scan is triggered and no radio settings are
   changed.[3][9][16] Use a Linux relay if Core can't see the device or read the
   cache.
 - **Dedicated SoapySDR receiver:** FFT bin mean and held peak, reference trace,
@@ -345,8 +345,8 @@ automation events do not include the full evidence arrays for historical rises.
 
 Run these commands from the extracted project directory, on a separate collector
 host or test machine. The Wi-Fi relay needs Python 3.11+ on Linux and a kernel
-that exposes the adapter in that namespace. `iw` is optional: the same fallback
-is used automatically by the relay and Home Assistant. The SDR relay
+that exposes the adapter in that namespace. The relay uses the same reader as Home Assistant.
+Neither retries a denied kernel read through `iw`. The SDR relay
 additionally requires NumPy, SoapySDR Python bindings, and the relevant Soapy
 driver in that Python environment. Install those using the operating system's
 supported package method on the collector only. The integration itself has no

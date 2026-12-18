@@ -5,9 +5,10 @@ import struct
 import sys
 import time
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
-from custom_components.spectrum_observatory import nl80211
+from custom_components.spectrum_observatory import nl80211, observations
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
@@ -537,11 +538,10 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
     @patch("custom_components.spectrum_observatory.observations.sys.platform", "linux")
     @patch(
         "custom_components.spectrum_observatory.observations.asyncio.create_subprocess_exec",
-        side_effect=FileNotFoundError,
+        side_effect=AssertionError("unexpected iw invocation"),
     )
-    async def test_missing_iw_switches_to_native_reports_with_same_aging_and_survey(
-        self, _spawn
-    ):
+    @patch.object(nl80211, "native_available", return_value=True)
+    async def test_native_reports_take_precedence_over_iw(self, _available, _spawn):
         real_read = nl80211.read_snapshot
         kernel = KernelFixture()
         counters = {}
@@ -560,6 +560,7 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                     next_read["interfaces"][0]["survey"][0]["busy_issue"],
                     "baseline" if identity else "unknown_identity",
                 )
+        _spawn.assert_not_called()
         self.assertEqual(first["backend"], "nl80211")
         self.assertEqual(first["state"], "fresh")
         self.assertEqual(first["count"], 2)
@@ -571,14 +572,71 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
     @patch("custom_components.spectrum_observatory.observations.sys.platform", "linux")
     @patch(
         "custom_components.spectrum_observatory.observations.asyncio.create_subprocess_exec",
-        side_effect=FileNotFoundError,
+        side_effect=AssertionError("unexpected iw retry"),
     )
-    async def test_connection_error_is_unavailable_not_zero_activity(self, _spawn):
-        with patch.object(nl80211, "read_snapshot", side_effect=PermissionError):
-            result = await read_wifi_cache(run_iw)
-        self.assertEqual(result["backend"], "nl80211")
-        self.assertEqual(result["state"], "unavailable")
-        self.assertIsNone(result["count"])
+    async def test_native_failure_ends_read_and_resets_counters(self, spawn):
+        for error in (PermissionError(), TimeoutError(), OSError(errno.EPROTO, "dump")):
+            counters = {"old": 1}
+            with (
+                self.subTest(error=error),
+                patch.object(nl80211, "native_available", return_value=True),
+                patch.object(nl80211, "read_snapshot", side_effect=error) as read,
+            ):
+                result = await read_wifi_cache(run_iw, counters)
+                read.assert_called_once_with()
+                self.assertEqual(result["backend"], "nl80211")
+                self.assertEqual(result["state"], "unavailable")
+                self.assertIsNone(result["count"])
+                self.assertEqual(counters, {})
+        spawn.assert_not_called()
+
+    @patch.object(sys, "platform", "linux")
+    async def test_python_socket_features_select_transport_before_io(self):
+        features = dict(
+            AF_NETLINK=16,
+            SOCK_RAW=3,
+            MSG_TRUNC=32,
+            socket=SimpleNamespace(recvmsg=lambda: None),
+        )
+        with patch.object(nl80211, "socket", SimpleNamespace(**features)):
+            self.assertTrue(nl80211.native_available())
+        for missing in features:
+            api = SimpleNamespace(**features)
+            if missing == "socket":
+                api.socket = SimpleNamespace()
+            else:
+                delattr(api, missing)
+            with (
+                self.subTest(missing=missing),
+                patch.object(nl80211, "socket", api),
+                patch.object(nl80211, "read_snapshot") as native,
+                patch.object(observations, "run_iw", AsyncMock(return_value="")) as iw,
+            ):
+                result = await read_wifi_cache(iw)
+                self.assertEqual(
+                    (result["backend"], result["state"]), ("iw", "no_interface")
+                )
+                iw.assert_awaited_once_with("dev")
+                iw.side_effect = FileNotFoundError
+                counters = {"old": 1}
+                self.assertEqual(
+                    (await read_wifi_cache(iw, counters))["state"], "no_iw"
+                )
+                self.assertEqual(counters, {})
+                native.assert_not_called()
+
+    @patch.object(sys, "platform", "win32")
+    async def test_non_linux_skips_both_transports(self):
+        counters = {"old": 1}
+        with (
+            patch.object(nl80211, "read_snapshot") as native,
+            patch.object(observations, "run_iw", AsyncMock()) as iw,
+        ):
+            result = await read_wifi_cache(iw, counters)
+            self.assertEqual(result["state"], "unsupported")
+            self.assertEqual(counters, {})
+            native.assert_not_called()
+            iw.assert_not_awaited()
 
 
 class RelayTests(unittest.TestCase):

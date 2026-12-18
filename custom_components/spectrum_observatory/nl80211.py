@@ -219,6 +219,13 @@ def _unicast_mac(peer):
     return type(peer) is bytes and len(peer) == 6 and any(peer) and not peer[0] & 1
 
 
+def native_available():
+    """Check Python's socket API without touching a device or testing permissions."""
+    return all(
+        hasattr(socket, name) for name in ("AF_NETLINK", "SOCK_RAW", "MSG_TRUNC")
+    ) and callable(getattr(socket.socket, "recvmsg", None))
+
+
 def _kernel_dump(family, command, ifindex, deadline, *, peer=None):
     control = family == GENL_ID_CTRL and command == CTRL_GET_FAMILY and ifindex is None
     interfaces = family > GENL_ID_CTRL and command == GET_INTERFACE and ifindex is None
@@ -234,7 +241,7 @@ def _kernel_dump(family, command, ifindex, deadline, *, peer=None):
         raise ValueError(
             "Only read-only Wi-Fi dumps and targeted station queries are allowed"
         )
-    if not hasattr(socket, "AF_NETLINK"):
+    if not native_available():
         raise OSError(errno.EAFNOSUPPORT, "Generic Netlink requires Linux")
     data = _GENL.pack(command, 2 if control else 1, 0)
     if phy_inventory:

@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.python.org/3/library/socket.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2260a6cd5d2d9bcadc59768fa720d4781ff912c2dc0709d306c5983370e38936",
+    "chars": 134434,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/netlink/specs/nl80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "330b9796e73c93523e06bbecd886e8cac5c5f7fa2379cc103a30dbc85d79f4b1",
+    "chars": 86502,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "995daa49416e4c2145669e3e07a546b863398cb1a9c58c88b3b994acc7671819",
+    "chars": 31838,
+    "reviewable": true
+  }
+]
