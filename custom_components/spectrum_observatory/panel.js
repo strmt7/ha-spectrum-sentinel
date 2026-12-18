@@ -101,29 +101,29 @@
     }
     return pairs;
   }
-  function controllerReadings(row) {
+  function controllerGroups(row) {
     const values = [];
     const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
       .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-      .map(([key, label]) => num(row[key]) + ' ' + label).join(' / ');
-    if (traffic) values.push('Controller messages: ' + traffic);
+      .map(([key, label]) => num(row[key]) + ' ' + label);
+    if (traffic.length) values.push(['Controller messages', traffic]);
     const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
     const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
     const statuses = channelPairs(row.background_status, code => backgroundStatus.has(code));
-    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + num(value) + ' dBm').join(' / ');
+    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + num(value) + ' dBm');
     for (const slot of statuses.keys()) radio.delete(slot);
     for (const slot of averages.keys()) if (!radio.has(slot)) averages.delete(slot);
-    if (radio.size) values.push('Cached background: ' + readings(radio));
-    if (averages.size) values.push('Driver average (estimated): ' + readings(averages));
-    if (statuses.size) values.push([...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code)).join(' / '));
+    if (radio.size) values.push(['Cached background', readings(radio)]);
+    if (averages.size) values.push(['Driver average (estimated)', readings(averages)]);
+    if (statuses.size) values.push(['Channel status', [...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code))]);
     if ((radio.size || statuses.size) && boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)) {
-      values.push('Driver update (background RSSI) ' + eventClock.format(new Date(row.background_updated_ms)));
+      values.push(['Driver update (background RSSI)', [eventClock.format(new Date(row.background_updated_ms))]]);
     }
     const issues = [['nak', 'rejected'], ['can', 'collisions'], ['timeout_ack', 'ACK timeouts'],
       ['timeout_response', 'response timeouts'], ['timeout_callback', 'callback timeouts']]
       .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
       .map(([key, label]) => num(row[key]) + ' ' + label);
-    if (issues.length) values.push('Controller link: ' + issues.join(' / '));
+    if (issues.length) values.push(['Controller link', issues]);
     return values;
   }
   const meshReadings = row => {
@@ -148,7 +148,7 @@
         if (received) values.push('Beacons received ' + received);
       }
     } else if (row.family === 'zwave') {
-      return controllerReadings(row);
+      return controllerGroups(row).map(([label, items]) => label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) values.push(`Cached CCA errors ${errors} · ${num(row.cca_reports)} ${row.cca_reports === 1 ? 'report' : 'reports'}`);
@@ -287,6 +287,10 @@
       #mesh-preview li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
+      #mesh-preview dl { margin: 0; font-variant-numeric: tabular-nums; }
+      #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
+      #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
+      #mesh-preview dd { margin: 0; max-width: 100%; line-height: 1.4; font-size: .9rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
@@ -1400,8 +1404,18 @@
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
-        item.append(element('strong', meshNames.get(row.family)),
-          ...meshReadings(row).map(reading => element('span', reading)));
+        item.append(element('strong', meshNames.get(row.family)));
+        if (row.family === 'zwave') {
+          const list = element('dl', '');
+          for (const [label, readings] of controllerGroups(row)) {
+            const group = element('div', '');
+            group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
+            list.append(group);
+          }
+          item.append(list);
+        } else {
+          item.append(...meshReadings(row).map(reading => element('span', reading)));
+        }
         const context = [row.source, meshCoverage(row)].filter(Boolean).join(' · ');
         if (context) item.append(element('small', context));
         return item;

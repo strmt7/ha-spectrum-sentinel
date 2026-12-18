@@ -1353,6 +1353,11 @@ test('Z-Wave background values, driver estimates and host counters keep distinct
   const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const evidence = () => root.querySelector('#coverage-rows').textContent;
+  const preview = root.querySelector('#mesh-preview');
+  assert.deepEqual([...preview.querySelectorAll('dt')].map(el => el.textContent),
+    ['Cached background', 'Driver average (estimated)', 'Channel status', 'Driver update (background RSSI)', 'Controller link']);
+  assert.deepEqual([...preview.querySelectorAll('dd')].slice(0, 4).map(el => el.textContent),
+    ['ch 0 124 dBm', 'ch 2 -95 dBm', 'ch 0 -89 dBm', 'ch 2 -94.5 dBm'].map(value => value.replace('94.5', (94.5).toLocaleString())));
   assert.match(evidence(), /ch 0 124 dBm.*ch 2 -95 dBm/);
   assert.match(evidence(), /Driver average.*ch 0 -89 dBm.*ch 2 -94[.,]5 dBm/);
   assert.match(evidence(), /ch 1 receiver saturated.*ch 3 no signal detected/);

@@ -308,6 +308,12 @@ const root = panel.shadowRoot;
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const preview = root.querySelector('#mesh-preview');
   const text = preview.textContent;
+  const levels = [...preview.querySelectorAll('dd')].filter(el => el.textContent.includes('dBm'));
+  if (levels.length !== 4 || levels.some(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length !== 1;
+  })) return next('Split Z-Wave value and unit');
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
   const box = preview.getBoundingClientRect();
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
