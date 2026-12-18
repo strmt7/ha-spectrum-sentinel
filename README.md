@@ -1,7 +1,18 @@
 # Spectrum Sentinel for Home Assistant
 
 Spectrum Observatory is the Home Assistant integration in this repository.
-Start on **Overview** for Wi-Fi and Bluetooth activity. It also shows up to
+Start on **Overview**. Choose **Inspect Wi-Fi**, **Inspect Bluetooth** or
+**Inspect sensor reports** to jump to the available observations in
+**Radio sources**. If nothing is reporting, **Check available sources**
+shows which paths Home Assistant can use. Open **Settings** to choose
+passive sources. Leave External receivers closed unless you already run a
+sender on another host.
+
+When Home Assistant reports signal strength, the overview shows up to
+three anonymized readings in dBm. The time beside each bar is the age of
+the Home Assistant report. A sensor may repeat an older measurement.
+
+The Wi-Fi preview shows up to
 three Wi-Fi channels ranked by cached access-point count. If no channel counts
 are available, it can show adapter busy time or the local driver's frequency
 inventory, labeled separately from activity. **Radio sources**

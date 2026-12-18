@@ -705,7 +705,13 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     new_digest = sha256(new_key.encode("ascii")).hexdigest()
     runtime = entry.runtime_data
     options = {**(entry.options or entry.data), "key_digest": new_digest}
-    assert hass.config_entries.async_update_entry(entry, options=options)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = flow["data_schema"]({})
+    sender = shown["external_receivers"]
+    assert sender["collector_enabled"] and "collector_key" not in sender
+    sender["collector_key"] = new_key
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert saved["type"] == "create_entry" and dict(entry.options) == options
     assert not runtime.digest, "A committed key change left the prior feed active"
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and entry.runtime_data.digest == new_digest
@@ -739,9 +745,13 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
                     await reply.text(),
                 )
     runtime = entry.runtime_data
-    assert hass.config_entries.async_update_entry(
-        entry, options={**options, "key_digest": ""}
-    )
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = flow["data_schema"]({})
+    # A browser autofilling the old key must never prevent revocation.
+    shown["external_receivers"].update(collector_enabled=False, collector_key=new_key)
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert saved["type"] == "create_entry"
+    assert dict(entry.options) == {**options, "key_digest": ""}
     assert not runtime.digest, "Disabling the feed left the prior credential effective"
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     assert entry.runtime_data is not runtime and not entry.runtime_data.digest

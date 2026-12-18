@@ -8,7 +8,7 @@ native menu, and loads no third-party resources.
 
 | View | Primary question | Primary output |
 | --- | --- | --- |
-| Overview | What's nearby? | Wi-Fi and Bluetooth activity |
+| Overview | What's reporting? | Nearby activity, signal readings and a shortcut to the source |
 | Live spectrum | What's being measured? | Trace, baseline and waterfall |
 | Surveys | What did we record? | Measured bins, times and gaps |
 | Radio sources | What's available? | Wi-Fi and Bluetooth charts |
@@ -26,7 +26,7 @@ and source information stack inside the available Home Assistant panel width.
 
 ## Visual language
 
-Blue marks Wi-Fi counts or received power only within their separate scales,
+Teal marks Wi-Fi counts or received power only within their separate scales,
 plum marks Bluetooth and optionally displayed peak power, and amber marks a
 sustained rise. Legends, line patterns, and status text never depend on color
 alone. Tabular numbers, quiet rules and flat surfaces keep data readable.

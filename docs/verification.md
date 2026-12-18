@@ -116,7 +116,11 @@ change by 16 or more on an 8-bit channel and return exactly. No pixel there
 may drift by that much on restoration. Small raster differences never count
 as evidence of a mark. The browser also inspects a Bluetooth gap and
 returns the cursor to the newest check on desktop and phone. Captures
-contain only labeled synthetic fixtures.
+contain only labeled synthetic fixtures. A sensor-only fixture checks
+three signed dBm readings on desktop and phone, then follows the shortcut
+to the corresponding receiver path and checks focus and visibility. The
+job also verifies the fixture URL and title and checks Chrome's console
+for warnings and errors.
 The Marketplace upgrade rehearsal
 starts from the released `v0.16.0` and verifies retained entry settings and
 credentials after restarting the new integration.

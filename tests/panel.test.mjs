@@ -383,6 +383,29 @@ test('overview leads with observed channels, never with a missing spectrum recei
   assert.equal(root.querySelector('#signal-status').textContent, 'No measured spectrum · RF monitoring unavailable');
 });
 
+test('overview distinguishes a quiet receiver, delayed reports, paused intake and first setup', async t => {
+  let snapshot = { ...live, alarm: false, power_sources: [{ id: 'one', state: 'observing' }] };
+  const { root, requests } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('signal-status').textContent, /no sustained rise/i);
+  assert.match(get('next-step-title').textContent, /measuring live power/i);
+  for (const [data, explanation] of [
+    [{ feed_enabled: true, power_sources: [{ id: 'one', state: 'stale' }] }, /stale.*receiver host/],
+    [{ feed_enabled: true }, /access key.*receiver host/],
+    [{ receiver_health: { state: 'disabled', expected: 1 } }, /paused.*sender/i],
+    [{}, /separate spectrum receiver/],
+  ]) {
+    snapshot = { ...empty, ...data };
+    get('refresh').click();
+    await tick();
+    assert.match(get('next-step-detail').textContent, explanation);
+    assert.equal(get('go-spectrum').dataset.live, 'false');
+    assert.equal(get('example-spectrum').hidden, true);
+  }
+  assert.ok(requests.every(r => r.view === 'summary'));
+});
+
 test('sensor-only overview shows reported dBm and jumps to evidence without another request', async t => {
   const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
   let snapshot = { ...empty, receiver_paths: pathView(report, { ...report, source: 'HA signal 2', signal_dbm: -92 }) };
@@ -394,7 +417,8 @@ test('sensor-only overview shows reported dBm and jumps to evidence without anot
   assert.equal(get('trend-empty').hidden, true);
   assert.match(plot.textContent, /HA signal 1.*-67 dBm.*HA signal 2.*-92 dBm/s);
   assert.deepEqual([...plot.querySelectorAll('meter')].map(m => [m.min,m.max,m.value]), [[-100,0,-67],[-100,0,-92]]);
-  assert.match(get('signal-detail').textContent, /2 signal sensors/);
+  assert.match(get('signal-status').textContent, /2 signal sensors/);
+  assert.equal(get('overview-sensors').textContent, '2 recent reports');
   assert.equal(get('go-sources').textContent, 'Inspect sensor reports');
   get('go-sources').click();
   assert.equal(root.activeElement.id, 'paths-table');
@@ -406,6 +430,8 @@ test('sensor-only overview shows reported dBm and jumps to evidence without anot
   await tick();
   assert.equal(plot.hidden, true);
   assert.equal(plot.querySelectorAll('meter').length, 0);
+  assert.equal(get('overview-sensor-row').hidden, true);
+  assert.equal(get('overview-sensors').textContent, '');
   assert.doesNotMatch(plot.textContent, /HA signal 1|-67/);
   assert.equal(get('trend-empty').hidden, false);
   snapshot = { ...empty, receiver_paths: pathView(report) };
@@ -692,6 +718,26 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
+test('coverage follows actual driver fields across interfaces and drops stale reports', async t => {
+  const local = live.wifi_sources[0];
+  const iface = { name: 'other', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 2412, busy_pct: 0 }] };
+  const source = { ...local, interfaces: [{ ...local.interfaces[0], survey: [] }, iface] };
+  const snapshot = { ...live, wifi_sources: [source] };
+  const { root } = mount(t, () => snapshot);
+  const values = () => Array.from(root.querySelectorAll('#measurements dd'), el => el.textContent);
+  await tick();
+  assert.deepEqual(values(), ['Reported', 'No report', 'Reported', 'Reported']);
+  iface.survey[0] = { frequency_mhz: 2412, busy_pct: 101, noise_dbm: -89 };
+  snapshot.power_sources = [{ state: 'unknown' }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.deepEqual(values(), ['No report', 'Reported', 'Reported', 'No report']);
+  source.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.deepEqual(values(), Array(4).fill('No report'));
+});
+
 test('a denied AP dump can still supply an operating-channel survey', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], state: 'unavailable', channels: [] };
@@ -700,6 +746,7 @@ test('a denied AP dump can still supply an operating-channel survey', async t =>
   await tick();
   assert.match(root.querySelector('#wifi-survey').textContent, /Operating channel.*23[.,]2% busy/);
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
+  assert.equal(root.querySelector('#go-sources').textContent, 'Inspect Wi-Fi');
   iface.survey = [{ frequency_mhz: 2412, noise_dbm: -95, busy_pct: 101 }];
   root.querySelector('#refresh').click();
   await tick();
@@ -1200,7 +1247,8 @@ test('receiver paths show only reported finite HA signal strength without implyi
   assert.equal(when.textContent, 'HA reported 3 s ago');
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(root.querySelector('#trace path.current'), null);
-  assert.match(root.querySelector('#signal-status').textContent, /No measured spectrum.*monitoring unavailable/);
+  assert.equal(root.querySelector('#signal-status').textContent, '1 signal sensor is reporting');
+  assert.match(root.querySelector('#signal-detail').textContent, /No measured spectrum.*monitoring unavailable/);
 
   paths = pathView(
     { ...report, state: 'stale', method: 'iw' },

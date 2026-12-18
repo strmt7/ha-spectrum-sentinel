@@ -145,16 +145,16 @@
         --ink: var(--primary-text-color, light-dark(#18243b, #eef3fa));
         --muted: var(--secondary-text-color, light-dark(#4c5b70, #bcc9da));
         --panel: var(--ha-card-background, var(--card-background-color, light-dark(#fff, #1a2535)));
-        --page: var(--primary-background-color, light-dark(#eef3fa, #121c2a));
+        --page: var(--primary-background-color, light-dark(#f5f8fb, #0e1826));
         --line: color-mix(in srgb, var(--ink) 17%, var(--panel));
-        --wave: light-dark(#2356a5, #a4c4ff);
-        --ble: light-dark(#714595, #e2b9fb);
+        --wave: light-dark(#006f70, #70e0d8);
+        --ble: light-dark(#7141ae, #dfb5ff);
         --ref: var(--muted);
         --wash: color-mix(in srgb, var(--panel) 91%, var(--wave));
         --neutral-wash: color-mix(in srgb, var(--panel) 85%, var(--page));
         --alert: light-dark(#8b420b, #ffc68a);
         --positive: light-dark(#206b61, #98dcc4);
-        --radius: 15px;
+        --radius: 11px;
         display: block;
         min-height: 100%;
         container-type: inline-size;
@@ -199,31 +199,34 @@
       button:disabled { cursor: wait; opacity: .65; }
       #go-sources, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
       #go-sources:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
-      main { max-width: 1280px; margin-inline: auto; padding: 13px clamp(12px, 3cqw, 32px) 44px; }
-      .workspaces { display: flex; flex-wrap: wrap; gap: 2px 7px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+      main { max-width: 1280px; margin-inline: auto; padding: 0 clamp(12px, 3cqw, 32px) 44px; }
+      .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+      .app-actions :is(.action, button) { border-color: transparent; padding-inline: 8px; }
+      #go-sources::after, #go-spectrum::after { content: '→'; margin-inline-start: 10px; }
+      .workspaces { display: flex; flex-wrap: wrap; gap: 2px 7px; background: var(--panel); padding-block: 4px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
       .workspaces button {
         border: 0; border-bottom: 2px solid transparent; border-radius: 0;
         margin-bottom: -1px; background: transparent; color: var(--muted); white-space: nowrap;
         padding-inline: 14px; font-weight: 630;
       }
-      .workspaces button[aria-selected='true'] { color: var(--wave); border-bottom-color: currentColor; background: var(--wash); }
+      .workspaces button[aria-selected='true'] { color: var(--wave); border-bottom-color: currentColor; }
       .workspaces button:hover { background: var(--wash); color: var(--ink); }
       .strip {
         display: flex; justify-content: space-between; align-items: center; gap: 4px 16px;
-        flex-wrap: wrap; margin-bottom: 15px; padding: 11px 15px; border-radius: 10px;
-        border: 1px solid var(--line); background: var(--neutral-wash);
+        flex-wrap: wrap; margin-bottom: 15px; padding: 8px 0; border-radius: 6px;
+        border: 1px solid transparent;
       }
       .strip strong { font-size: .94rem; display: block; }
       .strip strong::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-inline-end: 8px; vertical-align: .09em; }
       .strip[data-tone='active'] strong::before { background: var(--positive); }
-      .strip[data-tone='warning'] { border-color: color-mix(in srgb, var(--alert) 46%, var(--panel)); background: color-mix(in srgb, var(--alert) 8%, var(--panel)); }
+      .strip[data-tone='warning'] { padding-inline: 12px; border-color: color-mix(in srgb, var(--alert) 46%, var(--panel)); background: color-mix(in srgb, var(--alert) 8%, var(--panel)); }
       .strip[data-tone='warning'] strong::before { background: var(--alert); }
       #signal-detail, #as-of { font-size: .83rem; }
       #signal-detail { margin-top: 2px; }
       .receiver-watch { padding: 8px 14px; margin: -5px 0 15px; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
       .receiver-watch[data-fault='true'] { border-color: var(--alert); color: var(--ink); }
       h1, h2, h3, p, figure { margin: 0; }
-      h1 { font-size: 1.85rem; font-weight: 720; line-height: 1.15; letter-spacing: -.035em; }
+      h1 { font-size: clamp(1.7rem, 3cqw, 2.25rem); font-weight: 740; line-height: 1.15; letter-spacing: -.035em; }
       h2 { font-size: 1.18rem; font-weight: 690; line-height: 1.26; letter-spacing: -.02em; }
       h3 { font-size: 1rem; font-weight: 670; line-height: 1.35; }
       p { max-width: 72ch; }
@@ -231,19 +234,24 @@
       time, .numeric, output, .axis { font-variant-numeric: tabular-nums; }
       .intro { padding-block: 9px 19px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
       #sensor-preview { overflow-wrap: anywhere; }
+      #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list li { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
-      #sensor-preview meter { accent-color: var(--positive); }
+      #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
+      #sensor-preview meter::-moz-meter-bar { background: var(--positive); }
       .section-note { margin-top: 6px; font-size: .92rem; }
-      .overview-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(230px, 1fr); gap: 17px; align-items: start; }
+      .overview-layout { display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(270px, 1fr); gap: 17px; align-items: start; }
       .sheet { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(13px, 2.2cqw, 24px); }
       .activity-sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent); }
       .source-roster { padding-block: 20px; }
+      #measurements { font-size: .88rem; margin: 8px 0; }
+      #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; padding-block: 6px; }
+      #measurements dd { margin: 0; color: var(--muted); font-weight: 620; }
+      #measurements dd[data-present="true"] { color: var(--positive); }
+      #measurements dd[data-present="true"]::before { content: '✓ '; }
       .roster { margin: 11px 0 15px; }
       .roster > div { padding: 11px 0; border-bottom: 1px solid var(--line); }
-      .roster dt { font-weight: 650; }
-      .roster dd { font-size: .89rem; margin: 1px 0 0 19px; color: var(--muted); }
-      .status-dot { display: inline-block; vertical-align: .1em; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-inline-end: 11px; }
-      .wifi-dot { background: var(--wave); } .ble-dot { background: var(--ble); } .mesh-dot { background: var(--positive); }
+      .roster dt { display: flex; align-items: center; font-weight: 680; }
+      .roster dd { font-size: .89rem; margin: 2px 0 0 29px; color: var(--muted); }
       .next-step { margin-top: 17px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 15px; align-items: center; }
       .next-step svg { width: 30px; height: 30px; color: var(--wave); }
       .next-step p { margin-top: 4px; font-size: .91rem; }
@@ -396,7 +404,8 @@
         .app-inner strong { font-size: .92rem; }
         .app-actions { margin-inline-start: 0; }
         .brand-mark { width: 24px; height: 24px; }
-        .workspaces button { padding-inline: 8px; }
+        .workspaces .nav-icon, .app-actions .nav-icon { display: none; }
+        .workspaces button { padding-inline: 7px; }
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
@@ -410,15 +419,15 @@
       <ha-menu-button id="menu"></ha-menu-button>
       <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="1" y="1" width="26" height="26" rx="7"/><path d="M6 14h3l2.5-5 3.5 10 3-7 2 2h2"/></svg>
       <strong>Spectrum Observatory</strong>
-      <div class="app-actions"><a id="settings-link" class="action secondary" href="/config/integrations/integration/spectrum_observatory">Settings</a><button id="refresh" type="button">Refresh</button></div>
+      <div class="app-actions"><a id="settings-link" class="action secondary" href="/config/integrations/integration/spectrum_observatory"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z"/></svg>Settings</a><button id="refresh" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg>Refresh</button></div>
     </div></header>
     <main>
       <div id="workspaces" class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
-        <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview">Overview</button>
-        <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum">Live spectrum</button>
-        <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys">Surveys</button>
-        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources">Radio sources</button>
-        <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events">Events</button>
+        <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10"/></svg>Overview</button>
+        <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Live spectrum</button>
+        <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Surveys</button>
+        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Radio sources</button>
+        <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
       </div>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <p class="receiver-watch" id="receiver-watch" role="status" hidden></p>
@@ -451,10 +460,19 @@
           <aside class="sheet source-roster" aria-labelledby="roster-title">
             <h2 id="roster-title">What’s reporting</h2>
             <dl class="roster">
-              <div><dt><i class="status-dot wifi-dot" aria-hidden="true"></i>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
-              <div><dt><i class="status-dot ble-dot" aria-hidden="true"></i>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
-              <div><dt><i class="status-dot mesh-dot" aria-hidden="true"></i>Mesh networks</dt><dd id="overview-mesh">Waiting for an update</dd></div>
+              <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd id="overview-mesh">Waiting for an update</dd></div>
             </dl>
+            <h2>Measurement coverage</h2>
+            <dl id="measurements">
+              <div><dt>Wi-Fi busy time</dt><dd id="measure-busy"></dd></div>
+              <div><dt>Wi-Fi noise</dt><dd id="measure-noise"></dd></div>
+              <div><dt>Wi-Fi or sensor RSSI</dt><dd id="measure-signal"></dd></div>
+              <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
+            </dl>
+            <p class="muted">Based on current reports visible to you. Hardware may support more.</p>
           </aside>
         </div>
         <section class="sheet next-step" aria-labelledby="next-step-title">
@@ -650,7 +668,39 @@
     `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
     row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
   );
-  function signalSummary(data, wifi, ble, hasPower, sensorCount) {
+  // Pure snapshot projection shared by the overview and adapter inspector.
+  function wifiObservers(sources) {
+    const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
+      key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`,
+      ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
+    })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
+    return observers.map(observed => {
+      const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
+      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
+      return { ...observed, surveyReading: survey, measuredBusy };
+    });
+  }
+
+  function observationModel(data, evidenceViewer) {
+    const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
+    const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
+    const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
+    const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
+    const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
+    const hasPower = data.power_sources.some(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
+    const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
+    const adapters = wifiObservers(data.wifi_sources);
+    const measurements = {
+      busy: adapters.some(adapter => adapter.measuredBusy),
+      noise: adapters.some(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
+      signal: sensors.length > 0 || adapters.some(adapter => adapter.state === 'fresh' &&
+        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm))),
+      power: hasPower,
+    };
+    return { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements };
+  }
+
+  function signalSummary(data, wifi, ble, hasPower, sensorCount, hasSurvey) {
     if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
@@ -662,8 +712,9 @@
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
-      return ['Sensors reporting · No measured spectrum · RF monitoring unavailable', summary + ' through Home Assistant. Live power needs a separate receiver.', 'quiet'];
+      return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
+    if (hasSurvey) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
@@ -1207,27 +1258,25 @@
     }
 
     #overview(data, online) {
-      const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
-      const paths = this.#evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
-      const mesh = paths?.filter(row => row.kind === 'mesh_cache' && row.state === 'reported') ?? [];
-      const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
-      const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
-      const hasPower = data.power_sources.some(row => row.state !== 'stale');
-      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower);
-      const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
+      const { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements } = observationModel(data, this.#evidenceViewer);
+      for (const [key, present] of Object.entries(measurements)) {
+        const value = this.$('measure-' + key);
+        value.dataset.present = String(online && present);
+        value.textContent = online ? (present ? 'Reported' : 'No report') : 'Unavailable';
+      }
+      const hasSurvey = measurements.busy || measurements.noise;
       this.#sensorPreview(sensors, data.at);
-      const sensorOnly = sensors.length && !wifi.length && !Number.isFinite(bleCount) && !hasPower && data.alarm == null;
-      this.#text('signal-status', sensorOnly && title.startsWith('No measured spectrum') ? 'Sensors reporting · ' + title : title);
-      const sensorSummary = sensors.length === 1 ? '1 signal sensor is reporting' : num(sensors.length) + ' signal sensors are reporting';
-      this.#text('signal-detail', sensorOnly ? sensorSummary + ' through Home Assistant. Live power needs a separate receiver.' : detail);
-      const [label, target] = wifi.length ? ['Inspect Wi-Fi', 'wifi-title']
+      const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower, sensors.length, hasSurvey);
+      this.#text('signal-status', title);
+      this.#text('signal-detail', detail);
+      const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
         : ['Check available sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
       this.$('strip').dataset.tone = tone;
-      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : 'Not reporting';
+      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : hasSurvey ? 'Operating channel only' : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage : 'Unavailable');
@@ -1239,19 +1288,24 @@
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
-      this.#text('next-step-detail', hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.' : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
+      this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
+        : hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.'
+        : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
+        : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
         : data.feed_enabled ? 'Input is enabled. Check the sender’s access key and destination on its receiver host.'
-        : 'Live power needs a separate spectrum receiver. Passive observations work without one.');
+        : 'A separate spectrum receiver can measure power by frequency. Preview a simulated trace before setting one up.');
       this.$('settings-link').hidden = !this.#evidenceViewer;
     }
 
     #sensorPreview(rows, now) {
+      this.$('overview-sensor-row').hidden = !rows.length;
+      this.#text('overview-sensors', rows.length ? num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       const shown = rows.slice(0, 3);
       const low = Math.min(-100, ...shown.map(row => Math.floor(row.signal_dbm / 10) * 10));
       const high = Math.max(0, ...shown.map(row => Math.ceil(row.signal_dbm / 10) * 10));
       this.$('sensor-preview').hidden = !shown.length;
       this.#text('sensor-note', shown.length ? (rows.length > 3 ? 'First three reports. ' : '') +
-        'Scale ' + num(low) + ' to ' + num(high) + ' dBm. Report times can repeat older readings.' : '');
+        'Scale ' + num(low) + ' to ' + num(high) + ' dBm. Higher values indicate stronger signals.' : '');
       this.$('sensor-readings').replaceChildren(...shown.map(row => {
         const mark = meterRow(row.source, row.signal_dbm, high, dbm(row.signal_dbm), low);
         const stamp = element('div', age(row.at, now));
@@ -1262,20 +1316,18 @@
     }
 
     #wifi(sources) {
-      const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
-        key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`,
-        ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
-      })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
+      const observers = wifiObservers(sources);
       const observed = observers.find(item => item.key === this.#wifiSelection)
         || observers.find(item => item.state === 'fresh' && item.channels?.length)
+        || observers.find(item => item.measuredBusy || Number.isFinite(item.surveyReading?.noise_dbm))
         || observers.find(item => item.state === 'fresh') || observers[0];
       this.$('wifi-control').hidden = !observers.length;
       this.#select(this.$('wifi-select'), observers.map(item => [item.key, item.label]), observed?.key ?? '');
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
-      const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
-      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
+      const survey = observed?.surveyReading;
+      const measuredBusy = observed?.measuredBusy;
       this.$('wifi-survey').hidden = !survey;
       this.#text('wifi-survey', survey ? `Operating channel · ${num(survey.frequency_mhz)} MHz · ${measuredBusy ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
@@ -1911,8 +1963,11 @@
       const valid = rows.some(row => Number.isFinite(row.wifi) || Number.isFinite(row.ble));
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
       this.$('trend-empty').hidden = valid || sensorOnly;
-      this.#text('trend-title', sensorOnly ? 'Sensor reports' : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Home Assistant reports each sensor separately. No additional scan is needed.' : 'Wi-Fi and Bluetooth observations over the last 20 minutes.');
+      this.$('sensor-preview').dataset.primary = String(sensorOnly);
+      this.$('sensor-title').hidden = sensorOnly;
+      this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
+      this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
+      this.#text('trend-note', sensorOnly ? 'Times show when Home Assistant received each report. A sensor can repeat an older reading.' : 'Wi-Fi and Bluetooth observations over the last 20 minutes.');
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
