@@ -60,6 +60,12 @@
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] } } : { ...overview };
+    if (mode === 'learning') {
+      Object.assign(data, { feed_enabled: true,
+        power: { ...power, id: 'studio', baseline_db: null, baseline_reason: 'reference', baseline_target: 8,
+          capture_mode: 'burst', waterfall: series.slice(-3) },
+        power_sources: [{ id: 'studio', state: 'learning', measured_at: now, baseline_frames: 3 }] });
+    }
     if (mode === 'live-recovery') {
       Object.assign(data, { alarm: true, feed_enabled: true, power: { ...power, id: 'studio' },
         power_sources: [{ id: 'attic', state: 'stale', measured_at: now - 233 },

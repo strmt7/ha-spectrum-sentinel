@@ -234,6 +234,26 @@ and [keyboard focus persistence](https://www.w3.org/WAI/ARIA/apg/practices/keybo
 See the [source review](survey-recovery-receipts.json). Browser checks alone
 cannot establish screen reader behavior or first-time comprehension.
 
+## Baseline learning
+
+During learning, the selected power detail includes the detector's frame
+target and a reason code. On first use the panel explains when rise detection
+begins. A changed frequency grid, unit, session, power reference or capture
+profile takes precedence over a break in observation continuity or expiry.
+The first applicable reason explains why comparison stopped. It cannot
+identify a physical cause. A sequence gap alone clears a detection streak
+and keeps the baseline. The reason and target disappear from detail once the
+baseline is ready. Older responses retain the eight-frame display.
+
+The [W3C status technique](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
+informs the atomic status message. The changing count stays outside it to
+[limit repetitive announcements](https://www.w3.org/WAI/WCAG21/Understanding/status-messages.html).
+The DOM test checks node stability. The hosted `baseline-phone.png` check
+uses three synthetic reports, a changed power reference and a live trace
+without a baseline curve. Isolated Core checks the reason and absence of
+the reference ID. These checks do not establish screen reader behavior or
+user comprehension.
+
 ## Live receiver recovery
 
 The panel keeps an explicit power source ID through stale readings and

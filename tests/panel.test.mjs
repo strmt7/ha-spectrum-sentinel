@@ -1781,6 +1781,43 @@ test('Overview uses the same receiver priority as automatic live power', async t
   }
 });
 
+test('learning explains the selected baseline without announcing every new frame', async t => {
+  const timers = controlTimers(t);
+  const source = { ...live.power_sources[0], state: 'learning', baseline_frames: 2 };
+  const power = { ...frame, baseline_db: null, baseline_reason: 'reference', baseline_target: 10 };
+  const { root } = mount(t, () => ({ ...live, alarm: null, power, power_sources: [source] }), {}, false, 'spectrum');
+  await tick();
+  const note = root.getElementById('baseline-note');
+  const progress = root.getElementById('baseline-status');
+  assert.equal(note.getAttribute('role'), 'status');
+  assert.equal(note.getAttribute('aria-atomic'), 'true');
+  assert.match(note.textContent, /power reference changed.*sdr.*10 comparable reports/);
+  const text = note.firstChild;
+  source.baseline_frames++;
+  await timers.advance(1);
+  assert.equal(progress.textContent, '3 / 10 frames');
+  assert.equal(note.firstChild, text);
+  for (const [reason, message] of [
+    ['grid', /frequencies changed/], ['unit', /unit changed/], ['capture', /capture details changed/],
+    ['session', /new capture session/], ['expired', /reading expired/], ['continuity', /interrupted/],
+  ]) {
+    power.baseline_reason = reason;
+    await timers.advance(1);
+    assert.match(note.textContent, message);
+  }
+  delete power.baseline_target;
+  power.baseline_reason = 'private unknown';
+  await timers.advance(1);
+  assert.match(note.textContent, /^Rise detection for sdr starts after 8 comparable reports/);
+  delete power.baseline_reason;
+  await timers.advance(1);
+  assert.equal(progress.textContent, '3 / 8 frames');
+  source.state = 'observing';
+  await timers.advance(1);
+  assert.equal(note.textContent, '');
+  assert.equal(progress.textContent, 'Monitoring');
+});
+
 test('pinned live receiver stays independent of a rise elsewhere across loss, return and explicit recovery', async t => {
   const timers = controlTimers(t);
   const current = { ...live.power_sources[1], state: 'observing' };

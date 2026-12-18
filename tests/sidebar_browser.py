@@ -1542,6 +1542,35 @@ def exercise(root, session, output):
     print(
         "PASS: live receiver selection preserves rise attribution and keyboard recovery"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('learning', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-spectrum').click();
+        requestAnimationFrame(() => {
+          get('rf-body').scrollIntoView({block:'start',behavior:'instant'});
+          requestAnimationFrame(() => {
+            const note = get('baseline-note');
+            const box = note.getBoundingClientRect();
+            next(box.top >= 0 && box.bottom < innerHeight && box.height > 0 &&
+              document.documentElement.scrollWidth <= innerWidth + 1 &&
+              note.textContent.includes('power reference changed') &&
+              note.textContent.includes('studio starts after 8 comparable reports') &&
+              get('baseline-status').textContent === '3 / 8 frames' &&
+              !!get('trace').querySelector('.current') && !get('trace').querySelector('.reference'));
+          });
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Learning explanation, progress or current trace missing")
+    (output / "baseline-phone.png").write_bytes(screenshot(root, session, 320, 1080))
 
     post(
         "/goog/cdp/execute",

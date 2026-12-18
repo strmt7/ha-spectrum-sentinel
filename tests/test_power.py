@@ -66,6 +66,42 @@ class FeedTests(unittest.TestCase):
         for i in range(8):
             self.submit(NOW + i)
 
+    def test_learning_explanation_is_scoped_to_the_current_track(self):
+        uid = "receiver_upstairs"
+        stream = {
+            "mode": "continuous",
+            "session": "private",
+            "sequence": 1,
+            "window_s": 1,
+        }
+        for change, expected in (
+            ({"step_hz": 1000}, "grid"),
+            ({"unit": "dB relative"}, "unit"),
+            ({"acquisition": {**stream, "session": "other"}}, "session"),
+            ({"acquisition": {**stream, "sequence": 2, "window_s": 2}}, "capture"),
+            ({"acquisition": None}, "capture"),
+            ({"acquisition": {**stream, "sequence": 3}}, "initial"),
+        ):
+            with self.subTest(change=change):
+                self.feed = PowerFeed()
+                self.submit(NOW, acquisition=stream)
+                self.submit(NOW + 1, **change)
+                self.submit(NOW + 1, source="other")
+                detail = self.feed.detail(uid, NOW + 1)
+                self.assertEqual(detail["baseline_reason"], expected)
+                self.assertEqual(detail["baseline_target"], 8)
+                self.assertNotIn("private", repr(detail))
+                self.assertEqual(
+                    self.feed.detail("other", NOW + 1)["baseline_reason"], "initial"
+                )
+                self.assertNotIn("baseline_reason", repr(self.feed.summary(NOW + 1)))
+                self.assertIsNone(self.feed.detail(uid, NOW + 1 + POWER_TTL))
+                expired = NOW + 1 + POWER_TTL
+                self.submit(expired, source="other")
+                self.assertEqual(
+                    self.feed.detail("other", expired)["baseline_reason"], "expired"
+                )
+
     def test_reference_change_restarts_baseline_without_a_false_rise(self):
         settings = {"mode": "burst", "window_s": 0.1}
         a, b = ({**settings, "reference_id": key * 32} for key in ("a", "b"))
@@ -79,11 +115,17 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(self.status(NOW + 10), "learning")
             self.assertIsNone(self.feed.alarm(NOW + 10))
             detail = self.feed.detail("receiver_upstairs", NOW + 10)
+            self.assertEqual(detail["baseline_reason"], "reference")
+            self.assertNotIn("a" * 32, repr(detail))
+            self.assertNotIn("b" * 32, repr(detail))
             self.assertEqual(len(detail["waterfall"]), 3)
             self.assertIsNone(detail["baseline_db"])
             for i in range(11, 19):
                 self.submit(NOW + i, [-55 if i < 16 else -35] * 8, acquisition=new)
             self.assertTrue(self.feed.alarm(NOW + 18))
+            learned = self.feed.detail("receiver_upstairs", NOW + 18)
+            self.assertNotIn("baseline_reason", learned)
+            self.assertNotIn("baseline_target", learned)
             self.submit(NOW + 19, acquisition=old)
             self.assertIsNone(self.feed.alarm(NOW + 19))
             self.assertEqual(self.status(NOW + 19), "learning")
@@ -140,6 +182,7 @@ class FeedTests(unittest.TestCase):
             epoch.return_value = 2
             self.assertIsNone(send(11, 10, True))
             self.assertEqual(self.status(10), "learning")
+            self.assertEqual(self.feed.detail(uid, 10)["baseline_reason"], "continuity")
             self.assertIsNone(self.feed.alarm(10))
             for i in range(11, 20):
                 self.assertIsNone(send(i + 1, i, i >= 18))

@@ -210,7 +210,8 @@ class PowerRise:
 
 
 class _Track:
-    def __init__(self, frame, deadline, epoch):
+    def __init__(self, frame, deadline, epoch, reason):
+        self.learning_reason = reason
         self.epoch = epoch
         self.latest = frame
         self.baseline = deque(maxlen=BASELINE_WINDOW)
@@ -222,6 +223,28 @@ class _Track:
         self.rise_region = None
         self.missing_windows = 0
         self.update(frame, deadline)
+
+    def reset_reason(self, frame, steady, epoch):
+        """Return the first reason this report needs its own baseline."""
+        previous = self.latest
+        if frame.grid != previous.grid:
+            return "unit" if frame.unit != previous.unit else "grid"
+        if frame.capture_profile != previous.capture_profile:
+            before, after = previous.acquisition, frame.acquisition
+            if before and after and before.mode == after.mode:
+                if before.session != after.session:
+                    return "session"
+                if before.reference_id != after.reference_id:
+                    return "reference"
+            return "capture"
+        if self.epoch != epoch:
+            return "continuity"
+        if (
+            frame.measured_at - previous.measured_at >= previous.freshness_s
+            or self.stale(steady, epoch)
+        ):
+            return "expired"
+        return None
 
     def update(self, frame, deadline, missing=0):
         self.latest = frame
@@ -367,14 +390,9 @@ class PowerFeed:
                 self._retired.replace(
                     frame.source, key, self._tracks.pop(key).latest.measured_at
                 )
-        if (
-            old is None
-            or frame.grid != old.latest.grid
-            or frame.capture_profile != old.latest.capture_profile
-            or frame.measured_at - old.latest.measured_at >= old.latest.freshness_s
-            or old.stale(steady, epoch)
-        ):
-            self._tracks[frame.source] = _Track(frame, deadline, epoch)
+        reason = "initial" if old is None else old.reset_reason(frame, steady, epoch)
+        if reason is not None:
+            self._tracks[frame.source] = _Track(frame, deadline, epoch, reason)
         else:
             old.update(frame, deadline, missing)
         if not already_elevated:
@@ -449,7 +467,16 @@ class PowerFeed:
         frame = track.latest
         peak_hz, peak_db = frame.peak
         index = track.rise_index
+        learning = (
+            {
+                "baseline_reason": track.learning_reason,
+                "baseline_target": BASELINE_FRAMES,
+            }
+            if track.state == "learning"
+            else {}
+        )
         return {
+            **learning,
             "id": source,
             "measured_at": frame.measured_at,
             "start_hz": frame.start_hz,

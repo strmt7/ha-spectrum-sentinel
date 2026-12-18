@@ -2252,6 +2252,12 @@ async def run(config_dir):
                                 source="isolated",
                             )
                             assert check["alarm"] is (False if index == 7 else None)
+                            if index == 7:
+                                assert "baseline_reason" not in check["power"]
+                                assert "baseline_target" not in check["power"]
+                            else:
+                                assert check["power"]["baseline_reason"] == "reference"
+                                assert check["power"]["baseline_target"] == 8
                             assert len(check["power"]["waterfall"]) == (
                                 8 if index == 7 else 3
                             )

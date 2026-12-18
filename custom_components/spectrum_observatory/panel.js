@@ -859,6 +859,7 @@
         </div>
         <div id="rf-body" hidden>
           <dl class="metrics numeric"><div><dt>Strongest mean bin</dt><dd id="peak">—</dd></div><div><dt>Frequency</dt><dd id="peak-freq">—</dd></div><div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div><div><dt>Baseline</dt><dd id="baseline-status">—</dd></div></dl>
+          <div id="baseline-note" role="status" aria-atomic="true"></div>
           <p id="capture-summary" class="muted capture-note"></p>
           <figure>
             <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
@@ -1373,6 +1374,16 @@
       if (current) return current;
     }
   }
+
+  const baselineReasons = new Map([
+    ['grid', 'The measured frequencies changed.'],
+    ['unit', 'The power unit changed.'],
+    ['session', 'A new capture session started.'],
+    ['reference', 'The reported power reference changed.'],
+    ['capture', 'The capture details changed.'],
+    ['continuity', 'Monitoring was interrupted.'],
+    ['expired', 'The previous reading expired.'],
+  ]);
 
   function powerRecovery(sources, selected, enabled) {
     const pinned = sources.find(row => row.id === selected);
@@ -2018,7 +2029,13 @@
         this.#text('peak', `${num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', mhz(frame.peak_hz));
         this.#text('bin-size', `${num(frame.step_hz / 1000)} kHz`);
-        this.#text('baseline-status', source?.state === 'learning' ? `${source.baseline_frames ?? 0} / 8 frames` : stateName(source?.state));
+        const learning = source?.state === 'learning';
+        const target = Number.isSafeInteger(frame.baseline_target) && frame.baseline_target > 0 ? frame.baseline_target : 8;
+        this.#text('baseline-status', learning ? `${source.baseline_frames ?? 0} / ${target} frames` : stateName(source?.state));
+        const reason = baselineReasons.get(frame.baseline_reason);
+        this.#text('baseline-note', learning
+          ? `${reason ? reason + ' ' : ''}Rise detection for ${frame.id} starts after ${target} comparable reports.`
+          : '');
         this.#text('rf-unit', `${frame.unit} per bin · frequency in MHz`);
         this.$('peak-control').hidden = !frame.peak_hold_db;
         const capture = frame.capture_mode === 'continuous' ? 'Continuous capture' : frame.capture_mode === 'burst' ? 'Short capture' : '';
@@ -3049,7 +3066,7 @@
       this.$('heat-scale').replaceChildren();
       this.$('bin').removeAttribute('aria-valuetext');
       this.#lastSource = undefined;
-      for (const id of ['cursor-value', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
+      for (const id of ['cursor-value', 'baseline-note', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
     }
 
     #clearSurvey() {
