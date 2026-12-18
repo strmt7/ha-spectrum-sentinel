@@ -609,7 +609,10 @@ seconds after startup or reload before counting as missing. The binary sensor is
 reporting, and unavailable when the watch is unconfigured, the feed is disabled,
 or the first reports are still pending during the grace period. A receiver can
 be reporting while its power baseline is still learning. The sidebar shows the
-coverage state separately from the RF power-rise status.
+coverage state separately from the RF power-rise status. Open **Receiver
+coverage** on Overview to inspect a missing receiver by ID. The monitoring
+count includes both configured and additional reporting IDs in its total.
+Only receivers with a current baseline can detect rises.
 
 When a collector explicitly declares a nominal report interval, the freshness
 period is three report intervals, with a four-second minimum. The bundled

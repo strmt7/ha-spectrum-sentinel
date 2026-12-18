@@ -236,14 +236,25 @@ cannot establish screen reader behavior or first-time comprehension.
 
 ## Receiver coverage
 
-When two or more receivers have reported, Overview uses the same summary
-as the receiver selector. Each control identifies the source and its state
+Overview and the receiver selector combine the power summary with expected
+IDs from the receiver watch. An ID appears once, with exact case preserved.
+Overview shows shortcuts for multiple receivers or a single expected receiver
+without a report. Each control identifies the source and its state
 in text. The range spans the first and last reported bin centers. It says
 nothing about sensitivity, gaps in time or frequencies between bins.
 Stale sources show no range. The monitor count includes receivers checking
 a possible rise. A sustained rise always takes priority. The denominator
-counts sources in the summary, excluding expected receivers that have
-never reported. Receiver health tracks those separately.
+counts the union of reported and expected IDs. The separate health message
+counts only expected receivers and includes reporting receivers still learning.
+
+The panel takes startup, missing and paused states from Core. It runs no
+second timer. It distinguishes waiting after a reload from a missing report
+that warrants checking the sender and its exact ID. A paused input can leave
+a remote sender running. In line with [W3C feedback guidance](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o4p10-status-feedback/),
+the [status message](https://www.w3.org/WAI/WCAG21/Understanding/status-messages.html)
+updates in place. The hosted `missing-receiver-phone.png` check selects
+a never-seen ID alongside a live receiver at 320 CSS pixels. The isolated
+Core check selects a waiting ID and verifies it has no power detail.
 
 The controls use [native buttons](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 in [name order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html).

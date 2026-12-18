@@ -1011,6 +1011,10 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
         admin, next(ids), DOMAIN + "/snapshot", view="power", source="rotated-fixture"
     )
     assert disabled["power"] is None and not disabled["power_sources"]
+    assert disabled["receiver_health"]["state"] == "disabled"
+    assert all(
+        row["state"] == "disabled" for row in disabled["receiver_health"]["receivers"]
+    )
     for route in ("power", "telemetry"):
         async with client.post(
             f"{ORIGIN}/api/{DOMAIN}/{route}", headers={"X-Spectrum-Key": new_key}
@@ -1449,6 +1453,20 @@ async def run(config_dir):
                     assert empty["alarm"] is None and not empty["power_sources"]
                     assert empty["receiver_health"]["state"] == "waiting"
                     assert empty["receiver_health"]["fault"] is None
+                    [waiting] = empty["receiver_health"]["receivers"]
+                    assert waiting["id"] == "isolated" and waiting["state"] == "waiting"
+                    pending = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="power",
+                        source=waiting["id"],
+                    )
+                    assert pending["power"] is None and not pending["power_sources"]
+                    assert pending["receiver_health"]["receivers"] == [waiting]
+                    print(
+                        "PASS: scoped selection of a waiting receiver exposes no trace"
+                    )
                     paths = empty["receiver_paths"]
                     assert paths["version"] == 1, paths
                     assert managed_paths(empty), (

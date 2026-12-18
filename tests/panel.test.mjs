@@ -1816,6 +1816,74 @@ test('mixed receiver coverage keeps monitoring separate from learning and stale 
   assert.equal(root.activeElement, get('tab-spectrum'));
 });
 
+test('expected receivers remain selectable through startup, outage, first report and pause', async t => {
+  const timers = controlTimers(t);
+  const id = 'Probe_A';
+  let state = 'waiting';
+  const { root, requests } = mount(t, () => {
+    const reported = state === 'reporting';
+    return { ...empty, feed_enabled: state !== 'disabled',
+      receiver_health: { state: state === 'missing' ? 'fault' : state, expected: 1,
+        fault: state === 'missing', reporting: Number(reported), receivers: [{ id, state }] },
+      power_sources: reported ? [{ id, state: 'learning', baseline_frames: 1 }] : [],
+      // An inconsistent legacy reply must not turn a watch entry into a reading.
+      power: { ...frame, id, baseline_db: null },
+    };
+  });
+  const get = id => root.getElementById(id);
+  await tick();
+  const button = get('power-coverage').querySelector('button');
+  assert.match(button.textContent, /Probe_A.*Expected receiver.*Waiting for first report/);
+  assert.match(get('next-step-detail').textContent, /startup or reload/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('go-spectrum').dataset.live, 'false');
+  button.focus();
+  state = 'missing';
+  await timers.advance(1);
+  assert.equal(root.activeElement, button);
+  assert.match(button.textContent, /No report received/);
+  assert.match(get('receiver-watch').textContent, /not reporting: Probe_A/);
+  button.click();
+  await tick();
+  assert.equal(requests.at(-1).source, id);
+  assert.ok(get('rf-body').hidden);
+  assert.match(get('rf-empty').textContent, /Probe_A.*receiver host.*ID exactly/);
+  assert.equal(get('receiver').value, id);
+  state = 'reporting';
+  await timers.advance(1);
+  assert.equal(get('rf-body').hidden, false);
+  assert.equal(get('receiver').options.length, 2);
+  assert.equal(get('receiver').value, id);
+  assert.match(get('baseline-note').textContent, /Probe_A/);
+  state = 'disabled';
+  await timers.advance(1);
+  assert.ok(get('rf-body').hidden);
+  assert.equal(get('trace').childElementCount, 0);
+  assert.match(get('rf-empty').textContent, /paused.*sender/);
+  assert.match(get('receiver').selectedOptions[0].textContent, /Input paused/);
+  assert.equal(get('receiver-watch').dataset.fault, 'false');
+  assert.ok(get('receiver-auto').hidden);
+});
+
+test('missing expected IDs count once alongside current sources without claiming their bands', async t => {
+  const current = { ...live.power_sources[0], id: 'probe', state: 'observing' };
+  const { root } = mount(t, () => ({ ...live, alarm: false, power_sources: [current], power: null,
+    receiver_health: { expected: 2, reporting: 1, state: 'fault', fault: true,
+      receivers: [{ id: 'Probe', state: 'missing' }, { id: 'probe', state: 'reporting' }] },
+  }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.match(get('signal-status').textContent, /Monitoring 1 of 2 receivers/);
+  assert.equal(get('power-coverage').childElementCount, 2);
+  const missing = [...get('power-coverage').children].find(item => item.dataset.id === 'Probe').firstElementChild;
+  assert.match(missing.textContent, /^ProbeExpected receiverNo report received$/);
+  assert.doesNotMatch(missing.textContent, /MHz/);
+  missing.click();
+  await tick();
+  assert.match(get('rf-empty').textContent, /from Probe.*probe is reporting/);
+  assert.equal(get('receiver-auto').hidden, false);
+});
+
 test('coverage preserves rise attribution and clears obsolete shortcuts on removal and disconnect', async t => {
   const timers = controlTimers(t);
   let rows = [...live.power_sources];

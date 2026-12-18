@@ -1620,6 +1620,42 @@ def exercise(root, session, output):
     ):
         raise AssertionError("Keyboard inspection showed another receiver")
     print("PASS: mixed receiver coverage and keyboard inspection at 320 CSS pixels")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('missing-power', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        const buttons = get('power-coverage').querySelectorAll('button');
+        if (buttons.length !== 2 || !buttons[0].textContent.includes('No report received') ||
+            buttons[0].textContent.includes('MHz') ||
+            !get('signal-status').textContent.includes('Monitoring 1 of 2')) return next(false);
+        buttons[0].click();
+        requestAnimationFrame(() => {
+          get('rf-welcome').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+          requestAnimationFrame(() => {
+            const box = get('rf-empty').getBoundingClientRect();
+            next(get('receiver').value === 'attic_receiver_north' && get('rf-body').hidden &&
+              get('rf-empty').textContent.includes('studio is reporting') &&
+              get('rf-empty').textContent.includes('match the receiver ID exactly') &&
+              !get('receiver-auto').hidden && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
+              document.documentElement.scrollWidth <= innerWidth + 1);
+          });
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Missing receiver unavailable or another source substituted"
+        )
+    (output / "missing-receiver-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: expected receiver without a report stays selectable on phone")
 
     post(
         "/goog/cdp/execute",

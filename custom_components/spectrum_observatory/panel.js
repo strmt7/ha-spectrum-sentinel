@@ -564,7 +564,8 @@
       #power-coverage small { color: var(--muted); font-size: .83rem; font-weight: 450; }
       #power-coverage span { color: var(--positive); font-size: .85rem; }
       #power-coverage [data-state="elevated"] span { color: var(--alert); }
-      #power-coverage :is([data-state="learning"], [data-state="stale"]) span { color: var(--muted); }
+      #power-coverage :is([data-state="learning"], [data-state="stale"], [data-state="waiting"], [data-state="disabled"]) span { color: var(--muted); }
+      #power-coverage [data-state="missing"] span { color: var(--alert); }
       .next-step svg { width: 30px; height: 30px; color: var(--wave); }
       .next-step p { margin-top: 4px; font-size: .91rem; }
       .section-top { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -1295,7 +1296,8 @@
     const setup = paths?.filter(meshSetup) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
-    const power = preferredPower(data.power_sources);
+    const receivers = data.receivers ?? data.power_sources;
+    const power = preferredPower(receivers);
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const observers = wifiObservers(data.wifi_sources);
@@ -1311,7 +1313,7 @@
     const antennaOnly = !hasBands && antennaRows(data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
     const scanners = scannerSummary(data.ble, paths);
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
   function signalSummary(data, model) {
@@ -1327,10 +1329,10 @@
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) {
       const monitored = data.power_sources.filter(row => row.state === 'observing' || row.state === 'candidate').length;
-      const total = data.power_sources.length;
+      const total = model.receivers.length;
       if (monitored && monitored < total) {
         return [`Monitoring ${monitored} of ${total} receivers · no sustained rise`,
-          'Rise detection excludes receivers with stale readings or a baseline still in progress.', 'active'];
+          'Rise detection excludes receivers with stale or missing readings and those still learning a baseline.', 'active'];
       }
       return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     }
@@ -1391,6 +1393,32 @@
     }
   }
 
+  // A watch entry alone carries no power data. Keep the reported rows first
+  // so automatic selection continues to match Core on equal priority.
+  const pendingReceivers = new Map([
+    ['waiting', 'Waiting for first report'],
+    ['missing', 'No report received'],
+    ['disabled', 'Input paused'],
+  ]);
+
+  function receiverRoster(data) {
+    const rows = new Map(data.power_sources.map(row => [row.id, row]));
+    for (const { id, state } of data.receiver_health?.receivers ?? []) {
+      if (!rows.has(id) && pendingReceivers.has(state)) rows.set(id, { id, state });
+    }
+    return [...rows.values()];
+  }
+
+  function pendingReceiver(sources) {
+    return sources.find(row => row.state === 'missing') ?? sources.find(row => pendingReceivers.has(row.state));
+  }
+
+  function receiverAdvice(row) {
+    if (row.state === 'waiting') return `Waiting for the first report from ${row.id} after startup or reload.`;
+    if (row.state === 'missing') return `No report has arrived from ${row.id}. Check the sender on its receiver host and match the receiver ID exactly.`;
+    if (row.state === 'disabled') return 'Receiver input is paused. The sender may still be running on its own host.';
+  }
+
   const baselineReasons = new Map([
     ['grid', 'The measured frequencies changed.'],
     ['unit', 'The power unit changed.'],
@@ -1409,6 +1437,8 @@
       let message;
       if (!pinned) {
         message = `${selected} is no longer listed.`;
+      } else if (pendingReceivers.has(pinned.state)) {
+        message = receiverAdvice(pinned);
       } else if (pinned.state === 'stale') {
         message = `The last power reading from ${selected} is stale.`;
         if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
@@ -1417,16 +1447,19 @@
       }
       if (alternative) message += ` ${alternative.id} is reporting. Automatic selection prioritizes a rise.`;
       else if (!pinned || pinned.state === 'stale') message += ' Check the sender on its receiver host.';
-      return { title: 'Selected receiver unavailable', message, canSwitch: !!alternative, preview: !current };
+      const title = pendingReceivers.get(pinned?.state) ?? 'Selected receiver unavailable';
+      return { title, message, canSwitch: !!alternative, preview: !current };
     }
     if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };
+    const expected = pendingReceiver(sources);
+    if (expected) return { title: pendingReceivers.get(expected.state), message: receiverAdvice(expected), preview: true };
     const message = sources.some(row => row.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.'
       : enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.';
     return { title: 'Live spectrum needs a receiver', message, preview: true };
   }
 
-  function receiverOptions(sources, pinned) {
-    const options = sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`]);
+  function receiverOptions(sources, pinned, labels) {
+    const options = sources.map(s => [s.id, `${s.id} · ${labels?.get(s.state) ?? stateName(s.state)}`]);
     if (pinned && !sources.some(row => row.id === pinned)) options.unshift([pinned, `${pinned} · Unavailable`]);
     return options;
   }
@@ -1437,7 +1470,11 @@
     const { power, sweep, ...summary } = data;
     const valid = (detail, sources, requested) => detail && (!requested || detail.id === requested) &&
       detail.state !== 'stale' && !sources?.some(row => row.id === detail.id && row.state === 'stale');
-    if (view === 'power') summary.power = valid(power, data.power_sources, powerId) ? power : null;
+    summary.receivers = receiverRoster(data);
+    if (view === 'power') {
+      const row = summary.receivers.find(source => source.id === power?.id);
+      summary.power = !pendingReceivers.has(row?.state) && valid(power, summary.receivers, powerId) ? power : null;
+    }
     if (view === 'survey') summary.sweep = valid(sweep, data.sweep_sources, surveyId) ? sweep : null;
     return summary;
   }
@@ -2025,13 +2062,13 @@
       this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
-      const sources = data.power_sources;
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
       const model = observationModel(data, this.#evidenceViewer);
+      const sources = model.receivers;
       this.#overview(data, online, model);
       this.#watch(data.receiver_health);
       const selected = online ? this.#selected : '';
-      const options = receiverOptions(sources, selected);
+      const options = receiverOptions(sources, selected, pendingReceivers);
       this.$('receiver-control').hidden = !options.length;
       this.#select(this.$('receiver'), [['', 'Auto · rise first'], ...options], selected);
       const frame = data.power;
@@ -2111,7 +2148,8 @@
 
     #powerCoverage(sources) {
       const list = this.$('power-coverage');
-      const rows = sources.length > 1 ? [...sources].sort((a, b) => a.id.localeCompare(b.id)) : [];
+      const show = sources.length > 1 || pendingReceivers.has(sources[0]?.state);
+      const rows = show ? [...sources].sort((a, b) => a.id.localeCompare(b.id)) : [];
       const focused = this.shadowRoot.activeElement;
       const existing = new Map(Array.from(list.children, item => [item.dataset.id, item]));
       const ids = new Set(rows.map(row => row.id));
@@ -2138,12 +2176,13 @@
         const button = item.firstElementChild;
         const [, range, status] = button.children;
         button.dataset.state = state;
-        const bounds = state === 'stale' ? 'No current readings'
+        const bounds = pendingReceivers.has(state) ? 'Expected receiver'
+          : state === 'stale' ? 'No current readings'
           : Number.isFinite(start) && Number.isFinite(end) && end >= start
             ? start === end ? mhz(start) : `${mhz(start)} – ${mhz(end)}`
             : 'Frequency range unavailable';
         if (range.textContent !== bounds) range.textContent = bounds;
-        const label = stateName(state);
+        const label = pendingReceivers.get(state) ?? stateName(state);
         if (status.textContent !== label) status.textContent = label;
         const description = `Inspect ${id} · ${bounds} · ${label}`;
         if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
@@ -2348,12 +2387,14 @@
         : model.hasInventory ? 'Channel activity is unknown. Check enabled sources in Settings for Wi-Fi cache data or a Bluetooth scanner.'
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
-      this.#powerCoverage(online ? data.power_sources : []);
-      const multiple = online && data.power_sources.length > 1;
-      this.#text('next-step-title', multiple ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
+      this.#powerCoverage(online ? model.receivers : []);
+      const multiple = online && model.receivers.length > 1;
+      const pending = pendingReceiver(model.receivers);
+      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
       this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
         : multiple && hasPower ? 'Choose a receiver to inspect its readings. Ranges show the first and last measured bin centers.'
         : hasPower ? 'The collector runs on the receiver host. Open the spectrum to inspect power by frequency over time.'
+        : pending ? receiverAdvice(pending)
         : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
         : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
         : data.feed_enabled ? 'Input is enabled. Check the sender’s access key and destination on its receiver host.'
@@ -2700,7 +2741,7 @@
         this.#text('receiver-watch', 'Receiver watch paused · collector input disabled');
         return;
       }
-      const missing = health.receivers.filter(r => r.state === 'stale' || r.state === 'missing').map(r => r.id);
+      const missing = (health.receivers ?? []).filter(r => r.state === 'stale' || r.state === 'missing').map(r => r.id);
       const coverage = `${num(health.reporting)} of ${num(health.expected)} expected receivers reporting`;
       const detail = missing.length ? ` · not reporting: ${missing.join(', ')}` : health.state === 'waiting' ? ' · waiting for first reports' : '';
       this.#text('receiver-watch', `Coverage · ${coverage}${detail}`);
