@@ -284,6 +284,30 @@ The IDs remain distinct. The browser never changes the watch or links
 physical devices. The hosted `receiver-id-phone.png` case keeps the fault
 visible and the missing ID selected despite a similar live source.
 
+## Watch removal and input revocation
+
+A saved list supplies the default when the external receiver section is
+collapsed. Home Assistant's [text selector](https://github.com/home-assistant/frontend/blob/dev/src/components/ha-selector/ha-selector-text.ts)
+can report an empty optional value as undefined. The [form](https://github.com/home-assistant/frontend/blob/dev/src/components/ha-form/ha-form.ts)
+propagates that value and [Core defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#defaults-and-suggested-values)
+can put the saved list back when the field is omitted. The explicit clear
+control appears only when there are saved IDs. It defaults off, takes
+precedence over the text field and is never stored in the entry.
+
+The [options flow](https://contributors.home-assistant.io/core/integrations/options-flow/)
+saves the full set of preferences. An explicit switch from enabled to
+disabled revokes input even when the submitted watch list fails ID validation.
+In that case the last saved IDs remain unless the clear control is selected.
+Setup, ordinary edits, rotation and re-enabling still validate the list.
+An invalid submission during rotation leaves existing settings active.
+
+The isolated Core test combines invalid IDs and an autofilled key with
+disablement, checks both routes after reload, requires an explicit key to
+resume and clears the watch while keeping the feed enabled. It then saves
+a new watch. The cold restart test checks that a collapsed form preserves
+the migrated list with the clear control off. These exercise Core forms
+and synthetic senders. They do not operate an installed receiver service.
+
 ## Baseline learning
 
 During learning, the selected power detail includes the detector's frame

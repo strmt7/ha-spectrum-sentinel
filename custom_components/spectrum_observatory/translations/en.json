@@ -69,12 +69,14 @@
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "New receiver access key",
-              "expected_receivers": "Receivers to watch for missing reports"
+              "expected_receivers": "Receivers to watch for missing reports",
+              "clear_receiver_watch": "Clear the receiver watch on save"
             },
             "data_description": {
-              "collector_enabled": "Keep this on only for senders you set up.",
+              "collector_enabled": "If you turn off reports with an invalid receiver list, the key is revoked and the previous list is kept.",
               "collector_key": "Leave blank to keep the current key. If you replace it, update each sender on its own host.",
-              "expected_receivers": "Optional. Enter up to eight source IDs separated by commas, for example attic, Studio_2. Match capitalization exactly."
+              "expected_receivers": "Optional. Enter up to eight source IDs separated by commas, for example attic, Studio_2. Match capitalization exactly.",
+              "clear_receiver_watch": "Remove all expected IDs and ignore the list above. This stops missing-report warnings. It does not turn off reports or stop senders."
             }
           }
         }

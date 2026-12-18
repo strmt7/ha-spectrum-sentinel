@@ -604,6 +604,15 @@ either ID. Leave the list empty if no receiver should be watched. Listed IDs res
 fixed-band feed slots. The Bluetooth and Wi-Fi observations and the sequential
 sweep feed cannot satisfy this watch.
 
+To stop missing-report warnings, select **Clear the receiver watch on save**
+in the integration options. This removes every expected ID, ignores the list
+in that submission and leaves the input switch under your control. To stop
+accepting reports, turn off **Allow external receiver reports** and save.
+If you disable an active input with an invalid list, the integration revokes
+the key and keeps the previous list unless you explicitly clear the watch.
+Re-enabling input requires entering a key. Manage sender services separately
+on their own hosts.
+
 Use **Expected RF receiver not reporting** for a separate advisory notification
 when a listed collector stops supplying fresh measured-power frames. A
 previously reporting ID turns stale at its deadline. A never-seen ID waits 15

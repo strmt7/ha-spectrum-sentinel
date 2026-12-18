@@ -23,6 +23,7 @@ HA_SIGNAL = "use_ha_signal_strength"
 MESH = "use_mesh_diagnostics"
 WIFI = "use_local_wifi"
 ENABLE_FEED = "collector_enabled"
+CLEAR_WATCH = "clear_receiver_watch"
 KEY = "collector_key"
 DIGEST = "key_digest"
 EXTERNAL = "external_receivers"
@@ -33,10 +34,21 @@ def preferences(entry):
     return entry.options or entry.data
 
 
-def _schema(current, *, expand_receiver=False):
+def _schema(current, *, expand_receiver=False, can_clear=False):
     expected = current.get(EXPECTED_RECEIVERS, ())
     if not isinstance(expected, str):
         expected = ", ".join(expected)
+    receiver_fields = {
+        probatio.Required(ENABLE_FEED, default=bool(current.get(DIGEST))): bool,
+        probatio.Optional(KEY): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        ),
+        probatio.Optional(EXPECTED_RECEIVERS, default=expected): TextSelector(),
+    }
+    if can_clear:
+        # Empty optional text can be omitted by the frontend. A separate
+        # action distinguishes removal from submitting a collapsed section.
+        receiver_fields[probatio.Optional(CLEAR_WATCH, default=False)] = bool
     return probatio.Schema(
         {
             probatio.Required(BLE, default=current.get(BLE, True)): bool,
@@ -46,19 +58,7 @@ def _schema(current, *, expand_receiver=False):
                 WIFI, default=current.get(WIFI, sys.platform == "linux")
             ): bool,
             probatio.Optional(EXTERNAL, default=dict): section(
-                probatio.Schema(
-                    {
-                        probatio.Required(
-                            ENABLE_FEED, default=bool(current.get(DIGEST))
-                        ): bool,
-                        probatio.Optional(KEY): TextSelector(
-                            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                        ),
-                        probatio.Optional(
-                            EXPECTED_RECEIVERS, default=expected
-                        ): TextSelector(),
-                    }
-                ),
+                probatio.Schema(receiver_fields),
                 {"collapsed": not expand_receiver},
             ),
         }
@@ -75,13 +75,21 @@ def _validate(user_input, current):
         DIGEST: "",
     }
     errors = {}
-    try:
-        result[EXPECTED_RECEIVERS] = list(
-            parse_receiver_ids(receiver.get(EXPECTED_RECEIVERS, ""))
-        )
-    except ReceiverListError as error:
-        errors[EXPECTED_RECEIVERS] = error.code
-    if receiver.get(ENABLE_FEED, bool(current.get(DIGEST))):
+    enabled = receiver.get(ENABLE_FEED, bool(current.get(DIGEST)))
+    if receiver.get(CLEAR_WATCH):
+        result[EXPECTED_RECEIVERS] = []
+    else:
+        try:
+            result[EXPECTED_RECEIVERS] = list(
+                parse_receiver_ids(receiver.get(EXPECTED_RECEIVERS, ""))
+            )
+        except ReceiverListError as error:
+            if current.get(DIGEST) and not enabled:
+                # An unrelated watch edit must not block explicit revocation.
+                result[EXPECTED_RECEIVERS] = list(current.get(EXPECTED_RECEIVERS, ()))
+            else:
+                errors[EXPECTED_RECEIVERS] = error.code
+    if enabled:
         new_key = receiver.get(KEY, "")
         if new_key and KEY_FORMAT.fullmatch(new_key):
             result[DIGEST] = sha256(new_key.encode("ascii")).hexdigest()
@@ -146,7 +154,9 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=_schema(
-                _shown(current, user_input), expand_receiver=bool(errors)
+                _shown(current, user_input),
+                expand_receiver=bool(errors),
+                can_clear=bool(current.get(EXPECTED_RECEIVERS)),
             ),
             errors=errors,
         )

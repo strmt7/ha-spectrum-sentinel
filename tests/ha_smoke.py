@@ -961,6 +961,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     shown = flow["data_schema"]({})
     sender = shown["external_receivers"]
     assert sender["collector_enabled"] and "collector_key" not in sender
+    assert sender["clear_receiver_watch"] is False
     invalid = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
@@ -1017,8 +1018,10 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     runtime = entry.runtime_data
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     shown = flow["data_schema"]({})
-    # A browser autofilling the old key must never prevent revocation.
-    shown["external_receivers"].update(collector_enabled=False, collector_key=new_key)
+    # Neither a browser-autofilled key nor an invalid watch edit can veto revocation.
+    shown["external_receivers"].update(
+        collector_enabled=False, collector_key=new_key, expected_receivers="bad id"
+    )
     saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
     assert saved["type"] == "create_entry"
     assert dict(entry.options) == {**options, "key_digest": ""}
@@ -1038,13 +1041,60 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
             f"{ORIGIN}/api/{DOMAIN}/{route}", headers={"X-Spectrum-Key": new_key}
         ) as reply:
             assert reply.status == 404, (route, reply.status)
-    assert hass.config_entries.async_update_entry(entry, options=options)
+    # Once disabled, normal validation applies. No implicit reuse of the revoked key.
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = flow["data_schema"]({})
+    sender = shown["external_receivers"]
+    assert sender["expected_receivers"] == "isolated"
+    assert not sender["collector_enabled"] and "collector_key" not in sender
+    sender["expected_receivers"] = "bad id"
+    rejected = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert (
+        rejected["type"] == "form"
+        and rejected["errors"]["base"] == "invalid_receiver_id"
+    )
+    sender.update(collector_enabled=True, expected_receivers="isolated")
+    rejected = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert rejected["type"] == "form" and rejected["errors"]["base"] == "invalid_key"
+    assert not entry.runtime_data.digest
+    sender["collector_key"] = new_key
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert saved["type"] == "create_entry" and dict(entry.options) == options
     await asyncio.wait_for(hass.async_block_till_done(), 5)
     runtime = entry.runtime_data
     assert runtime.digest == new_digest
-    assert hass.config_entries.async_update_entry(
-        entry, options={**options, "expected_receivers": ["rotated-fixture"]}
+    print(
+        "PASS: malformed watch edits cannot block revocation or silently restore input"
     )
+
+    # Clearing the watch is independent of disabling input and is never persisted as a flag.
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = flow["data_schema"]({})
+    shown["external_receivers"].update(
+        clear_receiver_watch=True, expected_receivers="bad id"
+    )
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert saved["type"] == "create_entry"
+    assert dict(entry.options) == {**options, "expected_receivers": []}
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    runtime = entry.runtime_data
+    assert runtime.digest == new_digest
+    cleared = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+    assert (
+        cleared["feed_enabled"]
+        and cleared["receiver_health"]["state"] == "not_configured"
+    )
+    assert cleared["receiver_health"]["receivers"] == []
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = flow["data_schema"]({})
+    assert "clear_receiver_watch" not in shown["external_receivers"]
+    shown["external_receivers"]["expected_receivers"] = "rotated-fixture"
+    print(
+        "PASS: clearing a receiver watch preserves input and removes the one-time control"
+    )
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert saved["type"] == "create_entry"
+    assert dict(entry.options) == {**options, "expected_receivers": ["rotated-fixture"]}
     assert not runtime.digest, (
         "A previous configuration stayed active with the same key"
     )
