@@ -26,7 +26,13 @@ class Simulation:
     @property
     def calls(self):
         with self._lock:
-            return list(self._trace)
+            return [operation for _, _, operation in self._trace]
+
+    @property
+    def timeline(self):
+        """Completion tick, request number and operation, including failed calls."""
+        with self._lock:
+            return tuple(self._trace)
 
     @property
     def quarantined(self):
@@ -98,7 +104,7 @@ class Simulation:
             return False
         self._now += 1
         self._expire(completing=lease)
-        self._trace.append(operation)
+        self._trace.append((self._now, lease.request, operation))
         return lease.fault != operation
 
     def _retire(self, lease, result):
@@ -111,6 +117,34 @@ class Simulation:
             if not self._call(lease, "release") or not self._call(lease, "verify"):
                 return self._retire(lease, "quarantined")
         return self._retire(lease, result)
+
+    def _ordered(self, jobs):
+        return sorted(jobs, key=lambda job: (job.deadline, job.request))
+
+    def _cleanup_fits(self, jobs, after):
+        # The single fake dispatcher must serialize release and verification.
+        return all(
+            after + 2 * slot <= job.deadline
+            for slot, job in enumerate(self._ordered(jobs), start=1)
+        )
+
+    def _cancel_one(self, lease):
+        if lease in self._acquired:
+            # Inserting this cleanup first may push an earlier deadline out
+            # of reach. Move only the necessary prefix ahead of this lease.
+            others = self._ordered(self._acquired - {lease})
+            urgent = 0
+            for slot, job in enumerate(others, start=1):
+                if job.deadline >= lease.deadline:
+                    break
+                if self._now + 2 + 2 * slot > job.deadline:
+                    urgent = slot
+            for job in others[:urgent]:
+                if self._leases.owns(job):
+                    self._cleanup(job, "cancelled")
+            if not self._leases.owns(lease):
+                return "quarantined"
+        return self._cleanup(lease, "cancelled")
 
     def step(self, lease):
         """Pause after acquisition so another client or clock can intervene."""
@@ -127,12 +161,16 @@ class Simulation:
                     lease.key, replace(lease.intent, duration_ms=remaining), self._now
                 )
             ):
-                return self._cleanup(lease, "cancelled")
+                return self._cancel_one(lease)
             if not started:
+                if not self._cleanup_fits(self._acquired | {lease}, self._now + 1):
+                    return self._retire(lease, "cancelled")
                 if not self._call(lease, "acquire"):
                     return self._retire(lease, "quarantined")
                 self._acquired.add(lease)
                 return "acquired"
+            if not self._cleanup_fits(self._acquired - {lease}, self._now + 3):
+                return self._cancel_one(lease)
             received = self._call(lease, "receive")
             return self._cleanup(lease, "verified" if received else "cancelled")
 
@@ -150,15 +188,14 @@ class Simulation:
                 self._registry = self._registry.revoke(lease.key)
             elif cause == "shutdown":
                 self._closed = True
-                for other in self._leases.current():
-                    if other is not lease and self._leases.owns(other):
-                        self._cleanup(other, "cancelled")
-            elif cause not in ("disconnect", "crash"):
-                raise ValueError("Unknown cancellation")
-            if not self._leases.owns(lease):
+                for job in self._ordered(self._leases.current()):
+                    if self._leases.owns(job):
+                        self._cleanup(job, "cancelled")
                 return (
                     "quarantined"
                     if lease.key.domain in self._leases.quarantined
                     else "cancelled"
                 )
-            return self._cleanup(lease, "cancelled")
+            elif cause not in ("disconnect", "crash"):
+                raise ValueError("Unknown cancellation")
+            return self._cancel_one(lease)

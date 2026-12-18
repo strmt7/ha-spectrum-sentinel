@@ -240,6 +240,31 @@ unverified release, expired acquisition or changed device identity places
 the group in quarantine for the remainder of the simulation. No automatic
 retry or fallback is available.
 
+### Cleanup deadlines
+
+Independent receivers still share one simulated dispatcher. Before acquisition
+it projects one tick for acquisition followed by two ticks per owner for
+release and verification, including the proposed owner. It sorts by deadline,
+then request number. If any verification would finish late, the new request
+is cancelled before dispatch. Before receiving, it projects three ticks for
+the caller to receive and clean up, then checks every other owner's deadline.
+
+When a receive cannot fit, the dispatcher skips it. If even cancelling the
+caller first would delay another cleanup too long, it cancels owners in
+deadline order through the last earlier deadline at risk, then the caller.
+Those owners see a stale handle on their next call. Shutdown drains all
+owners in deadline order. The bounded `timeline` records completion tick,
+request number and operation, including attempts with lost acknowledgements.
+
+This model borrows [deadline ordering and admission control](https://docs.kernel.org/scheduler/sched-deadline.html).
+The simulator uses explicit virtual time and a deterministic tie break.
+See Python's [scheduler](https://docs.python.org/3/library/sched.html)
+and [monotonic clock](https://docs.python.org/3/library/time.html#time.monotonic)
+and the [research receipts](evidence/rx-1/deadline-receipts.json).
+An injected clock jump can still exhaust slack. A real driver would need
+measured call bounds and independent recovery from stalls. This simulation
+provides no operating system scheduling or hardware timing guarantee.
+
 Run `python -B -m unittest discover -s tests -p test_receiver_leases.py -v`.
 The tests interleave aliases, interrupt every stage, advance time and
 simulate client loss. The CLI remains read-only. This model has no

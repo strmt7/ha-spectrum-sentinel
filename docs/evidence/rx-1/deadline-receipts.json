@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.kernel.org/scheduler/sched-deadline.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "04eadc005bd71d82f181a93e32e124edf6192f2c8476c6ad74608bbb6b2c0177",
+    "chars": 43540,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/sched.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "63805f98ab9d0db601c71b7e93056e8ad2257a3e1235eb25a647363375aaf6b0",
+    "chars": 9909,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "a7e623e3952ee0d719c82b9b947e88c4fe2633d9a1c9762b47e7ad9e9c44b808",
+    "chars": 55741,
+    "reviewable": true
+  }
+]

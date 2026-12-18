@@ -842,6 +842,9 @@ encoding or change a system driver.
 The [shared policy tests](receiver-architecture.md#shared-receiver-state)
 cover conflicting aliases at planning and reservation, including 128
 concurrent requests across eight synthetic groups.
+[Cleanup deadline tests](receiver-architecture.md#cleanup-deadlines) exercise
+serialized dispatch across up to 128 independent simulated owners, including
+overload refusal and cancellation before optional receive work.
 
 **Host-service maintainer, after RX-1.** The current
 [planner](../receiver_broker/planner.py) chooses among offers and grants;

@@ -3,6 +3,7 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from itertools import permutations
 
 from receiver_broker.planner import Band, Grant, Intent, Mode, Offer, RouteKey, State
 from receiver_broker.registry import Registry
@@ -26,7 +27,84 @@ def simulation():
     return Simulation(Registry((offer(), offer(ALIAS)), (grant(), grant(ALIAS))))
 
 
+def independent_jobs(deadlines):
+    keys = tuple(
+        replace(KEY, domain=f"group{i}", route=f"radio{i}")
+        for i in range(len(deadlines))
+    )
+    sim = Simulation(Registry(tuple(map(offer, keys)), tuple(map(grant, keys))))
+    jobs = [
+        sim.reserve(i + 1, keys[i], replace(INTENT, duration_ms=t))
+        for i, t in enumerate(deadlines)
+    ]
+    return sim, jobs
+
+
 class LeaseTests(unittest.TestCase):
+    def test_shutdown_preserves_shared_cleanup_deadlines(self):
+        for deadlines in [
+            *permutations((5, 7, 9)),
+            (9, 9, 9),
+            tuple(range(130, 385, 2)),
+        ]:
+            for caller in range(min(3, len(deadlines))):
+                with self.subTest(deadlines=deadlines, caller=caller):
+                    sim, jobs = independent_jobs(deadlines)
+                    # The five-tick job needs four ticks left at acquisition.
+                    for job in sorted(jobs, key=lambda job: job.deadline != 5):
+                        self.assertEqual(sim.step(job), "acquired")
+                    self.assertEqual(sim.cancel(jobs[caller], "shutdown"), "cancelled")
+                    self.assertFalse(sim.quarantined)
+                    expected = sorted(jobs, key=lambda job: (job.deadline, job.request))
+                    self.assertEqual(
+                        sim.timeline[len(jobs) :],
+                        tuple(
+                            (len(jobs) + 2 * i + offset, job.request, operation)
+                            for i, job in enumerate(expected)
+                            for offset, operation in enumerate(("release", "verify"), 1)
+                        ),
+                    )
+                    for tick, request, _ in sim.timeline:
+                        self.assertLessEqual(tick, deadlines[request - 1])
+
+    def test_overload_refuses_second_acquisition(self):
+        sim, (first, second) = independent_jobs((5, 5))
+        self.assertEqual(sim.step(first), "acquired")
+        self.assertEqual(sim.step(second), "cancelled")
+        self.assertEqual(sim.finish(first), "verified")
+        self.assertEqual(sim.calls, ["acquire", "receive", "release", "verify"])
+        self.assertFalse(sim.quarantined)
+
+    def test_optional_receive_yields_to_shared_cleanup(self):
+        sim, (first, second) = independent_jobs((4, 6))
+        self.assertEqual(sim.step(first), "acquired")
+        self.assertEqual(sim.step(second), "acquired")
+        self.assertEqual(sim.finish(second), "cancelled")
+        self.assertEqual(sim.finish(first), "stale")
+        self.assertEqual(
+            sim.timeline[2:],
+            ((3, 1, "release"), (4, 1, "verify"), (5, 2, "release"), (6, 2, "verify")),
+        )
+        self.assertFalse(sim.quarantined)
+
+    def test_one_tick_short_for_receive_preserves_other_owner(self):
+        sim, (first, second) = independent_jobs((6, 9))
+        self.assertEqual(sim.step(first), "acquired")
+        self.assertEqual(sim.step(second), "acquired")
+        self.assertEqual(sim.finish(second), "cancelled")
+        self.assertEqual(sim.cancel(first, "disconnect"), "cancelled")
+        self.assertNotIn("receive", sim.calls)
+        self.assertFalse(sim.quarantined)
+
+    def test_disconnect_preserves_unrelated_slack(self):
+        sim, jobs = independent_jobs((5, 15, 20))
+        for job in jobs:
+            self.assertEqual(sim.step(job), "acquired")
+        self.assertEqual(sim.cancel(jobs[2], "disconnect"), "cancelled")
+        self.assertEqual(sim.finish(jobs[0]), "stale")
+        self.assertEqual(sim.finish(jobs[1]), "verified")
+        self.assertFalse(sim.quarantined)
+
     def test_requested_alias_survives_whole_snapshot_reservation(self):
         sim = simulation()
         job = sim.reserve(1, ALIAS, INTENT)
