@@ -976,6 +976,8 @@ keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.
 [Baseline learning](evidence/ux-1/README.md#baseline-learning) explains why
 the selected receiver needs comparable reports before checking for rises.
+[Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes
+active rise detection from learning and stale reports on mixed setups.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

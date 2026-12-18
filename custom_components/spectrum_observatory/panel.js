@@ -558,6 +558,13 @@
       .roster dt { display: flex; align-items: center; font-weight: 680; }
       .roster dd { font-size: .89rem; margin: 2px 0 0 29px; color: var(--muted); }
       .next-step { margin-top: 17px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 15px; align-items: center; }
+      #power-coverage { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 10px 24px; padding: 0; margin: 0; list-style: none; }
+      #power-coverage button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; width: 100%; text-align: start; padding: 10px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; overflow-wrap: anywhere; }
+      #power-coverage button::after { content: '→'; grid-column: 2; grid-row: 1 / 4; color: var(--wave); }
+      #power-coverage small { color: var(--muted); font-size: .83rem; font-weight: 450; }
+      #power-coverage span { color: var(--positive); font-size: .85rem; }
+      #power-coverage [data-state="elevated"] span { color: var(--alert); }
+      #power-coverage :is([data-state="learning"], [data-state="stale"]) span { color: var(--muted); }
       .next-step svg { width: 30px; height: 30px; color: var(--wave); }
       .next-step p { margin-top: 4px; font-size: .91rem; }
       .section-top { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -721,7 +728,7 @@
       @container (max-width: 760px) {
         .overview-layout, .paired { grid-template-columns: minmax(0,1fr); }
         .next-step { grid-template-columns: auto minmax(0,1fr); }
-        .next-step button { grid-column: 2; justify-self: start; }
+        .next-step > button { grid-column: 2; justify-self: start; }
       }
       @container (max-width: 40rem) {
         #paths-table, #radio-table, #wifi-link-table { max-height: 60vh; }
@@ -839,6 +846,7 @@
           <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M4 22h20M6 19v-5m4 5V9m4 10V4m4 15V7m4 12v-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           <div><h2 id="next-step-title">Live spectrum is separate</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
           <button id="go-spectrum" type="button">Explore live spectrum</button>
+          <ul id="power-coverage" aria-label="Inspect receiver coverage" hidden></ul>
         </section>
       </div>
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
@@ -1317,7 +1325,15 @@
       return ['Sustained power rise', `${source} measured a sustained increase. Its cause is unknown.`, 'warning'];
     }
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
-    if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
+    if (data.alarm === false) {
+      const monitored = data.power_sources.filter(row => row.state === 'observing' || row.state === 'candidate').length;
+      const total = data.power_sources.length;
+      if (monitored && monitored < total) {
+        return [`Monitoring ${monitored} of ${total} receivers · no sustained rise`,
+          'Rise detection excludes receivers with stale readings or a baseline still in progress.', 'active'];
+      }
+      return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
+    }
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
     if (!wifi && ble && model.scanners.idle) {
       return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Cached records remain visible until they expire.', 'quiet'];
@@ -2087,6 +2103,53 @@
       }
     }
 
+    #inspectPower(id) {
+      this.#selected = id;
+      this.#selectionRevision++;
+      this.#showPage('spectrum', true);
+    }
+
+    #powerCoverage(sources) {
+      const list = this.$('power-coverage');
+      const rows = sources.length > 1 ? [...sources].sort((a, b) => a.id.localeCompare(b.id)) : [];
+      const focused = this.shadowRoot.activeElement;
+      const existing = new Map(Array.from(list.children, item => [item.dataset.id, item]));
+      const ids = new Set(rows.map(row => row.id));
+      for (const [id, item] of existing) {
+        if (ids.has(id)) continue;
+        if (item.contains(focused)) this.$('go-spectrum').focus({ preventScroll: true });
+        item.remove();
+      }
+      list.hidden = !rows.length;
+      // Preserve the focused node even when a new receiver sorts before it.
+      for (const [index, row] of rows.entries()) {
+        const { id, state, start_hz: start, end_hz: end } = row;
+        let item = existing.get(id);
+        if (!item) {
+          item = document.createElement('li');
+          item.dataset.id = id;
+          const control = document.createElement('button');
+          control.type = 'button';
+          control.append(element('strong', id), element('small', ''), element('span', ''));
+          control.onclick = () => this.#inspectPower(id);
+          item.append(control);
+        }
+        if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
+        const button = item.firstElementChild;
+        const [, range, status] = button.children;
+        button.dataset.state = state;
+        const bounds = state === 'stale' ? 'No current readings'
+          : Number.isFinite(start) && Number.isFinite(end) && end >= start
+            ? start === end ? mhz(start) : `${mhz(start)} – ${mhz(end)}`
+            : 'Frequency range unavailable';
+        if (range.textContent !== bounds) range.textContent = bounds;
+        const label = stateName(state);
+        if (status.textContent !== label) status.textContent = label;
+        const description = `Inspect ${id} · ${bounds} · ${label}`;
+        if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
+      }
+    }
+
     #coverageLinks(model, online) {
       for (const [key, source] of Object.entries(model.measurements)) {
         const value = this.$('measure-' + key);
@@ -2109,9 +2172,7 @@
         button.setAttribute('aria-label', 'Inspect ' + value.previousElementSibling.textContent);
         button.onclick = () => {
           if (key === 'power') {
-            this.#selected = source.id;
-            this.#selectionRevision++;
-            this.#showPage('spectrum', true);
+            this.#inspectPower(source.id);
           } else if (source === model.linkSignal) {
             this.#inspectSource('wifi-link-table');
           } else if (scannerSignal(source)) {
@@ -2287,8 +2348,11 @@
         : model.hasInventory ? 'Channel activity is unknown. Check enabled sources in Settings for Wi-Fi cache data or a Bluetooth scanner.'
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
-      this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
+      this.#powerCoverage(online ? data.power_sources : []);
+      const multiple = online && data.power_sources.length > 1;
+      this.#text('next-step-title', multiple ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
       this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
+        : multiple && hasPower ? 'Choose a receiver to inspect its readings. Ranges show the first and last measured bin centers.'
         : hasPower ? 'The collector runs on the receiver host. Open the spectrum to inspect power by frequency over time.'
         : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
         : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'

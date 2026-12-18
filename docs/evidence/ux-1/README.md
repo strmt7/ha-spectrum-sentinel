@@ -234,6 +234,26 @@ and [keyboard focus persistence](https://www.w3.org/WAI/ARIA/apg/practices/keybo
 See the [source review](survey-recovery-receipts.json). Browser checks alone
 cannot establish screen reader behavior or first-time comprehension.
 
+## Receiver coverage
+
+When two or more receivers have reported, Overview uses the same summary
+as the receiver selector. Each control identifies the source and its state
+in text. The range spans the first and last reported bin centers. It says
+nothing about sensitivity, gaps in time or frequencies between bins.
+Stale sources show no range. The monitor count includes receivers checking
+a possible rise. A sustained rise always takes priority. The denominator
+counts sources in the summary, excluding expected receivers that have
+never reported. Receiver health tracks those separately.
+
+The controls use [native buttons](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+in [name order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html).
+They [retain focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+through refreshes. If a focused shortcut disappears, focus moves to Explore
+live spectrum. Selecting a source requests only that receiver's detail.
+The hosted `receiver-coverage-phone.png` check exercises Tab and Enter
+on a stale source alongside learning and monitored ranges. DOM checks cover
+source changes, selection, disconnection and removal. All fixtures are synthetic.
+
 ## Baseline learning
 
 During learning, the selected power detail includes the detector's frame

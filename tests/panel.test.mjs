@@ -1781,6 +1781,69 @@ test('Overview uses the same receiver priority as automatic live power', async t
   }
 });
 
+test('mixed receiver coverage keeps monitoring separate from learning and stale ranges', async t => {
+  const timers = controlTimers(t);
+  const monitoring = { ...live.power_sources[0], state: 'observing' };
+  const learning = { id: 'studio', state: 'learning', start_hz: 433920001, end_hz: 433922001, baseline_frames: 3 };
+  const stale = live.power_sources[1];
+  let rows = [monitoring, learning, stale];
+  const { root, requests } = mount(t, request => ({
+    ...live, alarm: false, power_sources: rows,
+    power: request.source === 'studio' ? { ...frame, id: 'studio', baseline_db: null } : frame,
+  }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const button = id => get('power-coverage').querySelector('[data-id="' + id + '"] button');
+  assert.match(get('signal-status').textContent, /Monitoring 1 of 3 receivers/);
+  assert.match(get('signal-detail').textContent, /excludes.*stale.*baseline/);
+  assert.match(button('sdr').textContent, /Monitoring/);
+  assert.match(button('studio').getAttribute('aria-label'), /433.920001 MHz.*433.922001 MHz.*Learning baseline/);
+  assert.match(button('garage').textContent, /No current readings.*Stale/);
+  assert.doesNotMatch(button('garage').textContent, /MHz/);
+  const studio = button('studio');
+  studio.focus();
+  rows = [learning, { id: 'attic', state: 'candidate' }, monitoring];
+  await timers.advance(1);
+  assert.equal(root.activeElement, studio);
+  assert.match(button('attic').textContent, /Frequency range unavailable.*Checking rise/);
+  assert.match(get('signal-status').textContent, /Monitoring 2 of 3 receivers/);
+  assert.ok(requests.every(r => r.view === 'summary' && !r.source));
+  studio.click();
+  await tick();
+  assert.equal(requests.at(-1).source, 'studio');
+  assert.equal(get('receiver').value, 'studio');
+  assert.match(get('baseline-note').textContent, /studio/);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+});
+
+test('coverage preserves rise attribution and clears obsolete shortcuts on removal and disconnect', async t => {
+  const timers = controlTimers(t);
+  let rows = [...live.power_sources];
+  const { root, setViewer } = mount(t, () => ({ ...live, power_sources: rows, power: null }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const list = get('power-coverage');
+  const stale = list.querySelector('[data-id="garage"] button');
+  stale.click();
+  await tick();
+  assert.match(get('rf-empty').textContent, /garage is stale/);
+  assert.match(get('signal-detail').textContent, /sdr measured/);
+  get('tab-overview').click();
+  await tick();
+  stale.focus();
+  rows = [live.power_sources[0]];
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-spectrum'));
+  assert.ok(list.hidden);
+  assert.equal(list.childElementCount, 0);
+  rows = live.power_sources;
+  await timers.advance(1);
+  assert.equal(list.childElementCount, 2);
+  setViewer(adminViewer, false);
+  assert.equal(list.childElementCount, 0);
+  assert.ok(list.hidden);
+});
+
 test('learning explains the selected baseline without announcing every new frame', async t => {
   const timers = controlTimers(t);
   const source = { ...live.power_sources[0], state: 'learning', baseline_frames: 2 };

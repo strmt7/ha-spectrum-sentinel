@@ -1571,6 +1571,55 @@ def exercise(root, session, output):
     ):
         raise AssertionError("Learning explanation, progress or current trace missing")
     (output / "baseline-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('mixed-power', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('go-spectrum').focus({preventScroll:true});
+        get('next-step-title').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+        requestAnimationFrame(() => {
+          const buttons = [...get('power-coverage').querySelectorAll('button')];
+          next(get('signal-status').textContent.includes('Monitoring 1 of 3 receivers') &&
+            buttons.length === 3 && !buttons[0].textContent.includes('MHz') &&
+            buttons[1].textContent.includes('Learning baseline') &&
+            buttons[2].textContent.includes('Monitoring') &&
+            buttons.every(button => {
+              const box = button.getBoundingClientRect();
+              return box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight;
+            }) && document.documentElement.scrollWidth <= innerWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Mixed receiver coverage missing or clipped")
+    press_key(post, "\ue004")
+    (output / "receiver-coverage-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => requestAnimationFrame(() => next(
+        root.activeElement === get('tab-spectrum') && get('receiver').value === 'attic' &&
+        get('rf-empty').textContent.includes('attic is stale') && get('rf-body').hidden
+      )));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard inspection showed another receiver")
+    print("PASS: mixed receiver coverage and keyboard inspection at 320 CSS pixels")
 
     post(
         "/goog/cdp/execute",
