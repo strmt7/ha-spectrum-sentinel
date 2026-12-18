@@ -430,7 +430,9 @@ The live collector prefers `CF32`. If the driver explicitly lists other
 formats but not `CF32`, the collector can read `CF64`, `CS32`, `CS16`, or `CS8`
 using buffers sized for that advertised encoding.[21][22] Newer Python bindings
 can expose native format and full scale together. When the reported native
-format is usable, the collector uses that scale.[23] Otherwise signed integer
+format matches the chosen encoding, the collector uses that scale, including
+for [native CF32](docs/receiver-compatibility-testing.md#native-sample-scale).[23]
+Otherwise signed integer
 formats use storage width as the numerical reference and both integer and
 `CF64` fallbacks report dB relative. A driver with no format list retains the
 existing `CF32` behavior. The collector does not guess packed sample layouts.

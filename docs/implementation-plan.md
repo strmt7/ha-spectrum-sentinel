@@ -790,6 +790,9 @@ separates changed gain requests and sample conversions from an RF rise.
 The native fixture covers the five unpacked encodings, two equal-total
 CS16 gain allocations and a nonfinite stage value. Physical gain accuracy
 and changes outside the collector remain unverified.
+[Native sample scale](receiver-compatibility-testing.md#native-sample-scale)
+now covers non-unit CF32 burst and continuous driver doubles. The native
+fixture also supplies a malformed list containing a valid first choice.
 
 **Receiver maintainer, device-free.** Use the
 [existing hardware-independent strategy](receiver-compatibility-testing.md).

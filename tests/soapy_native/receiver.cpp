@@ -63,6 +63,7 @@ constexpr Profile profiles[] = {
     {"cf64_reverse", SOAPY_SDR_CF64, Encoding::cf64, 2.0, 27},
     {"cs8_reverse", SOAPY_SDR_CS8, Encoding::cs8, 64.0, 16},
     {"cs32_reverse", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, -21},
+    {"bad_formats", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13},
     {"bad_gain", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, -19},
     {"failed_stop", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedStop},
     {"packed_only", SOAPY_SDR_CS12, Encoding::packed, 2048.0, 0},
@@ -118,6 +119,7 @@ public:
     std::vector<std::string> getStreamFormats(int direction, std::size_t channel) const override
     {
         requireRx(direction, channel);
+        if (profile_.name == "bad_formats") return {profile_.format, ""};
         return {profile_.format};
     }
 

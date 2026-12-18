@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f0c829a91d0bcb4d88b8155454910f8e8752b5bc7b9cd59d701a4910496c5bad",
+    "chars": 48310,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/lib/Device.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "97763ab9f2d56ffe6e79e00c55596d62cbc41d6373cca37619e899f0ea7ae5d9",
+    "chars": 33773,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapyRemote/blob/master/client/Streaming.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "80acd61dc4676150d3e8929ca0dd9ba6ff87e62ad8192daeccd057b146da94c7",
+    "chars": 29053,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapyAirspyHF/blob/master/Streaming.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "16f7495b84ce60f996200ef6570a7c7f8c6e3197b0afbf4369d7519eb123e7ee",
+    "chars": 18006,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/swig/python/SoapySDR.in.i",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6278cc9b89a8b0848f2ff100ae280ca4cd2a84931a64e3ff1859588a88b4bd7c",
+    "chars": 25849,
+    "reviewable": true
+  }
+]

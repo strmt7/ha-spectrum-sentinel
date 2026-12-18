@@ -37,6 +37,7 @@ INTERLEAVED = {
 }
 MAX_SNAPSHOT_RATE = 32_000_000
 MAX_GAIN_STAGES = 16
+MAX_STREAM_FORMATS = 64
 SELECTOR_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 SELECTOR_DRIVER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 
@@ -85,29 +86,93 @@ def _scoped_selector(value):
     return selector
 
 
+def _format_name(name):
+    if (
+        not isinstance(name, str)
+        or not 1 <= len(name) <= 64
+        or not name.isprintable()
+        or not name.strip()
+    ):
+        raise ValueError
+    return name
+
+
+def _advertised_formats(device, rx, channel):
+    try:
+        formats = device.getStreamFormats(rx, channel)
+        if isinstance(formats, (str, bytes, dict)):
+            raise ValueError
+        names = tuple(
+            _format_name(name) for name in islice(formats, MAX_STREAM_FORMATS + 1)
+        )
+        if len(names) > MAX_STREAM_FORMATS:
+            raise ValueError
+        return names
+    except (
+        AttributeError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ):
+        raise ValueError("Invalid or unavailable RX stream format list") from None
+
+
+def _native_format(device, rx, channel, candidates):
+    """Only apply a transport scale to the matching stream encoding."""
+    try:
+        native = device.getNativeStreamFormat(rx, channel)
+        name = _format_name(native.format)
+        if name not in candidates:
+            return None
+        scale = native.fullScale
+        if isinstance(scale, bool) or not isinstance(scale, Real):
+            raise ValueError
+        scale = float(scale)
+        layout = np.dtype("f4") if name == "CF32" else INTERLEAVED[name]
+        if layout.kind == "i":
+            valid = 1 <= scale <= int(np.iinfo(layout).max) + 1
+        else:
+            limits = np.finfo(layout)
+            valid = float(limits.smallest_subnormal) <= scale <= float(limits.max)
+        if not valid:
+            raise ValueError
+        if name == "CF32" and scale == 1:
+            return StreamFormat(name)
+        return StreamFormat(name, layout, scale)
+    except (
+        AttributeError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ):
+        raise ValueError(
+            "Invalid or unavailable native RX stream format or full-scale value"
+        ) from None
+
+
 def choose_rx_format(api, device, rx, channel):
-    """Preserve CF32, otherwise use a nonpacked format advertised for this RX channel."""
-    advertised = tuple(device.getStreamFormats(rx, channel))
-    if not advertised or api.SOAPY_SDR_CF32 in advertised:
+    """Prefer CF32 and normalize native samples before checking I/Q levels."""
+    advertised = _advertised_formats(device, rx, channel)
+    if not advertised:
         return StreamFormat(api.SOAPY_SDR_CF32)
-    usable = [name for name in INTERLEAVED if name in advertised]
+    if api.SOAPY_SDR_CF32 in advertised:
+        usable = [api.SOAPY_SDR_CF32]
+    else:
+        usable = [name for name in INTERLEAVED if name in advertised]
     if not usable:
         raise ValueError("No supported RX stream format (CF32, CF64, CS8, CS16, CS32)")
     # Older Python bindings expose the C++ output reference, not this typed wrapper.
     if hasattr(api, "NativeStreamFormat"):
-        native = device.getNativeStreamFormat(rx, channel)
-        if native.format in usable:
-            layout = INTERLEAVED[native.format]
-            scale = native.fullScale
-            ceil = int(np.iinfo(layout).max) + 1 if layout.kind == "i" else math.inf
-            if (
-                not math.isfinite(scale)
-                or not 0 < scale <= ceil
-                or (layout.kind == "i" and scale < 1)
-            ):
-                raise ValueError("Invalid native RX full-scale value")
-            return StreamFormat(native.format, layout, scale)
+        native = _native_format(device, rx, channel, usable)
+        if native is not None:
+            return native
     name = usable[0]
+    if name == api.SOAPY_SDR_CF32:
+        return StreamFormat(name)
     layout = INTERLEAVED[name]
     if layout.kind == "f":
         return StreamFormat(name, layout, unit="dB relative")

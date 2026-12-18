@@ -316,6 +316,13 @@ def native_rx(image, fixture, reports_native_scale):
             "unit": unit,
             "reads": len(reads),
         }
+    invalid_formats = native_snapshot(image, fixture, "bad_formats", status=2)
+    if (
+        invalid_formats.stdout
+        or "RX stream format list" not in invalid_formats.stderr
+        or fixture_trace(invalid_formats) != ["load"]
+    ):
+        raise RuntimeError("Invalid native format list reached stream setup")
     invalid_gain = native_snapshot(image, fixture, "bad_gain", status=2)
     if (
         invalid_gain.stdout
@@ -349,6 +356,7 @@ def native_rx(image, fixture, reports_native_scale):
     return {
         **spectra,
         "fixture_sha256": sha256(fixture.read_bytes()).hexdigest(),
+        "invalid_formats_rejected": True,
         "invalid_gain_rejected": True,
         "failed_stop_rejected": True,
         "premature_burst_rejected": True,
@@ -456,6 +464,8 @@ def main():
         "test_conflicting_device_options_do_not_override_the_receiver",
         "test_repeated_snapshot_options_never_enumerate",
         "test_burst_cli_uses_native_capture_when_cf32_is_not_advertised",
+        "test_native_cf32_normalizes_burst_and_changes_reference",
+        "test_invalid_format_reports_never_open_stream_or_expose_driver_text",
         "test_gain_distribution_is_order_independent_and_distinct_from_total",
         "test_incomplete_gain_readback_rejects_before_stream_setup",
     )

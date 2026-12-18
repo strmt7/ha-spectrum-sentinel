@@ -31,6 +31,37 @@ boundary catches problems a Python mock cannot.[2][4] The fixture's data is
 generated in memory. The production image contains neither this driver nor
 a compiler.
 
+## Native sample scale
+
+A receiver can offer a stream through conversion. For example,
+[SoapyRemote](https://github.com/pothosware/SoapyRemote/blob/master/client/Streaming.cpp)
+can add CF32 to the available formats. The [default SoapySDR implementation](https://github.com/pothosware/SoapySDR/blob/master/lib/Device.cpp)
+reports native CS16 with a scale of 32768, while
+[Airspy HF](https://github.com/pothosware/SoapyAirspyHF/blob/master/Streaming.cpp)
+reports native CF32 with scale 1. Applying the CS16 scale to converted CF32
+would divide samples a second time.
+
+The [Python wrapper](https://github.com/pothosware/SoapySDR/blob/master/swig/python/SoapySDR.in.i)
+pairs the [transport format and scale](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp).
+For an advertised, matching native CF32 stream with non-unit scale, the
+collector reads interleaved float32 pairs and divides in float64 before
+checking amplitude and computing the FFT. Scale 1 retains the direct complex
+buffer. Converted CF32, older bindings and empty format lists retain the
+unit-scale assumption. A receiver with undocumented scaling on those paths
+can still report incorrect levels. See the [source receipts](evidence/rx-1/format-receipts.json).
+
+The collector accepts up to 64 advertised names of 1–64 printable characters
+each, excluding blank names. It checks the entire list before setup and
+stops on the 65th entry. This limits Python iteration only. A driver can
+still block or allocate memory inside its native call.
+
+The Python doubles exercise a half-scale tone at scales 0.25 and 65536.
+Both bursts must peak near −6.02 dBFS with distinct comparison IDs. The
+continuous test also covers partial reads at 65536. These synthetic scales
+test the conversion arithmetic. The packaged Debian binding lacks the typed
+wrapper. Its compiled fixture tests rejection of a list containing CF32
+followed by an empty name before stream setup.
+
 ## Burst power reference
 
 The [SoapySDR interface](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp)

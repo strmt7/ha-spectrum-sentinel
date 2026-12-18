@@ -111,6 +111,7 @@ class NativeDevice:
                 "CS16": np.dtype("i2"),
                 "CS32": np.dtype("i4"),
                 "CF64": np.dtype("f8"),
+                "CF32": np.dtype("f4"),
             }[self.native[0]]
         )
         assert buffer.flags.c_contiguous and buffer.shape == (size * 2,)
@@ -290,7 +291,72 @@ class SoapyFormatTests(unittest.TestCase):
                 fmt = soapy_rx.choose_rx_format(API, device, API.SOAPY_SDR_RX, 0)
                 self.assertEqual(fmt.name, "CF32")
                 self.assertIsNone(fmt.component_dtype)
-                self.assertEqual(device.native_calls, 0)
+                self.assertEqual(fmt.scale, 1)
+                self.assertEqual(device.native_calls, int(bool(formats)))
+        for api, scale in ((LEGACY, 8), (API, 1)):
+            device = NativeDevice(("CF32",), ("CF32", scale))
+            self.assertEqual(
+                soapy_rx.choose_rx_format(api, device, API.SOAPY_SDR_RX, 0),
+                soapy_rx.StreamFormat("CF32"),
+            )
+            self.assertEqual(device.native_calls, int(api is API))
+
+    def test_native_cf32_normalizes_burst_and_changes_reference(self):
+        references = []
+        for scale in (0.25, 65536):
+            dev = NativeDevice(("CF32", "CS16"), ("CF32", scale))
+            library, argv = self.receiver_cli(dev)
+            with (
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(soapy_rx.main([*argv, "--averages", "2", "--once"]), 0)
+            frame = json.loads(output.getvalue())
+            assert_tone(self, frame)
+            self.assertEqual(frame["unit"], "dBFS")
+            self.assertEqual(dev.native_calls, 1)
+            references.append(frame["acquisition"]["reference_id"])
+        self.assertNotEqual(*references)
+
+    def test_invalid_format_reports_never_open_stream_or_expose_driver_text(self):
+        seen = []
+
+        def too_many():
+            while True:
+                seen.append(1)
+                if len(seen) > 65:
+                    raise AssertionError("Format iterator was not bounded")
+                yield "CF32"
+
+        for formats in (
+            None,
+            "CF32",
+            b"CF32",
+            {"CF32": 1},
+            ("CF32", None),
+            [" "],
+            ["X" * 65],
+            too_many(),
+        ):
+            dev = NativeDevice(formats)
+            with self.assertRaisesRegex(ValueError, "format list"):
+                soapy_rx.choose_rx_format(API, dev, API.SOAPY_SDR_RX, 0)
+            self.assertEqual(dev.native_calls, 0)
+        self.assertEqual(len(seen), 65)
+        for method in ("getStreamFormats", "getNativeStreamFormat"):
+            dev = NativeDevice(("CF32",))
+            library, argv = self.receiver_cli(dev)
+            with (
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(dev, method, side_effect=RuntimeError("private selector")),
+                redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                soapy_rx.main([*argv, "--once"])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("Invalid or unavailable", errors.getvalue())
+            self.assertNotIn("private selector", errors.getvalue())
+            self.assertIsNone(dev.format)
 
     def test_native_scale_and_layout_are_not_guessed(self):
         for formats, native in (
@@ -298,6 +364,12 @@ class SoapyFormatTests(unittest.TestCase):
             (("CS16",), ("CS16", 0.0)),
             (("CS16",), ("CS16", float("nan"))),
             (("CS16",), ("CS16", 65536.0)),
+            (("CF32",), ("CF32", True)),
+            (("CF32",), ("CF32", 1e-50)),
+            (("CF32",), ("CF32", 1e50)),
+            (("CF32",), ("CF32", float("nan"))),
+            (("CF64",), ("CF64", None)),
+            (("CF64",), ("CF64", float("inf"))),
         ):
             with self.subTest(formats=formats, native=native):
                 device = NativeDevice(formats, native)
@@ -328,6 +400,7 @@ class SoapyFormatTests(unittest.TestCase):
             ("CS16", 2048.0),
             ("CS32", 2**20),
             ("CF64", 1.0),
+            ("CF32", 65536.0),
         ):
             with self.subTest(kind=kind):
                 device = NativeDevice((kind,), (kind, scale))
