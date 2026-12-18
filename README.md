@@ -427,13 +427,14 @@ configuration. The sidebar histories and baseline live in memory and reset on
 reload.
 
 The live collector prefers `CF32`. If the driver explicitly lists other
-formats but not `CF32`, the collector can read `CF64`, `CS32`, `CS16`, or `CS8`
-using buffers sized for that advertised encoding.[21][22] Newer Python bindings
+formats but not `CF32`, the collector can read `CF64`, `CS32`, `CS16` or `CS8`
+using buffers sized for that advertised encoding.[21][22] If none are available,
+it also accepts [unsigned I/Q](docs/receiver-compatibility-testing.md#unsigned-iq)
+in `CU8`, `CU16` or `CU32` with standard offset binary. Newer Python bindings
 can expose native format and full scale together. When the reported native
 format matches the chosen encoding, the collector uses that scale, including
 for [native CF32](docs/receiver-compatibility-testing.md#native-sample-scale).[23]
-Otherwise signed integer
-formats use storage width as the numerical reference and both integer and
+Otherwise integer formats use storage width as the numerical reference and both integer and
 `CF64` fallbacks report dB relative. A driver with no format list retains the
 existing `CF32` behavior. The collector does not guess packed sample layouts.
 The [burst settings check](docs/receiver-compatibility-testing.md#burst-power-reference)

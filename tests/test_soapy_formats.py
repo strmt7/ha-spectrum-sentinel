@@ -107,6 +107,9 @@ class NativeDevice:
         assert (
             buffer.dtype
             == {
+                "CU8": np.dtype("u1"),
+                "CU16": np.dtype("u2"),
+                "CU32": np.dtype("u4"),
                 "CS8": np.dtype("i1"),
                 "CS16": np.dtype("i2"),
                 "CS32": np.dtype("i4"),
@@ -120,6 +123,11 @@ class NativeDevice:
         iq = 0.5 * self.native[1] * np.exp(2j * np.pi * 13 * idx / FFT)
         stamp = round(self.cursor * 1e9 / self.rate)
         pairs = np.c_[iq.real, iq.imag]
+        if buffer.dtype.kind == "u":
+            pairs = (
+                np.rint(pairs)
+                + {"CU8": 128, "CU16": 32768, "CU32": 2**31}[self.native[0]]
+            )
         buffer[: 2 * count] = (
             np.rint(pairs) if buffer.dtype.kind == "i" else pairs
         ).ravel()
@@ -361,6 +369,11 @@ class SoapyFormatTests(unittest.TestCase):
     def test_native_scale_and_layout_are_not_guessed(self):
         for formats, native in (
             (("CS12",), ("CS12", 2048.0)),
+            (("CU12",), ("CU12", 2048.0)),
+            (("CU4",), ("CU4", 8.0)),
+            (("CU8",), ("CU8", 255.0)),
+            (("CU16",), ("CU16", 2048.0)),
+            (("CU32",), ("CU32", float("nan"))),
             (("CS16",), ("CS16", 0.0)),
             (("CS16",), ("CS16", float("nan"))),
             (("CS16",), ("CS16", 65536.0)),
@@ -394,8 +407,49 @@ class SoapyFormatTests(unittest.TestCase):
         fmt = soapy_rx.choose_rx_format(API, receiver, API.SOAPY_SDR_RX, 0)
         self.assertEqual((fmt.name, fmt.scale), ("CS16", 32768.0))
 
+    def test_unsigned_offset_binary_extremes_and_midpoint(self):
+        for kind, zero in (("CU8", 128), ("CU16", 32768), ("CU32", 2**31)):
+            for api, scale, unit in (
+                (API, zero - 1, "dBFS"),
+                (LEGACY, zero, "dB relative"),
+            ):
+                with self.subTest(kind=kind, scale=scale):
+                    device = NativeDevice((kind,), (kind, zero - 1))
+                    fmt = soapy_rx.choose_rx_format(api, device, 1, 0)
+                    self.assertEqual((fmt.scale, fmt.unit), (scale, unit))
+                    stream = device.setupStream(1, fmt.name, [0])
+                    blocks = np.empty((1, 3), dtype=np.complex64)
+
+                    def fill(stream, buffers, size, timeoutUs, zero=zero):
+                        buffers[0][:] = [
+                            0,
+                            2 * zero - 1,
+                            zero,
+                            zero,
+                            zero + 1,
+                            zero - 1,
+                        ]
+                        return SimpleNamespace(ret=3, flags=0)
+
+                    with patch.object(device, "readStream", side_effect=fill):
+                        soapy_rx.read_burst(
+                            api, device, stream, blocks, sample_format=fmt
+                        )
+                    expected = np.array([complex(-zero, zero - 1), 0, 1 - 1j]) / scale
+                    np.testing.assert_array_equal(
+                        blocks[0], expected.astype(np.complex64)
+                    )
+
+    def test_unsigned_native_does_not_change_existing_converted_streams(self):
+        for name in ("CF32", "CS16", "CF64"):
+            dev = NativeDevice(("CU8", name), ("CU8", 128))
+            self.assertEqual(soapy_rx.choose_rx_format(API, dev, 1, 0).name, name)
+
     def test_continuous_capture_accepts_native_sized_partial_buffers(self):
         for kind, scale in (
+            ("CU8", 128.0),
+            ("CU16", 32768.0),
+            ("CU32", 2**31),
             ("CS8", 128.0),
             ("CS16", 2048.0),
             ("CS32", 2**20),
@@ -420,6 +474,7 @@ class SoapyFormatTests(unittest.TestCase):
                 try:
                     frame = next(frames)
                     self.assertEqual(frame["acquisition"]["sequence"], 1)
+                    self.assertEqual(frame["unit"], "dBFS")
                     self.assertEqual(device.cursor, RATE // 2)
                     assert_tone(self, frame)
                 finally:

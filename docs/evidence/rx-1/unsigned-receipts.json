@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Formats.h",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "95cc2b62bfef90f7ba5a8f29606c70d4a502c80af478c2b15304ab86f897ae56",
+    "chars": 10341,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/ConverterPrimitives.hpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "55665b804a604236f598000ab53db72e10bf5d04ea3f7c13f1cc84820c1f2d61",
+    "chars": 11945,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapySDR/blob/master/lib/DefaultConverters.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "06920232036b822fe178d1b70af19806b048c782b9fe210a8b2738d6657978ab",
+    "chars": 32418,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapyRemote/blob/master/client/Streaming.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f732d2b259d830b06d25fccc79fbd2a263a8322630d3baf7858401a62434ff0",
+    "chars": 29053,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/pothosware/SoapyRTLSDR/blob/master/Streaming.cpp",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "edd9548004239182a56c136903f9dd5140514402328865bf5eae33ca8a058c37",
+    "chars": 22789,
+    "reviewable": true
+  }
+]

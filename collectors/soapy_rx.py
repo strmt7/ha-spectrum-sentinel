@@ -21,6 +21,7 @@ from .continuous import (
     StreamDeactivationError,
     StreamFormat,
     continuous_frames,
+    integer_midpoint,
     make_frame,
     read_burst,
 )
@@ -33,6 +34,9 @@ INTERLEAVED = {
         ("CS32", "i4"),
         ("CS16", "i2"),
         ("CS8", "i1"),
+        ("CU32", "u4"),
+        ("CU16", "u2"),
+        ("CU8", "u1"),
     )
 }
 MAX_SNAPSHOT_RATE = 32_000_000
@@ -132,7 +136,11 @@ def _native_format(device, rx, channel, candidates):
         scale = float(scale)
         layout = np.dtype("f4") if name == "CF32" else INTERLEAVED[name]
         if layout.kind == "i":
-            valid = 1 <= scale <= int(np.iinfo(layout).max) + 1
+            valid = 1 <= scale <= integer_midpoint(layout)
+        elif layout.kind == "u":
+            # A reduced-width ADC might use a different unsigned zero code.
+            midpoint = integer_midpoint(layout)
+            valid = scale in (midpoint, midpoint - 1)
         else:
             limits = np.finfo(layout)
             valid = float(limits.smallest_subnormal) <= scale <= float(limits.max)
@@ -164,7 +172,12 @@ def choose_rx_format(api, device, rx, channel):
     else:
         usable = [name for name in INTERLEAVED if name in advertised]
     if not usable:
-        raise ValueError("No supported RX stream format (CF32, CF64, CS8, CS16, CS32)")
+        raise ValueError(
+            f"No supported RX stream format (CF32, {', '.join(INTERLEAVED)})"
+        )
+    # Keep existing negotiated layouts when a driver also offers offset binary.
+    preferred = [name for name in usable if not name.startswith("CU")]
+    usable = preferred or usable
     # Older Python bindings expose the C++ output reference, not this typed wrapper.
     if hasattr(api, "NativeStreamFormat"):
         native = _native_format(device, rx, channel, usable)
@@ -176,9 +189,7 @@ def choose_rx_format(api, device, rx, channel):
     layout = INTERLEAVED[name]
     if layout.kind == "f":
         return StreamFormat(name, layout, unit="dB relative")
-    return StreamFormat(
-        name, layout, float(int(np.iinfo(layout).max) + 1), "dB relative"
-    )
+    return StreamFormat(name, layout, float(integer_midpoint(layout)), "dB relative")
 
 
 def gain_stages(device, rx, channel):

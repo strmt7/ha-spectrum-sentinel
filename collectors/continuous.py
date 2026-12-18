@@ -26,6 +26,11 @@ class StreamFormat:
     unit: str = "dBFS"
 
 
+def integer_midpoint(dtype: np.dtype) -> int:
+    """Number of codes in each half of a full-width integer component."""
+    return 1 << (8 * dtype.itemsize - 1)
+
+
 class SpectrumWindow:
     """Accumulate complete FFT blocks without retaining previous I/Q samples."""
 
@@ -207,6 +212,9 @@ class _StreamReader:
                 values = pairs[: result.ret].astype(np.float64)
                 try:
                     with np.errstate(over="raise", invalid="raise"):
+                        # Widen before centering so CU32 retains both signs and low bits.
+                        if pairs.dtype.kind == "u":
+                            values -= integer_midpoint(pairs.dtype)
                         values /= scale
                 except FloatingPointError as error:
                     raise OSError("Invalid I/Q amplitude in RX buffer") from error

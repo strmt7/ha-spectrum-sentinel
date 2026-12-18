@@ -807,7 +807,10 @@ one evidence class into another.
    only in their isolated build context. Verify the stock image cannot
    discover the fixture, and its default software check opens no receiver.
 2. Test `collectors/soapy_rx.py` and `collectors/continuous.py` with CF32,
-   CF64 and interleaved CS8, CS16 and CS32. Cover both tone directions,
+   CF64 and interleaved CS8, CS16 and CS32. The
+   [unsigned extension](receiver-compatibility-testing.md#unsigned-iq)
+   adds CU8, CU16 and CU32 to the virtual receiver and image checks.
+   Cover both tone directions,
    actual returned counts, unsupported packed formats, short reads, early
    ends, overflow after valid FFTs, timestamp jumps, cancellation and
    failed cleanup. Use distinct tones before and after the gap. Verify

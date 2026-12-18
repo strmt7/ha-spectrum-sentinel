@@ -38,7 +38,7 @@ constexpr std::size_t recoverAt = clockJumpAt + 59;
 constexpr double centerHz = 100000000;
 constexpr double tau = 6.2831853071795864769;
 
-enum class Encoding { cf32, cf64, cs8, cs16, cs32, packed };
+enum class Encoding { cf32, cf64, cs8, cs16, cs32, cu8, cu16, cu32, packed };
 enum class Scenario { burst, earlyEnd, recovery, failedStop };
 enum class StreamState { closed, inactive, active };
 
@@ -55,6 +55,12 @@ struct Profile {
 constexpr Profile profiles[] = {
     {"cf32", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13},
     {"cs16", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, -19, true},
+    {"cu8", SOAPY_SDR_CU8, Encoding::cu8, 128.0, 15},
+    {"cu16", SOAPY_SDR_CU16, Encoding::cu16, 32768.0, -22},
+    {"cu32", SOAPY_SDR_CU32, Encoding::cu32, 2147483648.0, 31},
+    {"cu8_reverse", SOAPY_SDR_CU8, Encoding::cu8, 128.0, -15},
+    {"cu16_reverse", SOAPY_SDR_CU16, Encoding::cu16, 32768.0, 22},
+    {"cu32_reverse", SOAPY_SDR_CU32, Encoding::cu32, 2147483648.0, -31},
     {"cf64", SOAPY_SDR_CF64, Encoding::cf64, 2.0, -27},
     {"cs8", SOAPY_SDR_CS8, Encoding::cs8, 64.0, -16},
     {"cs32", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, 21},
@@ -271,6 +277,9 @@ public:
             case Encoding::cs8: storeIq<std::int8_t>(buffers[0], i, real, imag); break;
             case Encoding::cs16: storeIq<std::int16_t>(buffers[0], i, real, imag); break;
             case Encoding::cs32: storeIq<std::int32_t>(buffers[0], i, real, imag); break;
+            case Encoding::cu8: storeIq<std::uint8_t>(buffers[0], i, real + 128.0, imag + 128.0); break;
+            case Encoding::cu16: storeIq<std::uint16_t>(buffers[0], i, real + 32768.0, imag + 32768.0); break;
+            case Encoding::cu32: storeIq<std::uint32_t>(buffers[0], i, real + 2147483648.0, imag + 2147483648.0); break;
             case Encoding::packed: return SOAPY_SDR_NOT_SUPPORTED;
             }
         }

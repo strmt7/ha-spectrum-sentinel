@@ -247,6 +247,12 @@ def native_rx(image, fixture, reports_native_scale):
     for mode, sample_format, frequency, storage_amplitude, tolerance in (
         ("cf32", "CF32", 100_013_000, 0.5, 0.04),
         ("cs16", "CS16", 99_981_000, 0.25, 0.04),
+        ("cu8", "CU8", 100_015_000, 0.5, 0.14),
+        ("cu16", "CU16", 99_978_000, 0.5, 0.04),
+        ("cu32", "CU32", 100_031_000, 0.5, 0.04),
+        ("cu8_reverse", "CU8", 99_985_000, 0.5, 0.14),
+        ("cu16_reverse", "CU16", 100_022_000, 0.5, 0.04),
+        ("cu32_reverse", "CU32", 99_969_000, 0.5, 0.04),
         ("cf64", "CF64", 99_973_000, 1.0, 0.04),
         ("cs8", "CS8", 99_984_000, 0.25, 0.14),
         ("cs32", "CS32", 100_021_000, 0.25, 0.04),
@@ -290,6 +296,9 @@ def native_rx(image, fixture, reports_native_scale):
             if reports_native_scale
             else {"CF32": 1, "CS16": 32768, "CF64": 1, "CS8": 128, "CS32": 2**31}
         )
+        scales.update(CU8=128, CU16=32768, CU32=2**31)
+        if sample_format.startswith("CU") and max(values[52], peaks[52]) > -50:
+            raise RuntimeError(f"Unexpected DC offset in {sample_format}")
         settings = f"soapy-burst-v1|0|{float.hex(10.0)}|{sample_format}|{float(scales[sample_format]).hex()}"
         if sample_format == "CS16":
             lna, vga = (2.0, 8.0) if mode.endswith("_reverse") else (8.0, 2.0)
@@ -464,6 +473,7 @@ def main():
         "test_conflicting_device_options_do_not_override_the_receiver",
         "test_repeated_snapshot_options_never_enumerate",
         "test_burst_cli_uses_native_capture_when_cf32_is_not_advertised",
+        "test_unsigned_offset_binary_extremes_and_midpoint",
         "test_native_cf32_normalizes_burst_and_changes_reference",
         "test_invalid_format_reports_never_open_stream_or_expose_driver_text",
         "test_gain_distribution_is_order_independent_and_distinct_from_total",

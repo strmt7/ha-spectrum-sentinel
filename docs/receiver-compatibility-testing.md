@@ -124,10 +124,41 @@ mode refusal and a simulated sustained rise after relearning.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
+## Unsigned I/Q
+
+A CU8 receiver sends silence as a pair of 128s. Treating those bytes as
+ordinary amplitudes creates a false signal at the tuned frequency. The
+collector widens each component to float64 before subtracting the zero
+code, preserving single-code changes near zero even for CU32.
+
+| [Stream layout](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Formats.h) | Bytes per I/Q pair | Zero code per component | Accepted matching native full scale |
+| --- | ---: | ---: | --- |
+| CU8 | 2 | 128 | 127 or 128 |
+| CU16 | 4 | 32,768 | 32,767 or 32,768 |
+| CU32 | 8 | 2,147,483,648 | 2,147,483,647 or 2,147,483,648 |
+
+Zero codes follow the [SoapySDR primitives](https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/ConverterPrimitives.hpp).
+The full-scale restriction is a collector policy. A smaller native scale
+alone cannot tell us how a driver aligns reduced-width samples. When no
+matching typed scale is available, the collector divides by the zero code
+and labels power relative. A nonstandard offset can still bias those readings.
+Packed CU4 and CU12 remain unsupported.
+
+Existing floating and signed streams take priority. [Default converters](https://github.com/pothosware/SoapySDR/blob/master/lib/DefaultConverters.cpp)
+and [SoapyRemote](https://github.com/pothosware/SoapyRemote/blob/master/client/Streaming.cpp)
+can supply converted samples. [SoapyRTLSDR](https://github.com/pothosware/SoapyRTLSDR/blob/master/Streaming.cpp)
+also handles its own conversion. Only center the actual unsigned stream.
+See the [source receipts](evidence/rx-1/unsigned-receipts.json).
+
+The compiled fixture sends two tones per unsigned layout in separate
+runs on opposite sides of center. The image test checks both power traces
+at center stay at or below −50 dB for those synthetic inputs. This is a
+fixture check only. Real receivers may have DC leakage.
+
 ## Native conformance profiles
 
-- Burst reads through `CF32`, `CF64`, `CS8`, `CS16`, and `CS32` exercise
-  layout selection, short transfers, signed I/Q, bin position, mean linear
+- Burst reads through `CF32`, `CF64`, `CS8`, `CS16`, `CS32`, `CU8`, `CU16` and `CU32`
+  exercise layout selection, short transfers, I/Q ordering, bin position, mean linear
   power, and peak hold. The tested Debian binding lacks the typed native-scale
   wrapper, so the non-`CF32` fixture readings are checked as relative power.
   Python tests separately exercise the typed full-scale contract.
