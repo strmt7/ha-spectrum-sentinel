@@ -2302,6 +2302,44 @@ test('expired evidence requests share the panel transport limit with refresh', a
   assert.equal(deadlines.size, 0);
 });
 
+test('station inactivity is separate from beacon and acknowledgement signal and sample time', async t => {
+  const local = { id: 'radio-3', state: 'reported', inactive_ms: 0 };
+  const report = { state: 'checked', checked_at: empty.at, links: [local] };
+  const { root } = mount(t, () => ({ ...empty, wifi_link: report }));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const rows = get('wifi-link-rows');
+  assert.match(rows.textContent, /Inactive at check: 0 ms/);
+  assert.match(get('wifi-link-help').textContent, /since sending or receiving/);
+  assert.doesNotMatch(get('wifi-link-help').textContent, /ACK|Chain|Signal/);
+  assert.equal(get('measure-signal').textContent, 'No report');
+  for (const [field, expected] of [['beacon_avg_dbm', 'Beacon avg'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'ACK avg']]) {
+    local[field] = -71;
+    local.inactive_ms = 824;
+    await refresh();
+    assert.equal(get('measure-signal').textContent, 'Reported');
+    assert.equal(get('measure-power').textContent, 'No report');
+    assert.equal(rows.querySelector('[data-link-signal]').cells[1].textContent, expected + ' -71 dBm');
+    assert.match(rows.textContent, /Inactive at check: 824 ms/);
+    assert.match(get('wifi-link-help').textContent, /Signal sample times are unknown/);
+    assert.equal(get('wifi-link-help').textContent.includes('ACK'), field.startsWith('ack'));
+    delete local[field];
+  }
+  Object.assign(local, { inactive_ms: 2 ** 32, ack_dbm: -129, ack_avg_dbm: false, beacon_avg_dbm: 0.1 });
+  await refresh();
+  assert.doesNotMatch(rows.textContent, /Inactive|dBm/);
+  assert.equal(get('measure-signal').textContent, 'No report');
+  Object.assign(local, { inactive_ms: 201, ack_dbm: -79, state: 'unavailable' });
+  await refresh();
+  assert.doesNotMatch(rows.textContent, /Inactive|dBm/);
+  report.state = 'stale';
+  await refresh();
+  assert.equal(rows.childElementCount, 0);
+  assert.equal(get('wifi-link-help').textContent, '');
+  assert.equal(get('wifi-link-help').hidden, true);
+});
+
 test('sparse chain signals link to the right local driver row and disappear on expiry', async t => {
   const local = { id: 'radio-3', state: 'reported', chains: [
     { index: 3, signal_avg_dbm: -75 },

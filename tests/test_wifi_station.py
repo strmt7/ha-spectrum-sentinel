@@ -235,6 +235,47 @@ class StationTests(unittest.TestCase):
         self.assertEqual(link.state, "unavailable")
         self.assertFalse(link.chains)
 
+    def test_driver_inactivity_and_frame_signals_are_independent(self):
+        for key, name, value, fmt in (
+            (1, "inactive_ms", 0, "I"),
+            (1, "inactive_ms", 2**32 - 1, "I"),
+            (30, "beacon_avg_dbm", -70, "b"),
+            (34, "ack_dbm", -63, "b"),
+            (35, "ack_avg_dbm", -66, "b"),
+        ):
+            with self.subTest(field=name, value=value):
+                kernel = Kernel()
+                kernel.reply = [station(fields=n(key, value, fmt))]
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(row.state, "reported")
+                self.assertEqual(getattr(row, name), value)
+                self.assertIsNone(row.signal_dbm)
+                self.assertIsNone(row.signal_avg_dbm)
+                self.assertEqual(
+                    [cmd for _, cmd, _, _ in kernel.calls], [3, 5, 32, 17, 32]
+                )
+                kernel.reply = [station(fields=n(key, 0, "H") + n(11, 7))]
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                self.assertIsNone(getattr(row, name))
+                self.assertEqual(row.tx_retries, 7)
+                kernel.reply = [station(fields=n(key, value, fmt) * 2)]
+                self.assertEqual(
+                    nl80211.read_station_links(dump=kernel.query)[0].state,
+                    "unavailable",
+                )
+
+    def test_station_signal_bytes_match_signed_driver_values(self):
+        for byte in range(256):
+            kernel = Kernel()
+            kernel.reply = [
+                station(fields=b"".join(n(key, byte, "B") for key in (30, 34, 35)))
+            ]
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            signed = byte if byte < 128 else byte - 256
+            self.assertEqual(
+                (row.beacon_avg_dbm, row.ack_dbm, row.ack_avg_dbm), (signed,) * 3
+            )
+
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()
         kernel.reply = [station(fields=n(42, 123_456, "Q"))]

@@ -566,6 +566,10 @@ documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
 or hardware claim follows from these checks.
 
+**18 December 2026 activity follow-up.** [Station activity and frame signals](local-wifi-links.md#station-activity-and-frame-signals)
+separates driver inactivity, beacon averages and acknowledgement signals.
+Inactivity alone cannot establish signal age or provide a signal shortcut.
+
 **18 December 2026 station follow-up.** [Per-chain signal](local-wifi-links.md#per-chain-signal)
 preserves sparse local receive paths from the existing managed station
 reply. A chain-only report can lead from the overview to the matching

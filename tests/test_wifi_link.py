@@ -129,6 +129,32 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         [row] = source.snapshot(51)["links"]
         self.assertIsNone(row["retry_delta"])
 
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_optional_details_do_not_carry_over_to_next_driver_check(self):
+        source = wifi_link.WifiLinks()
+        extra = {
+            "inactive_ms": 0,
+            "ack_dbm": -72,
+            "ack_avg_dbm": -69,
+            "beacon_avg_dbm": -70,
+        }
+        with (
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_links",
+                side_effect=[(replace(FIRST, **extra),), (FIRST,)],
+            ),
+            patch.object(wifi_link, "monotonic", side_effect=[10, 11, 30, 31]),
+        ):
+            await source.async_refresh()
+            [initial] = source.snapshot(11)["links"]
+            self.assertEqual({key: initial[key] for key in extra}, extra)
+            await source.async_refresh()
+            [later] = source.snapshot(31)["links"]
+            self.assertFalse(later.keys() & extra.keys())
+            self.assertEqual(later["retry_delta"], 0)
+            self.assertEqual(later["signal_dbm"], -64)
+
     @patch.object(wifi_link.sys, "platform", "win32")
     async def test_non_linux_does_not_try_netlink(self):
         source = wifi_link.WifiLinks()

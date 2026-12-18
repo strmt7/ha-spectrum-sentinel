@@ -290,6 +290,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const bounds = region.getBoundingClientRect();
   if (root.activeElement !== region || !row.textContent.includes('Chain 3 · Avg -75 dBm') ||
       !row.textContent.includes('Chain 0 · Last -64 dBm') ||
+      !row.textContent.includes('Inactive at check: 824 ms') || !row.textContent.includes('Beacon avg -70 dBm') ||
+      !row.textContent.includes('Last ACK -63 dBm') || !row.textContent.includes('ACK avg -66 dBm') ||
+      !root.querySelector('#wifi-link-help').textContent.includes('Signal sample times are unknown') ||
       document.documentElement.scrollWidth > innerWidth + 1 || region.scrollWidth > region.clientWidth + 1 ||
       box.top < Math.max(40, bounds.top) - 1 || box.bottom > Math.min(innerHeight, bounds.bottom) + 1)
     return next('Local link row clipped or shortcut missed');
@@ -865,7 +868,9 @@ def exercise(root, session, output):
     if result != "ok":
         raise AssertionError(result)
     (output / "wifi-chains-phone.png").write_bytes(screenshot(root, session, 320, 1080))
-    print("PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text")
+    print(
+        "PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text with beacon, ACK and inactivity"
+    )
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":
         raise AssertionError(result)

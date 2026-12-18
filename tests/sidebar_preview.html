@@ -75,7 +75,8 @@
         trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] },
         wifi_link: { state: 'checked', checked_at: now - 7, links: [
           { id: 'radio-1', state: 'no_association' },
-          { id: 'radio-3', state: 'reported', interval_reason: 'no_counters', chains: [
+          { id: 'radio-3', state: 'reported', interval_reason: 'no_counters',
+            inactive_ms: 824, beacon_avg_dbm: -70, ack_dbm: -63, ack_avg_dbm: -66, chains: [
             { index: 0, signal_dbm: -64, signal_avg_dbm: -68 }, { index: 3, signal_avg_dbm: -75 },
           ] },
         ] },

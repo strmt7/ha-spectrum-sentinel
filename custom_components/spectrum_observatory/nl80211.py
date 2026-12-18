@@ -37,6 +37,12 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     42,
 )
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
+STA_INACTIVE_TIME, STA_BEACON_SIGNAL_AVG, STA_ACK_SIGNAL, STA_ACK_SIGNAL_AVG = (
+    1,
+    30,
+    34,
+    35,
+)
 MAX_CHAINS = 4
 SURVEY_RX, SURVEY_TX = 7, 8
 SURVEY_FREQUENCY_OFFSET = 12
@@ -114,6 +120,10 @@ class StationLink:
     tx_failed: int | None = None
     association: bytes | None = field(default=None, repr=False)
     chains: tuple[ChainSignal, ...] = ()
+    inactive_ms: int | None = None
+    beacon_avg_dbm: int | None = None
+    ack_dbm: int | None = None
+    ack_avg_dbm: int | None = None
 
 
 def _align4(length):
@@ -550,6 +560,10 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
             STA_ASSOC_AT_BOOT,
             STA_CHAIN_SIGNAL,
             STA_CHAIN_SIGNAL_AVG,
+            STA_INACTIVE_TIME,
+            STA_BEACON_SIGNAL_AVG,
+            STA_ACK_SIGNAL,
+            STA_ACK_SIGNAL_AVG,
         ),
     )
     if info is None:
@@ -560,12 +574,18 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
         ChainSignal(i, last.get(i), average.get(i))
         for i in sorted(last.keys() | average.keys())
     )
-    metrics = (
-        _scalar(info, STA_SIGNAL, _S8),
-        _scalar(info, STA_SIGNAL_AVG, _S8),
-        _scalar(info, STA_TX_RETRIES, _U32),
-        _scalar(info, STA_TX_FAILED, _U32),
-    )
+    # Signal bytes use signed dBm even when encoded with nla_put_u8.
+    # Inactivity measures either direction, never the age of a signal.
+    metrics = {
+        "signal_dbm": _scalar(info, STA_SIGNAL, _S8),
+        "signal_avg_dbm": _scalar(info, STA_SIGNAL_AVG, _S8),
+        "tx_retries": _scalar(info, STA_TX_RETRIES, _U32),
+        "tx_failed": _scalar(info, STA_TX_FAILED, _U32),
+        "inactive_ms": _scalar(info, STA_INACTIVE_TIME, _U32),
+        "beacon_avg_dbm": _scalar(info, STA_BEACON_SIGNAL_AVG, _S8),
+        "ack_dbm": _scalar(info, STA_ACK_SIGNAL, _S8),
+        "ack_avg_dbm": _scalar(info, STA_ACK_SIGNAL_AVG, _S8),
+    }
     started = _scalar(info, STA_ASSOC_AT_BOOT, _U64)
     association = None
     if wdev is not None and started:
@@ -577,11 +597,13 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
         ).digest()
     return StationLink(
         index,
-        "reported" if chains or any(m is not None for m in metrics) else "no_metrics",
+        "reported"
+        if chains or any(m is not None for m in metrics.values())
+        else "no_metrics",
         frequency_khz,
-        *metrics,
-        association,
-        chains,
+        association=association,
+        chains=chains,
+        **metrics,
     )
 
 

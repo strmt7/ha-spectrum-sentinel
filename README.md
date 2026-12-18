@@ -207,6 +207,9 @@ not start a scan, and never exports AP addresses. See
 On supported Linux adapters, **Local Wi-Fi links** also shows the last
 and average [signal per receive chain](docs/local-wifi-links.md#per-chain-signal).
 Chain numbers come from the driver. Missing numbers are skipped.
+[Beacon and acknowledgement signals](docs/local-wifi-links.md#station-activity-and-frame-signals)
+appear separately when available. Driver inactivity includes both
+transmitting and receiving, so signal sample times remain unknown.
 
 ## Passive telemetry from other radios
 

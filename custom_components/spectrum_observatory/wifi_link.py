@@ -47,6 +47,29 @@ def _deltas(
     )
 
 
+def _station_details(link: nl80211.StationLink) -> dict:
+    """Expose only reported optional values, including genuine zeroes."""
+    if link.state != "reported":
+        return {}
+    fields = {
+        "inactive_ms": link.inactive_ms,
+        "beacon_avg_dbm": link.beacon_avg_dbm,
+        "ack_dbm": link.ack_dbm,
+        "ack_avg_dbm": link.ack_avg_dbm,
+    }
+    details = {key: value for key, value in fields.items() if value is not None}
+    if link.chains:
+        details["chains"] = [
+            {
+                "index": chain.index,
+                "signal_dbm": chain.last,
+                "signal_avg_dbm": chain.average,
+            }
+            for chain in link.chains
+        ]
+    return details
+
+
 class WifiLinks:
     """Keep the last local check and one private counter baseline per interface."""
 
@@ -98,20 +121,7 @@ class WifiLinks:
                     "state": link.state,
                     "signal_dbm": link.signal_dbm,
                     "signal_avg_dbm": link.signal_avg_dbm,
-                    **(
-                        {
-                            "chains": [
-                                {
-                                    "index": chain.index,
-                                    "signal_dbm": chain.last,
-                                    "signal_avg_dbm": chain.average,
-                                }
-                                for chain in link.chains
-                            ]
-                        }
-                        if link.state == "reported" and link.chains
-                        else {}
-                    ),
+                    **_station_details(link),
                     "tx_retries": link.tx_retries,
                     "tx_failed": link.tx_failed,
                     "retry_delta": retry_delta,

@@ -722,7 +722,8 @@
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
-            <p class="muted subtle">Driver counters from existing connections, not packet loss or RF power. Chain numbers identify receive paths on one adapter.</p>
+            <p class="muted subtle">Driver counters from existing connections, not packet loss or RF power.</p>
+            <p id="wifi-link-help" class="muted capture-note" hidden></p>
             <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
             <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
               <table role="table"><thead role="rowgroup"><tr role="row">
@@ -875,6 +876,9 @@
     ].filter(Boolean).join(' · ');
     const overall = levels(row);
     const lines = overall ? [overall] : [];
+    for (const [key, label] of [['beacon_avg_dbm', 'Beacon avg'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'ACK avg']]) {
+      if (boundedInt(row[key], -128, 127)) lines.push(label + ' ' + dbm(row[key]));
+    }
     if (!Array.isArray(row.chains) || row.chains.length > 4) return lines;
     const chains = new Map();
     for (const chain of row.chains) {
@@ -1816,6 +1820,15 @@
         checked: `Linux driver checked at ${fmtTime(report?.checked_at)}.`,
       };
       this.#text('wifi-link-status', messages[report?.state] ?? '');
+      const reported = rows.filter(row => row.state === 'reported');
+      const help = [
+        reported.some(row => linkSignals(row).length) ? 'Signal sample times are unknown.' : '',
+        reported.some(row => boundedInt(row.inactive_ms, 0, 0xffffffff)) ? 'Inactivity counts time since sending or receiving.' : '',
+        reported.some(row => boundedInt(row.ack_dbm, -128, 127) || boundedInt(row.ack_avg_dbm, -128, 127)) ? 'ACK means acknowledgement.' : '',
+        reported.some(row => Array.isArray(row.chains) && row.chains.length) ? 'Chain numbers identify receive paths on one adapter.' : '',
+      ].filter(Boolean);
+      this.$('wifi-link-help').hidden = !help.length;
+      this.#text('wifi-link-help', help.join(' '));
       const linkStates = {
         reported: 'Reported', no_metrics: 'No metrics reported', no_association: 'No cached association',
         ambiguous: 'Ambiguous or multi-link association', unavailable: 'Not accessible',
@@ -1835,6 +1848,9 @@
         const note = element('div', linkStates[row.state] ?? 'Unknown');
         note.className = 'muted';
         radio.append(note);
+        if (row.state === 'reported' && boundedInt(row.inactive_ms, 0, 0xffffffff)) {
+          radio.append(element('div', 'Inactive at check: ' + num(row.inactive_ms) + ' ms'));
+        }
         const signals = linkSignals(row);
         const signal = element('td', signals.length ? '' : '—');
         if (signals.length) tr.dataset.linkSignal = '';

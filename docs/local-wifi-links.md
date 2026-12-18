@@ -43,6 +43,50 @@ Verification covers the Linux wire contract with synthetic frames and the
 admin snapshot in isolated Home Assistant. Actual metrics depend on the
 connected adapter, driver and Core's permissions.
 
+## Station activity and frame signals
+
+**Inactive at check** is the number of milliseconds the driver reported
+since the last transmit or receive activity. For example, 824 ms describes
+the link when checked. A recent transmission could reset that counter
+without refreshing any of the signal readings. The dashboard leaves the
+sample time unknown and does not advance the counter between checks.
+
+| Optional field | Meaning |
+| --- | --- |
+| `inactive_ms` | Driver inactivity at the check, including zero |
+| `beacon_avg_dbm` | Average received signal for beacons |
+| `ack_dbm` | Received signal of the last acknowledgement |
+| `ack_avg_dbm` | Average received acknowledgement signal |
+
+These are separate from overall link and per-chain readings. The
+[Linux station API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+defines each quantity. [Beacon and listen intervals](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/ieee80211/power-savings.html)
+can differ. Do not infer dropped packets, a transmit power setting or
+the age of a particular frame from inactivity or an average.
+An inactivity-only report does not enable the signal shortcut. Any
+one valid signal can. Unreported fields disappear on the next check.
+
+The [existing station lookup](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
+returns these optional fields within the same query budget. The
+[UAPI enum](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4376-L4412)
+assigns 1, 30, 34 and 35 respectively. The
+[kernel serializer](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8446-L8553)
+uses a 32-bit unsigned inactivity value and single-byte signals.
+We checked signed interpretation against `station.c` in the
+[verified iw 6.17 archive](observation-continuity.md#linux-frequency-offsets).
+See the [source byte receipts](evidence/wifi-chains/receipts.json)
+and [page extraction receipts](evidence/station-signals/receipts.json).
+
+Tests exercise all 256 byte encodings, both inactivity bounds,
+duplicate fields, malformed widths, disappearance and stale checks.
+The isolated Core harness includes all four fields in one snapshot.
+The phone fixture checks their labels alongside sparse receive chains.
+These are software checks. Driver averaging periods and physical signal
+accuracy remain unknown.
+
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
 ## Per-chain signal
 
 For example, one adapter might report its last signal and average on
