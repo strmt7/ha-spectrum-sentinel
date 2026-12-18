@@ -16,9 +16,9 @@ import numpy as np
 from custom_components.spectrum_observatory.measurements import (
     bounded_number as _number,
 )
-from custom_components.spectrum_observatory.sweeps import Sweep
+from custom_components.spectrum_observatory.sweeps import MAX_SWEEP_BINS, Sweep
 
-from .continuous import SpectrumWindow
+from .continuous import SpectrumWindow, integer_midpoint
 from .upload import add_output_args, make_output
 
 MAX_METADATA_BYTES = 512 * 1024
@@ -139,7 +139,7 @@ def _load_window(file, *, dtype, channels, channel, blocks, fft_size):
             if not np.isfinite(values).all() or np.max(np.abs(values)) > 1e4:
                 raise ValueError("Non-finite or out-of-range floating-point I/Q")
         else:
-            full_scale = float(1 << (8 * dtype.itemsize - 1))
+            full_scale = float(integer_midpoint(dtype))
             if dtype.kind == "u":
                 values -= full_scale
             values /= full_scale
@@ -149,9 +149,16 @@ def _load_window(file, *, dtype, channels, channel, blocks, fft_size):
 
 
 def analyze_recording(
-    meta, source, *, capture_index=0, channel=0, fft_size=512, averages=32
+    meta,
+    source,
+    *,
+    capture_index=0,
+    all_captures=False,
+    channel=0,
+    fft_size=512,
+    averages=32,
 ):
-    """Translate one capture's initial complete FFT blocks, without crossing retunes."""
+    """Read one capture by index or explicitly combine all distinct tunings."""
     if type(fft_size) is not int or fft_size not in FFT_SIZES:
         raise ValueError("Unsupported FFT size")
     _integer(averages, 1, MAX_AVERAGES, "FFT block limit")
@@ -165,6 +172,13 @@ def analyze_recording(
     )
     _integer(channel, 0, channels - 1, "receiver channel")
     _integer(capture_index, 0, len(captures) - 1, "capture index")
+    if type(all_captures) is not bool or (all_captures and capture_index):
+        raise ValueError("Invalid capture selection")
+    indices = range(len(captures)) if all_captures else [capture_index]
+    if len(indices) * SpectrumWindow(fft_size).bins > MAX_SWEEP_BINS:
+        raise ValueError("Too many survey bins. Choose a smaller FFT or one capture")
+    # Keep both total work and the maximum per-capture read bounded.
+    block_limit = min(averages, MAX_AVERAGES // len(indices))
     offset = _integer(
         config.get("core:offset", 0), 0, SAMPLE_INDEX_MAX, "dataset offset"
     )
@@ -178,13 +192,22 @@ def analyze_recording(
     if any(before >= after for before, after in pairwise(starts)):
         raise ValueError("Capture starts must be strictly increasing")
     rate = _number(config.get("core:sample_rate"), fft_size, 400e6, "sample rate")
-    capture = captures[capture_index]
-    center = _number(
-        capture.get("core:frequency"), 1000, 100e9, "capture center frequency"
-    )
-    at = _recorded_at(capture.get("core:datetime"))
-    if not 1000 <= center - rate / 2 < center + rate / 2 <= 100e9:
-        raise ValueError("Capture range falls outside the supported frequency grid")
+    tunings = []
+    centers = set()
+    for index in indices:
+        capture = captures[index]
+        center = _number(
+            capture.get("core:frequency"), 1000, 100e9, "capture center frequency"
+        )
+        at = _recorded_at(capture.get("core:datetime"))
+        if not 1000 <= center - rate / 2 < center + rate / 2 <= 100e9:
+            raise ValueError("Capture range falls outside the supported frequency grid")
+        if center in centers:
+            raise ValueError("Repeated tuning. Choose a single capture index")
+        centers.add(center)
+        tunings.append((index, center, at))
+    newest = max(at for _, _, at in tunings)
+    segments = []
     frame_bytes = 2 * channels * dtype.itemsize
     with _regular_file(meta.with_suffix(".sigmf-data")) as file:
         rows, remainder = divmod(os.fstat(file.fileno()).st_size, frame_bytes)
@@ -194,32 +217,34 @@ def analyze_recording(
             )
         if starts[-1] > rows:
             raise ValueError("Capture starts after the end of the dataset")
-        start = starts[capture_index]
-        end = starts[capture_index + 1] if capture_index + 1 < len(starts) else rows
-        blocks = min(averages, (end - start) // fft_size)
-        if not blocks:
-            raise ValueError("Selected capture has no complete FFT block")
-        file.seek(start * frame_bytes)
-        window = _load_window(
-            file,
-            dtype=dtype,
-            channels=channels,
-            channel=channel,
-            blocks=blocks,
-            fft_size=fft_size,
-        )
-    frame = window.frame(source, center, rate, at)
-    powers = frame["values_db"]
-    step = frame["step_hz"]
-    low = frame["start_hz"] - step / 2
+        for index, center, at in tunings:
+            start = starts[index]
+            end = starts[index + 1] if index + 1 < len(starts) else rows
+            blocks = min(block_limit, (end - start) // fft_size)
+            if not blocks:
+                raise ValueError("Selected capture has no complete FFT block")
+            file.seek(start * frame_bytes)
+            window = _load_window(
+                file,
+                dtype=dtype,
+                channels=channels,
+                channel=channel,
+                blocks=blocks,
+                fft_size=fft_size,
+            )
+            frame = window.frame(source, center, rate, at)
+            powers = frame["values_db"]
+            step = frame["step_hz"]
+            low = frame["start_hz"] - step / 2
+            segments.append([low, low + len(powers) * step, at, powers])
     report = {
         "kind": "sweep",
         "backend": "sigmf",
         "unit": "dB relative" if dtype.kind == "f" else "dBFS",
         "source": source,
-        "segments": [[low, low + len(powers) * step, at, powers]],
+        "segments": segments,
     }
-    return Sweep.from_json(report, at).report()
+    return Sweep.from_json(report, newest).report()
 
 
 def main():
@@ -228,15 +253,24 @@ def main():
         "--meta", type=Path, required=True, help="Paired .sigmf-meta file"
     )
     parser.add_argument("--source", required=True, help="Unique survey source ID")
-    parser.add_argument(
-        "--capture-index", type=int, default=0, help="Zero-based capture segment"
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--capture-index", type=int, help="Zero-based capture segment (default 0)"
+    )
+    selection.add_argument(
+        "--all-captures",
+        action="store_true",
+        help="One survey across distinct tunings, sharing a 64-block budget",
     )
     parser.add_argument(
         "--channel", type=int, default=0, help="Zero-based interleaved channel"
     )
     parser.add_argument("--fft-size", type=int, choices=FFT_SIZES, default=512)
     parser.add_argument(
-        "--averages", type=int, default=32, help="Maximum complete FFT blocks (1–64)"
+        "--averages",
+        type=int,
+        default=32,
+        help="Maximum complete FFT blocks per capture (1–64)",
     )
     add_output_args(parser)
     args = parser.parse_args()
@@ -245,7 +279,8 @@ def main():
         report = analyze_recording(
             args.meta,
             args.source,
-            capture_index=args.capture_index,
+            capture_index=args.capture_index or 0,
+            all_captures=args.all_captures,
             channel=args.channel,
             fft_size=args.fft_size,
             averages=args.averages,

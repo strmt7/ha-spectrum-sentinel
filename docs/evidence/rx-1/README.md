@@ -92,3 +92,26 @@ matched the local build (SHA-256
 `15435360add95f85b4b88109a764b49d9bb8c0fb03fa03721d569fdfb7ad79d3`).
 [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50240468309)
 passed separately. This candidate has not been released.
+
+## Multi-capture SigMF surveys
+
+A receiver can tune down as well as up. The Core smoke writes a synthetic
+102 MHz capture followed two seconds later by one at 100 MHz. The CLI
+imports both with `--all-captures`. The two returned bands must preserve
+the earlier 101.991 MHz tone at -12.04 dB relative and the later 100.011 MHz
+tone at -6.02 dB relative. The live alarm remains unavailable. This extends
+the software checks without qualifying any physical receiver.
+
+The [SigMF schema](https://github.com/sigmf/SigMF/blob/main/sigmf-schema.json)
+scopes capture metadata to a segment. The bridge reads tuning and UTC time
+from each selected capture and uses the global sample offset and channel
+count for positioning. See the [sample formats](https://github.com/sigmf/SigMF/blob/main/additional_content.md),
+[reference reader](https://github.com/sigmf/sigmf-python/blob/main/sigmf/sigmffile.py)
+and [research receipts](sigmf-retune-receipts.json). The FFT and survey
+budgets are local limits. A multi-capture import never pads a short segment
+or averages across a retune. The time limit applies to capture starts.
+
+Run `python -B -m unittest discover -s tests -p test_sigmf_survey.py` for
+a big-endian two-channel recording with a nonzero offset, partial blocks,
+an out-of-budget tone, repeated tuning and missing or expired time. The
+single-capture default remains independent of unselected tuning metadata.

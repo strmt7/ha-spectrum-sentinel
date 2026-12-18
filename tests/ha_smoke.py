@@ -10,7 +10,7 @@ import struct
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from itertools import count
 from pathlib import Path
@@ -71,6 +71,10 @@ async def login_ws(client, hass, group):
 def write_sigmf_fixture(root, captured):
     meta = root / "synthetic.sigmf-meta"
     data = bytearray()
+    earlier = captured - timedelta(seconds=2)
+    for i in range(128):
+        phase = -2 * math.pi * 9 * i / 128
+        data.extend(struct.pack("<ff", 0.25 * math.cos(phase), 0.25 * math.sin(phase)))
     for i in range(3 * 128):
         phase = 2 * math.pi * 11 * i / 128
         data.extend(struct.pack("<ff", 0.5 * math.cos(phase), 0.5 * math.sin(phase)))
@@ -86,9 +90,14 @@ def write_sigmf_fixture(root, captured):
                 "captures": [
                     {
                         "core:sample_start": 0,
+                        "core:frequency": 102_000_000,
+                        "core:datetime": earlier.isoformat().replace("+00:00", "Z"),
+                    },
+                    {
+                        "core:sample_start": 128,
                         "core:frequency": 100_000_000,
                         "core:datetime": captured.isoformat().replace("+00:00", "Z"),
-                    }
+                    },
                 ],
                 "annotations": [],
             }
@@ -2222,6 +2231,7 @@ async def run(config_dir):
                         str(meta),
                         "--source",
                         "portable_fixture",
+                        "--all-captures",
                         "--fft-size",
                         "128",
                         "--ha-url",
@@ -2251,6 +2261,20 @@ async def run(config_dir):
                         imported_rf["backend"] == "sigmf"
                         and imported_rf["unit"] == "dB relative"
                     ), recording
+                    assert (
+                        imported_rf["band_count"] == 2
+                        and imported_rf["bin_count"] == 208
+                    )
+                    lower, upper = imported_rf["segments"]
+                    assert lower[2] == captured.timestamp()
+                    assert upper[2] == (captured - timedelta(seconds=2)).timestamp()
+                    assert max(upper[3]) == -12.04
+                    assert (
+                        upper[0] + (upper[3].index(-12.04) + 0.5) * 1000 == 101_991_000
+                    )
+                    print(
+                        "PASS: both SigMF retunes retained independent frequencies and timestamps"
+                    )
                     assert imported_rf["measured_at"] == captured.timestamp(), (
                         imported_rf
                     )

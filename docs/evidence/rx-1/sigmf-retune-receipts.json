@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://github.com/sigmf/SigMF",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9abba08afc32a62b8aa806dc55494ff6f2f44782356d1528a3a4628421491976",
+    "chars": 20554,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/sigmf/SigMF/blob/main/sigmf-schema.json",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0cf74c082685d4ba195aa662e2579c10588c74e2e2343e6e437ecb79eee8d679",
+    "chars": 28684,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/sigmf/SigMF/blob/main/additional_content.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "06fc8fa8428eece1869575c5f2dde5dfe06340eaa21edec6dddae4c040f90c17",
+    "chars": 26045,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/sigmf/sigmf-python",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cc9878e13027dde7c427882ecc29bb4a23cb132302d03100e8ee7057961c3515",
+    "chars": 14614,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/sigmf/sigmf-python/blob/main/sigmf/sigmffile.py",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "86cdaa17820df1e19c338e21002e25679a1bde3a9e1bda064797d11cf209d80c",
+    "chars": 45380,
+    "reviewable": true
+  }
+]

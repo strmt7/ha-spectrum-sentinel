@@ -179,6 +179,89 @@ class SigmfRecordingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receiver channel"):
             analyze_recording(meta, "fixture", channel=2, fft_size=FFT)
 
+    def test_all_retunes_keep_absolute_offsets_channel_time_and_frequency_pairs(self):
+        # Higher band first, with a partial block before tuning down.
+        offset = 751
+        a = np.c_[tone(20), tone(-7)][: FFT + 19]
+        b = np.c_[tone(-10), tone(9, amplitude=0.25)]
+        later = "2020-06-01T00:00:02.500Z"
+        meta = recording(
+            self.folder,
+            np.vstack((a, b)).astype(">c8").tobytes(),
+            global_fields={
+                "core:datatype": "cf32_be",
+                "core:offset": offset,
+                "core:num_channels": 2,
+            },
+            captures=[
+                capture(offset, CENTER + 2_000_000),
+                capture(offset + len(a), CENTER, later),
+            ],
+        )
+        result = inspector(meta, "--all-captures", "--channel", "1", "--stdout")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        low, high = json.loads(result.stdout)["segments"]
+        for segment, hz, stamp, db in (
+            (low, CENTER + 9000, later, -12.04),
+            (high, CENTER + 2_000_000 - 7000, RECORDED, -6.02),
+        ):
+            self.assertEqual(peak_hz({"segments": [segment]}), hz)
+            self.assertEqual(segment[2], datetime.fromisoformat(stamp).timestamp())
+            self.assertAlmostEqual(max(segment[3]), db, places=2)
+        conflict = inspector(meta, "--capture-index", "0", "--all-captures", "--stdout")
+        self.assertEqual(conflict.returncode, 2)
+        self.assertEqual(conflict.stdout, "")
+
+    def test_all_retunes_share_fft_budget_and_never_blend_at_a_boundary(self):
+        data = np.concatenate(
+            [np.concatenate((tone(i, 21, 0.25), tone(19, 1, 1))) for i in (3, 4, 5)]
+        )
+        meta = recording(
+            self.folder,
+            data.astype("<c8").tobytes(),
+            captures=[capture(i * 22 * FFT, CENTER + i * 1_000_000) for i in range(3)],
+        )
+        report = analyze_recording(
+            meta, "fixture", all_captures=True, fft_size=FFT, averages=64
+        )
+        self.assertEqual(len(report["segments"]), 3)
+        for i, segment in enumerate(report["segments"]):
+            self.assertEqual(
+                peak_hz({"segments": [segment]}),
+                CENTER + i * 1_000_000 + (i + 3) * 1000,
+            )
+            self.assertAlmostEqual(max(segment[3]), -12.04, places=2)
+            self.assertLess(segment[3][52 + 19], -60)
+
+    def test_all_retunes_reject_unusable_sets_without_publishing_a_subset(self):
+        samples = tone(3).astype("<c8").tobytes()
+        for other, error in (
+            (capture(FFT), "Repeated tuning"),
+            (capture(FFT, CENTER + 1_000_000, None), "core:datetime"),
+            (capture(FFT, CENTER + 1_000_000, "2020-06-01T00:02:00Z"), "timestamp"),
+            (capture(FFT + 1, CENTER + 1_000_000), "no complete FFT block"),
+        ):
+            with self.subTest(error=error):
+                meta = recording(self.folder, samples, captures=[capture(), other])
+                with self.assertRaisesRegex(ValueError, error):
+                    analyze_recording(meta, "fixture", all_captures=True, fft_size=FFT)
+                single = analyze_recording(meta, "fixture", fft_size=FFT)
+                self.assertEqual(len(single["segments"]), 1)
+        result = inspector(meta, "--all-captures", "--stdout")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+
+    def test_retune_count_checked_before_dataset_open(self):
+        meta = recording(
+            self.folder,
+            b"",
+            captures=[capture(i * FFT, CENTER + i * 1_000_000) for i in range(40)],
+        )
+        with patch("collectors.sigmf_survey.os.open", wraps=os.open) as opened:
+            with self.assertRaisesRegex(ValueError, "Too many survey bins"):
+                analyze_recording(meta, "fixture", all_captures=True, fft_size=FFT)
+        self.assertEqual([call.args[0] for call in opened.call_args_list], [meta])
+
     def test_declared_block_limit_excludes_later_stronger_signal(self):
         samples = np.concatenate((tone(8, 1, 0.3), tone(-16, 1, 0.9)))
         meta = recording(self.folder, samples.astype("<c8").tobytes())

@@ -505,6 +505,18 @@ python -m collectors.sigmf_survey --meta capture.sigmf-meta \
   --source recording --stdout
 ```
 
+To see all distinct tunings from one recording in a single survey, add
+`--all-captures`. Each capture needs its own center frequency, UTC timestamp
+and at least one full FFT block. The bridge keeps each timestamp with its
+range and emits nothing if any capture fails. Capture times must span less
+than 120 seconds even for offline output. For repeated tunings, use
+`--capture-index` to choose one occurrence instead.
+
+The 4,096-bin limit allows 39 captures at FFT size 128, 19 at 256 or 9 at
+512. Each gets up to `--averages` whole blocks, capped at 64 divided by
+the capture count and rounded down. Unused blocks stay unused. See the
+[retune tests](docs/evidence/rx-1/README.md#multi-capture-sigmf-surveys).
+
 The default is the first capture and first channel. Use zero-based
 `--capture-index` or `--channel` to select another. The bridge analyzes up to
 64 complete FFT blocks from the selected capture's start without crossing a

@@ -822,7 +822,9 @@ one evidence class into another.
    FFTs and require no stale backlog on reconnect. Check stream deactivation
    and close order on every exit. Do not silently retry a wedged device.
 4. Exercise `collectors/ath_fft.py`, `sigmf_survey.py` and `sweep_csv.py`
-   through the existing import tests and Core survey path. Cover malformed
+   through the existing import tests and Core survey path. The
+   [multi-capture SigMF check](evidence/rx-1/README.md#multi-capture-sigmf-surveys)
+   follows two retunes through the CLI into a single Core survey. Cover malformed
    headers, byte order, offsets, retunes, duplicates, unknown measurement
    time and unsafe inputs. Keep imported captures read-only, time-honest
    and out of alarms. Preserve [FFT recording limits](wifi-fft-recordings.md).
