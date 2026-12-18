@@ -982,6 +982,7 @@ Expected IDs remain selectable during startup, after a missed first report
 and while input is paused. The watch alone supplies no frequency range.
 [Receiver ID guidance](evidence/ux-1/README.md#receiver-id-guidance) covers
 setup, options and a case-only difference after the startup grace period.
+The phone check verifies the compact selector and single-receiver watch text.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

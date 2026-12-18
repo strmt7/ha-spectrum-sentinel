@@ -1672,6 +1672,8 @@ def exercise(root, session, output):
           requestAnimationFrame(() => {
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
+              get('receiver').selectedOptions[0].textContent === 'Studio · Missing' &&
+              get('receiver-watch').textContent === 'Expected receiver · Studio · No report received' &&
               get('rf-empty').textContent.includes('studio differs only by capitalization') &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&

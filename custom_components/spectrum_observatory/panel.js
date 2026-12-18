@@ -30,7 +30,7 @@
   const mhz = hz => Number.isFinite(hz) ? `${fformat.format(hz / 1e6)} MHz` : '—';
   const fmtTime = at => Number.isFinite(at) ? clock.format(new Date(at * 1000)) : '—';
   const stateNames = {
-    fresh: 'Reporting', observing: 'Monitoring', candidate: 'Checking rise', elevated: 'Sustained rise', learning: 'Learning baseline',
+    fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking rise', elevated: 'Sustained rise', learning: 'Learning baseline',
     stale: 'Stale', waiting: 'No fresh observations', unavailable: 'Not accessible', no_interface: 'No Wi-Fi interface',
     no_iw: 'iw not available', unsupported: 'Linux Wi-Fi required', no_scanner: 'No Bluetooth scanner',
     not_setup: 'Bluetooth not configured', disabled: 'Disabled', partial: 'Partial cache check',
@@ -573,6 +573,7 @@
       .control { display: grid; gap: 4px; font-size: .84rem; font-weight: 620; min-width: 0; max-width: 100%; }
       .section-top:has(#wifi-observer) > div { min-width: 0; max-width: 100%; }
       .control select { max-width: 100%; min-width: min(160px,100%); }
+      #receiver { text-overflow: ellipsis; }
       .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
       .empty { padding: 17px; margin-top: 14px; border: 1px solid var(--line); background: var(--neutral-wash); border-radius: 9px; font-size: .94rem; }
@@ -1401,6 +1402,12 @@
     ['disabled', 'Input paused'],
   ]);
 
+  const watchOptionLabels = new Map([
+    ['waiting', 'Waiting'],
+    ['missing', 'Missing'],
+    ['disabled', 'Input paused'],
+  ]);
+
   function receiverRoster(data) {
     const rows = new Map(data.power_sources.map(row => [row.id, row]));
     const expected = data.receiver_health?.receivers ?? [];
@@ -2081,7 +2088,7 @@
       this.#overview(data, online, model);
       this.#watch(data.receiver_health);
       const selected = online ? this.#selected : '';
-      const options = receiverOptions(sources, selected, pendingReceivers);
+      const options = receiverOptions(sources, selected, watchOptionLabels);
       this.$('receiver-control').hidden = !options.length;
       this.#select(this.$('receiver'), [['', 'Auto · rise first'], ...options], selected);
       const frame = data.power;
@@ -2752,6 +2759,12 @@
       if (!health?.expected) { this.#text('receiver-watch', ''); return; }
       if (health.state === 'disabled') {
         this.#text('receiver-watch', 'Receiver watch paused · collector input disabled');
+        return;
+      }
+      if (health.expected === 1 && health.receivers?.length === 1) {
+        const [receiver] = health.receivers;
+        const description = pendingReceivers.get(receiver.state) ?? stateName(receiver.state);
+        this.#text('receiver-watch', `Expected receiver · ${receiver.id} · ${description}`);
         return;
       }
       const missing = (health.receivers ?? []).filter(r => r.state === 'stale' || r.state === 'missing').map(r => r.id);
