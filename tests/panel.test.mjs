@@ -925,6 +925,40 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   assert.deepEqual(values(), Array(4).fill('No report'));
 });
 
+test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoints', async t => {
+  const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [] };
+  const source = { id: 'relay', state: 'waiting', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const show = async fields => {
+    iface.survey = [{ frequency_mhz: 2412, ...fields }];
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  const meter = root.querySelector('#wifi-busy-meter');
+  for (const [busy_ms, label] of [[1, '0.01%'], [9999, '99.99%'], [0, '0%'], [10000, '100%']]) {
+    const busy_pct = busy_ms / 100;
+    await show({ busy_pct, busy_ms, active_ms: 10000 });
+    assert.equal(meter.value, busy_pct);
+    assert.equal(root.querySelector('#wifi-busy-value').textContent.replace(',', '.'), label);
+    assert.equal(root.querySelector('#overview-wifi-plot meter').value, busy_pct);
+    assert.ok(root.querySelector('#overview-wifi-plot').textContent.replace(',', '.').includes(label));
+    for (const item of [meter, root.querySelector('#overview-wifi-plot meter')]) {
+      assert.match(item.getAttribute('aria-valuetext'), /ms busy.*ms active/);
+    }
+    assert.match(root.querySelector('#wifi-survey').textContent, /ms busy.*ms active/);
+  }
+  for (const [busy_pct, label] of [[1e-8, '<0.001%'], [99.999999, '>99.999%'], [100/3, '33.333%']]) {
+    await show({ busy_pct });
+    assert.equal(root.querySelector('#wifi-busy-value').textContent.replace(',', '.'), label);
+    assert.doesNotMatch(meter.getAttribute('aria-valuetext'), /ms/);
+  }
+  await show({ busy_pct: 0, busy_ms: 1, active_ms: 10000, noise_dbm: -89 });
+  assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
+  assert.equal(meter.hasAttribute('aria-valuetext'), false);
+  assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
+});
+
 test('a denied AP dump can still supply an operating-channel survey', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], state: 'unavailable', channels: [] };

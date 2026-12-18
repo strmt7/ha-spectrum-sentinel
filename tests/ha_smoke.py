@@ -2163,7 +2163,18 @@ async def run(config_dir):
                         "backend": "nl80211",
                         "state": "fresh",
                         "interfaces": [
-                            {"name": "wlan0", "state": "waiting", "channels": []},
+                            {
+                                "name": "wlan0",
+                                "state": "waiting",
+                                "channels": [],
+                                "survey": [
+                                    {
+                                        "frequency_mhz": 2412,
+                                        "active_ms": 10000,
+                                        "busy_ms": 1,
+                                    }
+                                ],
+                            },
                             {
                                 "name": "wlan1",
                                 "state": "fresh",
@@ -2195,6 +2206,18 @@ async def run(config_dir):
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
                     idle, reporting = remote_snapshot["interfaces"]
                     assert idle["state"] == "waiting" and remote_snapshot["count"] == 2
+                    assert idle["survey"] == [
+                        {
+                            "frequency_mhz": 2412,
+                            "active_ms": 10000,
+                            "busy_ms": 1,
+                            "busy_pct": 0.01,
+                            "noise_dbm": None,
+                        }
+                    ]
+                    print(
+                        "PASS: Wi-Fi busy duration survived relay and snapshot at 0.01 percent"
+                    )
                     [channel] = reporting["channels"]
                     assert channel["relative_signal"] == relative
                     assert (

@@ -174,6 +174,18 @@ def _survey(text, previous):
     )
 
 
+def survey_interval(active, busy):
+    """Expose comparable millisecond deltas only, never cumulative totals."""
+    if (
+        type(active) is not int
+        or type(busy) is not int
+        or not 0 <= busy <= active
+        or not 1 <= active < 2**32
+    ):
+        return None
+    return {"active_ms": active, "busy_ms": busy, "busy_pct": 100 * busy / active}
+
+
 def _survey_reading(frequency, noise, active_time, busy_time, previous):
     if frequency is None or not 100 <= frequency <= 100_000:
         return [], None
@@ -189,7 +201,7 @@ def _survey_reading(frequency, noise, active_time, busy_time, previous):
     )
     if point is None and noise is None:
         return [], None
-    percent = None
+    row = {"frequency_mhz": frequency, "noise_dbm": noise, "busy_pct": None}
     if (
         point is not None
         and previous is not None
@@ -197,11 +209,9 @@ def _survey_reading(frequency, noise, active_time, busy_time, previous):
         and 0 < checked - previous[3] < WIFI_STALE_S
     ):
         active, busy = point[1] - previous[1], point[2] - previous[2]
-        if active > 0 and 0 <= busy <= active:
-            percent = round(100 * busy / active, 1)
-    return [
-        {"frequency_mhz": frequency, "noise_dbm": noise, "busy_pct": percent}
-    ], point
+        if interval := survey_interval(active, busy):
+            row.update(interval)
+    return [row], point
 
 
 def _interface_reading(interfaces, backend):

@@ -838,6 +838,21 @@
     `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
     row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
   );
+  const busyFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+  function wifiBusy(survey) {
+    const rate = survey?.busy_pct;
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) return null;
+    const label = rate > 0 && rate < .001 ? '<' + busyFormat.format(.001)
+      : rate > 99.999 && rate < 100 ? '>' + busyFormat.format(99.999)
+      : busyFormat.format(rate);
+    let detail = label + '% busy';
+    if ('active_ms' in survey || 'busy_ms' in survey) {
+      const { active_ms: active, busy_ms: busy } = survey;
+      if (!boundedInt(active, 1, 0xffffffff) || !boundedInt(busy, 0, active) || 100 * busy / active !== rate) return null;
+      detail += ' · ' + num(busy) + ' ms busy of ' + num(active) + ' ms active';
+    }
+    return { label: label + '%', detail, rate };
+  }
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
@@ -846,7 +861,7 @@
     })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
     return observers.map(observed => {
       const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
-      const measuredBusy = survey && Number.isFinite(survey.busy_pct) && survey.busy_pct >= 0 && survey.busy_pct <= 100;
+      const measuredBusy = wifiBusy(survey);
       return { ...observed, surveyReading: survey, measuredBusy };
     });
   }
@@ -1632,7 +1647,7 @@
       const survey = observed?.surveyReading;
       const measuredBusy = observed?.measuredBusy;
       this.$('wifi-survey').hidden = !survey;
-      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
+      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
@@ -1643,9 +1658,12 @@
         : 'No source reported access-point data. Check Nearby Wi-Fi in Settings. Home Assistant needs access to a compatible adapter.';
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-busy-viz').hidden = !measuredBusy;
-      this.$('wifi-busy-meter').value = measuredBusy ? survey.busy_pct : 0;
+      const meter = this.$('wifi-busy-meter');
+      meter.value = measuredBusy?.rate ?? 0;
+      if (measuredBusy) meter.setAttribute('aria-valuetext', measuredBusy.detail);
+      else meter.removeAttribute('aria-valuetext');
       this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${fformat.format(survey.frequency_mhz)} MHz` : 'Adapter busy time');
-      this.#text('wifi-busy-value', measuredBusy ? `${num(survey.busy_pct)}%` : '');
+      this.#text('wifi-busy-value', measuredBusy?.label ?? '');
       const top = rows.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
         .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
       this.$('wifi-channel-viz').hidden = !top.length;
@@ -1681,7 +1699,10 @@
         kind = 'busy';
         title = 'Adapter busy time';
         note = `${observer.label} · Reported airtime, not signal power.`;
-        marks = [meterRow(`${fformat.format(survey.frequency_mhz)} MHz`, survey.busy_pct, 100, `${num(survey.busy_pct)}%`)];
+        const busy = observer.measuredBusy;
+        const row = meterRow(`${fformat.format(survey.frequency_mhz)} MHz`, busy.rate, 100, busy.label);
+        row.querySelector('meter').setAttribute('aria-valuetext', busy.detail);
+        marks = [row];
       } else if (inventory.length) {
         kind = 'inventory';
         title = 'Wi-Fi adapter inventory';

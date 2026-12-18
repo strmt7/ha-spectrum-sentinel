@@ -566,6 +566,11 @@ documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
 or hardware claim follows from these checks.
 
+**18 December 2026 survey follow-up.** [Operating-channel busy time](observation-continuity.md#wi-fi-busy-time)
+preserves interval durations through both Linux readers, the optional relay
+and the dashboard. Existing percentage-only relays cannot recover precision
+already lost at the sender.
+
 **18 December 2026 frequency follow-up.** The [offset and signed mBm fixtures](observation-continuity.md#linux-frequency-offsets)
 exercise current Linux cache formats and separate survey intervals at kHz
 resolution. Hardware acceptance remains a separate RX-3 decision.

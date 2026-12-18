@@ -88,7 +88,7 @@ No migration is required.
 On 18 December 2026, paired fixtures exposed missing access-point reports
 when Linux supplied relative strength. With one dBm report and two valid
 relative reports on channel 1, the native reader previously counted one.
-Both readers now count three. The dBm median remains −53 dBm. The two
+Both readers now count three. The dBm median remains âˆ’53 dBm. The two
 relative readings of 0 and 100 have a median of 50 on that adapter's scale.
 Do not compare this scale across adapters or interpret it as a probability,
 airtime, calibrated power or a wideband spectrum.
@@ -131,12 +131,12 @@ On 18 December 2026 we checked [iw 6.17](https://www.kernel.org/pub/software/net
 See the [page receipts](evidence/competitive-review/wifi-centers.json)
 and [research method and attribution](evidence/competitive-review/README.md#scope-and-reproducibility).
 
-- In `scan.c` lines 2691–2695 the suffix is the raw offset. Thus the
+- In `scan.c` lines 2691â€“2695 the suffix is the raw offset. Thus the
   text `2412.0` means 2412 MHz and `2412.5` means 2412.005 MHz.
   This interpretation applies only to that tool's unlabelled cache field.
   JSON relays use decimal MHz directly.
 - At line 2714, signed quotient and remainder can yield `-53.-05` for
-  −5305 mBm. Both that form and conventional −53.05 dBm are supported.
+  âˆ’5305 mBm. Both that form and conventional âˆ’53.05 dBm are supported.
 - In `survey.c` line 45 the output only gives whole MHz. A matching
   fractional center in the fresh cache suppresses the ambiguous survey and
   clears its baseline. If the cache lacks that evidence, the text reader
@@ -150,3 +150,46 @@ attributes, distinct channels, interval resets and relay validation.
 The Core and browser fixtures preserve 915.005 MHz. These are synthetic
 cases. No physical driver, frequency assignment or regulatory domain was
 qualified.
+
+## Wi-Fi busy time
+
+The [kernel survey API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+separates time on channel, primary-channel busy time and extension-channel
+busy time. Driver support for each field varies. We use primary busy time
+divided by active time over two comparable checks. The denominator is time
+on the channel, which can differ from elapsed wall time. This ratio alone
+cannot identify a transmitter or recommend a channel. Linux wireless
+[automatic channel selection](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html)
+uses additional inputs such as transmit time and noise.
+
+Both Linux readers keep the cumulative counters private and subtract
+before converting to a percentage. A valid survey includes the integer
+differences `busy_ms` and `active_ms` with
+`0 <= busy_ms <= active_ms < 2**32` and positive active time. The 32-bit
+limit is a wire-format bound on a short interval. The native cumulative
+counters remain 64-bit. This keeps the numerator exact in JavaScript.
+Invalid local intervals omit both durations and leave the rate unknown.
+Noise is independent. A relay supplying just one duration, invalid
+durations or a contradictory percentage fails validation before replacing
+its last accepted report. Send both durations without a percentage to let
+the receiver calculate it. Older receivers need the percentage field.
+
+The previous one-decimal calculation reported 0% for 1 busy millisecond
+in 10,000 and 100% for 9,999. Both cases now retain the duration pair.
+The sidebar rounds only the label to three decimal places and shows
+`<0.001%` or `>99.999%` for smaller differences from the endpoints.
+The [native meter](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter)
+uses the unrounded value from 0 to 100. Its
+[accessible value text](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/meter_role)
+includes the durations when present.
+
+The synthetic observation tests compare both backends and relay output.
+The Core harness posts a pair without a rate and verifies 0.01% through
+the administrator snapshot. The hosted phone fixture follows the busy
+time shortcut at 320 CSS pixels and 125% root text. These checks do not
+establish hardware accuracy or screen reader behavior.
+
+[Research receipts](evidence/wifi-busy/receipts.json) identify the
+robots-checked HTTP extractions and local record digests.
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).

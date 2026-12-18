@@ -9,6 +9,7 @@ from .observations import (
     MAX_INTERFACES,
     WIFI_BACKENDS,
     _wifi_reading,
+    survey_interval,
     wifi_channel,
 )
 
@@ -109,15 +110,18 @@ def _survey(raw):
         raise ValueError("Invalid operating-channel frequency")
     frequency = _frequency(row)
     busy, noise = row.get("busy_pct"), row.get("noise_dbm")
-    return [
-        {
-            "frequency_mhz": frequency,
-            "noise_dbm": None
-            if noise is None
-            else _number(noise, -127, 0, "noise_dbm"),
-            "busy_pct": None if busy is None else _number(busy, 0, 100, "busy_pct"),
-        }
-    ]
+    rate = None if busy is None else _number(busy, 0, 100, "busy_pct")
+    clean = {
+        "frequency_mhz": frequency,
+        "noise_dbm": None if noise is None else _number(noise, -127, 0, "noise_dbm"),
+        "busy_pct": rate,
+    }
+    if "active_ms" in row or "busy_ms" in row:
+        interval = survey_interval(row.get("active_ms"), row.get("busy_ms"))
+        if interval is None or (rate is not None and rate != interval["busy_pct"]):
+            raise ValueError("Invalid Wi-Fi survey interval")
+        clean.update(interval)
+    return [clean]
 
 
 @dataclass(frozen=True, slots=True)

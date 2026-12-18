@@ -647,8 +647,14 @@ Core's integration before using a relay that sends fractional centers.
 See [Linux frequency handling](docs/observation-continuity.md#linux-frequency-offsets).
 
 An optional `survey` list holds one operating-channel object
-with `frequency_mhz`, `noise_dbm`, and `busy_pct`; unknown values are `null`. An
-observer reports `fresh` only with fresh channel rows, `waiting` when its cache
+with `frequency_mhz`, `noise_dbm` and `busy_pct`. Unknown values are `null`.
+A relay may include both `busy_ms` and `active_ms` as interval differences.
+For example, 1 ms busy out of 10,000 ms active gives 0.01%. Omit
+`busy_pct` with that pair or supply the unrounded result of
+`100 * busy_ms / active_ms`. Percentage-only reports remain supported.
+See [Wi-Fi busy time](docs/observation-continuity.md#wi-fi-busy-time).
+
+An observer reports `fresh` only with fresh channel rows, `waiting` when its cache
 has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 `unavailable`. HA derives channel labels and totals instead of trusting uploaded
 labels. A remote Wi-Fi report expires after 45 seconds.

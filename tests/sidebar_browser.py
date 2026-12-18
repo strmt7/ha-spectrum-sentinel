@@ -274,6 +274,35 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_BUSY = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('busy', false).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const preview = root.querySelector('#overview-wifi-plot');
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (!fits(preview) || !fits(document.documentElement) || preview.dataset.kind !== 'busy' ||
+      preview.querySelector('meter')?.value !== 0.01) return next('Missing busy interval preview');
+  root.querySelector('#measure-busy button').click();
+  await frame();
+  const meter = root.querySelector('#wifi-busy-meter');
+  const detail = root.querySelector('#wifi-survey');
+  detail.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  if (!fits(document.documentElement) || !fits(detail) || !fits(root.querySelector('#wifi-busy-viz')) ||
+      !detail.textContent.includes('1 ms busy') || !detail.textContent.includes('ms active') ||
+      !/0[.,]01%/.test(root.querySelector('#wifi-busy-value').textContent) ||
+      !meter.getAttribute('aria-valuetext')?.includes('1 ms busy') ||
+      meter.getBoundingClientRect().bottom > innerHeight || detail.getBoundingClientRect().top < 40)
+    return next('Missing or clipped busy duration');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 DIAGNOSTICS = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('diagnostics', true);
@@ -770,6 +799,11 @@ def exercise(root, session, output):
             },
         },
     )
+    result = post("/execute/async", {"script": WIFI_BUSY, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-busy-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: Wi-Fi busy duration at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": DIAGNOSTICS, "args": []})
     if result != "ok":
         raise AssertionError(result)

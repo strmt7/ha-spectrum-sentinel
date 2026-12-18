@@ -451,6 +451,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
             counters = {}
             feed = RemoteWifiFeed()
             now = 1000
+            last_active = last_busy = None
 
             for delay, mhz, active, busy, expected in (
                 (10, 2412, 100, 20, None),
@@ -464,6 +465,11 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 (10, 5180, 420, 340, None),
                 (10, None, 0, 0, None),
                 (10, 5180, 520, 350, None),
+                (10, 5180, 10520, 351, 0.01),
+                (10, 5180, 20520, 10350, 99.99),
+                (10, 5180, 30520, 20350, 100),
+                (10, 5180, 30523, 20351, 100 / 3),
+                (10, 5180, 30523 + 2**32, 20352, None),
             ):
                 now += delay
                 absent = mhz is None
@@ -500,6 +506,13 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                         [survey] = remote["interfaces"][0]["survey"]
                         self.assertEqual(survey["noise_dbm"], -90)
                         self.assertEqual(survey["busy_pct"], expected)
+                        if expected is None:
+                            self.assertNotIn("busy_ms", survey)
+                            self.assertNotIn("active_ms", survey)
+                        else:
+                            self.assertEqual(survey["busy_ms"], busy - last_busy)
+                            self.assertEqual(survey["active_ms"], active - last_active)
+                    last_active, last_busy = active, busy
             self.assertFalse(feed.summary(now + 46)[0]["interfaces"])
 
     async def test_iw_ambiguous_channel_and_replaced_device_break_continuity(self):

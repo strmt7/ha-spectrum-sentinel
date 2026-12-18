@@ -63,6 +63,46 @@ class CollectorContractTests(unittest.TestCase):
             "http://127.0.0.1:8123/api/spectrum_observatory/power",
         )
 
+    def test_wifi_survey_durations_are_paired_and_cannot_contradict_the_rate(self):
+        feed = RemoteWifiFeed()
+        survey = {"frequency_mhz": 2412, "active_ms": 10000, "busy_ms": 1}
+        iface = {
+            "name": "radio0",
+            "state": "waiting",
+            "channels": [],
+            "survey": [survey],
+        }
+        payload = {
+            "source": "relay",
+            "measured_at": 5000,
+            "state": "waiting",
+            "interfaces": [iface],
+        }
+        feed.accept(payload, 5000)
+        payload["measured_at"] = 5001
+        for changes in (
+            {"busy_ms": True},
+            {"active_ms": 10000.0},
+            {"active_ms": 0},
+            {"busy_ms": -1},
+            {"busy_ms": 10001},
+            {"active_ms": 2**32},
+            {"busy_pct": 0},
+            {"busy_pct": 100},
+            {"busy_ms": None},
+        ):
+            iface["survey"] = [survey | changes]
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                feed.accept(payload, 5001)
+        for key in ("active_ms", "busy_ms"):
+            iface["survey"] = [{k: v for k, v in survey.items() if k != key}]
+            with self.assertRaises(ValueError):
+                feed.accept(payload, 5001)
+        self.assertEqual(
+            feed.summary(5001)[0]["interfaces"][0]["survey"],
+            [survey | {"noise_dbm": None, "busy_pct": 0.01}],
+        )
+
     def test_remote_wifi_recomputes_counts_and_drops_non_schema_fields(self):
         feed = RemoteWifiFeed()
         payload = {
