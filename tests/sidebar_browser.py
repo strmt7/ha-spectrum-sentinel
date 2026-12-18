@@ -496,6 +496,20 @@ const root = loadFixture('partial-cache', false).shadowRoot;
 (async () => {
   await document.fonts.ready;
   await new Promise(resolve => requestAnimationFrame(resolve));
+  const bars = [...root.querySelectorAll('#overview-wifi-bars li')];
+  const legible = row => {
+    const label = row.querySelector('span').firstChild;
+    const start = label.data.indexOf('Channel');
+    if (start < 0) return false;
+    const word = document.createRange();
+    word.setStart(label, start);
+    word.setEnd(label, start + 'Channel'.length);
+    const meter = row.querySelector('meter').getBoundingClientRect();
+    return word.getClientRects().length === 1 && meter.width >= row.clientWidth - 1 &&
+      meter.top >= row.querySelector('.bar-detail').getBoundingClientRect().bottom;
+  };
+  if (bars.length !== 3 || !bars.every(legible))
+    return next('Narrow Wi-Fi chart split a channel name or shortened its meter');
   const link = root.querySelector('#wifi-cache-link');
   link.focus();
   link.scrollIntoView({block:'center', behavior:'instant'});
@@ -580,6 +594,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !detail.textContent.includes('1 ms busy') || !detail.textContent.includes('ms active') ||
       !/0[.,]01%/.test(root.querySelector('#wifi-busy-value').textContent) ||
       !meter.getAttribute('aria-valuetext')?.includes('1 ms busy') ||
+      meter.getBoundingClientRect().width < 200 ||
       meter.getBoundingClientRect().bottom > innerHeight || detail.getBoundingClientRect().top < 40)
     return next('Missing or clipped busy duration');
   next('ok');

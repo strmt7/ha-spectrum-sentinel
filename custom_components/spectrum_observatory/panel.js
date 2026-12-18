@@ -784,6 +784,15 @@
         #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
+      @container (max-width: 24rem) {
+        :is(#wifi-channel-bars, #wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"]) .bar-list) li {
+          grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
+        }
+        #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+        :is(#wifi-channel-bars, #wifi-band-bars, #overview-wifi-plot, #wifi-busy-viz) meter {
+          grid-column: 1 / -1; grid-row: 2;
+        }
+      }
       @media (prefers-reduced-motion: no-preference) {
         button, select, .action { transition: background-color .16s ease-out, color .16s ease-out; }
       }

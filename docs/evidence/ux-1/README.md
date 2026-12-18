@@ -168,7 +168,11 @@ inspection action. Opening either view reuses the Home Assistant snapshot.
 
 The hosted mixed-cache fixture uses Enter to select Radio 2 while Radio 1
 supplies access-point counts. It checks the surviving noise reading and
-horizontal fit at 320 CSS pixels and 125% root text. The interaction follows
+horizontal fit at 320 CSS pixels and 125% root text. The
+[first capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50354249270)
+fit the viewport but split the word “Channel” over three lines. Narrow
+Wi-Fi charts now put the meter below the labels. The fixture checks the
+rendered word and meter width in addition to page overflow. The interaction follows
 [button keyboard behavior](https://www.w3.org/WAI/ARIA/apg/patterns/button/),
 [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 and [reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
