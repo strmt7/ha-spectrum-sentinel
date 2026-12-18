@@ -170,6 +170,29 @@ The design draws on W3C guidance for [focus order](https://www.w3.org/WAI/WCAG22
 and [meter values](https://www.w3.org/WAI/ARIA/apg/patterns/meter/).
 [Source receipts](wifi-route-receipts.json) identify the reviewed pages.
 
+## Operating channel noise
+
+When there are no cached channel counts, busy percentages or RX/TX
+intervals to chart, Overview lists up to three noise readings in source
+order. Each button identifies the adapter, operating frequency and noise
+in dBm. Select it to inspect that interface. Additional adapters remain
+available under Radio sources. A change in the order preserves keyboard
+focus by interface. If the focused reading leaves the list, focus moves
+to the main source shortcut.
+
+Linux reports [channel noise](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+independently of optional timing counters. A single value cannot establish
+a [channel interference score](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html#survey-based-algorithm).
+The preview displays numbers without a quality scale. The inspector uses
+the same formatting and keeps fractional dBm values up to six places.
+A tiny negative value that would round to zero has an explicit bound.
+
+The [DOM cases](../../../tests/panel.test.mjs) exercise stale and reordered
+reports. [Hosted Chrome](../../../tests/sidebar_browser.py) checks three
+synthetic readings at [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+with 125% root text, captures the focused button and uses Enter to inspect
+the second adapter. See [source receipts](noise-receipts.json).
+
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.
 This product includes software developed by UncleCode (https://x.com/unclecode)

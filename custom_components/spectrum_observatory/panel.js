@@ -495,8 +495,14 @@
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
       .plot-empty strong { font-size: 1.07rem; }
-      .activity-sheet:has(#overview-wifi-plot:not([hidden])) .plot-empty { min-height: 0; padding: 12px; }
-      .activity-sheet:has(#overview-wifi-plot:not([hidden])) .plot-empty svg { display: none; }
+      .activity-sheet:has(:is(#overview-wifi-plot, #noise-preview):not([hidden])) .plot-empty { min-height: 0; padding: 12px; }
+      .activity-sheet:has(:is(#overview-wifi-plot, #noise-preview):not([hidden])) .plot-empty svg { display: none; }
+      #noise-preview { overflow-wrap: anywhere; }
+      #noise-list { display: grid; gap: 8px; margin-top: 10px; }
+      #noise-list button { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; text-align: start; }
+      #noise-list span { min-width: 0; }
+      #noise-list small { display: block; color: var(--muted); font-weight: 400; }
+      #noise-list strong { font-size: 1.1rem; color: var(--wave); font-variant-numeric: tabular-nums; }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
       .receiver-empty p { margin-top: 6px; }
@@ -715,6 +721,11 @@
               <figcaption><div><h3 id="sensor-title">Signal strength from HA sensors</h3><p class="muted" id="sensor-note"></p></div></figcaption>
               <ul class="bar-list" id="sensor-readings"></ul>
             </figure>
+            <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
+              <h3 id="noise-title">Operating channel noise</h3>
+              <p class="muted" id="noise-note"></p>
+              <div id="noise-list"></div>
+            </section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
               <ul id="overview-wifi-bars" class="bar-list"></ul>
@@ -1084,6 +1095,15 @@
     if (row.backend !== 'iw' && row.survey_issue === 'imprecise_frequency') return '';
     return surveyIssues.get(row.survey_issue) ?? '';
   }
+  function wifiNoise(survey) {
+    const frequency = survey?.frequency_mhz;
+    const value = survey?.noise_dbm;
+    if (!Number.isFinite(frequency) || frequency < 100 || frequency > 100000 ||
+        Math.round(frequency * 1000) / 1000 !== frequency ||
+        !Number.isFinite(value) || value < -127 || value > 0) return null;
+    return (value < 0 && value > -0.000001 ? '>' + fformat.format(-0.000001) : fformat.format(value)) + ' dBm';
+  }
+
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
@@ -1096,7 +1116,7 @@
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, surveyReading: survey, measuredBusy, airtime: wifiAirtime(survey),
+        ...observed, channels, surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -1105,7 +1125,7 @@
       };
     });
     const busy = adapters.find(item => item.measuredBusy);
-    const noise = adapters.find(item => Number.isFinite(item.surveyReading?.noise_dbm));
+    const noise = adapters.find(item => item.noiseLabel);
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
     // The preview and its shortcut share one choice, independent of the inspector.
     const primary = adapters.find(item => item.top.length) ?? surveySource
@@ -1409,11 +1429,8 @@
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
       this.$('go-sources').addEventListener('click', () => {
         const action = this.$('go-sources');
-        if (action.dataset.observer) {
-          this.#wifiSelection = action.dataset.observer;
-          this.#wifi();
-        }
-        this.#inspectSource(action.dataset.target);
+        if (action.dataset.observer) this.#inspectWifi(action.dataset.observer);
+        else this.#inspectSource(action.dataset.target);
       });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
@@ -1832,12 +1849,16 @@
           } else if (currentSignal(source)) {
             this.#inspectSource('paths-table');
           } else {
-            this.#wifiSelection = source.key;
-            this.#wifi();
-            this.#inspectSource('wifi-title');
+            this.#inspectWifi(source.key);
           }
         };
       }
+    }
+
+    #inspectWifi(key) {
+      this.#wifiSelection = key;
+      this.#wifi();
+      this.#inspectSource('wifi-title');
     }
 
     #inspectSource(id) {
@@ -1878,7 +1899,10 @@
     }
 
     #overview(data, online, model) {
-      this.#wifiPreview(model.observers.primary);
+      const { primary, adapters } = model.observers;
+      this.#wifiPreview(primary);
+      this.#noisePreview(primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
+        ? adapters.filter(item => item.noiseLabel) : []);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource;
@@ -2012,7 +2036,7 @@
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
-      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : issue);
+      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${observed.noiseLabel ? `${observed.noiseLabel} noise` : 'noise not reported'}` : issue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
@@ -2047,6 +2071,37 @@
         tr.append(element('td', `${row.band} · ${row.channel ?? `${fformat.format(row.frequency_mhz)} MHz`}`), count, wifiSignalCell(row, 'median'), wifiSignalCell(row, 'strongest'));
         return tr;
       }));
+    }
+
+    #noisePreview(adapters) {
+      const section = this.$('noise-preview');
+      const list = this.$('noise-list');
+      const active = this.shadowRoot.activeElement;
+      const focused = list.contains(active) ? active.dataset.observer : null;
+      const shown = adapters.slice(0, 3);
+      const old = Array.from(list.children);
+      const buttons = shown.map((adapter, index) => {
+        let button = old[index];
+        if (!button || button.dataset.observer !== adapter.key) {
+          button = element('button', '');
+          button.type = 'button';
+          button.dataset.observer = adapter.key;
+          button.onclick = () => this.#inspectWifi(button.dataset.observer);
+        }
+        const frequency = fformat.format(adapter.surveyReading.frequency_mhz) + ' MHz';
+        const name = element('span', adapter.label);
+        name.append(element('small', frequency));
+        button.replaceChildren(name, element('strong', adapter.noiseLabel));
+        button.setAttribute('aria-label', ['Inspect Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
+        return button;
+      });
+      if (old.length !== buttons.length || buttons.some((button, i) => button !== old[i])) {
+        list.replaceChildren(...buttons);
+        if (focused) (buttons.find(button => button.dataset.observer === focused) ?? this.$('go-sources')).focus({ preventScroll: true });
+      }
+      section.hidden = !shown.length;
+      const limit = adapters.length > shown.length ? 'Showing 3 of ' + num(adapters.length) + ' adapters. ' : '';
+      this.#text('noise-note', shown.length ? limit + 'Select a radio to inspect its reading. Noise alone cannot identify interference.' : '');
     }
 
     #wifiPreview(observer) {

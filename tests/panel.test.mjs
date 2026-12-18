@@ -1175,6 +1175,61 @@ test('Overview follows the reporting adapter independently of the Sources select
   assert.equal(select.value, 'relay:noise');
 });
 
+test('noise-only preview keeps measured values, adapter identity and focus through changes', async t => {
+  const iface = (name, noise_dbm, frequency_mhz = 915.005) => ({
+    name, state: 'waiting', channels: [], survey: [{ frequency_mhz, noise_dbm }],
+  });
+  const a = iface('first', -127);
+  const b = iface('<b>second</b>', 0);
+  const source = { id: 'relay', state: 'waiting', interfaces: [
+    iface('bad', -128), iface('missing', null), iface('wrong', -92, 0), a, b,
+    iface('third', -85), iface('fourth', -96),
+  ] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const preview = get('noise-preview');
+  const buttons = () => [...preview.querySelectorAll('button')];
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  assert.equal(preview.hidden, false);
+  assert.equal(buttons().length, 3);
+  assert.equal(preview.querySelector('meter, b'), null);
+  assert.match(preview.textContent, /3 of 4/);
+  assert.match(buttons()[0].textContent, /first.*915[.,]005 MHz.*-127 dBm/);
+  assert.match(buttons()[1].textContent, /second.*0 dBm/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  const focused = buttons()[1];
+  focused.focus();
+  b.survey[0].noise_dbm = -88.25;
+  await refresh();
+  assert.equal(root.activeElement, focused);
+  assert.match(focused.textContent, /-88[.,]25 dBm/);
+  source.interfaces = [b, a];
+  await refresh();
+  assert.equal(root.activeElement, buttons()[0]);
+  buttons()[0].click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(get('wifi-select').value, 'relay:' + b.name);
+  assert.match(get('wifi-survey').textContent, /-88[.,]25 dBm/);
+  get('tab-overview').click();
+  buttons()[0].focus();
+  source.state = 'stale';
+  await refresh();
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.ok(preview.hidden);
+  assert.equal(buttons().length, 0);
+  assert.doesNotMatch(preview.textContent, /relay|dBm/);
+  source.state = 'waiting';
+  b.survey[0].noise_dbm = -1e-8;
+  await refresh();
+  assert.match(buttons()[0].textContent, />-0[.,]000001 dBm/);
+  a.survey[0].busy_pct = 0;
+  await refresh();
+  assert.ok(preview.hidden);
+  assert.equal(get('overview-wifi-plot').dataset.kind, 'busy');
+  assert.equal(get('overview-wifi-plot').querySelector('meter').value, 0);
+});
+
 test('coverage follows actual driver fields across interfaces and drops stale reports', async t => {
   const local = live.wifi_sources[0];
   const iface = { name: 'other', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 2412, busy_pct: 0 }] };

@@ -408,6 +408,33 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_NOISE = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('noise', true).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const preview = root.querySelector('#noise-preview');
+  const buttons = Array.from(preview.querySelectorAll('button'));
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (innerWidth !== 320 || !fits(document.documentElement) || !fits(preview) ||
+      buttons.length !== 3 || !buttons.every(fits) || preview.querySelector('meter') ||
+      !buttons[1].getAttribute('aria-label')?.includes('radio-2') ||
+      !/915[.,]005 MHz/.test(buttons[1].textContent) || !/-88[.,]25 dBm/.test(buttons[1].textContent))
+    return next('Missing or clipped noise measurements');
+  buttons[1].focus();
+  preview.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  const box = preview.getBoundingClientRect();
+  if (root.activeElement !== buttons[1] || box.top < 40 || box.bottom > innerHeight)
+    return next('Noise reading outside viewport');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -1118,6 +1145,28 @@ def exercise(root, session, output):
     (output / "wifi-chains-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print(
         "PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text with beacon, ACK and inactivity"
+    )
+    result = post("/execute/async", {"script": WIFI_NOISE, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-noise-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue007")
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          return root.activeElement?.id === 'wifi-title' &&
+            root.querySelector('#wifi-observer').textContent === 'studio-upstairs / radio-2' &&
+            /-88[.,]25 dBm/.test(root.querySelector('#wifi-survey').textContent);
+        """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError("Noise reading lost its adapter on Enter")
+    print(
+        "PASS: Wi-Fi noise values and Enter navigation at 320 CSS pixels and 125% text"
     )
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":

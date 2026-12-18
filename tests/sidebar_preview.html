@@ -58,6 +58,17 @@
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] } } : { ...overview };
+    if (mode === 'noise') {
+      const radio = (name, frequency_mhz, noise_dbm) => ({
+        name, state: 'waiting', channels: [], survey: [{ frequency_mhz, noise_dbm }],
+      });
+      Object.assign(data, {
+        wifi_sources: [{ id: 'studio-upstairs', backend: 'nl80211', state: 'waiting', count: null,
+          interfaces: [radio('radio-1', 2412, -95), radio('radio-2', 915.005, -88.25), radio('radio-3', 5180, -101)] }],
+        wifi_hardware: null, ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [],
+        receiver_paths: { version: 1, rows: [] },
+      });
+    }
     if (mode === 'busy' || mode === 'airtime') {
       const survey = mode === 'airtime'
         ? [{ frequency_mhz: 2412, airtime_ms: { active: 10000, rx: 4213, tx: 690 } }]
