@@ -1223,7 +1223,7 @@
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
     if (!wifi && ble && model.scanners.idle) {
-      return ['Recent Bluetooth reports', 'No scanner was scanning at the last check. Cached records remain visible until they expire.', 'quiet'];
+      return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Cached records remain visible until they expire.', 'quiet'];
     }
     if (wifi || ble) {
       const title = wifi && ble && !model.scanners.idle ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
@@ -1820,7 +1820,7 @@
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
       this.#text('ble-status', rebuilding
-        ? 'Observation timing changed. Only newer Home Assistant reports count while the one-minute window refills.'
+        ? 'Observation timing changed. Only reports since reset count for the first minute.'
         : `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
       this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);

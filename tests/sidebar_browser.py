@@ -340,8 +340,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   root.querySelector('#tab-sources').click();
   await frame();
   const status = root.querySelector('#ble-status');
-  status.closest('section').scrollIntoView({block: 'center', behavior: 'instant'});
+  const section = status.closest('section');
+  const banner = document.querySelector('.fixture').getBoundingClientRect().bottom;
+  section.style.scrollMarginTop = banner + 'px';
+  section.scrollIntoView({block: 'center', behavior: 'instant'});
   await frame();
+  if (root.querySelector('#ble-title').getBoundingClientRect().top < banner ||
+      root.querySelector('#ble-history').getBoundingClientRect().bottom > innerHeight)
+    return next('Bluetooth heading or chart obscured');
   const activity = root.querySelector('#ble-activity');
   if (activity.hidden || !activity.textContent.includes('1 of 2 scanners') ||
       !activity.textContent.includes('1 paused while connecting') ||
