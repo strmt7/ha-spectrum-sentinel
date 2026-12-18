@@ -634,6 +634,7 @@
       .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
       .sweep-pickers select { width: 100%; max-width: 23ch; }
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: .88rem; margin-bottom: 8px; overflow-wrap: anywhere; }
+      #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
       .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
@@ -1358,6 +1359,12 @@
     for (const f of (g.w < 440 ? [0, .5, 1] : [0, .25, .5, .75, 1])) {
       chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, xLabel(f)));
     }
+  }
+
+  function measurementText(node, text, separator = ' · ') {
+    if (node.textContent === text) return;
+    const units = text.split(separator).map(part => element('span', part));
+    node.replaceChildren(...units.flatMap((unit, i) => i ? [separator, unit] : [unit]));
   }
 
   // Survey segments can overlap or have different resolutions. Keep each
@@ -2860,9 +2867,9 @@
       const peakText = `${num(peak.db)} ${view.unit} · ${mhz(peak.hz)}`;
       this.#text('sweep-width', mhz(covered));
       this.#text('sweep-span', mhz(hi - lo));
-      this.#text('sweep-peak', peakText);
+      measurementText(this.$('sweep-peak'), peakText);
       this.#text('sweep-bins', num(bins.length));
-      this.#text('sweep-range', range);
+      measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
       const period = first === last ? fmtTime(last) : `${fmtTime(first)} to ${fmtTime(last)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(last, this.#data.at)}`);
@@ -2907,7 +2914,7 @@
         const { hz, db, at } = bins[index];
         const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${fmtTime(at)}`;
         slider.setAttribute('aria-valuetext', description);
-        this.#text('sweep-reading', description);
+        measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
         guide.setAttribute('x2', x(hz));
         dot.setAttribute('cx', x(hz));

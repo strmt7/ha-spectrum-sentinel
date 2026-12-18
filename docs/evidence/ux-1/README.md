@@ -203,7 +203,10 @@ to the visible peak when the frequency grid changes.
 
 The hosted `survey-phone.png` fixture uses 320 CSS pixels and 125% text.
 It checks the gap pattern, gap width, initial peak and focus. A WebDriver
-Home key must move the measured-bin control to 90.5 MHz. This synthetic
+Home key must move the measured-bin control to 90.5 MHz. The fixture checks
+that each reading and its unit fit on one line. The selected-range capture
+`survey-range-phone.png` must show eight bins and a 92.5 MHz peak after
+zooming into the lower band. This synthetic
 test cannot establish whether a first-time user understands missing coverage.
 
 The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/),

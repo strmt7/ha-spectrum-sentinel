@@ -805,6 +805,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const body = get('body').getBoundingClientRect();
   const gap = get('chart').querySelector('.sweep-gap');
+  for (const id of ['peak', 'reading', 'range']) {
+    const units = get(id).querySelectorAll('span');
+    if (units.length < 2 || [...units].some(unit => {
+      const range = document.createRange();
+      range.selectNodeContents(unit);
+      return range.getClientRects().length !== 1;
+    })) throw Error('Survey unit split in ' + id);
+  }
   if (root.activeElement !== slider || !gap || gap.getBBox().width < 10 ||
       !getComputedStyle(gap).fill.includes('survey-hatch') ||
       !get('coverage').textContent.includes('8 MHz unmeasured') ||
@@ -1381,6 +1389,29 @@ def exercise(root, session, output):
         },
     ):
         raise AssertionError("Home did not select the first survey bin")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.querySelector('#sweep-' + id);
+      const select = get('band');
+      select.focus({preventScroll:true});
+      select.value = '0';
+      select.dispatchEvent(new Event('change'));
+      get('body').scrollIntoView({block:'center',behavior:'instant'});
+      return get('peak').textContent === '-58 dB relative · 92.5 MHz' &&
+        get('width').textContent === '8 MHz' && get('bins').textContent === '8' &&
+        !get('chart').querySelector('.sweep-gap') && get('bin').value === '2' &&
+        get('coverage').textContent === 'Range 1 of 2' && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Selected survey range retained global readings")
+    (output / "survey-range-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
     post(
         "/goog/cdp/execute",
