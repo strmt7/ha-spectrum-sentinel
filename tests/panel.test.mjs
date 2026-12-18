@@ -1110,6 +1110,97 @@ test('receiver select changes the snapshot scope and makes stale data explicit',
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('radio-only overview leads to fresh external evidence and preserves precision, scope and units', async t => {
+  const report = { id: 'relay-a', medium: 'chirp', state: 'fresh', measured_at: empty.at - 4,
+    center_hz: 868100001, bandwidth_hz: 125000, window_s: 2.25,
+    metrics: { rssi_dbm: -103, snr_db: -4.25, loss_pct: 0.02, retry_pct: 0, busy_pct: 99.99 } };
+  let rows = [{ ...report, id: 'expired', state: 'stale' }, report];
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, radio_sources: rows }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const preview = get('radio-preview');
+  assert.match(get('signal-status').textContent, /Radio telemetry.*monitoring unavailable/);
+  assert.equal(get('trend-empty').hidden, true);
+  assert.equal(get('trend-title').textContent, 'Radio telemetry');
+  assert.match(preview.textContent, /relay-a.*chirp.*868[.,]100001 MHz.*125 kHz.*2[.,]25 s window/);
+  assert.match(preview.textContent, /RSSI -103 dBm.*SNR -4[.,]25 dB.*Busy 99[.,]99%.*Retries 0%.*Loss 0[.,]02%/);
+  assert.doesNotMatch(preview.textContent, /expired/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('go-sources').textContent, 'Inspect telemetry');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'radio-table');
+  assert.equal(root.querySelector('[data-current-radio]'), get('radio-rows').children[1]);
+  assert.equal(requests.length, 1);
+  assert.match(get('radio-rows').textContent, /125 kHz.*Loss 0[.,]02%/);
+  assert.doesNotMatch(get('radio-rows').firstElementChild.textContent, /MHz|kHz|dBm|window/);
+  get('tab-overview').click();
+  rows = [{ ...report, state: 'stale' }];
+  get('refresh').click();
+  await tick();
+  assert.equal(preview.hidden, true);
+  assert.equal(preview.childElementCount, 0);
+  assert.equal(get('trend-empty').hidden, false);
+  assert.match(get('overview-radio').textContent, /Stale/);
+  assert.doesNotMatch(root.textContent, /-103 dBm|125 kHz/);
+  rows = [report];
+  get('refresh').click();
+  await tick();
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(get('radio-rows').childElementCount, 0);
+  assert.equal(preview.childElementCount, 0);
+  assert.doesNotMatch(root.textContent, /relay-a|-103 dBm/);
+});
+
+test('external telemetry retains its source link alongside activity and bounds optional fields', async t => {
+  const report = { id: 'test', medium: 'generic', state: 'fresh', measured_at: empty.at + 2,
+    center_hz: null, bandwidth_hz: 1, window_s: null, metrics: { lqi: 0, loss_pct: 2, noise_dbm: -98, rssi_dbm: 78 } };
+  let snapshot = { ...live, radio_sources: [report] };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.match(get('signal-status').textContent, /Sustained power rise/);
+  assert.equal(get('radio-preview').hidden, true);
+  get('overview-radio').querySelector('button').click();
+  assert.equal(root.activeElement.id, 'radio-table');
+  assert.match(get('radio-rows').textContent, /Noise -98 dBm.*LQI 0.*ahead/);
+  assert.doesNotMatch(get('radio-rows').textContent, /Loss|78 dBm|1 Hz|0 s ago/);
+  get('tab-overview').click();
+  snapshot = { ...empty, radio_sources: Array.from({length: 8}, (_, i) => ({ ...report, id: 'relay-' + i })) };
+  get('refresh').click();
+  await tick();
+  assert.equal(get('radio-preview').childElementCount, 3);
+  assert.match(get('trend-note').textContent, /3 of 8/);
+  assert.match(get('overview-radio').textContent, /8/);
+  assert.equal(get('radio-rows').childElementCount, 8);
+  snapshot = { ...empty, radio_sources: [{ ...report, metrics: null }, { ...report, metrics: { loss_pct: 1 } }] };
+  get('refresh').click();
+  await tick();
+  assert.equal(get('radio-preview').childElementCount, 0);
+  assert.equal(get('radio-telemetry').hidden, true);
+});
+
+test('radio percentages preserve near-zero and near-full rates and reject missing windows', async t => {
+  const report = { id: 'relay', medium: 'test', state: 'fresh', measured_at: empty.at,
+    center_hz: 433920000, bandwidth_hz: 1, window_s: 0.001,
+    metrics: { retry_pct: 1e-8, busy_pct: 99.99999999, loss_pct: 100 } };
+  let rows = [report];
+  const { root } = mount(t, () => ({ ...empty, radio_sources: rows }));
+  await tick();
+  const preview = root.querySelector('#radio-preview');
+  assert.match(preview.textContent, /1 Hz wide.*1 ms window/);
+  assert.match(preview.textContent, /Busy 99[.,]99999999%.*Retries 1e-8%.*Loss 100%/);
+  const control = root.querySelector('#overview-radio button');
+  control.focus();
+  rows = [{ ...report, window_s: 0 }];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(preview.hidden, true);
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal(root.querySelector('#overview-radio-row').hidden, true);
+});
+
 test('shows external radio metrics with their units without implying RF measurement', async t => {
   const report = {
     id: 'example-relay', medium: 'ieee802154', state: 'fresh', measured_at: empty.at,

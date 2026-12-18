@@ -836,7 +836,9 @@ as reports, not separate caches. The [Z-Wave cache check](evidence/zwave-cache/R
 exercises all 256 signed RSSI codes and separates estimates, driver updates
 and controller link counters. [Integration status](evidence/mesh-setup/README.md)
 distinguishes scheduled retries, failures and transitions across four
-companions without opening a Thread network. Keep UX-1 open for the
+companions without opening a Thread network. [External radio telemetry](evidence/external-radio/README.md)
+now takes precedence over cached mesh diagnostics when no activity chart
+or signal sensor takes priority. Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope
 future acquisition work. RX-3 remains gated.

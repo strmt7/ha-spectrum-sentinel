@@ -252,8 +252,12 @@ eight-request-per-second limit, separate from the RF spectrum input. The
 integration shows one current aggregate per source for up to eight sources.
 It rejects replay while the source is retained and hides values once the
 observation is 45 seconds old. Zero is a reading; stale or absent is not.
-This data appears under **Radio telemetry**, separately from spectrum, surveys,
-and sustained-power advisories.
+Use **External radios** on the overview to inspect the first current
+report under **Radio telemetry**. With no activity chart or signal sensor,
+the overview previews up to three current reports. The source table shows
+each supplied channel width and observation window. These values stay
+separate from spectrum, Wi-Fi surveys and sustained-power advisories.
+See [display behavior and verification](docs/evidence/external-radio/README.md).
 
 ### Reported overlap with recent RF rises
 

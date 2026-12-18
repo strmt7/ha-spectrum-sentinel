@@ -209,10 +209,47 @@
     entrySummary(row),
   ].filter(Boolean).join(' · ');
   const radioMetrics = [
-    ['rssi_dbm', 'RSSI', ' dBm'], ['snr_db', 'SNR', ' dB'], ['noise_dbm', 'Noise', ' dBm'],
-    ['lqi', 'LQI', ''], ['busy_pct', 'Busy', '%'], ['retry_pct', 'Retries', '%'], ['loss_pct', 'Loss', '%'],
+    ['rssi_dbm', 'RSSI', ' dBm', -180, 50], ['snr_db', 'SNR', ' dB', -100, 150],
+    ['noise_dbm', 'Noise', ' dBm', -220, 50], ['lqi', 'LQI', '', 0, 255],
+    ['busy_pct', 'Busy', '%', 0, 100], ['retry_pct', 'Retries', '%', 0, 100], ['loss_pct', 'Loss', '%', 0, 100],
   ];
-  const metricText = values => radioMetrics.filter(([key]) => Number.isFinite(values[key])).map(([key, label, unit]) => `${label} ${num(values[key])}${unit}`).join(' · ');
+  // Keep small nonzero values distinguishable from zero, including in event reviews.
+  const radioNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 17 });
+  const metricNumber = value => Math.abs(value) < 0.000001 ? String(value) : radioNumber.format(value);
+  function metricLabels(values, hasWindow) {
+    return radioMetrics.filter(([key, , unit, low, high]) => (unit !== '%' || hasWindow) &&
+      Number.isFinite(values?.[key]) && values[key] >= low && values[key] <= high)
+      .map(([key, label, unit]) => label + ' ' + metricNumber(values[key]) + unit);
+  }
+  const metricText = values => metricLabels(values, true).join(' · ');
+  const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
+  function radioReports(data) {
+    if (!Array.isArray(data.radio_sources)) return [];
+    const reports = [];
+    for (const row of data.radio_sources.slice(0, 8)) {
+      if (!radioID(row?.id) || !radioID(row.medium) || !Number.isFinite(row.measured_at) ||
+          !['fresh', 'stale'].includes(row.state)) continue;
+      const fresh = row.state === 'fresh';
+      const center = row.center_hz;
+      const width = row.bandwidth_hz;
+      const channel = [];
+      if (fresh && boundedInt(center, 1, 1e12)) {
+        channel.push(mhz(center));
+        if (boundedInt(width, 1, 2e12) && width < 2 * center && 2 * center + width <= 2e12) {
+          const label = width >= 1e6 ? mhz(width) : width >= 1000 ? fformat.format(width / 1000) + ' kHz' : num(width) + ' Hz';
+          channel.push(label + ' wide');
+        }
+      }
+      const seconds = row.window_s;
+      const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
+      const readings = fresh ? metricLabels(row.metrics, hasWindow) : [];
+      if (fresh && !readings.length) continue;
+      const timing = [row.measured_at > data.at ? 'Source clock ahead' : age(row.measured_at, data.at)];
+      if (hasWindow) timing.push((seconds < 1 ? fformat.format(seconds * 1000) + ' ms' : fformat.format(seconds) + ' s') + ' window');
+      reports.push({ id: row.id, medium: row.medium, fresh, channel, readings, timing });
+    }
+    return reports;
+  }
   const eventTime = at => {
     const time = new Date(at * 1000);
     return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
@@ -470,7 +507,15 @@
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
       #mesh-history input { width: 100%; margin: 8px 0; accent-color: var(--wave); }
       #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
-      #paths-table td { vertical-align: top; overflow-wrap: anywhere; }
+      #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+      #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
+      #radio-preview li + li { border-top: 1px solid var(--line); }
+      #radio-preview strong { color: var(--wave); }
+      #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
+      #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
+      #radio-preview span { max-width: 100%; }
+      #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
+      #paths-table td, #radio-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary { cursor: pointer; font-weight: 650; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
@@ -491,9 +536,13 @@
         .next-step button { grid-column: 2; justify-self: start; }
       }
       @container (max-width: 40rem) {
-        #paths-table { max-height: 60vh; }
+        #paths-table, #radio-table { max-height: 60vh; }
+        #radio-table :is(table, tbody, tr, td) { display: block; }
+        #radio-rows tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+        #radio-rows td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
+        #radio-rows td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
         #paths-table :is(table, tbody, tr, td) { display: block; }
-        #paths-table thead {
+        #paths-table thead, #radio-table thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
@@ -550,6 +599,7 @@
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes.</p>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
+            <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -572,6 +622,7 @@
           <aside class="sheet source-roster" aria-labelledby="roster-title">
             <h2 id="roster-title">What’s reporting</h2>
             <dl class="roster">
+              <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
@@ -699,8 +750,14 @@
       </div>
       <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
         <h2 id="radio-title">Radio telemetry</h2><p class="muted subtle">Metrics from existing receivers. A reported channel does not indicate spectrum coverage.</p>
-        <div class="scroller" tabindex="0" aria-label="External radio telemetry by source">
-          <table><thead><tr><th scope="col">Source</th><th scope="col">Medium</th><th scope="col">Reported channel</th><th scope="col">Observations</th><th scope="col">Last report</th></tr></thead><tbody id="radio-rows"></tbody></table>
+        <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="External radio telemetry by source">
+          <table role="table" aria-labelledby="radio-title"><thead role="rowgroup"><tr role="row">
+            <th scope="col" role="columnheader" id="radio-source">Source</th>
+            <th scope="col" role="columnheader" id="radio-medium">Medium</th>
+            <th scope="col" role="columnheader" id="radio-channel">Reported channel</th>
+            <th scope="col" role="columnheader" id="radio-values">Observations</th>
+            <th scope="col" role="columnheader" id="radio-time">Last report</th>
+          </tr></thead><tbody id="radio-rows" role="rowgroup"></tbody></table>
         </div>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
@@ -830,6 +887,8 @@
   function observationModel(data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
+    const reports = evidenceViewer ? radioReports(data) : [];
+    const radio = reports.filter(row => row.fresh);
     const mesh = paths?.filter(currentMesh) ?? [];
     const setup = paths?.filter(meshSetup) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
@@ -845,7 +904,7 @@
         adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))),
       power,
     };
-    return { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements };
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements };
   }
 
   function signalSummary(data, model) {
@@ -867,6 +926,7 @@
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
     if (measurements.busy || measurements.noise) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
+    if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
@@ -1387,7 +1447,6 @@
       this.#wifi(data.wifi_sources);
       this.#wifiLinks(data.wifi_link);
       this.#wifiHardware(data.wifi_hardware, data.at);
-      this.#radio(data.radio_sources ?? [], data.at);
       this.#text('ble-status', `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
       const recent = data.ble.state === 'fresh' ? data.ble : {};
       this.#text('ble-count', num(recent.count));
@@ -1446,7 +1505,8 @@
       const mesh = id === 'mesh-report' || id === 'mesh-setup';
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
-      const row = mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
+      const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
+        : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
     }
@@ -1476,8 +1536,9 @@
       this.#sensorPreview(sensors, data.at);
       const preview = this.$('mesh-preview');
       const hasChart = sensors.length || data.trends.some(hasActivity);
-      const shown = hasChart ? [] : mesh.slice(0, 3);
-      this.#setupPreview(hasChart || shown.length ? [] : setup);
+      this.#radio(model.reports, model.radio, !hasChart);
+      const shown = hasChart || model.radio.length ? [] : mesh.slice(0, 3);
+      this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
@@ -1509,6 +1570,7 @@
       const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
+        : model.radio.length ? ['Inspect telemetry', 'radio-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : setup.length ? ['Inspect setup', 'mesh-setup']
         : ['Check available sources', 'coverage-title'];
@@ -1717,15 +1779,50 @@
       }));
     }
 
-    #radio(rows, now) {
-      this.$('radio-telemetry').hidden = !rows.length;
-      this.$('radio-rows').replaceChildren(...rows.map(row => {
-        const fresh = row.state === 'fresh';
-        const observations = fresh ? metricText(row.metrics) : '—';
-        const last = [stateName(row.state), age(row.measured_at, now)];
-        if (fresh && Number.isFinite(row.window_s)) last.push(`${duration(row.window_s)} window`);
+    #radio(reports, fresh, primary) {
+      this.$('radio-telemetry').hidden = !reports.length;
+      const status = this.$('overview-radio');
+      if (fresh.length) {
+        const button = status.querySelector('button') ?? document.createElement('button');
+        if (!button.parentNode) {
+          button.type = 'button';
+          button.onclick = () => this.#inspectSource('radio-table');
+          status.replaceChildren(button);
+        }
+        button.textContent = 'Inspect ' + num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
+      } else {
+        if (status.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
+        status.textContent = reports.length ? 'Stale · waiting for a new report' : '';
+      }
+      this.$('overview-radio-row').hidden = !reports.length;
+      const preview = this.$('radio-preview');
+      preview.hidden = !primary || !fresh.length;
+      preview.dataset.total = String(fresh.length);
+      preview.replaceChildren(...(preview.hidden ? [] : fresh.slice(0, 3)).map(report => {
+        const item = element('li', '');
+        item.append(element('strong', report.id + ' · ' + report.medium));
+        const context = [...report.channel, ...report.timing].join(' · ');
+        item.append(element('small', context));
+        const readings = element('div', '');
+        readings.append(...report.readings.map(label => element('span', label)));
+        item.append(readings);
+        return item;
+      }));
+      const headers = this.$('radio-table').querySelectorAll('th');
+      this.$('radio-rows').replaceChildren(...reports.map(report => {
         const tr = element('tr', '');
-        tr.append(...[row.id, row.medium, fresh ? mhz(row.center_hz) : '—', observations, last.join(' · ')].map(value => element('td', value)));
+        tr.setAttribute('role', 'row');
+        if (report.fresh) tr.dataset.currentRadio = '';
+        const cells = [[report.id], [report.medium], report.channel, report.readings,
+          [report.fresh ? 'Reporting' : 'Stale', ...report.timing]];
+        cells.forEach((lines, index) => {
+          const cell = element('td', lines.length ? '' : '—');
+          cell.setAttribute('role', 'cell');
+          cell.headers = headers[index].id;
+          cell.dataset.label = headers[index].textContent;
+          cell.append(...lines.map(text => element('div', text)));
+          tr.append(cell);
+        });
         return tr;
       }));
     }
@@ -2205,10 +2302,19 @@
       const mesh = this.$('mesh-preview');
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
       const setup = !this.$('setup-preview').hidden;
-      this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden || setup;
+      const radio = this.$('radio-preview');
+      this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden || setup || !radio.hidden;
       this.$('sensor-preview').dataset.primary = String(sensorOnly);
       this.$('sensor-title').hidden = sensorOnly;
       this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
+      if (!radio.hidden) {
+        this.#text('trend-title', 'Radio telemetry');
+        const total = Number(radio.dataset.total);
+        const limit = total > radio.childElementCount ? 'Showing ' + num(radio.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
+        this.#text('trend-note', limit + 'Each radio reports its own channel and units. Link metrics do not establish spectrum coverage.');
+        this.$('trend-body').hidden = true;
+        return this.#activity.clear();
+      }
       if (setup || !mesh.hidden) {
         this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
         const total = Number(mesh.dataset.total);

@@ -1431,7 +1431,13 @@ async def run(config_dir):
                         "measured_at": time.time(),
                         "center_hz": 2_440_000_000,
                         "window_s": 5,
-                        "metrics": {"rssi_dbm": -72, "loss_pct": 2, "lqi": 185},
+                        "metrics": {
+                            "rssi_dbm": -72,
+                            "loss_pct": 2,
+                            "retry_pct": 0.02,
+                            "busy_pct": 0,
+                            "lqi": 185,
+                        },
                     }
                     other_radio = {
                         **relay_metrics,
@@ -1504,6 +1510,20 @@ async def run(config_dir):
                     assert (
                         radio_rows["bridge-fixture"]["metrics"]
                         == relay_metrics["metrics"]
+                    )
+                    overview = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot", view="summary"
+                    )
+                    assert overview["radio_sources"] == radio_snapshot["radio_sources"]
+                    assert (
+                        "power" not in overview
+                        and "sweep" not in overview
+                        and overview["alarm"] is None
+                    )
+                    assert radio_rows["bridge-fixture"]["metrics"]["retry_pct"] == 0.02
+                    assert radio_rows["bridge-fixture"]["metrics"]["busy_pct"] == 0
+                    print(
+                        "PASS: external radio summary retained fractional and zero rates without live power"
                     )
                     assert radio_rows["receiver-fixture"]["medium"] == "example-fsk"
                     assert all(row["state"] == "fresh" for row in radio_rows.values())

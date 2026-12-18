@@ -68,6 +68,21 @@
         })) },
       });
     }
+    if (mode === 'external') {
+      const row = { id: 'relay-north', medium: 'chirp', state: 'fresh', measured_at: now - 4,
+        center_hz: 868100001, bandwidth_hz: 125000, window_s: 2.25,
+        metrics: { rssi_dbm: -103, snr_db: -4.25, busy_pct: 0, loss_pct: 0.02 } };
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
+        trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] },
+        radio_sources: [
+          { ...row, id: 'expired', state: 'stale', measured_at: now - 90, metrics: {} },
+          row,
+          { id: 'garden', medium: 'ieee802154', state: 'fresh', measured_at: now - 6,
+            center_hz: 2440000000, metrics: { lqi: 147, rssi_dbm: -72 } },
+        ],
+      });
+    }
     if (mode === 'thread-setup') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };
       Object.assign(data, {

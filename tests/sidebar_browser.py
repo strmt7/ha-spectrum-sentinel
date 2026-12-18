@@ -301,6 +301,47 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+EXTERNAL = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('external', true);
+const root = panel.shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#radio-preview');
+  const action = root.querySelector('#go-sources');
+  action.focus();
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  const box = preview.getBoundingClientRect();
+  if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
+      preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
+      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Inspect telemetry' ||
+      preview.childElementCount !== 2 || preview.textContent.includes('expired') ||
+      !preview.textContent.includes('125 kHz') || !/Loss 0[.,]02%/.test(preview.textContent) ||
+      !preview.textContent.includes('Busy 0%') || root.querySelector('#measure-power').textContent !== 'No report')
+    return next('Ambiguous or clipped external telemetry');
+  for (const span of preview.querySelectorAll('span')) {
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    if (range.getClientRects().length !== 1) return next('Split metric ' + span.textContent);
+  }
+  next('ok');
+}));
+"""
+
+EXTERNAL_TARGET = """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.querySelector('#go-sources').click();
+const target = root.querySelector('[data-current-radio]');
+const table = root.querySelector('#radio-table');
+const box = target.getBoundingClientRect();
+return root.activeElement === table && target.textContent.includes('relay-north') &&
+  table.scrollWidth <= table.clientWidth + 1 && box.bottom > 0 && box.top < innerHeight &&
+  document.documentElement.scrollWidth <= innerWidth + 1 &&
+  [...target.cells].every(cell => {
+    const header = root.getElementById(cell.headers);
+    return header?.scope === 'col' && getComputedStyle(cell, '::before').content.includes(header.textContent);
+  });
+"""
+
 THREAD_SETUP = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('thread-setup', false);
@@ -622,6 +663,20 @@ def exercise(root, session, output):
         raise AssertionError("Diagnostic shortcut missed the first usable row")
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
+    )
+    result = post("/execute/async", {"script": EXTERNAL, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "external-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if post("/execute/sync", {"script": EXTERNAL_TARGET, "args": []}) is not True:
+        raise AssertionError("Telemetry shortcut or table headers failed")
+    (output / "external-table-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: external radio metrics, table headers and selection at 320 CSS pixels and 125% text"
     )
     result = post("/execute/async", {"script": THREAD_SETUP, "args": []})
     if result != "ok":

@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fb5bfa93b18240497e1ee69c028a70bd64c3b2cd23f4728b911369191c4ab06d",
+    "chars": 51499,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/tutorials/tables/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7826b16aabc07ef83584e6e5089869f50ae897b59fe973d5a5454936bec58ce8",
+    "chars": 12695,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.thethingsindustries.com/docs/the-things-stack/concepts/data-formats/",
+    "status": 200,
+    "success": false,
+    "error": "Blocked by anti-bot protection: Structural: no <body> tag (439 bytes)",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3845fe8ac8c4932364ed700866fc6b151e39e117c3ac1730b79728786bd19b41",
+    "chars": 1,
+    "reviewable": false
+  },
+  {
+    "url": "https://docs.zephyrproject.org/latest/doxygen/html/group__lora__interface.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9954d21d07a866eae25f190bd70ee60bef137cfbdfd1bd5326ab460e1dcde624",
+    "chars": 47054,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.zigbee2mqtt.io/guide/faq/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6ea478c776471e2b0c0bd91ed61db4d434322a07d5bb1cec122d59c425801b8f",
+    "chars": 31262,
+    "reviewable": true
+  }
+]
