@@ -95,6 +95,7 @@
   }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
+  const scanStates = new Map([['scanning', 'Scanning at check'], ['not_scanning', 'Not scanning at check'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode'], ['auto', 'Automatic mode']]);
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
   const meshNames = new Map([
@@ -861,6 +862,7 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <p id="ble-activity" class="muted" hidden></p>
             <p id="ble-connections" class="muted" hidden></p>
             <dl class="ble-stats numeric"><div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
@@ -1165,10 +1167,20 @@
     const selected = rows.filter(row => row.state === 'reported').length;
     const total = num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
     const selection = ' · HA selected records from ' + num(selected) + ' of ' + total;
-    // A missing flag must not turn a legacy scanner into an advertisement-only one.
-    if (!rows.every(row => typeof row.connectable === 'boolean')) return { selection };
-    const count = rows.filter(row => row.connectable).length;
-    return { selection, connections: 'Connection support · ' + num(count) + ' of ' + total + '. Free slots unknown.' };
+    const summary = { selection };
+    // Report each total only when all registrations supply that field.
+    if (rows.every(row => scanStates.has(row.scan_state))) {
+      const scanning = rows.filter(row => row.scan_state === 'scanning').length;
+      summary.idle = scanning === 0;
+      summary.activity = 'Scanning at last check · ' + num(scanning) + ' of ' + total;
+      const paused = rows.filter(row => row.scan_state === 'connecting').length;
+      if (paused) summary.activity += ' · ' + num(paused) + ' paused while connecting';
+    }
+    if (rows.every(row => typeof row.connectable === 'boolean')) {
+      const count = rows.filter(row => row.connectable).length;
+      summary.connections = 'Connection support · ' + num(count) + ' of ' + total + '. Free slots unknown.';
+    }
+    return summary;
   }
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
@@ -1197,7 +1209,8 @@
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
     const antennaOnly = !hasBands && antennaRows(data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
+    const scanners = scannerSummary(data.ble, paths);
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
   function signalSummary(data, model) {
@@ -1209,8 +1222,11 @@
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
+    if (!wifi && ble && model.scanners.idle) {
+      return ['Recent Bluetooth reports', 'No scanner was scanning at the last check. Cached records remain visible until they expire.', 'quiet'];
+    }
     if (wifi || ble) {
-      const title = wifi && ble ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
+      const title = wifi && ble && !model.scanners.idle ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
       return [title, 'These are nearby activity reports, not live spectrum measurements.', 'quiet'];
     }
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
@@ -1224,6 +1240,7 @@
     if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
+    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Inspect Bluetooth for scanner status. A pause can be temporary.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Antenna configuration is available. The driver supplied no frequency list.', 'quiet'];
     if (model.hasInventory) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
@@ -1959,6 +1976,7 @@
         : model.radio.length ? ['Inspect telemetry', 'radio-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : setup.length ? ['Inspect setup', 'mesh-setup']
+        : model.scanners.idle ? ['Inspect Bluetooth', 'ble-title']
         : model.antennaOnly ? ['Inspect Wi-Fi antennas', 'wifi-hardware-title']
         : model.hasInventory ? ['Inspect Wi-Fi bands', 'wifi-hardware-title']
         : ['Check available sources', 'coverage-title'];
@@ -1975,8 +1993,11 @@
         ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
-      const scanners = online ? scannerSummary(data.ble, paths) : {};
-      this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') : 'Unavailable');
+      const scanners = online ? model.scanners : {};
+      const stopped = scanners.idle ? ' · None scanning at last check' : '';
+      this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
+      this.$('ble-activity').hidden = !scanners.activity;
+      this.#text('ble-activity', scanners.activity ?? '');
       this.$('ble-connections').hidden = !scanners.connections;
       this.#text('ble-connections', scanners.connections ?? '');
       const status = meshStatus(online && paths ? paths : [], mesh.length);
@@ -2609,7 +2630,8 @@
               ? `HA-selected record ${age(0, row.selected_age_s)}` : '';
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
               : row.connectable === false ? 'Advertisements only' : '';
-            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), support, selected].filter(Boolean).join(' · ');
+            const activity = row.source ? scanStates.get(row.scan_state) : '';
+            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), activity, support, selected].filter(Boolean).join(' · ');
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;

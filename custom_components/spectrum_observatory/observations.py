@@ -486,12 +486,18 @@ def _ble_reading(state, scanners, count=None, values=None):
 
 
 @dataclass(frozen=True, slots=True)
-class _Scanner:
-    slot: int
-    after: float | None
+class _ScannerStatus:
     mode: str | None
     scanner_type: str | None
     connectable: bool | None
+    scan_state: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Scanner:
+    slot: int
+    after: float | None
+    status: _ScannerStatus
 
 
 def _summarize_bluetooth(
@@ -568,6 +574,28 @@ def _scanner_field(scanner, field, allowed, *, nested=None):
         return None
 
 
+def _scanner_flag(scanner, field):
+    try:
+        value = getattr(scanner, field, None)
+    except _SCANNER_ERRORS:
+        return None
+    return value if type(value) is bool else None
+
+
+def _scan_state(scanner):
+    """Report a connection pause only when both manager fields agree."""
+    scanning = _scanner_flag(scanner, "scanning")
+    if scanning is None:
+        return None
+    try:
+        pauses = getattr(scanner, "connecting_count", None)
+    except _SCANNER_ERRORS:
+        pauses = None
+    if type(pauses) is int and pauses > 0:
+        return None if scanning else "connecting"
+    return "scanning" if scanning else "not_scanning"
+
+
 class BluetoothCache:
     """Keep an aggregate and anonymous scanner diagnostics, never scanner objects."""
 
@@ -627,22 +655,20 @@ class BluetoothCache:
             kind = _scanner_field(
                 scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
-            # HA registers connection support independently of scanning mode.
-            try:
-                connectable = getattr(scanner, "connectable", None)
-            except _SCANNER_ERRORS:
-                connectable = None
             candidates[source] = (
                 fingerprint,
-                mode,
-                kind,
-                connectable if type(connectable) is bool else None,
+                _ScannerStatus(
+                    mode=mode,
+                    scanner_type=kind,
+                    connectable=_scanner_flag(scanner, "connectable"),
+                    scan_state=_scan_state(scanner),
+                ),
             )
 
         partial = partial or len(candidates) != scanners
         # A partial roster cannot release absent aliases. Reserve them even
         # when doing so leaves no room to identify a newly observed proxy.
-        keys = {candidate[0] for candidate in candidates.values()}
+        keys = {key for key, _ in candidates.values()}
         aliases = {
             key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
@@ -651,14 +677,14 @@ class BluetoothCache:
             slot for slot in range(1, MAX_BLE_SCANNERS + 1) if slot not in occupied
         )
         registered = {}
-        for source, (key, mode, kind, connectable) in candidates.items():
+        for source, (key, status) in candidates.items():
             if key not in aliases:
                 slot = next(slots, None)
                 if slot is None:
                     continue
                 aliases[key] = (slot, self._roster_checked)
             slot, after = aliases[key]
-            registered[source] = _Scanner(slot, after, mode, kind, connectable)
+            registered[source] = _Scanner(slot, after, status)
         self._aliases = aliases
         if partial:
             return registered, "partial"
@@ -784,12 +810,15 @@ class BluetoothCache:
                     row["state"] = (
                         "partial" if self._incomplete_selection else "no_selected"
                     )
-                if scanner.mode is not None:
-                    row["mode"] = scanner.mode
-                if scanner.scanner_type is not None:
-                    row["scanner_type"] = scanner.scanner_type
-                if scanner.connectable is not None:
-                    row["connectable"] = scanner.connectable
+                status = scanner.status
+                if status.mode is not None:
+                    row["mode"] = status.mode
+                if status.scanner_type is not None:
+                    row["scanner_type"] = status.scanner_type
+                if status.connectable is not None:
+                    row["connectable"] = status.connectable
+                if status.scan_state is not None:
+                    row["scan_state"] = status.scan_state
             rows.append(row)
         if self._scanner_state:
             rows.append(

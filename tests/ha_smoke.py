@@ -665,6 +665,20 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: scanner connection support stayed separate from scanning mode and selected advertisements"
             )
+            # The synthetic manager context changes bookkeeping only.
+            with newcomer.connecting():
+                runtime._read_bluetooth_cache()
+                paused = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert scanner_rows(paused)[2]["scan_state"] == "connecting"
+                assert paused["ble"]["count"] == 1
+                assert newcomer_id not in json.dumps(paused)
+            runtime._read_bluetooth_cache()
+            resumed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert scanner_rows(resumed)[2]["scan_state"] == "scanning"
+            assert "scan_state" not in resumed["ble"]
+            print(
+                "PASS: synthetic scanner pause and recovery preserved independent cache counts"
+            )
             registrations.pop()()
             print(
                 "PASS: incomplete proxy list kept aliases reserved and recovered without a second discovery pass"
@@ -741,6 +755,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert stale["ble"]["state"] == "stale"
                 assert scanner_rows(stale)[0]["state"] == "stale"
                 assert "connectable" not in scanner_rows(stale)[0]
+                assert "scan_state" not in scanner_rows(stale)[0]
                 assert hass.states.get(sensor).state == "unavailable"
                 assert list(
                     bluetooth.async_discovered_service_info(hass, connectable=False)

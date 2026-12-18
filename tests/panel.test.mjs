@@ -2034,6 +2034,50 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
 });
 
+test('Bluetooth scanner activity stays independent of cached records, mode and connection support', async t => {
+  const first = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', scan_state: 'not_scanning'};
+  const other = {...first, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', scan_state: 'connecting'};
+  const snapshot = {...empty, ble: {state: 'fresh', count: 1, scanners: 2}, receiver_paths: pathView(first, other)};
+  const { root, setViewer } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async extra => {
+    snapshot.receiver_paths = pathView(first, {...other, ...extra});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.match(get('overview-ble').textContent, /1 advertiser.*1 of 2 scanners.*None scanning/);
+  assert.match(get('signal-status').textContent, /Recent Bluetooth reports/);
+  assert.match(get('ble-activity').textContent, /0 of 2 scanners.*1 paused while connecting/);
+  assert.ok(get('ble-connections').hidden);
+  assert.match(get('coverage-rows').textContent, /Active mode.*Not scanning at check.*Passive mode.*Paused while connecting/);
+  await refresh({scan_state: 'scanning'});
+  assert.match(get('signal-status').textContent, /Bluetooth is reporting/);
+  assert.match(get('ble-activity').textContent, /1 of 2 scanners/);
+  assert.doesNotMatch(get('ble-activity').textContent, /paused/);
+  for (const extra of [{scan_state: 'private'}, {scan_state: undefined}, {state: 'stale'}, {state: 'partial'}]) {
+    await refresh(extra);
+    assert.ok(get('ble-activity').hidden);
+    assert.equal(get('ble-activity').textContent, '');
+    assert.doesNotMatch(get('coverage-rows').textContent, /private/);
+    if (extra.state === 'partial') {
+      assert.match(get('coverage-rows').textContent, /Paused while connecting.*Partial check/);
+    } else {
+      assert.doesNotMatch(get('coverage-rows').textContent, /Paused while connecting/);
+    }
+  }
+  snapshot.ble = {state: 'waiting', count: 0, scanners: 2};
+  first.state = 'no_selected';
+  await refresh({});
+  assert.match(get('signal-status').textContent, /idle at last check/);
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'ble-title');
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(get('ble-activity').textContent, '');
+  assert.doesNotMatch(get('overview-ble').textContent, /scanning/);
+});
+
 test('Bluetooth connection support is independent of scanning mode, selection and free slots', async t => {
   const active = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', connectable: false};
   const passive = {...active, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', connectable: true};

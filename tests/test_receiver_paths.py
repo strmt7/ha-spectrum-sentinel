@@ -379,6 +379,7 @@ class ReceiverPathTests(unittest.TestCase):
             "scanner_type": "remote",
             "hidden": "fixture-must-not-publish",
             "connectable": False,
+            "scan_state": "connecting",
         }
         rows = index(result(ble_scanners=(diagnostic,)))
         self.assertEqual(
@@ -394,8 +395,18 @@ class ReceiverPathTests(unittest.TestCase):
                 "mode": "passive",
                 "scanner_type": "remote",
                 "connectable": False,
+                "scan_state": "connecting",
             },
         )
+        for invalid in (
+            {"state": "stale"},
+            {"scan_state": "private"},
+            {"scan_state": []},
+        ):
+            filtered = index(result(ble_scanners=({**diagnostic, **invalid},)))
+            self.assertNotIn(
+                "scan_state", filtered["ble_scanner", "ha", "BLE scanner 1"]
+            )
         for extra in (
             {"state": "stale"},
             {"connectable": 1},

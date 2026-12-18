@@ -187,6 +187,13 @@ def _ble_scanner_path(row):
         detail.update({k: row[k] for k in ("mode", "scanner_type") if k in row})
         if row["source"] and type(row.get("connectable")) is bool:
             detail["connectable"] = row["connectable"]
+        activity = row.get("scan_state")
+        if (
+            row["source"]
+            and type(activity) is str
+            and activity in ("scanning", "not_scanning", "connecting")
+        ):
+            detail["scan_state"] = activity
     if state == "reported" and "selected_age_s" in row:
         detail["selected_age_s"] = row["selected_age_s"]
     return _path(

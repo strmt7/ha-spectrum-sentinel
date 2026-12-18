@@ -342,6 +342,12 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const status = root.querySelector('#ble-status');
   status.closest('section').scrollIntoView({block: 'center', behavior: 'instant'});
   await frame();
+  const activity = root.querySelector('#ble-activity');
+  if (activity.hidden || !activity.textContent.includes('1 of 2 scanners') ||
+      !activity.textContent.includes('1 paused while connecting') ||
+      activity.scrollWidth > activity.clientWidth + 1 || activity.getBoundingClientRect().top < 40 ||
+      !root.querySelector('#coverage-rows').textContent.includes('Paused while connecting'))
+    return next('Bluetooth scanner activity missing or clipped');
   const support = root.querySelector('#ble-connections');
   if (support.hidden || !support.textContent.includes('1 of 2 scanners') ||
       support.scrollWidth > support.clientWidth + 1 || support.getBoundingClientRect().top < 40 ||

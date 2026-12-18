@@ -169,6 +169,43 @@ scanners and a third connectable registration. [Dashboard tests](../tests/panel.
 exercise mixed modes, incomplete lists, zero support and loss of admin access.
 These checks do not qualify physical adapters or establish connection success.
 
+## Scanner activity at the last check
+
+A recent advertisement can remain cached while the scanner pauses.
+**Bluetooth nearby** shows how many scanners reported scanning at the last
+check when all registrations and their states are available. When none
+were scanning, Overview distinguishes recent cache entries from ongoing
+scanning. The check neither changes the observation window nor starts
+a scan. Scanning status alone does not establish reception.
+
+The administrator's **Receiver paths** rows have an optional `scan_state`.
+
+| Code | Evidence at the last check |
+| --- | --- |
+| `scanning` | The manager reported scanning, with no known conflicting pause. |
+| `connecting` | The scanner reported no scanning and a positive integer connection pause count. |
+| `not_scanning` | The scanner reported no scanning. No specific cause was established. |
+
+Missing or nonboolean scanning flags and conflicting positive pause counts
+with scanning enabled omit the field. An incomplete selection can still
+have valid individual scanner metadata. Partial checks suppress the
+total. Expired checks remove the metadata. No pause count, device address
+or connection target leaves the scanner reader.
+
+The [Home Assistant diagnostic API](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+exposes changeable scanner objects. The reader copies simple properties
+during the existing check and retains no references. [Scanning mode](https://www.home-assistant.io/connectivity/bluetooth/#scanning-modes)
+and [proxy connection support](https://esphome.io/components/bluetooth_proxy/)
+are independent of this status. In the verified 7.2.1 distribution above,
+[the pause counter](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L278-L287)
+is distinct from per-address attempts. The [watchdog and connection context](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L351-L377)
+can both change the flag. See [review receipts](evidence/bleactivity/receipts.json).
+
+The [Core fixture](../tests/ha_smoke.py) exercises the synthetic scanner's
+bookkeeping context and recovery without contacting a device. [Cache tests](../tests/test_observations.py)
+cover ambiguous flags, stale checks and retained records. [Panel tests](../tests/panel.test.mjs)
+cover partial attribution, viewer changes and an idle roster with recent records.
+
 ## Sources
 
 [1] <https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/api.py>

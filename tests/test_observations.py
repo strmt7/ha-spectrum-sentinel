@@ -328,6 +328,37 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertNotIn("scanner_type", rows[0])
         self.assertNotIn("connectable", rows[0])
 
+    def test_scanning_status_does_not_change_selected_records_or_reveal_counters(self):
+        cache = BluetoothCache(enabled=True)
+        scanner = SimpleNamespace(source="fixture", current_mode="passive")
+        info = SimpleNamespace(source=scanner.source, time=99, rssi=-62)
+        cases = (
+            (True, 0, "scanning"),
+            (False, 1, "connecting"),
+            (False, 2, "connecting"),
+            (False, 0, "not_scanning"),
+            (False, True, "not_scanning"),
+            (False, "secret", "not_scanning"),
+            (True, 1, None),
+            (0, 0, None),
+            (None, 1, None),
+            (True, None, "scanning"),
+        )
+        for now, (scanning, pauses, expected) in enumerate(cases, 100):
+            with self.subTest(scanning=scanning, pauses=pauses):
+                scanner.scanning = scanning
+                scanner.connecting_count = pauses
+                cache.record(
+                    [info], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+                )
+                [row] = cache.scanner_paths(now)
+                self.assertEqual(row.get("scan_state"), expected)
+                self.assertEqual(row["selected_age_s"], now - 99)
+                self.assertEqual(row["mode"], "passive")
+                self.assertNotIn("connecting_count", row)
+                self.assertEqual(cache.snapshot(now)["count"], 1)
+        self.assertNotIn("scan_state", cache.scanner_paths(now + 40)[0])
+
     def test_scanner_capability_requires_a_current_boolean_registration(self):
         cache = BluetoothCache(enabled=True)
         scanner = SimpleNamespace(source="fixture", current_mode="passive")
