@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/Commands/NewSession",
+    "status": null,
+    "success": false,
+    "error": "HTTP 404 (provider traceback with local paths omitted)",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "07c4869a7b1d1fb7e939356decdb8b95824585109d509221d72ebb2477571edd",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://docs.python.org/3.13/library/urllib.request.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2b93300daf8207aece1ccc8b0730967aa53da90d53e9ff798c42487a94ebdbc9",
+    "chars": 105975,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/TR/webdriver2/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "21a1c943cafc5d99d8e106e6ca06618398310b1657636afcf2e5a4c37fc05a4a",
+    "chars": 1078533,
+    "reviewable": true
+  }
+]

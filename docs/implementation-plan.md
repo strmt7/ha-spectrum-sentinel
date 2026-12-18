@@ -898,7 +898,9 @@ and controller link counters. [Integration status](evidence/mesh-setup/README.md
 distinguishes scheduled retries, failures and transitions across four
 companions without opening a Thread network. [Cache limits](evidence/mesh-setup/README.md#when-a-cache-check-is-skipped)
 now identify the affected provider or server from Overview, even when
-another source has a current reading. [External radio telemetry](evidence/external-radio/README.md)
+another source has a current reading. The [hosted layout check](verification.md)
+records browser startup separately from fixture execution after an initial
+session timeout. [External radio telemetry](evidence/external-radio/README.md)
 now takes precedence over cached mesh diagnostics when no activity chart
 or signal sensor takes priority. Main push verification prepares five
 self-contained synthetic exercises and tests navigation in hosted Chrome.

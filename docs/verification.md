@@ -107,7 +107,15 @@ Bluetooth fixtures test a new selected advertisement, a retained record,
 missing signal values, gaps and expiry. The isolated Core smoke test uses
 its actual Bluetooth manager with synthetic scanners. A
 GitHub-hosted Chrome job checks desktop and phone layout without contacting
-a real Home Assistant instance. It hides and restores each series once
+a real Home Assistant instance. The [first run with mesh limit checks](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50278523980/job/155078548765)
+timed out waiting for [New Session](https://www.w3.org/TR/webdriver2/#new-session)
+after ChromeDriver was ready. No fixture had run. Only that request now
+allows 60 seconds per [blocking operation](https://docs.python.org/3.13/library/urllib.request.html#urllib.request.urlopen)
+to accommodate browser startup. It runs once. Other requests keep 15 seconds,
+scripts and page loads keep eight seconds each, and the job keeps its
+five-minute deadline. A startup timeout still fails the job.
+
+The browser hides and restores each series once
 before capturing two further hide-and-restore cycles. This gives both
 masked captures the same preceding redraw. All three cycles must preserve
 mark bounds and reach the expected visibility. In each comparison, at

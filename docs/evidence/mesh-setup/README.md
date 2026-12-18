@@ -67,8 +67,11 @@ The [browser exercise](../../../tests/sidebar_browser.py) uses two synthetic
 Matter servers with 125% text at 320 CSS pixels. The [Core exercise](../../../tests/mesh_ha_smoke.py)
 checks an oversized node map through the administrator summary. Neither
 exercise measures screen reader announcements or physical radio behavior.
-[Limit research receipts](limit-receipts.json) use the same crawler and
-attribution as the other sources below.
+[Limit research receipts](limit-receipts.json) and [browser startup
+receipts](driver-receipts.json) use the same crawler and attribution as
+the other sources below. An MDN New Session URL returned HTTP 404 and
+was excluded. The [startup check](../../verification.md) uses the W3C
+specification and Python documentation.
 
 ## Compatibility and privacy
 

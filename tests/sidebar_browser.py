@@ -18,14 +18,14 @@ FIXTURE = Path(__file__).with_name("sidebar_preview.html").resolve()
 HTTP = build_opener(ProxyHandler({}))
 
 
-def request(origin, route, data=None, method=None):
+def request(origin, route, data=None, method=None, *, timeout=15):
     req = Request(
         origin + route,
         data=json.dumps(data).encode() if data is not None else None,
         headers={"Content-Type": "application/json"},
         method=method,
     )
-    with HTTP.open(req, timeout=15) as response:
+    with HTTP.open(req, timeout=timeout) as response:
         raw = response.read(6 * 1024 * 1024 + 1)
     if len(raw) > 6 * 1024 * 1024:
         raise ValueError("WebDriver response exceeded limit")
@@ -1121,6 +1121,9 @@ def main():
                 time.sleep(0.125)
             else:
                 raise TimeoutError("ChromeDriver did not start")
+            # A ready driver still needs to launch a fresh Chrome process.
+            # Do not retry a creation request that may already own a session.
+            started = time.monotonic()
             result = request(
                 origin,
                 "/session",
@@ -1142,6 +1145,11 @@ def main():
                         }
                     }
                 },
+                timeout=60,
+            )
+            print(
+                f"Chrome session created in {time.monotonic() - started:.2f} s",
+                flush=True,
             )
             session_id = result["sessionId"]
             if not session_id.isalnum() or len(session_id) > 64:
