@@ -879,7 +879,8 @@
           <div><h2 id="sweep-title">Measured surveys</h2><p class="muted">Power from recorded captures and sequential sweeps. Surveys do not feed the live alert.</p></div>
           <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
         </div>
-        <p id="sweep-empty" class="empty muted">No recorded survey yet. This view shows receiver captures and power surveys, separate from live monitoring.</p>
+        <p id="sweep-empty" class="empty muted" role="status">No recorded survey yet. This view shows receiver captures and power surveys, separate from live monitoring.</p>
+        <button id="sweep-newest" type="button" hidden>Show newest survey</button>
         <div id="sweep-body" hidden>
           <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest visible bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
@@ -1361,6 +1362,29 @@
     }
   }
 
+  function surveyRecovery(sources, requested, enabled) {
+    const pinned = sources.find(row => row.id === requested);
+    const fresh = sources.filter(row => row.state === 'fresh' && row.id !== requested);
+    const canSwitch = !!requested && fresh.length > 0;
+    let message;
+    if (requested && !pinned) {
+      message = `${requested} is no longer listed.`;
+    } else if (pinned?.state === 'stale') {
+      message = `The survey from ${requested} is stale.`;
+      if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
+    } else if (pinned || fresh.length) {
+      message = 'Survey details are unavailable. Waiting for the next update.';
+    } else if (sources.some(row => row.state === 'stale')) {
+      message = 'Survey data is stale.';
+    } else {
+      message = enabled ? 'Waiting for a SigMF capture, receiver sweep, or external survey.' : 'No survey input. Enable collector input to import measured power.';
+    }
+    if (canSwitch) message += fresh.length === 1 ? ` A current survey is available from ${fresh[0].id}.` : ` Current surveys are available from ${fresh.length} other receivers.`;
+    else if (requested && (!pinned || pinned.state === 'stale')) message += 'Waiting for a new report from this receiver.';
+    else if (!requested && !fresh.length && sources.some(row => row.state === 'stale')) message += ' Import a recent capture or sweep.';
+    return { message, canSwitch };
+  }
+
   function measurementText(node, text, separator = ' · ') {
     if (node.textContent === text) return;
     const units = text.split(separator).map(part => element('span', part));
@@ -1613,18 +1637,29 @@
         this.#trace(this.#data.power);
         this.#cursor();
       });
-      this.$('sweep-source').addEventListener('change', event => {
+      const chooseSurvey = source => {
         this.#selectionRevision++;
-        this.#sweepSource = event.target.value;
+        this.#sweepSource = source;
+        this.#sweepBand = '';
+        this.#sweepKey = undefined;
+        this.$('sweep-newest').hidden = true;
+        this.#clearSurvey();
         this.#text('sweep-empty', 'Requesting survey data…');
         this.$('sweep-empty').hidden = false;
         this.$('sweep-body').hidden = true;
         this.$('sweep-band-control').hidden = true;
         this.#refresh();
+      };
+      this.$('sweep-source').addEventListener('change', event => chooseSurvey(event.target.value));
+      this.$('sweep-newest').addEventListener('click', () => {
+        const select = this.$('sweep-source');
+        select.value = '';
+        select.focus({ preventScroll: true });
+        chooseSurvey('');
       });
       this.$('sweep-band').addEventListener('change', event => {
         this.#sweepBand = event.target.value;
-        if (this.#data?.sweep) this.#wideband(this.#data.sweep);
+        if (this.#data?.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       });
     }
 
@@ -1852,7 +1887,13 @@
             ('power' in data) !== (view === 'power') || ('sweep' in data) !== (view === 'survey'))) {
           throw Error('Unexpected snapshot scope');
         }
-        this.#render(data);
+        if (view === 'survey' && data.sweep && (
+            (wantedSweep && data.sweep.id !== wantedSweep) || data.sweep.state === 'stale' ||
+            data.sweep_sources?.some(row => row.id === data.sweep.id && row.state === 'stale'))) {
+          this.#render({ ...data, sweep: null });
+        } else {
+          this.#render(data);
+        }
       } catch (error) {
         if (!current()) return;
         if (this.#hass.connection && !transport.legacy && error?.code === 'invalid_format' &&
@@ -2830,20 +2871,23 @@
 
     #sweep(data, online) {
       const sources = data.sweep_sources ?? [];
-      if (online && this.#sweepSource && !sources.some(row => row.id === this.#sweepSource)) {
-        this.#sweepSource = '';
-        if (this.#view === 'survey') this.#active.pending = true;
-      }
-      this.$('sweep-source-control').hidden = !sources.length;
-      this.#select(this.$('sweep-source'), [['', 'Newest survey'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#sweepSource);
+      // A pinned receiver must never be replaced by another source on eviction.
+      const pinned = online ? this.#sweepSource : '';
+      const options = sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`]);
+      if (pinned && !sources.some(row => row.id === pinned)) options.unshift([pinned, `${pinned} · Unavailable`]);
+      this.$('sweep-source-control').hidden = !options.length;
+      this.#select(this.$('sweep-source'), [['', 'Newest survey'], ...options], pinned);
       const view = data.sweep;
       this.$('sweep-body').hidden = !view;
       this.$('sweep-empty').hidden = !!view;
       this.$('sweep-band-control').hidden = !view || view.bands_hz.length < 2;
       if (!view) {
-        this.#text('sweep-empty', sources.some(s => s.state === 'stale') ? 'Survey data is stale. Import a recent capture or sweep.' : data.feed_enabled ? 'Waiting for a SigMF capture, receiver sweep, or external survey.' : 'No survey input. Enable collector input to import measured power.');
+        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled);
+        this.#text('sweep-empty', message);
+        this.$('sweep-newest').hidden = !canSwitch || this.#view !== 'survey';
         return;
       }
+      this.$('sweep-newest').hidden = true;
       const key = `${view.id}:${view.bands_hz.flat().join(',')}`;
       if (key !== this.#sweepKey) {
         this.#sweepKey = key;
@@ -2938,17 +2982,22 @@
         this.#text('cursor-value', '');
       }
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
-      else {
-        this.$('sweep-chart').replaceChildren();
-        this.$('sweep-chart').removeAttribute('aria-label');
-        this.$('sweep-bin').oninput = null;
-        this.$('sweep-bin').removeAttribute('aria-valuetext');
-        this.#sweepBinKey = undefined;
-        for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak']) this.#text('sweep-' + id, '');
-      }
+      else this.#clearSurvey();
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
       if (!this.$('example-spectrum').hidden) this.#exampleTrace();
+    }
+
+    #clearSurvey() {
+      this.$('sweep-chart').replaceChildren();
+      this.$('sweep-chart').removeAttribute('aria-label');
+      this.$('sweep-bin').oninput = null;
+      this.$('sweep-bin').max = '0';
+      this.$('sweep-bin').value = '0';
+      this.$('sweep-band').replaceChildren();
+      this.$('sweep-bin').removeAttribute('aria-valuetext');
+      this.#sweepBinKey = undefined;
+      for (const id of ['reading', 'range', 'coverage', 'time', 'width', 'span', 'bins', 'peak', 'unit']) this.#text('sweep-' + id, '');
     }
 
     #trace(frame) {

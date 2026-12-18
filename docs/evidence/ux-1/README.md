@@ -214,6 +214,26 @@ The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/t
 and [control labels](https://www.w3.org/WAI/tutorials/forms/labels/).
 See the [survey research receipts](survey-receipts.json).
 
+## Survey source recovery
+
+The panel keeps a manually selected source ID when a sweep expires or leaves
+the bounded cache. It clears the trace, readings and cursor. The empty state
+distinguishes a stale report from a missing source. The usual polling interval
+continues. Another current source makes **Show newest survey** available.
+The action restores automatic selection and returns focus to the selector.
+An ID may be reused by a collector, so this choice cannot prove physical identity.
+
+The DOM test covers a mismatched reply, eviction, return, switching and
+viewer change. The isolated Core check requests a missing ID alongside a
+current survey. The hosted `survey-stale-phone.png` fixture tests expiry with
+another receiver present and uses Enter to return to the newest survey.
+
+Design references include W3C guidance on [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html),
+[focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+and [keyboard focus persistence](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
+See the [source review](survey-recovery-receipts.json). Browser checks alone
+cannot establish screen reader behavior or first-time comprehension.
+
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.
 This product includes software developed by UncleCode (https://x.com/unclecode)

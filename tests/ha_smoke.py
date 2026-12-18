@@ -1977,6 +1977,21 @@ async def run(config_dir):
                         sweep_source="wideband",
                     )
                     assert detail["sweep"] == swept["sweep"] and "power" not in detail
+                    absent = await ws_call(
+                        admin,
+                        next(admin_ids),
+                        DOMAIN + "/snapshot",
+                        view="survey",
+                        sweep_source="missing_survey",
+                    )
+                    assert absent["sweep"] is None and "power" not in absent
+                    assert any(
+                        row["id"] == "wideband" and row["state"] == "fresh"
+                        for row in absent["sweep_sources"]
+                    ), absent
+                    print(
+                        "PASS: missing pinned survey stays empty beside a fresh source"
+                    )
                     assert len(swept["sweep"]["bands_hz"]) == 2, swept
                     assert swept["alarm"] is None and not swept["power_sources"], swept
                     async with client.post(

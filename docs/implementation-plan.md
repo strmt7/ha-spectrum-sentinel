@@ -959,6 +959,9 @@ keeps the Wi-Fi chart and its shortcut on the same reporting interface.
 show the frequency and dBm value with a shortcut for each displayed radio.
 The survey inspector now scopes the displayed measurements to the chosen
 range and pairs striped gaps with text. See the [keyboard and visual checks](evidence/ux-1/README.md#survey-inspection).
+An explicit survey source remains selected through expiry and removal.
+[Recovery checks](evidence/ux-1/README.md#survey-source-recovery) exercise
+a returning source, keyboard switching and viewer isolation.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

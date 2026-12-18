@@ -2019,6 +2019,82 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('holds the chosen survey through expiry, eviction and return until explicitly switched', async t => {
+  const timers = controlTimers(t);
+  const a = { id: 'desk', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at, measured_at: empty.at,
+    low_hz: 90e6, high_hz: 92e6, span_hz: 2e6, covered_hz: 2e6, band_count: 1, bin_count: 2 };
+  const b = { ...a, id: 'porch' };
+  const detail = source => ({ ...source, peak_db: -60, peak_hz: 91.5e6, bands_hz: [[90e6, 92e6]], segments: [[90e6, 92e6, empty.at, [-82, -60]]] });
+  let rows = [a, b], wrong = false;
+  const { dom, root, requests, setViewer } = mount(t, request => {
+    const source = rows.find(row => row.id === request.sweep_source && row.state === 'fresh');
+    const sweep = wrong || !request.sweep_source ? detail(b) : source ? detail(source) : null;
+    return { ...empty, feed_enabled: true, sweep_sources: rows, sweep };
+  }, {}, false, 'surveys');
+  await tick();
+  const get = id => root.querySelector('#sweep-' + id);
+  const chooseDesk = () => {
+    get('source').value = 'desk';
+    get('source').dispatchEvent(new dom.window.Event('change'));
+  };
+  chooseDesk();
+  assert.equal(get('reading').textContent, '');
+  assert.equal(get('chart').childElementCount, 0);
+  await tick();
+  assert.match(get('time').textContent, /desk/);
+  get('bin').focus();
+  rows = [{ ...a, state: 'stale' }, b];
+  await timers.advance(1);
+  assert.equal(root.activeElement, root.querySelector('#tab-surveys'));
+  assert.ok(get('body').hidden);
+  assert.equal(get('reading').textContent, '');
+  assert.equal(get('bin').getAttribute('aria-valuetext'), null);
+  assert.match(get('empty').textContent, /desk is stale.*Last measurement.*porch/);
+  assert.equal(get('empty').getAttribute('role'), 'status');
+  assert.equal(get('newest').hidden, false);
+  get('newest').focus();
+  const count = requests.length;
+  rows = [b];
+  await timers.advance(2);
+  assert.equal(requests.length, count + 2);
+  assert.equal(root.activeElement, get('newest'));
+  assert.equal(requests.at(-1).sweep_source, 'desk');
+  assert.equal(get('source').value, 'desk');
+  assert.match(get('empty').textContent, /desk is no longer listed.*porch/);
+  rows = [a, b];
+  wrong = true;
+  await timers.advance(1);
+  assert.ok(get('body').hidden);
+  assert.equal(get('chart').childElementCount, 0);
+  wrong = false;
+  await timers.advance(1);
+  assert.match(get('time').textContent, /desk/);
+  assert.ok(get('newest').hidden);
+  rows = [];
+  await timers.advance(1);
+  assert.ok(get('newest').hidden);
+  assert.equal(get('source').value, 'desk');
+  rows = [b];
+  await timers.advance(1);
+  get('newest').focus();
+  get('newest').click();
+  assert.equal(root.activeElement, get('source'));
+  await tick();
+  assert.equal(requests.at(-1).sweep_source, undefined);
+  assert.match(get('time').textContent, /porch/);
+  assert.equal(get('source').value, '');
+  rows = [a, b];
+  await timers.advance(1);
+  chooseDesk();
+  await tick();
+  rows = [b];
+  await timers.advance(1);
+  setViewer({ id: 'new-viewer', is_admin: true });
+  await tick();
+  assert.equal(requests.at(-1).sweep_source, undefined);
+  assert.doesNotMatch(get('source').textContent, /desk/);
+});
+
 test('does not display a stale or unavailable sweep as live', async t => {
   const { root } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'old_sweep', state: 'stale' }], sweep: null }));
   await tick();

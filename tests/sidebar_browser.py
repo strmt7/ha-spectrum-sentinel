@@ -1423,6 +1423,54 @@ def exercise(root, session, output):
     (output / "survey-range-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.querySelector('#sweep-' + id);
+      const source = get('source');
+      source.value = 'attic';
+      source.dispatchEvent(new Event('change'));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        get('newest').focus({preventScroll:true});
+        get('empty').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+        if (get('chart').childElementCount || !get('body').hidden ||
+            !get('empty').textContent.includes('attic is stale') ||
+            !get('empty').textContent.includes('studio') || root.activeElement !== get('newest') ||
+            document.documentElement.scrollWidth > innerWidth + 1)
+          return next('Stale survey message or focus missing');
+        next('ok');
+      }));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "survey-stale-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.querySelector('#sweep-' + id);
+      requestAnimationFrame(() => requestAnimationFrame(() => next(
+        root.activeElement === get('source') && get('source').value === '' &&
+        get('newest').hidden && !get('body').hidden && get('time').textContent.includes('studio') &&
+        get('band').value === '' && get('bins').textContent === '14'
+      )));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard switch to newest survey failed")
+    print("PASS: stale survey stays empty until explicit keyboard switch")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
     post(
         "/goog/cdp/execute",
