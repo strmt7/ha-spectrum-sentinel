@@ -1,7 +1,9 @@
 """Wi-Fi capability metadata is local, rate-limited, and independent of activity."""
 
 import errno
+import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from custom_components.spectrum_observatory import wifi_hardware, wifi_interface_flags
@@ -10,6 +12,8 @@ from custom_components.spectrum_observatory.nl80211 import (
     PhyChannel,
     PhyInventory,
 )
+from custom_components.spectrum_observatory.observations import BluetoothCache
+from custom_components.spectrum_observatory.receiver_paths import describe_paths
 
 
 @patch.object(wifi_hardware.sys, "platform", "linux")
@@ -56,6 +60,93 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
                 "interfaces": {"state": "stale", "counts": None},
             },
         )
+
+    async def test_independent_usb_changes_leave_other_radio_paths_intact(self):
+        wifi_hardware.observation_clock.suspend_epoch.boundary = None
+        cache = BluetoothCache(enabled=True)
+
+        def scanner(kind):
+            return SimpleNamespace(
+                source="private-" + kind,
+                details=SimpleNamespace(scanner_type=SimpleNamespace(value=kind)),
+            )
+
+        uart, usb = scanner("uart"), scanner("usb")
+        onboard = PhyInventory(self.channels + (PhyChannel(0, 1, 5180000, False),))
+        dual = PhyInventory(
+            onboard.channels + (PhyChannel(7, 0, 2412000, False),),
+            (AntennaCounts(7, 2, 2, 2, 2),),
+        )
+        self.phy.side_effect = [
+            dual,
+            dual,
+            OSError(errno.EAGAIN, "changed"),
+            onboard,
+            dual,
+        ]
+        for step, (roster, phys) in enumerate(
+            (
+                ([uart], [0, 0, 7]),
+                ([usb, uart], [0, 0, 7]),
+                ([uart, usb], []),
+                ([usb, uart], [0, 0]),
+                ([uart], [0, 0, 7]),
+            )
+        ):
+            self.now = 10 + step * wifi_hardware.PHY_REFRESH_S
+            await self.inventory.async_refresh()
+            await self.inventory.async_refresh()
+            hw = self.inventory.snapshot(self.now)
+            self.assertEqual([row["phy"] for row in hw["bands"]], phys)
+            self.assertEqual("antennas" in hw, 7 in phys)
+            self.assertEqual(self.phy.call_count, step + 1)
+            cache.record(
+                [
+                    SimpleNamespace(
+                        time=self.now,
+                        source=uart.source,
+                        rssi=-63,
+                        address="private-device",
+                    )
+                ],
+                scanners=len(roster),
+                at=1000 + self.now,
+                steady=self.now,
+                scanner_inventory=roster,
+            )
+            report = describe_paths(
+                {
+                    "wifi_hardware": hw,
+                    "wifi_link": None,
+                    "ble": cache.snapshot(self.now),
+                    "power_sources": [],
+                    "receiver_health": {"receivers": []},
+                    "sweep_sources": [],
+                    "radio_sources": [],
+                    "feed_enabled": True,
+                },
+                local_wifi=None,
+                wifi_relays=(),
+                wifi_enabled=True,
+                ble_scanners=cache.scanner_paths(self.now),
+            )
+            self.assertNotIn("private-", json.dumps(report))
+            rows = report["rows"]
+            states = {r["kind"]: r["state"] for r in rows}
+            self.assertEqual(
+                states["wifi_inventory"], "reported" if phys else "unavailable"
+            )
+            self.assertEqual(states["wifi_interface"], "reported")
+            scanners = {
+                r["scanner_type"]: r for r in rows if r["kind"] == "ble_scanner"
+            }
+            self.assertEqual(
+                set(scanners), {"uart", "usb"} if usb in roster else {"uart"}
+            )
+            self.assertEqual(scanners["uart"]["selected_dbm"], -63)
+            if usb in roster:
+                self.assertEqual(scanners["usb"]["state"], "no_selected")
+                self.assertNotIn("selected_dbm", scanners["usb"])
 
     async def test_resume_clears_both_paths_until_the_next_scheduled_read(self):
         await self.inventory.async_refresh()

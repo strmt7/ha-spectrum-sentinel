@@ -72,6 +72,30 @@ class PhyWireTests(unittest.TestCase):
         center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
         return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
 
+    def test_radio_list_generation_covers_all_fragments_and_resets_per_dump(self):
+        onboard = phy(0, bands(1, (5180, False, 0)))
+        usb = phy(7, bands(0, (2412, False, 0)))
+        antenna = genl(3, u32(1, 7), u32(114, 3))
+        for generation in (0xFFFFFFFF, 0, 1):
+            fixture = PhyFixture(
+                [m + u32(46, generation) for m in (usb, onboard, antenna)]
+            )
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual([c.phy for c in inventory.channels], [0, 7])
+            self.assertEqual(inventory.antennas[0].phy, 7)
+        for replies in (
+            [onboard + u32(46, 8), usb + u32(46, 9)],
+            [usb + u32(46, 0xFFFFFFFF), antenna + u32(46, 0)],
+            [onboard, usb + u32(46, 0)],
+            [usb + u32(46, 0), onboard],
+            [usb + u32(46, 0) * 2],
+            [onboard + attr(46, b"abc")],
+        ):
+            fixture = PhyFixture(replies)
+            with self.assertRaises(OSError):
+                nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
+
     def test_antenna_masks_merge_per_radio_without_assuming_chain_indices(self):
         fragments = [
             phy(4, bands(0, (2412, False, 0))),

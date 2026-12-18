@@ -119,6 +119,8 @@ Do not use the private Node test package's version as the release number.
    associated-link counters separately. The hardware and link cadences
    are at least 60 and 20 seconds, respectively. [Inventory after suspend](observation-continuity.md#wi-fi-inventory-after-suspend)
    covers worker delays and expiry of both driver and interface data.
+   [Wi-Fi adapter changes](observation-continuity.md#wi-fi-adapter-changes)
+   covers generation changes during split reads and independent scanner removal.
    A visible PHY need not have an
    active interface. Empty AP results do not negate a valid busy-time
    sample. See [busy counter continuity](observation-continuity.md#busy-counter-continuity),

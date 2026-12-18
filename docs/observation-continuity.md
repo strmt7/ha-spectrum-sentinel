@@ -394,6 +394,34 @@ both path summaries with a simulated suspend boundary. These tests do not
 exercise firmware suspend or physical hotplug.
 [Research receipts](evidence/phyresume/receipts.json) identify the source pages.
 
+## Wi-Fi adapter changes
+
+The driver may return a radio list in several messages. Plugging in a USB
+adapter or removing one between messages can change that list. Linux
+[defines a generation number](https://github.com/torvalds/linux/blob/master/include/uapi/linux/nl80211.h)
+for consistent dumps. Both [Linux 6.1](https://github.com/torvalds/linux/blob/v6.1/net/wireless/nl80211.c)
+and the [current source](https://github.com/torvalds/linux/blob/master/net/wireless/nl80211.c)
+put the radio list generation in each new PHY message. The
+[registration code](https://github.com/torvalds/linux/blob/master/net/wireless/core.c)
+increments it when radios join or leave. See the [source receipts](evidence/device-compatibility/generation-receipts.json).
+
+Spectrum Observatory compares this number across the entire Wi-Fi hardware
+read, including fragments with only antenna data. Zero is valid. A change,
+malformed value, duplicate or partially tagged dump makes that inventory
+unavailable until the next scheduled check. A consistently untagged source
+remains readable with no generation guarantee. The comparison starts over
+on the next read. It does not identify a device across checks or guarantee
+that all settings stayed constant.
+
+The independent interface counts and Home Assistant Bluetooth observations
+remain available. A USB controller visible to Linux may lack firmware or
+a registered Bluetooth scanner. The panel reports only the scanners Home
+Assistant exposes. It cannot infer a missing controller's signal from a
+different scanner. A synthetic test exercises a dual-band radio, a second
+2.4 GHz radio and independently changing UART and USB scanner rosters.
+It checks that a failed inventory clears old bands and antenna data without
+triggering another read or hiding the registered scanners.
+
 ## Wi-Fi antenna configuration
 
 On Radio sources, **2 of 3** under Receive means the driver allows two

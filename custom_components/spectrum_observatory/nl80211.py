@@ -22,7 +22,7 @@ GET_SURVEY, NEW_SURVEY_RESULTS = 50, 51
 IFINDEX, BSS, SURVEY_INFO = 3, 47, 84
 IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
 IFTYPE_STATION = 2
-WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
+WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS = 1
@@ -527,7 +527,7 @@ def _phy_fragment(message, radios):
         raise OSError(errno.EPROTO, "Unexpected PHY response")
     root = {}
     for key, value in _attr_items(memoryview(message)[_GENL.size :]):
-        if key in (WIPHY, WIPHY_BANDS):
+        if key in (WIPHY, WIPHY_BANDS, GENERATION):
             if key in root:
                 raise OSError(errno.EPROTO, "Ambiguous PHY fragment")
             root[key] = value
@@ -537,6 +537,9 @@ def _phy_fragment(message, radios):
     phy = _scalar(root, WIPHY, _U32)
     if phy is None:
         raise OSError(errno.EPROTO, "PHY inventory fragment lacks an identifier")
+    generation = _scalar(root, GENERATION, _U32)
+    if GENERATION in root and generation is None:
+        raise OSError(errno.EPROTO, "Invalid PHY generation")
     masks = radios.setdefault(phy, {})
     if len(radios) > MAX_RADIOS:
         raise OSError(errno.E2BIG, "PHY radio limit exceeded")
@@ -546,7 +549,7 @@ def _phy_fragment(message, radios):
             # Conflicts stay unknown even if another fragment repeats a value.
             if masks.setdefault(key, mask) != mask:
                 masks[key] = None
-    return phy, root.get(WIPHY_BANDS, b"")
+    return phy, root.get(WIPHY_BANDS, b""), generation
 
 
 def _phy_inventory(messages):
@@ -554,8 +557,14 @@ def _phy_inventory(messages):
     channels = {}
     groups = set()
     radios = {}
-    for message in messages:
-        phy, band_data = _phy_fragment(message, radios)
+    # The kernel tags every split fragment with the global radio list
+    # generation. Accept untagged sources only if the whole dump is untagged.
+    generation = None
+    for index, message in enumerate(messages):
+        phy, band_data, current = _phy_fragment(message, radios)
+        if index and current != generation:
+            raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
+        generation = current
         for band, attrs in _attr_items(band_data):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
