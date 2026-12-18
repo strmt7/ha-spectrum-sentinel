@@ -1113,14 +1113,17 @@
     // Every shared center must appear on at least one other radio.
     return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
   }
-  function transmitLimits(row) {
-    const { count, low_mbm: low, high_mbm: high } = row.tx_limits ?? {};
+  function driverPowerLimit(row, density = false) {
+    const { count, low_mbm, high_mbm, low_dbm, high_dbm } = (density ? row.psd_limits : row.tx_limits) ?? {};
+    const [low, high, floor, ceiling, scale, label] = density
+      ? [low_dbm, high_dbm, -128, 127, 1, 'Regulatory power spectral density limit']
+      : [low_mbm, high_mbm, -10000, 10000, 100, 'Transmit limit'];
     const total = row.reported - row.disabled;
-    if (!boundedInt(count, 1, total) || !boundedInt(low, -10000, 10000) ||
-        !boundedInt(high, low, 10000) || (count === 1 && low !== high)) return null;
-    const min = txLimitFormat.format(low / 100);
-    const range = low === high ? min : min + ' to ' + txLimitFormat.format(high / 100);
-    return `Transmit limit · ${range} dBm (${num(count)} of ${num(total)} frequencies without a disabled flag)`;
+    if (!boundedInt(count, 1, total) || !boundedInt(low, floor, ceiling) ||
+        !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
+    const min = txLimitFormat.format(low / scale);
+    const range = low === high ? min : min + ' to ' + txLimitFormat.format(high / scale);
+    return `${label} · ${range} dBm (${num(count)} of ${num(total)} frequencies without a disabled flag)`;
   }
   function driverLimits(row) {
     const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
@@ -2759,8 +2762,9 @@
         if (compare && total) {
           limits.append(element('strong', `${num(band.shared_centers)} shared · ${num(total - band.shared_centers)} only on this radio`));
         }
-        const power = transmitLimits(band);
-        if (power) limits.append(element('div', power));
+        for (const limit of [driverPowerLimit(band), driverPowerLimit(band, true)]) {
+          if (limit) limits.append(element('div', limit));
+        }
         tr.append(radio, limits);
         return tr;
       }));

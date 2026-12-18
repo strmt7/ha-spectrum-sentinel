@@ -22,6 +22,12 @@ class TransmitLimits(TypedDict):
     high_mbm: int
 
 
+class DensityLimits(TypedDict):
+    count: int
+    low_dbm: int
+    high_dbm: int
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -33,6 +39,7 @@ class BandSummary(TypedDict):
     radar_required: int
     tx_limits: TransmitLimits | None
     shared_centers: NotRequired[int]
+    psd_limits: NotRequired[DensityLimits]
 
 
 class HardwareSnapshot(TypedDict):
@@ -87,8 +94,9 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             (phy, f"Band {channel.band}", khz) if label is None else (phy, label, None)
         )
         groups.setdefault(key, []).append(channel)
-    return [
-        {
+    summaries = []
+    for (phy, label, _), values in groups.items():
+        row: BandSummary = {
             "phy": phy,
             "band": label,
             "low_khz": values[0].frequency_khz,
@@ -98,18 +106,26 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             "no_ir": sum(c.no_ir for c in values),
             "radar_required": sum(c.radar_required for c in values),
             "tx_limits": _transmit_limits(values),
-            **(
-                {
-                    "shared_centers": sum(
-                        not c.disabled and owners[c.frequency_khz] > 1 for c in values
-                    )
-                }
-                if compare
-                else {}
-            ),
         }
-        for (phy, label, _), values in groups.items()
-    ]
+        if compare:
+            row["shared_centers"] = sum(
+                not c.disabled and owners[c.frequency_khz] > 1 for c in values
+            )
+        density = [
+            c.psd_limit_dbm
+            for c in values
+            if not c.disabled
+            and not c.psd_limit_invalid
+            and c.psd_limit_dbm is not None
+        ]
+        if density:
+            row["psd_limits"] = {
+                "count": len(density),
+                "low_dbm": min(density),
+                "high_dbm": max(density),
+            }
+        summaries.append(row)
+    return summaries
 
 
 def _stale(checked_at: float | None) -> HardwareSnapshot:

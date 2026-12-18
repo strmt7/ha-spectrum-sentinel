@@ -27,7 +27,7 @@ ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
-FREQ_MAX_TX_POWER = 6
+FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
@@ -109,6 +109,8 @@ class PhyChannel:
     radar_required: bool = False
     tx_limit_mbm: int | None = None
     tx_limit_invalid: bool = False
+    psd_limit_dbm: int | None = None
+    psd_limit_invalid: bool = False
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
@@ -118,6 +120,10 @@ class PhyChannel:
         # a later fragment cannot make the same center trustworthy again.
         limits = {self.tx_limit_mbm, other.tx_limit_mbm} - {None}
         invalid = self.tx_limit_invalid or other.tx_limit_invalid or len(limits) > 1
+        density = {self.psd_limit_dbm, other.psd_limit_dbm} - {None}
+        invalid_psd = (
+            self.psd_limit_invalid or other.psd_limit_invalid or len(density) > 1
+        )
         return PhyChannel(
             self.phy,
             min(self.band, other.band),
@@ -127,6 +133,8 @@ class PhyChannel:
             self.radar_required or other.radar_required,
             None if invalid else next(iter(limits), None),
             invalid,
+            None if invalid_psd else next(iter(density), None),
+            invalid_psd,
         )
 
 
@@ -477,10 +485,11 @@ def read_snapshot(*, dump=_kernel_dump):
 def _frequency_fields(raw):
     """Keep ambiguous optional power data from hiding channel restrictions."""
     info = {}
-    invalid = False
+    ambiguous = set()
     for key, value in _attr_items(raw):
-        if key == FREQ_MAX_TX_POWER:
-            invalid |= key in info
+        if key in (FREQ_MAX_TX_POWER, FREQ_PSD):
+            if key in info:
+                ambiguous.add(key)
         elif key in (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS):
             if key in info:
                 raise OSError(errno.EPROTO, "Duplicate PHY frequency attribute")
@@ -491,8 +500,17 @@ def _frequency_fields(raw):
     # the signed bit pattern, including negative ceilings. Bound bad data.
     limit = _scalar(info, FREQ_MAX_TX_POWER, _I32)
     if FREQ_MAX_TX_POWER in info and (limit is None or not -10000 <= limit <= 10000):
-        invalid = True
-    return info, None if invalid else limit, invalid
+        ambiguous.add(FREQ_MAX_TX_POWER)
+    # NL80211_FREQUENCY_ATTR_PSD is a separate signed byte in whole dBm.
+    density = _scalar(info, FREQ_PSD, _S8)
+    if FREQ_PSD in info and density is None:
+        ambiguous.add(FREQ_PSD)
+    return info, {
+        "tx_limit_mbm": None if FREQ_MAX_TX_POWER in ambiguous else limit,
+        "tx_limit_invalid": FREQ_MAX_TX_POWER in ambiguous,
+        "psd_limit_dbm": None if FREQ_PSD in ambiguous else density,
+        "psd_limit_invalid": FREQ_PSD in ambiguous,
+    }
 
 
 class AntennaCounts(NamedTuple):
@@ -568,7 +586,7 @@ def _phy_inventory(messages):
         for band, attrs in _attr_items(band_data):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
-                info, limit, invalid = _frequency_fields(raw)
+                info, power = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
                 offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
                 if (
@@ -588,8 +606,7 @@ def _phy_inventory(messages):
                     FREQ_DISABLED in info,
                     FREQ_NO_IR in info,
                     FREQ_RADAR in info,
-                    limit,
-                    invalid,
+                    **power,
                 )
                 channels[key] = (
                     channels[key].merge(channel) if key in channels else channel

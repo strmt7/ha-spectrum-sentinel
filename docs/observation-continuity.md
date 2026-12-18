@@ -322,6 +322,26 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+## Wi-Fi power spectral density limits
+
+**Radio sources** shows a regulatory power spectral density limit when
+the Linux driver inventory provides it. A range of −5 to 0 dBm for 4 of
+18 frequencies means four non-disabled centers supplied consistent limits.
+The comparison covers only those four centers. A missing value leaves
+the row's other information intact. This is a regulatory constraint.
+It cannot establish received spectrum power, transmitter output or noise.
+
+In the [Linux 7.3.9 source review](evidence/device-compatibility/linux-wireless.md),
+`include/uapi/linux/nl80211.h` assigns frequency attribute 28 to PSD.
+`include/net/cfg80211.h` documents dBm and the encoder writes a signed
+byte. The panel preserves the reported unit without assuming a bandwidth
+or applying the separate mBm conversion for transmit power. An optional
+`psd_limits` object gives `count`, `low_dbm` and `high_dbm`. Repeated
+attributes in one record, conflicting values across records or malformed
+widths invalidate only that center's density. Disabled centers are excluded
+after merging all fragments. A missing field in another fragment is valid.
+No additional request, scan or change to RF alarms is involved.
+
 ## Wi-Fi transmit limits
 
 On Radio sources, a range of 17 to 23 dBm for 16 of 18 frequencies means
@@ -333,7 +353,7 @@ still apply. No value grants permission to transmit.
 The [Linux channel structure](https://docs.kernel.org/driver-api/80211/cfg80211.html)
 distinguishes the channel maximum from a separate regulatory maximum.
 [Regulatory processing](https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/processing_rules.html)
-can change the constraints. The integration uses only the channel maximum
+can change the constraints. The transmit limit uses only the channel maximum
 in the existing driver inventory. The actual configured power, emitted
 power, received signal and noise floor remain separate questions. This
 field never feeds RF alerts, activity history or the receiver scheduler.

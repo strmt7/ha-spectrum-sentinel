@@ -139,6 +139,31 @@ class PhyWireTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 nl80211.read_phy_inventory(dump=PhyFixture(replies).dump)
 
+    def test_spectral_density_is_a_separate_signed_byte(self):
+        def read(*rows):
+            fixture = PhyFixture([self.fragment(attr(3), row) for row in rows])
+            (channel,) = nl80211.read_phy_channels(dump=fixture.dump)
+            self.assertTrue(channel.no_ir)
+            self.assertEqual(len(fixture.calls), 2)
+            return channel
+
+        for value in range(-128, 128):
+            field = attr(28, struct.pack("=b", value))
+            channel = read(field, u32(6, 1700), field)
+            self.assertEqual(channel.psd_limit_dbm, value)
+            self.assertFalse(channel.psd_limit_invalid)
+            self.assertEqual(channel.tx_limit_mbm, 1700)
+        valid = attr(28, b"\x00")
+        for bad in (attr(28), u32(28, 0), valid + valid, attr(28, b"\xff")):
+            channel = read(valid, bad + u32(6, 0), valid)
+            self.assertIsNone(channel.psd_limit_dbm)
+            self.assertTrue(channel.psd_limit_invalid)
+            self.assertEqual(channel.tx_limit_mbm, 0)
+        channel = read(valid + attr(6))
+        self.assertTrue(channel.tx_limit_invalid)
+        self.assertEqual(channel.psd_limit_dbm, 0)
+        self.assertIsNone(read(u32(6, 500)).psd_limit_dbm)
+
     def test_signed_transmit_limits_and_ambiguous_evidence(self):
         def read(*records):
             fixture = PhyFixture([self.fragment(attr(3), record) for record in records])

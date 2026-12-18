@@ -114,6 +114,7 @@ Do not use the private Node test package's version as the release number.
    survey data from `wifi_hardware.py` driver centers,
    [channel restrictions](observation-continuity.md#wi-fi-driver-restrictions),
    [transmit limits](observation-continuity.md#wi-fi-transmit-limits),
+   [regulatory density](observation-continuity.md#wi-fi-power-spectral-density-limits),
    [antenna configuration](observation-continuity.md#wi-fi-antenna-configuration) and
    `wifi_interface_flags.py` administrative flags. `wifi_link.py` checks
    associated-link counters separately. The hardware and link cadences
@@ -121,6 +122,8 @@ Do not use the private Node test package's version as the release number.
    covers worker delays and expiry of both driver and interface data.
    [Wi-Fi adapter changes](observation-continuity.md#wi-fi-adapter-changes)
    covers generation changes during split reads and independent scanner removal.
+   The [Linux source review](evidence/device-compatibility/linux-wireless.md)
+   covers 20 wireless vendor directories and survey provenance checks.
    A visible PHY need not have an
    active interface. Empty AP results do not negate a valid busy-time
    sample. See [busy counter continuity](observation-continuity.md#busy-counter-continuity),

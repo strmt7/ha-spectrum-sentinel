@@ -205,6 +205,23 @@ class NetlinkTests(unittest.TestCase):
         )
         self.assertEqual(parse_wifi_cache(text), rows)
 
+    def test_survey_without_operating_flag_cannot_supply_a_live_noise_value(self):
+        def row(mhz, *fields):
+            return genl(51, attr(84, number(1, mhz) + b"".join(fields)))
+
+        default = row(2412, number(2, -96, "b"))
+        historical = row(
+            5180, number(2, -86, "b"), number(4, 100, "Q"), number(5, 12, "Q")
+        )
+        # Even a plausible center or complete counter pair cannot replace IN_USE.
+        for records in ([default], [historical], [default, historical]):
+            self.assertIsNone(nl80211._survey(records, 8, None))
+        current = row(2412, attr(3), number(4, 250, "Q"), number(5, 120, "Q"))
+        for records in ([default, current, historical], [current, historical, default]):
+            self.assertEqual(
+                nl80211._survey(records, 8, None), (2412, None, 250, 120, None, None)
+            )
+
     def test_survey_airtime_matches_iw_and_drops_reset_or_missing_fields(self):
         from custom_components.spectrum_observatory import observations
         from custom_components.spectrum_observatory.remote_wifi import _survey as relay

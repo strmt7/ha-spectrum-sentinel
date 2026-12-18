@@ -105,6 +105,7 @@ function verify() {
           !table.textContent.includes('11 shared · 2 only on this radio') ||
           !table.textContent.includes('11 shared · 0 only on this radio') ||
           !table.textContent.includes('0 shared · 18 only on this radio') ||
+          !table.textContent.includes('Regulatory power spectral density limit · -5 to 0 dBm (4 of 18 frequencies') ||
           !table.textContent.includes('Transmit limit · 17 to 23 dBm (16 of 18 frequencies') ||
           !table.textContent.includes('Radar detection required: 12')) return fail('Driver table does not fit');
       const flags = root.querySelector('#wifi-band-bars li:last-child span:last-child');

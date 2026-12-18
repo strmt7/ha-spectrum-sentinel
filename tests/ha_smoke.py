@@ -1762,7 +1762,9 @@ async def run(config_dir):
                                     kernel.PhyChannel(
                                         0, 0, 2412000, False, tx_limit_mbm=1750
                                     ),
-                                    kernel.PhyChannel(7, 0, 2412000, False),
+                                    kernel.PhyChannel(
+                                        7, 0, 2412000, False, psd_limit_dbm=-3
+                                    ),
                                     kernel.PhyChannel(
                                         0,
                                         3,
@@ -1826,6 +1828,15 @@ async def run(config_dir):
                         row["shared_centers"]
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [1, 0, 1], snapshot
+                    assert [
+                        row.get("psd_limits")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [None, None, {"count": 1, "low_dbm": -3, "high_dbm": -3}], (
+                        snapshot
+                    )
+                    print(
+                        "PASS: regulatory density stayed separate from transmit limits"
+                    )
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot
                     assert (

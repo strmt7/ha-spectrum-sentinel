@@ -233,6 +233,24 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HardwareTests(unittest.IsolatedAsyncioTestCase):
+    def test_spectral_density_uses_distinct_non_disabled_consistent_centers(self):
+        channels = (
+            PhyChannel(0, 3, 5955000, False, psd_limit_dbm=-5),
+            PhyChannel(0, 1, 5955000, False, psd_limit_dbm=-5),
+            PhyChannel(0, 3, 5975000, False, psd_limit_dbm=0),
+            PhyChannel(0, 3, 5995000, True, psd_limit_dbm=-10),
+            PhyChannel(0, 3, 6015000, False, psd_limit_dbm=10),
+            PhyChannel(0, 1, 6015000, False, psd_limit_dbm=2),
+            PhyChannel(1, 3, 5955000, False, tx_limit_mbm=1000),
+        )
+        for sequence in (channels, tuple(reversed(channels))):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(
+                first["psd_limits"], {"count": 2, "low_dbm": -5, "high_dbm": 0}
+            )
+            self.assertIsNone(first["tx_limits"])
+            self.assertNotIn("psd_limits", second)
+
     def test_full_inventory_matches_independent_set_comparison(self):
         channels = []
         enabled = {}

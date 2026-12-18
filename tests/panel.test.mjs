@@ -1643,6 +1643,34 @@ test('Wi-Fi compares only complete current multi-radio center counts', async t =
   assert.equal(rows.textContent, '');
 });
 
+test('regulatory density uses signed dBm independently of mBm and measured power', async t => {
+  const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
+    tx_limits: {count: 3, low_mbm: 1700, high_mbm: 1700} };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const table = root.querySelector('#wifi-hardware-rows');
+  assert.doesNotMatch(table.textContent, /spectral density/);
+  for (const [count, low_dbm, high_dbm, expected] of [
+    [1, 0, 0, '0 dBm (1 of 3'], [2, -5, 0, '-5 to 0 dBm (2 of 3'],
+    [3, -128, 127, '-128 to 127 dBm (3 of 3'], [1, -3, 0], [4, -5, 0],
+    [0, 0, 0], [1, 128, 128], [2, -129, 1], [1, true, true], [2, 0.1, 1],
+    [1, '0', '0'], [2, 1, 0],
+  ]) {
+    band.psd_limits = {count, low_dbm, high_dbm};
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.match(table.textContent, /Transmit limit · 17 dBm/);
+    if (expected) assert.ok(table.textContent.includes('Regulatory power spectral density limit · ' + expected));
+    else assert.doesNotMatch(table.textContent, /spectral density/);
+  }
+  hardware.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.textContent, '');
+});
+
 test('Wi-Fi transmit limits preserve precision, coverage and separation from measured power', async t => {
   const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 };
   const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
