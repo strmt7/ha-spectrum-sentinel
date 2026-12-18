@@ -1337,6 +1337,26 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(overview.querySelectorAll('meter').length, 0);
 });
 
+test('short Wi-Fi inventories expand and large inventories retain bounded scrolling', async t => {
+  const bands = Array.from({ length: 13 }, (_, phy) => ({
+    phy, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2,
+  }));
+  const hardware = { state: 'reported', bands, checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interfaces: [] }] }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const table = root.querySelector('#wifi-hardware-table');
+  for (const size of [13, 3, 4, 2]) {
+    hardware.bands = bands.slice(0, size);
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.equal(table.hasAttribute('data-compact'), size <= 3);
+    assert.equal(table.tabIndex, size <= 3 ? -1 : 0);
+    assert.equal(table.querySelectorAll('tbody tr').length, size);
+    assert.equal(root.querySelectorAll('#wifi-band-bars meter').length, Math.min(12, size));
+  }
+});
+
 test('Wi-Fi transmit limits preserve precision, coverage and separation from measured power', async t => {
   const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 };
   const hardware = { state: 'reported', bands: [band], checked_at: empty.at };

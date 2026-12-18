@@ -583,6 +583,7 @@
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
       .coverage { margin-top: 16px; }
+      #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-hardware-table th:first-child { width: 31%; }
       #wifi-hardware-rows td { vertical-align: top; }
@@ -830,7 +831,7 @@
               <figcaption>Adapter configuration, not measured activity. Bars count frequencies without a disabled flag. Restrictions can overlap. A dash means no count was provided.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
-            <div class="scroller" id="wifi-hardware-table" role="region" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
+            <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
               <table><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
           </section>
@@ -2123,7 +2124,10 @@
         unsupported: 'Local driver inventory requires Linux.',
       };
       this.$('wifi-hardware').hidden = !hardware;
-      this.$('wifi-hardware-table').hidden = !bands.length;
+      const table = this.$('wifi-hardware-table');
+      table.hidden = !bands.length;
+      table.toggleAttribute('data-compact', bands.length <= 3);
+      table.tabIndex = bands.length <= 3 ? -1 : 0;
       const plotted = bands.slice(0, 12);
       this.$('wifi-band-viz').hidden = !plotted.length;
       this.$('wifi-band-bars').replaceChildren(...plotted.map(detailedInventoryMeter));
