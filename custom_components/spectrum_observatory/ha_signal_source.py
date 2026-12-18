@@ -7,6 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers.event import async_track_state_added_domain
 
+from . import observation_clock
 from .managed_signals import SignalReports
 from .measurements import DOMAIN
 
@@ -23,6 +24,7 @@ class ManagedSignalSource:
         self._hass = hass
         self._registry = entity_registry.async_get(hass)
         self._reports = SignalReports()
+        self._epoch = observation_clock.suspend_epoch()
         self._unsubscribe = None
         self._next_discovery = None
         self._entries = None
@@ -51,7 +53,17 @@ class ManagedSignalSource:
         self._examined = 0
         self._added_budget = ADDED_PER_TICK
 
+    def _check_resume(self):
+        epoch = observation_clock.suspend_epoch()
+        if epoch != self._epoch:
+            # HA timestamps writes in wall time. Neither the wake time nor
+            # the age of an unseen cached state is known across a suspend.
+            self._reports.invalidate_through(time())
+            self._epoch = epoch
+
     def summary(self, steady):
+        if self.active:
+            self._check_resume()
         return self._reports.summary(steady)
 
     @callback
@@ -59,6 +71,7 @@ class ManagedSignalSource:
         if not self.active or not self._added_budget:
             return
         self._added_budget -= 1
+        self._check_resume()
         steady = monotonic()
         if self._reports.can_admit(steady):
             # Use current memory, not an event's potentially superseded State.
@@ -96,6 +109,7 @@ class ManagedSignalSource:
         if not self.active:
             return
         self._added_budget = ADDED_PER_TICK
+        self._check_resume()
         now, steady = time(), monotonic()
         for entity_id in self._reports.ids():
             self._consider(entity_id, now=now, steady=steady)

@@ -130,7 +130,9 @@ Do not use the private Node test package's version as the release number.
    zero. See [Bluetooth scanner paths](bluetooth-scanner-paths.md).
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
    signals with a 120-second report lifetime. `last_reported` means HA
-   received a write, not that RF acquisition happened then. Separately,
+   received a write, not that RF acquisition happened then. After a
+   [detected resume](ha-signal-strength.md#after-a-detected-host-resume),
+   a later HA write is required to show a signal again. Separately,
    `mesh_observations.py` checks loaded integrations at 30-second intervals
    with a 75-second expiry. A check time is not a sample timestamp.
    See [mesh meanings](mesh-diagnostics.md) and

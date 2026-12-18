@@ -120,6 +120,59 @@ class SignalReportTests(unittest.TestCase):
         self.write(steady=float("inf"))
         self.assertEqual(self.book.summary(STEADY), [])
 
+    def test_suspend_requires_a_later_write_even_for_an_unseen_source(self):
+        self.write()
+        self.book.invalidate_through(NOW + 5)
+        for key in (KEY, "sensor.unseen"):
+            for offset in (0, 3, 5):
+                self.write(key, report_at=NOW + offset, now=NOW + 6, steady=STEADY + 1)
+        self.assertEqual(
+            self.book.summary(STEADY + 1),
+            [{"source": "HA signal 1", "state": "stale", "reported_at": NOW}],
+        )
+        self.write(report_at=NOW + 6, now=NOW + 6, steady=STEADY + 1)
+        [fresh] = self.book.summary(STEADY + 1)
+        self.assertEqual(
+            fresh,
+            {
+                "source": "HA signal 1",
+                "state": "reported",
+                "reported_at": NOW + 6,
+                "signal_dbm": -61.5,
+            },
+        )
+        self.assertEqual(self.book.summary(STEADY + 121)[0]["state"], "stale")
+
+    def test_resume_cutoff_cannot_move_backward_or_mask_outages(self):
+        self.write()
+        self.write(value="unavailable", now=NOW + 1, report_at=NOW + 1)
+        self.book.invalidate_through(NOW + 10)
+        self.book.invalidate_through(NOW + 2)
+        self.write(report_at=NOW + 8, now=NOW + 12)
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(
+            row, {"source": "HA signal 1", "state": "unavailable", "reported_at": NOW}
+        )
+        self.write(report_at=NOW + 11, now=NOW + 12, value="0")
+        self.assertEqual(self.book.summary(STEADY)[0]["signal_dbm"], 0)
+
+    def test_resume_releases_all_slots_without_recycling_aliases(self):
+        for i in range(MAX_TRACKED):
+            self.write(f"sensor.old_{i}")
+        self.assertFalse(self.book.can_admit(STEADY))
+        self.book.invalidate_through(NOW + 1)
+        self.assertTrue(self.book.can_admit(STEADY))
+        for i in range(MAX_TRACKED):
+            self.write(f"sensor.new_{i}", report_at=NOW + 2, now=NOW + 2)
+        rows = self.book.summary(STEADY)
+        self.assertEqual(
+            [r["source"] for r in rows],
+            [f"HA signal {i}" for i in range(MAX_TRACKED + 1, 2 * MAX_TRACKED + 1)],
+        )
+        self.book.clear()
+        self.write()
+        self.assertEqual(self.book.summary(STEADY)[0]["state"], "reported")
+
     def test_initial_age_and_wall_rollback_cannot_redate_a_write(self):
         at = NOW - 119.5
         self.write(report_at=at)

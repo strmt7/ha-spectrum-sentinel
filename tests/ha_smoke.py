@@ -289,6 +289,41 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
         unavailable_path["state"] == "unavailable"
         and "signal_dbm" not in unavailable_path
     )
+    # Move only the observer's prior epoch behind Core's current clock.
+    # Exercise each possible first contact after wake without sleeping the host.
+    observer = runtime.managed_signals
+    for first_contact in ("snapshot", "tick", "added"):
+        # A newer write may already be in HA memory but still unseen by
+        # the observer. It must not be attributed to the next awake period.
+        hass.states.async_set(entity_id, "-64", first.attributes)
+        assert hass.states.get(entity_id).last_reported.timestamp() > latest["at"]
+        prior_epoch = observer._epoch
+        observer._epoch -= 1
+        if first_contact == "tick":
+            observer.async_tick()
+        elif first_contact == "added":
+            observer._async_added(SimpleNamespace(data={"entity_id": entity_id}))
+        if first_contact != "snapshot":
+            assert observer._epoch >= prior_epoch, first_contact
+        resumed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        stale = {**latest, "state": "stale"}
+        del stale["signal_dbm"]
+        assert managed_paths(resumed) == [stale, unavailable_path], first_contact
+        observer.async_tick()
+        cached = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert managed_paths(cached) == [stale, unavailable_path], first_contact
+        assert entity_id not in json.dumps(cached) and cached["alarm"] is None
+        hass.states.async_set(entity_id, "-64", first.attributes)
+        observer.async_tick()
+        renewed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        current = hass.states.get(entity_id)
+        assert current.last_changed == old_change
+        assert current.last_reported.timestamp() > latest["at"]
+        latest = {**latest, "at": current.last_reported.timestamp()}
+        assert managed_paths(renewed) == [latest, unavailable_path], first_contact
+    print(
+        "PASS: managed signals expired on simulated resume before snapshot, tick or addition and recovered only on a later HA write"
+    )
     entity_registry.async_get(hass).async_update_entity(
         entity_id, disabled_by=entity_registry.RegistryEntryDisabler.USER
     )

@@ -55,6 +55,7 @@ class SignalReports:
         self._retired: OrderedDict[str, float] = OrderedDict()
         self._serial = 0
         self._retired_through = 0.0
+        self._resume_through = 0.0
 
     def ids(self) -> tuple[str, ...]:
         return tuple(self._reports)
@@ -82,6 +83,14 @@ class SignalReports:
         self._reports.clear()
         self._retired.clear()
         self._retired_through = 0.0
+        self._resume_through = 0.0
+
+    def invalidate_through(self, now: float) -> None:
+        """Expire retained values and fence unseen cache writes across suspend."""
+        self._resume_through = max(self._resume_through, now)
+        for report in self._reports.values():
+            # Preserve the alias, actual report time and explicit outages.
+            report.deadline = float("-inf")
 
     def consider(self, key, *, owner, attributes, value, report_at, now, steady):
         if not _eligible(attributes):
@@ -100,6 +109,8 @@ class SignalReports:
             )
             and 0 < report_at <= now
         )
+        if valid_time and report_at <= self._resume_through:
+            return
         if dbm is None:
             if old is not None:
                 if valid_time and report_at < old.seen_at:

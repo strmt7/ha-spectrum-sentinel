@@ -43,6 +43,38 @@ frequency coverage, a transmitter, interference, or intent. These reports are
 not fed into the live RF alarm or RF evidence. See
 [installation modes](installation-modes.md) for routing other receivers.
 
+## After a detected host resume
+
+An active observer marks previous readings stale before returning the next
+snapshot or examining cached states. Explicit outages remain unavailable.
+The last report time and anonymous alias remain visible until the slot is
+reused or the source is removed. No device is polled to replace a reading.
+
+The observer compares [Linux clocks](https://docs.kernel.org/core-api/timekeeping.html)
+using [Python's boot clock](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME).
+Where the boot clock is unavailable, the ordinary monotonic expiry remains
+and sleep detection cannot be guaranteed.
+
+Home Assistant timestamps writes in wall time. The observer requires a
+write strictly later than the time it first detected the interruption.
+This also covers a cached write that discovery had yet to see. A reading
+written between wake and detection can therefore be skipped. A backward
+clock correction can delay recovery until writes pass the previous cutoff.
+The cutoff applies for the life of the loaded observer and clears on stop.
+
+A sensor can recover by reporting the same dBm value again. See the
+[Home Assistant announcement](https://contributors.home-assistant.io/blog/2024/03/20/state_reported_timestamp/)
+and [Core's unchanged-state branch](https://github.com/home-assistant/core/blob/9bb855bb1b7c3ac0427c71e3f6a77af9b6a27dcd/homeassistant/core.py#L2547-L2558).
+The existing tick reads the updated timestamp without subscribing to
+every state report.
+
+[Unit tests](../tests/test_managed_signals.py) cover slot reclamation,
+unseen writes and rollback. [Isolated Core tests](../tests/ha_smoke.py)
+simulate resume before a snapshot, tick or added-state callback and
+verify recovery through the admin WebSocket. The [research receipts](evidence/signalresume/receipts.json)
+retain the old blog URL's HTTP 301 error and the separate successful
+canonical capture. Only the canonical page supplied blog evidence.
+
 ## Sources
 
 [1] <https://contributors.home-assistant.io/core/internals/states/>
@@ -50,3 +82,5 @@ not fed into the live RF alarm or RF evidence. See
 [2] <https://raw.githubusercontent.com/home-assistant/core/2026.12.2/homeassistant/components/sensor/const.py>
 
 [3] <https://raw.githubusercontent.com/home-assistant/core/2026.12.2/homeassistant/helpers/registry.py>
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).

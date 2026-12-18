@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://developers.home-assistant.io/blog/2024/03/20/state_reported_timestamp/",
+    "status": null,
+    "success": false,
+    "error": "Error: HTTP request failed: HTTP 301: Unexpected status code for https://developers.home-assistant.io/blog/2024/03/20/state_reported_timestamp/",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7a2a473caf6440ff87ec3afc3c508d72c167c7f7da6b47423a027f2007cf2abe",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://docs.kernel.org/core-api/timekeeping.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4ca1c9efffdd8939e1d7eec86f12577de6da81097412ae913607fa81ecdab317",
+    "chars": 20429,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/internals/states/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8eab248deea72ba7b90aa864e57b5662c8b6facd224210fea5bbb49473dea833",
+    "chars": 52144,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/blog/2024/03/20/state_reported_timestamp/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "54a4f0b1dd7cdac331880458a6a9345881f4032f941f0cb6e7e5a6786989bfb1",
+    "chars": 7486,
+    "reviewable": true
+  }
+]
