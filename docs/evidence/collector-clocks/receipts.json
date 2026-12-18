@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.python.org/3/library/collections.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6aaaff15426ff6e76bf2e3368fccc97dae8b62e206eea281c3338d78173d83b8",
+    "chars": 76449,
+    "reviewable": true
+  },
+  {
+    "url": "https://peps.python.org/pep-0418/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "32bcc2ffaa8d5edc750c364000ded704da1928955254df3b21afd106eac648d8",
+    "chars": 73737,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  }
+]

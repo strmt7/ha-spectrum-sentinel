@@ -566,6 +566,10 @@ documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
 or hardware claim follows from these checks.
 
+**18 December 2026 clock follow-up.** [Collector clocks and slot reuse](observation-continuity.md#collector-clocks-and-slot-reuse)
+covers four upload paths, bounded duplicate suppression after eviction
+and exact expiry for relayed Wi-Fi and measured surveys.
+
 **18 December 2026 survey follow-up.** [Operating-channel busy time](observation-continuity.md#wi-fi-busy-time)
 preserves interval durations through both Linux readers, the optional relay
 and the dashboard. The selected observer wraps above the reading and the

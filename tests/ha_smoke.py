@@ -939,8 +939,17 @@ def check_rollback_does_not_revive_observations(hass, entry, integration):
         assert all(
             row["state"] != "stale" for row in isolated.snapshot()["wifi_sources"]
         )
-        steady += 121
+        steady += 45
         now -= 60
+        boundary = isolated.snapshot()
+        assert all(row["state"] == "stale" for row in boundary["wifi_sources"])
+        assert boundary["sweep"] is not None
+        steady += 75
+        expired = isolated.snapshot()
+        assert expired["sweep"] is None
+        assert expired["sweep_sources"][0]["state"] == "stale"
+        print("PASS: relayed Wi-Fi and sweep expired at 45 and 120 elapsed seconds")
+        steady += 1
         after = isolated.snapshot()
         assert after["sweep"] is None and after["sweep_sources"][0]["state"] == "stale"
         assert all(row["state"] == "stale" for row in after["wifi_sources"])

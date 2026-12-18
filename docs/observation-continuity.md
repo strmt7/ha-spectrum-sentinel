@@ -193,3 +193,48 @@ establish hardware accuracy or screen reader behavior.
 robots-checked HTTP extractions and local record digests.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+## Collector clocks and slot reuse
+
+A home server can correct its wall clock while relays keep sending data.
+At admission we subtract the original sample age from the allowed
+lifetime. A slightly fast producer cannot extend it. After admission the
+deadline uses [elapsed time](https://docs.python.org/3/library/time.html#time.monotonic)
+so a clock correction cannot extend a displayed sample. As
+[PEP 418](https://peps.python.org/pep-0418/) explains, behavior across
+system suspend depends on the platform.
+
+| Feed | Expires at | Ordering and eviction timestamp |
+| --- | --- | --- |
+| Relayed Wi-Fi | 45 seconds | Report measurement |
+| Radio telemetry | 45 seconds for display | Report measurement |
+| Measured sweep | 120 seconds from oldest segment | Newest segment |
+| Power | 35 seconds by default, shorter for declared cadence | Frame measurement |
+
+A reading at its deadline is already stale. A slot can be reused only
+when stale and outside the permitted wall-time window, including the
+longest accepted power cadence. Radio incident context has its own
+[review window](incident-review.md).
+
+Previously, after slot reuse, a wall clock correction could make an
+old Wi-Fi report, sweep or power frame admissible again. All four feeds
+now use the same bounded timestamp rule. Each has an independent history
+of up to eight retired aliases and their last measurement times. It keeps
+no retired samples. When [the oldest entry](https://docs.python.org/3/library/collections.html#collections.OrderedDict.popitem)
+leaves that history, its timestamp raises a shared lower bound for
+untracked sources in that feed. After a clock step this conservative
+rule can delay admission until timestamps advance. Active sources and
+reserved power receivers keep their own ordering. Returning power sources
+start learning again. Sequence gaps apply only within a retained session.
+
+History ends on reload. It cannot recognize a sender that relabels old
+data with a new time or source. Maintain stable aliases and discard old
+samples at the relay. The checks in `tests/test_feed_rotation.py` cover
+repeated slot turnover, rollback, exact deadlines and reserved capacity.
+The isolated Core harness checks both Wi-Fi and survey deadlines during
+a simulated wall clock correction. No running home or receiver is needed.
+
+[Research receipts](evidence/collector-clocks/receipts.json) identify the
+robots-checked HTTP extractions and local record digests.
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).

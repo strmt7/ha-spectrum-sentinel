@@ -9,6 +9,7 @@ from .measurements import (
     MAX_SOURCES,
     POWER_UNITS,
     SOURCE_ID,
+    RetiredSources,
     remaining_lifetime,
 )
 from .measurements import bounded_number as _number
@@ -299,6 +300,7 @@ class PowerFeed:
     """Independent history and anomaly state for each receiving configuration."""
 
     def __init__(self, *, expected=()):
+        self._retired = RetiredSources()
         self._tracks: dict[str, _Track] = {}
         self._expected = frozenset(expected)
 
@@ -312,7 +314,15 @@ class PowerFeed:
         steady = now if steady_now is None else steady_now
         deadline = steady + remaining
         old = self._tracks.get(frame.source)
-        if old is not None and frame.measured_at <= old.latest.measured_at:
+        # Expected receivers have reserved slots and can never be evicted.
+        # Their first report must not depend on unrelated source churn.
+        if old is not None:
+            cutoff = old.latest.measured_at
+        elif frame.source in self._expected:
+            cutoff = float("-inf")
+        else:
+            cutoff = self._retired.cutoff(frame.source)
+        if frame.measured_at <= cutoff:
             raise ValueError("Measurement is not newer than the last frame")
         already_elevated = (
             old is not None and old.state == "elevated" and not old.stale(steady)
@@ -343,7 +353,9 @@ class PowerFeed:
                 )
                 if key is None:
                     raise ValueError("Unreserved receiver limit reached")
-                del self._tracks[key]
+                self._retired.replace(
+                    frame.source, key, self._tracks.pop(key).latest.measured_at
+                )
         if (
             old is None
             or frame.grid != old.latest.grid

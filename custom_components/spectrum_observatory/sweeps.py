@@ -2,7 +2,13 @@
 
 from dataclasses import dataclass
 
-from .measurements import MAX_SOURCES, POWER_UNITS, SOURCE_ID, remaining_lifetime
+from .measurements import (
+    MAX_SOURCES,
+    POWER_UNITS,
+    SOURCE_ID,
+    RetiredSources,
+    remaining_lifetime,
+)
 from .measurements import bounded_number as _number
 
 SWEEP_TTL = 120
@@ -84,6 +90,8 @@ class Sweep:
             _number(low, 1_000, 100e9 - 1, "lower sweep edge")
             _number(high, low + 1, 100e9, "upper sweep edge")
             at = _number(at, now - SWEEP_TTL, now + 5, "segment timestamp")
+            if now - at >= SWEEP_TTL:
+                raise ValueError("Expired sweep segment timestamp")
             if (
                 not isinstance(values, list)
                 or not 1 <= len(values) <= MAX_SWEEP_BINS - count
@@ -139,7 +147,7 @@ class Sweep:
 
     def stale(self, steady):
         # One recent segment must not make an entire older sweep look recent.
-        return steady > self.deadline
+        return steady >= self.deadline
 
     def report(self):
         return {
@@ -181,26 +189,33 @@ class SweepFeed:
     """Latest sweep per source, independent of the real-time power detector."""
 
     def __init__(self):
+        self._retired = RetiredSources()
         self._latest: dict[str, Sweep] = {}
 
     def accept(self, data, now, *, steady_now=None):
         steady = now if steady_now is None else steady_now
         sweep = Sweep.from_json(data, now, steady_now=steady)
         previous = self._latest.get(sweep.source)
-        if previous is not None and sweep.measured_at <= previous.measured_at:
+        cutoff = (
+            previous.measured_at
+            if previous is not None
+            else self._retired.cutoff(sweep.source)
+        )
+        if sweep.measured_at <= cutoff:
             raise ValueError("Sweep is not newer than the last report")
         if previous is None and len(self._latest) >= MAX_SOURCES:
             oldest = min(
                 (
                     entry
                     for entry in self._latest.values()
-                    if entry.stale(steady) and now - entry.measured_at > SWEEP_TTL
+                    if entry.stale(steady) and now - entry.measured_at >= SWEEP_TTL
                 ),
                 key=lambda entry: entry.deadline,
                 default=None,
             )
             if oldest is None:
                 raise ValueError("Sweep source limit reached")
+            self._retired.replace(sweep.source, oldest.source, oldest.measured_at)
             del self._latest[oldest.source]
         self._latest[sweep.source] = sweep
 

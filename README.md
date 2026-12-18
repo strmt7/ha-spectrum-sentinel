@@ -587,6 +587,12 @@ Unix seconds. Use unique case-sensitive source names made of up to 32 ASCII
 letters, digits, underscores and hyphens, beginning with a letter or digit.
 Upload at normal collector cadence, not packet rates.
 
+Preserve the original measurement time when forwarding a report. A loaded
+integration rejects duplicate or older timestamps for the same source
+within each feed, including after a source loses its slot. A large clock
+correction can delay new sources. Reloading clears this history. See
+[collector clocks and slot reuse](docs/observation-continuity.md#collector-clocks-and-slot-reuse).
+
 Power uses a uniform grid of bin centers (`start_hz + index × step_hz`), 2–512
 finite values, and one of `dBm`, `dBFS`, `dB relative`. Example (fictional
 measurement):
