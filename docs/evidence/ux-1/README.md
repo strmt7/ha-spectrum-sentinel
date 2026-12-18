@@ -16,6 +16,37 @@ fixture in an approved test environment. Keep the fixture label visible.
 Record only anonymous outcomes with consent. Do not retain a recording,
 names or device details in Git.
 
+## Interactive exercises for the moderator
+
+Use the **Verification** run for the tested main push. Download its
+`first-use-exercises-<commit>-attempt-<number>` artifact within 14 days.
+Check the full commit against the run and the short prefix in each file's
+title. Extract the five HTML files outside Home Assistant. Use only a
+reviewed run in an approved isolated test environment. Each file opens
+independently without a server or any installation. The person trying
+the panel needs only the current exercise on screen. Keep this guide
+and filenames for later tasks out of view.
+
+| File | Prompt | Starting situation |
+| --- | --- | --- |
+| A.html | 1 | Cached diagnostics |
+| B.html | 2 | Sensor reports |
+| C.html | 3 | Partial coverage |
+| D.html | 4 | No observations |
+| E.html | 5 | Receiver reporting |
+
+Explain that the data are synthetic and time is frozen. Refresh returns
+the same snapshot. Settings is unavailable. Use a fresh file for each
+task and close it afterward. The files do not record actions. If the
+banner is missing or a scenario fails to load, stop and mark it untested.
+
+Explain the purpose, who will see the notes, the deletion date and how
+to withdraw before starting. Agree on a private way to identify and
+delete the session notes. Participation is voluntary. Stop and delete
+the notes on withdrawal. Invite the participant to think aloud and
+avoid prompting them toward the expected action. Keep consent records
+separate and outside Git. See the [consent guidance](https://www.gov.uk/service-manual/user-research/getting-users-consent-for-research).
+
 ## Prompts
 
 Present one task at a time. Ask what the participant expects before they
@@ -72,6 +103,15 @@ The UI checks draw on W3C guidance for [reflow](https://www.w3.org/WAI/WCAG22/Un
 and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
 Keep the existing status region for updates. Move focus only after a request
 to inspect a reading. These checks do not certify accessibility.
+
+The hosted check opens all five generated files, follows an evidence
+path in each and checks the synthetic label, width and disabled settings
+link. Inline script hashes cover the exact script text, including
+whitespace, following [MDN's script policy guidance](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src).
+The page blocks network connections and reserves scroll space for the
+sticky label. Check keyboard focus manually as well, especially with
+[overlapping content](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
+[Exercise research receipts](exercise-receipts.json) cover these sources.
 
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.

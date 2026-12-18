@@ -2,8 +2,10 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -478,6 +480,121 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+SCENARIOS = dict(
+    zip("ABCDE", ("diagnostics", "sensors", "coverage", "empty", "live"), strict=True)
+)
+
+
+def build_sessions(output, revision):
+    """Make independent, self-contained files without participant answers."""
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Expected the tested Git SHA")
+    panel = (
+        FIXTURE.parent.parent / "custom_components/spectrum_observatory/panel.js"
+    ).read_text(encoding="utf-8")
+    template = FIXTURE.read_text(encoding="utf-8")
+    before, marker, after = template.partition(
+        '<script src="../custom_components/spectrum_observatory/panel.js"></script>'
+    )
+    if not marker or after.count("<script>") != 1 or "</script" in panel.lower():
+        raise ValueError("Unexpected script layout")
+    fixture = after.split("<script>")[1].split("</script>")[0]
+    output.mkdir(exist_ok=False)
+    for code, mode in SCENARIOS.items():
+        startup = (
+            fixture
+            + f"""
+  const sessionPanel = loadFixture('{mode}', false);
+  const settings = sessionPanel.shadowRoot.querySelector('#settings-link');
+  settings.removeAttribute('href');
+  settings.setAttribute('role', 'link');
+  settings.setAttribute('aria-disabled', 'true');
+  settings.title = 'Settings are unavailable in this exercise';
+  settings.style.opacity = '.55';
+  const banner = document.querySelector('.fixture');
+  new ResizeObserver(() => {{
+    document.documentElement.style.scrollPaddingTop = (banner.offsetHeight + 8) + 'px';
+  }}).observe(banner);
+"""
+        )
+        scripts = (panel, startup)
+        hashes = " ".join(
+            "'sha256-"
+            + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+            + "'"
+            for script in scripts
+        )
+        policy = (
+            "default-src 'none'; base-uri 'none'; form-action 'none'; "
+            "connect-src 'none'; style-src 'unsafe-inline'; script-src " + hashes
+        )
+        head = before.replace(
+            "<title>",
+            f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n<title>',
+        )
+        head = head.replace(
+            "Spectrum Observatory visual test", f"Exercise {code} · {revision[:12]}"
+        )
+        head = head.replace(
+            "Synthetic fixture · no live radio data",
+            f"Exercise {code} · Synthetic data · Frozen in time",
+        )
+        html = (
+            head
+            + "".join(f"<script>{script}</script>\n" for script in scripts)
+            + "</html>\n"
+        )
+        (output / f"{code}.html").write_text(html, encoding="utf-8", newline="\n")
+
+
+SESSION_CHECK = """
+const [code] = arguments;
+const done = arguments[arguments.length - 1];
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  const panel = document.querySelector('spectrum-observatory-panel');
+  const root = panel.shadowRoot;
+  const get = selector => root.querySelector(selector);
+  await frame();
+  const settings = get('#settings-link');
+  if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
+      document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
+    throw Error('Exercise isolation failed');
+  const [target, evidence, text] = {
+    A: ['#go-sources', '#paths-table', 'Matter server 1'],
+    B: ['#go-sources', '#paths-table', 'HA signal 1'],
+    C: ['#tab-sources', '#coverage-rows', '1 of 2 entries loaded'],
+    D: ['#tab-sources', '#wifi-band-viz meter', ''],
+    E: ['#tab-spectrum', '#trace path.current', ''],
+  }[code];
+  get(target).click();
+  await frame();
+  await frame();
+  const result = get(evidence);
+  const banner = document.querySelector('.fixture');
+  if (!result?.getClientRects().length || !result.textContent.includes(text))
+    throw Error('Missing scenario evidence ' + evidence);
+  result.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  if (banner.getBoundingClientRect().top !== 0 || document.documentElement.scrollWidth > innerWidth + 1)
+    throw Error('Exercise label or width');
+  done('ok');
+})().catch(err => done(String(err)));
+"""
+
+
+def check_sessions(post, output):
+    revision = os.environ["GITHUB_SHA"]
+    build_sessions(output, revision)
+    for code in SCENARIOS:
+        uri = (output / f"{code}.html").resolve().as_uri()
+        post("/url", {"url": uri})
+        result = post("/execute/async", {"script": SESSION_CHECK, "args": [code]})
+        if result != "ok":
+            raise AssertionError(f"Exercise {code}: {result}")
+    print("PASS: five self-contained synthetic exercises and their evidence paths")
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -720,6 +837,7 @@ def exercise(root, session, output):
         raise AssertionError(result)
     (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
     print("PASS: prepared evidence and late telemetry on phone")
+    check_sessions(post, output / "exercises")
     logs = post("/se/log", {"type": "browser"})
     if logs:
         raise AssertionError(f"Unexpected browser warnings or errors: {logs[:3]}")

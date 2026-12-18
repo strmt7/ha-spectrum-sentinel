@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.gov.uk/service-manual/user-research/getting-users-consent-for-research",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cbfc1d2cb4764e9614a41b99a6e4aa1576c5e94423557d9fc3478fa524be6d2b",
+    "chars": 15259,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3ae5e47a7d4df080fbc18cc37e5f0072142ccb94d0994dc768299d8cd74979c0",
+    "chars": 75008,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4235a7df129c9c2fc20e69ff4072752c327928c502b62cae4b8618c1b1b87aee",
+    "chars": 17487,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "11d5702f2db66c933d4d5e807038932eae57d7489b7bd50c0b464dcb04ba2baf",
+    "chars": 21994,
+    "reviewable": true
+  }
+]
