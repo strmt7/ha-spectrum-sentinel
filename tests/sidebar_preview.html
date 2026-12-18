@@ -58,6 +58,11 @@
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] } } : { ...overview };
+    if (mode === 'live-recovery') {
+      Object.assign(data, { alarm: true, feed_enabled: true, power: { ...power, id: 'studio' },
+        power_sources: [{ id: 'attic', state: 'stale', measured_at: now - 233 },
+          { id: 'studio', state: 'elevated', measured_at: now }] });
+    }
     if (mode === 'survey') {
       const survey = { id: 'studio', state: 'fresh', backend: 'rtl_power', unit: 'dB relative',
         first_at: now - 11, measured_at: now - 4, low_hz: 90e6, high_hz: 112e6,
@@ -256,7 +261,7 @@
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
     // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
-    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, sweep_source }) => {
+    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
       if (mode === 'review' && type.endsWith('/export_rise')) return {
         kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise, exported_at: now,
         radio_context: [related], context_review: { at_detection: ['unknown_band'], at_export: [
@@ -266,6 +271,7 @@
       };
       const scoped = { ...data, view };
       if (view !== 'power') delete scoped.power;
+      else if (source && source !== scoped.power?.id) scoped.power = null;
       else scoped.power ??= null;
       if (view !== 'survey') delete scoped.sweep;
       else if (sweep_source && sweep_source !== scoped.sweep?.id) scoped.sweep = null;

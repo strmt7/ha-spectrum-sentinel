@@ -2332,7 +2332,14 @@ async def run(config_dir):
                         view="power",
                         source="missing",
                     )
-                    assert missing["power"] is None
+                    assert missing["power"] is None and missing["alarm"] is True
+                    assert any(
+                        row["id"] == "isolated" and row["state"] == "elevated"
+                        for row in missing["power_sources"]
+                    )
+                    print(
+                        "PASS: missing power receiver preserves the independent rise alarm"
+                    )
                     print(
                         "PASS: scoped snapshots preserve admin details and exclude unrequested arrays"
                     )

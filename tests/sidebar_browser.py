@@ -1472,6 +1472,66 @@ def exercise(root, session, output):
         raise AssertionError("Keyboard switch to newest survey failed")
     print("PASS: stale survey stays empty until explicit keyboard switch")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('live-recovery', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        get('tab-spectrum').click();
+        await frame();
+        if (!get('trace').querySelector('.current')) throw Error('Missing initial live trace');
+        get('receiver').value = 'attic';
+        get('receiver').dispatchEvent(new Event('change'));
+        await frame();
+        get('receiver-auto').focus({preventScroll:true});
+        get('rf-welcome').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+        await frame();
+        if (get('trace').childElementCount || get('waterfall').childElementCount ||
+            !get('rf-body').hidden || get('capture-summary').textContent ||
+            !get('signal-detail').textContent.includes('studio measured') ||
+            !get('rf-empty').textContent.includes('attic is stale') ||
+            !get('rf-empty').textContent.includes('studio is reporting') ||
+            root.activeElement !== get('receiver-auto') ||
+            get('receiver-auto').getBoundingClientRect().bottom > innerHeight ||
+            document.documentElement.scrollWidth > innerWidth + 1)
+          throw Error('Pinned live recovery or rise attribution missing');
+        next('ok');
+      })().catch(err => next(String(err)));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "live-stale-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => requestAnimationFrame(() => next(
+        root.activeElement === get('receiver') && get('receiver').value === '' &&
+        get('rf-welcome').hidden && !get('rf-body').hidden &&
+        get('capture-summary').textContent.includes('studio') &&
+        !!get('trace').querySelector('.current') && !!get('waterfall').childElementCount
+      )));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard return to automatic live selection failed")
+    print(
+        "PASS: live receiver selection preserves rise attribution and keyboard recovery"
+    )
+
     post(
         "/goog/cdp/execute",
         {

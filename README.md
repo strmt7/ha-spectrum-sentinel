@@ -33,6 +33,13 @@ measurements. **Events** explains recent changes and offers an evidence export.
 Automations can use the frequency and size of a sustained rise. The integration
 ID remains `spectrum_observatory`.
 
+**Live spectrum** automatically prioritizes a sustained rise, then a possible
+rise, monitoring and baseline learning. Choose a receiver to follow its source
+ID. If it stops reporting, the trace and waterfall clear until it returns.
+**Use automatic selection** switches back when another receiver is reporting.
+The status above the chart covers all receivers, including those outside the
+selected trace. Changing the selection never starts a radio or changes alerts.
+
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does
 not identify a transmitter, establish intent, or prove an intrusion. An

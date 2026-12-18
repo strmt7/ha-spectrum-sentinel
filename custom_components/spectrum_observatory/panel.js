@@ -501,7 +501,7 @@
       .strip[data-tone='warning'] { padding-inline: 12px; border-color: color-mix(in srgb, var(--alert) 46%, var(--panel)); background: color-mix(in srgb, var(--alert) 8%, var(--panel)); }
       .strip[data-tone='warning'] strong::before { background: var(--alert); }
       #signal-detail, #as-of { font-size: .83rem; }
-      #signal-detail { margin-top: 2px; }
+      #signal-detail { margin-top: 2px; overflow-wrap: anywhere; }
       .receiver-watch { padding: 8px 14px; margin: -5px 0 15px; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
       .receiver-watch[data-fault='true'] { border-color: var(--alert); color: var(--ink); }
       h1, h2, h3, p, figure { margin: 0; }
@@ -848,9 +848,9 @@
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
-          <h2>Live spectrum needs a receiver</h2>
-          <p id="rf-empty" class="muted">Waiting for a receiver report.</p>
-          <div class="inline-actions"><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
+          <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
+          <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
+          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Use automatic selection</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
           <figure id="example-spectrum" class="example chart-module" hidden>
             <figcaption><strong>Example: simulated readings, not from your radios</strong><span>Not saved or used for alerts</span></figcaption>
             <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example learned baseline"></svg>
@@ -1286,7 +1286,7 @@
     const setup = paths?.filter(meshSetup) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
-    const power = data.power_sources.find(row => ['learning', 'observing', 'candidate', 'elevated'].includes(row.state));
+    const power = preferredPower(data.power_sources);
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const observers = wifiObservers(data.wifi_sources);
@@ -1310,7 +1310,11 @@
     const wifi = model.wifi.length > 0;
     const ble = Number.isFinite(model.bleCount);
     const sensorCount = sensors.length;
-    if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
+    if (data.alarm === true) {
+      const elevated = data.power_sources.filter(row => row.state === 'elevated');
+      const source = elevated.length === 1 ? elevated[0].id : elevated.length ? `${elevated.length} receivers` : 'A receiver';
+      return ['Sustained power rise', `${source} measured a sustained increase. Its cause is unknown.`, 'warning'];
+    }
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
@@ -1360,6 +1364,55 @@
     for (const f of (g.w < 440 ? [0, .5, 1] : [0, .25, .5, .75, 1])) {
       chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, xLabel(f)));
     }
+  }
+
+  // Match build_snapshot's automatic receiver priority, retaining source order on ties.
+  function preferredPower(sources) {
+    for (const state of ['elevated', 'candidate', 'observing', 'learning']) {
+      const current = sources.find(row => row.state === state);
+      if (current) return current;
+    }
+  }
+
+  function powerRecovery(sources, selected, enabled) {
+    const pinned = sources.find(row => row.id === selected);
+    const current = preferredPower(sources);
+    const alternative = selected && preferredPower(sources.filter(row => row.id !== selected));
+    if (selected) {
+      let message;
+      if (!pinned) {
+        message = `${selected} is no longer listed.`;
+      } else if (pinned.state === 'stale') {
+        message = `The last power reading from ${selected} is stale.`;
+        if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
+      } else {
+        message = `Waiting for current readings from ${selected}.`;
+      }
+      if (alternative) message += ` ${alternative.id} is reporting. Automatic selection prioritizes a rise.`;
+      else if (!pinned || pinned.state === 'stale') message += ' Check the sender on its receiver host.';
+      return { title: 'Selected receiver unavailable', message, canSwitch: !!alternative, preview: !current };
+    }
+    if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };
+    const message = sources.some(row => row.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.'
+      : enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.';
+    return { title: 'Live spectrum needs a receiver', message, preview: true };
+  }
+
+  function receiverOptions(sources, pinned) {
+    const options = sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`]);
+    if (pinned && !sources.some(row => row.id === pinned)) options.unshift([pinned, `${pinned} · Unavailable`]);
+    return options;
+  }
+
+  // Older servers send both charts. Expose only the requested workspace and
+  // never display a different receiver under an explicit selection.
+  function selectedSnapshot(data, view, powerId, surveyId) {
+    const { power, sweep, ...summary } = data;
+    const valid = (detail, sources, requested) => detail && (!requested || detail.id === requested) &&
+      detail.state !== 'stale' && !sources?.some(row => row.id === detail.id && row.state === 'stale');
+    if (view === 'power') summary.power = valid(power, data.power_sources, powerId) ? power : null;
+    if (view === 'survey') summary.sweep = valid(sweep, data.sweep_sources, surveyId) ? sweep : null;
+    return summary;
   }
 
   function surveyRecovery(sources, requested, enabled) {
@@ -1614,14 +1667,26 @@
       ], row => row.count ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}` : 'No new reading');
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
-      this.$('receiver').addEventListener('change', event => {
+      const chooseReceiver = source => {
         this.#selectionRevision++;
-        this.#selected = event.target.value;
+        this.#selected = source;
+        this.#clearPower();
+        this.#showExample(false);
+        this.$('receiver-auto').hidden = true;
+        this.$('example-toggle').hidden = true;
+        this.#text('rf-empty-title', 'Updating live spectrum');
         this.$('rf-body').hidden = true;
         this.$('rf-welcome').hidden = false;
         this.$('rf-empty').hidden = false;
         this.#text('rf-empty', 'Requesting receiver data…');
         this.#refresh();
+      };
+      this.$('receiver').addEventListener('change', event => chooseReceiver(event.target.value));
+      this.$('receiver-auto').addEventListener('click', () => {
+        const select = this.$('receiver');
+        select.value = '';
+        select.focus({ preventScroll: true });
+        chooseReceiver('');
       });
       this.$('wifi-select').addEventListener('change', event => {
         this.#wifiSelection = event.target.value;
@@ -1633,7 +1698,7 @@
       });
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('peak-toggle').addEventListener('change', () => {
-        if (!this.#data?.power) return;
+        if (!this.#data?.power || this.$('rf-body').hidden) return;
         this.#trace(this.#data.power);
         this.#cursor();
       });
@@ -1887,13 +1952,7 @@
             ('power' in data) !== (view === 'power') || ('sweep' in data) !== (view === 'survey'))) {
           throw Error('Unexpected snapshot scope');
         }
-        if (view === 'survey' && data.sweep && (
-            (wantedSweep && data.sweep.id !== wantedSweep) || data.sweep.state === 'stale' ||
-            data.sweep_sources?.some(row => row.id === data.sweep.id && row.state === 'stale'))) {
-          this.#render({ ...data, sweep: null });
-        } else {
-          this.#render(data);
-        }
+        this.#render(selectedSnapshot(data, view, wanted, wantedSweep));
       } catch (error) {
         if (!current()) return;
         if (this.#hass.connection && !transport.legacy && error?.code === 'invalid_format' &&
@@ -1944,12 +2003,10 @@
       const model = observationModel(data, this.#evidenceViewer);
       this.#overview(data, online, model);
       this.#watch(data.receiver_health);
-      this.$('receiver-control').hidden = !sources.length;
-      if (online && this.#selected && !sources.some(row => row.id === this.#selected)) {
-        this.#selected = '';
-        if (this.#view === 'power') this.#active.pending = true;
-      }
-      this.#select(this.$('receiver'), [['', 'Automatic · prioritize a rise'], ...sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`])], this.#selected);
+      const selected = online ? this.#selected : '';
+      const options = receiverOptions(sources, selected);
+      this.$('receiver-control').hidden = !options.length;
+      this.#select(this.$('receiver'), [['', 'Auto · rise first'], ...options], selected);
       const frame = data.power;
       this.$('rf-empty').hidden = !!frame;
       this.$('rf-welcome').hidden = !!frame;
@@ -1976,7 +2033,12 @@
           this.#lastSource = key;
         }
       } else {
-        this.#text('rf-empty', sources.some(r => r.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.' : data.feed_enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.');
+        const recovery = powerRecovery(sources, selected, data.feed_enabled);
+        this.#text('rf-empty-title', recovery.title);
+        this.#text('rf-empty', recovery.message);
+        this.$('receiver-auto').hidden = !recovery.canSwitch;
+        this.$('example-toggle').hidden = !recovery.preview;
+        if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
       this.#sweep(data, online);
       this.#wifi(model.observers);
@@ -2873,8 +2935,7 @@
       const sources = data.sweep_sources ?? [];
       // A pinned receiver must never be replaced by another source on eviction.
       const pinned = online ? this.#sweepSource : '';
-      const options = sources.map(s => [s.id, `${s.id} · ${stateName(s.state)}`]);
-      if (pinned && !sources.some(row => row.id === pinned)) options.unshift([pinned, `${pinned} · Unavailable`]);
+      const options = receiverOptions(sources, pinned);
       this.$('sweep-source-control').hidden = !options.length;
       this.#select(this.$('sweep-source'), [['', 'Newest survey'], ...options], pinned);
       const view = data.sweep;
@@ -2974,18 +3035,21 @@
         this.#trace(frame);
         this.#heat(frame);
         this.#cursor();
-      } else {
-        this.$('trace').replaceChildren();
-        this.$('waterfall').replaceChildren();
-        this.$('heat-scale').replaceChildren();
-        this.$('bin').removeAttribute('aria-valuetext');
-        this.#text('cursor-value', '');
-      }
+      } else this.#clearPower();
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       else this.#clearSurvey();
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
       if (!this.$('example-spectrum').hidden) this.#exampleTrace();
+    }
+
+    #clearPower() {
+      this.$('trace').replaceChildren();
+      this.$('waterfall').replaceChildren();
+      this.$('heat-scale').replaceChildren();
+      this.$('bin').removeAttribute('aria-valuetext');
+      this.#lastSource = undefined;
+      for (const id of ['cursor-value', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
     }
 
     #clearSurvey() {
@@ -3067,14 +3131,14 @@
 
     #cursor() {
       const f = this.#data?.power;
-      if (!f) return;
+      if (!f || this.$('rf-body').hidden) return;
       const bin = this.$('bin');
       const i = Number(bin.value);
       const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${num(f.peak_hold_db[i])} ${f.unit}` : '';
       const text = `${mhz(f.start_hz + f.step_hz * i)} · mean ${num(f.values_db[i])} ${f.unit}${peak}`;
       this.#text('cursor-value', text);
       bin.setAttribute('aria-valuetext', text);
-      for (const line of this.shadowRoot.querySelectorAll('line.cursor')) {
+      for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
         const [lo, hi] = line.dataset.axis.split(',').map(Number);
         const bins = f.values_db.length;
         const columns = Number(line.dataset.columns);

@@ -1758,6 +1758,96 @@ for (const [page, control, data] of [
   });
 }
 
+test('Overview uses the same receiver priority as automatic live power', async t => {
+  for (const [first, second] of [['learning', 'observing'], ['observing', 'candidate'], ['candidate', 'elevated'], ['elevated', 'elevated']]) {
+    const rows = [{ id: 'alpha', state: first }, { id: 'beta', state: second }];
+    const { root, requests } = mount(t, () => ({ ...empty, power_sources: rows }));
+    await tick();
+    root.querySelector('#measure-power button').click();
+    await tick();
+    assert.equal(requests.at(-1).source, first === second ? 'alpha' : 'beta');
+  }
+});
+
+test('pinned live receiver stays independent of a rise elsewhere across loss, return and explicit recovery', async t => {
+  const timers = controlTimers(t);
+  const current = { ...live.power_sources[1], state: 'observing' };
+  let garage = current, mismatch = false;
+  const { root, requests } = mount(t, request => {
+    const rows = garage ? [garage, live.power_sources[0]] : [live.power_sources[0]];
+    const selected = request.source === 'garage';
+    const power = selected && !mismatch ? garage ? { ...frame, id: 'garage', peak_db: -55 } : null : frame;
+    return { ...live, power, power_sources: rows };
+  }, {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('receiver');
+  select.value = 'garage';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('trace').childElementCount, 0);
+  assert.equal(get('waterfall').childElementCount, 0);
+  assert.equal(get('peak').textContent, '');
+  assert.equal(get('bin').getAttribute('aria-valuetext'), null);
+  await tick();
+  assert.match(get('capture-summary').textContent, /garage/);
+  assert.match(get('signal-detail').textContent, /sdr measured a sustained increase/);
+  assert.equal(get('peak').textContent, '-55 dBFS');
+  get('bin').focus();
+  garage = live.power_sources[1];
+  await timers.advance(1);
+  assert.ok(get('rf-body').hidden);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.match(get('rf-empty').textContent, /garage is stale.*Last measurement.*sdr is reporting/);
+  assert.ok(get('example-toggle').hidden);
+  assert.equal(get('receiver-auto').hidden, false);
+  get('receiver-auto').focus();
+  const count = requests.length;
+  garage = null;
+  await timers.advance(2);
+  assert.equal(requests.length, count + 2);
+  assert.equal(requests.at(-1).source, 'garage');
+  assert.equal(select.value, 'garage');
+  assert.match(get('rf-empty').textContent, /garage is no longer listed/);
+  assert.equal(root.activeElement, get('receiver-auto'));
+  garage = current;
+  mismatch = true;
+  await timers.advance(1);
+  assert.ok(get('rf-body').hidden);
+  assert.equal(get('capture-summary').textContent, '');
+  mismatch = false;
+  await timers.advance(1);
+  assert.match(get('capture-summary').textContent, /garage/);
+  garage = null;
+  await timers.advance(1);
+  get('receiver-auto').click();
+  assert.equal(root.activeElement, select);
+  await tick();
+  assert.equal(requests.at(-1).source, undefined);
+  assert.equal(select.value, '');
+  assert.match(get('capture-summary').textContent, /sdr/);
+  assert.equal(get('rf-body').hidden, false);
+});
+
+test('legacy combined replies keep the live and survey cursors isolated across redraws', async t => {
+  const timers = controlTimers(t);
+  const sweep = { id: 'csv', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at, measured_at: empty.at,
+    low_hz: 90e6, high_hz: 92e6, covered_hz: 2e6, bands_hz: [[90e6, 92e6]], segments: [[90e6, 92e6, empty.at, [-80, -55]]] };
+  const { root, requests } = mount(t, request => {
+    if (request.view) throw { code: 'invalid_format', message: "extra keys not allowed @ data['view']" };
+    return { ...live, sweep, sweep_sources: [{ id: 'csv', state: 'fresh' }] };
+  }, {}, false, 'surveys');
+  await tick();
+  await timers.advance(2);
+  assert.ok(root.querySelector('#sweep-chart .cursor'));
+  assert.equal(root.querySelector('#trace').childElementCount, 0);
+  root.querySelector('#tab-spectrum').click();
+  await tick();
+  await timers.advance(2);
+  assert.ok(root.querySelector('#trace .cursor'));
+  assert.equal(root.querySelector('#sweep-chart').childElementCount, 0);
+  assert.equal(requests.filter(row => row.view).length, 1);
+});
+
 test('receiver select changes the snapshot scope and makes stale data explicit', async t => {
   const { dom, root, requests } = mount(t, request => request.source === 'garage' ? { ...live, power: null } : live, {}, false, 'spectrum');
   await tick();

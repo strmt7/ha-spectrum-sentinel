@@ -962,6 +962,9 @@ range and pairs striped gaps with text. See the [keyboard and visual checks](evi
 An explicit survey source remains selected through expiry and removal.
 [Recovery checks](evidence/ux-1/README.md#survey-source-recovery) exercise
 a returning source, keyboard switching and viewer isolation.
+[Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
+keeps the selected trace separate from the overall rise indication. Overview
+prioritizes the same power source as the automatic Core selection.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

@@ -234,6 +234,29 @@ and [keyboard focus persistence](https://www.w3.org/WAI/ARIA/apg/practices/keybo
 See the [source review](survey-recovery-receipts.json). Browser checks alone
 cannot establish screen reader behavior or first-time comprehension.
 
+## Live receiver recovery
+
+The panel keeps an explicit power source ID through stale readings and
+removal, within the current viewer and connection. A stale selection clears
+the trace, peak, cursor and waterfall. When another receiver reports, the
+panel offers automatic selection. The overall rise indication still reflects
+all monitored receivers. It names a single elevated source or reports the
+number of elevated sources. A returning ID does not verify physical identity.
+
+The DOM suite exercises receiver priority, missing and contradictory replies,
+recovery and legacy servers returning both charts. The scoped client keeps
+only the active detail, so a live cursor cannot update a survey marker.
+The isolated Core test requests an absent receiver during a sustained rise.
+The hosted `live-stale-phone.png` scenario shows a stale receiver alongside
+a rise elsewhere. Enter must restore automatic selection, selector focus
+and the current receiver's trace and waterfall.
+
+References include W3C guidance on [predictable input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html),
+[status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
+See the [source review](live-recovery-receipts.json). These are automated
+checks. The observed exercise remains open.
+
 [Research receipts](receipts.json) identify the isolated robots-checked
 HTTP extractions and SHA-256 digests of the local provider records.
 This product includes software developed by UncleCode (https://x.com/unclecode)
