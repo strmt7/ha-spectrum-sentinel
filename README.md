@@ -204,6 +204,9 @@ failed-transmit counts for managed Wi-Fi connections. This works without `iw`
 where the Linux driver supplies the data. It uses existing associations, does
 not start a scan, and never exports AP addresses. See
 [local link readings](docs/local-wifi-links.md) for counter semantics and limits.
+On supported Linux adapters, **Local Wi-Fi links** also shows the last
+and average [signal per receive chain](docs/local-wifi-links.md#per-chain-signal).
+Chain numbers come from the driver. Missing numbers are skipped.
 
 ## Passive telemetry from other radios
 

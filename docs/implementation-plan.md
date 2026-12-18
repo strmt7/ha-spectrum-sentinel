@@ -566,6 +566,11 @@ documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
 or hardware claim follows from these checks.
 
+**18 December 2026 station follow-up.** [Per-chain signal](local-wifi-links.md#per-chain-signal)
+preserves sparse local receive paths from the existing managed station
+reply. A chain-only report can lead from the overview to the matching
+driver row. Association rechecks and the shared deadline still apply.
+
 **18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
 uses optional receive and transmit counters from the existing Linux survey.
 Both readers, receiver paths, relay and dashboard support either direction

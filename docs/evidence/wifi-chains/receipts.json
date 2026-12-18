@@ -1,0 +1,50 @@
+[
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "29f6b3bf09768e1a2daf7dd17151fd9756a3fbced894c3204a23f8a70b0a6d5d",
+    "chars": 51674,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/userspace-api/netlink/intro.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1b462ee6915320b15859a63aab0a1d6019a44a523604c246d5d10cfeaf9cac4d",
+    "chars": 38286,
+    "reviewable": true
+  },
+  {
+    "url": "https://api.github.com/repos/torvalds/linux/contents/include/net/cfg80211.h?ref=93204efc930bd7e1d6c4ac323e77b7d1bd856023",
+    "git_blob": "f773856c18181a899e2becfc0f3074d5f981258d",
+    "sha256": "435047ea56bee754e76393ea6d2d9406776e6592fcb653e56ae834181005492d",
+    "size": 406973
+  },
+  {
+    "url": "https://api.github.com/repos/torvalds/linux/contents/include/uapi/linux/nl80211.h?ref=93204efc930bd7e1d6c4ac323e77b7d1bd856023",
+    "git_blob": "dae8fb894a79ecb05ecfd012b66cd482123b5434",
+    "sha256": "607b529de33c96e10b454072a420243641beea016691c19aedb6faecad5a2d51",
+    "size": 404145
+  },
+  {
+    "url": "https://api.github.com/repos/torvalds/linux/contents/net/wireless/nl80211.c?ref=93204efc930bd7e1d6c4ac323e77b7d1bd856023",
+    "git_blob": "1059c4aa539f5b7cd30bfb242e94bc9417f4382f",
+    "sha256": "3f1a8dbb23a8ad36c5262503b8a014cbe095fb84f11a045a702d9b2b1802eb4d",
+    "size": 683502
+  }
+]

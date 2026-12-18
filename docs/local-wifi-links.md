@@ -43,6 +43,56 @@ Verification covers the Linux wire contract with synthetic frames and the
 admin snapshot in isolated Home Assistant. Actual metrics depend on the
 connected adapter, driver and Core's permissions.
 
+## Per-chain signal
+
+For example, one adapter might report its last signal and average on
+chain 0, and only an average on chain 3. The panel keeps those numbers
+and leaves chains 1 and 2 out. A chain is a receive path within the
+adapter. Its number alone does not establish a physical antenna location,
+a spatial stream count, a second device or a separate channel.
+The overall link reading stays independent. The panel never fills it
+by averaging the chains.
+
+On a system with only a local link reading, use **Inspect local link**
+on the overview. **Radio sources** shows the first signal-bearing row
+even when an earlier adapter is unassociated. **Last** and **Avg** are
+driver reports in dBm. The average period and sample time are unknown.
+At 40 seconds without a refreshed check, the table clears.
+
+### Driver contract and verification
+
+The [Linux station API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+defines the last received signal and its average per chain. The existing
+[station query](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
+already returns the optional groups. The reader decodes
+[nested Netlink attributes](https://docs.kernel.org/userspace-api/netlink/intro.html)
+from the same response. No extra query or change in cadence is needed.
+
+- [Station attributes 25 and 26](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4376-L4403)
+  identify the two groups. The [kernel encoder](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8217-L8239)
+  writes each populated mask bit as the child index and emits its signed
+  value as one byte. The outer attribute may lack the nested flag.
+- The [reviewed kernel limit](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/net/cfg80211.h#L2210)
+  is four. Each group is bounded to 32 bytes. A repeated or out-of-range
+  index, malformed length or wrong scalar width drops that group.
+  Duplicate station identity or metric attributes invalidate the reply.
+- The optional `chains` list contains `index`, `signal_dbm` and
+  `signal_avg_dbm` in ascending index order. Unknown values are null.
+  An empty list is omitted. No peer identifier or raw station response
+  is sent to the panel.
+- Synthetic tests cover all 16 last-signal masks and complementary average
+  masks, malformed groups, an association change and unchanged query count.
+  The Core harness checks both metrics together on chain 0 and a lone
+  average on chain 3. The phone fixture checks table labels, focus and
+  fit at 320 CSS pixels and 125% root text. These checks do not establish
+  physical receiver accuracy.
+
+[Research receipts](evidence/wifi-chains/receipts.json) identify the
+robots-checked HTTP extractions and the GitHub API source bytes checked
+against their Git blob IDs.
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
 ## Sources
 
 [1] <https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h>

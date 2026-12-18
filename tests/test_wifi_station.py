@@ -162,6 +162,9 @@ class StationTests(unittest.TestCase):
             [station(OTHER_PEER)],
             [station(index=13)],
             [station(), station()],
+            [station() + n(3, INDEX)],
+            [station() + attr(6, PEER)],
+            [station() + attr(21, n(7, -55, "b"))],
         ):
             with self.subTest(reply=reply):
                 kernel = Kernel()
@@ -169,6 +172,68 @@ class StationTests(unittest.TestCase):
                 [link] = nl80211.read_station_links(dump=kernel.query)
                 self.assertEqual(link.state, "unavailable")
                 self.assertIsNone(link.tx_retries)
+
+    def test_sparse_chain_masks_preserve_kernel_indexes_and_signed_values(self):
+        for mask in range(16):
+            with self.subTest(mask=mask):
+                kernel = Kernel()
+                last = b"".join(
+                    n(i, -60 - i, "b") for i in reversed(range(4)) if mask & 1 << i
+                )
+                avg = b"".join(
+                    n(i, -70 - i, "b") for i in range(4) if not mask & 1 << i
+                )
+                kernel.reply = [station(fields=attr(25, last) + attr(0x8000 | 26, avg))]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "reported")
+                self.assertIsNone(link.signal_dbm)
+                self.assertIsNone(link.signal_avg_dbm)
+                self.assertEqual(
+                    link.chains,
+                    tuple(
+                        (
+                            i,
+                            -60 - i if mask & 1 << i else None,
+                            None if mask & 1 << i else -70 - i,
+                        )
+                        for i in range(4)
+                    ),
+                )
+                self.assertEqual(
+                    [cmd for _, cmd, _, _ in kernel.calls], [3, 5, 32, 17, 32]
+                )
+
+    def test_bad_chain_group_cannot_displace_other_readings(self):
+        good = n(0, -62, "b")
+        for bad in (
+            n(4, 1, "B"),
+            n(0, 1, "I"),
+            good + good,
+            good + b"x",
+            good * 5,
+            b"",
+        ):
+            with self.subTest(bad=bad):
+                kernel = Kernel()
+                kernel.reply = [
+                    station(fields=n(7, -55, "b") + attr(25, bad) + attr(26, good))
+                ]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.signal_dbm, -55)
+                self.assertEqual(link.chains, ((0, None, -62),))
+        kernel = Kernel()
+        kernel.reply = [station(fields=attr(25, good) + attr(25, good))]
+        self.assertEqual(
+            nl80211.read_station_links(dump=kernel.query)[0].state, "unavailable"
+        )
+
+    def test_chain_only_reading_is_discarded_on_roam(self):
+        kernel = Kernel()
+        kernel.reply = [station(fields=attr(25, n(3, -80, "b")))]
+        kernel.cache_after = [bss(OTHER_PEER)]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "unavailable")
+        self.assertFalse(link.chains)
 
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()

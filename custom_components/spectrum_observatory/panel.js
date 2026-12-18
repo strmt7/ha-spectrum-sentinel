@@ -520,7 +520,7 @@
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #paths-table td, #radio-table td { vertical-align: top; overflow-wrap: anywhere; }
+      #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary { cursor: pointer; font-weight: 650; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
@@ -541,13 +541,13 @@
         .next-step button { grid-column: 2; justify-self: start; }
       }
       @container (max-width: 40rem) {
-        #paths-table, #radio-table { max-height: 60vh; }
-        #radio-table :is(table, tbody, tr, td) { display: block; }
-        #radio-rows tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
-        #radio-rows td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
-        #radio-rows td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
+        #paths-table, #radio-table, #wifi-link-table { max-height: 60vh; }
+        :is(#radio-table, #wifi-link-table) :is(table, tbody, tr, td) { display: block; }
+        :is(#radio-rows, #wifi-link-rows) tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+        :is(#radio-rows, #wifi-link-rows) td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
+        :is(#radio-rows, #wifi-link-rows) td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
         #paths-table :is(table, tbody, tr, td) { display: block; }
-        #paths-table thead, #radio-table thead {
+        #paths-table thead, #radio-table thead, #wifi-link-table thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
@@ -722,10 +722,14 @@
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
-            <p class="muted subtle">Driver counters from existing connections, not packet loss or RF power.</p>
+            <p class="muted subtle">Driver counters from existing connections, not packet loss or RF power. Chain numbers identify receive paths on one adapter.</p>
             <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
-            <div class="scroller" id="wifi-link-table" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
-              <table><thead><tr><th scope="col">Radio</th><th scope="col">Received signal</th><th scope="col">TX counters</th></tr></thead><tbody id="wifi-link-rows"></tbody></table>
+            <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
+              <table role="table"><thead role="rowgroup"><tr role="row">
+                <th id="link-radio" scope="col" role="columnheader">Radio</th>
+                <th id="link-signal" scope="col" role="columnheader">Received signal</th>
+                <th id="link-counters" scope="col" role="columnheader">TX counters</th>
+              </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
             </div>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
@@ -862,6 +866,26 @@
     }
     return { label: label + '%', detail, rate };
   }
+  const linkRows = report => report?.state === 'checked' && Array.isArray(report.links) ? report.links.slice(0, 4) : [];
+  function linkSignals(row) {
+    if (row?.state !== 'reported') return [];
+    const levels = item => [
+      boundedInt(item.signal_dbm, -128, 127) ? 'Last ' + dbm(item.signal_dbm) : '',
+      boundedInt(item.signal_avg_dbm, -128, 127) ? 'Avg ' + dbm(item.signal_avg_dbm) : '',
+    ].filter(Boolean).join(' · ');
+    const overall = levels(row);
+    const lines = overall ? [overall] : [];
+    if (!Array.isArray(row.chains) || row.chains.length > 4) return lines;
+    const chains = new Map();
+    for (const chain of row.chains) {
+      if (!boundedInt(chain?.index, 0, 3) || chains.has(chain.index)) return lines;
+      chains.set(chain.index, levels(chain));
+    }
+    for (const [index, reading] of [...chains].sort(([a], [b]) => a - b)) {
+      if (reading) lines.push('Chain ' + index + ' · ' + reading);
+    }
+    return lines;
+  }
   function wifiAirtime(survey) {
     const times = survey?.airtime_ms;
     if (!boundedInt(times?.active, 1, 0xffffffff) ||
@@ -941,15 +965,16 @@
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const adapters = wifiObservers(data.wifi_sources);
+    const linkSignal = linkRows(data.wifi_link).some(row => linkSignals(row).length) ? { localLink: true } : null;
     const measurements = {
       busy: adapters.find(adapter => adapter.measuredBusy),
       noise: adapters.find(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
-        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))),
+        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal,
       power,
     };
     const surveySource = measurements.busy || measurements.noise || adapters.find(item => item.airtime);
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, surveySource };
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, hasPower, sensors, measurements, surveySource, linkSignal };
   }
 
   function signalSummary(data, model) {
@@ -971,6 +996,7 @@
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
     if (model.surveySource) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
+    if (model.linkSignal) return ['Local Wi-Fi signal reported · No measured spectrum', 'The check time tells you when Home Assistant read the driver. The signal may be older.', 'quiet'];
     if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
@@ -1539,6 +1565,8 @@
             this.#selected = source.id;
             this.#selectionRevision++;
             this.#showPage('spectrum', true);
+          } else if (source.localLink) {
+            this.#inspectSource('wifi-link-table');
           } else if (currentSignal(source)) {
             this.#inspectSource('paths-table');
           } else {
@@ -1556,6 +1584,7 @@
       const target = this.$(mesh ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
+        : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
@@ -1620,6 +1649,7 @@
       const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
         : sensors.length ? ['Inspect sensor reports', 'paths-table']
+        : model.linkSignal ? ['Inspect local link', 'wifi-link-table']
         : model.radio.length ? ['Inspect telemetry', 'radio-table']
         : mesh.length ? ['Inspect diagnostics', 'mesh-report']
         : setup.length ? ['Inspect setup', 'mesh-setup']
@@ -1630,6 +1660,7 @@
       this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
         : hasSurvey ? 'Operating channel only'
+        : model.linkSignal ? 'Local link signal'
         : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
@@ -1638,9 +1669,9 @@
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', !online ? 'Reconnect to see observations'
-        : hasSurvey ? 'Waiting for activity history' : 'Waiting for observations');
+        : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'Waiting for observations');
       this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
-        : hasSurvey ? 'Channel timing and noise do not supply access-point or Bluetooth counts.'
+        : hasSurvey || model.linkSignal ? 'Link readings and channel surveys do not supply access-point or Bluetooth counts.'
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
@@ -1772,7 +1803,8 @@
       const status = this.$('wifi-link-status');
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
-      const rows = report?.state === 'checked' ? report.links : [];
+      const rows = linkRows(report).filter(row => row && typeof row === 'object');
+      const headers = table.querySelectorAll('th');
       section.hidden = !report;
       table.hidden = !rows.length;
       const messages = {
@@ -1803,7 +1835,10 @@
         const note = element('div', linkStates[row.state] ?? 'Unknown');
         note.className = 'muted';
         radio.append(note);
-        const signal = [Number.isFinite(row.signal_dbm) ? `Last ${dbm(row.signal_dbm)}` : '', Number.isFinite(row.signal_avg_dbm) ? `Avg ${dbm(row.signal_avg_dbm)}` : ''].filter(Boolean).join(' · ');
+        const signals = linkSignals(row);
+        const signal = element('td', signals.length ? '' : '—');
+        if (signals.length) tr.dataset.linkSignal = '';
+        signal.append(...signals.map(line => element('div', line)));
         const totals = txSummary(row.tx_retries, row.tx_failed);
         const counters = element('td', totals ? `Total: ${totals}` : '—');
         const delta = txSummary(row.retry_delta, row.failed_delta);
@@ -1816,7 +1851,13 @@
           explanation.className = 'muted';
           counters.append(explanation);
         }
-        tr.append(radio, element('td', signal || '—'), counters);
+        tr.setAttribute('role', 'row');
+        [radio, signal, counters].forEach((cell, index) => {
+          cell.setAttribute('role', 'cell');
+          cell.headers = headers[index].id;
+          cell.dataset.label = headers[index].textContent;
+          tr.append(cell);
+        });
         return tr;
       }));
       if (!report && section.contains(active)) this.$('wifi-title').focus({ preventScroll: true });

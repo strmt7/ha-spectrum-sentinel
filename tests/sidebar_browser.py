@@ -274,6 +274,34 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_CHAINS = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('chains', true).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  root.querySelector('#go-sources').click();
+  await frame();
+  const region = root.querySelector('#wifi-link-table');
+  const row = region.querySelector('[data-link-signal]');
+  const box = row.getBoundingClientRect();
+  const bounds = region.getBoundingClientRect();
+  if (root.activeElement !== region || !row.textContent.includes('Chain 3 · Avg -75 dBm') ||
+      !row.textContent.includes('Chain 0 · Last -64 dBm') ||
+      document.documentElement.scrollWidth > innerWidth + 1 || region.scrollWidth > region.clientWidth + 1 ||
+      box.top < Math.max(40, bounds.top) - 1 || box.bottom > Math.min(innerHeight, bounds.bottom) + 1)
+    return next('Local link row clipped or shortcut missed');
+  for (const cell of row.cells) {
+    if (cell.scrollWidth > cell.clientWidth + 1 || !getComputedStyle(cell, '::before').content.includes(cell.dataset.label) ||
+        root.getElementById(cell.headers).textContent !== cell.dataset.label) return next('Missing local link heading');
+  }
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -833,6 +861,11 @@ def exercise(root, session, output):
             },
         },
     )
+    result = post("/execute/async", {"script": WIFI_CHAINS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-chains-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":
         raise AssertionError(result)

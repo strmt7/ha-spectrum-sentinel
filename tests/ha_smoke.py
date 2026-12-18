@@ -1216,6 +1216,10 @@ async def run(config_dir):
                                 41,
                                 0,
                                 bytes(range(16)),
+                                (
+                                    kernel.ChainSignal(0, -62, -65),
+                                    kernel.ChainSignal(3, None, -71),
+                                ),
                             ),
                         ),
                     ) as read_links:
@@ -1233,6 +1237,10 @@ async def run(config_dir):
                             "state": "reported",
                             "signal_dbm": -63,
                             "signal_avg_dbm": -66,
+                            "chains": [
+                                {"index": 0, "signal_dbm": -62, "signal_avg_dbm": -65},
+                                {"index": 3, "signal_dbm": None, "signal_avg_dbm": -71},
+                            ],
                             "interval_reason": "baseline",
                             "tx_retries": 41,
                             "tx_failed": 0,
@@ -1245,7 +1253,7 @@ async def run(config_dir):
                         own_link["alarm"] is None and not own_link["radio_sources"]
                     ), own_link
                     print(
-                        "PASS: bounded local link telemetry reached the admin snapshot without RF power or peer identifiers"
+                        "PASS: bounded local link telemetry reached the admin snapshot without RF power or peer identifiers, including sparse chains 0 and 3"
                     )
                     inventory = entry.runtime_data.wifi_hardware
                     if pending := entry.runtime_data.wifi_hardware_task:

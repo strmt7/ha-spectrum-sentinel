@@ -98,6 +98,20 @@ class WifiLinks:
                     "state": link.state,
                     "signal_dbm": link.signal_dbm,
                     "signal_avg_dbm": link.signal_avg_dbm,
+                    **(
+                        {
+                            "chains": [
+                                {
+                                    "index": chain.index,
+                                    "signal_dbm": chain.last,
+                                    "signal_avg_dbm": chain.average,
+                                }
+                                for chain in link.chains
+                            ]
+                        }
+                        if link.state == "reported" and link.chains
+                        else {}
+                    ),
                     "tx_retries": link.tx_retries,
                     "tx_failed": link.tx_failed,
                     "retry_delta": retry_delta,

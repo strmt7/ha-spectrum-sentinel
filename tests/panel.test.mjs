@@ -2302,6 +2302,48 @@ test('expired evidence requests share the panel transport limit with refresh', a
   assert.equal(deadlines.size, 0);
 });
 
+test('sparse chain signals link to the right local driver row and disappear on expiry', async t => {
+  const local = { id: 'radio-3', state: 'reported', chains: [
+    { index: 3, signal_avg_dbm: -75 },
+    { index: 0, signal_dbm: -64, signal_avg_dbm: -68 },
+  ] };
+  const report = { state: 'checked', checked_at: empty.at, links: [{ id: 'radio-1', state: 'no_metrics' }, local] };
+  const { root } = mount(t, () => ({ ...empty, wifi_link: report }));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  assert.match(get('signal-status').textContent, /Local Wi-Fi signal.*No measured spectrum/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('measure-signal').textContent, 'Reported');
+  get('measure-signal').querySelector('button').click();
+  assert.equal(root.activeElement, get('wifi-link-table'));
+  const selected = root.querySelector('[data-link-signal]');
+  assert.equal(selected.cells[1].headers, 'link-signal');
+  assert.equal(selected.cells[1].dataset.label, 'Received signal');
+  assert.deepEqual([...selected.cells[1].children].map(el => el.textContent),
+    ['Chain 0 · Last -64 dBm · Avg -68 dBm', 'Chain 3 · Avg -75 dBm']);
+  const chain = local.chains[0];
+  for (const invalid of [[chain, chain], [{ index: 4, signal_dbm: -1 }], [{ index: 1, signal_dbm: 128 }], Array(5).fill(chain)]) {
+    local.chains = invalid;
+    await refresh();
+    assert.equal(get('measure-signal').textContent, 'No report');
+    assert.doesNotMatch(get('wifi-link-rows').textContent, /Chain/);
+  }
+  local.chains = [chain];
+  local.state = 'unavailable';
+  await refresh();
+  assert.doesNotMatch(get('wifi-link-rows').textContent, /Chain/);
+  local.state = 'reported';
+  await refresh();
+  get('tab-overview').click();
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('wifi-link-table'));
+  report.state = 'stale';
+  await refresh();
+  assert.equal(get('wifi-link-rows').childElementCount, 0);
+  assert.equal(get('measure-signal').textContent, 'No report');
+});
+
 test('shows passive driver link counts and hides stale readings without assigning a loss rate', async t => {
   let data = { state: 'checked', checked_at: empty.at, links: [
     { id: '<img src=x>', state: 'reported', frequency_khz: 5955125, signal_dbm: -64, signal_avg_dbm: -69,

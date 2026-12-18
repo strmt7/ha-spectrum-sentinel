@@ -36,6 +36,8 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     13,
     42,
 )
+STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
+MAX_CHAINS = 4
 SURVEY_RX, SURVEY_TX = 7, 8
 SURVEY_FREQUENCY_OFFSET = 12
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
@@ -93,6 +95,14 @@ class PhyChannel:
     disabled: bool
 
 
+class ChainSignal(NamedTuple):
+    """Sparse driver chain index, independent last and average signal."""
+
+    index: int
+    last: int | None
+    average: int | None
+
+
 @dataclass(frozen=True, slots=True)
 class StationLink:
     index: int
@@ -103,6 +113,7 @@ class StationLink:
     tx_retries: int | None = None
     tx_failed: int | None = None
     association: bytes | None = field(default=None, repr=False)
+    chains: tuple[ChainSignal, ...] = ()
 
 
 def _align4(length):
@@ -499,19 +510,55 @@ def _associated_bss(messages, index, wdev):
     return associated
 
 
+def _chain_levels(payload):
+    """Linux emits one signed byte per set bit, using the bit index as key."""
+    if not payload or len(payload) > MAX_CHAINS * _align4(_NLA.size + _S8.size):
+        return {}
+    levels = {}
+    try:
+        for index, value in _attr_items(payload):
+            if index >= MAX_CHAINS or index in levels or len(value) != _S8.size:
+                return {}
+            levels[index] = _S8.unpack(value)[0]
+    except OSError:
+        # A malformed optional group must not hide independent counters.
+        return {}
+    return levels
+
+
 def _station_link(messages, index, wdev, peer, frequency_khz):
     if len(messages) != 1:
         raise OSError(errno.EPROTO, "Expected one station reply")
-    attrs = _reply(messages[0], NEW_STATION, (IFINDEX, MAC, STA_INFO))
+    msg = messages[0]
+    if len(msg) < _GENL.size or msg[0] != NEW_STATION:
+        raise OSError(errno.EPROTO, "Unexpected station response")
+    attrs = _unique_fields(memoryview(msg)[_GENL.size :], (IFINDEX, MAC, STA_INFO))
     if (
-        _scalar(attrs, IFINDEX, _U32) != index
+        attrs is None
+        or _scalar(attrs, IFINDEX, _U32) != index
         or attrs.get(MAC) != peer
         or STA_INFO not in attrs
     ):
         raise OSError(errno.EPROTO, "Station response does not match the queried peer")
-    info = _attrs(
+    info = _unique_fields(
         attrs[STA_INFO],
-        (STA_SIGNAL, STA_SIGNAL_AVG, STA_TX_RETRIES, STA_TX_FAILED, STA_ASSOC_AT_BOOT),
+        (
+            STA_SIGNAL,
+            STA_SIGNAL_AVG,
+            STA_TX_RETRIES,
+            STA_TX_FAILED,
+            STA_ASSOC_AT_BOOT,
+            STA_CHAIN_SIGNAL,
+            STA_CHAIN_SIGNAL_AVG,
+        ),
+    )
+    if info is None:
+        raise OSError(errno.EPROTO, "Ambiguous station metrics")
+    last = _chain_levels(info.get(STA_CHAIN_SIGNAL))
+    average = _chain_levels(info.get(STA_CHAIN_SIGNAL_AVG))
+    chains = tuple(
+        ChainSignal(i, last.get(i), average.get(i))
+        for i in sorted(last.keys() | average.keys())
     )
     metrics = (
         _scalar(info, STA_SIGNAL, _S8),
@@ -530,10 +577,11 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
         ).digest()
     return StationLink(
         index,
-        "reported" if any(m is not None for m in metrics) else "no_metrics",
+        "reported" if chains or any(m is not None for m in metrics) else "no_metrics",
         frequency_khz,
         *metrics,
         association,
+        chains,
     )
 
 
