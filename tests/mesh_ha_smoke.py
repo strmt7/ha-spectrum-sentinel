@@ -11,6 +11,8 @@ from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 
+import bellows.types as bellows_types
+import zigpy_deconz.types as deconz_types
 from aiohttp import ClientSession
 from ha_smoke import login_ws, ws_call
 from homeassistant import config_entries
@@ -27,6 +29,10 @@ from matter_server.client.models.node import MatterNode
 from matter_server.common.models import MatterNodeData
 from zha.application.gateway import Gateway
 from zha.zigbee.device import ZigbeeDevice
+from zigpy.device import Device
+from zigpy.state import State
+from zigpy.types import EUI64, NWK, ZigbeePacket
+from zigpy_znp.commands import AF
 from zwave_js_server.client import Client as ZwaveClient
 from zwave_js_server.model.controller import Controller
 
@@ -62,7 +68,17 @@ def seed_zha(hass):
     # application is constructed, so even an unintended radio open cannot run.
     gateway = object.__new__(Gateway)
     radio = object.__new__(ZigbeeDevice)
-    radio._zigpy_device = SimpleNamespace(rssi=-68, lqi=142, node_desc=None)
+    gateway.application_controller = SimpleNamespace(
+        state=State(), register_callback_listener=lambda *args, **kwargs: None
+    )
+    radio._zigpy_device = Device(gateway.application_controller, EUI64([0] * 8), NWK(1))
+    radio._zigpy_device._should_filter_packet = lambda packet: True
+    info = gateway.state.network_info
+    params = bellows_types.EmberNetworkParameters(radioChannel=15, radioTxPower=0)
+    info.channel, info.tx_power = params.radioChannel, params.radioTxPower
+    radio._zigpy_device.packet_received(
+        ZigbeePacket(rssi=bellows_types.int8s(-68), lqi=bellows_types.uint8_t(142))
+    )
     gateway._devices = {"fixture-private-zigbee-id": radio}
     hass.data[DATA_ZHA] = HAZHAData(gateway_proxy=SimpleNamespace(gateway=gateway))
     return seeded_entry(hass, "zha", None)
@@ -130,6 +146,50 @@ def seed_matter(hass, session):
     return seeded_entry(hass, "matter", runtime)
 
 
+def check_zigbee(gateway, device, module):
+    """Feed native packet metadata only. Stop before any payload handling."""
+    packet = device._zigpy_device
+    assert module.zha_row(gateway) == {
+        "family": "zigbee",
+        "state": "no_data",
+        "network_channel": 15,
+        "tx_power_dbm": 0,
+    }
+    (lqi_type,) = (
+        field.type for field in AF.IncomingMsg.Callback.schema if field.name == "LQI"
+    )
+    for n in range(256):
+        raw = bytes([n])
+        lqi, _ = lqi_type.deserialize(raw)
+        packet.rssi = None
+        packet.packet_received(ZigbeePacket(lqi=lqi))
+        row = module.zha_row(gateway)
+        assert row["lqi"] == (n, n) and "rssi_dbm" not in row
+        assert type(row["lqi"][0]) is int and row["lqi_reports"] == 1
+        rssi, _ = deconz_types.int8s.deserialize(raw)
+        quality, _ = deconz_types.uint8_t.deserialize(raw)
+        packet.packet_received(ZigbeePacket(lqi=quality, rssi=rssi))
+        row = module.zha_row(gateway)
+        assert row["lqi"] == (n, n)
+        expected = int.from_bytes(raw, signed=True)
+        if expected <= 0:
+            assert (
+                row["rssi_dbm"] == (expected, expected)
+                and type(row["rssi_dbm"][0]) is int
+            )
+        else:
+            assert "rssi_dbm" not in row and "rssi_reports" not in row
+    packet.lqi, packet.rssi = bellows_types.int8s(1), bellows_types.uint8_t(0)
+    assert module.zha_row(gateway)["state"] == "no_data"
+    packet.packet_received(
+        ZigbeePacket(rssi=bellows_types.int8s(-68), lqi=bellows_types.uint8_t(142))
+    )
+    # Absence on a later packet leaves the old individual fields in zigpy.
+    packet.packet_received(ZigbeePacket())
+    assert module.zha_row(gateway)["rssi_dbm"] == (-68, -68)
+    print("PASS: native Zigbee packet cache for 256 LQI-only and 256 paired inputs")
+
+
 def check_models(hass, entries, module):
     """Probe only the native caches already constructed in this harness."""
     zha, zwave, matter, router = entries
@@ -140,7 +200,8 @@ def check_models(hass, entries, module):
     assert module.zha_row(gateway)["state"] == "no_data"
     packet.rssi, packet.lqi = -90, 0
     assert module.zha_row(gateway)["lqi"] == (0, 0)
-    packet.rssi, packet.lqi = -68, 142
+    packet.rssi, packet.lqi = None, None
+    check_zigbee(gateway, device, module)
     controller = zwave.runtime_data.client.driver.controller
     original = controller.data
     try:
@@ -237,6 +298,10 @@ async def exercise(hass):
     for package, expected in (
         ("homeassistant", "2026.12.2"),
         ("zha", "2.5.2"),
+        ("zigpy", "2.5.2"),
+        ("bellows", "1.3.0"),
+        ("zigpy-deconz", "1.1.2"),
+        ("zigpy-znp", "1.1.2"),
         ("zwave-js-server-python", "0.75.0"),
         ("matter-python-client", "1.6.1"),
     ):
@@ -301,6 +366,11 @@ async def exercise(hass):
                 assert rows["zigbee"]["lqi"] == [142, 142] and rows["zigbee"][
                     "rssi_dbm"
                 ] == [-68, -68]
+                assert rows["zigbee"]["network_channel"] == 15
+                assert rows["zigbee"]["tx_power_dbm"] == 0
+                assert (
+                    rows["zigbee"]["rssi_reports"] == rows["zigbee"]["lqi_reports"] == 1
+                )
                 assert rows["zwave"]["rx"] == 0 and rows["zwave"]["dropped_tx"] == 3
                 assert rows["zwave"]["background_dbm"] == [[0, -95]]
                 assert rows["zwave"]["background_average_dbm"] == [[0, -96]]

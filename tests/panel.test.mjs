@@ -1343,6 +1343,37 @@ test('mesh history rejects invalid transitions and excessive checks without stal
   }
 });
 
+test('ZHA settings stay separate from received signal and survive only current checks', async t => {
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported', basis: 'cache_check',
+    rssi_dbm: [-86, -86], lqi: [0, 157], rssi_reports: 1, lqi_reports: 3, network_channel: 15, tx_power_dbm: 0 };
+  let paths = pathView(row);
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const preview = root.querySelector('#mesh-preview');
+  const evidence = () => root.querySelector('#coverage-rows').textContent;
+  assert.match(preview.textContent, /RSSI -86 dBm.*1 device.*LQI 0 to 157.*3 devices/);
+  assert.match(preview.textContent, /Network channel 15.*Transmit setting 0 dBm/);
+  assert.match(evidence(), /Network channel 15.*Transmit setting 0 dBm/);
+  assert.equal(root.querySelector('#measure-power').textContent, 'No report');
+  for (const state of ['no_data','stale','unavailable']) {
+    paths = pathView({ ...row, state });
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.equal(preview.hidden, true);
+    assert.doesNotMatch(evidence(), /RSSI -86|LQI 0/);
+    if (state === 'no_data') assert.match(evidence(), /Network channel 15.*Transmit setting 0 dBm.*No readings/);
+    else assert.doesNotMatch(evidence(), /Network channel|Transmit setting/);
+  }
+  paths = pathView({ ...row, network_channel: 27, tx_power_dbm: 255, rssi_reports: true, lqi_reports: 257 });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.doesNotMatch(evidence(), /Network channel|Transmit setting|devices/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(preview.childElementCount, 0);
+  assert.equal(evidence(), '');
+});
+
 test('Z-Wave background values, driver estimates and host counters keep distinct meanings', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', source: 'Controller 1',
     state: 'reported', basis: 'cache_check', check_age_s: 2, at: empty.at,

@@ -26,7 +26,7 @@ _DIRECT_STATES = frozenset(
 _POWER_REPORTING = frozenset({"learning", "observing", "candidate", "elevated"})
 _MESH_FIELDS = {
     "mesh": (),
-    "zigbee": ("rssi_dbm", "lqi"),
+    "zigbee": ("rssi_dbm", "lqi", "rssi_reports", "lqi_reports"),
     "zwave": (
         "tx",
         "rx",
@@ -211,6 +211,10 @@ def _mesh_path(row):
         if state in {"reported", "loaded"}
         else {}
     )
+    if family == "zigbee" and state in {"reported", "no_data"}:
+        for key in ("network_channel", "tx_power_dbm"):
+            if key in row:
+                detail[key] = row[key]
     loaded, eligible = row.get("loaded"), row.get("eligible")
     if (
         row.get("coverage") == "partial"

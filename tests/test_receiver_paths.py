@@ -64,6 +64,23 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_zha_metadata_cannot_promote_no_data_or_survive_expiry(self):
+        fields = dict(network_channel=20, tx_power_dbm=0)
+        metrics = dict(rssi_dbm=(-82, -61), lqi=(0, 30), rssi_reports=3, lqi_reports=5)
+        for state, expected in (
+            ("reported", {**fields, **metrics}),
+            ("no_data", fields),
+            ("stale", {}),
+            ("unavailable", {}),
+            ("disabled", {}),
+        ):
+            diagnostic = dict(family="zigbee", state=state, at=NOW, **fields, **metrics)
+            row = index(result(mesh=(diagnostic,)))["mesh_cache", "ha_mesh", None]
+            self.assertEqual(row["state"], state)
+            self.assertEqual(
+                {key: row[key] for key in fields | metrics if key in row}, expected
+            )
+
     def test_zwave_driver_fields_never_survive_stale_or_cross_family(self):
         fields = dict(
             nak=0,

@@ -4,9 +4,12 @@ Enable **Read existing Zigbee, Z-Wave, Matter and Thread diagnostics** in
 Spectrum Observatory (on by default). The administrator's **Receiver paths**
 table reads only integrations that Home Assistant has already loaded:
 
-- **Zigbee (ZHA):** ranges of cached RSSI in dBm and LQI. The values can describe
-  a hop rather than the path to the coordinator. Do not compare LQI across
-  devices as a calibrated measure or use it alone to diagnose a fault.[1]
+- **Zigbee (ZHA)** shows cached RSSI in dBm and link quality (LQI).
+  Each range counts the devices that contributed that field. Values can
+  describe a single hop and come from different packets. LQI varies by
+  radio stack. The network channel and transmit setting describe cached
+  coordinator configuration. They can appear without device readings.
+  See [Zigbee cache behavior](evidence/zigbee-cache/README.md).[1]
 - **Z-Wave JS** shows controller messages, drops, rejections, collisions
   and timeouts. These describe the controller link. They cannot determine
   over-the-air packet loss. Where available, each driver channel shows

@@ -41,9 +41,73 @@ class MeshObservationTests(unittest.TestCase):
                 "state": "reported",
                 "rssi_dbm": (-78, -42),
                 "lqi": (0, 192),
+                "rssi_reports": 2,
+                "lqi_reports": 2,
             },
         )
         self.assertNotIn("secret-node", repr(zha_row(radio)))
+
+    def test_zha_counts_each_metric_and_keeps_settings_separate(self):
+        class ForeignInt(int):
+            def __int__(self):
+                raise AssertionError("Unexpected conversion")
+
+        info = Obj(channel=26, tx_power=-10, pan_id="secret")
+        radio = Obj(
+            state=Obj(network_info=info),
+            devices={
+                1: Obj(lqi=0),
+                2: Obj(rssi=-113, lqi=255),
+                3: Obj(rssi=ForeignInt(-50), lqi=False),
+                4: Obj(is_coordinator=True, rssi=0, lqi=1),
+            },
+        )
+        self.assertEqual(
+            zha_row(radio),
+            {
+                "family": "zigbee",
+                "state": "reported",
+                "rssi_dbm": (-113, -113),
+                "lqi": (0, 255),
+                "rssi_reports": 1,
+                "lqi_reports": 2,
+                "network_channel": 26,
+                "tx_power_dbm": -10,
+            },
+        )
+        radio.devices.clear()
+        self.assertEqual(
+            zha_row(radio),
+            {
+                "family": "zigbee",
+                "state": "no_data",
+                "network_channel": 26,
+                "tx_power_dbm": -10,
+            },
+        )
+        for channel, power in [
+            (0, 255),
+            (10, -11),
+            (27, 21),
+            (True, False),
+            ("22", "20"),
+            (22.5, float("nan")),
+        ]:
+            info.channel, info.tx_power = channel, power
+            self.assertEqual(zha_row(radio), {"family": "zigbee", "state": "no_data"})
+
+    def test_zha_optional_network_state_failure_preserves_device_reports(self):
+        class MissingState:
+            devices = {1: Obj(lqi=0)}
+
+            @property
+            def state(self):
+                raise RuntimeError("coordinator restarting")
+
+        self.assertEqual(
+            zha_row(MissingState()),
+            {"family": "zigbee", "state": "reported", "lqi": (0, 0), "lqi_reports": 1},
+        )
 
     def test_zha_over_budget_is_not_a_complete_summary(self):
         radio = Obj(devices=dict.fromkeys(range(MAX_NODES + 1), object()))

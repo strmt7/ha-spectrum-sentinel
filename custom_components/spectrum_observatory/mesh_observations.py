@@ -71,6 +71,44 @@ def _range(result, name, values):
         result[name] = (min(values), max(values))
 
 
+def _zha_integer(value, low, high, *, signed, allow_unsigned=False):
+    """Normalize only zigpy's exact packet types at the ZHA boundary."""
+    if type(value) is int:
+        return _integer(value, low, high)
+    if type(value) is bool or not isinstance(value, int):
+        return None
+    # A loaded ZHA supplies zigpy. Avoid a dependency for other installations.
+    try:
+        from zigpy.types import int8s, uint8_t
+    except ImportError:
+        return None
+    if type(value) is (int8s if signed else uint8_t) or (
+        allow_unsigned and type(value) is uint8_t
+    ):
+        return _integer(int(value), low, high)
+    return None
+
+
+def _zha_settings(gateway):
+    """Read cached configuration only, even when no device reports are present."""
+    try:
+        info = gateway.state.network_info
+        channel = _zha_integer(getattr(info, "channel", None), 11, 26, signed=False)
+        # Match zigpy's configuration range. Never reinterpret unsigned bytes
+        # as negative dBm or use a channel mask in place of a channel.
+        power = _zha_integer(
+            getattr(info, "tx_power", None), -10, 20, signed=True, allow_unsigned=True
+        )
+    except _ACCESS_ERRORS:
+        return {}
+    values = {}
+    if channel is not None:
+        values["network_channel"] = channel
+    if power is not None:
+        values["tx_power_dbm"] = power
+    return values
+
+
 def zha_row(gateway):
     """Only ZHA's cached last-hop values, not polling individual devices."""
     devices = gateway.devices
@@ -82,14 +120,27 @@ def zha_row(gateway):
     for device in devices.values():
         if getattr(device, "is_coordinator", None) is True:
             continue
-        if (value := _integer(getattr(device, "rssi", None), -128, 0)) is not None:
+        if (
+            value := _zha_integer(getattr(device, "rssi", None), -128, 0, signed=True)
+        ) is not None:
             rssi.append(value)
-        if (value := _integer(getattr(device, "lqi", None), 0, 255)) is not None:
+        if (
+            value := _zha_integer(getattr(device, "lqi", None), 0, 255, signed=False)
+        ) is not None:
             lqi.append(value)
     values = {}
     _range(values, "rssi_dbm", rssi)
     _range(values, "lqi", lqi)
-    return _row("zigbee", "reported" if values else "no_data", **values)
+    if rssi:
+        values["rssi_reports"] = len(rssi)
+    if lqi:
+        values["lqi_reports"] = len(lqi)
+    return _row(
+        "zigbee",
+        "reported" if values else "no_data",
+        **values,
+        **_zha_settings(gateway),
+    )
 
 
 def zwave_row(controller, slot):

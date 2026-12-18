@@ -614,7 +614,7 @@ if only cache-check time exists, graph availability, not new measurements.
 
 | Source | Safe evidence | Do not infer |
 | --- | --- | --- |
-| ZHA | Cached RSSI and LQI ranges | Whole link or calibrated LQI |
+| ZHA | [Cached RSSI and LQI ranges, counts and coordinator settings](evidence/zigbee-cache/README.md) | Whole link, calibrated LQI or actual radiated power |
 | Z-Wave JS | Reported counters and indexed RSSI | Loss or MHz from index |
 | OTBR | Loaded entry coverage | Physical devices or signal strength |
 | Matter | Thread CCA, Wi-Fi RSSI, Ethernet presence | Active route |

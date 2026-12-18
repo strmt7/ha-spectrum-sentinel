@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.home-assistant.io/integrations/zha/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9ad56d06ac81e22f1d36f88bd698d8747bd3fa7bc7dcb5c4413390469095b120",
+    "chars": 86724,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/connectivity/zigbee/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cc1687cc96959cdeccfdf107ec264fd66240f70a48d6ede2d90304a4e0015a0c",
+    "chars": 28437,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/zigbee/6.9/zigbee-stack-api/message-h",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4c5d4e6be151fb7b8a41cc5687243222cf63b9d5143c2c557184449e06de8e8e",
+    "chars": 106501,
+    "reviewable": true
+  },
+  {
+    "url": "https://raw.githubusercontent.com/zigpy/zigpy/dev/README.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6c5ccfc0708b397cc4ca0108d65ba3ce522593e3a48b19664e178940d588a872",
+    "chars": 7902,
+    "reviewable": true
+  }
+]

@@ -301,6 +301,25 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+ZIGBEE = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('zigbee', true);
+const root = panel.shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#mesh-preview');
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  const box = preview.getBoundingClientRect();
+  if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
+      preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
+      !preview.textContent.includes('RSSI -86 to -62 dBm · 3 devices') ||
+      !preview.textContent.includes('LQI 0 to 157 · 7 devices') ||
+      !preview.textContent.includes('Coordinator configuration') ||
+      !preview.textContent.includes('Network channel 15') || !preview.textContent.includes('Transmit setting 0 dBm') ||
+      root.querySelector('#measure-power').textContent !== 'No report') return next('Ambiguous or clipped Zigbee evidence');
+  next('ok');
+}));
+"""
+
 CONTROLLER = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('controller', false);
@@ -572,6 +591,15 @@ def exercise(root, session, output):
         raise AssertionError("Diagnostic shortcut missed the first usable row")
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
+    )
+    result = post("/execute/async", {"script": ZIGBEE, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "zigbee-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: ZHA diagnostics and coordinator settings at 320 CSS pixels and 125% text"
     )
     result = post("/execute/async", {"script": CONTROLLER, "args": []})
     if result != "ok":

@@ -70,6 +70,7 @@
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
+    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
     if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Router status cannot establish reception. Check the Thread integration.';
     return pathLimits.get(row.kind);
@@ -126,6 +127,14 @@
     if (issues.length) values.push(['Controller link', issues]);
     return values;
   }
+  function zigbeeSettings(row) {
+    if (row.family !== 'zigbee' || !['reported', 'no_data'].includes(row.state)) return [];
+    const settings = [];
+    if (boundedInt(row.network_channel, 11, 26)) settings.push('Network channel ' + num(row.network_channel));
+    if (boundedInt(row.tx_power_dbm, -10, 20)) settings.push('Transmit setting ' + num(row.tx_power_dbm) + ' dBm');
+    return settings;
+  }
+  const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
   const meshReadings = row => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [`${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`];
     if (row.state !== 'reported') return [];
@@ -139,8 +148,8 @@
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
       const lqi = rangeText(row.lqi, 0, 255);
-      if (rssi) values.push(`Cached RSSI ${rssi} dBm`);
-      if (row.family === 'zigbee' && lqi) values.push(`LQI ${lqi}`);
+      if (rssi) values.push(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(row.rssi_reports) : ''));
+      if (row.family === 'zigbee' && lqi) values.push(`LQI ${lqi}` + reportingDevices(row.lqi_reports));
       if (row.family === 'matter_wifi') {
         const lost = rangeText(row.beacons_lost, 0, 0xfffffffe);
         const received = rangeText(row.beacons_received, 0, 0xfffffffe);
@@ -291,6 +300,7 @@
       #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
       #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
       #mesh-preview dd { margin: 0; max-width: 100%; line-height: 1.4; font-size: .9rem; }
+      #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
@@ -1415,6 +1425,11 @@
           item.append(list);
         } else {
           item.append(...meshReadings(row).map(reading => element('span', reading)));
+          const settings = zigbeeSettings(row);
+          if (settings.length) {
+            item.append(element('small', 'Coordinator configuration'),
+              ...settings.map(setting => element('span', setting)));
+          }
         }
         const context = [row.source, meshCoverage(row)].filter(Boolean).join(' · ');
         if (context) item.append(element('small', context));
@@ -1921,7 +1936,7 @@
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
           if (currentMesh(row)) tr.dataset.currentMesh = '';
-          detail = [...meshReadings(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

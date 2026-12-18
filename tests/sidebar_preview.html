@@ -68,6 +68,17 @@
         })) },
       });
     }
+    if (mode === 'zigbee') {
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
+        trends: [], ble_signal_history: [],
+        receiver_paths: { version: 1, rows: [
+          { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', family: 'zigbee', at: now - 4,
+            check_age_s: 4, basis: 'cache_check', rssi_dbm: [-86, -62], rssi_reports: 3,
+            lqi: [0, 157], lqi_reports: 7, network_channel: 15, tx_power_dbm: 0 },
+        ] },
+      });
+    }
     if (mode === 'controller') {
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
