@@ -205,6 +205,52 @@ class NetlinkTests(unittest.TestCase):
         )
         self.assertEqual(parse_wifi_cache(text), rows)
 
+    def test_survey_airtime_matches_iw_and_drops_reset_or_missing_fields(self):
+        from custom_components.spectrum_observatory import observations
+        from custom_components.spectrum_observatory.remote_wifi import _survey as relay
+
+        text_previous = raw_previous = None
+        for index, (rx, tx, expected) in enumerate(
+            (
+                (10, 5, None),
+                (10, 30, {"active": 100, "rx": 0, "tx": 25}),
+                (2, 45, {"active": 100, "tx": 15}),
+                (4, None, {"active": 100, "rx": 2}),
+                (None, 48, None),
+                (7, 51, {"active": 100, "tx": 3}),
+                (120, 55, {"active": 100, "tx": 4}),
+            )
+        ):
+            active = 100 * (index + 1)
+            fields = number(1, 2412) + attr(3) + number(4, active, "Q")
+            text = f"frequency: 2412 MHz [in use]\nchannel active time: {active} ms\n"
+            for key, name, count in ((7, "receive", rx), (8, "transmit", tx)):
+                if count is not None:
+                    fields += number(key, count, "Q")
+                    text += f"channel {name} time: {count} ms\n"
+            with (
+                self.subTest(index=index),
+                patch.object(observations, "monotonic", return_value=index + 1),
+            ):
+                raw = nl80211._survey([genl(51, attr(84, fields))], 8, None)
+                native, raw_previous = observations._survey_reading(*raw, raw_previous)
+                iw, text_previous = observations._survey(text, text_previous)
+                self.assertEqual(native, iw)
+                self.assertEqual(relay(iw), iw)
+                if expected is not None:
+                    self.assertEqual(len(iw), 1)
+                    self.assertEqual(iw[0]["airtime_ms"], expected)
+                    self.assertIsNone(iw[0]["busy_pct"])
+                else:
+                    self.assertFalse(any("airtime_ms" in row for row in iw))
+        self.assertIsNone(
+            nl80211._survey([genl(51, attr(84, fields + number(7, 3, "Q")))], 8, None)
+        )
+        self.assertEqual(
+            observations._survey(text + "channel transmit time: 0 ms\n", None),
+            ([], None),
+        )
+
     def test_survey_offset_changes_reset_counter_baseline_and_survive_relay(self):
         from custom_components.spectrum_observatory.observations import _survey_reading
 
@@ -272,7 +318,7 @@ class NetlinkTests(unittest.TestCase):
         self.assertEqual(len(snapshots), 1)
         self.assertEqual(snapshots[0].index, 8)
         self.assertEqual(snapshots[0].records[0], (2412, -54, 15))
-        self.assertEqual(snapshots[0].survey, (2412, -95, 1000, 400))
+        self.assertEqual(snapshots[0].survey, (2412, -95, 1000, 400, None, None))
         self.assertNotIn("private", repr(snapshots))
 
     def test_no_registered_family_returns_no_interfaces_without_probing_again(self):

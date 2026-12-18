@@ -406,6 +406,12 @@ class ReceiverPathTests(unittest.TestCase):
                     ("wifi_survey", "core", None), index(result(local=reading))
                 )
 
+                point["airtime_ms"] = {"active": 100, "tx": 0}
+                self.assertEqual(
+                    index(result(local=reading))["wifi_survey", "core", None]["state"],
+                    "reported",
+                )
+
     def test_relay_alias_collisions_do_not_merge_different_measurements(self):
         alias = "fixture-bridge"
         sample = {"id": alias, "state": "fresh", "measured_at": NOW}

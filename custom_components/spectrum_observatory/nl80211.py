@@ -7,6 +7,7 @@ import struct
 import time
 from dataclasses import dataclass, field
 from hashlib import blake2s
+from typing import NamedTuple
 
 # Linux UAPI: include/uapi/linux/{netlink,genetlink,nl80211}.h.
 NETLINK_GENERIC = 16
@@ -35,6 +36,7 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     13,
     42,
 )
+SURVEY_RX, SURVEY_TX = 7, 8
 SURVEY_FREQUENCY_OFFSET = 12
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
 NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
@@ -64,11 +66,22 @@ class RelativeSignal:
     value: int
 
 
+class SurveyCounters(NamedTuple):
+    """Operating channel and independently optional cumulative milliseconds."""
+
+    frequency: int | float
+    noise: int | None
+    active: int | None
+    busy: int | None
+    receive: int | None = None
+    transmit: int | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class InterfaceSnapshot:
     index: int
     records: tuple[tuple[int | float, float | RelativeSignal, int], ...] | None
-    survey: tuple[int | float, int | None, int | None, int | None] | None
+    survey: SurveyCounters | None
     wdev: int | None = field(default=None, repr=False)
 
 
@@ -326,6 +339,8 @@ def _survey(messages, index, wdev):
                 SURVEY_IN_USE,
                 SURVEY_TIME,
                 SURVEY_BUSY,
+                SURVEY_RX,
+                SURVEY_TX,
             ),
         )
         if info is None:
@@ -334,11 +349,13 @@ def _survey(messages, index, wdev):
             frequency = _center(info, SURVEY_FREQUENCY, SURVEY_FREQUENCY_OFFSET)
             if reading is not None or frequency is None or info[SURVEY_IN_USE]:
                 return None
-            reading = (
+            reading = SurveyCounters(
                 frequency,
                 _scalar(info, SURVEY_NOISE, _S8),
                 _scalar(info, SURVEY_TIME, _U64),
                 _scalar(info, SURVEY_BUSY, _U64),
+                _scalar(info, SURVEY_RX, _U64),
+                _scalar(info, SURVEY_TX, _U64),
             )
     return reading
 

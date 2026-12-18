@@ -238,3 +238,51 @@ a simulated wall clock correction. No running home or receiver is needed.
 robots-checked HTTP extractions and local record digests.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+## Adapter airtime
+
+**Radio sources → Wi-Fi channel observations** shows receive and transmit
+time when reported by the selected adapter. Each bar uses the same
+driver-reported active time on the operating channel. An interval can
+include 0 ms of reception. An absent direction has no bar. When there
+are no channel counts or busy measurement, the overview can preview
+these durations and link to the reporting observer.
+
+The [Linux survey API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+defines separate counters for time receiving, transmitting and sensing
+a busy primary channel. Their presence depends on the driver. Do not sum
+these values or infer interference, throughput or a new channel choice.
+[Linux wireless channel selection](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html)
+uses a different calculation. The integration requests no new operation.
+
+We checked the [iw 6.17 source archive](https://www.kernel.org/pub/software/network/iw/iw-6.17.tar.xz)
+with SHA-256 `7d182e498289ab39b257da6780d562e415377107f50358ee5b55b8cfe40b1e33`.
+Its `survey.c` prints channel receive and transmit times in milliseconds.
+The bundled `nl80211.h` assigns attributes 7 and 8 to RX and TX. The
+readers use these counters from the existing survey response. They
+exclude extension-channel busy time and local BSS receive time.
+
+Both paths compare consecutive checks of the same interface and channel
+less than 40 seconds apart. Each direction requires two usable unsigned
+64-bit totals. A missing counter, decrease or delta above active time
+suppresses that direction. A change of channel, interface identity or an
+invalid active interval breaks the comparison for both directions.
+Hidden resets between checks cannot always be detected.
+
+The optional relay field `airtime_ms` holds positive integer `active`
+below 2^32 and at least one of `rx` and `tx`. Each must be an integer
+from 0 through `active`. Additional keys are rejected. When a busy-time
+pair is present, `active` must equal `active_ms`. Keeping this group
+separate preserves percentage-only relays and lets older readers ignore
+the new field. Missing busy time stays unknown.
+
+The synthetic Netlink and iw fixtures compare both directions across a
+reset, absent fields, zero and impossible deltas. The Core harness verifies
+the relay snapshot, and the hosted phone fixture checks the overview and
+source chart at 320 CSS pixels and 125% root text. These checks do not
+qualify physical radios or the accuracy of firmware counters.
+
+[Research receipts](evidence/wifi-airtime/receipts.json) identify the
+robots-checked HTTP extractions and local record digests.
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).

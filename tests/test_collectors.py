@@ -63,6 +63,30 @@ class CollectorContractTests(unittest.TestCase):
             "http://127.0.0.1:8123/api/spectrum_observatory/power",
         )
 
+    def test_wifi_airtime_is_independent_and_bounded(self):
+        from custom_components.spectrum_observatory.remote_wifi import _survey
+
+        row = {"frequency_mhz": 2412, "active_ms": 100, "busy_ms": 25}
+        for invalid in (
+            None,
+            {},
+            {"active": 100},
+            {"active": 100, "rx": True},
+            {"active": 100, "rx": 101},
+            {"active": 100, "tx": -1},
+            {"active": 100, "rx": 0, "extra": 1},
+            {"active": 101, "tx": 5},
+            {"active": 0, "tx": 0},
+            {"active": 100, "tx": 1.5},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                _survey([dict(row, airtime_ms=invalid)])
+        durations = {"active": 100, "rx": 40, "tx": 0}
+        [clean] = _survey([dict(row, airtime_ms=durations)])
+        self.assertEqual(clean["busy_pct"], 25)
+        self.assertEqual(clean["airtime_ms"], durations)
+        self.assertIsNot(clean["airtime_ms"], durations)
+
     def test_wifi_survey_durations_are_paired_and_cannot_contradict_the_rate(self):
         feed = RemoteWifiFeed()
         survey = {"frequency_mhz": 2412, "active_ms": 10000, "busy_ms": 1}

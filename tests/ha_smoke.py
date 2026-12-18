@@ -2181,6 +2181,11 @@ async def run(config_dir):
                                         "frequency_mhz": 2412,
                                         "active_ms": 10000,
                                         "busy_ms": 1,
+                                        "airtime_ms": {
+                                            "active": 10000,
+                                            "rx": 0,
+                                            "tx": 124,
+                                        },
                                     }
                                 ],
                             },
@@ -2220,12 +2225,13 @@ async def run(config_dir):
                             "frequency_mhz": 2412,
                             "active_ms": 10000,
                             "busy_ms": 1,
+                            "airtime_ms": {"active": 10000, "rx": 0, "tx": 124},
                             "busy_pct": 0.01,
                             "noise_dbm": None,
                         }
                     ]
                     print(
-                        "PASS: Wi-Fi busy duration survived relay and snapshot at 0.01 percent"
+                        "PASS: Wi-Fi busy duration survived relay and snapshot at 0.01 percent with RX 0 ms and TX 124 ms"
                     )
                     [channel] = reporting["channels"]
                     assert channel["relative_signal"] == relative

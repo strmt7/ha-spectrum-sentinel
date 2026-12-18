@@ -660,6 +660,13 @@ For example, 1 ms busy out of 10,000 ms active gives 0.01%. Omit
 `100 * busy_ms / active_ms`. Percentage-only reports remain supported.
 See [Wi-Fi busy time](docs/observation-continuity.md#wi-fi-busy-time).
 
+When the adapter reports receive or transmit time, **Adapter airtime**
+shows each direction separately. A survey may include
+`"airtime_ms": {"active": 10000, "rx": 4213, "tx": 690}` even without
+busy or noise measurements. Use interval differences in milliseconds.
+Omit missing directions. Do not add these times to the busy counter.
+See [driver support and validation](docs/observation-continuity.md#adapter-airtime).
+
 An observer reports `fresh` only with fresh channel rows, `waiting` when its cache
 has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 `unavailable`. HA derives channel labels and totals instead of trusting uploaded

@@ -35,7 +35,9 @@ _RELATIVE = re.compile(r"signal:\s+(\d{1,3})/100")
 _AGE = re.compile(r"last seen:\s+(\d{1,10})\s+ms ago")
 _SURVEY_FREQ = re.compile(r"frequency:\s+(\d{1,6})\s+MHz(\s+\[in use\])?")
 _SURVEY_NOISE = re.compile(r"noise:\s+(-?\d{1,3})\s+dBm")
-_SURVEY_TIME = re.compile(r"channel (active|busy) time:\s+(\d{1,20})\s+ms")
+_SURVEY_TIME = re.compile(
+    r"channel (active|busy|receive|transmit) time:\s+(\d{1,20})\s+ms"
+)
 
 
 def wifi_channel(frequency: int | float) -> tuple[str, int | None]:
@@ -170,34 +172,56 @@ def _survey(text, previous):
                     return [], None
                 times[match[1]] = int(match[2])
     return _survey_reading(
-        frequency, noise, times.get("active"), times.get("busy"), previous
+        frequency,
+        noise,
+        times.get("active"),
+        times.get("busy"),
+        times.get("receive"),
+        times.get("transmit"),
+        previous,
+    )
+
+
+def valid_duration(active, value):
+    """Require a bounded interval delta within the reported active time."""
+    return (
+        type(active) is int
+        and type(value) is int
+        and 1 <= active < 2**32
+        and 0 <= value <= active
     )
 
 
 def survey_interval(active, busy):
     """Expose comparable millisecond deltas only, never cumulative totals."""
-    if (
-        type(active) is not int
-        or type(busy) is not int
-        or not 0 <= busy <= active
-        or not 1 <= active < 2**32
-    ):
+    if not valid_duration(active, busy):
         return None
     return {"active_ms": active, "busy_ms": busy, "busy_pct": 100 * busy / active}
 
 
-def _survey_reading(frequency, noise, active_time, busy_time, previous):
+@dataclass(frozen=True, slots=True)
+class _SurveyPoint:
+    frequency: float
+    checked: float
+    active: int
+    counters: dict[str, int]
+
+
+def _survey_reading(
+    frequency, noise, active_time, busy_time, receive, transmit, previous
+):
     if frequency is None or not 100 <= frequency <= 100_000:
         return [], None
     if noise is not None and not -127 <= noise <= 0:
         noise = None
     checked = monotonic()
+    counters = {}
+    if active_time is not None and 0 <= active_time < 2**64:
+        for key, value in (("busy", busy_time), ("rx", receive), ("tx", transmit)):
+            if value is not None and 0 <= value <= active_time:
+                counters[key] = value
     point = (
-        (frequency, active_time, busy_time, checked)
-        if active_time is not None
-        and busy_time is not None
-        and 0 <= busy_time <= active_time
-        else None
+        _SurveyPoint(frequency, checked, active_time, counters) if counters else None
     )
     if point is None and noise is None:
         return [], None
@@ -205,12 +229,24 @@ def _survey_reading(frequency, noise, active_time, busy_time, previous):
     if (
         point is not None
         and previous is not None
-        and previous[0] == frequency
-        and 0 < checked - previous[3] < WIFI_STALE_S
+        and previous.frequency == frequency
+        and 0 < checked - previous.checked < WIFI_STALE_S
     ):
-        active, busy = point[1] - previous[1], point[2] - previous[2]
-        if interval := survey_interval(active, busy):
-            row.update(interval)
+        active = point.active - previous.active
+        # A missing or reset direction cannot supply a delta. Other counters
+        # on the same channel may still be comparable.
+        airtime = {}
+        for key, value in counters.items():
+            if key not in previous.counters:
+                continue
+            delta = value - previous.counters[key]
+            if key == "busy":
+                if interval := survey_interval(active, delta):
+                    row.update(interval)
+            elif valid_duration(active, delta):
+                airtime[key] = delta
+        if airtime:
+            row["airtime_ms"] = {"active": active, **airtime}
     return [row], point
 
 

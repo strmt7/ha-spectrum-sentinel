@@ -93,7 +93,9 @@ def _wifi_paths(reading, scope, *, source=None):
     # Cache access and operating-channel survey access are independent.
     current = state in {"fresh", "waiting", "unavailable"}
     has_survey = current and any(
-        point["noise_dbm"] is not None or point.get("busy_pct") is not None
+        point["noise_dbm"] is not None
+        or point.get("busy_pct") is not None
+        or bool(point.get("airtime_ms"))
         for interface in reading["interfaces"]
         for point in interface.get("survey", ())
     )

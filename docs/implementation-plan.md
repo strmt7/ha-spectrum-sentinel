@@ -566,6 +566,12 @@ documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
 or hardware claim follows from these checks.
 
+**18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
+uses optional receive and transmit counters from the existing Linux survey.
+Both readers, receiver paths, relay and dashboard support either direction
+without requiring access-point records or a busy counter. Hardware accuracy
+remains unqualified.
+
 **18 December 2026 clock follow-up.** [Collector clocks and slot reuse](observation-continuity.md#collector-clocks-and-slot-reuse)
 covers four upload paths, bounded duplicate suppression after eviction
 and exact expiry for relayed Wi-Fi and measured surveys.

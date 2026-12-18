@@ -10,6 +10,7 @@ from .observations import (
     WIFI_BACKENDS,
     _wifi_reading,
     survey_interval,
+    valid_duration,
     wifi_channel,
 )
 
@@ -121,6 +122,22 @@ def _survey(raw):
         if interval is None or (rate is not None and rate != interval["busy_pct"]):
             raise ValueError("Invalid Wi-Fi survey interval")
         clean.update(interval)
+    if "airtime_ms" in row:
+        times = row["airtime_ms"]
+        if (
+            not isinstance(times, dict)
+            or not times.keys() <= {"active", "rx", "tx"}
+            or not times.keys() & {"rx", "tx"}
+        ):
+            raise ValueError("Invalid Wi-Fi airtime fields")
+        active = times.get("active")
+        if active != clean.get("active_ms", active) or any(
+            not valid_duration(active, times[key])
+            for key in ("rx", "tx")
+            if key in times
+        ):
+            raise ValueError("Invalid Wi-Fi airtime interval")
+        clean["airtime_ms"] = dict(times)
     return [clean]
 
 

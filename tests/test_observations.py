@@ -485,7 +485,10 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                             if absent
                             else [
                                 nl80211.InterfaceSnapshot(
-                                    8, None, (mhz, -90, active, busy), 7
+                                    8,
+                                    None,
+                                    nl80211.SurveyCounters(mhz, -90, active, busy),
+                                    7,
                                 )
                             ]
                         )

@@ -963,6 +963,46 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('independent receive and transmit time works without a busy or noise reading', async t => {
+  const survey = { frequency_mhz: 2412, airtime_ms: { active: 500, rx: 0, tx: 220 } };
+  const iface = { name: 'adapter', state: 'unavailable', channels: [], survey: [survey] };
+  const source = { id: 'relay', state: 'unavailable', interfaces: [{ ...iface, name: 'other', survey: [] }, iface] };
+  const { root, dom } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('overview-wifi-plot').dataset.kind, 'airtime');
+  assert.equal(get('signal-status').textContent, 'Wi-Fi survey is reporting');
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-power').textContent, 'No report');
+  const select = get('wifi-select');
+  select.value = 'relay:other';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(get('wifi-airtime').hidden);
+  get('go-sources').click();
+  assert.equal(select.value, 'relay:adapter');
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(get('wifi-airtime').hidden, false);
+  assert.equal(get('wifi-busy-viz').hidden, true);
+  const bars = () => [...get('wifi-airtime-bars').querySelectorAll('meter')];
+  assert.deepEqual(bars().map(bar => [bar.value, bar.max]), [[0, 500], [220, 500]]);
+  assert.equal(bars()[0].getAttribute('aria-valuetext'), '0 ms of 500 ms active');
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  for (const airtime_ms of [{ active: 0, rx: 0 }, { active: 100, rx: 101 }, { active: 100, tx: false }, { active: 100, rx: 1, extra: 1 }]) {
+    survey.airtime_ms = airtime_ms;
+    await refresh();
+    assert.ok(get('wifi-airtime').hidden);
+    assert.equal(bars().length, 0);
+  }
+  survey.airtime_ms = { active: 100, tx: 10 };
+  await refresh();
+  assert.equal(bars().length, 1);
+  assert.match(get('wifi-airtime-bars').textContent, /Transmitting/);
+  source.state = 'stale';
+  await refresh();
+  assert.equal(bars().length, 0);
+  assert.ok(get('overview-wifi-plot').hidden);
+});
+
 test('a denied AP dump can still supply an operating-channel survey', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], state: 'unavailable', channels: [] };
