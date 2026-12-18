@@ -112,6 +112,37 @@ Unit and DOM tests also exercise unsupported geometries, malformed inputs,
 separate survey labels and the sample-relative scale. Isolated Home Assistant
 checks the actual upload, chart data and unchanged alert state.
 
+### Full tone corpus
+
+For the more extensive check, obtain all twelve `*_tones.dump` files at the
+same pinned revision and run on Linux
+
+```sh
+python -B -m benchmarks.ath_fft_reference --all-tones /path/to/captures
+```
+
+The [complete report](../benchmarks/results/ath_all_tones.json) keeps two
+experiments separate.
+
+| Peak search | Files | Individual peaks within one bin | Group medians within one bin |
+| --- | ---: | ---: | ---: |
+| Entire recorded spectrum, AR9287 NOHT and HT20 plus QCA988x NOHT, HT20 and HT40 | 10 | 544/544 | 256/256 |
+| Known AR9287 HT40 half after center exclusion | 2 | 93/96 | 24/24 |
+
+For each record the check serializes the production survey to JSON and decodes
+it through the integration. It compares all values, segment edges, backend,
+unit and peak using a fixed offline clock. No sample is uploaded. An unexpected
+digest, record count, geometry or wire mismatch stops the run. The full check
+fails on any median miss, any full-spectrum individual miss, or a new loss
+within an HT40 half group, even when another group improves.
+
+The maximum full-spectrum error was 0.90909 bins. The six additional files
+cover NOHT on both chipsets and QCA988x HT40− at 2.4 and 5 GHz and HT40+
+at 2.4 GHz. The [Linux ath10k documentation](https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath10k/spectral.html)
+describes the binary sample interface. See the [source review](evidence/ht40/full-corpus-receipts.json).
+All twelve files come from one public experiment. Neither the number of records
+nor the number of channel settings is a count of independently tested radios.
+
 ### AR9287 HT40 replay
 
 Use the same pinned [sample directory](https://github.com/simonwunderlich/FFT_eval/tree/93eb01e6a653917819a2e46e8561b3026625016a/samples)

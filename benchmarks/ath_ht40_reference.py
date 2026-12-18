@@ -8,7 +8,7 @@ from statistics import median
 
 from collectors.ath_fft import decode_record, load_capture
 
-from .ath_fft_reference import HT40_OFFSETS, SOURCE_REF
+from .ath_replay import HT40_OFFSETS, SOURCE_REF, verified_peak
 
 FILES = {
     "ar9287_ch11_ht40minus_tones.dump": (
@@ -28,6 +28,8 @@ def score(name, raw):
     digest, offsets = FILES[name]
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Reference bytes do not match {name}")
+    if len(raw) != 155 * 4 * len(offsets):
+        raise ValueError(f"Unaccounted records in {name}")
     tones = []
     for i, offset in enumerate(offsets):
         half = "lower" if offset < 0 else "upper"
@@ -36,9 +38,14 @@ def score(name, raw):
         unguarded_hits = 0
         for index in range(i * 4, i * 4 + 4):
             sample = decode_record(raw, index, half=half)
-            if sample.center_hz != CENTER or sample.step_hz != STEP:
+            if (
+                sample.center_hz != CENTER
+                or sample.step_hz != STEP
+                or sample.backend != f"ath9k_ht40_{half}"
+                or len(sample.values_db) != (63 if half == "lower" else 62)
+            ):
                 raise ValueError(f"Unexpected HT40 geometry in {name}")
-            peaks.append(sample.peak_hz)
+            peaks.append(verified_peak(sample))
             # Fixed 155-byte records only in these digest-verified files.
             start = index * 155 + 27 + (0 if offset < 0 else 64)
             codes = raw[start : start + 64]

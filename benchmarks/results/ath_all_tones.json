@@ -1,0 +1,553 @@
+{
+  "source_commit": "93eb01e6a653917819a2e46e8561b3026625016a",
+  "groups": 256,
+  "within_one_bin": 256,
+  "cases": [
+    {
+      "file": "ar9287_ch11_ht20_tones.dump",
+      "sha256": "c9f6d9e82f66b635a24be21cf3ca6f401e3d84ff91a81d4f60945437513b51ae",
+      "samples": 32,
+      "resolutions": [
+        {
+          "bins": 56,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.4545,
+          "records": 32,
+          "records_within_one_bin": 32,
+          "worst_record_error_bins": 0.45455
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch11_ht20_tones.dump",
+      "sha256": "04a47df0f01c90d8abd88aacfbd15ce23b395015c678187ef12612b9735f7909",
+      "samples": 48,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 256,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.7273,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.72727
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch36_ht20_tones.dump",
+      "sha256": "486822c6a4f0089ceb743e22f29538752f8974ae80685dd422886ab3835f84fb",
+      "samples": 48,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.6364,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.63636
+        },
+        {
+          "bins": 256,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.9091,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.90909
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch36_ht40plus_tones.dump",
+      "sha256": "a0f197779b27085b82a07e83dae136e97d95eeb7979b8776f2a94ed3e1da0cf6",
+      "samples": 72,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.5455,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.3636,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.63636
+        },
+        {
+          "bins": 256,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.7273,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.72727
+        }
+      ]
+    },
+    {
+      "file": "ar9287_ch11_noht_tones.dump",
+      "sha256": "a18ad382924b86cbb184552cab3be2b3355624bc59e160824bf773aa93a3be22",
+      "samples": 32,
+      "resolutions": [
+        {
+          "bins": 56,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.4545,
+          "records": 32,
+          "records_within_one_bin": 32,
+          "worst_record_error_bins": 0.45455
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch11_ht40minus_tones.dump",
+      "sha256": "5ba1f047f9b7c19b51daaaf3e00ec1162ae17462f609549743def8e68f104c4d",
+      "samples": 72,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.4545,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.45455
+        },
+        {
+          "bins": 128,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.3636,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.36364
+        },
+        {
+          "bins": 256,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.5455,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.54545
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch11_noht_tones.dump",
+      "sha256": "531acc1c24f82862d6e153aacde8fba92462e6fae7707daa79759f3405b6a968",
+      "samples": 48,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.63636
+        },
+        {
+          "bins": 256,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.7273,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.72727
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch36_noht_tones.dump",
+      "sha256": "98014c9123a645373339cd314869b35e748960eaddaa465eb35f1d73a5126b2d",
+      "samples": 48,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.5455,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.6364,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.63636
+        },
+        {
+          "bins": 256,
+          "groups": 8,
+          "within_one_bin": 8,
+          "max_error_bins": 0.9091,
+          "records": 16,
+          "records_within_one_bin": 16,
+          "worst_record_error_bins": 0.90909
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch40_ht40minus_tones.dump",
+      "sha256": "cb5a14ee9c2fa86fbb16e498fe45977631d42c2ae2425ea48278b6ff76312135",
+      "samples": 72,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.5455,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.54545
+        },
+        {
+          "bins": 128,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.3636,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.36364
+        },
+        {
+          "bins": 256,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.7273,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.72727
+        }
+      ]
+    },
+    {
+      "file": "qca988x_ch7_ht40plus_tones.dump",
+      "sha256": "9abf6350e17f72c9cda3c42584320b899d64fde47bfc2742b88e728b20cf27e5",
+      "samples": 72,
+      "resolutions": [
+        {
+          "bins": 64,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.4545,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.45455
+        },
+        {
+          "bins": 128,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.3636,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.36364
+        },
+        {
+          "bins": 256,
+          "groups": 12,
+          "within_one_bin": 12,
+          "max_error_bins": 0.5455,
+          "records": 24,
+          "records_within_one_bin": 24,
+          "worst_record_error_bins": 0.54545
+        }
+      ]
+    }
+  ],
+  "records": 544,
+  "records_within_one_bin": 544,
+  "known_half_replay": {
+    "source_commit": "93eb01e6a653917819a2e46e8561b3026625016a",
+    "known_half": true,
+    "records": 96,
+    "unguarded_within_one_bin": 45,
+    "within_one_bin": 93,
+    "medians_within_one_bin": 24,
+    "cases": [
+      {
+        "file": "ar9287_ch11_ht40minus_tones.dump",
+        "sha256": "4fed75802b5d44cef41b3d4bc1b413d5ae7e647e0f6db792e37ddf035b04f672",
+        "records": 48,
+        "tones": [
+          {
+            "offset_mhz": -19,
+            "half": "lower",
+            "unguarded_within_one_bin": 4,
+            "within_one_bin": 4,
+            "median_peak_hz": 2433093750.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          },
+          {
+            "offset_mhz": -14.5,
+            "half": "lower",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2437562500.0,
+            "median_error_bins": 0.18182,
+            "worst_error_bins": 0.18182
+          },
+          {
+            "offset_mhz": -11,
+            "half": "lower",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2441000000.0,
+            "median_error_bins": 0.0,
+            "worst_error_bins": 0.0
+          },
+          {
+            "offset_mhz": -7,
+            "half": "lower",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2445125000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 0.36364
+          },
+          {
+            "offset_mhz": -3,
+            "half": "lower",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2448906250.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          },
+          {
+            "offset_mhz": -1,
+            "half": "lower",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2450968750.0,
+            "median_error_bins": 0.09091,
+            "worst_error_bins": 0.09091
+          },
+          {
+            "offset_mhz": 1,
+            "half": "upper",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2453031250.0,
+            "median_error_bins": 0.09091,
+            "worst_error_bins": 0.09091
+          },
+          {
+            "offset_mhz": 3,
+            "half": "upper",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2455093750.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          },
+          {
+            "offset_mhz": 7,
+            "half": "upper",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2458875000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 0.36364
+          },
+          {
+            "offset_mhz": 11,
+            "half": "upper",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2463000000.0,
+            "median_error_bins": 0.0,
+            "worst_error_bins": 0.0
+          },
+          {
+            "offset_mhz": 15,
+            "half": "upper",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2467125000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 0.36364
+          },
+          {
+            "offset_mhz": 19,
+            "half": "upper",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2470906250.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          }
+        ]
+      },
+      {
+        "file": "ar9287_ch7_ht40plus_tones.dump",
+        "sha256": "510d5db6941c688d550dcaef9f7d118a46d2aa8e940e4a4cd05bc168a19f9c20",
+        "records": 48,
+        "tones": [
+          {
+            "offset_mhz": -19,
+            "half": "lower",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2433093750.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          },
+          {
+            "offset_mhz": -15,
+            "half": "lower",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2436875000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 0.36364
+          },
+          {
+            "offset_mhz": -11,
+            "half": "lower",
+            "unguarded_within_one_bin": 0,
+            "within_one_bin": 4,
+            "median_peak_hz": 2441000000.0,
+            "median_error_bins": 0.0,
+            "worst_error_bins": 0.0
+          },
+          {
+            "offset_mhz": -7,
+            "half": "lower",
+            "unguarded_within_one_bin": 0,
+            "within_one_bin": 3,
+            "median_peak_hz": 2445125000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 17.36364
+          },
+          {
+            "offset_mhz": -3,
+            "half": "lower",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2448906250.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          },
+          {
+            "offset_mhz": -1,
+            "half": "lower",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2450968750.0,
+            "median_error_bins": 0.09091,
+            "worst_error_bins": 0.09091
+          },
+          {
+            "offset_mhz": 1,
+            "half": "upper",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2453031250.0,
+            "median_error_bins": 0.09091,
+            "worst_error_bins": 0.09091
+          },
+          {
+            "offset_mhz": 3,
+            "half": "upper",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 3,
+            "median_peak_hz": 2455093750.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 5.72727
+          },
+          {
+            "offset_mhz": 7,
+            "half": "upper",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 4,
+            "median_peak_hz": 2459046875.0,
+            "median_error_bins": 0.13636,
+            "worst_error_bins": 0.63636
+          },
+          {
+            "offset_mhz": 11,
+            "half": "upper",
+            "unguarded_within_one_bin": 3,
+            "within_one_bin": 4,
+            "median_peak_hz": 2463000000.0,
+            "median_error_bins": 0.0,
+            "worst_error_bins": 0.0
+          },
+          {
+            "offset_mhz": 15,
+            "half": "upper",
+            "unguarded_within_one_bin": 1,
+            "within_one_bin": 3,
+            "median_peak_hz": 2467125000.0,
+            "median_error_bins": 0.36364,
+            "worst_error_bins": 40.63636
+          },
+          {
+            "offset_mhz": 19,
+            "half": "upper",
+            "unguarded_within_one_bin": 2,
+            "within_one_bin": 4,
+            "median_peak_hz": 2470906250.0,
+            "median_error_bins": 0.27273,
+            "worst_error_bins": 0.27273
+          }
+        ]
+      }
+    ]
+  }
+}
