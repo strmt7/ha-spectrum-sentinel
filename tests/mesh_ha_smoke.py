@@ -83,15 +83,17 @@ def seed_zwave(hass, session):
                 "messagesRX": 0,
                 "messagesDroppedRX": 0,
                 "messagesDroppedTX": 3,
-                "NAK": 0,
-                "CAN": 0,
-                "timeoutACK": 0,
-                "timeoutResponse": 0,
-                "timeoutCallback": 0,
+                "NAK": 1,
+                "CAN": 2,
+                "timeoutACK": 3,
+                "timeoutResponse": 4,
+                "timeoutCallback": 5,
                 "backgroundRSSI": {
                     "timestamp": 1800000000000,
                     "channel0": {"current": -95, "average": -96},
                     "channel1": {"current": 127, "average": 0},
+                    "channel2": {"current": 126, "average": 0},
+                    "channel3": {"current": 125, "average": -128},
                 },
             }
         }
@@ -152,6 +154,37 @@ def check_models(hass, entries, module):
         assert module.zwave_row(controller, 1)["state"] == "no_data", (
             "stale typed counters"
         )
+        # Exercise the native event path after a rejected replacement.
+        # A two-channel update must drop older channels 2 and 3.
+        raw = original["statistics"]
+        for n in range(-128, 128):
+            update = {
+                **raw,
+                "backgroundRSSI": {
+                    "channel0": {"current": n, "average": -89},
+                    "channel1": {"current": 127, "average": 0},
+                    "timestamp": 1800000000000,
+                },
+            }
+            controller.handle_statistics_updated(
+                SimpleNamespace(data={"statistics": update})
+            )
+            sample = module.zwave_row(controller, 1)
+            assert sample["background_updated_ms"] == 1800000000000
+            if n <= 124:
+                assert sample["background_dbm"] == ((0, n),)
+                assert sample["background_average_dbm"] == ((0, -89),)
+                assert sample["background_status"] == ((1, "unavailable"),)
+            else:
+                assert (
+                    "background_dbm" not in sample
+                    and "background_average_dbm" not in sample
+                )
+                assert sample["background_status"] == (
+                    (0, ("no_signal", "saturated", "unavailable")[n - 125]),
+                    (1, "unavailable"),
+                )
+        print("PASS: native Z-Wave statistics events across all 256 signed RSSI codes")
         controller.update({})
         assert module.zwave_row(controller, 1)["state"] == "no_data"
         controller.update({"statistics": {**original["statistics"], "messagesTX": 0}})
@@ -270,6 +303,23 @@ async def exercise(hass):
                 ] == [-68, -68]
                 assert rows["zwave"]["rx"] == 0 and rows["zwave"]["dropped_tx"] == 3
                 assert rows["zwave"]["background_dbm"] == [[0, -95]]
+                assert rows["zwave"]["background_average_dbm"] == [[0, -96]]
+                assert rows["zwave"]["background_updated_ms"] == 1800000000000
+                assert rows["zwave"]["background_status"] == [
+                    [1, "unavailable"],
+                    [2, "saturated"],
+                    [3, "no_signal"],
+                ]
+                assert [
+                    rows["zwave"][key]
+                    for key in (
+                        "nak",
+                        "can",
+                        "timeout_ack",
+                        "timeout_response",
+                        "timeout_callback",
+                    )
+                ] == [1, 2, 3, 4, 5]
                 assert rows["matter_thread"]["channels"] == [20] and rows[
                     "matter_thread"
                 ]["cca_errors"] == [12, 12]

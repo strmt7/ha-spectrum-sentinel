@@ -1343,6 +1343,34 @@ test('mesh history rejects invalid transitions and excessive checks without stal
   }
 });
 
+test('Z-Wave background values, driver estimates and host counters keep distinct meanings', async t => {
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', source: 'Controller 1',
+    state: 'reported', basis: 'cache_check', check_age_s: 2, at: empty.at,
+    background_dbm: [[0, 124], [2, -95], [3, 125]], background_average_dbm: [[0, -89], [1, 0], [2, -94.5]],
+    background_status: [[1, 'saturated'], [3, 'no_signal'], [5, 'private-fixture']],
+    background_updated_ms: 1800000000000, nak: 1, can: 2, timeout_ack: 3, timeout_response: 4, timeout_callback: 5 };
+  let paths = pathView(row);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const evidence = () => root.querySelector('#coverage-rows').textContent;
+  assert.match(evidence(), /ch 0 124 dBm.*ch 2 -95 dBm/);
+  assert.match(evidence(), /Driver average.*ch 0 -89 dBm.*ch 2 -94[.,]5 dBm/);
+  assert.match(evidence(), /ch 1 receiver saturated.*ch 3 no signal detected/);
+  assert.match(evidence(), /Driver update.*Cache checked 2 s ago/);
+  assert.match(evidence(), /1 rejected.*2 collisions.*3 ACK.*4 response.*5 callback/);
+  assert.doesNotMatch(evidence(), /125 dBm|ch 1 0 dBm|private-fixture|%/);
+  assert.equal(root.querySelector('#rf-body').hidden, true);
+  paths = pathView({ ...row, background_updated_ms: Number.MAX_SAFE_INTEGER, background_dbm: [[0, true]],
+    background_status: [[0, 'private-fixture']], nak: true, can: -1 });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.doesNotMatch(evidence(), /Driver update|average|private-fixture|rejected|collisions/);
+  paths = pathView({ ...row, state: 'stale' });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.doesNotMatch(root.querySelector('#page-overview').textContent + evidence(), /Driver update|average|saturated|ACK|124 dBm/);
+});
+
 test('mesh sources show cached units and never imply measured spectrum', async t => {
   const observation = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', basis: 'cache_check', at: empty.at + 60, check_age_s: 5 };
   let paths = pathView(

@@ -64,6 +64,33 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_zwave_driver_fields_never_survive_stale_or_cross_family(self):
+        fields = dict(
+            nak=0,
+            can=2,
+            timeout_ack=0,
+            timeout_response=1,
+            timeout_callback=2,
+            background_average_dbm=((1, -80),),
+            background_dbm=((1, -83),),
+            background_status=((0, "saturated"),),
+            background_updated_ms=1800000000000,
+        )
+        base = dict(
+            family="zwave", state="reported", source="Controller 1", at=NOW, **fields
+        )
+        for changes in (
+            {},
+            {"state": "stale"},
+            {"state": "unavailable"},
+            {"family": "zigbee"},
+        ):
+            rows = result(mesh=({**base, **changes},))
+            row = next(row for row in rows["rows"] if row["kind"] == "mesh_cache")
+            self.assertEqual(
+                {k: row[k] for k in fields if k in row}, {} if changes else fields
+            )
+
     def test_bluetooth_scanner_compatibility_matrix(self):
         """Cross the observable API fields, not hardware model names."""
         cases = product(

@@ -29,7 +29,13 @@ _ZWAVE_COUNTERS = (
     ("messages_rx", "rx"),
     ("messages_dropped_tx", "dropped_tx"),
     ("messages_dropped_rx", "dropped_rx"),
+    ("nak", "nak"),
+    ("can", "can"),
+    ("timeout_ack", "timeout_ack"),
+    ("timeout_response", "timeout_response"),
+    ("timeout_callback", "timeout_callback"),
 )
+_ZWAVE_RSSI_STATUS = {125: "no_signal", 126: "saturated", 127: "unavailable"}
 
 # MatterNodeData caches attributes as '<endpoint>/<cluster>/<attribute>'
 # decimal paths. These are standard diagnostic-cluster attributes, not
@@ -105,20 +111,32 @@ def zwave_row(controller, slot):
         if (number := _integer(getattr(stats, attr, None), 0, MAX_COUNT)) is not None
     }
     background = getattr(stats, "background_rssi", None)
-    channels = tuple(
-        (slot, number)
-        for slot in range(4)
-        if (
-            number := _integer(
-                getattr(getattr(background, f"channel_{slot}", None), "current", None),
-                -128,
-                0,
-            )
-        )
-        is not None
-    )
+    channels, averages, statuses = [], [], []
+    for index in range(4):
+        channel = getattr(background, f"channel_{index}", None)
+        current = _integer(getattr(channel, "current", None), -128, 127)
+        if current is None:
+            continue
+        if current in _ZWAVE_RSSI_STATUS:
+            statuses.append((index, _ZWAVE_RSSI_STATUS[current]))
+            continue
+        channels.append((index, current))
+        # The driver may substitute synthetic values for special RSSI codes.
+        # Never show its estimate as a substitute for an invalid current sample.
+        average = getattr(channel, "average", None)
+        if type(average) in (int, float) and -128 <= average <= 124:
+            averages.append((index, average))
     if channels:
-        values["background_dbm"] = channels
+        values["background_dbm"] = tuple(channels)
+    if averages:
+        values["background_average_dbm"] = tuple(averages)
+    if statuses:
+        values["background_status"] = tuple(statuses)
+    if channels or statuses:
+        # Accept only contemporary 13-digit Unix milliseconds from the driver.
+        updated = _integer(getattr(background, "timestamp", None), 10**12, 10**13 - 1)
+        if updated is not None:
+            values["background_updated_ms"] = updated
     return _row("zwave", "reported" if values else "no_data", source=source, **values)
 
 

@@ -7,10 +7,12 @@ table reads only integrations that Home Assistant has already loaded:
 - **Zigbee (ZHA):** ranges of cached RSSI in dBm and LQI. The values can describe
   a hop rather than the path to the coordinator. Do not compare LQI across
   devices as a calibrated measure or use it alone to diagnose a fault.[1]
-- **Z-Wave JS:** existing controller message and drop counters, and cached
-  background RSSI when the driver provides it. Controller message counts are
-  not over-the-air packet loss. RSSI is in dBm with the controller's channel
-  indices; we do not guess frequencies from the indices.[2][3]
+- **Z-Wave JS** shows controller messages, drops, rejections, collisions
+  and timeouts. These describe the controller link. They cannot determine
+  over-the-air packet loss. Where available, each driver channel shows
+  cached background RSSI in dBm, a separate driver estimate or an explicit
+  status. The driver update time can differ from both the cache check and
+  the radio sample. See [Z-Wave reading limits](evidence/zwave-cache/README.md).[2][3]
 - **Matter:** recognized cached diagnostic attributes on available nodes.
   Thread contributes channels and cumulative clear-channel assessment
   (CCA), busy channel and frame check sequence (FCS) error counters.

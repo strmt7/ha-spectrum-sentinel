@@ -70,6 +70,7 @@
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
+    if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Router status cannot establish reception. Check the Thread integration.';
     return pathLimits.get(row.kind);
   }
@@ -88,6 +89,43 @@
     ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
   const partialMesh = row => row.kind === 'mesh_cache' && row.state !== 'stale' &&
     row.coverage === 'partial' && boundedInt(row.loaded, 1, 3) && boundedInt(row.eligible, row.loaded + 1, 4);
+  const backgroundStatus = new Map([
+    ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
+  ]);
+  function channelPairs(input, valid) {
+    const pairs = new Map();
+    if (Array.isArray(input)) for (const pair of input.slice(0, 4)) {
+      if (Array.isArray(pair) && pair.length === 2 && boundedInt(pair[0], 0, 3) && valid(pair[1])) {
+        pairs.set(pair[0], pair[1]);
+      }
+    }
+    return pairs;
+  }
+  function controllerReadings(row) {
+    const values = [];
+    const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
+      .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
+      .map(([key, label]) => num(row[key]) + ' ' + label).join(' / ');
+    if (traffic) values.push('Controller messages: ' + traffic);
+    const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
+    const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
+    const statuses = channelPairs(row.background_status, code => backgroundStatus.has(code));
+    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + num(value) + ' dBm').join(' / ');
+    for (const slot of statuses.keys()) radio.delete(slot);
+    for (const slot of averages.keys()) if (!radio.has(slot)) averages.delete(slot);
+    if (radio.size) values.push('Cached background: ' + readings(radio));
+    if (averages.size) values.push('Driver average (estimated): ' + readings(averages));
+    if (statuses.size) values.push([...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code)).join(' / '));
+    if ((radio.size || statuses.size) && boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)) {
+      values.push('Driver update (background RSSI) ' + eventClock.format(new Date(row.background_updated_ms)));
+    }
+    const issues = [['nak', 'rejected'], ['can', 'collisions'], ['timeout_ack', 'ACK timeouts'],
+      ['timeout_response', 'response timeouts'], ['timeout_callback', 'callback timeouts']]
+      .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
+      .map(([key, label]) => num(row[key]) + ' ' + label);
+    if (issues.length) values.push('Controller link: ' + issues.join(' / '));
+    return values;
+  }
   const meshReadings = row => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [`${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`];
     if (row.state !== 'reported') return [];
@@ -110,13 +148,7 @@
         if (received) values.push('Beacons received ' + received);
       }
     } else if (row.family === 'zwave') {
-      const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
-        .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-        .map(([key, label]) => `${num(row[key])} ${label}`).join(' / ');
-      if (traffic) values.push(`Controller messages: ${traffic}`);
-      const radio = Array.isArray(row.background_dbm) ? row.background_dbm.slice(0, 4).filter(pair => Array.isArray(pair) && pair.length === 2
-        && boundedInt(pair[0], 0, 3) && boundedInt(pair[1], -128, 0)) : [];
-      if (radio.length) values.push(`Cached background: ${radio.map(([slot, rssi]) => `ch ${slot} ${num(rssi)} dBm`).join(' / ')}`);
+      return controllerReadings(row);
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) values.push(`Cached CCA errors ${errors} · ${num(row.cca_reports)} ${row.cca_reports === 1 ? 'report' : 'reports'}`);

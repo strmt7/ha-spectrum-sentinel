@@ -77,9 +77,79 @@ class MeshObservationTests(unittest.TestCase):
                 "tx": 0,
                 "rx": 8,
                 "background_dbm": ((0, -101), (3, -88)),
+                "background_status": ((1, "unavailable"),),
             },
         )
         ctrl.get_background_rssi.assert_not_called()
+
+    def test_zwave_background_byte_domain_and_driver_averages(self):
+        raw = {"messagesRX": 0}
+        stats = Obj(data=raw, messages_rx=0)
+        controller = Obj(data={"statistics": raw}, statistics=stats)
+        codes = {125: "no_signal", 126: "saturated", 127: "unavailable"}
+        for n in range(-128, 128):
+            with self.subTest(n=n):
+                stats.background_rssi = Obj(
+                    channel_0=Obj(current=n, average=-92.5), timestamp=1800000000000
+                )
+                row = zwave_row(controller, 1)
+                self.assertEqual(row["background_updated_ms"], 1800000000000)
+                if n in codes:
+                    self.assertEqual(row["background_status"], ((0, codes[n]),))
+                    self.assertNotIn("background_dbm", row)
+                    self.assertNotIn("background_average_dbm", row)
+                else:
+                    self.assertEqual(row["background_dbm"], ((0, n),))
+                    self.assertEqual(row["background_average_dbm"], ((0, -92.5),))
+                    self.assertNotIn("background_status", row)
+
+    def test_zwave_rejects_malformed_and_keeps_controller_counters_separate(self):
+        raw = {"messagesRX": 0}
+        stats = Obj(
+            data=raw,
+            messages_rx=0,
+            nak=0,
+            can=2,
+            timeout_ack=3,
+            timeout_response=4,
+            timeout_callback=5,
+        )
+        controller = Obj(data={"statistics": raw}, statistics=stats)
+        for invalid in (True, None, "99", -129, 128, float("nan"), float("inf"), 2**60):
+            stats.background_rssi = Obj(
+                timestamp=invalid,
+                channel_0=Obj(current=invalid, average=0),
+                channel_1=Obj(current=0, average=invalid),
+            )
+            self.assertEqual(
+                zwave_row(controller, 1),
+                {
+                    "family": "zwave",
+                    "source": "Controller 1",
+                    "state": "reported",
+                    "rx": 0,
+                    "nak": 0,
+                    "can": 2,
+                    "timeout_ack": 3,
+                    "timeout_response": 4,
+                    "timeout_callback": 5,
+                    "background_dbm": ((1, 0),),
+                },
+            )
+        (
+            stats.nak,
+            stats.can,
+            stats.timeout_ack,
+            stats.timeout_response,
+            stats.timeout_callback,
+        ) = True, -1, 2**53, 1.2, "3"
+        stats.background_rssi = Obj(
+            timestamp=1800000000000, channel_0=Obj(current=None, average=-99)
+        )
+        self.assertEqual(
+            zwave_row(controller, 1),
+            {"family": "zwave", "source": "Controller 1", "state": "reported", "rx": 0},
+        )
 
     def test_zwave_native_default_statistics_are_not_measurements(self):
         controller = Obj(data={}, statistics=Obj(messages_tx=0, messages_rx=0))

@@ -1,0 +1,62 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/zwave-js/zwave-js/9ae94eb3a8332b71f10139199d3739c4fa0ad678/docs/api/controller.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ca828c52eb5d40a08e6ec0e72862fe965dfec1115a117ffb55361c8d8e721598",
+    "chars": 46368,
+    "reviewable": true
+  },
+  {
+    "url": "https://raw.githubusercontent.com/zwave-js/zwave-js/9ae94eb3a8332b71f10139199d3739c4fa0ad678/docs/troubleshooting/first-steps.md",
+    "status": null,
+    "success": false,
+    "error": "HTTP 404: Unexpected status code",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d53591351412f17ece3ac93d4296e23f53021b8a0881d5a193d8f237b0b5713b",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zwave_js/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "53a4650619dc7a1658104dd408d1fc08379744be0d2ce4415546d734bc575916",
+    "chars": 110296,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/connect/zwa-2/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "84ed742a470a56e95fc70f55196cbd342779e110845a7d7766428c8f008f96f5",
+    "chars": 30661,
+    "reviewable": true
+  },
+  {
+    "url": "https://raw.githubusercontent.com/zwave-js/zwave-js/da478e863e59e8148daf8af6696ad05c9f5c2be2/docs/api/controller.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1c70694892c63bacd53dcd5ce9768c0e2e781787b3a16ba6e0fba62dbd38c98f",
+    "chars": 67905,
+    "reviewable": true
+  },
+  {
+    "url": "https://raw.githubusercontent.com/zwave-js/zwave-js/da478e863e59e8148daf8af6696ad05c9f5c2be2/docs/troubleshooting/first-steps.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1a06f55acc1b2722873709e850d3b0f415413fbd3faf311240946b900ecf72ed",
+    "chars": 9304,
+    "reviewable": true
+  }
+]

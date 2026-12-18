@@ -301,6 +301,24 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+CONTROLLER = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('controller', false);
+const root = panel.shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#mesh-preview');
+  const text = preview.textContent;
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  const box = preview.getBoundingClientRect();
+  if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
+      preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
+      !text.includes('ch 0 -89 dBm') || !text.includes('ch 0 -94 dBm') ||
+      !text.includes('receiver saturated') || !text.includes('Driver update') ||
+      !text.includes('3 ACK timeouts') || !root.querySelector('#rf-body').hidden) return next('Controller evidence missing or clipped');
+  next('ok');
+}));
+"""
+
 DIAGNOSTIC_TARGET = """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 root.querySelector('#go-sources').click();
@@ -549,6 +567,13 @@ def exercise(root, session, output):
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": CONTROLLER, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "controller-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Z-Wave controller cache at 320 CSS pixels and 125% text")
     post(
         "/goog/cdp/execute",
         {

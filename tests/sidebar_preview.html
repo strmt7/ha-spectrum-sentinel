@@ -68,6 +68,19 @@
         })) },
       });
     }
+    if (mode === 'controller') {
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
+        trends: [], ble_signal_history: [],
+        receiver_paths: { version: 1, rows: [
+          { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Controller 1', state: 'reported', family: 'zwave',
+            at: now - 4, check_age_s: 4, basis: 'cache_check', rx: 120, tx: 58, dropped_rx: 0, dropped_tx: 0,
+            background_dbm: [[0, -89], [1, -92]], background_average_dbm: [[0, -94], [1, -90]],
+            background_status: [[2, 'saturated'], [3, 'unavailable']], background_updated_ms: 1800000000000,
+            nak: 2, can: 0, timeout_ack: 3, timeout_response: 0, timeout_callback: 0 },
+        ] },
+      });
+    }
     if (mode === 'diagnostics') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', state: 'reported',
         at: now - 4, check_age_s: 4, basis: 'cache_check' };

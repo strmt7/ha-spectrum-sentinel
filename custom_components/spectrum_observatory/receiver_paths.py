@@ -27,7 +27,21 @@ _POWER_REPORTING = frozenset({"learning", "observing", "candidate", "elevated"})
 _MESH_FIELDS = {
     "mesh": (),
     "zigbee": ("rssi_dbm", "lqi"),
-    "zwave": ("tx", "rx", "dropped_tx", "dropped_rx", "background_dbm"),
+    "zwave": (
+        "tx",
+        "rx",
+        "dropped_tx",
+        "dropped_rx",
+        "nak",
+        "can",
+        "timeout_ack",
+        "timeout_response",
+        "timeout_callback",
+        "background_dbm",
+        "background_average_dbm",
+        "background_status",
+        "background_updated_ms",
+    ),
     "matter": (),
     "matter_thread": (
         "channels",
