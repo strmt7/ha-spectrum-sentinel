@@ -378,6 +378,7 @@ class ReceiverPathTests(unittest.TestCase):
             "mode": "passive",
             "scanner_type": "remote",
             "hidden": "fixture-must-not-publish",
+            "connectable": False,
         }
         rows = index(result(ble_scanners=(diagnostic,)))
         self.assertEqual(
@@ -392,8 +393,18 @@ class ReceiverPathTests(unittest.TestCase):
                 "check_age_s": 2,
                 "mode": "passive",
                 "scanner_type": "remote",
+                "connectable": False,
             },
         )
+        for extra in (
+            {"state": "stale"},
+            {"connectable": 1},
+            {"connectable": "private"},
+        ):
+            filtered = index(result(ble_scanners=({**diagnostic, **extra},)))
+            self.assertNotIn(
+                "connectable", filtered["ble_scanner", "ha", "BLE scanner 1"]
+            )
         self.assertEqual(rows["rf_power", "relay", None]["state"], "waiting")
 
     def test_wifi_interface_flags_remain_context_not_coverage(self):

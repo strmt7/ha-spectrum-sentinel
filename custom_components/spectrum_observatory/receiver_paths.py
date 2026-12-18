@@ -185,6 +185,8 @@ def _ble_scanner_path(row):
     detail = {"check_age_s": row["check_age_s"]}
     if state in ("reported", "no_selected", "partial"):
         detail.update({k: row[k] for k in ("mode", "scanner_type") if k in row})
+        if row["source"] and type(row.get("connectable")) is bool:
+            detail["connectable"] = row["connectable"]
     if state == "reported" and "selected_age_s" in row:
         detail["selected_age_s"] = row["selected_age_s"]
     return _path(

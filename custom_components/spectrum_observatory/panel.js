@@ -861,6 +861,7 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <p id="ble-connections" class="muted" hidden></p>
             <dl class="ble-stats numeric"><div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
@@ -1155,15 +1156,19 @@
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
   function scannerSummary(ble, paths) {
-    if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return '';
+    if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
-    if (!rows.length) return '';
+    if (!rows.length) return {};
     if (ble.state === 'partial' || rows.length !== ble.scanners ||
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
-        new Set(rows.map(row => row.source)).size !== rows.length) return ' · Scanner check incomplete';
+        new Set(rows.map(row => row.source)).size !== rows.length) return { selection: ' · Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;
-    return ' · HA selected records from ' + num(selected) + ' of ' + num(rows.length) +
-      (rows.length === 1 ? ' scanner' : ' scanners');
+    const total = num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
+    const selection = ' · HA selected records from ' + num(selected) + ' of ' + total;
+    // A missing flag must not turn a legacy scanner into an advertisement-only one.
+    if (!rows.every(row => typeof row.connectable === 'boolean')) return { selection };
+    const count = rows.filter(row => row.connectable).length;
+    return { selection, connections: 'Connection support · ' + num(count) + ' of ' + total + '. Free slots unknown.' };
   }
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
@@ -1970,7 +1975,10 @@
         ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
-      this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
+      const scanners = online ? scannerSummary(data.ble, paths) : {};
+      this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') : 'Unavailable');
+      this.$('ble-connections').hidden = !scanners.connections;
+      this.#text('ble-connections', scanners.connections ?? '');
       const status = meshStatus(online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Inspect failed setup' : 'Inspect unloaded entries');
       for (const [id, visible] of [
@@ -2599,7 +2607,9 @@
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0
               ? `HA-selected record ${age(0, row.selected_age_s)}` : '';
-            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), selected].filter(Boolean).join(' · ');
+            const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
+              : row.connectable === false ? 'Advertisements only' : '';
+            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), support, selected].filter(Boolean).join(' · ');
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;

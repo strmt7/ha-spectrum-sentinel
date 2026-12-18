@@ -491,6 +491,7 @@ class _Scanner:
     after: float | None
     mode: str | None
     scanner_type: str | None
+    connectable: bool | None
 
 
 def _summarize_bluetooth(
@@ -626,12 +627,22 @@ class BluetoothCache:
             kind = _scanner_field(
                 scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
-            candidates[source] = (fingerprint, mode, kind)
+            # HA registers connection support independently of scanning mode.
+            try:
+                connectable = getattr(scanner, "connectable", None)
+            except _SCANNER_ERRORS:
+                connectable = None
+            candidates[source] = (
+                fingerprint,
+                mode,
+                kind,
+                connectable if type(connectable) is bool else None,
+            )
 
         partial = partial or len(candidates) != scanners
         # A partial roster cannot release absent aliases. Reserve them even
         # when doing so leaves no room to identify a newly observed proxy.
-        keys = {key for key, _, _ in candidates.values()}
+        keys = {candidate[0] for candidate in candidates.values()}
         aliases = {
             key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
@@ -640,14 +651,14 @@ class BluetoothCache:
             slot for slot in range(1, MAX_BLE_SCANNERS + 1) if slot not in occupied
         )
         registered = {}
-        for source, (key, mode, kind) in candidates.items():
+        for source, (key, mode, kind, connectable) in candidates.items():
             if key not in aliases:
                 slot = next(slots, None)
                 if slot is None:
                     continue
                 aliases[key] = (slot, self._roster_checked)
             slot, after = aliases[key]
-            registered[source] = _Scanner(slot, after, mode, kind)
+            registered[source] = _Scanner(slot, after, mode, kind, connectable)
         self._aliases = aliases
         if partial:
             return registered, "partial"
@@ -777,6 +788,8 @@ class BluetoothCache:
                     row["mode"] = scanner.mode
                 if scanner.scanner_type is not None:
                     row["scanner_type"] = scanner.scanner_type
+                if scanner.connectable is not None:
+                    row["connectable"] = scanner.connectable
             rows.append(row)
         if self._scanner_state:
             rows.append(

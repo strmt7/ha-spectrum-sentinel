@@ -130,7 +130,8 @@ Do not use the private Node test package's version as the release number.
    `(previous, current]`, not packet counts. At most 120 checks over
    20 minutes are retained. Preserve gaps, invalidation on a stale check,
    clock anomalies, opt-out and unload. Never replace missing RSSI with
-   zero. See [Bluetooth scanner paths](bluetooth-scanner-paths.md).
+   zero. See [Bluetooth scanner paths](bluetooth-scanner-paths.md) and
+   [registered connection support](bluetooth-scanner-paths.md#registered-connection-support).
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
    signals with a 120-second report lifetime. `last_reported` means HA
    received a write, not that RF acquisition happened then. After a

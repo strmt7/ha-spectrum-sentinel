@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e62f06728e54d9dd2ae1e8da1caa958700371ce25b98e78fa7195e82b93b1b61",
+    "chars": 63303,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bd1cf8af065bff1787f59ffa48418c06e04fb86bd8419bbac8c10af351020f32",
+    "chars": 25505,
+    "reviewable": true
+  },
+  {
+    "url": "https://esphome.io/components/bluetooth_proxy/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bca23215e87cdca8752ac0807d7e80d4a764f38a113db3183a36716773db5de2",
+    "chars": 100087,
+    "reviewable": true
+  }
+]

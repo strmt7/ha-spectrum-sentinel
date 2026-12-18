@@ -2034,6 +2034,35 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
 });
 
+test('Bluetooth connection support is independent of scanning mode, selection and free slots', async t => {
+  const active = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', connectable: false};
+  const passive = {...active, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', connectable: true};
+  const snapshot = {...empty, ble: {state: 'fresh', count: 1, scanners: 2}, receiver_paths: pathView(active, passive)};
+  const { root, setViewer } = mount(t, () => snapshot);
+  const summary = root.getElementById('ble-connections');
+  const rows = root.getElementById('coverage-rows');
+  const refresh = async () => { root.getElementById('refresh').click(); await tick(); };
+  await tick();
+  assert.equal(summary.hidden, false);
+  assert.match(summary.textContent, /1 of 2 scanners.*Free slots unknown/);
+  assert.match(rows.children[0].textContent, /Active mode.*Advertisements only/);
+  assert.match(rows.children[1].textContent, /Passive mode.*Supports connections/);
+  for (const extra of [{connectable: 1}, {connectable: undefined}, {state: 'stale'}, {source: active.source}, {state: 'partial'}]) {
+    snapshot.receiver_paths = pathView(active, {...passive, ...extra});
+    await refresh();
+    assert.ok(summary.hidden);
+    assert.equal(summary.textContent, '');
+    if (extra.state === 'stale' || 'connectable' in extra) assert.doesNotMatch(rows.textContent, /Supports connections/);
+  }
+  snapshot.receiver_paths = pathView(active, {...passive, connectable: false});
+  await refresh();
+  assert.match(summary.textContent, /0 of 2 scanners/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(summary.textContent, '');
+  assert.equal(rows.childElementCount, 0);
+});
+
 test('Bluetooth receiver paths distinguish HA-selected records, registrations and stale checks', async t => {
   const seen = { kind: 'ble_scanner', scope: 'ha', source: 'BLE scanner 1', state: 'reported', at: empty.at + 60, basis: 'check', check_age_s: 3, selected_age_s: 9, mode: 'active', scanner_type: 'usb' };
   const noMatch = { ...seen, source: 'BLE scanner 2', state: 'no_selected', scanner_type: 'remote', mode: 'passive' };

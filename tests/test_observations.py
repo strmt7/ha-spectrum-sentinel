@@ -144,12 +144,14 @@ class BluetoothCheckTests(unittest.TestCase):
         wall = 1_800_000_000
         a = SimpleNamespace(
             source="fixture-private-adapter",
+            connectable=False,
             current_mode=SimpleNamespace(value="active"),
             details=SimpleNamespace(scanner_type=SimpleNamespace(value="usb")),
             name="private fixture name",
         )
         b = SimpleNamespace(
             source="fixture-private-proxy",
+            connectable=True,
             current_mode="unknown-mode-metadata",
             details=SimpleNamespace(scanner_type=SimpleNamespace(value="remote")),
         )
@@ -173,6 +175,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "selected_age_s": 58,
                 "mode": "active",
                 "scanner_type": "usb",
+                "connectable": False,
             },
         )
         self.assertEqual(
@@ -183,6 +186,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "at": wall,
                 "check_age_s": 0,
                 "scanner_type": "remote",
+                "connectable": True,
             },
         )
         self.assertEqual(cache.snapshot(100)["count"], 2)
@@ -202,7 +206,9 @@ class BluetoothCheckTests(unittest.TestCase):
         for row in cache.scanner_paths(141):
             self.assertEqual(row["state"], "stale")
             self.assertEqual(row["check_age_s"], 40)
-            self.assertFalse({"mode", "scanner_type", "selected_age_s"} & row.keys())
+            self.assertFalse(
+                {"mode", "scanner_type", "selected_age_s", "connectable"} & row.keys()
+            )
 
     def test_confirmed_removal_drops_a_scanner_and_its_old_selection(self):
         a = SimpleNamespace(source="fixture-source-a", current_mode="passive")
@@ -300,6 +306,10 @@ class BluetoothCheckTests(unittest.TestCase):
             current_mode = "passive"
 
             @property
+            def connectable(self):
+                raise RuntimeError("proxy disconnected")
+
+            @property
             def details(self):
                 raise RuntimeError("proxy disconnected")
 
@@ -316,6 +326,23 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual([row["state"] for row in rows], ["no_selected", "reported"])
         self.assertEqual(rows[0]["mode"], "passive")
         self.assertNotIn("scanner_type", rows[0])
+        self.assertNotIn("connectable", rows[0])
+
+    def test_scanner_capability_requires_a_current_boolean_registration(self):
+        cache = BluetoothCache(enabled=True)
+        scanner = SimpleNamespace(source="fixture", current_mode="passive")
+        for now, flag in enumerate((True, 1, False, 0, "true", None, True), 100):
+            scanner.connectable = flag
+            cache.record(
+                [], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+            )
+            [row] = cache.scanner_paths(now)
+            self.assertEqual(row["source"], "BLE scanner 1")
+            if type(flag) is bool:
+                self.assertIs(row["connectable"], flag)
+            else:
+                self.assertNotIn("connectable", row)
+            self.assertNotIn("connectable", cache.snapshot(now))
 
     def test_caps_scanner_and_cache_work_without_claiming_no_match(self):
         cache = BluetoothCache(enabled=True)

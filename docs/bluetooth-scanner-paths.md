@@ -138,6 +138,37 @@ shortened window at 320 CSS pixels. No physical suspend is required.
 
 This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
+## Registered connection support
+
+In **Radio sources → Bluetooth nearby**, administrators can see how many
+scanners Home Assistant registers as able to connect. The count appears
+only for a complete, current list with a boolean `connectable` flag on
+every scanner. If one flag is unknown, the other scanners keep their
+individual labels in **Receiver paths**. A stale check hides the flags.
+Older integrations can omit the field. The general advertiser count and
+signal history continue to work without it.
+
+| Scanner label | What Home Assistant reports |
+| --- | --- |
+| Supports connections | This registration supports connections. A particular device may still be unreachable or all connection slots occupied. |
+| Advertisements only | This registration supplies advertisements without a connection path. It can still provide the selected record. |
+
+[Scanning mode](https://www.home-assistant.io/integrations/bluetooth/)
+and [connection support](https://contributors.home-assistant.io/core/integrations/bluetooth/#connectable-and-non-connectable)
+are independent. For example, [ESPHome proxies](https://esphome.io/components/bluetooth_proxy/)
+configure GATT connections separately from active scanning. No slot query,
+connection attempt, mode change or additional cache pass is performed.
+
+The [habluetooth 7.2.1 source distribution](https://pypi.org/project/habluetooth/7.2.1/)
+matched SHA-256 `be759a6e968d847146ff0c1d0b1ec0fa121f41ebf70a84db53e0c750c40ae3f1`.
+The [scanner constructor](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L82-L98)
+stores the flag separately from the mode. The [manager registration](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L2083-L2101)
+uses it independently of slot allocation. See [page receipts](evidence/bleconnect/receipts.json).
+The [isolated Core fixture](../tests/ha_smoke.py) uses two advertisement-only
+scanners and a third connectable registration. [Dashboard tests](../tests/panel.test.mjs)
+exercise mixed modes, incomplete lists, zero support and loss of admin access.
+These checks do not qualify physical adapters or establish connection success.
+
 ## Sources
 
 [1] <https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/api.py>

@@ -342,6 +342,12 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const status = root.querySelector('#ble-status');
   status.closest('section').scrollIntoView({block: 'center', behavior: 'instant'});
   await frame();
+  const support = root.querySelector('#ble-connections');
+  if (support.hidden || !support.textContent.includes('1 of 2 scanners') ||
+      support.scrollWidth > support.clientWidth + 1 || support.getBoundingClientRect().top < 40 ||
+      !root.querySelector('#coverage-rows').textContent.includes('Advertisements only') ||
+      !root.querySelector('#coverage-rows').textContent.includes('Supports connections'))
+    return next('Bluetooth scanner capability summary missing or clipped');
   if (!status.textContent.includes('timing changed') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||

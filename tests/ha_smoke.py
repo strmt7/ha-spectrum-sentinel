@@ -627,7 +627,10 @@ async def check_scanner_selection(hass, admin, ids, entry):
             # scanner count still come from the isolated manager.
             newcomer_id = "02:00:00:00:01:03"
             newcomer = BaseHaRemoteScanner(
-                newcomer_id, newcomer_id, current_mode=BluetoothScanningMode.AUTO
+                newcomer_id,
+                newcomer_id,
+                connectable=True,
+                current_mode=BluetoothScanningMode.AUTO,
             )
             registrations.append(manager.async_register_scanner(newcomer))
             survivor = next(
@@ -656,6 +659,12 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert second["source"] == not_selected["source"]
             assert third["source"] == "BLE scanner 3" and third["mode"] == "auto"
             assert newcomer_id not in json.dumps(restored)
+            assert first["connectable"] is False and second["connectable"] is False
+            assert third["connectable"] is True
+            assert "connectable" not in restored["ble"]
+            print(
+                "PASS: scanner connection support stayed separate from scanning mode and selected advertisements"
+            )
             registrations.pop()()
             print(
                 "PASS: incomplete proxy list kept aliases reserved and recovered without a second discovery pass"
@@ -731,6 +740,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert not stale["trends"] and not stale["ble_signal_history"]
                 assert stale["ble"]["state"] == "stale"
                 assert scanner_rows(stale)[0]["state"] == "stale"
+                assert "connectable" not in scanner_rows(stale)[0]
                 assert hass.states.get(sensor).state == "unavailable"
                 assert list(
                     bluetooth.async_discovered_service_info(hass, connectable=False)
