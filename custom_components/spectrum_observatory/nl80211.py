@@ -226,7 +226,7 @@ def native_available():
     ) and callable(getattr(socket.socket, "recvmsg", None))
 
 
-def _kernel_dump(family, command, ifindex, deadline, *, peer=None):
+def _kernel_dump(family, command, ifindex, deadline, *, peer=None, wdev=None):
     control = family == GENL_ID_CTRL and command == CTRL_GET_FAMILY and ifindex is None
     interfaces = family > GENL_ID_CTRL and command == GET_INTERFACE and ifindex is None
     phy_inventory = family > GENL_ID_CTRL and command == GET_WIPHY and ifindex is None
@@ -241,11 +241,17 @@ def _kernel_dump(family, command, ifindex, deadline, *, peer=None):
         raise ValueError(
             "Only read-only Wi-Fi dumps and targeted station queries are allowed"
         )
+    if wdev is not None and not (cached and type(wdev) is int and 0 <= wdev < 1 << 64):
+        raise ValueError("Wireless device selectors require a cached Wi-Fi dump")
     if not native_available():
         raise OSError(errno.EAFNOSUPPORT, "Generic Netlink requires Linux")
     data = _GENL.pack(command, 2 if control else 1, 0)
     if phy_inventory:
         data += _NLA.pack(_NLA.size, SPLIT_WIPHY_DUMP)
+    elif wdev is not None:
+        # cfg80211 can match either selector on the same PHY. Sending
+        # IFINDEX as well could select a new interface using the old index.
+        data += _NLA.pack(_NLA.size + _U64.size, WDEV) + _U64.pack(wdev)
     elif ifindex is not None:
         data += _NLA.pack(_NLA.size + _U32.size, IFINDEX) + _U32.pack(ifindex)
     if peer is not None:
@@ -319,6 +325,13 @@ def _scalar(attrs, key, layout):
         if value is not None and len(value) == layout.size
         else None
     )
+
+
+def _device_id(attrs):
+    identity = _scalar(attrs, WDEV, _U64)
+    if WDEV in attrs and identity is None:
+        raise OSError(errno.EPROTO, "Invalid wireless device identifier")
+    return identity
 
 
 def _read_scoped(message, command, index, wdev, attribute):
@@ -434,10 +447,14 @@ def _survey(messages, index, wdev):
 def _requester(dump, budget):
     until = time.monotonic() + budget
 
-    def request(family, cmd, ifindex=None, *, peer=None):
+    def request(family, cmd, ifindex=None, *, peer=None, wdev=None):
         deadline = min(until, time.monotonic() + DUMP_TIMEOUT)
         if deadline <= time.monotonic():
             raise TimeoutError("Wi-Fi inventory timed out")
+        if wdev is not None:
+            if peer is not None:
+                raise ValueError("A cache dump cannot target a station")
+            return dump(family, cmd, ifindex, deadline, wdev=wdev)
         if peer is not None:
             return dump(family, cmd, ifindex, deadline, peer=peer)
         return dump(family, cmd, ifindex, deadline)
@@ -470,17 +487,17 @@ def read_snapshot(*, dump=_kernel_dump):
         if index is not None and 0 < index <= 0x7FFFFFFF:
             if index in indexes:
                 raise OSError(errno.EPROTO, "Duplicate Wi-Fi interface")
-            indexes[index] = _scalar(attrs, WDEV, _U64)
+            indexes[index] = _device_id(attrs)
     snapshots = []
     for index in sorted(indexes)[:MAX_INTERFACES]:
         wdev = indexes[index]
         try:
-            records = _records(request(family, GET_SCAN, index), index, wdev)
+            records = _records(request(family, GET_SCAN, index, wdev=wdev), index, wdev)
         except OSError:
             records = None
         issue = None
         try:
-            survey = _survey(request(family, GET_SURVEY, index), index, wdev)
+            survey = _survey(request(family, GET_SURVEY, index, wdev=wdev), index, wdev)
         except OSError as err:
             survey = None
             if isinstance(err, TimeoutError):
@@ -716,10 +733,13 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
     msg = messages[0]
     if len(msg) < _GENL.size or msg[0] != NEW_STATION:
         raise OSError(errno.EPROTO, "Unexpected station response")
-    attrs = _unique_fields(memoryview(msg)[_GENL.size :], (IFINDEX, MAC, STA_INFO))
+    attrs = _unique_fields(
+        memoryview(msg)[_GENL.size :], (IFINDEX, MAC, STA_INFO, WDEV)
+    )
     if (
         attrs is None
         or _scalar(attrs, IFINDEX, _U32) != index
+        or (WDEV in attrs and _device_id(attrs) != wdev)
         or attrs.get(MAC) != peer
         or STA_INFO not in attrs
     ):
@@ -799,7 +819,7 @@ def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
         ):
             if index in interfaces:
                 ambiguous.add(index)
-            interfaces[index] = _scalar(info, WDEV, _U64)
+            interfaces[index] = _device_id(info)
     links = []
     for index in sorted(interfaces)[:MAX_INTERFACES]:
         if index in ambiguous:
@@ -807,14 +827,18 @@ def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
             continue
         wdev = interfaces[index]
         try:
-            peers = _associated_bss(request(family, GET_SCAN, index), index, wdev)
+            peers = _associated_bss(
+                request(family, GET_SCAN, index, wdev=wdev), index, wdev
+            )
             if peers is None or len(peers) > 1:
                 link = StationLink(index, "ambiguous")
             elif peers:
                 ((peer, frequency_khz),) = peers
                 response = request(family, GET_STATION, index, peer=peer)
                 link = _station_link(response, index, wdev, peer, frequency_khz)
-                after = _associated_bss(request(family, GET_SCAN, index), index, wdev)
+                after = _associated_bss(
+                    request(family, GET_SCAN, index, wdev=wdev), index, wdev
+                )
                 if after != peers:
                     raise OSError(
                         errno.EAGAIN, "Association changed during station read"

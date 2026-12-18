@@ -6,7 +6,7 @@ import sys
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.spectrum_observatory import nl80211, observations
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
@@ -62,7 +62,9 @@ class KernelFixture:
         self.wdev = 70
         self.active, self.busy = 1000, 400
 
-    def dump(self, family, cmd, ifindex, _deadline):
+    def dump(self, family, cmd, ifindex, _deadline, *, wdev=None):
+        if wdev != (self.wdev if cmd in (32, 50) else None):
+            raise AssertionError((cmd, wdev))
         self.calls.append((family, cmd, ifindex))
         if (family, cmd) == (16, 3):
             return [genl(1, number(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
@@ -388,11 +390,75 @@ class NetlinkTests(unittest.TestCase):
         self.assertEqual(iface["survey"], stable)
         self.assertEqual(iface["channels"][0]["frequency_mhz"], 915.005)
 
+    def test_wire_selects_only_the_discovered_device_or_legacy_index(self):
+        fake = MagicMock()
+        fake.__enter__.return_value = fake
+        fake.getsockname.return_value = (321, 0)
+        fake.recvmsg.return_value = (
+            packet(3, struct.pack("=i", 0), seq=1),
+            [],
+            0,
+            (0, 0),
+        )
+        with (
+            patch.object(nl80211.socket, "AF_NETLINK", 16, create=True),
+            patch.object(nl80211.socket, "MSG_TRUNC", 0x20, create=True),
+            patch.object(nl80211.socket, "socket", return_value=fake),
+        ):
+            for cmd in (32, 50):
+                for identity in (None, 0, (0x12345678 << 32) | 70, 2**64 - 1):
+                    with self.subTest(cmd=cmd, identity=identity):
+                        fake.sendto.reset_mock()
+                        nl80211._kernel_dump(
+                            FAMILY, cmd, 8, time.monotonic() + 1, wdev=identity
+                        )
+                        fake.sendto.assert_called_once()
+                        request, destination = fake.sendto.call_args.args
+                        self.assertEqual(destination, (0, 0))
+                        selector = (
+                            number(3, 8)
+                            if identity is None
+                            else number(153, identity, "Q")
+                        )
+                        self.assertEqual(request[16:], genl(cmd, selector))
+
+    def test_device_selector_cannot_expand_the_command_allowlist(self):
+        for command, index, identity in (
+            (32, 8, True),
+            (50, 8, -1),
+            (32, 8, 2**64),
+            (50, None, 70),
+            (5, None, 70),
+            (33, 8, 70),
+            (1, None, 70),
+        ):
+            with (
+                self.subTest(command=command, identity=identity),
+                self.assertRaises(ValueError),
+            ):
+                nl80211._kernel_dump(
+                    FAMILY, command, index, time.monotonic() + 1, wdev=identity
+                )
+
+    def test_malformed_identity_cannot_silently_switch_to_index(self):
+        kernel = KernelFixture()
+        kernel.wdev = None
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] == 5:
+                return [rows[0] + number(153, 70)]
+            return rows
+
+        with self.assertRaises(OSError):
+            nl80211.read_snapshot(dump=dump)
+        self.assertEqual(len(kernel.calls), 2)
+
     def test_multiple_operating_channels_are_not_one_survey(self):
         kernel = KernelFixture()
 
-        def dump(*args):
-            rows = kernel.dump(*args)
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
             if args[1] == nl80211.GET_SURVEY:
                 rows.append(genl(51, attr(84, number(1, 5180) + attr(3))))
             return rows
@@ -436,8 +502,8 @@ class NetlinkTests(unittest.TestCase):
     def test_explicit_kernel_interface_scope_mismatch_cannot_be_reported(self):
         kernel = KernelFixture()
 
-        def dump(family, cmd, ifindex, deadline):
-            rows = kernel.dump(family, cmd, ifindex, deadline)
+        def dump(family, cmd, ifindex, deadline, **kwargs):
+            rows = kernel.dump(family, cmd, ifindex, deadline, **kwargs)
             if cmd == nl80211.GET_SCAN:
                 return [row + number(nl80211.IFINDEX, 9) for row in rows]
             if cmd == nl80211.GET_SURVEY:
@@ -488,6 +554,38 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reused_index_between_cache_and_survey_cannot_bridge_counters(self):
+        kernel = KernelFixture()
+        identity = (17 << 32) | 70
+        kernel.wdev = identity
+        counters = {}
+        read = nl80211.read_snapshot
+
+        def dump(*args, **kwargs):
+            if args[1] == 50 and kernel.active == 2000:
+                self.assertEqual(kwargs, {"wdev": identity})
+                kernel.wdev += 1
+                raise OSError(errno.ENODEV, "original device removed")
+            return kernel.dump(*args, **kwargs)
+
+        with patch.object(
+            nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)
+        ):
+            await observations._read_native_cache(counters)
+            self.assertTrue(counters)
+            kernel.active = 2000
+            interrupted = await observations._read_native_cache(counters)
+            [row] = interrupted["interfaces"]
+            self.assertEqual(row["survey_issue"], "unavailable")
+            self.assertEqual(row["survey"], [])
+            self.assertTrue(row["channels"])
+            self.assertEqual(counters, {})
+            kernel.active = 3000
+            replacement = await observations._read_native_cache(counters)
+            [survey] = replacement["interfaces"][0]["survey"]
+            self.assertIsNone(survey["busy_pct"])
+            self.assertEqual(survey["busy_issue"], "baseline")
+
     async def test_native_survey_outcome_is_scoped_and_recovers_without_a_retry(self):
         from custom_components.spectrum_observatory.observations import (
             _read_native_cache,
@@ -496,8 +594,8 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         kernel = KernelFixture()
         real_read = nl80211.read_snapshot
 
-        def dump(*args):
-            result = kernel.dump(*args)
+        def dump(*args, **kwargs):
+            result = kernel.dump(*args, **kwargs)
             if args[1] == nl80211.GET_SURVEY:
                 if isinstance(outcome, OSError):
                     raise outcome

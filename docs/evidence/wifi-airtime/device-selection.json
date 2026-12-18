@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.195.tar.xz",
+    "sha256": "b0199736e06457d8d255956ddf57a7585cc875ec4d44745c6665a2ab9ab61a86",
+    "net/wireless/nl80211.c": "e6b375defe509dba2c3f7314c613c44b1aa0c527944bce256d6215f0336ba6ff",
+    "__cfg80211_wdev_from_attrs": 67,
+    "nl80211_prepare_wdev_dump": 986,
+    "nl80211_dump_scan": 10405,
+    "nl80211_dump_survey": 10532,
+    "nl80211_send_survey": 10453
+  },
+  {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz",
+    "sha256": "9996dbb27157f37ead16b49d64fef540a5a49e87165aeb129dd088d1dfc18f3a",
+    "net/wireless/nl80211.c": "7574cd6c40c32b1d09b358b59531319a54a6e3533ccd7c4389c9eac75e5788d1",
+    "__cfg80211_wdev_from_attrs": 67,
+    "nl80211_prepare_wdev_dump": 987,
+    "nl80211_dump_scan": 10629,
+    "nl80211_dump_survey": 10769,
+    "nl80211_send_survey": 10690
+  },
+  {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.68.tar.xz",
+    "sha256": "9d7f704852de64d324b3583de3c639762895dfb4a00ef788a7109ac6591e340b",
+    "net/wireless/nl80211.c": "2d1122380e3406a0b75606444f899502afe4399b518ab039a8786f0de29a8fc0",
+    "__cfg80211_wdev_from_attrs": 67,
+    "nl80211_prepare_wdev_dump": 1156,
+    "nl80211_dump_scan": 11823,
+    "nl80211_dump_survey": 11963,
+    "nl80211_send_survey": 11884
+  },
+  {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.165.tar.xz",
+    "sha256": "d843e7bf83dda952fd3630f3eca90130898c96727af8801eaf12b5b27d6b4d08",
+    "net/wireless/nl80211.c": "b51f5125e0d9d8ec1c3bc7e9a9c1683977304751d8a89ae09d5dae061aea6d8e",
+    "__cfg80211_wdev_from_attrs": 67,
+    "nl80211_prepare_wdev_dump": 987,
+    "nl80211_dump_scan": 10524,
+    "nl80211_dump_survey": 10651,
+    "nl80211_send_survey": 10572
+  },
+  {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
+    "sha256": "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae",
+    "net/wireless/nl80211.c": "4bdbc5a0ac61747fdf9bbe6615de6e22dff976216ea05e6157fbabc7c7cfb133",
+    "__cfg80211_wdev_from_attrs": 68,
+    "nl80211_prepare_wdev_dump": 1252,
+    "nl80211_dump_scan": 12584,
+    "nl80211_dump_survey": 12724,
+    "nl80211_send_survey": 12645
+  }
+]

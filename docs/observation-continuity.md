@@ -352,6 +352,32 @@ unavailable. The integration does not install software, elevate privileges
 or change the container's device visibility. See the
 [documentation receipts](evidence/wifi-airtime/transport-receipts.json).
 
+## Interface replacement during a read
+
+Linux can reuse a network interface index while Core is refreshing. The
+native reader selects the wireless device by its complete 64-bit WDEV
+when available for both the cached access points and channel survey.
+It also uses this selector on both sides of an associated station read.
+The targeted station request still uses the interface index and associated
+peer. Returned identifiers must agree with the inventory when present.
+
+The [five Linux source archives](evidence/wifi-airtime/device-selection.json)
+show why sending both selectors can be misleading. In
+`net/wireless/nl80211.c`, both dump handlers call
+`nl80211_prepare_wdev_dump`. Its initial lookup calls
+`__cfg80211_wdev_from_attrs`, which can accept an index match on the same
+physical radio before checking the wireless device identifier. Survey
+replies include the index and omit WDEV. Selecting by WDEV alone avoids
+accepting that index match. This adds no queries or retries.
+
+A missing WDEV leaves the index-only path available without cross-sample
+survey deltas. A malformed WDEV invalidates the inventory. Losing the
+device during a survey clears its counter baseline. These reads cannot
+guarantee an atomic snapshot or detect reuse of both identifiers.
+`tests/test_nl80211.py` checks the wire bytes and simulates device loss.
+`tests/ha_smoke.py` checks the same transition through Core's WebSocket
+snapshot, including the absence of stale survey evidence.
+
 ## Wi-Fi driver restrictions
 
 A radio can list 24 centers, mark six disabled and require radar detection

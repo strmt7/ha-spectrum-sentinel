@@ -1341,17 +1341,62 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     async def unexpected_iw(*args):
         raise AssertionError(f"Core attempted an unnecessary iw command {args}")
 
-    def snapshot(active, local, extension, wdev):
-        return [
-            kernel.InterfaceSnapshot(
-                4,
-                (),
-                kernel.SurveyCounters(
-                    5180, None, active, None, bss_rx=local, ext_busy=extension
-                ),
-                wdev,
-            )
+    # Exercise the actual parser and selector choice with synthetic UAPI frames.
+    read_snapshot = kernel.read_snapshot
+    base = (17 << 32) | 42
+    samples = iter(
+        [
+            (base, 100, 30, 18),
+            (base, 200, 45, 18),
+            (base + 1, 300, 90, 35),
+            (base + 1, None, None, None),
+            (base + 2, 400, 95, 40),
+            None,
         ]
+    )
+
+    def attr(key, data):
+        size = len(data) + 4
+        return struct.pack("=HH", size, key) + data + bytes(-size % 4)
+
+    def message(command, *attrs):
+        return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
+
+    def snapshot():
+        sample = next(samples)
+        operations = []
+        interface = attr(3, struct.pack("=I", 4))
+
+        def dump(family, command, index, deadline, *, wdev=None):
+            operations.append(command)
+            if (family, command) == (16, 3):
+                return [
+                    message(1, attr(1, struct.pack("=H", 42)), attr(2, b"nl80211\0"))
+                ]
+            assert family == 42
+            if command == 5:
+                return (
+                    []
+                    if sample is None
+                    else [
+                        message(7, interface, attr(153, struct.pack("=Q", sample[0])))
+                    ]
+                )
+            identity, active, local, extension = sample
+            assert index == 4 and wdev == identity
+            if command == 32:
+                return []
+            assert command == 50
+            if active is None:
+                raise OSError("device removed during survey")
+            info = attr(1, struct.pack("=I", 5180)) + attr(3, b"")
+            for key, value in ((4, active), (11, local), (6, extension)):
+                info += attr(key, struct.pack("=Q", value))
+            return [message(51, interface, attr(84, info))]
+
+        result = read_snapshot(dump=dump)
+        assert operations == ([3, 5] if sample is None else [3, 5, 32, 50])
+        return result
 
     with (
         patch.object(integration, "run_iw", new=unexpected_iw),
@@ -1359,15 +1404,10 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         patch.object(
             kernel,
             "read_snapshot",
-            side_effect=[
-                snapshot(100, 30, 18, 42),
-                snapshot(200, 45, 18, 42),
-                snapshot(300, 90, 35, 43),
-                [],
-            ],
+            side_effect=snapshot,
         ) as read,
     ):
-        for index in range(4):
+        for index in range(6):
             await runtime.async_refresh()
             view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert read.call_count == index + 1, "Opening the panel caused another read"
@@ -1381,10 +1421,14 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 for r in view["receiver_paths"]["rows"]
                 if r["kind"] == "wifi_survey" and r["scope"] == "core"
             ]
-            if index == 3:
+            if index == 5:
                 assert not observer["interfaces"] and not paths
                 continue
             [interface] = observer["interfaces"]
+            if index == 3:
+                assert interface["survey_issue"] == "unavailable"
+                assert not interface["survey"] and not paths
+                continue
             [survey] = interface["survey"]
             assert survey["busy_pct"] is None and survey["noise_dbm"] is None
             if index == 1:

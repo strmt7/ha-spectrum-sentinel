@@ -58,7 +58,9 @@ class Kernel:
         self.reply: list[bytes] | OSError = [station()]
         self.calls = []
 
-    def query(self, family, cmd, index, _deadline, *, peer=None):
+    def query(self, family, cmd, index, _deadline, *, peer=None, wdev=None):
+        if wdev != (WDEV if cmd == 32 else None):
+            raise AssertionError((cmd, wdev))
         self.calls.append((family, cmd, index, peer))
         if (family, cmd, index, peer) == (16, 3, None, None):
             return [message(1, n(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
@@ -78,6 +80,21 @@ class Kernel:
 
 
 class StationTests(unittest.TestCase):
+    def test_optional_station_identity_must_match_the_selected_device(self):
+        for identity, expected in (
+            (n(153, WDEV, "Q"), "reported"),
+            (n(153, WDEV + 1, "Q"), "unavailable"),
+            (n(153, WDEV), "unavailable"),
+            (n(153, WDEV, "Q") * 2, "unavailable"),
+        ):
+            with self.subTest(identity=identity):
+                kernel = Kernel()
+                kernel.reply = [station() + identity]
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(row.state, expected)
+                if expected == "unavailable":
+                    self.assertIsNone(row.tx_retries)
+
     def test_conflicting_interface_identity_never_selects_last_device(self):
         kernel = Kernel()
         kernel.interfaces.insert(

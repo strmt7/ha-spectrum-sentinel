@@ -642,8 +642,11 @@ without requiring access-point records or a busy counter. The
 [additional channel times](observation-continuity.md#additional-channel-times)
 include local BSS reception and extension-channel occupancy where reported.
 [Core prefers native Linux reads](observation-continuity.md#wi-fi-reader-selection)
-to preserve optional counters even when `iw` is installed. Hardware accuracy
-remains unqualified.
+to preserve optional counters even when `iw` is installed.
+[Device selection](observation-continuity.md#interface-replacement-during-a-read)
+now covers interface reuse within a refresh. The Core fixture exercises
+the parser through the panel with synthetic kernel messages. Hardware
+accuracy remains unqualified.
 
 **18 December 2026 clock follow-up.** [Collector clocks and slot reuse](observation-continuity.md#collector-clocks-and-slot-reuse)
 covers four upload paths, bounded duplicate suppression after eviction
