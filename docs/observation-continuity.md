@@ -82,3 +82,35 @@ inference was added. Existing observer options disable the respective local
 reads. Unload retires the runtime and clears Bluetooth. To roll back the
 display, omit interval explanations and retain the invalid-interval guards.
 No migration is required.
+
+## Relative Wi-Fi signal
+
+On 18 December 2026, paired fixtures exposed missing access-point reports
+when Linux supplied relative strength. With one dBm report and two valid
+relative reports on channel 1, the native reader previously counted one.
+Both readers now count three. The dBm median remains −53 dBm. The two
+relative readings of 0 and 100 have a median of 50 on that adapter's scale.
+Do not compare this scale across adapters or interpret it as a probability,
+airtime, calibrated power or a wideband spectrum.
+
+The [Linux hardware contract](https://docs.kernel.org/driver-api/80211/mac80211.html)
+distinguishes device-dependent values from dBm. The
+[cfg80211 contract](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+defines the increasing 0 through 100 scale. The
+[nl80211 overview](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/nl80211.html)
+identifies the userspace interface. See the [page capture ledger](evidence/competitive-review/wifi-units.json)
+and [research method and attribution](evidence/competitive-review/README.md#scope-and-reproducibility).
+
+Verified against the Linux [UAPI enum](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L5716)
+and [kernel producer](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c)
+via GitHub's file API. Attribute 8 carries an unsigned byte. Attribute 7
+carries hundredths of a dBm. The [iw-ct formatter](https://github.com/greearb/iw-ct/blob/a32e82ee975a09e210fe1d7ba50a426b0b2ec5d7/scan.c)
+shows the text form `signal: 72/100`. Other text formats remain unqualified.
+
+Run the [standard checks](../AGENTS.md). The relative-unit case in
+`tests/test_nl80211.py` exercises both parsers, malformed data, expiry
+and relay validation. The Core harness sends a relative-only channel
+through authenticated ingest and checks the WebSocket reply. The dashboard
+tests cover zero, mixed units, navigation and stale removal. The hosted
+Wi-Fi fixture checks labels in the rendered table. No additional device
+queries, scans, identifiers or changes to RF alarms are required.

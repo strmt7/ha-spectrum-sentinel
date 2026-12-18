@@ -24,6 +24,7 @@
     ['2.4 GHz', 1, 2412, 6, -63, -51], ['2.4 GHz', 6, 2437, 11, -68, -49], ['2.4 GHz', 11, 2462, 3, -71, -61],
     ['5 GHz', 36, 5180, 4, -68, -56], ['5 GHz', 44, 5220, 5, -67, -57], ['5 GHz', 149, 5745, 2, -78, -70],
   ].map(([band, channel, frequency_mhz, count, median_dbm, strongest_dbm]) => ({ band, channel, frequency_mhz, count, median_dbm, strongest_dbm }));
+  Object.assign(observations[0], { median_dbm: null, strongest_dbm: null, relative_signal: { count: 6, median: 55, strongest: 83 } });
   const trends = Array.from({ length: 115 }, (_, i) => {
     const wifi = Math.round(23 + 4 * Math.sin(i * .09) + 2 * Math.cos(i * .37) + i / 25);
     const ble = Math.round(11 + 4 * Math.sin(i * .11 - 1.1) + Math.sin(i * .67) + i / 23);

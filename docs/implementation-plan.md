@@ -557,6 +557,10 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**18 December 2026 follow-up.** The [relative signal fixtures](observation-continuity.md#relative-wi-fi-signal)
+extend both Linux readers, relay validation and the channel table. This is
+software evidence only. No driver or physical receiver is qualified by it.
+
 **Observation maintainer, after PATH-1 and QA-1.** Build a fixture matrix
 around `observations.py`, `nl80211.py`, `wifi_link.py`, `wifi_hardware.py`,
 `wifi_interface_flags.py`, `remote_wifi.py` and the existing cache relay.

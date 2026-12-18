@@ -2093,14 +2093,31 @@ async def run(config_dir):
                         "PASS: admin-only JSON export preserved the original spectrum and reference after receiver recovery"
                     )
 
+                    before_wifi = await ws_call(
+                        admin, next(admin_ids), DOMAIN + "/snapshot"
+                    )
+                    relative = {"count": 2, "median": 42.5, "strongest": 85}
                     remote = {
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
                         "measured_at": time.time(),
                         "backend": "nl80211",
-                        "state": "waiting",
+                        "state": "fresh",
                         "interfaces": [
-                            {"name": "wlan0", "state": "waiting", "channels": []}
+                            {"name": "wlan0", "state": "waiting", "channels": []},
+                            {
+                                "name": "wlan1",
+                                "state": "fresh",
+                                "channels": [
+                                    {
+                                        "frequency_mhz": 2412,
+                                        "count": 2,
+                                        "median_dbm": None,
+                                        "strongest_dbm": None,
+                                        "relative_signal": relative,
+                                    }
+                                ],
+                            },
                         ],
                     }
                     async with client.post(
@@ -2117,6 +2134,15 @@ async def run(config_dir):
                         if row["id"] == "remote-wifi"
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
+                    idle, reporting = remote_snapshot["interfaces"]
+                    assert idle["state"] == "waiting" and remote_snapshot["count"] == 2
+                    [channel] = reporting["channels"]
+                    assert channel["relative_signal"] == relative
+                    assert channel["median_dbm"] is channel["strongest_dbm"] is None
+                    assert snap["alarm"] == before_wifi["alarm"]
+                    print(
+                        "PASS: relative Wi-Fi signal survived authenticated upload and snapshot without dBm conversion"
+                    )
                     runtime = entry.runtime_data
                     started.clear()
                     release.clear()

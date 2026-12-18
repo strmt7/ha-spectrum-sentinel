@@ -82,9 +82,9 @@ third-party components keep their own licenses.
   the HA discovery cache, including reports already
   received from compatible proxies. No new scanners, active scan requests,
   packet contents or per-channel energy.[2]
-- **Local or relayed Linux Wi-Fi:** Cached access points and RSSI by primary
-  frequency; operating-channel busy time and noise when the driver provides
-  them. Reads the existing cache through `iw` or through the Linux `nl80211`
+- **Local or relayed Linux Wi-Fi:** Cached access points and signal by primary
+  frequency. Adapters can report dBm or a relative value out of 100.
+  Operating-channel busy time and noise appear when the driver provides them. Reads the existing cache through `iw` or through the Linux `nl80211`
   interface directly. No scan is triggered and no radio settings are
   changed.[3][9][16] Use a Linux relay if Core can't see the device or read the
   cache.
@@ -624,7 +624,15 @@ Wi-Fi relays use `kind: "wifi_cache"`, `source`, `measured_at`, `state`, and an
 `interfaces` list. Optionally report `backend` as `iw`, `nl80211` or `null`;
 reports from older relays remain valid. Each interface has `name`, `state`, and
 `channels`; each channel has `frequency_mhz`, `count`, `median_dbm` and
-`strongest_dbm`. An optional `survey` list holds one operating-channel object
+`strongest_dbm`. A channel with relative readings also includes
+`relative_signal` with `count`, `median` and `strongest` on a 0–100 scale.
+The channel count includes both groups. Only absolute readings contribute
+to dBm statistics. Both dBm fields are null when every reading is relative.
+Upgrade the integration before updating a relay that reports relative
+signals. Older receivers of these reports require numeric dBm fields.
+See [signal units and fixtures](docs/observation-continuity.md#relative-wi-fi-signal).
+
+An optional `survey` list holds one operating-channel object
 with `frequency_mhz`, `noise_dbm`, and `busy_pct`; unknown values are `null`. An
 observer reports `fresh` only with fresh channel rows, `waiting` when its cache
 has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or

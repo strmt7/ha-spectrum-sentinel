@@ -24,6 +24,26 @@ _NODE_STATES = {
 _INTERFACE_STATES = {"fresh", "waiting", "unavailable"}
 
 
+def _relative_signal(raw, total):
+    """Validate a separate group of integer samples on the kernel 0..100 scale."""
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid relative signal")
+    count = raw.get("count")
+    if type(count) is not int or not 1 <= count <= total:
+        raise ValueError("Invalid relative sample count")
+    middle = _number(raw.get("median"), 0, 100, "relative median")
+    peak = raw.get("strongest")
+    if type(peak) is not int or not middle <= peak <= 100:
+        raise ValueError("Invalid relative peak")
+    if (
+        not (middle * (1 if count % 2 else 2)).is_integer()
+        or (count == 1 and middle != peak)
+        or (count == 2 and middle * 2 < peak)
+    ):
+        raise ValueError("Inconsistent relative median")
+    return {"count": count, "median": middle, "strongest": peak}
+
+
 def _channels(raw):
     if not isinstance(raw, list) or len(raw) > 256:
         raise ValueError("Invalid channel list")
@@ -38,8 +58,21 @@ def _channels(raw):
             raise ValueError("Invalid channel frequency")
         if type(count) is not int or not 1 <= count <= 10_000:
             raise ValueError("Invalid channel count")
-        middle = _number(row.get("median_dbm"), -127, 0, "median_dbm")
-        strongest = _number(row.get("strongest_dbm"), middle, 0, "strongest_dbm")
+        relative = (
+            _relative_signal(row["relative_signal"], count)
+            if "relative_signal" in row
+            else None
+        )
+        if relative and relative["count"] == count:
+            if (
+                row.get("median_dbm") is not None
+                or row.get("strongest_dbm") is not None
+            ):
+                raise ValueError("No dBm samples in a relative-only channel")
+            middle = strongest = None
+        else:
+            middle = _number(row.get("median_dbm"), -127, 0, "median_dbm")
+            strongest = _number(row.get("strongest_dbm"), middle, 0, "strongest_dbm")
         band, channel = wifi_channel(freq)
         seen.add(freq)
         rows.append(
@@ -50,6 +83,7 @@ def _channels(raw):
                 "count": count,
                 "median_dbm": middle,
                 "strongest_dbm": strongest,
+                **({"relative_signal": relative} if relative else {}),
             }
         )
     return sorted(rows, key=lambda row: row["frequency_mhz"])

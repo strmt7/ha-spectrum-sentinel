@@ -545,8 +545,9 @@
             <label for="wifi-busy-meter" id="wifi-busy-label">Reported busy time</label>
             <meter id="wifi-busy-meter" min="0" max="100" value="0"></meter><span id="wifi-busy-value" class="numeric"></span>
           </div>
+          <p id="wifi-scale" class="muted" hidden>Values out of 100 use this adapter’s own scale. Compare them only on this adapter. Counts in parentheses show how many reports used each scale.</p>
           <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
-            <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median RSSI</th><th scope="col">Peak RSSI</th></tr></thead><tbody id="wifi-rows"></tbody></table>
+            <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median signal</th><th scope="col">Peak signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
@@ -682,6 +683,25 @@
     });
   }
 
+  function relativeSignal(row) {
+    const group = row.relative_signal;
+    return boundedInt(group?.count, 1, row.count) && boundedInt(group.strongest, 0, 100) &&
+      Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
+  }
+
+  function wifiSignalCell(row, metric) {
+    const relative = relativeSignal(row);
+    const absolute = row[metric + '_dbm'];
+    if (!relative) return element('td', dbm(absolute));
+    const cell = element('td', '');
+    if (Number.isFinite(absolute)) {
+      cell.append(element('div', dbm(absolute) + ' (' + num(row.count - relative.count) + ')'));
+    }
+    const label = num(relative[metric]) + '/100';
+    cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + num(relative.count) + ')' : label));
+    return cell;
+  }
+
   function observationModel(data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
@@ -696,7 +716,7 @@
       busy: adapters.find(adapter => adapter.measuredBusy),
       noise: adapters.find(adapter => Number.isFinite(adapter.surveyReading?.noise_dbm)),
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
-        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm))),
+        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))),
       power,
     };
     return { wifi, paths, mesh, wifiCount, bleCount, hasPower, sensors, measurements };
@@ -1369,6 +1389,7 @@
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
+      this.$('wifi-scale').hidden = !rows.some(relativeSignal);
       const cacheMessage = observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
@@ -1395,7 +1416,7 @@
         fill.style.width = `${100 * row.count / max}%`;
         meter.append(fill);
         count.append(meter);
-        tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, element('td', dbm(row.median_dbm)), element('td', dbm(row.strongest_dbm)));
+        tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, wifiSignalCell(row, 'median'), wifiSignalCell(row, 'strongest'));
         return tr;
       }));
     }

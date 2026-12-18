@@ -29,6 +29,7 @@ MAX_IW_OUTPUT = 768 * 1024
 _IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}\Z")
 _FREQ = re.compile(r"freq:\s+(\d{1,6})(?:\s+MHz)?")
 _SIGNAL = re.compile(r"signal:\s+(-?\d+(?:\.\d+)?)\s+dBm")
+_RELATIVE = re.compile(r"signal:\s+(\d{1,3})/100")
 _AGE = re.compile(r"last seen:\s+(\d{1,10})\s+ms ago")
 _SURVEY_FREQ = re.compile(r"frequency:\s+(\d{1,6})\s+MHz(\s+\[in use\])?")
 _SURVEY_NOISE = re.compile(r"noise:\s+(-?\d{1,3})\s+dBm")
@@ -59,46 +60,68 @@ def parse_wifi_cache(text: str) -> list[dict]:
 
 def _iw_records(text):
     freq = signal = age = None
+    ambiguous = False
     in_bss = False
     for line in (*text.splitlines(), "BSS end"):
         if line.startswith("BSS "):
-            if freq is not None and signal is not None and age is not None:
+            if (
+                not ambiguous
+                and freq is not None
+                and signal is not None
+                and age is not None
+            ):
                 yield freq, signal, age
             freq = signal = age = None
+            ambiguous = False
             in_bss = True
         elif in_bss:
             line = line.strip()
             if match := _FREQ.fullmatch(line):
                 freq = int(match[1])
-            elif match := _SIGNAL.fullmatch(line):
-                signal = float(match[1])
+            elif line.startswith("signal:"):
+                ambiguous |= signal is not None
+                if match := _SIGNAL.fullmatch(line):
+                    signal = float(match[1])
+                elif match := _RELATIVE.fullmatch(line):
+                    signal = nl80211.RelativeSignal(int(match[1]))
+                else:
+                    ambiguous = True
             elif match := _AGE.fullmatch(line):
                 age = int(match[1])
 
 
 def _summarize_channels(records):
-    groups: dict[int, list[float]] = {}
+    groups: dict[int, tuple[list[float], list[int]]] = {}
     for freq, signal, age in records:
-        if (
+        if not (
             100 <= freq <= 100_000
-            and -127 <= signal <= 0
             and 0 <= age <= WIFI_AGE_MS
             and (freq in groups or len(groups) < 256)
         ):
-            groups.setdefault(freq, []).append(signal)
+            continue
+        if isinstance(signal, nl80211.RelativeSignal):
+            if 0 <= signal.value <= 100:
+                groups.setdefault(freq, ([], []))[1].append(signal.value)
+        elif -127 <= signal <= 0:
+            groups.setdefault(freq, ([], []))[0].append(signal)
     rows = []
-    for freq, values in sorted(groups.items()):
+    for freq, (values, relative) in sorted(groups.items()):
         band, channel = wifi_channel(freq)
-        rows.append(
-            {
-                "band": band,
-                "frequency_mhz": freq,
-                "channel": channel,
-                "count": len(values),
-                "median_dbm": round(median(values), 2),
-                "strongest_dbm": max(values),
+        row = {
+            "band": band,
+            "frequency_mhz": freq,
+            "channel": channel,
+            "count": len(values) + len(relative),
+            "median_dbm": round(median(values), 2) if values else None,
+            "strongest_dbm": max(values, default=None),
+        }
+        if relative:
+            row["relative_signal"] = {
+                "count": len(relative),
+                "median": median(relative),
+                "strongest": max(relative),
             }
-        )
+        rows.append(row)
     return rows
 
 

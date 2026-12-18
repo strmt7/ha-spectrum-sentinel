@@ -91,6 +91,84 @@ class KernelFixture:
 
 
 class NetlinkTests(unittest.TestCase):
+    def test_relative_units_round_trip_without_inventing_dbm(self):
+        from custom_components.spectrum_observatory.observations import (
+            _summarize_channels,
+            parse_wifi_cache,
+        )
+
+        def entry(mhz, signal, age=10):
+            return genl(34, attr(47, number(2, mhz) + signal + number(10, age)))
+
+        def relative(value):
+            return number(8, value, "B")
+
+        records = nl80211._records(
+            [
+                entry(2412, relative(0)),
+                entry(2412, relative(100)),
+                bss(2412, -5300, 10),
+                entry(5180, relative(72)),
+                entry(5180, relative(101)),
+                entry(5180, relative(20) + relative(70)),
+                entry(5180, number(8, 1)),
+                entry(5180, relative(72), 120001),
+                entry(5180, relative(72) + number(7, -4200, "i")),
+            ],
+            8,
+            None,
+        )
+        rows = _summarize_channels(records)
+        self.assertEqual([r["count"] for r in rows], [3, 1])
+        self.assertEqual(
+            rows[0]["relative_signal"], {"count": 2, "median": 50, "strongest": 100}
+        )
+        self.assertEqual(rows[0]["median_dbm"], -53)
+        self.assertIsNone(rows[1]["median_dbm"])
+        self.assertIsNone(rows[1]["strongest_dbm"])
+        text = "".join(
+            f"BSS private\n freq: {freq}\n signal: {signal}\n last seen: 10 ms ago\n"
+            for freq, signal in [
+                (2412, "0/100"),
+                (2412, "100/100"),
+                (2412, "-53 dBm"),
+                (5180, "72/100"),
+                (5180, "101/100"),
+                (5180, "72/10"),
+                (5180, "72/100\n signal: -42 dBm"),
+            ]
+        )
+        self.assertEqual(parse_wifi_cache(text), rows)
+        feed = RemoteWifiFeed()
+
+        def send(channels, at):
+            feed.accept(
+                dict(
+                    source="relay",
+                    measured_at=at,
+                    state="fresh",
+                    interfaces=[dict(name="wifi0", state="fresh", channels=channels)],
+                ),
+                at,
+            )
+
+        send(rows, 1000)
+        self.assertEqual(feed.summary(1000)[0]["interfaces"][0]["channels"], rows)
+        for bad in [
+            None,
+            {},
+            {"count": True, "median": 0, "strongest": 0},
+            {"count": 2, "median": 0, "strongest": 0},
+            {"count": 1, "median": 73, "strongest": 72},
+            {"count": 1, "median": 72, "strongest": 101},
+        ]:
+            with self.assertRaises(ValueError):
+                send([dict(rows[1], relative_signal=bad)], 1001)
+        with self.assertRaises(ValueError):
+            send([dict(rows[1], median_dbm=-70, strongest_dbm=-65)], 1001)
+        self.assertEqual(feed.summary(1001)[0]["count"], 4)
+        self.assertFalse(feed.summary(1046)[0]["interfaces"])
+
     def test_multiple_operating_channels_are_not_one_survey(self):
         kernel = KernelFixture()
 

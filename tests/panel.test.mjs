@@ -724,6 +724,31 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
+test('relative Wi-Fi signal stays on its own scale and expires with the adapter', async t => {
+  const snapshot = structuredClone(live);
+  const source = snapshot.wifi_sources[0];
+  const channel = source.interfaces[0].channels[0];
+  Object.assign(channel, { median_dbm: null, strongest_dbm: null, relative_signal: {count: 2, median: 0, strongest: 0} });
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  root.querySelector('#measure-signal button').click();
+  const table = root.querySelector('#wifi-rows');
+  assert.equal(root.querySelector('#wifi-scale').hidden, false);
+  assert.match(table.textContent, /0\/100/);
+  assert.doesNotMatch(table.textContent, /dBm/);
+  channel.relative_signal = {count: 1, median: 62, strongest: 62};
+  Object.assign(channel, {median_dbm: -57, strongest_dbm: -57});
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(table.textContent, /-57 dBm.*62\/100/s);
+  source.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(table.textContent, '');
+  assert.equal(root.querySelector('#wifi-scale').hidden, true);
+  assert.equal(root.querySelector('#measure-signal').textContent, 'No report');
+});
+
 test('coverage opens a current receiver even if a stale receiver was listed first', async t => {
   const { root, requests } = mount(t, () => ({ ...live, power_sources: [...live.power_sources].reverse() }));
   await tick();

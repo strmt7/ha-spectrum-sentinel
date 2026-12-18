@@ -88,6 +88,10 @@ function verify() {
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
+    const scale = root.querySelector('#wifi-scale');
+    const first = root.querySelector('#wifi-rows tr');
+    if (mode === 'empty' ? !scale.hidden : !visible(scale) || !first?.textContent.includes('55/100') ||
+        !first.textContent.includes('83/100') || first.textContent.includes('dBm')) return fail('Wrong adapter signal scale');
     const busy = root.querySelector('#wifi-busy-viz');
     const meter = root.querySelector('#wifi-busy-meter');
     if (busy.hidden !== (mode === 'empty') || (mode !== 'empty' && (!visible(meter) || meter.value !== 18.2 || meter.max !== 100))) return fail('Wrong busy-time chart');

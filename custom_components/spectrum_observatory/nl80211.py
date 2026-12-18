@@ -24,7 +24,7 @@ IFTYPE_STATION = 2
 WIPHY, WIPHY_BANDS, SPLIT_WIPHY_DUMP = 1, 22, 174
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_OFFSET = 1, 2, 20
-BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SEEN_MS_AGO = 2, 7, 10
+BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
 BSS_MLO_LINK_ID, BSS_MLD_ADDR = 21, 22
 BSS_ASSOCIATED = 1
@@ -51,14 +51,22 @@ DUMP_TIMEOUT = 0.9
 _HEADER = struct.Struct("=IHHII")
 _GENL = struct.Struct("=BBH")
 _NLA = struct.Struct("=HH")
+_U8 = struct.Struct("=B")
 _S8, _U16, _U32, _I32, _U64 = map(struct.Struct, ("=b", "=H", "=I", "=i", "=Q"))
 _ASSOCIATION_KEY = os.urandom(16)
 
 
 @dataclass(frozen=True, slots=True)
+class RelativeSignal:
+    """Unitless Linux BSS signal. Never mix with absolute dBm values."""
+
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
 class InterfaceSnapshot:
     index: int
-    records: tuple[tuple[int, float, int], ...] | None
+    records: tuple[tuple[int, float | RelativeSignal, int], ...] | None
     survey: tuple[int, int | None, int | None, int | None] | None
     wdev: int | None = field(default=None, repr=False)
 
@@ -248,11 +256,30 @@ def _records(messages, index, wdev):
         fields = _read_scoped(msg, NEW_SCAN_RESULTS, index, wdev, BSS)
         if fields is None:
             continue
-        info = _attrs(fields, (BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SEEN_MS_AGO))
+        info = {}
+        for key, raw in _attr_items(fields):
+            if key not in (
+                BSS_FREQUENCY,
+                BSS_SIGNAL_MBM,
+                BSS_SIGNAL_UNSPEC,
+                BSS_SEEN_MS_AGO,
+            ):
+                continue
+            if key in info:
+                # Duplicate fields make this BSS ambiguous. Keep independent rows.
+                info.clear()
+                break
+            info[key] = raw
         freq = _scalar(info, BSS_FREQUENCY, _U32)
         power = _scalar(info, BSS_SIGNAL_MBM, _I32)
         age = _scalar(info, BSS_SEEN_MS_AGO, _U32)
-        if freq is not None and power is not None and age is not None:
+        if freq is None or age is None:
+            continue
+        if BSS_SIGNAL_UNSPEC in info:
+            relative = _scalar(info, BSS_SIGNAL_UNSPEC, _U8)
+            if BSS_SIGNAL_MBM not in info and relative is not None and relative <= 100:
+                valid.append((freq, RelativeSignal(relative), age))
+        elif power is not None:
             valid.append((freq, power / 100, age))
     return tuple(valid)
 
