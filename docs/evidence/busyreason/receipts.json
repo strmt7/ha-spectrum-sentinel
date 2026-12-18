@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "895cc2901d9cc37a9438f0e8a3ff2fd094b90cfeb8648adca0bb569eaaf57c99",
+    "chars": 42145,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/core-api/timekeeping.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4ca1c9efffdd8939e1d7eec86f12577de6da81097412ae913607fa81ecdab317",
+    "chars": 20429,
+    "reviewable": true
+  }
+]

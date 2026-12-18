@@ -462,6 +462,10 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 kernel.active += 100
                 next_read = await read_wifi_cache(run_iw, counters)
                 self.assertIsNone(next_read["interfaces"][0]["survey"][0]["busy_pct"])
+                self.assertEqual(
+                    next_read["interfaces"][0]["survey"][0]["busy_issue"],
+                    "baseline" if identity else "unknown_identity",
+                )
         self.assertEqual(first["backend"], "nl80211")
         self.assertEqual(first["state"], "fresh")
         self.assertEqual(first["count"], 2)
@@ -501,6 +505,15 @@ class RelayTests(unittest.TestCase):
             )
 
         send("iw", 100, survey_issue="imprecise_frequency")
+        for extra in (
+            {"busy_issue": []},
+            {"busy_issue": "private"},
+            {"busy_issue": "no_active_time", "airtime_ms": {"active": 20, "tx": 1}},
+            {"busy_issue": "baseline", "busy_pct": 0},
+            {"busy_issue": "gap", "active_ms": 1, "busy_ms": 0},
+        ):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                send("nl80211", 101, survey=[{"frequency_mhz": 2412, **extra}])
         for backend, issue in (
             ("iw", "denied"),
             ("iw", "not_supported"),

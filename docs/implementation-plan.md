@@ -121,7 +121,8 @@ Do not use the private Node test package's version as the release number.
    covers worker delays and expiry of both driver and interface data.
    A visible PHY need not have an
    active interface. Empty AP results do not negate a valid busy-time
-   sample. See [missing survey explanations](observation-continuity.md#missing-operating-channel-surveys)
+   sample. See [busy counter continuity](observation-continuity.md#busy-counter-continuity),
+   [missing survey explanations](observation-continuity.md#missing-operating-channel-surveys)
    and [local link semantics](local-wifi-links.md).
 3. For Bluetooth, `integration.py:267-293` reuses selected HA cache
    records. `observations.py` bounds processing at 2,048 records and 16

@@ -468,3 +468,35 @@ and [Python error codes](https://docs.python.org/3/library/errno.html).
 recovery and legacy frames. [Core fixtures](../tests/ha_smoke.py) pair
 one adapter's missing survey with another adapter's valid durations.
 These are simulated outcomes, independent of physical driver qualification.
+
+## Busy counter continuity
+
+A driver can supply a survey before an adapter has two comparable readings.
+The optional `survey[0].busy_issue` explains a missing percentage when
+the latest reading contains usable active and busy totals. A noise-only
+reading carries no such explanation. Older relays may omit it.
+
+| Code | Interpretation |
+| --- | --- |
+| `baseline` | First usable busy counter for this interface or first after a missing counter. |
+| `unknown_identity` | No stable interface identity. Repeated reads cannot establish continuity. |
+| `channel_changed` | Operating frequency changed between readings. |
+| `gap` | Elapsed time was nonpositive or at least 40 seconds. |
+| `counters_decreased` | Active or busy total fell. A wrap and a reset can look alike. |
+| `no_active_time` | Neither counter advanced. |
+| `invalid_interval` | Busy time advanced faster than active time or the duration exceeded the accepted range. |
+
+The next ordinary cache read can establish a percentage. A zero busy
+delta with positive valid active time means 0% busy. A missing percentage
+does not. The relay rejects a reason alongside any busy measurement.
+RX and TX can still be valid when only the busy counter loses continuity.
+The panel never requests another sample to fill the gap.
+
+Linux [survey fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+are individually optional. [Channel timing](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html#survey-based-algorithm)
+distinguishes time on channel from busy time. The observer uses its own
+freshness window and accounts for [suspend](https://docs.kernel.org/core-api/timekeeping.html).
+See [source receipts](evidence/busyreason/receipts.json),
+[synthetic counter sequences](../tests/test_observations.py),
+[relay validation](../tests/test_nl80211.py) and [panel tests](../tests/panel.test.mjs).
+These fixtures test software behavior without qualifying a physical adapter.

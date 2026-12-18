@@ -1295,6 +1295,33 @@ test('a denied AP dump can still supply an operating-channel survey', async t =>
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-95/);
 });
 
+test('busy counter explanations expire and never substitute for a percentage', async t => {
+  const local = live.wifi_sources[0];
+  const survey = { frequency_mhz: 5180, noise_dbm: -90 };
+  const source = { ...local, interfaces: [{ ...local.interfaces[0], survey: [survey] }] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const status = root.querySelector('#wifi-survey');
+  for (const [code, label] of [
+    ['baseline', /second busy time/], ['gap', /comparison window/],
+    ['no_active_time', /No new active/], ['channel_changed', /Channel changed/],
+    ['counters_decreased', /Counters decreased/], ['invalid_interval', /Inconsistent/],
+    ['unknown_identity', /stable interface ID/], ['__proto__', /busy time not reported/],
+  ]) {
+    survey.busy_issue = code;
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.match(status.textContent, label);
+    assert.match(status.textContent, /-90/);
+    assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
+  }
+  survey.busy_issue = 'baseline';
+  source.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(status.textContent, '');
+});
+
 test('Wi-Fi draws cached channel counts and measured busy time on separate scales', async t => {
   const { root } = mount(t, () => live);
   await tick();

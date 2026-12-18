@@ -2495,6 +2495,14 @@ async def run(config_dir):
                                 ],
                             },
                             {
+                                "name": "wlan2",
+                                "state": "waiting",
+                                "channels": [],
+                                "survey": [
+                                    {"frequency_mhz": 5180, "busy_issue": "baseline"}
+                                ],
+                            },
+                            {
                                 "name": "wlan1",
                                 "state": "fresh",
                                 "survey_issue": "not_supported",
@@ -2525,7 +2533,15 @@ async def run(config_dir):
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
                     assert remote_snapshot["station"] == remote["station"]
-                    idle, reporting = remote_snapshot["interfaces"]
+                    idle, warming, reporting = remote_snapshot["interfaces"]
+                    [baseline] = warming["survey"]
+                    assert (
+                        baseline["busy_issue"] == "baseline"
+                        and baseline["busy_pct"] is None
+                    )
+                    print(
+                        "PASS: busy counter baseline survived authenticated relay without a percentage"
+                    )
                     assert idle["state"] == "waiting" and remote_snapshot["count"] == 2
                     assert idle["survey"] == [
                         {

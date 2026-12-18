@@ -462,6 +462,29 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(previous, {})
 
+    def test_busy_explanations_preserve_independent_receive_time(self):
+        point = None
+        for now, mhz, active, busy, rx, issue, received in (
+            (1, 2412, 100, None, 1, None, None),
+            (2, 2412, 110, 40, 2, "baseline", 1),
+            (3, 2412, 120, 10, 4, "counters_decreased", 2),
+            (4, 2412, 120, 10, 4, "no_active_time", None),
+            (5, 2412, 121, 20, 5, "invalid_interval", 1),
+            (6, 5180, 130, 20, 6, "channel_changed", None),
+            (46, 5180, 140, 21, 7, "gap", None),
+            (47, 5180, 150, 21, 8, None, 1),
+        ):
+            with (
+                self.subTest(now=now),
+                patch.object(observations, "monotonic", return_value=now),
+            ):
+                [row], point = observations._survey_reading(
+                    mhz, -90, active, busy, rx, None, point
+                )
+                self.assertEqual(row.get("busy_issue"), issue)
+                self.assertEqual(row.get("airtime_ms", {}).get("rx"), received)
+                self.assertEqual(row["busy_pct"], 0 if now == 47 else None)
+
     async def test_cache_and_relay_use_only_consecutive_survey_intervals(self):
         async def iw(*args):
             if args == ("dev",):
@@ -573,6 +596,8 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 result = await read_wifi_cache(run, previous)
                 self.assertEqual(result["count"], 2)
                 survey = result["interfaces"][0]["survey"]
+                if not identity:
+                    self.assertEqual(survey[0]["busy_issue"], "unknown_identity")
                 self.assertEqual(
                     survey[0]["busy_pct"] if survey else "absent", expected
                 )
@@ -643,7 +668,14 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         first = await read_wifi_cache(run, previous)
         self.assertEqual(
             first["interfaces"][0]["survey"],
-            [{"frequency_mhz": 2412, "noise_dbm": -95, "busy_pct": None}],
+            [
+                {
+                    "frequency_mhz": 2412,
+                    "noise_dbm": -95,
+                    "busy_pct": None,
+                    "busy_issue": "baseline",
+                }
+            ],
         )
         active, busy = 2000, 650
         second = await read_wifi_cache(run, previous)

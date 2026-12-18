@@ -9,6 +9,7 @@ from .measurements import bounded_number as _number
 from .nl80211 import MAX_CHAINS
 from .observations import (
     _IFACE,
+    BUSY_ISSUES,
     MAX_INTERFACES,
     SURVEY_ISSUES,
     WIFI_BACKENDS,
@@ -127,6 +128,20 @@ def _survey(raw):
         if interval is None or (rate is not None and rate != interval["busy_pct"]):
             raise ValueError("Invalid Wi-Fi survey interval")
         clean.update(interval)
+    if "busy_issue" in row:
+        issue = row["busy_issue"]
+        if (
+            clean["busy_pct"] is not None
+            or not isinstance(issue, str)
+            or issue not in BUSY_ISSUES
+            or (
+                "airtime_ms" in row
+                and issue
+                in {"unknown_identity", "channel_changed", "gap", "no_active_time"}
+            )
+        ):
+            raise ValueError("Invalid Wi-Fi busy time explanation")
+        clean["busy_issue"] = issue
     if "airtime_ms" in row:
         times = row["airtime_ms"]
         if (

@@ -154,7 +154,7 @@ def _wifi_reading(state, interfaces=(), *, backend=None):
     }
 
 
-def _survey(text, previous):
+def _survey(text, previous, *, identity_known=True):
     """Use the operating channel only. Reset deltas after counter or channel changes."""
     frequency = noise = None
     times = {}
@@ -184,6 +184,7 @@ def _survey(text, previous):
         times.get("receive"),
         times.get("transmit"),
         previous,
+        identity_known=identity_known,
     )
 
 
@@ -212,8 +213,41 @@ class _SurveyPoint:
     counters: dict[str, int]
 
 
+BUSY_ISSUES = frozenset(
+    {
+        "unknown_identity",
+        "baseline",
+        "channel_changed",
+        "gap",
+        "counters_decreased",
+        "no_active_time",
+        "invalid_interval",
+    }
+)
+
+
+def _comparison_issue(point, previous, identity_known):
+    if not identity_known:
+        return "unknown_identity"
+    if previous is None:
+        return "baseline"
+    if previous.frequency != point.frequency:
+        return "channel_changed"
+    if not 0 < point.checked - previous.checked < WIFI_STALE_S:
+        return "gap"
+    return None
+
+
 def _survey_reading(
-    frequency, noise, active_time, busy_time, receive, transmit, previous
+    frequency,
+    noise,
+    active_time,
+    busy_time,
+    receive,
+    transmit,
+    previous,
+    *,
+    identity_known=True,
 ):
     if frequency is None or not 100 <= frequency <= 100_000:
         return [], None
@@ -231,12 +265,12 @@ def _survey_reading(
     if point is None and noise is None:
         return [], None
     row = {"frequency_mhz": frequency, "noise_dbm": noise, "busy_pct": None}
-    if (
-        point is not None
-        and previous is not None
-        and previous.frequency == frequency
-        and 0 < checked - previous.checked < WIFI_STALE_S
-    ):
+    if point is None:
+        return [row], None
+    issue = _comparison_issue(point, previous, identity_known)
+    if "busy" in counters and (issue or "busy" not in previous.counters):
+        row["busy_issue"] = issue or "baseline"
+    if issue is None:
         active = point.active - previous.active
         # A missing or reset direction cannot supply a delta. Other counters
         # on the same channel may still be comparable.
@@ -248,6 +282,12 @@ def _survey_reading(
             if key == "busy":
                 if interval := survey_interval(active, delta):
                     row.update(interval)
+                elif active < 0 or delta < 0:
+                    row["busy_issue"] = "counters_decreased"
+                elif active == delta == 0:
+                    row["busy_issue"] = "no_active_time"
+                else:
+                    row["busy_issue"] = "invalid_interval"
             elif valid_duration(active, delta):
                 airtime[key] = delta
         if airtime:
@@ -290,7 +330,11 @@ async def _read_native_cache(previous):
         )
         key = (snap.index, snap.wdev)
         survey, counts = (
-            _survey_reading(*snap.survey, old.get(key)) if snap.survey else ([], None)
+            _survey_reading(
+                *snap.survey, old.get(key), identity_known=snap.wdev is not None
+            )
+            if snap.survey
+            else ([], None)
         )
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
@@ -363,7 +407,9 @@ async def read_wifi_cache(run, previous=None):
         issue = None
         try:
             survey, point = _survey(
-                await run("dev", name, "survey", "dump"), old.get(names[name])
+                await run("dev", name, "survey", "dump"),
+                old.get(names[name]),
+                identity_known=names[name] is not None,
             )
         except OSError as err:
             issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"

@@ -1060,6 +1060,15 @@
       return row;
     });
   }
+  const busyIssues = new Map([
+    ['unknown_identity', 'Cannot match readings without a stable interface ID'],
+    ['baseline', 'Waiting for a second busy time reading'],
+    ['channel_changed', 'Channel changed · waiting for another reading'],
+    ['gap', 'Readings outside the comparison window'],
+    ['counters_decreased', 'Counters decreased · starting a new interval'],
+    ['no_active_time', 'No new active time on this channel'],
+    ['invalid_interval', 'Inconsistent channel timing'],
+  ]);
   const surveyIssues = new Map([
     ['not_supported', 'Linux reported that this channel survey request is unsupported.'],
     ['denied', 'Linux denied access to the channel survey.'],
@@ -1991,7 +2000,7 @@
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
-      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : issue);
+      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : issue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
