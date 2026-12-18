@@ -568,7 +568,8 @@ or hardware claim follows from these checks.
 
 **18 December 2026 survey follow-up.** [Operating-channel busy time](observation-continuity.md#wi-fi-busy-time)
 preserves interval durations through both Linux readers, the optional relay
-and the dashboard. Existing percentage-only relays cannot recover precision
+and the dashboard. The selected observer wraps above the reading and the
+selector puts the interface first for narrow screens. Existing percentage-only relays cannot recover precision
 already lost at the sender.
 
 **18 December 2026 frequency follow-up.** The [offset and signed mBm fixtures](observation-continuity.md#linux-frequency-offsets)

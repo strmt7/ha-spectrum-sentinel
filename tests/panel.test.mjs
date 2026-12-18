@@ -908,11 +908,15 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   assert.deepEqual(values(), ['Reported', 'No report', 'Reported', 'Reported']);
   root.querySelector('#measure-busy button').click();
   assert.equal(root.querySelector('#wifi-select').value, local.id + ':other');
+  assert.equal(root.querySelector('#wifi-observer').textContent, local.id + ' / other');
+  assert.match(root.querySelector('#wifi-select').selectedOptions[0].textContent, /^other/);
   assert.equal(root.querySelector('#wifi-busy-meter').value, 0);
   assert.equal(root.activeElement.id, 'wifi-title');
   root.querySelector('#tab-overview').click();
   root.querySelector('#measure-signal button').click();
   assert.equal(root.querySelector('#wifi-select').value, local.id + ':wifi0');
+  assert.equal(root.querySelector('#wifi-observer').textContent, local.id + ' / wifi0');
+  assert.equal(root.querySelector('#wifi-observer').childElementCount, 0);
   root.querySelector('#tab-overview').click();
   iface.survey[0] = { frequency_mhz: 2412, busy_pct: 101, noise_dbm: -89 };
   snapshot.power_sources = [{ state: 'unknown' }];
@@ -1127,6 +1131,7 @@ for (const [page, control, data] of [
     poll();
     await tick();
     assert.ok(field.closest('[hidden]'));
+    if (control === 'wifi-select') assert.equal(root.querySelector('#wifi-observer').textContent, '');
     assert.equal(root.activeElement, root.getElementById('tab-' + page));
     assert.equal(requests.length, 2);
   });

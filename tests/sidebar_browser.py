@@ -290,6 +290,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const meter = root.querySelector('#wifi-busy-meter');
   const detail = root.querySelector('#wifi-survey');
+  const observer = root.querySelector('#wifi-observer');
+  if (!fits(observer) || observer.textContent !== 'Home Assistant / Radio 1' ||
+      !root.querySelector('#wifi-select').selectedOptions[0].textContent.startsWith('Radio 1'))
+    return next('Selected observer is ambiguous');
   detail.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   if (!fits(document.documentElement) || !fits(detail) || !fits(root.querySelector('#wifi-busy-viz')) ||

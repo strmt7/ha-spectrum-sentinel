@@ -404,6 +404,7 @@
       .section-top { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .section-top p { font-size: .91rem; margin-top: 5px; }
       .control { display: grid; gap: 4px; font-size: .84rem; font-weight: 620; min-width: 0; max-width: 100%; }
+      .section-top:has(#wifi-observer) > div { min-width: 0; max-width: 100%; }
       .control select { max-width: 100%; min-width: min(160px,100%); }
       .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
@@ -695,7 +696,7 @@
       <div id="page-sources" class="source-page" role="tabpanel" aria-labelledby="tab-sources" tabindex="0" hidden>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
-          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted">Recently cached access points, not airtime.</p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select"></select></label></div>
+          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted capture-note" id="wifi-observer" hidden></p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-survey" class="muted subtle" style="margin-top:12px" hidden></p>
           <p id="wifi-empty" class="muted empty">No Wi-Fi observer is reporting.</p>
@@ -856,7 +857,7 @@
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
-      key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`,
+      key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
       ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
     })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
     return observers.map(observed => {
@@ -1640,7 +1641,9 @@
         || observers.find(item => item.measuredBusy || Number.isFinite(item.surveyReading?.noise_dbm))
         || observers.find(item => item.state === 'fresh') || observers[0];
       this.$('wifi-control').hidden = !observers.length;
-      this.#select(this.$('wifi-select'), observers.map(item => [item.key, item.label]), observed?.key ?? '');
+      this.$('wifi-observer').hidden = !observed;
+      this.#text('wifi-observer', observed?.label ?? '');
+      this.#select(this.$('wifi-select'), observers.map(item => [item.key, item.option ?? item.label]), observed?.key ?? '');
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
