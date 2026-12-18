@@ -692,7 +692,11 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       !preview.textContent.includes('RSSI -86 to -62 dBm · 3 devices') ||
       !preview.textContent.includes('LQI 0 to 157 · 7 devices') ||
       !preview.textContent.includes('Devices with readings · 8') ||
-      !preview.textContent.includes('2 routers · 5 end devices · 1 unclassified') ||
+      [...preview.querySelectorAll('meter')].map(m => m.value + '/' + m.max).join('|') !== '2/8|5/8|1/8' ||
+      [...preview.querySelectorAll('.bar-list li')].some(item => {
+        const [label, meter, count] = [...item.children].map(el => el.getBoundingClientRect());
+        return label.right > meter.left || meter.right > count.left || count.right > box.right;
+      }) ||
       !root.querySelector('#coverage-rows').textContent.includes('Devices with readings · 8') ||
       !preview.textContent.includes('Coordinator configuration') ||
       !preview.textContent.includes('Network channel 15') || !preview.textContent.includes('Transmit setting 0 dBm') ||

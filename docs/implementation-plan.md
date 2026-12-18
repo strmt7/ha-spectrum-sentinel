@@ -700,6 +700,11 @@ if only cache-check time exists, graph availability, not new measurements.
 | Matter | Thread CCA and [cached roles](evidence/matter-replay/README.md#cached-thread-roles), Wi-Fi RSSI and reported version with a matching channel, Ethernet presence | Active route, border router identity or maximum radio capabilities |
 | Managed signals | Explicit source, unit and HA write | RF sample time |
 
+In the ZHA preview, role bars use the distinct device count as their
+denominator. They show how many cached entries supplied either metric.
+The [phone check](../tests/sidebar_browser.py) exercises labels and
+counts at 320 CSS pixels and 125% root text.
+
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
 found no per-field measurement time in generic combined state. Skip automatic
 ingestion. The external feed now protects against repeated timestamps after

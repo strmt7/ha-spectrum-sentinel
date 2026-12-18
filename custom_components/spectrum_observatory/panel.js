@@ -216,21 +216,21 @@
   function zigbeeRoles(row) {
     const roles = row.device_roles;
     if (row.family !== 'zigbee' || row.state !== 'reported' || !roles || typeof roles !== 'object' ||
-        Array.isArray(roles) || Object.keys(roles).length !== 3) return [];
+        Array.isArray(roles) || Object.keys(roles).length !== 3) return null;
     const {routers, end_devices: ends, unknown} = roles;
-    if (![routers, ends, unknown].every(n => boundedInt(n, 0, 256)) || !(routers || ends)) return [];
+    if (![routers, ends, unknown].every(n => boundedInt(n, 0, 256)) || !(routers || ends)) return null;
     const counts = [];
     if (rangeText(row.rssi_dbm, -128, 0)) counts.push(row.rssi_reports);
     if (rangeText(row.lqi, 0, 255)) counts.push(row.lqi_reports);
     const total = routers + ends + unknown;
     if (!counts.length || !counts.every(n => boundedInt(n, 1, total)) ||
-        total > Math.min(256, counts.reduce((sum, n) => sum + n, 0))) return [];
-    return [
-      'Devices with readings · ' + num(total),
-      [routers && num(routers) + (routers === 1 ? ' router' : ' routers'),
-        ends && num(ends) + (ends === 1 ? ' end device' : ' end devices'),
-        unknown && num(unknown) + ' unclassified'].filter(Boolean).join(' · '),
-    ];
+        total > Math.min(256, counts.reduce((sum, n) => sum + n, 0))) return null;
+    const groups = [['Routers', routers], ['End devices', ends], ['Unclassified', unknown]].filter(([, n]) => n);
+    return { total, groups, heading: 'Devices with readings · ' + num(total) };
+  }
+  function zigbeeRoleSummary(row) {
+    const roles = zigbeeRoles(row);
+    return roles ? [roles.heading, ...roles.groups.map(([label, count]) => label + ' ' + num(count))] : [];
   }
   const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
   const wifiVersionNames = ['a', 'b', 'g', 'n', 'ac', 'ax', 'ah'];
@@ -485,8 +485,9 @@
       #setup-preview strong { color: var(--wave); }
       #setup-preview small { font-size: .85rem; color: var(--muted); line-height: 1.4; }
       #mesh-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-      #mesh-preview li { display: grid; gap: .3rem; padding: .8rem 0; }
-      #mesh-preview li + li { border-top: 1px solid var(--line); }
+      #mesh-preview .bar-list { grid-template-columns: minmax(0, 1.4fr) minmax(2rem, 1fr) auto; margin: 0; }
+      #mesh-preview > li { display: grid; gap: .3rem; padding: .8rem 0; }
+      #mesh-preview > li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
       #mesh-preview .node-reading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; }
@@ -2003,8 +2004,19 @@
             }
             item.append(reading);
           }
-          const [heading, roles] = zigbeeRoles(row);
-          if (heading) item.append(element('small', heading), element('span', roles));
+          const roles = zigbeeRoles(row);
+          if (roles) {
+            const { heading, groups, total } = roles;
+            const bars = element('ul', '');
+            bars.className = 'bar-list';
+            bars.setAttribute('aria-label', heading);
+            for (const [label, count] of groups) {
+              const bar = meterRow(label, count, total, num(count));
+              bar.querySelector('meter').setAttribute('aria-valuetext', num(count) + ' of ' + num(total));
+              bars.append(bar);
+            }
+            item.append(element('small', heading), bars);
+          }
           const settings = zigbeeSettings(row);
           if (settings.length) {
             item.append(element('small', 'Coordinator configuration'),
@@ -2703,7 +2715,7 @@
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (setupFailed(row)) tr.dataset.meshFailed = '';
-          detail = [...meshReadings(row), ...zigbeeRoles(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

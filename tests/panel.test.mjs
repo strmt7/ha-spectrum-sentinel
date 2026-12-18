@@ -2482,23 +2482,26 @@ test('ZHA device roles count distinct contributors across both metrics and clear
     await tick();
   };
   await tick();
-  for (const view of views) assert.match(view.textContent, /Devices with readings · 4.*1 router · 2 end devices · 1 unclassified/);
+  for (const view of views) assert.match(view.textContent, /Devices with readings · 4.*Routers\s*1.*End devices\s*2.*Unclassified\s*1/);
+  const meters = () => [...views[0].querySelectorAll('meter')];
+  assert.deepEqual(meters().map(m => [m.value,m.max,m.getAttribute('aria-valuetext')]),
+    [[1,4,'1 of 4'],[2,4,'2 of 4'],[1,4,'1 of 4']]);
   for (const bad of [null, [], {...roles, unknown:true}, {...roles, routers:3}, {...roles, end_devices:0},
                      {...roles, private:1}, {routers:0,end_devices:0,unknown:4}]) {
     await refresh({device_roles:bad});
     for (const view of views) {
       assert.match(view.textContent, /Cached RSSI/);
-      assert.doesNotMatch(view.textContent, /Devices with readings|unclassified|private/);
+      assert.doesNotMatch(view.textContent, /Devices with readings|Unclassified|private/);
     }
   }
   for (const change of [{state:'stale'}, {state:'no_data'}, {family:'matter_wifi'}, {lqi_reports:null}, {lqi:[-1,2]}]) {
     await refresh(change);
-    for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|unclassified/);
+    for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|Unclassified/);
   }
   await refresh({});
   setViewer({id:'limited',is_admin:false});
   await tick();
-  for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|unclassified/);
+  for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|Unclassified/);
 });
 
 test('ZHA settings stay separate from received signal and survive only current checks', async t => {
