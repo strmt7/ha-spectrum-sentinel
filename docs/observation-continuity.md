@@ -88,7 +88,7 @@ No migration is required.
 On 18 December 2026, paired fixtures exposed missing access-point reports
 when Linux supplied relative strength. With one dBm report and two valid
 relative reports on channel 1, the native reader previously counted one.
-Both readers now count three. The dBm median remains âˆ’53 dBm. The two
+Both readers now count three. The dBm median remains −53 dBm. The two
 relative readings of 0 and 100 have a median of 50 on that adapter's scale.
 Do not compare this scale across adapters or interpret it as a probability,
 airtime, calibrated power or a wideband spectrum.
@@ -131,12 +131,12 @@ On 18 December 2026 we checked [iw 6.17](https://www.kernel.org/pub/software/net
 See the [page receipts](evidence/competitive-review/wifi-centers.json)
 and [research method and attribution](evidence/competitive-review/README.md#scope-and-reproducibility).
 
-- In `scan.c` lines 2691â€“2695 the suffix is the raw offset. Thus the
+- In `scan.c` lines 2691–2695 the suffix is the raw offset. Thus the
   text `2412.0` means 2412 MHz and `2412.5` means 2412.005 MHz.
   This interpretation applies only to that tool's unlabelled cache field.
   JSON relays use decimal MHz directly.
 - At line 2714, signed quotient and remainder can yield `-53.-05` for
-  âˆ’5305 mBm. Both that form and conventional âˆ’53.05 dBm are supported.
+  −5305 mBm. Both that form and conventional −53.05 dBm are supported.
 - In `survey.c` line 45 the output only gives whole MHz. A matching
   fractional center in the fresh cache suppresses the ambiguous survey and
   clears its baseline. If the cache lacks that evidence, the text reader
