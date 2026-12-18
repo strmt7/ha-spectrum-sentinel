@@ -158,6 +158,153 @@ test('hidden mount, reconnect and remount share one listener and one eligible re
   assert.deepEqual(listeners(remove), listeners(add));
 });
 
+test('returning from another app withholds the alarm, age and live views until a new snapshot', async t => {
+  const { root, setHidden, calls, requests } = stalledPanel(t, 'spectrum');
+  const get = id => root.getElementById(id);
+  calls[0].resolve({ ...live, receiver_health: { state: 'reporting', expected: 1, reporting: 1, receivers: [] } });
+  await tick();
+  assert.match(get('signal-status').textContent, /Sustained/);
+  assert.equal(get('receiver-watch').hidden, false);
+  get('bin').focus();
+  setHidden(true);
+  setHidden(false);
+  assert.equal(requests.length, 2);
+  assert.equal(get('receiver-watch').hidden, true);
+  assert.equal(get('as-of').textContent, '');
+  assert.equal(get('strip').dataset.tone, 'quiet');
+  assert.match(get('signal-status').textContent, /Updating/);
+  for (const id of ['page-overview', 'page-spectrum', 'page-surveys', 'page-sources']) {
+    assert.ok(get(id).parentElement.closest('[hidden]'));
+  }
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  calls[1].resolve(empty);
+  await tick();
+  assert.equal(get('page-spectrum').closest('[hidden]'), null);
+  assert.equal(get('rf-body').hidden, true);
+  assert.doesNotMatch(get('signal-status').textContent, /Sustained|Updating/);
+});
+
+test('page cache and freeze events coalesce, ignore old work and detach from the owning window', async t => {
+  const { node, root, calls, polls, deadlines, setHidden } = stalledPanel(t);
+  const fire = (target, name) => target.dispatchEvent(new dom.window.Event(name));
+  const page = name => fire(dom.window, name);
+  page('pageshow');
+  assert.equal(calls.length, 1);
+  page('pagehide');
+  fire(document, 'freeze');
+  assert.equal(polls.size, 0);
+  assert.equal(deadlines.size, 0);
+  fire(document, 'resume');
+  assert.equal(calls.length, 1);
+  setHidden(true);
+  page('pageshow');
+  assert.equal(calls.length, 1);
+  setHidden(false);
+  page('pageshow');
+  assert.equal(calls.length, 2);
+  assert.equal(polls.size, 1);
+  calls[1].resolve(empty);
+  calls[0].resolve(live);
+  await tick();
+  assert.doesNotMatch(root.getElementById('signal-status').textContent, /Sustained/);
+  fire(document, 'freeze');
+  assert.equal(polls.size, 0);
+  fire(document, 'resume');
+  assert.equal(calls.length, 3);
+  assert.equal(polls.size, 1);
+  node.remove();
+  page('pagehide');
+  page('pageshow');
+  fire(document, 'resume');
+  assert.equal(calls.length, 3);
+  assert.equal(polls.size, 0);
+});
+
+test('sleeping performance clock cannot revive an overdue snapshot or export', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  t.mock.method(performance, 'now', () => 1);
+  const { root, calls, refresh, deadlines } = stalledPanel(t);
+  calls[0].resolve({ ...live, recent_rises: [exportRise] });
+  await tick();
+  let created = 0;
+  dom.window.URL.createObjectURL = () => { created++; return 'blob:unexpected'; };
+  dom.window.URL.revokeObjectURL = () => {};
+  root.querySelector('#rises-rows button').click();
+  refresh.click();
+  wall += 8000;
+  calls[1].resolve(exportFile);
+  await tick();
+  assert.equal(created, 0);
+  assert.match(root.getElementById('evidence-status').textContent, /did not respond/);
+  calls[2].resolve(live);
+  await tick();
+  assert.match(root.getElementById('signal-status').textContent, /Unavailable/);
+  assert.equal(deadlines.size, 0);
+});
+
+test('focus after a wall clock jump updates once and preserves a prepared historical download', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  t.mock.method(performance, 'now', () => 10);
+  const { root, calls, setHidden, node } = stalledPanel(t, 'events');
+  const focus = () => dom.window.dispatchEvent(new dom.window.Event('focus'));
+  const snapshot = { ...live, recent_rises: [exportRise] };
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:history';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve(snapshot);
+  await tick();
+  root.querySelector('#rises-rows button').click();
+  calls[1].resolve(exportFile);
+  await tick();
+  focus();
+  assert.equal(calls.length, 2);
+  wall -= 60000;
+  focus();
+  focus();
+  assert.equal(calls.length, 3);
+  assert.equal(root.getElementById('readings').hidden, true);
+  assert.equal(root.getElementById('evidence-save').closest('[hidden]'), null);
+  calls[2].resolve(snapshot);
+  await tick();
+  setHidden(true);
+  wall += 60000;
+  focus();
+  assert.equal(calls.length, 3);
+  setHidden(false);
+  assert.equal(calls.length, 4);
+  calls[3].resolve(snapshot);
+  await tick();
+  assert.deepEqual(revoked, []);
+  assert.equal(root.getElementById('evidence-save').href, 'blob:history');
+  node.remove();
+  assert.deepEqual(revoked, ['blob:history']);
+});
+
+test('delayed poll after sleep retires a stalled request without freeing its transport slot', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  t.mock.method(performance, 'now', () => 10);
+  const { root, calls, polls, poll, deadlines } = stalledPanel(t);
+  calls[0].resolve(live);
+  await tick();
+  poll();
+  wall += 60000;
+  poll();
+  assert.equal(calls.length, 3);
+  assert.equal(polls.size, 1);
+  assert.equal(deadlines.size, 1);
+  assert.match(root.getElementById('signal-status').textContent, /Updating/);
+  calls[1].resolve(live);
+  await tick();
+  assert.match(root.getElementById('signal-status').textContent, /Updating/);
+  calls[2].resolve(empty);
+  await tick();
+  assert.equal(root.getElementById('page-overview').closest('[hidden]'), null);
+  assert.doesNotMatch(root.getElementById('signal-status').textContent, /Updating|Sustained/);
+});
+
 test('hide retires the snapshot deadline and pending selection, retaining the latest source', async t => {
   const { root, requests, calls, setHidden, deadlines, polls, poll, refresh } = stalledPanel(t, 'spectrum');
   calls[0].resolve(live);

@@ -192,6 +192,13 @@ customer installation, external receiver or real-world data.
 
 ### UI-1: Stop hidden polls
 
+**Return from background.** [Panel recovery](scoped-snapshots.md#returning-to-the-panel)
+hides live measurements until the next eligible response. Four regression
+cases failed on `772f94a` with the original 107 cases passing. The panel
+suite also covers a wall-clock correction with a prepared download.
+The hosted browser fixture exercises synthetic lifecycle events. Actual
+phone suspension and browser history restoration remain field checks.
+
 **Implemented on main, unreleased.** [The panel change](https://github.com/strmt7/ha-spectrum-sentinel/commit/35ba1af88c7ab3f5c3846e159ce64b08a3f5cc7f)
 followed `9a42d75`. All five new tests failed before the fix while the
 existing 63 passed. Across three cycles the panel issued zero snapshots

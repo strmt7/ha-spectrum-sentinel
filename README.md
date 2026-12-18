@@ -502,6 +502,11 @@ formats, limits and reproducible checks against physical recordings.
 
 ## Alerts and freshness
 
+When you return to the sidebar after switching apps, it hides the previous
+live readings until Home Assistant responds. **Updating radio observations…**
+means the current receiver status is unknown. The [panel recovery checks](docs/scoped-snapshots.md#returning-to-the-panel)
+leave monitoring in Home Assistant running independently.
+
 After eight fresh frames on a stable grid, the receiver has an initial median
 per bin. A candidate must rise at least 10 dB above baseline, and at least six
 median absolute deviations, on two adjacent bins. The rise must persist in the

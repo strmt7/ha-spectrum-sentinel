@@ -274,6 +274,43 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+PANEL_WAKE = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('live', true);
+const root = panel.shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const calls = [];
+  panel.hass = {user:{id:'fixture',is_admin:true}, themes:{darkMode:true}, connection:{},
+    callWS: request => new Promise(resolve => calls.push({request,resolve}))};
+  const reply = alarm => ({view:'summary',at:1800000000,alarm,power_sources:[],wifi_sources:[],
+    ble:{state:'no_scanner'},trends:[]});
+  calls[0].resolve(reply(true));
+  await frame();
+  const status = root.querySelector('#signal-status');
+  const content = root.querySelector('#page-overview');
+  if (!status.textContent.includes('Sustained') || !content.getClientRects().length)
+    return next('Missing initial alarm');
+  window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+  document.dispatchEvent(new Event('freeze'));
+  document.dispatchEvent(new Event('resume'));
+  if (calls.length !== 1) return next('Requested a snapshot before pageshow');
+  window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+  await frame();
+  if (calls.length !== 2 || calls[1].request.view !== 'summary' || content.getClientRects().length ||
+      !status.textContent.includes('Updating') || root.querySelector('#as-of').textContent)
+    return next('Stale reading visible or wrong refresh count after restore');
+  calls[1].resolve(reply(null));
+  await frame();
+  if (!content.getClientRects().length || /Updating|Sustained/.test(status.textContent))
+    return next('Restored panel did not recover');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 BLE_RESET = """
 const next = arguments[arguments.length - 1];
 const root = loadFixture('ble-reset', true).shadowRoot;
@@ -912,6 +949,12 @@ def exercise(root, session, output):
                 "mobile": True,
             },
         },
+    )
+    result = post("/execute/async", {"script": PANEL_WAKE, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    print(
+        "PASS: synthetic page lifecycle hid old alarm and held live views until the return snapshot"
     )
     result = post("/execute/async", {"script": BLE_RESET, "args": []})
     if result != "ok":

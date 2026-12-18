@@ -5,6 +5,13 @@
   if (customElements.get(TAG)) return;
   const MAX_CALLS = 2;
   const SNAPSHOT_TIMEOUT = 8000;
+  // Some browser clocks pause during sleep. Wall time can retire a request
+  // early, but a clock adjustment can never extend its monotonic budget.
+  const startedNow = () => ({ steady: performance.now(), wall: Date.now() });
+  function overdue(start) {
+    const elapsed = Date.now() - start.wall;
+    return elapsed >= SNAPSHOT_TIMEOUT || elapsed < -1000 || performance.now() - start.steady >= SNAPSHOT_TIMEOUT;
+  }
   const MAX_HEAT_COLUMNS = 128;
   const connectionWait = 'Waiting for the Home Assistant connection.';
   const transports = new WeakMap();
@@ -596,6 +603,7 @@
       </div>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <p class="receiver-watch" id="receiver-watch" role="status" hidden></p>
+      <div id="readings">
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
           <h1>Radio overview</h1>
@@ -798,6 +806,7 @@
           </table>
         </div>
       </section>
+      </div>
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
@@ -1171,7 +1180,18 @@
     #transport = transportFor();
     #timer;
     #pollDocument;
+    #lastSnapshot;
+    #away = false;
+    #frozen = false;
     #visibilityChanged = () => this.#syncPolling();
+    #pageHide = () => { this.#away = true; this.#syncPolling(); };
+    #pageShow = () => { this.#away = this.#frozen = false; this.#syncPolling(); };
+    #windowFocus = () => {
+      // A device can sleep without a tab switch or a visibility event.
+      if (this.#lastSnapshot && overdue(this.#lastSnapshot)) this.#refresh(false);
+    };
+    #freeze = () => { this.#frozen = true; this.#syncPolling(); };
+    #resume = () => { this.#frozen = false; this.#syncPolling(); };
     #observer;
     #view = 'summary';
     #selectionRevision = 0;
@@ -1343,7 +1363,13 @@
 
     connectedCallback() {
       this.#pollDocument = this.ownerDocument;
+      this.#away = this.#frozen = false;
       this.#pollDocument.addEventListener('visibilitychange', this.#visibilityChanged);
+      this.#pollDocument.addEventListener('freeze', this.#freeze);
+      this.#pollDocument.addEventListener('resume', this.#resume);
+      this.#pollDocument.defaultView?.addEventListener('focus', this.#windowFocus);
+      this.#pollDocument.defaultView?.addEventListener('pagehide', this.#pageHide);
+      this.#pollDocument.defaultView?.addEventListener('pageshow', this.#pageShow);
       this.#syncPolling();
       if (typeof ResizeObserver === 'function') {
         this.#observer = new ResizeObserver(() => this.#draw());
@@ -1352,6 +1378,11 @@
     }
     disconnectedCallback() {
       this.#pollDocument.removeEventListener('visibilitychange', this.#visibilityChanged);
+      this.#pollDocument.removeEventListener('freeze', this.#freeze);
+      this.#pollDocument.removeEventListener('resume', this.#resume);
+      this.#pollDocument.defaultView?.removeEventListener('focus', this.#windowFocus);
+      this.#pollDocument.defaultView?.removeEventListener('pagehide', this.#pageHide);
+      this.#pollDocument.defaultView?.removeEventListener('pageshow', this.#pageShow);
       this.#pollDocument = undefined;
       this.#observer?.disconnect();
       this.#observer = undefined;
@@ -1359,18 +1390,39 @@
     }
 
     #canPoll() {
-      return this.isConnected && this.#pollDocument?.visibilityState === 'visible' &&
+      return this.isConnected && !this.#away && !this.#frozen && this.#pollDocument?.visibilityState === 'visible' &&
         this.#evidenceViewer && this.#hass.connected !== false;
     }
 
     #syncPolling() {
       if (!this.#canPoll()) {
         this.#stopPolling();
+        this.#holdReadings();
         return;
       }
       if (this.#timer !== undefined) return;
-      this.#timer = setInterval(() => this.#refresh(false), 4000);
+      const timer = setInterval(() => {
+        if (timer === this.#timer) this.#refresh(false);
+      }, 4000);
+      this.#timer = timer;
       this.#refresh();
+    }
+
+    // Retain selectors and authorized historical exports while live values
+    // are out of date. Switching workspaces must not reveal those values.
+    #holdReadings() {
+      if (!this.#lastSnapshot) return;
+      this.#lastSnapshot = undefined;
+      const readings = this.$('readings');
+      if (readings.contains(this.shadowRoot.activeElement)) {
+        this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+      }
+      readings.hidden = true;
+      this.#watch();
+      this.#text('as-of', '');
+      this.$('strip').dataset.tone = 'quiet';
+      this.#text('signal-status', 'Updating radio observations…');
+      this.#text('signal-detail', 'Receiver status is unknown until Home Assistant responds.');
     }
 
     // Visibility only retires snapshot work. Exports keep their own deadline.
@@ -1411,19 +1463,26 @@
 
     async #refresh(urgent = true) {
       if (!this.#canPoll()) return;
+      if (this.#lastSnapshot && overdue(this.#lastSnapshot)) this.#holdReadings();
+      if (this.#active && overdue(this.#active.started)) {
+        urgent ||= this.#active.pending;
+        this.#releaseRefresh();
+      }
       if (this.#active) { this.#active.pending ||= urgent; return; }
       if (this.#transport.inFlight >= MAX_CALLS) {
+        if (this.$('readings').hidden) this.#text('signal-status', connectionWait);
         if (this.#transport.waiter === this) return;
         // Keep only the latest mount or selection, never a backlog of polls or clicks.
         if (urgent) this.#transport.waiter = this;
         // Local backpressure is not a failed snapshot; do not discard an
         // authorized export that still has time to complete.
-        if ((!urgent || !this.#data) && (!this.#exportState?.pending || performance.now() >= this.#exportState.deadline)) {
+        if ((!urgent || !this.#data) && (!this.#exportState?.pending || overdue(this.#exportState.started))) {
           this.#unavailable(connectionWait);
         }
         return;
       }
-      const active = { pending: false };
+      if (this.$('readings').hidden) this.#text('signal-status', 'Updating radio observations…');
+      const active = { pending: false, started: startedNow() };
       this.#active = active;
       this.$('refresh').disabled = true;
       const view = this.#view;
@@ -1431,7 +1490,6 @@
       const transport = this.#transport;
       const wanted = this.#selected;
       const wantedSweep = this.#sweepSource;
-      const deadline = performance.now() + SNAPSHOT_TIMEOUT;
       const expire = () => {
         if (this.#active !== active) return;
         this.#unavailable('The Home Assistant connection did not respond.');
@@ -1440,7 +1498,7 @@
       active.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
       const current = () => {
         if (this.#active !== active || !this.#canPoll()) return false;
-        if (performance.now() >= deadline) { expire(); return false; }
+        if (overdue(active.started)) { expire(); return false; }
         return revision === this.#selectionRevision && view === this.#view;
       };
       try {
@@ -1497,6 +1555,8 @@
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]');
+      this.#lastSnapshot = online ? startedNow() : undefined;
+      this.$('readings').hidden = false;
       this.#data = data;
       const sources = data.power_sources;
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
@@ -2074,7 +2134,7 @@
       if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
       this.#clearExport();
       if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
-      const state = { id: row.evidence_id, pending: true, deadline: performance.now() + SNAPSHOT_TIMEOUT };
+      const state = { id: row.evidence_id, pending: true, started: startedNow() };
       this.#exportState = state;
       const label = `${row.source} · ${eventTime(row.measured_at)}`;
       this.#text('evidence-status', `Preparing JSON for ${label}…`);
@@ -2086,7 +2146,7 @@
       };
       const current = () => {
         if (this.#exportState !== state || !state.pending) return false;
-        if (performance.now() >= state.deadline) { expire(); return false; }
+        if (overdue(state.started)) { expire(); return false; }
         return true;
       };
       state.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
@@ -2358,7 +2418,7 @@
     }
 
     #draw() {
-      if (!this.#data) return;
+      if (!this.#data || this.$('readings').hidden) return;
       const frame = this.#data.power;
       if (frame && !this.$('rf-body').hidden) {
         this.#trace(frame);

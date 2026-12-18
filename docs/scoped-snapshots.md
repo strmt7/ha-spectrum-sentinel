@@ -33,6 +33,57 @@ requests for that connection. This fallback was exercised with a mock
 error, not a live older installation. Roll back the client first if the
 server extension must be removed.
 
+## Returning to the panel
+
+Switching apps, hiding a tab or leaving the page stops the four-second
+poll. The panel retires its pending snapshot and hides the alarm, receiver
+watch, update time and four workspaces with current measurements. On return
+the status reads **Updating radio observations…** while waiting for the
+next snapshot. An error shows the unavailable state. Receiver and survey
+choices survive, and keyboard focus moves to the selected tab if its
+control would disappear. The historical Events workspace remains available
+to the same authorized viewer. Switching apps alone does not revoke a file
+or cancel a pending export. Connection, identity and access changes still
+clear that evidence.
+
+A page can be frozen or stored for navigation. The panel listens for
+document visibility, freeze and resume, plus the owning window's page
+hide, page show and focus events. It removes those listeners on detach.
+A resume before page show cannot issue a request while the page is away.
+A page show while hidden waits for visibility. Repeated notifications
+share one interval and one return request. An old timer callback cannot
+start another poll. Retired WebSocket calls still occupy their transport
+slots until they settle. The two-call ceiling and selection checks remain
+in force.
+
+Some browsers stop advancing the performance clock during sleep. Each
+snapshot and export has an eight-second deadline checked against both
+performance and wall time. Neither clock can extend the other's budget.
+A backward wall adjustment of more than one second relative to the start
+also retires the request. This conservative policy can require a retry
+after a manual clock change. A visible panel checks the age of its last
+successful render on refresh and window focus. At eight seconds it hides
+the old values pending an update. A suspended browser cannot run code,
+so these checks take effect when the browser next delivers an event,
+timer or response. The Core detector and entity timers run independently.
+
+The DOM tests use controlled time and pending promises. They cover
+backgrounding an active alarm, focus, hidden selection, overlapping
+lifecycle events, late replies, a stalled performance clock, role loss,
+export retention and transport pressure. The hosted Chrome test dispatches
+synthetic lifecycle events and checks the live panel's layout boxes before,
+during and after a delayed return request. It does not exercise OS sleep
+or force the browser to put a real navigation into its back/forward cache.
+
+Sources include MDN on [visibility](https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event),
+[page hide](https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event),
+[page show](https://developer.mozilla.org/en-US/docs/Web/API/Window/pageshow_event)
+and [clock behavior during sleep](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now#ticking_during_sleep),
+plus [Chrome's page lifecycle guide](https://developer.chrome.com/docs/web-platform/page-lifecycle-api).
+See the [page receipts](evidence/panel-wake/receipts.json).
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
 ## Frozen measurements
 
 Run `python -B -m tests.test_snapshot_views` from the root with Python

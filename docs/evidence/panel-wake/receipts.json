@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "95b3b1cdd69a9b9e794d5d0eaa3d3a72a46de6b5197498e0373d8d273b9eb3c9",
+    "chars": 44135,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.chrome.com/docs/web-platform/page-lifecycle-api",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "33b9d3b1a54bc40308c8d341dbbfdf994d2b7c68dd6df3a99aadca50c5ccaa3a",
+    "chars": 72914,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/Performance/now",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "19aadfb7f5a79a38cde7e43b3c99b20f6f0554dcede659aed3152356b146c093",
+    "chars": 27684,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/pageshow_event",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3b7250417176ed839726fe4551c23b260be706c7fcb5ef38d1138f0a83580938",
+    "chars": 43787,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cd420dc6a10cf2cd1e5c531bfaa8b6893f95eba4eccfc2e70ae37a11266efb91",
+    "chars": 34553,
+    "reviewable": true
+  }
+]
