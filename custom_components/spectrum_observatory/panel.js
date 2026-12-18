@@ -583,6 +583,10 @@
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
       .coverage { margin-top: 16px; }
+      #wifi-hardware-table table { table-layout: fixed; overflow-wrap: anywhere; }
+      #wifi-hardware-table th:first-child { width: 31%; }
+      #wifi-hardware-rows td { vertical-align: top; }
+      #wifi-hardware-rows td > div + div { margin-block-start: 4px; color: var(--muted); }
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
       #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
@@ -826,8 +830,8 @@
               <figcaption>Adapter configuration, not measured activity. Bars count frequencies without a disabled flag. Restrictions can overlap. A dash means no count was provided.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
-            <div class="scroller" id="wifi-hardware-table" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table><thead><tr><th scope="col">PHY</th><th scope="col">Band</th><th scope="col">Lowest to highest center</th><th scope="col">Reported</th><th scope="col">Disabled</th><th scope="col">Driver restrictions</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+            <div class="scroller" id="wifi-hardware-table" role="region" tabindex="0" aria-label="Local Wi-Fi driver frequency inventory" hidden>
+              <table><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
           </section>
         </section>
@@ -940,9 +944,10 @@
     item.append(element('span', driverLimits(row)));
     return item;
   }
+  const inventoryCounts = row => `${num(row.reported)} listed · ${num(row.disabled)} disabled`;
   const inventoryMeter = row => meterRow(
     `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
-    `${num(row.reported)} listed · ${num(row.disabled)} disabled`,
+    inventoryCounts(row),
   );
   const channelMeter = (row, maximum) => meterRow(
     `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
@@ -2118,7 +2123,11 @@
         const low = mhz(band.low_khz * 1000);
         const high = mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
-        tr.append(...[`PHY ${band.phy}`, band.band, span, num(band.reported), num(band.disabled), driverLimits(band)].map(value => element('td', value)));
+        const radio = element('td', '');
+        radio.append(element('div', band.band), element('div', `Radio ${band.phy}`));
+        const limits = element('td', '');
+        limits.append(element('div', span), element('div', inventoryCounts(band)), element('div', driverLimits(band)));
+        tr.append(radio, limits);
         return tr;
       }));
     }
