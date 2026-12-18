@@ -109,6 +109,64 @@ class RadioTelemetryTests(unittest.TestCase):
                 self.feed.accept(report(**changes), NOW, STEADY)
         self.assertEqual(self.feed.summary(STEADY), [])
 
+    def _rotate_sources(self, count):
+        # The first reading expires before an older delayed batch because
+        # the latter arrives after a wall clock correction.
+        self.feed.accept(report(bandwidth_hz=1, window_s=1), NOW, STEADY)
+        for slot in range(1, RADIO_SOURCE_LIMIT):
+            self.feed.accept(
+                report(source=f"old-{slot}", measured_at=NOW - 30),
+                NOW,
+                STEADY + 40,
+            )
+        for slot in range(count):
+            offset = RADIO_TTL * (2 + slot // RADIO_SOURCE_LIMIT)
+            wall = NOW + (offset if slot == 0 else 15 + slot)
+            self.feed.accept(
+                report(source=f"new-{slot}", measured_at=wall - 44),
+                wall,
+                STEADY + offset,
+            )
+        return STEADY + offset + RADIO_TTL
+
+    def test_evicted_report_cannot_return_as_fresh_or_incident_context(self):
+        steady = self._rotate_sources(1)
+        before = self.feed.summary(steady)
+        event = {"measured_at": NOW, "frequency_hz": 2_440_000_000}
+        with self.assertRaisesRegex(ValueError, "metrics"):
+            self.feed.accept(report(measured_at=NOW + 1, metrics={}), NOW + 20, steady)
+        for at in (NOW, NOW - 1):
+            with self.assertRaisesRegex(ValueError, "not newer"):
+                self.feed.accept(
+                    report(measured_at=at, bandwidth_hz=1, window_s=1), NOW + 20, steady
+                )
+        self.assertEqual(self.feed.summary(steady), before)
+        self.assertFalse(
+            self.feed.review(
+                event, self.feed.decision(event, NOW + 20, steady), NOW + 20, steady
+            )[0]
+        )
+        self.feed.accept(report(measured_at=NOW + 1), NOW + 20, steady)
+        self.assertEqual(
+            [r["id"] for r in self.feed.summary(steady) if r["state"] == "fresh"],
+            ["example-relay"],
+        )
+
+    def test_recent_eviction_does_not_block_independent_older_clock(self):
+        steady = self._rotate_sources(1)
+        self.feed.accept(
+            report(source="unrelated", measured_at=NOW - 1), NOW + 20, steady
+        )
+
+    def test_rotation_overflow_bounds_history_and_keeps_replay_cutoff(self):
+        steady = self._rotate_sources(RADIO_SOURCE_LIMIT + 1)
+        # At least one delayed replacement is eligible for eviction.
+        # Overflow must still reject the very first source.
+        self.assertLessEqual(len(self.feed._retired), RADIO_SOURCE_LIMIT)
+        with self.assertRaisesRegex(ValueError, "not newer"):
+            self.feed.accept(report(), NOW + 20, steady)
+        self.feed.accept(report(measured_at=NOW + 1), NOW + 20, steady)
+
     def test_capacity_never_evicts_a_fresh_receiver(self):
         for slot in range(RADIO_SOURCE_LIMIT):
             self.feed.accept(report(source=f"receiver-{slot}"), NOW, STEADY)

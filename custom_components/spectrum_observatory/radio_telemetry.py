@@ -1,6 +1,6 @@
 """Bounded aggregate observations from receivers this integration does not drive."""
 
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 
 from .measurements import MAX_SOURCES, SOURCE_ID, remaining_lifetime
@@ -98,6 +98,8 @@ class RadioTelemetry:
 
     def __init__(self):
         self._sequence = 0
+        self._retired: OrderedDict[str, float] = OrderedDict()
+        self._retired_through = float("-inf")
         self._readings: dict[str, _Reading] = {}
         self._context: dict[str, deque[_Reading]] = {}
 
@@ -119,7 +121,12 @@ class RadioTelemetry:
         if remaining <= 0:
             raise ValueError("Radio telemetry has already expired")
         old = self._readings.get(source)
-        if old is not None and at <= old.measured_at:
+        cutoff = (
+            old.measured_at
+            if old is not None
+            else max(self._retired_through, self._retired.get(source, float("-inf")))
+        )
+        if at <= cutoff:
             raise ValueError("Radio telemetry is not newer than the last report")
         center = data.get("center_hz")
         if center is not None and (
@@ -159,7 +166,14 @@ class RadioTelemetry:
             )
             if oldest is None:
                 raise ValueError("Radio telemetry source limit reached")
-            del self._readings[oldest]
+            # A wall clock rollback can reopen the timestamp window after
+            # eviction. Keep only the last timestamp per retired source.
+            # Forget a returning alias only after successful validation.
+            self._retired.pop(source, None)
+            self._retired[oldest] = self._readings.pop(oldest).measured_at
+            if len(self._retired) > RADIO_SOURCE_LIMIT:
+                _, retired_at = self._retired.popitem(last=False)
+                self._retired_through = max(self._retired_through, retired_at)
             self._context.pop(oldest, None)
         self._sequence += 1
         reading = _Reading(

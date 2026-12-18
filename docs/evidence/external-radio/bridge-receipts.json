@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.zigbee2mqtt.io/guide/faq/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6ea478c776471e2b0c0bd91ed61db4d434322a07d5bb1cec122d59c425801b8f",
+    "chars": 31262,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.zigbee2mqtt.io/guide/configuration/mqtt.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e57e48f9aa4814c74fe38cfb0968c6c7ea967cf909745b9328c2054b695beeaa",
+    "chars": 13333,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.zigbee2mqtt.io/guide/configuration/all-settings.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "84003069a396b51381f956093e55e5beba817b381b76781b1a4b3ee31d96fd50",
+    "chars": 48813,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.zigbee2mqtt.io/guide/usage/mqtt_topics_and_messages.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2d5a4bab31f49d7660c9f9b3e67692ed005e5400a14fe5e1f7967316c907f440",
+    "chars": 52986,
+    "reviewable": true
+  }
+]

@@ -620,6 +620,11 @@ if only cache-check time exists, graph availability, not new measurements.
 | Matter | Thread CCA, Wi-Fi RSSI, Ethernet presence | Active route |
 | Managed signals | Explicit source, unit and HA write | RF sample time |
 
+[Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
+found no per-field measurement time in generic combined state. Skip automatic
+ingestion. The external feed now protects against repeated timestamps after
+source rotation and clock rollback within one loaded instance.
+
 For integrations without a documented cache contract, first use the
 existing aggregate or managed-signal route. For example, evaluate already
 published Zigbee bridge statistics only if their units, age and ownership

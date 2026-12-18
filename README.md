@@ -250,8 +250,10 @@ Keep reports infrequent, for example every 5–10 seconds if new data exists.
 The telemetry endpoint accepts bodies of at most 2 KiB and has its own
 eight-request-per-second limit, separate from the RF spectrum input. The
 integration shows one current aggregate per source for up to eight sources.
-It rejects replay while the source is retained and hides values once the
-observation is 45 seconds old. Zero is a reading; stale or absent is not.
+It hides values once the observation is 45 seconds old. Within one loaded
+instance, reusing an old timestamp fails even after a source loses its slot.
+See [clock corrections and cached bridge data](docs/evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data).
+Zero is a reading. Stale or missing values remain unknown.
 Use **External radios** on the overview to inspect the first current
 report under **Radio telemetry**. With no activity chart or signal sensor,
 the overview previews up to three current reports. The source table shows

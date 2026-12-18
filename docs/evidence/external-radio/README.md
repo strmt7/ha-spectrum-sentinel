@@ -30,6 +30,44 @@ unreliable. The dashboard retains source-specific values and units. It
 does not assign a combined quality grade. The examples do not qualify a
 particular radio or implement a relay for it.
 
+## Clock corrections and cached bridge data
+
+The feed compares measurement times per source. After 45 seconds a report
+can disappear from the display and later lose its slot to another radio.
+A backward clock correction could then make a duplicate acceptable again,
+including for incident review. The feed now remembers only the alias and
+last timestamp of up to eight evicted sources. As older aliases drop out,
+the highest discarded timestamp becomes a minimum that new and returning
+sources must exceed. Active sources keep their individual cutoffs. This
+can delay a new source after a large backward clock correction. Reloading
+the integration clears all in-memory cutoffs. Keep the original timestamps
+at the relay and discard expired or duplicate samples there too.
+
+### Can I forward Zigbee2MQTT state?
+
+A normal state message alone cannot establish when each metric was measured.
+The [settings reference](https://www.zigbee2mqtt.io/guide/configuration/all-settings.html)
+documents combined attributes, persistent state and startup republication.
+A new `last_seen` dates a Zigbee message. It does not show which fields
+changed. For example, a battery report could arrive alongside an older
+link-quality value. Skip that value unless the producer establishes that
+the measurement and timestamp belong together. Keep the [broker retention
+settings](https://www.zigbee2mqtt.io/guide/configuration/mqtt.html) needed
+by Home Assistant. Disabling retention cannot establish measurement time.
+
+[Topic names](https://www.zigbee2mqtt.io/guide/usage/mqtt_topics_and_messages.html)
+can include hardware addresses or household labels. Assign a stable
+anonymous alias locally. Never forward the topic or device payload.
+Keep LQI in the sender's own scale and omit unknown channel or window
+fields. A relay that invents a newer timestamp defeats duplicate checks.
+These constraints rule out automatic ingestion of generic bridge state.
+
+[Bridge research receipts](bridge-receipts.json) identify the four
+robots-checked HTTP extractions and digests. The rotation tests in
+`tests/test_radio_telemetry.py` exercise delayed arrivals, invalid updates,
+clock rollback, incident review, bounded overflow and newer reports from
+a returning source. They use synthetic inputs without a broker or radio.
+
 ## Verification
 
 - The isolated Home Assistant harness compares the administrator summary
