@@ -719,7 +719,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-cache-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
@@ -844,7 +844,7 @@
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd id="overview-wifi">Waiting for an update</dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-cache-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button><button id="mesh-entry-link" type="button" hidden>Inspect unloaded entries</button></dd></div>
             </dl>
@@ -1274,13 +1274,16 @@
         },
       };
     });
+    // Only interfaces report individual cache failures. An unavailable source
+    // with no interface list cannot tell us how many adapters were affected.
+    const unavailableCaches = adapters.filter(item => item.name && item.state === 'unavailable');
     const busy = adapters.find(item => item.measuredBusy);
     const noise = adapters.find(item => item.noiseLabel);
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
     // The preview and its shortcut share one choice, independent of the inspector.
     const primary = adapters.find(item => item.top.length) ?? surveySource
       ?? adapters.find(item => item.state === 'fresh');
-    return { adapters, primary, surveySource, busy, noise };
+    return { adapters, primary, surveySource, busy, noise, unavailableCaches };
   }
 
   function relativeSignal(row) {
@@ -1797,6 +1800,10 @@
         if (!Number.isInteger(next)) return;
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
+      });
+      this.$('wifi-cache-link').addEventListener('click', event => {
+        const key = event.currentTarget.dataset.observer;
+        if (key) this.#inspectWifi(key);
       });
       this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
       this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
@@ -2449,6 +2456,9 @@
         ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      const missing = online ? model.observers.unavailableCaches : [];
+      this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
+      this.#text('wifi-cache-link', missing.length ? `Inspect ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
       const scanners = online ? model.scanners : {};
       const stopped = scanners.idle ? ' · None scanning at last check' : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
@@ -2459,6 +2469,7 @@
       const status = meshStatus(online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Inspect failed setup' : 'Inspect unloaded entries');
       for (const [id, visible] of [
+        ['wifi-cache-link', missing.length > 0],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
         ['mesh-unavailable-link', status.unavailable],
@@ -2514,7 +2525,9 @@
       this.$('wifi-control').hidden = !observers.length;
       this.$('wifi-observer').hidden = !observed;
       this.#text('wifi-observer', observed?.label ?? '');
-      this.#select(this.$('wifi-select'), observers.map(item => [item.key, item.option ?? item.label]), observed?.key ?? '');
+      this.#select(this.$('wifi-select'), observers.map(item => [
+        item.key, item.option && item.state === 'unavailable' ? item.option + ' · Cache unavailable' : item.option ?? item.label,
+      ]), observed?.key ?? '');
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
@@ -2533,6 +2546,8 @@
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
       const cacheMessage = observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
+        : observed?.name && observed.state === 'unavailable'
+          ? 'Access-point cache unavailable for this observer.' + (survey ? ' Channel measurements are reported separately.' : '')
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
         : 'No source reported access-point data. Check Nearby Wi-Fi in Settings. Home Assistant needs access to a compatible adapter.';
       this.#text('wifi-empty', cacheMessage);

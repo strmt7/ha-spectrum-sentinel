@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d2e13a1224da7c45c5c0fce5c377e0a654f48f63d5bea54114d73a78e0dc9f3a",
+    "chars": 8433,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fb5bfa93b18240497e1ee69c028a70bd64c3b2cd23f4728b911369191c4ab06d",
+    "chars": 51499,
+    "reviewable": true
+  }
+]

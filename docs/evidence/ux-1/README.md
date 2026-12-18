@@ -158,6 +158,23 @@ heading. The individual measurement links still open their own sources.
 A refresh preserves a manual selection while that interface remains
 listed, even if it becomes stale. Stale values disappear from the chart.
 
+When an interface reports an unavailable access-point cache, the Wi-Fi
+summary links to the first affected observer. The menu marks every
+affected option. A survey from the same interface can still provide
+noise or busy time. Stale reports, empty caches and sources without
+an interface list contribute nothing to this count. If the shortcut
+has focus when the last failure clears, focus returns to the main
+inspection action. Opening either view reuses the Home Assistant snapshot.
+
+The hosted mixed-cache fixture uses Enter to select Radio 2 while Radio 1
+supplies access-point counts. It checks the surviving noise reading and
+horizontal fit at 320 CSS pixels and 125% root text. The interaction follows
+[button keyboard behavior](https://www.w3.org/WAI/ARIA/apg/patterns/button/),
+[focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+and [reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+[Documentation receipts](wifi-cache-receipts.json) identify the sources.
+These checks do not establish first-time comprehension.
+
 The [DOM regression](../../../tests/panel.test.mjs) covers a manual idle
 selection, stale local data, a relay with two interfaces and removal.
 The [hosted browser fixture](../../../tests/sidebar_browser.py) opens noise

@@ -982,7 +982,9 @@ companions without opening a Thread network. [Cache limits](evidence/mesh-setup/
 now identify the affected provider or server from Overview, even when
 another source has a current reading. [Server connections](evidence/mesh-setup/README.md#when-a-cache-is-unavailable)
 distinguish missing Matter and Z-Wave JS server connections from generic
-cache failures. The [hosted layout check](verification.md)
+cache failures. [Wi-Fi cache coverage](evidence/ux-1/README.md#multiple-wi-fi-adapters)
+links to affected interfaces while preserving the working observer's chart.
+The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)
 now takes precedence over cached mesh diagnostics when no activity chart

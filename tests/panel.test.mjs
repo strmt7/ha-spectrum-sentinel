@@ -1163,6 +1163,57 @@ test('coverage opens a current receiver even if a stale receiver was listed firs
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('Overview links only current cache failures and keeps separate surveys and healthy channels', async t => {
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const lost = { name: 'radio-2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
+  const relay = { id: 'relay', state: 'unavailable', interfaces: [{ ...lost, survey: [] }] };
+  const source = { ...local, interfaces: [lost, ...local.interfaces] };
+  const snapshot = { ...empty, wifi_sources: [source, relay, { id: 'unknown', state: 'unavailable', interfaces: [] }] };
+  const { root, requests, setViewer } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('wifi-cache-link');
+  const select = get('wifi-select');
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'Inspect 2 unavailable caches');
+  assert.equal(get('overview-wifi').textContent, '2 access-point reports');
+  assert.match(get('overview-wifi-plot').textContent, /wifi0/);
+  const count = requests.length;
+  link.click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(select.value, 'Home Assistant:radio-2');
+  assert.equal([...select.options].filter(o => o.text.includes('Cache unavailable')).length, 2);
+  assert.match(get('wifi-empty').textContent, /cache unavailable.*separately/);
+  assert.match(get('wifi-survey').textContent, /-89/);
+  get('tab-overview').click();
+  get('go-sources').click();
+  assert.equal(select.value, 'Home Assistant:wifi0');
+  assert.equal(requests.length, count);
+  get('tab-overview').click();
+  lost.state = 'waiting';
+  await refresh();
+  assert.equal(link.textContent, 'Inspect 1 unavailable cache');
+  link.click();
+  assert.equal(select.value, 'relay:radio-2');
+  assert.doesNotMatch(get('wifi-empty').textContent, /separately/);
+  get('tab-overview').click();
+  link.focus();
+  relay.state = 'stale';
+  await refresh();
+  assert.equal(link.hidden, true);
+  assert.equal(link.dataset.observer, '');
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal([...select.options].some(o => o.text.includes('Cache unavailable')), false);
+  relay.state = 'unavailable';
+  await refresh();
+  assert.equal(link.hidden, false);
+  setViewer(adminViewer, false);
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.equal(link.dataset.observer, '');
+});
+
 test('Overview follows the reporting adapter independently of the Sources selection', async t => {
   const local = live.wifi_sources[0];
   const idle = { name: 'idle', state: 'waiting', channels: [], survey: [] };

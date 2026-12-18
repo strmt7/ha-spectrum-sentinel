@@ -119,6 +119,11 @@
         receiver_paths: { version: 1, rows: [] },
       });
     }
+    if (mode === 'partial-cache') {
+      const [source] = overview.wifi_sources;
+      const missing = { name: 'Radio 2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
+      data.wifi_sources = [{ ...source, interfaces: [missing, ...source.interfaces] }];
+    }
     if (mode === 'busy' || mode === 'airtime') {
       const survey = mode === 'airtime'
         ? [{ frequency_mhz: 2412, airtime_ms: { active: 10000, rx: 4213, tx: 690 }, channel_times_ms: { active: 10000, bss_rx: 1329, ext_busy: 0 } }]

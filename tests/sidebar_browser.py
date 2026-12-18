@@ -489,6 +489,27 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_PARTIAL = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('partial-cache', false).shadowRoot;
+(async () => {
+  await document.fonts.ready;
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  const link = root.querySelector('#wifi-cache-link');
+  link.focus();
+  link.scrollIntoView({block:'center', behavior:'instant'});
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  if (root.activeElement !== link || link.textContent !== 'Inspect 1 unavailable cache' ||
+      !root.querySelector('#overview-wifi').textContent.includes('access-point') ||
+      !root.querySelector('#overview-wifi-plot').textContent.includes('Radio 1') ||
+      ![document.documentElement, link, link.parentElement].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1))
+    return next('Partial Wi-Fi coverage lost a report, keyboard focus or mobile fit');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -1315,6 +1336,30 @@ def exercise(root, session, output):
     print(
         "PASS: Wi-Fi noise values and Enter navigation at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": WIFI_PARTIAL, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-partial-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          return root.activeElement?.id === 'wifi-title' &&
+            root.querySelector('#wifi-observer').textContent === 'Home Assistant / Radio 2' &&
+            root.querySelector('#wifi-empty').textContent.includes('cache unavailable') &&
+            root.querySelector('#wifi-survey').textContent.includes('-89') &&
+            document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
+        """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError("Cache shortcut lost its observer or separate survey")
+    print("PASS: partial Wi-Fi coverage and Enter navigation at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":
         raise AssertionError(result)

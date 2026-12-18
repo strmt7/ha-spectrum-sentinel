@@ -27,6 +27,11 @@ charts the median and strongest signal from new Bluetooth reports. Move its
 slider to inspect a reading. Gaps mean no new usable signal, not zero power.
 These charts do not require separate receiver software.
 
+If one Wi-Fi adapter cannot read its access-point cache, **Overview**
+shows how many caches are unavailable. Select that count to inspect the
+first affected adapter. The **Observer** menu marks the others. A radio
+with an unreadable cache may still report channel noise or busy time.
+
 **Live spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded
 measurements. **Events** explains recent changes and offers an evidence export.
