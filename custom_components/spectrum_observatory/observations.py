@@ -18,6 +18,7 @@ from . import nl80211, observation_clock
 
 WIFI_STALE_S = 40
 WIFI_AGE_MS = 120_000
+BLE_SCAN_MODES = ("active", "passive", "auto")
 BLE_AGE_S = 60
 BLE_CHECK_STALE_S = 40
 BLE_HISTORY_S = 20 * 60
@@ -491,6 +492,7 @@ def _ble_reading(state, scanners, count=None, values=None):
 @dataclass(frozen=True, slots=True)
 class _ScannerStatus:
     mode: str | None
+    requested_mode: str | None
     scanner_type: str | None
     connectable: bool | None
     scan_state: str | None
@@ -728,9 +730,7 @@ class BluetoothCache:
             fingerprint = blake2b(
                 source.encode(), key=self._alias_key, digest_size=16
             ).digest()
-            mode = _scanner_field(
-                scanner, "current_mode", ("active", "passive", "auto")
-            )
+            mode = _scanner_field(scanner, "current_mode", BLE_SCAN_MODES)
             kind = _scanner_field(
                 scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
@@ -738,6 +738,9 @@ class BluetoothCache:
                 fingerprint,
                 _ScannerStatus(
                     mode=mode,
+                    requested_mode=_scanner_field(
+                        scanner, "requested_mode", BLE_SCAN_MODES
+                    ),
                     scanner_type=kind,
                     connectable=_scanner_flag(scanner, "connectable"),
                     scan_state=_scan_state(scanner),
@@ -905,6 +908,8 @@ class BluetoothCache:
                 status = scanner.status
                 if status.mode is not None:
                     row["mode"] = status.mode
+                if status.requested_mode is not None:
+                    row["requested_mode"] = status.requested_mode
                 if status.scanner_type is not None:
                     row["scanner_type"] = status.scanner_type
                 if status.connectable is not None:

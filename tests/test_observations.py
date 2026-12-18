@@ -308,6 +308,10 @@ class BluetoothCheckTests(unittest.TestCase):
             current_mode = "passive"
 
             @property
+            def requested_mode(self):
+                raise RuntimeError("proxy disconnected")
+
+            @property
             def connectable(self):
                 raise RuntimeError("proxy disconnected")
 
@@ -329,6 +333,38 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual(rows[0]["mode"], "passive")
         self.assertNotIn("scanner_type", rows[0])
         self.assertNotIn("connectable", rows[0])
+        self.assertNotIn("requested_mode", rows[0])
+
+    def test_requested_and_current_modes_are_independent_across_refreshes(self):
+        cache = BluetoothCache(enabled=True)
+        scanner = SimpleNamespace(source="fixture")
+        modes = ("active", "passive", "auto")
+        values = (*modes, "private", None, [])
+        now = 100
+        for request in values:
+            for current in values:
+                with self.subTest(request=request, current=current):
+                    now += 1
+                    scanner.requested_mode = SimpleNamespace(value=request)
+                    scanner.current_mode = current
+                    cache.record(
+                        [], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+                    )
+                    [row] = cache.scanner_paths(now)
+                    self.assertEqual(row["source"], "BLE scanner 1")
+                    self.assertEqual(row["state"], "no_selected")
+                    self.assertEqual(
+                        row.get("requested_mode"), request if request in modes else None
+                    )
+                    self.assertEqual(
+                        row.get("mode"), current if current in modes else None
+                    )
+                    self.assertNotIn("private", repr(row))
+                    self.assertNotIn("requested_mode", cache.snapshot(now))
+                    self.assertFalse(
+                        {"mode", "requested_mode"}
+                        & cache.scanner_paths(now + 40)[0].keys()
+                    )
 
     def test_scanning_status_does_not_change_selected_records_or_reveal_counters(self):
         cache = BluetoothCache(enabled=True)

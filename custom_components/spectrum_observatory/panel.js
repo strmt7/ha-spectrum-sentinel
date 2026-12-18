@@ -96,7 +96,15 @@
   const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const scanStates = new Map([['scanning', 'Scanning at check'], ['not_scanning', 'Not scanning at check'], ['connecting', 'Paused while connecting']]);
-  const bleModes = new Map([['active', 'Active mode'], ['passive', 'Passive mode'], ['auto', 'Automatic mode']]);
+  const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);
+
+  function scannerModes(row) {
+    if (!row.source) return '';
+    const requested = bleModes.get(row.requested_mode);
+    const current = bleModes.get(row.mode);
+    const mode = current === 'Auto' ? 'Automatic' : current;
+    return [requested && 'Requested ' + requested, mode && mode + ' mode at check'].filter(Boolean).join(' · ');
+  }
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
@@ -2642,7 +2650,7 @@
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
               : row.connectable === false ? 'Advertisements only' : '';
             const activity = row.source ? scanStates.get(row.scan_state) : '';
-            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), activity, support, selected, signal].filter(Boolean).join(' · ');
+            detail = [bleTypes.get(row.scanner_type), scannerModes(row), activity, support, selected, signal].filter(Boolean).join(' · ');
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;

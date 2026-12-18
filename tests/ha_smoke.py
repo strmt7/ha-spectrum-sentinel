@@ -585,7 +585,12 @@ async def check_scanner_selection(hass, admin, ids, entry):
             (BluetoothScanningMode.ACTIVE, BluetoothScanningMode.PASSIVE),
             strict=True,
         ):
-            scanner = BaseHaRemoteScanner(ident, ident, current_mode=mode)
+            scanner = BaseHaRemoteScanner(
+                ident,
+                ident,
+                current_mode=mode,
+                requested_mode=BluetoothScanningMode.AUTO,
+            )
             registrations.append(manager.async_register_scanner(scanner))
             advertise(scanner, strength)
             assert address in scanner.discovered_device_timestamps
@@ -635,6 +640,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 and not_selected["mode"] == "passive"
             )
             assert "selected_age_s" not in not_selected
+            assert seen["requested_mode"] == not_selected["requested_mode"] == "auto"
+            assert "requested_mode" not in measured["ble"]
             assert measured["ble"]["count"] == 1 and measured["alarm"] is None
             assert measured["ble_signal_history"] == []
             # Inject a new selected advertisement in the real Core manager. No
@@ -727,11 +734,24 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: scanner connection support stayed separate from scanning mode and selected advertisements"
             )
+            assert "requested_mode" not in third
+            survivor.set_current_mode(BluetoothScanningMode.ACTIVE)
+            runtime._read_bluetooth_cache()
+            switched = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            changed = scanner_rows(switched)[1]
+            assert changed["source"] == second["source"]
+            assert changed["requested_mode"] == "auto" and changed["mode"] == "active"
+            assert changed["state"] == "no_selected" and switched["ble"]["count"] == 1
+            survivor.set_current_mode(BluetoothScanningMode.PASSIVE)
+            print(
+                "PASS: synthetic proxy mode change preserved requested mode and selection"
+            )
             # The synthetic manager context changes bookkeeping only.
             with newcomer.connecting():
                 runtime._read_bluetooth_cache()
                 paused = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
                 assert scanner_rows(paused)[2]["scan_state"] == "connecting"
+                assert scanner_rows(paused)[1]["mode"] == "passive"
                 assert paused["ble"]["count"] == 1
                 assert newcomer_id not in json.dumps(paused)
             runtime._read_bluetooth_cache()
@@ -820,6 +840,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert scanner_rows(stale)[0]["state"] == "stale"
                 assert "connectable" not in scanner_rows(stale)[0]
                 assert "scan_state" not in scanner_rows(stale)[0]
+                assert "requested_mode" not in scanner_rows(stale)[0]
                 assert hass.states.get(sensor).state == "unavailable"
                 assert list(
                     bluetooth.async_discovered_service_info(hass, connectable=False)

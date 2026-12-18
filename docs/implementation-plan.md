@@ -132,6 +132,8 @@ Do not use the private Node test package's version as the release number.
    clock anomalies, opt-out and unload. Never replace missing RSSI with
    zero. See [Bluetooth scanner paths](bluetooth-scanner-paths.md) and
    [registered connection support](bluetooth-scanner-paths.md#registered-connection-support).
+   [Requested and current modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes)
+   show when an Auto request coincides with an active or passive check.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
    [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)

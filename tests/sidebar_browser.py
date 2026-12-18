@@ -330,6 +330,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 BLE_RESET = """
 const next = arguments[arguments.length - 1];
+const captureScanner = arguments[0] === 'scanner';
 const root = loadFixture('ble-reset', true).shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
@@ -344,6 +345,17 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !reading.textContent.includes('-54 dBm') || reading.getBoundingClientRect().bottom < 40 ||
       reading.getBoundingClientRect().top > innerHeight)
     return next('Bluetooth signal shortcut missed its scanner');
+  if (captureScanner) {
+    const table = root.querySelector('#paths-table');
+    const box = reading.getBoundingClientRect();
+    const viewport = table.getBoundingClientRect();
+    if (!reading.textContent.includes('Requested Auto · Active mode at check') ||
+        !table.textContent.includes('Requested Auto · Passive mode at check') ||
+        table.scrollWidth > table.clientWidth + 1 ||
+        box.top < Math.max(viewport.top, 40) - 1 || box.bottom > Math.min(viewport.bottom, innerHeight) + 1)
+      return next('Bluetooth mode or selected scanner clipped');
+    return next('ok');
+  }
   const status = root.querySelector('#ble-status');
   const section = status.closest('section');
   const banner = document.querySelector('.fixture').getBoundingClientRect().bottom;
@@ -1150,6 +1162,13 @@ def exercise(root, session, output):
     print(
         "PASS: synthetic page lifecycle hid old alarm and held live views until the return snapshot"
     )
+    result = post("/execute/async", {"script": BLE_RESET, "args": ["scanner"]})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "bluetooth-modes-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: requested and current Bluetooth modes at 320 CSS pixels")
     result = post("/execute/async", {"script": BLE_RESET, "args": []})
     if result != "ok":
         raise AssertionError(result)

@@ -405,6 +405,7 @@ class ReceiverPathTests(unittest.TestCase):
             "at": NOW - 1,
             "check_age_s": 2,
             "mode": "passive",
+            "requested_mode": "auto",
             "scanner_type": "remote",
             "hidden": "fixture-must-not-publish",
             "connectable": False,
@@ -422,11 +423,20 @@ class ReceiverPathTests(unittest.TestCase):
                 "basis": "check",
                 "check_age_s": 2,
                 "mode": "passive",
+                "requested_mode": "auto",
                 "scanner_type": "remote",
                 "connectable": False,
                 "scan_state": "connecting",
             },
         )
+        for invalid in (
+            {"state": "stale"},
+            {"requested_mode": "private", "mode": []},
+            {"requested_mode": False, "mode": "private"},
+        ):
+            filtered = index(result(ble_scanners=({**diagnostic, **invalid},)))
+            row = filtered["ble_scanner", "ha", "BLE scanner 1"]
+            self.assertFalse({"requested_mode", "mode"} & row.keys())
         for invalid in (
             {"state": "stale"},
             {"scan_state": "private"},

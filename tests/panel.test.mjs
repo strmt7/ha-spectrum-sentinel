@@ -2111,6 +2111,35 @@ test('Bluetooth scanner activity stays independent of cached records, mode and c
   assert.doesNotMatch(get('overview-ble').textContent, /scanning/);
 });
 
+test('Bluetooth requested mode stays separate from the last check and scan activity', async t => {
+  const scanner = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'no_selected',
+    source: 'BLE scanner 1', requested_mode: 'auto', mode: 'passive', scan_state: 'not_scanning'};
+  const snapshot = {...empty, ble: {state: 'waiting', count: 0, scanners: 1}, receiver_paths: pathView(scanner)};
+  const { root, setViewer } = mount(t, () => snapshot);
+  const rows = () => root.getElementById('coverage-rows').textContent;
+  const refresh = async changes => {
+    snapshot.receiver_paths = pathView({...scanner, ...changes});
+    root.getElementById('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.match(rows(), /Requested Auto.*Passive mode at check.*Not scanning at check/);
+  await refresh({mode: 'active', scan_state: 'scanning'});
+  assert.match(rows(), /Requested Auto.*Active mode at check.*Scanning at check/);
+  await refresh({mode: undefined, requested_mode: 'passive'});
+  assert.match(rows(), /Requested Passive/);
+  assert.doesNotMatch(rows(), /mode at check/);
+  await refresh({requested_mode: 'private'});
+  assert.match(rows(), /Passive mode/);
+  assert.doesNotMatch(rows(), /Requested|private/);
+  await refresh({state: 'stale'});
+  assert.doesNotMatch(rows(), /Requested|Passive mode/);
+  await refresh({});
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.doesNotMatch(rows(), /Requested|Passive mode/);
+});
+
 test('Bluetooth connection support is independent of scanning mode, selection and free slots', async t => {
   const active = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', connectable: false};
   const passive = {...active, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', connectable: true};

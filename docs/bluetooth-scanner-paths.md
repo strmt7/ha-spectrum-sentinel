@@ -24,8 +24,8 @@ does not set up Bluetooth or start, stop, connect, or change a scanner.
   only across a continuous interval. Mode, type and record age are hidden.
 
 When available, the row shows Home Assistant's reported active, passive or automatic mode
-and USB, UART, or remote type.[3] Mode is configuration and scanner metadata,
-not an RF reading. The newest record must be at most 60 seconds old. Both ages
+and USB, UART, or remote type.[3] The [requested mode](#requested-and-current-scanning-modes)
+can differ from the mode at check time. The newest record must be at most 60 seconds old. Both ages
 use elapsed monotonic time, consistent with the timestamp Home Assistant
 converts to wall time for its own Bluetooth WebSocket.[4]
 
@@ -270,6 +270,35 @@ Run `python -B -m benchmarks.sidebar_load --mode expiry` for the
 measured samples times one cache build and a separate batch of 2,049
 snapshots. The batch time covers every count from 2,048 through zero.
 See the [source receipts](evidence/bleexpiry/receipts.json).
+
+## Requested and current scanning modes
+
+**Requested Auto · Active mode at check** can be normal. Home Assistant
+[uses brief active windows](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+in Auto and can [fall back to Active](https://www.home-assistant.io/connectivity/bluetooth/#scanning-modes)
+when the adapter lacks passive support. A single check cannot distinguish
+these cases. The activity field tells you whether the scanner reported
+scanning at that check. Connection support is a separate capability.
+
+To investigate, open the adapter's [configuration options](https://www.home-assistant.io/integrations/bluetooth/).
+For a remote scanner, check the integration providing it. For example,
+[ESPHome](https://esphome.io/components/bluetooth_proxy/#passive-vs-active-scanning)
+describes the extra data an active scan can request. Spectrum Observatory
+does not request those scans or change the mode.
+
+The existing administrator path reads the optional
+[requested_mode and current_mode fields](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L88-L100)
+independently. The snapshot keeps `mode` for current mode and adds
+`requested_mode` when supplied. Both accept only active, passive or auto
+and disappear when stale. A missing value leaves the other intact.
+
+The [cache tests](../tests/test_observations.py) cover 36 combinations.
+The [Core fixture](../tests/ha_smoke.py) changes a synthetic remote scanner
+from passive to active and back under an unchanged Auto request. The
+[phone check](../tests/sidebar_browser.py) verifies the selected scanner
+and both modes at 320 CSS pixels. These tests cover software behavior.
+Hardware and firmware behavior still need separate qualification.
+See the [source receipts](evidence/blemodes/receipts.json).
 
 ## Bluetooth entity publication
 
