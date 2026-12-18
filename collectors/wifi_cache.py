@@ -5,7 +5,7 @@ import asyncio
 import sys
 import time
 
-from custom_components.spectrum_observatory import wifi_clock
+from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
 from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, WifiLinks
@@ -27,7 +27,7 @@ async def collect(args, output):
     station = WifiLinks() if args.station_links else None
     previous_epoch = None
     while True:
-        epoch = wifi_clock.suspend_epoch()
+        epoch = observation_clock.suspend_epoch()
         if previous_epoch != epoch:
             previous.clear()
             previous_epoch = epoch
@@ -40,7 +40,7 @@ async def collect(args, output):
             if report is not None:
                 extra["station"] = {key: report[key] for key in ("state", "links")}
         data = await read_wifi_cache(run_iw, previous)
-        if epoch != wifi_clock.suspend_epoch():
+        if epoch != observation_clock.suspend_epoch():
             # No part of a check spanning suspend should be sent as current.
             previous.clear()
             data = {"state": "unavailable", "interfaces": []}

@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from . import wifi_clock
+from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
 from .nl80211 import MAX_CHAINS
@@ -349,7 +349,7 @@ class RemoteWifiFeed:
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
         station = _station(data["station"]) if "station" in data else None
-        epoch = wifi_clock.suspend_epoch()
+        epoch = observation_clock.suspend_epoch()
         if old is None and len(self._nodes) >= MAX_SOURCES:
             oldest = min(
                 (
@@ -378,7 +378,7 @@ class RemoteWifiFeed:
         )
 
     def summary(self, steady):
-        epoch = wifi_clock.suspend_epoch()
+        epoch = observation_clock.suspend_epoch()
         return [
             record.snapshot(steady, epoch) for _, record in sorted(self._nodes.items())
         ]

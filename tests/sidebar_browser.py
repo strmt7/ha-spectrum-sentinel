@@ -274,6 +274,32 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+BLE_RESET = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('ble-reset', true).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  if (!root.querySelector('#overview-ble').textContent.includes('3 advertisers seen since reset'))
+    return next('Bluetooth overview implies a full minute');
+  root.querySelector('#tab-sources').click();
+  await frame();
+  const status = root.querySelector('#ble-status');
+  status.closest('section').scrollIntoView({block: 'center', behavior: 'instant'});
+  await frame();
+  if (!status.textContent.includes('timing changed') ||
+      !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
+      root.querySelector('#ble-count').textContent !== '3' ||
+      document.documentElement.scrollWidth > innerWidth + 1 ||
+      [...root.querySelectorAll('.ble-stats dt, .ble-stats dd')].some(cell =>
+        cell.scrollWidth > cell.clientWidth + 1 || cell.getBoundingClientRect().bottom > innerHeight))
+    return next('Bluetooth timing notice or summary clipped');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_RELAY = """
 const next = arguments[arguments.length - 1];
 const root = loadFixture('relay-links', true).shadowRoot;
@@ -887,6 +913,13 @@ def exercise(root, session, output):
             },
         },
     )
+    result = post("/execute/async", {"script": BLE_RESET, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "bluetooth-reset-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: shorter Bluetooth observation window at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)

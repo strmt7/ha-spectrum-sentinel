@@ -11,7 +11,7 @@ from secrets import token_bytes
 from statistics import median
 from time import monotonic
 
-from . import nl80211
+from . import nl80211, observation_clock
 
 WIFI_STALE_S = 40
 WIFI_AGE_MS = 120_000
@@ -432,7 +432,9 @@ class _Scanner:
     scanner_type: str | None
 
 
-def _summarize_bluetooth(infos, scanners, now, registered, *, after=None):
+def _summarize_bluetooth(
+    infos, scanners, now, registered, *, after=None, boundary=None
+):
     if not scanners:
         return _ble_reading("no_scanner", 0), {}, False, []
     count = 0
@@ -449,6 +451,7 @@ def _summarize_bluetooth(infos, scanners, now, registered, *, after=None):
             isinstance(seen, (int, float))
             and not isinstance(seen, bool)
             and now - BLE_AGE_S <= seen <= now
+            and (boundary is None or seen > boundary)
             and isinstance(rssi, (int, float))
             and not isinstance(rssi, bool)
             and -127 <= rssi <= 20
@@ -509,6 +512,7 @@ class BluetoothCache:
     def __init__(self, *, enabled):
         self._enabled = enabled
         self._alias_key = token_bytes(16)
+        self._epoch = observation_clock.suspend_epoch()
         self.clear()
 
     def clear(self):
@@ -589,11 +593,27 @@ class BluetoothCache:
         self._roster_checked = steady
         return registered, None
 
+    def _begin_check(self):
+        epoch = observation_clock.suspend_epoch()
+        if self._epoch != epoch:
+            self._epoch = epoch
+            self._history.clear()
+            self._checked = None
+        return observation_clock.suspend_epoch.boundary
+
+    def _current(self, steady):
+        return (
+            self._checked is not None
+            and 0 <= steady - self._checked < BLE_CHECK_STALE_S
+            and self._epoch == observation_clock.suspend_epoch()
+        )
+
     def record(
         self, infos, *, scanners, at, steady, scanner_inventory=None, scanner_state=None
     ):
         if not self._enabled:
             return
+        boundary = self._begin_check()
         registered = {}
         if not scanners:
             self._aliases.clear()
@@ -609,8 +629,16 @@ class BluetoothCache:
             except _SCANNER_ERRORS:
                 scanner_state = "unavailable"
         report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
-            infos, scanners, steady, registered, after=self._through
+            infos, scanners, steady, registered, after=self._through, boundary=boundary
         )
+        if (
+            boundary is not None
+            and steady - boundary <= BLE_AGE_S
+            and report["state"] in _COMPLETE_BLE
+        ):
+            report["window_reset"] = True
+            if report["state"] == "waiting":
+                report["count"] = None
         self._record_interval(report["state"], at, steady, interval)
         self._scanners = sorted(
             ((row, latest.get(source)) for source, row in registered.items()),
@@ -646,7 +674,7 @@ class BluetoothCache:
 
     def signal_history(self, steady):
         """Release independent copies only while the cache check is current."""
-        if self._checked is None or not 0 <= steady - self._checked < BLE_CHECK_STALE_S:
+        if not self._current(steady):
             return []
         return [
             row.copy() for end, row in self._history if steady - end < BLE_HISTORY_S
@@ -655,6 +683,7 @@ class BluetoothCache:
     def unavailable(self, at, steady):
         if not self._enabled:
             return
+        self._begin_check()
         self._record_interval("unavailable", at, steady, [])
         self._scanners = []
         self._incomplete_selection = False
@@ -665,8 +694,10 @@ class BluetoothCache:
     def scanner_paths(self, steady):
         if self._checked is None:
             return []
-        check_age = max(0.0, steady - self._checked)
-        stale = check_age >= BLE_CHECK_STALE_S
+        elapsed = steady - self._checked
+        continuous = elapsed >= 0 and self._epoch == observation_clock.suspend_epoch()
+        check_age = elapsed if continuous else None
+        stale = not continuous or elapsed >= BLE_CHECK_STALE_S
         stamp = {"at": self._report["measured_at"], "check_age_s": check_age}
         rows = []
         for scanner, seen in self._scanners:
@@ -697,7 +728,7 @@ class BluetoothCache:
         return rows
 
     def snapshot(self, steady):
-        if self._checked is not None and steady - self._checked >= BLE_CHECK_STALE_S:
+        if self._checked is not None and not self._current(steady):
             return {
                 "state": "stale",
                 "count": None,

@@ -4,7 +4,7 @@ import asyncio
 import sys
 from time import monotonic, time
 
-from . import nl80211, wifi_clock
+from . import nl80211, observation_clock
 
 LINK_REFRESH_S = 20
 LINK_STALE_S = 2 * LINK_REFRESH_S
@@ -86,7 +86,7 @@ class WifiLinks:
 
     def __init__(self):
         self._next_due: float | None = None
-        self._epoch = wifi_clock.suspend_epoch()
+        self._epoch = observation_clock.suspend_epoch()
         self._requested: float | None = None
         self._checked: float | None = None
         self._previous: dict[int, nl80211.StationLink] = {}
@@ -103,7 +103,7 @@ class WifiLinks:
             and self._requested is not None
             and (
                 steady - self._requested >= LINK_STALE_S
-                or self._epoch != wifi_clock.suspend_epoch()
+                or self._epoch != observation_clock.suspend_epoch()
             )
         ):
             return {
@@ -118,7 +118,7 @@ class WifiLinks:
         if self._next_due is not None and now < self._next_due:
             return
         self._next_due = now + LINK_REFRESH_S
-        epoch = wifi_clock.suspend_epoch()
+        epoch = observation_clock.suspend_epoch()
         links = ()
         if sys.platform != "linux":
             state = "unsupported"
@@ -131,7 +131,7 @@ class WifiLinks:
                 links = result
                 state = "checked" if links else "no_interface"
         checked = monotonic()
-        if epoch != wifi_clock.suspend_epoch() or checked - now >= LINK_STALE_S:
+        if epoch != observation_clock.suspend_epoch() or checked - now >= LINK_STALE_S:
             # A stalled worker cannot establish a fresh comparison point.
             state, links = "unavailable", ()
         elapsed = (

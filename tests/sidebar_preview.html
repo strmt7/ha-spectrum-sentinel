@@ -82,6 +82,16 @@
         ] },
       });
     }
+    if (mode === 'ble-reset') {
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null,
+        trends: [1, 2, 3].map((ble, i) => ({ at: now - 20 + i * 10, wifi: null, ble })),
+        ble: { ...overview.ble, count: 3, window_reset: true },
+        ble_signal_history: [-54, -71, -78].map((level, i) => ({
+          at: now - 20 + i * 10, count: 1, median_dbm: level, strongest_dbm: level,
+        })),
+      });
+    }
     if (mode === 'relay-links') {
       Object.assign(data, {
         wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,

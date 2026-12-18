@@ -19,8 +19,9 @@ does not set up Bluetooth or start, stop, connect, or change a scanner.
   or unavailable information. Missing record attribution is not a negative
   match. An unavailable scanner list does not erase a valid aggregate; a
   capped cache read does not show a numeric cache total.
-- **Stale:** The cache check was not renewed within 40 seconds. The row keeps
-  its alias and check age, but hides the mode, type, and record age.
+- **Stale:** The cache check was not renewed within 40 seconds or the host
+  clock lost continuity. The row keeps its alias. Check age is available
+  only across a continuous interval. Mode, type and record age are hidden.
 
 When available, the row shows Home Assistant's reported active, passive or automatic mode
 and USB, UART, or remote type.[3] Mode is configuration and scanner metadata,
@@ -85,6 +86,57 @@ records still count as discoveries. No address is needed for the chart.
   more than two seconds relative to elapsed time also resets the axis.
 - Disabling Bluetooth observation or unloading the integration clears this
   history. It never feeds an RF alarm or a claim about interference.
+
+## Suspend and cache recovery
+
+A Linux host can sleep for an hour while its monotonic clock advances only
+a few seconds. A retained discovery can then look recent even though the
+scanner last heard it before sleep. The integration uses the same
+[host timing check as Wi-Fi](local-wifi-links.md#timing-and-resume) for
+both local Bluetooth adapters and Home Assistant proxies.
+
+When the check detects a discontinuity, the old aggregate, scanner
+observations, RSSI chart and combined activity trend expire. The receiver
+records the time it detected the change. It accepts only discoveries
+strictly newer than that point. A report received between wake and
+detection can therefore be missed. The boundary survives a cache clear or
+a new cache instance in the same loaded module. No wall timestamp, address
+or advertisement payload is required for this comparison.
+
+For the first minute, complete Bluetooth checks include `window_reset: true`
+and the sidebar labels the shorter period. When no eligible discovery has
+arrived yet, the count is null and the advertiser sensor is unavailable.
+A new eligible record restores the count immediately. The normal window
+returns once the check is more than 60 seconds past the boundary. The
+first complete check establishes a new signal history baseline. A
+placeholder signal can count as a discovery but supplies no signal point.
+
+This detects a break on the Core host. An independently sleeping proxy
+can retain its own data. A new timestamp cannot prove when a remote radio
+first heard the advertisement. Without a readable suspend-aware clock,
+ordinary monotonic expiry still applies. Wall-clock edits alone do not
+invalidate the selected discovery cache.
+
+The [Home Assistant Bluetooth API](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+describes discovery and scanner inspection. The [adapter guide](https://www.home-assistant.io/integrations/bluetooth/)
+covers local and proxy sources. The pinned Core implementation [1, 4]
+delegates discovery to the manager and converts its timestamps using the
+difference between wall and monotonic clocks. The verified Git blob IDs
+were `6614ff5b1a51b7ad22ed02897c454643a8511422` and
+`19500aef8a7c435a836c804af49450bd500e8313`.
+[Python](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
+and the [Linux manual](https://man7.org/linux/man-pages/man3/clock_gettime.3.html)
+document suspend semantics. See [page receipts](evidence/bluetooth-clock/receipts.json).
+
+The deterministic tests in `tests/test_bluetooth_resume.py` cover an
+exact-boundary record, an unavailable cache, repeated suspend, cache
+replacement and a wall-clock adjustment. The isolated Core fixture keeps
+the selected proxy record in the actual Bluetooth manager through a
+simulated clock change. It checks the entity, paths and charts before and
+after a new synthetic advertisement. The hosted browser checks the
+shortened window at 320 CSS pixels. No physical suspend is required.
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Sources
 

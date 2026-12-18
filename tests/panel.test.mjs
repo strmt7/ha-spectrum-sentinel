@@ -684,6 +684,32 @@ test('Bluetooth single reading is a point, clears on stale, incomplete and offli
   cleared();
 });
 
+test('after a timing reset Bluetooth reports describe the shorter window until it refills', async t => {
+  const data = { ...empty, ble: { ...live.ble, state: 'waiting', count: null, window_reset: true } };
+  const { root } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  assert.match(get('overview-ble').textContent, /Waiting for new reports after reset/);
+  assert.match(get('ble-status').textContent, /timing changed/);
+  assert.equal(get('ble-count').textContent, '—');
+  assert.equal(get('ble-peak').textContent, '—');
+  data.ble = { ...live.ble, window_reset: true };
+  await refresh();
+  assert.match(get('overview-ble').textContent, /4 advertisers seen since reset/);
+  for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
+    assert.match(get(id).textContent, /since reset/);
+  }
+  assert.equal(get('ble-count').textContent, '4');
+  data.ble = live.ble;
+  await refresh();
+  assert.match(get('overview-ble').textContent, /4 advertisers seen in 60 s/);
+  assert.doesNotMatch(get('ble-status').textContent, /timing changed/);
+  for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
+    assert.match(get(id).textContent, /last minute/);
+  }
+});
+
 test('a retained Bluetooth count or gap-only window never draws a signal', async t => {
   const data = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at }] };
   const { root } = mount(t, () => data);

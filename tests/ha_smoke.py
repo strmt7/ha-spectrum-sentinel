@@ -676,6 +676,74 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: replacement Bluetooth proxy contributes one new selected reading"
             )
+
+            # Keep the actual manager and its selected record through a
+            # simulated Core suspend. Only the clock boundary changes.
+            integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+            sensor = entity_registry.async_get(hass).async_get_entity_id(
+                "sensor", DOMAIN, f"{entry.entry_id}_ble_advertisers"
+            )
+            runtime._record_trend()
+            assert runtime.trends[-1]["ble"] == 1
+            with patch.object(
+                integration.observation_clock,
+                "suspend_epoch",
+                return_value=runtime.ble._epoch + 1,
+            ) as epoch:
+                epoch.boundary = time.monotonic()
+                runtime.async_publish()
+                stale = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert not stale["trends"] and not stale["ble_signal_history"]
+                assert stale["ble"]["state"] == "stale"
+                assert scanner_rows(stale)[0]["state"] == "stale"
+                assert hass.states.get(sensor).state == "unavailable"
+                assert list(
+                    bluetooth.async_discovered_service_info(hass, connectable=False)
+                )
+                runtime._read_bluetooth_cache()
+                runtime._record_trend()
+                runtime.async_publish()
+                waiting = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert (
+                    waiting["ble"]["count"] is None and waiting["ble"]["window_reset"]
+                )
+                assert scanner_rows(waiting)[0]["state"] == "no_selected"
+                assert (
+                    len(waiting["trends"]) == 1 and waiting["trends"][0]["ble"] is None
+                )
+                assert hass.states.get(sensor).state == "unavailable"
+                other._async_on_advertisement(
+                    address,
+                    -49,
+                    "Synthetic beacon",
+                    [],
+                    {},
+                    {42: b"after resume"},
+                    None,
+                    {},
+                    time.monotonic(),
+                )
+                runtime._read_bluetooth_cache()
+                runtime.async_publish()
+                awake = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert awake["ble"]["count"] == 1 and awake["ble"]["window_reset"]
+                assert scanner_rows(awake)[0]["state"] == "reported"
+                assert hass.states.get(sensor).state == "1"
+                [point] = awake["ble_signal_history"]
+                assert point["count"] == 1 and point["median_dbm"] == -49
+                assert awake["alarm"] is None
+                assert all(
+                    value not in json.dumps(awake)
+                    for value in (
+                        *identifiers,
+                        address,
+                        "Synthetic beacon",
+                        "after resume",
+                    )
+                )
+                print(
+                    "PASS: suspended Bluetooth cache rejected retained proxy data and recovered on a new advertisement"
+                )
     finally:
         while registrations:
             registrations.pop()()
@@ -940,7 +1008,7 @@ def check_rollback_does_not_revive_observations(hass, entry, integration):
             row["state"] != "stale" for row in isolated.snapshot()["wifi_sources"]
         )
         with patch.object(
-            integration.wifi_clock,
+            integration.observation_clock,
             "suspend_epoch",
             return_value=isolated.wifi_epoch + 1,
         ):

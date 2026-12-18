@@ -84,7 +84,9 @@ third-party components keep their own licenses.
   strongest RSSI, plus up to 20 minutes of anonymous signal history. Uses
   the HA discovery cache, including reports already
   received from compatible proxies. No new scanners, active scan requests,
-  packet contents or per-channel energy.[2]
+  packet contents or per-channel energy.[2] After a detected host suspend,
+  the [Bluetooth window](docs/bluetooth-scanner-paths.md#suspend-and-cache-recovery)
+  starts again with newer cache records.
 - **Local or relayed Linux Wi-Fi:** Cached access points and signal by primary
   frequency. Adapters can report dBm or a relative value out of 100.
   Operating-channel busy time and noise appear when the driver provides them. Reads the existing cache through `iw` or through the Linux `nl80211`

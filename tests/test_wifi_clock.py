@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from collectors import wifi_cache
-from custom_components.spectrum_observatory import wifi_clock, wifi_link
+from custom_components.spectrum_observatory import observation_clock, wifi_link
 from custom_components.spectrum_observatory.nl80211 import StationLink
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
@@ -15,23 +15,23 @@ CACHE = {"state": "no_interface", "interfaces": []}
 
 class ClockTests(unittest.TestCase):
     def test_suspend_marker_ignores_jitter_and_never_reuses_an_epoch(self):
-        epoch = wifi_clock.SuspendEpoch()
+        epoch = observation_clock.SuspendEpoch()
         with patch.object(
-            wifi_clock,
+            observation_clock,
             "_suspend_offset",
             side_effect=[0, 0.001, 0.09, 0.15, 61, None, None, 61, 61],
         ):
             self.assertEqual([epoch() for _ in range(9)], [1, 1, 1, 2, 3, 4, 4, 5, 5])
 
     def test_clock_sampling_checks_bracket_and_platform_availability(self):
-        with patch.object(wifi_clock, "time", SimpleNamespace()):
-            self.assertIsNone(wifi_clock._suspend_offset())
-        with patch.object(wifi_clock, "time") as clock:
+        with patch.object(observation_clock, "time", SimpleNamespace()):
+            self.assertIsNone(observation_clock._suspend_offset())
+        with patch.object(observation_clock, "time") as clock:
             clock.monotonic.side_effect = [1, 1.02, 2, 2.2, 3]
             clock.clock_gettime.side_effect = [51.01, 52, PermissionError()]
-            self.assertAlmostEqual(wifi_clock._suspend_offset(), 50)
-            self.assertIsNone(wifi_clock._suspend_offset())
-            self.assertIsNone(wifi_clock._suspend_offset())
+            self.assertAlmostEqual(observation_clock._suspend_offset(), 50)
+            self.assertIsNone(observation_clock._suspend_offset())
+            self.assertIsNone(observation_clock._suspend_offset())
 
     def test_resume_expires_every_relay_without_erasing_replay_cutoff(self):
         feed = RemoteWifiFeed()
@@ -41,7 +41,7 @@ class ClockTests(unittest.TestCase):
             "measured_at": 100,
             "station": {"state": "no_interface", "links": []},
         }
-        with patch.object(wifi_clock, "suspend_epoch", return_value=0) as epoch:
+        with patch.object(observation_clock, "suspend_epoch", return_value=0) as epoch:
             feed.accept(frame, 100, steady_now=10)
             self.assertIn("station", feed.summary(11)[0])
             epoch.return_value = 1
@@ -112,7 +112,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_resume_invalidates_link_and_restarts_interval(self):
         with (
-            patch.object(wifi_clock, "suspend_epoch", return_value=1) as epoch,
+            patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch,
             patch.object(
                 wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21, 40, 40, 41]
             ),
@@ -148,7 +148,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
                 raise StopAsyncIteration
 
         with (
-            patch.object(wifi_clock, "suspend_epoch", return_value=0) as epoch,
+            patch.object(observation_clock, "suspend_epoch", return_value=0) as epoch,
             patch.object(
                 wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21, 40, 40, 41]
             ),

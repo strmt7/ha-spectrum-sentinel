@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.home-assistant.io/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "32335d53568e1b1903f742766451635f7f93158f094fa5469e6cb0aea2b3d717",
+    "chars": 25696,
+    "reviewable": true
+  },
+  {
+    "url": "https://man7.org/linux/man-pages/man3/clock_gettime.3.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2507de9de6102844efeb2b3e6b70edb167d3f90b71881ec857e865a0b5a6dadd",
+    "chars": 22002,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f6699e5e07d42ebab1b94d12aa723c7faeed7d4d917ea3707a4f6760901c73c1",
+    "chars": 63303,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  }
+]

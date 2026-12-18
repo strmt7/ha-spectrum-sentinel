@@ -1,4 +1,4 @@
-"""Invalidate Wi-Fi activity across Linux suspend without changing HA time bases."""
+"""Invalidate cached observations across Linux suspend without changing HA time bases."""
 
 import time
 
@@ -27,6 +27,8 @@ class SuspendEpoch:
     def __init__(self):
         self._offset = None
         self._epoch = 0
+        self._initialized = False
+        self.boundary: float | None = None
 
     def __call__(self) -> int:
         offset = _suspend_offset()
@@ -37,6 +39,11 @@ class SuspendEpoch:
         if changed:
             self._offset = offset
             self._epoch += 1
+            if self._initialized:
+                # The actual wake time is unknown. A later cache entry is
+                # safe to attribute to the current period of observation.
+                self.boundary = time.monotonic()
+        self._initialized = True
         return self._epoch
 
 

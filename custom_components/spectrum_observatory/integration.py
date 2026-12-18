@@ -19,7 +19,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import wifi_clock
+from . import observation_clock
 from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
@@ -86,13 +86,14 @@ class Runtime:
         )
         self.mesh = MeshCache(hass) if self.options.get(MESH, True) else None
         self.wifi = None
-        self.wifi_epoch = wifi_clock.suspend_epoch()
+        self.wifi_epoch = observation_clock.suspend_epoch()
         self.wifi_checked: float | None = None
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
         self.survey_counters = {}
         self.ble = BluetoothCache(enabled=bool(self.options.get(BLE)))
-        self.trends = deque(maxlen=120)
+        self._trend_epoch = self.wifi_epoch
+        self._trends = deque(maxlen=120)
         self.recent_rises: deque[_RecordedRise] = deque(maxlen=RECENT_RISES)
         self.listeners = set()
         self.requests = deque(maxlen=32)
@@ -264,7 +265,7 @@ class Runtime:
             tick = self._tick
             self._wifi_pending = True
             started = time.monotonic()
-            epoch = wifi_clock.suspend_epoch()
+            epoch = observation_clock.suspend_epoch()
             if epoch != self.wifi_epoch:
                 self.survey_counters.clear()
             try:
@@ -298,10 +299,23 @@ class Runtime:
             else:
                 self.ble.clear()
 
+    @property
+    def trends(self):
+        """Keep the activity graph on one continuous observation interval."""
+        return (
+            self._trends
+            if self._trend_epoch == observation_clock.suspend_epoch()
+            else ()
+        )
+
     @callback
     def _record_trend(self):
+        epoch = observation_clock.suspend_epoch()
+        if epoch != self._trend_epoch:
+            self._trends.clear()
+            self._trend_epoch = epoch
         now = time.time()
-        self.trends.append(
+        self._trends.append(
             {
                 "at": now,
                 "wifi": self.wifi_count(time.monotonic()),
@@ -344,7 +358,7 @@ class Runtime:
             and self.wifi_checked is not None
             and (
                 steady - self.wifi_checked >= WIFI_STALE_S
-                or self.wifi_epoch != wifi_clock.suspend_epoch()
+                or self.wifi_epoch != observation_clock.suspend_epoch()
             )
         ):
             return {**self.wifi, "state": "stale", "interfaces": [], "count": None}

@@ -749,7 +749,7 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
-            <dl class="ble-stats numeric"><div><dt>Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt>Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt>Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
+            <dl class="ble-stats numeric"><div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">Signal from new reports (dBm)</h3>
@@ -951,6 +951,8 @@
     cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + num(relative.count) + ')' : label));
     return cell;
   }
+
+  const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
   function scannerSummary(ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return '';
@@ -1538,7 +1540,14 @@
       this.#wifi(data.wifi_sources);
       this.#wifiLinks(stationReports(data));
       this.#wifiHardware(data.wifi_hardware, data.at);
-      this.#text('ble-status', `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
+      const rebuilding = rebuildingBluetooth(data.ble);
+      const period = rebuilding ? 'since reset' : 'last minute';
+      this.#text('ble-status', rebuilding
+        ? 'Observation timing changed. Only newer Home Assistant reports count while the one-minute window refills.'
+        : `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
+      this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
+      this.#text('ble-median-label', 'Median · ' + period);
+      this.#text('ble-peak-label', 'Strongest · ' + period);
       const recent = data.ble.state === 'fresh' ? data.ble : {};
       this.#text('ble-count', num(recent.count));
       this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
@@ -1677,7 +1686,10 @@
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
-      const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
+      const rebuilding = rebuildingBluetooth(data.ble);
+      const bleMessage = Number.isFinite(bleCount)
+        ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
+        : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       this.#text('overview-ble', online ? bleMessage + scannerSummary(data.ble, paths) : 'Unavailable');
       const meshMessage = paths?.some(partialMesh) ? 'Partial coverage · some entries have not loaded' : mesh.length ? `${num(mesh.length)} ${mesh.length === 1 ? 'diagnostic report' : 'diagnostic reports'}` : 'No readings reported';

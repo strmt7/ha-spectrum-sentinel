@@ -561,6 +561,12 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**Bluetooth timing.** [Suspend and cache recovery](bluetooth-scanner-paths.md#suspend-and-cache-recovery)
+uses a shared host clock for Bluetooth and Wi-Fi. Test retained proxy
+records with `tests/test_bluetooth_resume.py`, the isolated Core manager
+fixture and the hosted phone layout. Physical resume behavior remains
+unqualified.
+
 **Wi-Fi timing.** [Scheduling and suspend handling](local-wifi-links.md#timing-and-resume)
 covers relay timer jitter, station worker delays and stale Wi-Fi readings
 after detected Linux resume. Reproduce with `tests/test_wifi_clock.py`
