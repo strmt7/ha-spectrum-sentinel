@@ -35,8 +35,20 @@ _ZWAVE_COUNTERS = (
 # decimal paths. These are standard diagnostic-cluster attributes, not
 # a heuristic based on a device name or the presence of Matter itself.
 _THREAD_CHANNEL = "53/0"
-_THREAD_CCA_ERRORS = "53/36"
-_WIFI_RSSI = "54/4"
+_UINT32 = (1 << 32) - 1
+_WIFI_CHANNEL = "54/3"
+_WIFI_CHANNEL_LIMIT = 16
+_THREAD_RANGES = (
+    ("53/36", "cca_errors", 0, _UINT32),
+    ("53/38", "busy_errors", 0, _UINT32),
+    ("53/54", "fcs_errors", 0, _UINT32),
+)
+_WIFI_RANGES = (
+    ("54/4", "rssi_dbm", -120, 0),
+    # Nullable unsigned counters reserve the all-ones value.
+    ("54/5", "beacons_lost", 0, _UINT32 - 1),
+    ("54/6", "beacons_received", 0, _UINT32 - 1),
+)
 _ETHERNET_PACKETS_RX = "55/2"
 
 
@@ -110,13 +122,25 @@ def zwave_row(controller, slot):
     return _row("zwave", "reported" if values else "no_data", source=source, **values)
 
 
+def _merge_ranges(row, fields, attributes, endpoint):
+    """Update independent extrema and count CCA coverage once per reporting node."""
+    cca = False
+    for path, key, low, high in fields:
+        value = _integer(attributes.get(f"{endpoint}/{path}"), low, high)
+        if value is not None:
+            lower, upper = row.get(key, (value, value))
+            row[key] = (min(lower, value), max(upper, value))
+            cca |= key == "cca_errors"
+    return cca
+
+
 def matter_rows(nodes):
     """Read selected cached values, never refresh attributes or topology."""
     records = tuple(islice(nodes, MAX_NODES + 1))
     if len(records) > MAX_NODES:
         return (_row("matter", "partial"),)
-    thread_channels, wifi_rssi = set(), []
-    cca_counters = []
+    thread_channels, wifi_channels = set(), set()
+    thread, wifi = {}, {}
     cca_reports = wired_reports = 0
     for node in records:
         if node.available is not True:
@@ -134,37 +158,38 @@ def matter_rows(nodes):
             channel = _integer(attributes.get(f"{endpoint}/{_THREAD_CHANNEL}"), 11, 26)
             if channel is not None:
                 thread_channels.add(channel)
-            counter = _integer(
-                attributes.get(f"{endpoint}/{_THREAD_CCA_ERRORS}"), 0, MAX_COUNT
-            )
-            if counter is not None:
-                cca = True
-                cca_counters.append(counter)
-            rssi = _integer(attributes.get(f"{endpoint}/{_WIFI_RSSI}"), -128, 0)
-            if rssi is not None:
-                wifi_rssi.append(rssi)
+            cca |= _merge_ranges(thread, _THREAD_RANGES, attributes, endpoint)
+            _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint)
+            channel = _integer(attributes.get(f"{endpoint}/{_WIFI_CHANNEL}"), 1, 65534)
+            if channel is not None:
+                wifi_channels.add(channel)
             wired |= (
                 _integer(
-                    attributes.get(f"{endpoint}/{_ETHERNET_PACKETS_RX}"), 0, MAX_COUNT
+                    attributes.get(f"{endpoint}/{_ETHERNET_PACKETS_RX}"),
+                    0,
+                    (1 << 64) - 1,
                 )
                 is not None
             )
         cca_reports += cca
         wired_reports += wired
     rows = []
-    if thread_channels or cca_reports:
-        thread = _row(
-            "matter_thread",
-            "reported",
-            channels=tuple(sorted(thread_channels)),
-            cca_reports=cca_reports,
-        )
-        _range(thread, "cca_errors", cca_counters)
-        rows.append(thread)
-    if wifi_rssi:
+    if thread_channels or thread:
         rows.append(
-            _row("matter_wifi", "reported", rssi_dbm=(min(wifi_rssi), max(wifi_rssi)))
+            _row(
+                "matter_thread",
+                "reported",
+                channels=tuple(sorted(thread_channels)),
+                cca_reports=cca_reports,
+                **thread,
+            )
         )
+    if wifi_channels:
+        wifi["channels"] = tuple(sorted(wifi_channels)[:_WIFI_CHANNEL_LIMIT])
+        if len(wifi_channels) > _WIFI_CHANNEL_LIMIT:
+            wifi["channels_truncated"] = True
+    if wifi:
+        rows.append(_row("matter_wifi", "reported", **wifi))
     if wired_reports:
         rows.append(_row("matter_ethernet", "reported", wired_reports=wired_reports))
     return tuple(rows) or (_row("matter", "no_data"),)

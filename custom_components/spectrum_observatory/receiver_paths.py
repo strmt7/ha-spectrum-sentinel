@@ -29,8 +29,20 @@ _MESH_FIELDS = {
     "zigbee": ("rssi_dbm", "lqi"),
     "zwave": ("tx", "rx", "dropped_tx", "dropped_rx", "background_dbm"),
     "matter": (),
-    "matter_thread": ("channels", "cca_reports", "cca_errors"),
-    "matter_wifi": ("rssi_dbm",),
+    "matter_thread": (
+        "channels",
+        "cca_reports",
+        "cca_errors",
+        "busy_errors",
+        "fcs_errors",
+    ),
+    "matter_wifi": (
+        "rssi_dbm",
+        "channels",
+        "channels_truncated",
+        "beacons_lost",
+        "beacons_received",
+    ),
     "matter_ethernet": ("wired_reports",),
     "thread_router": ("routers",),
 }

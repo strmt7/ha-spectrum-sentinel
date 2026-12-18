@@ -12,10 +12,17 @@ table reads only integrations that Home Assistant has already loaded:
   not over-the-air packet loss. RSSI is in dBm with the controller's channel
   indices; we do not guess frequencies from the indices.[2][3]
 - **Matter:** recognized cached diagnostic attributes on available nodes.
-  Thread contributes channels and ranges of cumulative clear-channel
-  assessment (CCA) error counters. Wi-Fi can contribute RSSI; Ethernet
-  report presence is wired evidence, not RF. These are facts about the
-  reported diagnostic cluster, not proof of the current network route.[4]
+  Thread contributes channels and cumulative clear-channel assessment
+  (CCA), busy channel and frame check sequence (FCS) error counters.
+  Wi-Fi can contribute channel numbers, RSSI in dBm and beacon counts
+  (lost and received). The table shows up to 16 distinct Wi-Fi channels
+  in ascending order and flags omitted channels. A channel number alone
+  cannot establish the band. Each range summarizes its own available
+  values across nodes and endpoints. Avoid dividing the counters to infer
+  loss because they can come from different devices or reset times.
+  Ethernet contributes only a count of nodes reporting a wired counter.
+  A diagnostic cluster does not establish the current network route.[4]
+  See [field limits and replay coverage](evidence/matter-replay/README.md).
 - **Thread border routers (OTBR):** loaded Home Assistant integration entries,
   not a physical router count or a received signal. No Thread dataset,
   network credentials, or topology is read.[5]

@@ -1285,14 +1285,18 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   let paths = pathView(
     { ...observation, family: 'zigbee', rssi_dbm: [-78, -54], lqi: [0, 192] },
     { ...observation, family: 'zwave', source: 'Controller 1', rx: 0, background_dbm: [[0, -96], [1, 127]] },
-    { ...observation, family: 'matter_thread', source: 'Matter server 1', channels: [20], cca_reports: 1, cca_errors: [0, 9] },
+    { ...observation, family: 'matter_thread', source: 'Matter server 1', channels: [20], cca_reports: 1, cca_errors: [0, 9], busy_errors: [0, 3], fcs_errors: [4, 4] },
     { ...observation, family: 'matter_ethernet', wired_reports: 1 },
     { ...observation, family: 'thread_router', state: 'loaded', routers: 1 },
+    { ...observation, family: 'matter_wifi', channels: [6, 11], channels_truncated: true, rssi_dbm: [-121, -5], beacons_lost: [0, 0], beacons_received: [12, 12] },
   );
   const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const rows = root.querySelector('#coverage-rows');
-  assert.equal(rows.childElementCount, 5);
+  assert.equal(rows.childElementCount, 6);
+  assert.match(rows.children[2].textContent, /Busy channel errors 0 to 3.*FCS errors 4/);
+  assert.match(rows.children[5].textContent, /Channels 6, 11.*more.*Beacons lost 0.*Beacons received 12/);
+  assert.doesNotMatch(rows.children[5].textContent, /RSSI|dBm|%/);
   assert.match(rows.children[0].textContent, /Zigbee.*RSSI.*dBm.*LQI.*192.*Cache checked 5 s ago/);
   assert.match(rows.children[1].textContent, /Z-Wave.*0 RX.*ch 0.*96 dBm/);
   assert.doesNotMatch(rows.children[1].textContent, /ch 1|127 dBm/);

@@ -4,6 +4,8 @@ import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 
+from matter_replay import replay
+
 from custom_components.spectrum_observatory.mesh_observations import (
     MAX_NODES,
     MeshCache,
@@ -85,6 +87,61 @@ class MeshObservationTests(unittest.TestCase):
             zwave_row(controller, 1),
             {"family": "zwave", "state": "no_data", "source": "Controller 1"},
         )
+
+    def test_public_matter_projection(self):
+        replay(
+            lambda attrs, available: matter_rows(
+                [endpoint_record(attrs, available=available)]
+            )
+        )
+
+    def test_matter_diagnostic_bounds_and_independent_fields(self):
+        for attrs in (
+            {"0/54/4": -121, "0/54/3": 65535, "0/54/5": 0xFFFFFFFF, "0/54/6": None},
+            {"0/53/38": True, "0/53/54": -1, "0/53/36": 2**32, "0/55/2": 2**64},
+            {"0/54/3": 0, "0/54/5": -1, "0/54/6": False},
+        ):
+            self.assertEqual(
+                matter_rows([endpoint_record(attrs)]),
+                ({"family": "matter", "state": "no_data"},),
+            )
+        nodes = [
+            endpoint_record({"0/53/38": 0, "0/53/54": 2**32 - 1, "0/55/2": 2**64 - 1}),
+            endpoint_record({"0/54/5": 0, "0/54/6": 2**32 - 2}),
+            endpoint_record({"0/54/4": -120, "0/54/5": 3}),
+            endpoint_record({"0/54/3": 36, "0/53/38": 8}, available=False),
+        ]
+        self.assertEqual(
+            matter_rows(nodes),
+            (
+                {
+                    "family": "matter_thread",
+                    "state": "reported",
+                    "channels": (),
+                    "cca_reports": 0,
+                    "busy_errors": (0, 0),
+                    "fcs_errors": (2**32 - 1, 2**32 - 1),
+                },
+                {
+                    "family": "matter_wifi",
+                    "state": "reported",
+                    "rssi_dbm": (-120, -120),
+                    "beacons_lost": (0, 3),
+                    "beacons_received": (2**32 - 2, 2**32 - 2),
+                },
+                {"family": "matter_ethernet", "state": "reported", "wired_reports": 1},
+            ),
+        )
+
+    def test_matter_channel_only_and_overflow(self):
+        nodes = [endpoint_record({"0/54/3": i}) for i in range(17, 0, -1)]
+        row = {
+            "family": "matter_wifi",
+            "state": "reported",
+            "channels": tuple(range(1, 17)),
+        }
+        self.assertEqual(matter_rows(nodes[1:]), (row,))
+        self.assertEqual(matter_rows(nodes), ({**row, "channels_truncated": True},))
 
     def test_matter_wired_thread_and_wifi_are_not_inferred_from_matter_itself(self):
         nodes = [

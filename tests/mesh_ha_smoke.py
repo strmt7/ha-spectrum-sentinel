@@ -21,6 +21,7 @@ from homeassistant.components.zha.const import DATA_ZHA
 from homeassistant.components.zha.helpers import HAZHAData
 from homeassistant.runner import RuntimeConfig
 from marketplace_smoke import COMPONENT, DOMAIN, SRC
+from matter_replay import replay
 from matter_server.client.client import MatterClient
 from matter_server.client.models.node import MatterNode
 from matter_server.common.models import MatterNodeData
@@ -99,6 +100,14 @@ def seed_zwave(hass, session):
     return seeded_entry(hass, "zwave_js", SimpleNamespace(client=client))
 
 
+def matter_node(i, now, available, attrs):
+    # Synthetic root device descriptor for the reduced endpoint-zero cache.
+    attributes = {"0/29/0": [{"0": 22, "1": 1}], **attrs}
+    return MatterNode(
+        MatterNodeData(i, now, now, 1, available=available, attributes=attributes)
+    )
+
+
 def seed_matter(hass, session):
     client = MatterClient("ws://127.0.0.1:9", session)
     client.connect = no_device_io
@@ -106,16 +115,13 @@ def seed_matter(hass, session):
     client.connection._ws_client = SimpleNamespace(closed=False)
     now = datetime.now(UTC)
     reports = (
-        ({"0/53/0": 20, "0/53/36": 12}, True),
-        ({"0/54/4": -57}, True),
+        ({"0/53/0": 20, "0/53/36": 12, "0/53/38": 0, "0/53/54": 3}, True),
+        ({"0/54/4": -57, "0/54/3": 6, "0/54/5": 0, "0/54/6": 7}, True),
         ({"0/55/2": 0}, True),
         ({"0/54/4": -3}, False),
     )
     for i, (attrs, available) in enumerate(reports, 1):
-        node = MatterNode(
-            MatterNodeData(i, now, now, 1, available=available, attributes=attrs)
-        )
-        client._nodes[i] = node
+        client._nodes[i] = matter_node(i, now, available, attrs)
     runtime = MatterEntryData(
         adapter=SimpleNamespace(matter_client=client), listen_task=None
     )
@@ -154,6 +160,14 @@ def check_models(hass, entries, module):
     finally:
         controller.update(original)
 
+    now = datetime.now(UTC)
+
+    def read(attrs, available):
+        node = matter_node(1, now, available, attrs)
+        return module.matter_rows([node])
+
+    replay(read)
+    print("PASS: native Matter replay of 52 profiles from 137 Core fixtures")
     client = matter.runtime_data.adapter.matter_client
     original_nodes = client._nodes
 
@@ -259,6 +273,11 @@ async def exercise(hass):
                 assert rows["matter_thread"]["channels"] == [20] and rows[
                     "matter_thread"
                 ]["cca_errors"] == [12, 12]
+                assert rows["matter_thread"]["busy_errors"] == [0, 0]
+                assert rows["matter_thread"]["fcs_errors"] == [3, 3]
+                assert rows["matter_wifi"]["channels"] == [6]
+                assert rows["matter_wifi"]["beacons_lost"] == [0, 0]
+                assert rows["matter_wifi"]["beacons_received"] == [7, 7]
                 assert rows["matter_wifi"]["rssi_dbm"] == [-57, -57]
                 assert rows["matter_ethernet"]["wired_reports"] == 1
                 assert (

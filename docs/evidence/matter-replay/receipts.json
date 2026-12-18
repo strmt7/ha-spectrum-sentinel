@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://project-chip.github.io/connectedhomeip-doc/examples/all-devices-app/docs/testing.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "67c86672ab60694e0747e747f75bfefe4175662339c387f4ba0d4f52f6a34cdc",
+    "chars": 66213,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/core/development/tests/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4f9630c9083b90816291fb3c4d7f02d8efe7a89684f615172c3a0ce582414dc3",
+    "chars": 57083,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6faa0039d888853edd6125812105db0da03cc4e9928b30c705683618114cbad8",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://project-chip.github.io/connectedhomeip-doc/testing/yaml.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5cf135e7c1789c7a14dd79c290b1798088de351298b15deb229701a9652b3285",
+    "chars": 77970,
+    "reviewable": true
+  }
+]

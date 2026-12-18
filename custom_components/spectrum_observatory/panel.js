@@ -92,11 +92,23 @@
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`;
     if (row.state !== 'reported') return '';
     const values = [];
+    if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
+      const wifi = row.family === 'matter_wifi';
+      const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
+      const more = wifi && row.channels_truncated === true ? ' and more' : '';
+      if (channels.length) values.push(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}${more}`);
+    }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
-      const rssi = rangeText(row.rssi_dbm, -128, 0);
+      const rssi = rangeText(row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
       const lqi = rangeText(row.lqi, 0, 255);
       if (rssi) values.push(`Cached RSSI ${rssi} dBm`);
       if (row.family === 'zigbee' && lqi) values.push(`LQI ${lqi}`);
+      if (row.family === 'matter_wifi') {
+        const lost = rangeText(row.beacons_lost, 0, 0xfffffffe);
+        const received = rangeText(row.beacons_received, 0, 0xfffffffe);
+        if (lost) values.push('Beacons lost ' + lost);
+        if (received) values.push('Beacons received ' + received);
+      }
     } else if (row.family === 'zwave') {
       const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
         .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
@@ -106,10 +118,12 @@
         && boundedInt(pair[0], 0, 3) && boundedInt(pair[1], -128, 0)) : [];
       if (radio.length) values.push(`Cached background: ${radio.map(([slot, rssi]) => `ch ${slot} ${num(rssi)} dBm`).join(' / ')}`);
     } else if (row.family === 'matter_thread') {
-      const channels = Array.isArray(row.channels) ? row.channels.slice(0, 16).filter(ch => boundedInt(ch, 11, 26)) : [];
-      const errors = rangeText(row.cca_errors, 0, Number.MAX_SAFE_INTEGER);
-      if (channels.length) values.push(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}`);
+      const errors = rangeText(row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) values.push(`Cached CCA errors ${errors} · ${num(row.cca_reports)} ${row.cca_reports === 1 ? 'report' : 'reports'}`);
+      const busy = rangeText(row.busy_errors, 0, 0xffffffff);
+      const fcs = rangeText(row.fcs_errors, 0, 0xffffffff);
+      if (busy) values.push('Busy channel errors ' + busy);
+      if (fcs) values.push('FCS errors ' + fcs);
     } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
       values.push(`${num(row.wired_reports)} wired ${row.wired_reports === 1 ? 'report' : 'reports'} · not RF`);
     }

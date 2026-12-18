@@ -352,6 +352,10 @@ usable, stale values disappear, an unsupported model affects its family
 only, and opt-out removes rows. **Rollback:** revert projection and UI as
 a unit. No storage migration or reconfiguration of companions.
 
+The [Matter replay suite](evidence/matter-replay/README.md) checks nine
+optional cache fields against 52 reduced profiles from 137 public Core
+examples. Physical qualification remains separate.
+
 ### PATH-1: Explain what can actually be observed
 
 **Integration and UX, after MESH-1.** Extend the existing
