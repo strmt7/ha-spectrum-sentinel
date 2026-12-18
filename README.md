@@ -597,7 +597,10 @@ intrusion.
 
 In the integration setup or options, list up to eight **Expected fixed-band
 receiver IDs** separated by commas. Match each collector's `--source` exactly.
-Leave the list empty if no receiver should be watched. Listed IDs reserve
+Capitalization matters. For example, a report from `studio` cannot clear
+a missing-report warning for `Studio`. If Overview suggests checking the
+capitalization, verify which sender you intended to watch before changing
+either ID. Leave the list empty if no receiver should be watched. Listed IDs reserve
 fixed-band feed slots. The Bluetooth and Wi-Fi observations and the sequential
 sweep feed cannot satisfy this watch.
 

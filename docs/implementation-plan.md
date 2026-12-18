@@ -980,6 +980,8 @@ the selected receiver needs comparable reports before checking for rises.
 active rise detection from learning and stale reports on mixed setups.
 Expected IDs remain selectable during startup, after a missed first report
 and while input is paused. The watch alone supplies no frequency range.
+[Receiver ID guidance](evidence/ux-1/README.md#receiver-id-guidance) covers
+setup, options and a case-only difference after the startup grace period.
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope

@@ -15,7 +15,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .measurements import DOMAIN
-from .receiver_health import EXPECTED_RECEIVERS, parse_receiver_ids
+from .receiver_health import EXPECTED_RECEIVERS, ReceiverListError, parse_receiver_ids
 
 NAME = "Spectrum Observatory"
 BLE = "use_bluetooth"
@@ -79,8 +79,8 @@ def _validate(user_input, current):
         result[EXPECTED_RECEIVERS] = list(
             parse_receiver_ids(receiver.get(EXPECTED_RECEIVERS, ""))
         )
-    except ValueError:
-        errors[EXPECTED_RECEIVERS] = "invalid_receivers"
+    except ReceiverListError as error:
+        errors[EXPECTED_RECEIVERS] = error.code
     if receiver.get(ENABLE_FEED, bool(current.get(DIGEST))):
         new_key = receiver.get(KEY, "")
         if new_key and KEY_FORMAT.fullmatch(new_key):

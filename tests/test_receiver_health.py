@@ -1,6 +1,8 @@
 """Clock-safe coverage watchdog; tested independently of hardware and HA."""
 
+import json
 import unittest
+from pathlib import Path
 
 from custom_components.spectrum_observatory.power import (
     POWER_TTL,
@@ -8,6 +10,7 @@ from custom_components.spectrum_observatory.power import (
     SpectrumFrame,
 )
 from custom_components.spectrum_observatory.receiver_health import (
+    ReceiverListError,
     ReceiverWatch,
     parse_receiver_ids,
 )
@@ -47,6 +50,34 @@ class WatchTests(unittest.TestCase):
         for raw in ("a,,b", "a,a", "lo/w", "-b", "a,", ",".join("abcde1234")):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 parse_receiver_ids(raw)
+
+    def test_invalid_lists_have_specific_setup_and_options_guidance(self):
+        translations = (
+            Path(__file__).resolve().parents[1]
+            / "custom_components/spectrum_observatory/translations/en.json"
+        )
+        messages = json.loads(translations.read_text(encoding="utf-8"))
+        for raw, code in (
+            ("test," * 65, "invalid_receivers"),
+            ("a,b,c,d,e,f,g,h,i", "too_many_receivers"),
+            ("attic,  ,office", "empty_receiver_id"),
+            ("attic,", "empty_receiver_id"),
+            ("-office", "invalid_receiver_id"),
+            ("office 1", "invalid_receiver_id"),
+            ("x" * 33, "invalid_receiver_id"),
+            ("office, office", "duplicate_receiver_id"),
+        ):
+            with (
+                self.subTest(code=code, raw=raw),
+                self.assertRaises(ReceiverListError) as error,
+            ):
+                parse_receiver_ids(raw)
+            self.assertEqual(error.exception.code, code)
+            self.assertNotIn(raw, str(error.exception))
+            for section in ("config", "options"):
+                self.assertTrue(messages[section]["error"][code])
+        ids = tuple(str(i) + "x" * 31 for i in range(8))
+        self.assertEqual(parse_receiver_ids(", ".join(ids)), ids)
 
     def test_never_seen_is_not_reported_ok_during_grace(self):
         watch = ReceiverWatch(["Probe_A"], started=10, grace=15)

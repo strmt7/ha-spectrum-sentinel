@@ -28,7 +28,7 @@
             "data_description": {
               "collector_enabled": "Keep this off unless you have set up a separate sender.",
               "collector_key": "Required when allowing reports for the first time. Use a random key shared only with your senders.",
-              "expected_receivers": "Optional. Enter the senders’ source names, separated by commas."
+              "expected_receivers": "Optional. Enter up to eight source IDs separated by commas, for example attic, Studio_2. Match capitalization exactly."
             }
           }
         }
@@ -37,7 +37,11 @@
     "error": {
       "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
-      "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
+      "invalid_receivers": "Shorten the receiver list to at most 320 characters, including spaces and commas.",
+      "too_many_receivers": "Enter up to eight receiver IDs.",
+      "empty_receiver_id": "Remove extra commas or fill in the missing receiver ID.",
+      "invalid_receiver_id": "Use 1 to 32 characters per ID. Start with an English letter or digit, then use letters, digits, underscores or hyphens.",
+      "duplicate_receiver_id": "Remove repeated receiver IDs. Enter each sender's exact source ID only once."
     },
     "abort": { "already_configured": "Spectrum Observatory is already configured." }
   },
@@ -70,7 +74,7 @@
             "data_description": {
               "collector_enabled": "Keep this on only for senders you set up.",
               "collector_key": "Leave blank to keep the current key. If you replace it, update each sender on its own host.",
-              "expected_receivers": "Optional. Enter the senders’ source names, separated by commas."
+              "expected_receivers": "Optional. Enter up to eight source IDs separated by commas, for example attic, Studio_2. Match capitalization exactly."
             }
           }
         }
@@ -79,7 +83,11 @@
     "error": {
       "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
-      "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
+      "invalid_receivers": "Shorten the receiver list to at most 320 characters, including spaces and commas.",
+      "too_many_receivers": "Enter up to eight receiver IDs.",
+      "empty_receiver_id": "Remove extra commas or fill in the missing receiver ID.",
+      "invalid_receiver_id": "Use 1 to 32 characters per ID. Start with an English letter or digit, then use letters, digits, underscores or hyphens.",
+      "duplicate_receiver_id": "Remove repeated receiver IDs. Enter each sender's exact source ID only once."
     }
   }
 }

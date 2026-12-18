@@ -1884,6 +1884,44 @@ test('missing expected IDs count once alongside current sources without claiming
   assert.equal(get('receiver-auto').hidden, false);
 });
 
+test('capitalization hints require one live unwatched ID and one missing expectation', async t => {
+  const timers = controlTimers(t);
+  const current = { ...live.power_sources[0], id: 'probe_A', state: 'observing' };
+  const expected = { id: 'Probe_A', state: 'missing' };
+  let rows = [current], watch = [expected];
+  const { root, requests } = mount(t, () => ({ ...live, alarm: false, power_sources: rows, power: null,
+    receiver_health: { expected: watch.length, reporting: 0, state: 'fault', fault: true, receivers: watch },
+  }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const shortcut = [...get('power-coverage').children].find(item => item.dataset.id === expected.id).firstElementChild;
+  assert.match(shortcut.textContent, /Check ID capitalization/);
+  shortcut.click();
+  await tick();
+  assert.match(get('rf-empty').textContent, /Probe_A.*probe_A differs only by capitalization/);
+  assert.equal(get('receiver').value, expected.id);
+  assert.ok(get('rf-body').hidden);
+  for (const [sources, watched] of [
+    [[current, { ...current, id: 'PROBE_A' }], [expected]],
+    [[current], [expected, { id: current.id, state: 'reporting' }]],
+    [[{ ...current, state: 'stale' }], [expected]],
+    [[current], [{ ...expected, state: 'waiting' }]],
+    [[{ ...current, id: 'probe-a' }], [expected]],
+  ]) {
+    rows = sources;
+    watch = watched;
+    await timers.advance(1);
+    assert.doesNotMatch(get('rf-empty').textContent, /capitalization/);
+    assert.doesNotMatch(shortcut.textContent, /capitalization/);
+    assert.equal(requests.at(-1).source, expected.id);
+  }
+  rows = [current, { ...current, id: expected.id, state: 'learning' }];
+  watch = [{ ...expected, state: 'reporting' }];
+  await timers.advance(1);
+  assert.match(shortcut.textContent, /Learning baseline/);
+  assert.doesNotMatch(shortcut.getAttribute('aria-label'), /capitalization/);
+});
+
 test('coverage preserves rise attribution and clears obsolete shortcuts on removal and disconnect', async t => {
   const timers = controlTimers(t);
   let rows = [...live.power_sources];

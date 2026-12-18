@@ -1656,6 +1656,36 @@ def exercise(root, session, output):
         screenshot(root, session, 320, 1080)
     )
     print("PASS: expected receiver without a report stays selectable on phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('case-power', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        const item = [...get('power-coverage').children].find(row => row.dataset.id === 'Studio');
+        if (!item?.textContent.includes('Check ID capitalization')) return next(false);
+        item.querySelector('button').click();
+        requestAnimationFrame(() => {
+          get('rf-welcome').closest('section').scrollIntoView({block:'center',behavior:'instant'});
+          requestAnimationFrame(() => {
+            const box = get('rf-empty').getBoundingClientRect();
+            next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
+              get('rf-empty').textContent.includes('studio differs only by capitalization') &&
+              get('receiver-watch').dataset.fault === 'true' &&
+              box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
+              document.documentElement.scrollWidth <= innerWidth + 1);
+          });
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Case-sensitive receiver selection was lost")
+    (output / "receiver-id-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: case-only spelling difference preserves the selected ID and fault")
 
     post(
         "/goog/cdp/execute",

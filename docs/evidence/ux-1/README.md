@@ -265,6 +265,25 @@ The hosted `receiver-coverage-phone.png` check exercises Tab and Enter
 on a stale source alongside learning and monitored ranges. DOM checks cover
 source changes, selection, disconnection and removal. All fixtures are synthetic.
 
+## Receiver ID guidance
+
+Setup and options give a [format example](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
+and [identify](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
+the receiver field. The [correction](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html)
+depends on the first failed check for total length, count, blank elements,
+ID syntax or duplicate IDs. Core tests check that invalid setup keeps the
+submitted list available for editing, clears the key field and leaves a
+previous configuration active after an invalid options submission.
+
+For a missing ID, the sidebar compares the spelling with current source IDs.
+A hint appears only for one expected ID and one reporting source that differ
+solely by capitalization. An intentionally watched pair, multiple possible
+matches, stale data and the startup grace period suppress the hint.
+It cannot diagnose a rejected report that never entered the summary.
+The IDs remain distinct. The browser never changes the watch or links
+physical devices. The hosted `receiver-id-phone.png` case keeps the fault
+visible and the missing ID selected despite a similar live source.
+
 ## Baseline learning
 
 During learning, the selected power detail includes the detector's frame

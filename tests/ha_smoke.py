@@ -961,6 +961,24 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     shown = flow["data_schema"]({})
     sender = shown["external_receivers"]
     assert sender["collector_enabled"] and "collector_key" not in sender
+    invalid = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {
+            **shown,
+            "external_receivers": {
+                **sender,
+                "expected_receivers": "bad id",
+                "collector_key": new_key,
+            },
+        },
+    )
+    assert invalid["type"] == "form"
+    assert invalid["errors"]["expected_receivers"] == "invalid_receiver_id"
+    assert "collector_key" not in invalid["data_schema"]({})["external_receivers"]
+    assert (
+        entry.runtime_data is runtime
+        and runtime.digest == sha256(old_key.encode("ascii")).hexdigest()
+    )
     sender["collector_key"] = new_key
     saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
     assert saved["type"] == "create_entry" and dict(entry.options) == options
@@ -1345,20 +1363,29 @@ async def run(config_dir):
         )
         # Explicitly opt back in for the subsequent signal and mesh fixtures.
         settings.update(use_ha_signal_strength=True, use_mesh_diagnostics=True)
-        invalid = await hass.config_entries.flow.async_configure(
-            flow["flow_id"],
-            {
-                **settings,
-                "external_receivers": {
-                    **receiver,
-                    "expected_receivers": "isolated,isolated",
+        for text, error in (
+            ("isolated,isolated", "duplicate_receiver_id"),
+            ("isolated,,second", "empty_receiver_id"),
+            ("first,second room", "invalid_receiver_id"),
+            ("a,b,c,d,e,f,g,h,i", "too_many_receivers"),
+            ("x" * 321, "invalid_receivers"),
+        ):
+            invalid = await hass.config_entries.flow.async_configure(
+                flow["flow_id"],
+                {
+                    **settings,
+                    "external_receivers": {**receiver, "expected_receivers": text},
                 },
-            },
-        )
-        assert (
-            invalid["type"] == "form"
-            and invalid["errors"].get("expected_receivers") == "invalid_receivers"
-        )
+            )
+            assert invalid["type"] == "form"
+            assert (
+                invalid["errors"]["expected_receivers"]
+                == invalid["errors"]["base"]
+                == error
+            )
+            retry = invalid["data_schema"]({})["external_receivers"]
+            assert retry["expected_receivers"] == text and "collector_key" not in retry
+        print("PASS: receiver ID errors preserve input without echoing the access key")
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"],
             {

@@ -1403,8 +1403,19 @@
 
   function receiverRoster(data) {
     const rows = new Map(data.power_sources.map(row => [row.id, row]));
-    for (const { id, state } of data.receiver_health?.receivers ?? []) {
-      if (!rows.has(id) && pendingReceivers.has(state)) rows.set(id, { id, state });
+    const expected = data.receiver_health?.receivers ?? [];
+    for (const { id, state } of expected) {
+      if (rows.has(id) || !pendingReceivers.has(state)) continue;
+      const pending = { id, state };
+      // Only flag a unique pair. Case is significant and either ID can be intentional.
+      if (state === 'missing') {
+        const sameSpelling = row => row.id.toLowerCase() === id.toLowerCase();
+        const matches = data.power_sources.filter(sameSpelling);
+        if (matches.length === 1 && expected.filter(sameSpelling).length === 1 && preferredPower(matches)) {
+          pending.caseMatch = matches[0].id;
+        }
+      }
+      rows.set(id, pending);
     }
     return [...rows.values()];
   }
@@ -1415,6 +1426,7 @@
 
   function receiverAdvice(row) {
     if (row.state === 'waiting') return `Waiting for the first report from ${row.id} after startup or reload.`;
+    if (row.caseMatch) return `No report has arrived from ${row.id}. The reporting ID ${row.caseMatch} differs only by capitalization. If these refer to the same receiver, match the sender’s source ID and the watch entry exactly.`;
     if (row.state === 'missing') return `No report has arrived from ${row.id}. Check the sender on its receiver host and match the receiver ID exactly.`;
     if (row.state === 'disabled') return 'Receiver input is paused. The sender may still be running on its own host.';
   }
@@ -1445,7 +1457,8 @@
       } else {
         message = `Waiting for current readings from ${selected}.`;
       }
-      if (alternative) message += ` ${alternative.id} is reporting. Automatic selection prioritizes a rise.`;
+      if (alternative && pinned?.caseMatch === alternative.id) message += ' Automatic selection prioritizes a rise.';
+      else if (alternative) message += ` ${alternative.id} is reporting. Automatic selection prioritizes a rise.`;
       else if (!pinned || pinned.state === 'stale') message += ' Check the sender on its receiver host.';
       const title = pendingReceivers.get(pinned?.state) ?? 'Selected receiver unavailable';
       return { title, message, canSwitch: !!alternative, preview: !current };
@@ -2182,7 +2195,7 @@
             ? start === end ? mhz(start) : `${mhz(start)} – ${mhz(end)}`
             : 'Frequency range unavailable';
         if (range.textContent !== bounds) range.textContent = bounds;
-        const label = pendingReceivers.get(state) ?? stateName(state);
+        const label = row.caseMatch ? 'Check ID capitalization' : pendingReceivers.get(state) ?? stateName(state);
         if (status.textContent !== label) status.textContent = label;
         const description = `Inspect ${id} · ${bounds} · ${label}`;
         if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);

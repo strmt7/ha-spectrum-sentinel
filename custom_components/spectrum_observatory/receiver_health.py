@@ -6,19 +6,29 @@ EXPECTED_RECEIVERS = "expected_receivers"
 STARTUP_GRACE_S = 15
 
 
+class ReceiverListError(ValueError):
+    """Expose a translation key without echoing submitted receiver text."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
 def parse_receiver_ids(value: str) -> tuple[str, ...]:
     """Parse the option without renaming, case-folding, or silently deduping IDs."""
     if not isinstance(value, str) or len(value) > MAX_SOURCES * 40:
-        raise ValueError("Expected a short list of receiver IDs")
+        raise ReceiverListError("invalid_receivers")
     if not value.strip():
         return ()
     ids = tuple(part.strip() for part in value.split(","))
-    if (
-        len(ids) > MAX_SOURCES
-        or len(set(ids)) != len(ids)
-        or not all(SOURCE_ID.fullmatch(uid) for uid in ids)
-    ):
-        raise ValueError("Use up to eight distinct receiver IDs separated by commas")
+    if len(ids) > MAX_SOURCES:
+        raise ReceiverListError("too_many_receivers")
+    if "" in ids:
+        raise ReceiverListError("empty_receiver_id")
+    if not all(SOURCE_ID.fullmatch(uid) for uid in ids):
+        raise ReceiverListError("invalid_receiver_id")
+    if len(set(ids)) != len(ids):
+        raise ReceiverListError("duplicate_receiver_id")
     return ids
 
 
