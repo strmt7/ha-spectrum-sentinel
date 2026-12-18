@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://docs.python.org/3/library/functools.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "47c133dc7d6e89560aad50c4b54e2c6d40e33cd66d2e3421e20007ce98322753",
+    "chars": 41319,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/zigbee/8.2.2/zigbee-fundamentals/03-network-node-types",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ec80950cd421526199ac3670f7ad6dc2122d230ea95f99fe2a64f8b2159f68fd",
+    "chars": 8146,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zha/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8d672ad9a08113e995c115f1167e22b85267bfd989ee7e18e751a591fe0f8474",
+    "chars": 86533,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/connectivity/zigbee/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "582a9d8d96dc1bb74cc58ab3e5d842e96f2f2f5a120491887233e9c0861d5fe0",
+    "chars": 28246,
+    "reviewable": true
+  }
+]

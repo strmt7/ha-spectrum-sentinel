@@ -289,6 +289,28 @@ def _channel_counts(values, reports, minimum):
     return values
 
 
+def _zigbee_roles(row, detail):
+    """Count the union of the two sets of devices, without identifiers."""
+    roles = row.get("device_roles")
+    if type(roles) is not dict or len(roles) != 3:
+        return None
+    counts = {key: roles.get(key) for key in ("routers", "end_devices", "unknown")}
+    if not all(type(n) is int and 0 <= n <= MAX_NODES for n in counts.values()):
+        return None
+    if not counts["routers"] and not counts["end_devices"]:
+        return None
+    fields = [
+        detail.get(key)
+        for metric, key in (("lqi", "lqi_reports"), ("rssi_dbm", "rssi_reports"))
+        if detail.get(metric)
+    ]
+    if not fields or not all(type(n) is int and 1 <= n <= MAX_NODES for n in fields):
+        return None
+    if max(fields) <= sum(counts.values()) <= min(sum(fields), MAX_NODES):
+        return counts
+    return None
+
+
 def _mesh_path(row):
     family, state = row["family"], _state(row["state"])
     aliases = (
@@ -306,6 +328,9 @@ def _mesh_path(row):
         if state in {"reported", "loaded"}
         else {}
     )
+    if family == "zigbee" and state == "reported":
+        if roles := _zigbee_roles(row, detail):
+            detail["device_roles"] = roles
     if family == "zigbee" and state in {"reported", "no_data"}:
         for key in ("network_channel", "tx_power_dbm"):
             if key in row:

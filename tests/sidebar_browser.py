@@ -691,6 +691,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
       !preview.textContent.includes('RSSI -86 to -62 dBm · 3 devices') ||
       !preview.textContent.includes('LQI 0 to 157 · 7 devices') ||
+      !preview.textContent.includes('Devices with readings · 8') ||
+      !preview.textContent.includes('2 routers · 5 end devices · 1 unclassified') ||
+      !root.querySelector('#coverage-rows').textContent.includes('Devices with readings · 8') ||
       !preview.textContent.includes('Coordinator configuration') ||
       !preview.textContent.includes('Network channel 15') || !preview.textContent.includes('Transmit setting 0 dBm') ||
       root.querySelector('#measure-power').textContent !== 'No report') return next('Ambiguous or clipped Zigbee evidence');

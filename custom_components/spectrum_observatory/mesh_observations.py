@@ -6,6 +6,7 @@ request RF statistics, or turn a cache check into a sample timestamp.
 
 from collections import deque
 from collections.abc import Mapping
+from inspect import getattr_static
 from itertools import islice
 
 from . import observation_clock
@@ -125,26 +126,58 @@ def _zha_settings(gateway):
     return values
 
 
+def _zha_role(device):
+    """Read the current descriptor without filling ZHA's cached properties."""
+    native = getattr(device, "device", None)
+    if native is None:
+        # Simple cache adapters may expose only the coordinator flag.
+        return 0 if getattr_static(device, "is_coordinator", None) is True else None
+    descriptor = getattr(native, "node_desc", None)
+    code = getattr(descriptor, "logical_type", None)
+    if type(code) is int:
+        return _integer(code, 0, 2)
+    if type(code) is bool or not isinstance(code, int):
+        return None
+    try:
+        from zigpy.zdo.types import LogicalType
+    except ImportError:
+        return None
+    return _integer(int(code), 0, 2) if type(code) is LogicalType else None
+
+
 def zha_row(gateway):
     """Only ZHA's cached last-hop values, not polling individual devices."""
     devices = gateway.devices
     if not isinstance(devices, Mapping):
         return _row("zigbee", "unavailable")
-    if len(devices) > MAX_NODES:
+    size = len(devices)
+    if size > MAX_NODES:
         return _row("zigbee", "partial", cache_limit="nodes")
     rssi, lqi = [], []
-    for device in devices.values():
-        if getattr(device, "is_coordinator", None) is True:
+    roles = {"routers": 0, "end_devices": 0, "unknown": 0}
+    names = {1: "routers", 2: "end_devices"}
+    seen = 0
+    for device in islice(devices.values(), size + 1):
+        seen += 1
+        if seen > size:
+            return _row("zigbee", "unavailable")
+        role = _zha_role(device)
+        if role == 0:
             continue
-        if (
-            value := _zha_integer(getattr(device, "rssi", None), -128, 0, signed=True)
-        ) is not None:
-            rssi.append(value)
-        if (
-            value := _zha_integer(getattr(device, "lqi", None), 0, 255, signed=False)
-        ) is not None:
-            lqi.append(value)
+        signal = _zha_integer(getattr(device, "rssi", None), -128, 0, signed=True)
+        quality = _zha_integer(getattr(device, "lqi", None), 0, 255, signed=False)
+        if signal is None and quality is None:
+            continue
+        if signal is not None:
+            rssi.append(signal)
+        if quality is not None:
+            lqi.append(quality)
+        roles[names.get(role, "unknown")] += 1
+    if seen != size:
+        return _row("zigbee", "unavailable")
     values = {}
+    if roles["routers"] or roles["end_devices"]:
+        values["device_roles"] = roles
     _range(values, "rssi_dbm", rssi)
     _range(values, "lqi", lqi)
     if rssi:

@@ -251,6 +251,46 @@ class ReceiverPathTests(unittest.TestCase):
             self.assertNotIn("entry_states", project(state=state, entry_states=valid))
         self.assertNotIn("entry_states", project(entry_states=valid, coverage=None))
 
+    def test_zigbee_role_counts_must_match_the_possible_union_of_readings(self):
+        def project(**changes):
+            row = dict(
+                family="zigbee",
+                state="reported",
+                at=NOW,
+                lqi=(0, 100),
+                rssi_dbm=(-82, -61),
+                lqi_reports=5,
+                rssi_reports=3,
+            )
+            row.update(changes)
+            return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
+
+        roles = {"routers": 1, "end_devices": 3, "unknown": 1}
+        for total in range(10):
+            counts = {**roles, "unknown": total - 4}
+            self.assertEqual(
+                project(device_roles=counts).get("device_roles"),
+                counts if 5 <= total <= 8 else None,
+            )
+        for changes in (
+            dict(state="no_data"),
+            dict(state="stale"),
+            dict(family="matter_thread"),
+            dict(lqi_reports=None),
+            dict(lqi_reports=False),
+            dict(lqi=None),
+        ):
+            self.assertNotIn("device_roles", project(device_roles=roles, **changes))
+        for bad in (
+            None,
+            [],
+            {**roles, "unknown": True},
+            {**roles, "private": 1},
+            {**roles, "routers": -1},
+            {"routers": 0, "end_devices": 0, "unknown": 5},
+        ):
+            self.assertNotIn("device_roles", project(device_roles=bad))
+
     def test_zha_metadata_cannot_promote_no_data_or_survive_expiry(self):
         fields = dict(network_channel=20, tx_power_dbm=0)
         metrics = dict(rssi_dbm=(-82, -61), lqi=(0, 30), rssi_reports=3, lqi_reports=5)

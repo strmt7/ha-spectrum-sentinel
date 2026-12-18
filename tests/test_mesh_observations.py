@@ -48,6 +48,63 @@ class MeshObservationTests(unittest.TestCase):
         )
         self.assertNotIn("secret-node", repr(zha_row(radio)))
 
+    def test_zha_refresh_uses_current_descriptor_without_caching_a_wrapper_flag(self):
+        from functools import cached_property
+
+        class Wrapper:
+            device = Obj(node_desc=None)
+            rssi = -63
+            lqi = 0
+
+            @cached_property
+            def is_coordinator(self):
+                descriptor = self.device.node_desc
+                return None if descriptor is None else descriptor.logical_type == 0
+
+        wrapper = Wrapper()
+        gateway = Obj(devices={1: wrapper})
+        self.assertEqual(zha_row(gateway)["lqi"], (0, 0))
+        self.assertNotIn("is_coordinator", vars(wrapper))
+        wrapper.device = None
+        self.assertEqual(zha_row(gateway)["lqi"], (0, 0))
+        self.assertNotIn("is_coordinator", vars(wrapper))
+        wrapper.device = Obj(node_desc=Obj(logical_type=0))
+        self.assertEqual(zha_row(gateway), {"family": "zigbee", "state": "no_data"})
+        wrapper.device.node_desc = Obj(logical_type=1)
+        self.assertEqual(
+            zha_row(gateway)["device_roles"],
+            {"routers": 1, "end_devices": 0, "unknown": 0},
+        )
+        self.assertNotIn("is_coordinator", vars(wrapper))
+
+    def test_zha_roles_count_union_of_contributors_without_private_fields(self):
+        def device(code, **values):
+            return Obj(device=Obj(node_desc=Obj(logical_type=code)), **values)
+
+        nodes = [
+            device(0, lqi=1, rssi=-100),
+            device(1, lqi=100, rssi=-63),
+            device(2, rssi=-75),
+            device(2, lqi=0),
+            device(2, lqi=True, rssi=1),
+            device("private", rssi=-86),
+            device(True, lqi=20),
+        ]
+        for order in (nodes, reversed(nodes)):
+            row = zha_row(Obj(devices=dict(enumerate(order))))
+            self.assertEqual(row["rssi_dbm"], (-86, -63))
+            self.assertEqual(row["lqi"], (0, 100))
+            self.assertEqual(row["rssi_reports"], 3)
+            self.assertEqual(row["lqi_reports"], 3)
+            self.assertEqual(
+                row["device_roles"], {"routers": 1, "end_devices": 2, "unknown": 2}
+            )
+            self.assertNotIn("private", repr(row))
+        for code in (None, False, 3, 7, "1", 1.0, []):
+            row = zha_row(Obj(devices={1: device(code, lqi=0)}))
+            self.assertNotIn("device_roles", row)
+            self.assertEqual(row["lqi"], (0, 0))
+
     def test_zha_counts_each_metric_and_keeps_settings_separate(self):
         class ForeignInt(int):
             def __int__(self):
@@ -109,6 +166,21 @@ class MeshObservationTests(unittest.TestCase):
             zha_row(MissingState()),
             {"family": "zigbee", "state": "reported", "lqi": (0, 0), "lqi_reports": 1},
         )
+
+    def test_zha_changing_device_map_never_publishes_a_prefix(self):
+        class Changing(dict):
+            def values(self):
+                for _ in range(self.available):
+                    yield Obj(rssi=-76)
+                if self.available > 1:
+                    raise AssertionError("Reader exceeded the size plus one")
+
+        devices = Changing({1: None})
+        for devices.available in (0, 2):
+            self.assertEqual(
+                zha_row(Obj(devices=devices)),
+                {"family": "zigbee", "state": "unavailable"},
+            )
 
     def test_zha_over_budget_is_not_a_complete_summary(self):
         radio = Obj(devices=dict.fromkeys(range(MAX_NODES + 1), object()))

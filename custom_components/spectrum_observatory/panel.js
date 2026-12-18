@@ -213,6 +213,25 @@
     if (boundedInt(row.tx_power_dbm, -10, 20)) settings.push('Transmit setting ' + num(row.tx_power_dbm) + ' dBm');
     return settings;
   }
+  function zigbeeRoles(row) {
+    const roles = row.device_roles;
+    if (row.family !== 'zigbee' || row.state !== 'reported' || !roles || typeof roles !== 'object' ||
+        Array.isArray(roles) || Object.keys(roles).length !== 3) return [];
+    const {routers, end_devices: ends, unknown} = roles;
+    if (![routers, ends, unknown].every(n => boundedInt(n, 0, 256)) || !(routers || ends)) return [];
+    const counts = [];
+    if (rangeText(row.rssi_dbm, -128, 0)) counts.push(row.rssi_reports);
+    if (rangeText(row.lqi, 0, 255)) counts.push(row.lqi_reports);
+    const total = routers + ends + unknown;
+    if (!counts.length || !counts.every(n => boundedInt(n, 1, total)) ||
+        total > Math.min(256, counts.reduce((sum, n) => sum + n, 0))) return [];
+    return [
+      'Devices with readings · ' + num(total),
+      [routers && num(routers) + (routers === 1 ? ' router' : ' routers'),
+        ends && num(ends) + (ends === 1 ? ' end device' : ' end devices'),
+        unknown && num(unknown) + ' unclassified'].filter(Boolean).join(' · '),
+    ];
+  }
   const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
   const wifiVersionNames = ['a', 'b', 'g', 'n', 'ac', 'ax', 'ah'];
   const threadRoleNames = [null, 'Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
@@ -1984,6 +2003,8 @@
             }
             item.append(reading);
           }
+          const [heading, roles] = zigbeeRoles(row);
+          if (heading) item.append(element('small', heading), element('span', roles));
           const settings = zigbeeSettings(row);
           if (settings.length) {
             item.append(element('small', 'Coordinator configuration'),
@@ -2682,7 +2703,7 @@
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (setupFailed(row)) tr.dataset.meshFailed = '';
-          detail = [...meshReadings(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeRoles(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

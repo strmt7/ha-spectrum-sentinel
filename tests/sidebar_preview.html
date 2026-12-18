@@ -177,7 +177,8 @@
         receiver_paths: { version: 1, rows: [
           { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', family: 'zigbee', at: now - 4,
             check_age_s: 4, basis: 'cache_check', rssi_dbm: [-86, -62], rssi_reports: 3,
-            lqi: [0, 157], lqi_reports: 7, network_channel: 15, tx_power_dbm: 0 },
+            lqi: [0, 157], lqi_reports: 7, device_roles: {routers: 2, end_devices: 5, unknown: 1},
+            network_channel: 15, tx_power_dbm: 0 },
         ] },
       });
     }

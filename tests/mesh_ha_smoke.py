@@ -32,6 +32,7 @@ from zha.zigbee.device import ZigbeeDevice
 from zigpy.device import Device
 from zigpy.state import State
 from zigpy.types import EUI64, NWK, ZigbeePacket
+from zigpy.zdo.types import LogicalType, NodeDescriptor
 from zigpy_znp.commands import AF
 from zwave_js_server.client import Client as ZwaveClient
 from zwave_js_server.model.controller import Controller
@@ -201,6 +202,29 @@ def check_zigbee(gateway, device, module):
     packet.packet_received(ZigbeePacket())
     assert module.zha_row(gateway)["rssi_dbm"] == (-68, -68)
     print("PASS: native Zigbee packet cache for 256 LQI-only and 256 paired inputs")
+    assert "is_coordinator" not in vars(device)
+    for code in range(8):
+        descriptor, remaining = NodeDescriptor.deserialize(bytes([code]) + bytes(12))
+        assert not remaining and type(descriptor.logical_type) is LogicalType
+        packet.node_desc = descriptor
+        row = module.zha_row(gateway)
+        if code == 0:
+            assert (
+                row["state"] == "no_data" and "rssi_dbm" not in row and "lqi" not in row
+            )
+        else:
+            assert row["rssi_dbm"] == (-68, -68) and row["lqi"] == (142, 142)
+        if code in (1, 2):
+            assert row["device_roles"] == {
+                "routers": int(code == 1),
+                "end_devices": int(code == 2),
+                "unknown": 0,
+            }
+        else:
+            assert "device_roles" not in row
+        assert "is_coordinator" not in vars(device)
+    packet.node_desc = NodeDescriptor(logical_type=LogicalType.Router)
+    print("PASS: all eight Zigbee descriptor codes without caching coordinator status")
 
 
 def check_otbr_states(hass, module, router):
@@ -448,6 +472,7 @@ async def exercise(hass):
                 assert rows["zigbee"]["lqi"] == [142, 142] and rows["zigbee"][
                     "rssi_dbm"
                 ] == [-68, -68]
+                assert "device_roles" not in rows["zigbee"]
                 assert rows["zigbee"]["network_channel"] == 15
                 assert rows["zigbee"]["tx_power_dbm"] == 0
                 assert (
@@ -537,6 +562,16 @@ async def exercise(hass):
                     admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
                 )
                 assert len(recovered["mesh_history"]["at"]) == 1
+                [zigbee] = [
+                    row
+                    for row in recovered["receiver_paths"]["rows"]
+                    if row.get("family") == "zigbee"
+                ]
+                assert zigbee["device_roles"] == {
+                    "routers": 1,
+                    "end_devices": 0,
+                    "unknown": 0,
+                }
                 assert {
                     r["family"]: r["state"]
                     for r in recovered["receiver_paths"]["rows"]

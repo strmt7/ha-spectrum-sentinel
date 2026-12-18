@@ -2469,6 +2469,38 @@ test('mesh history rejects invalid transitions and excessive checks without stal
   }
 });
 
+test('ZHA device roles count distinct contributors across both metrics and clear on expiry', async t => {
+  const roles = {routers:1,end_devices:2,unknown:1};
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'reported',
+    rssi_dbm:[-86,-62], rssi_reports:2, lqi:[0,157], lqi_reports:3, device_roles:roles};
+  let paths = pathView(row);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  const refresh = async changes => {
+    paths = pathView({...row, ...changes});
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  await tick();
+  for (const view of views) assert.match(view.textContent, /Devices with readings · 4.*1 router · 2 end devices · 1 unclassified/);
+  for (const bad of [null, [], {...roles, unknown:true}, {...roles, routers:3}, {...roles, end_devices:0},
+                     {...roles, private:1}, {routers:0,end_devices:0,unknown:4}]) {
+    await refresh({device_roles:bad});
+    for (const view of views) {
+      assert.match(view.textContent, /Cached RSSI/);
+      assert.doesNotMatch(view.textContent, /Devices with readings|unclassified|private/);
+    }
+  }
+  for (const change of [{state:'stale'}, {state:'no_data'}, {family:'matter_wifi'}, {lqi_reports:null}, {lqi:[-1,2]}]) {
+    await refresh(change);
+    for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|unclassified/);
+  }
+  await refresh({});
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|unclassified/);
+});
+
 test('ZHA settings stay separate from received signal and survive only current checks', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported', basis: 'cache_check',
     rssi_dbm: [-86, -86], lqi: [0, 157], rssi_reports: 1, lqi_reports: 3, network_channel: 15, tx_power_dbm: 0 };
