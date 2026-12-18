@@ -277,6 +277,19 @@ later export of the same rise, and aged or evicted context can disappear.
 This is observational evidence for analysis, not a labeled interference event
 or proof that a nearby transmitter caused a link problem.
 
+**Prepared evidence** shows the review for the file you just prepared.
+**At detection** counts the reasons recorded when Home Assistant accepted
+the rise. **At export** evaluates the currently retained reports. For each
+route it shows the chosen match, or the first failed check for the latest
+report when nothing matched. A later receipt can still describe an earlier
+measurement. A report already present may also become eligible once its
+reported window ends. Prepare the file again to update the review.
+
+Times are shown in UTC. Unknown windows, missing channel ranges and expired
+context do not imply quiet air. Different routes can share one physical
+receiver. See the [review contract](docs/incident-review.md) for precise
+boundaries, retention and examples.
+
 The admin WebSocket command is `spectrum_observatory/export_rise`, with an
 `evidence_id` taken from `recent_rises` in the admin snapshot. Snapshots and
 automation events do not include the full evidence arrays for historical rises.

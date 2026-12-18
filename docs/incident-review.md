@@ -1,0 +1,111 @@
+# RF incident review
+
+OBS-3 development record for the telemetry maintainer, 18 December 2026.
+[Changes from 7e0d29c through 1315a52](https://github.com/strmt7/ha-spectrum-sentinel/compare/7e0d29c...1315a52).
+
+Choose **Events → Prepare JSON** for one rise. The review describes the
+prepared file even if the table refreshes. Prepare again for a new check.
+The browser makes one existing admin export request. It clears the review
+and revokes the file link when the event leaves history, the session ends
+or the viewer changes. Keep downloads private. Existing receiver labels
+and timestamps remain in the file.
+
+![Synthetic phone review with a late report and an unknown band](evidence/obs-3/review-phone.png)
+
+## Reading the result
+
+An exported version 1 file has an additional `context_review` object.
+Older files still open for download without the review. The event payload,
+historical spectrum, reference, current snapshot and alarm contract stay
+unchanged. No additional device input or server-side file is required.
+
+- `at_detection` freezes one reason per retained route at detection.
+  Count the results without joining positions across time. The route set
+  can change. No extra copies of telemetry values are kept with the event.
+- `at_export` has up to eight checks. The reader chooses the shortest
+  matching window per source, breaking ties by earliest end. If no report
+  qualifies it explains the latest accepted report for that source.
+  A match has a zero-based `context_index` into the same file's
+  `radio_context`. Exclusions omit names, metrics and medium.
+- `received_later` compares admission order with the decision. Equal wall
+  timestamps do not erase a later receipt. A previously received report
+  can become eligible as its end passes. Producer clocks are not corrected.
+  RF measurement, receipt and export times are distinct. Missing sequence
+  metadata leaves the window gap count unknown.
+
+The first applicable outcome wins. The time comparison uses the rise's
+measurement time t. The frequency comparison uses the strongest held
+bin center f. A bin spacing is not an observed receiver bandwidth.
+
+| Outcome | Meaning |
+| --- | --- |
+| expired | At least 180 monotonic seconds since admission. Times and band detail are omitted. |
+| future_end | The report ends after the review clock. |
+| unknown_window | No aggregate duration was supplied. |
+| unknown_band | The report lacks either center or bandwidth. |
+| outside_window | t falls outside (end − window, end]. |
+| outside_band | f falls outside [center − width/2, center + width/2). |
+| matched | Both comparisons succeeded. |
+
+For a 1 Hz channel the lower half-Hz boundary counts and the upper one
+does not. Touching only part of the bin away from its center never
+qualifies. Missing measurement timestamps are rejected at admission.
+Each source retains at most 32 usable reports plus its latest reading.
+A source replacement retires its previous context. A noisy route cannot
+evict a different route's reports by filling its own queue. Routes can
+share hardware. Neither overlaps nor exclusions establish causation,
+independent corroboration or absence of interference.
+
+## Cost and reproduction
+
+Run the [workload](../benchmarks/radio_context.py) on stdin with Python
+-B in both trees using the pinned [verification](../.github/workflows/verification.yml)
+workload container, one CPU, 768 MiB, network disabled and read-only mounts.
+Each process constructs eight routes with 32 reports each and evaluates
+24 rises per repetition. Exclude 10 warmups and measure 200 repetitions.
+The older set requires visiting all reports. The timing covers matching
+and construction of the selected report dictionaries, excluding fixture
+setup, transport, export and browser rendering.
+
+The first implementation exceeded the 20% investigation threshold on
+wrong-band queries. The final implementation precomputes doubled channel
+edges and the time boundary on admission. Walking backward can stop
+once an end predates the rise because admission requires increasing
+report times per route. Equal-window ties are independently tested.
+
+| p95 ms per 24 rises, baseline / updated | Baseline first | Updated first | Baseline first |
+| --- | ---: | ---: | ---: |
+| Recent, matching | 0.6258 / 0.3983 | 0.6241 / 0.3808 | 0.6281 / 0.3672 |
+| Recent, wrong band | 0.4021 / 0.2185 | 0.4087 / 0.2240 | 0.4104 / 0.2165 |
+| Older, matching | 1.0526 / 0.8254 | 1.0342 / 0.8183 | 1.0433 / 0.8116 |
+| Older, wrong band | 0.6017 / 0.4632 | 0.5928 / 0.4668 | 0.5820 / 0.4709 |
+| Process peak KiB | 13744 / 13852 | 13624 / 14012 | 13760 / 14012 |
+
+The review object used 1,320 compact JSON bytes with all matches and
+1,256 with all exclusions in this fixture. Those are examples, not
+size limits. No physical radio or production installation was involved.
+
+## Verification and rollback
+
+At `1315a5207850354917a15ef7e021fcf7372ca608`,
+[native verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50239001214)
+passed on amd64 and arm64 with 299 Python passes and the non-Linux guard
+skipped on each. Windows passed that guard with 291 Python passes and
+nine Linux-only skips. All three passed 84 DOM tests. The hosted
+phone review and nine earlier synthetic captures matched the first
+implementation. [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50239001119)
+passed ten checks with zero invalid integrations.
+
+The [Core harness](../tests/ha_smoke.py) exercised non-admin denial,
+watchdog expiry without panel polls, late context after grid replacement,
+one-event export, 25th-event eviction and the [advisory example](../examples/corroborated_rf_advisory.yaml)
+in isolated Core 2026.12.2. The example ignored RF alone. The local
+and downloaded implementation archives matched SHA-256
+`3a8686a0f1a4c348a3ea72759202d7eff0679295bb04c3ab6d1c6a1f07e929f7`.
+[Rebuild](release-readiness.md) at the literal commit. The following
+documentation change has different archive bytes.
+
+To roll back the review, omit the extra export field and its panel
+section. Keep the matching rules, summary, retained frame, original
+event and access checks. No configuration or storage migration is needed.
+The next development item is RX-1 software conformance.

@@ -1,7 +1,7 @@
 # Spectrum Sentinel implementation plan
 
 **Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with OBS-3.** The product
+by custom link. Continue with RX-1.** The product
 is useful today, but the default catalog listing, distribution of Bluetooth
 history, reliable reporting of partial coverage, a real receiver broker and
 field qualification are different deliverables. None follows from a green
@@ -9,7 +9,7 @@ build of the others.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [OBS-3](#obs-3-independent-evidence-and-incident-review) |
+| Next code change | [Setup](../AGENTS.md), then [RX-1](#rx-1-complete-the-software-conformance-matrix) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
@@ -30,7 +30,11 @@ read, proxy replacement and the remaining limits of passive observations.
 
 The [OBS-2 checks](evidence/obs-2/README.md) cover mesh availability,
 bounded Matter reads, Z-Wave model replacement and managed report ordering.
-Continue with OBS-3. Hardware gates remain unchanged.
+
+[OBS-3](incident-review.md) adds an admin review to a single prepared
+export. It preserves the automation event and distinguishes late telemetry
+from the decision record. Continue with RX-1 in the isolated software
+environment. Hardware gates remain unchanged.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -166,7 +170,7 @@ suite. Do not mix catalog changes, releases and feature work in one PR.
 | P1 | MESH-1 → PATH-1 | Implemented on main | Expose gaps |
 | P1 | CORE-1, QA-1 | Floor and workload checks implemented | Repeat on new Core releases |
 | Gated | REL-2 | REL-1, authorization | Publish verified version |
-| P2 | OBS-1 to OBS-3 | PATH-1, QA-1 | Broaden passive data |
+| P2 | OBS-1 to OBS-3 | Development changes on main | Passive observations and evidence review |
 | P2 | RX-1 → RX-2 → RX-3 | Simulate; gate hardware | Qualify RX |
 | P2 | PKG-1, UX-1 | See individual gates | Optional deployment |
 | P2 | EVAL-1 to EVAL-3 | Frozen workloads | Test claims |
@@ -617,6 +621,8 @@ power rise. **Rollback:** disable only the new adapter path, leave the
 underlying integration and its configuration untouched.
 
 ### OBS-3: Independent evidence and incident review
+
+See the [review contract and verification](incident-review.md).
 
 **Telemetry maintainer, after PATH-1.** Trace `radio_telemetry.py`,
 `power.py`, `receiver_health.py`, `integration.py` and `transport.py`.
