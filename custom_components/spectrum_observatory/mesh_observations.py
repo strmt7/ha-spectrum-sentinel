@@ -57,15 +57,15 @@ _UINT32 = (1 << 32) - 1
 _WIFI_CHANNEL = "54/3"
 _WIFI_CHANNEL_LIMIT = 16
 _THREAD_RANGES = (
-    ("53/36", "cca_errors", 0, _UINT32),
-    ("53/38", "busy_errors", 0, _UINT32),
-    ("53/54", "fcs_errors", 0, _UINT32),
+    ("53/36", "cca_errors", "cca_reports", 0, _UINT32),
+    ("53/38", "busy_errors", "busy_reports", 0, _UINT32),
+    ("53/54", "fcs_errors", "fcs_reports", 0, _UINT32),
 )
 _WIFI_RANGES = (
-    ("54/4", "rssi_dbm", -120, 0),
+    ("54/4", "rssi_dbm", "rssi_reports", -120, 0),
     # Nullable unsigned counters reserve the all-ones value.
-    ("54/5", "beacons_lost", 0, _UINT32 - 1),
-    ("54/6", "beacons_received", 0, _UINT32 - 1),
+    ("54/5", "beacons_lost", "beacons_lost_reports", 0, _UINT32 - 1),
+    ("54/6", "beacons_received", "beacons_received_reports", 0, _UINT32 - 1),
 )
 _ETHERNET_PACKETS_RX = "55/2"
 
@@ -203,16 +203,14 @@ def zwave_row(controller, slot):
     return _row("zwave", "reported" if values else "no_data", source=source, **values)
 
 
-def _merge_ranges(row, fields, attributes, endpoint):
-    """Update independent extrema and count CCA coverage once per reporting node."""
-    cca = False
-    for path, key, low, high in fields:
+def _merge_ranges(row, fields, attributes, endpoint, contributed):
+    """Retain every valid endpoint value but count each node once per field."""
+    for path, key, counter, low, high in fields:
         value = _integer(attributes.get(f"{endpoint}/{path}"), low, high)
         if value is not None:
             lower, upper = row.get(key, (value, value))
             row[key] = (min(lower, value), max(upper, value))
-            cca |= key == "cca_errors"
-    return cca
+            contributed.add(counter)
 
 
 def matter_rows(nodes):
@@ -239,9 +237,10 @@ def matter_rows(nodes):
 
     thread_channels, wifi_channels = set(), set()
     thread, wifi = {}, {}
-    cca_reports = wired_reports = 0
+    wired_reports = 0
     for endpoints, attributes, size in caches:
-        cca = wired = False
+        thread_fields, wifi_fields = set(), set()
+        wired = False
         seen = 0
         for endpoint in islice(endpoints, size + 1):
             seen += 1
@@ -252,11 +251,13 @@ def matter_rows(nodes):
             channel = _integer(attributes.get(f"{endpoint}/{_THREAD_CHANNEL}"), 11, 26)
             if channel is not None:
                 thread_channels.add(channel)
-            cca |= _merge_ranges(thread, _THREAD_RANGES, attributes, endpoint)
-            _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint)
+                thread_fields.add("channel_reports")
+            _merge_ranges(thread, _THREAD_RANGES, attributes, endpoint, thread_fields)
+            _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint, wifi_fields)
             channel = _integer(attributes.get(f"{endpoint}/{_WIFI_CHANNEL}"), 1, 65534)
             if channel is not None:
                 wifi_channels.add(channel)
+                wifi_fields.add("channel_reports")
             wired |= (
                 _integer(
                     attributes.get(f"{endpoint}/{_ETHERNET_PACKETS_RX}"),
@@ -267,16 +268,18 @@ def matter_rows(nodes):
             )
         if seen != size:
             return (_row("matter", "unavailable"),)
-        cca_reports += cca
+        for row, fields in ((thread, thread_fields), (wifi, wifi_fields)):
+            for field in sorted(fields):
+                row[field] = row.get(field, 0) + 1
         wired_reports += wired
     rows = []
     if thread_channels or thread:
+        thread.setdefault("cca_reports", 0)
         rows.append(
             _row(
                 "matter_thread",
                 "reported",
                 channels=tuple(sorted(thread_channels)),
-                cca_reports=cca_reports,
                 **thread,
             )
         )

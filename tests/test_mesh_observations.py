@@ -229,7 +229,10 @@ class MeshObservationTests(unittest.TestCase):
         replay(
             lambda attrs, available: matter_rows(
                 [endpoint_record(attrs, available=available)]
-            )
+            ),
+            lambda rows: matter_rows(
+                endpoint_record(attrs, available=available) for attrs, available in rows
+            ),
         )
 
     def test_limits_distinguish_registry_size_from_loaded_gateways(self):
@@ -262,7 +265,12 @@ class MeshObservationTests(unittest.TestCase):
                 cca_reports=1,
                 cca_errors=(0, 42),
             ),
-            dict(family="matter_wifi", state="reported", rssi_dbm=(-78, -60)),
+            dict(
+                family="matter_wifi",
+                state="reported",
+                rssi_dbm=(-78, -60),
+                rssi_reports=2,
+            ),
         )
         for nodes in ([bridge, other, offline], [offline, other, bridge]):
             self.assertEqual(matter_rows(nodes), expected)
@@ -331,6 +339,8 @@ class MeshObservationTests(unittest.TestCase):
                     "state": "reported",
                     "channels": (),
                     "cca_reports": 0,
+                    "busy_reports": 1,
+                    "fcs_reports": 1,
                     "busy_errors": (0, 0),
                     "fcs_errors": (2**32 - 1, 2**32 - 1),
                 },
@@ -338,6 +348,9 @@ class MeshObservationTests(unittest.TestCase):
                     "family": "matter_wifi",
                     "state": "reported",
                     "rssi_dbm": (-120, -120),
+                    "rssi_reports": 1,
+                    "beacons_lost_reports": 2,
+                    "beacons_received_reports": 1,
                     "beacons_lost": (0, 3),
                     "beacons_received": (2**32 - 2, 2**32 - 2),
                 },
@@ -345,15 +358,60 @@ class MeshObservationTests(unittest.TestCase):
             ),
         )
 
+    def test_matter_counts_nodes_once_per_valid_field_across_endpoints(self):
+        bridge = endpoint_record(
+            {
+                "0/53/0": 15,
+                "1/53/0": 22,
+                "0/53/36": 9,
+                "1/53/36": 0,
+                "1/53/38": 0,
+                "0/53/54": True,
+                "1/53/54": 2**32,
+                "0/54/3": 6,
+                "1/54/3": 6,
+                "0/54/4": -80,
+                "1/54/4": -45,
+                "0/54/5": None,
+                "1/54/5": 0,
+                "0/54/6": 0,
+                "1/54/6": 3,
+            }
+        )
+        bridge.endpoints = {0: None, 1: None}
+        others = [
+            endpoint_record({"0/53/38": 3, "0/54/3": 1, "0/54/6": 2**32 - 1})
+            for _ in range(255)
+        ]
+        for nodes in ([bridge, *others], [*others, bridge]):
+            thread, wifi = matter_rows(nodes)
+            self.assertEqual(thread["channel_reports"], 1)
+            self.assertEqual(thread["channels"], (15, 22))
+            self.assertEqual(thread["cca_reports"], 1)
+            self.assertEqual(thread["busy_reports"], 256)
+            self.assertNotIn("fcs_reports", thread)
+            self.assertEqual(wifi["channel_reports"], 256)
+            self.assertEqual(wifi["rssi_dbm"], (-80, -45))
+            for key in (
+                "rssi_reports",
+                "beacons_lost_reports",
+                "beacons_received_reports",
+            ):
+                self.assertEqual(wifi[key], 1)
+
     def test_matter_channel_only_and_overflow(self):
         nodes = [endpoint_record({"0/54/3": i}) for i in range(17, 0, -1)]
         row = {
             "family": "matter_wifi",
             "state": "reported",
             "channels": tuple(range(1, 17)),
+            "channel_reports": 16,
         }
         self.assertEqual(matter_rows(nodes[1:]), (row,))
-        self.assertEqual(matter_rows(nodes), ({**row, "channels_truncated": True},))
+        self.assertEqual(
+            matter_rows(nodes),
+            ({**row, "channels_truncated": True, "channel_reports": 17},),
+        )
 
     def test_matter_wired_thread_and_wifi_are_not_inferred_from_matter_itself(self):
         nodes = [
@@ -371,10 +429,16 @@ class MeshObservationTests(unittest.TestCase):
                     "family": "matter_thread",
                     "state": "reported",
                     "channels": (20,),
+                    "channel_reports": 1,
                     "cca_reports": 1,
                     "cca_errors": (9, 9),
                 },
-                {"family": "matter_wifi", "state": "reported", "rssi_dbm": (-63, -63)},
+                {
+                    "family": "matter_wifi",
+                    "state": "reported",
+                    "rssi_dbm": (-63, -63),
+                    "rssi_reports": 1,
+                },
                 {"family": "matter_ethernet", "state": "reported", "wired_reports": 1},
             ),
         )

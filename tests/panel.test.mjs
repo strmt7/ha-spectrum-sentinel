@@ -594,6 +594,31 @@ test('mesh setup rejects inconsistent counts and yields to device evidence', asy
   }
 });
 
+test('Matter node counts follow individual fields in previews and paths', async t => {
+  const wifi = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_wifi', state:'reported',
+    channels:[6,11], channel_reports:1, rssi_dbm:[-75,-52], rssi_reports:2,
+    beacons_lost:[0,0], beacons_lost_reports:1, beacons_received:[3,17], beacons_received_reports:256};
+  const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',
+    busy_errors:[0,2], busy_reports:3, fcs_errors:[0,0], fcs_reports:1, cca_reports:4, cca_errors:[0,10]};
+  let paths = pathView(wifi, thread);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  for (const view of views) {
+    for (const pattern of [/Channels 6, 11.*1 node/, /-75 to -52 dBm.*2 nodes/, /Beacons lost 0.*1 node/,
+        /Beacons received 3 to 17.*256 nodes/, /Busy channel errors 0 to 2.*3 nodes/, /FCS errors 0.*1 node/,
+        /CCA errors 0 to 10.*4 nodes/]) assert.match(view.textContent, pattern);
+  }
+  paths = pathView({...wifi, channel_reports:true, rssi_reports:257, beacons_lost_reports:0,
+    beacons_received:null}, {...thread, state:'stale'});
+  root.querySelector('#refresh').click();
+  await tick();
+  for (const view of views) {
+    assert.match(view.textContent, /-75 to -52 dBm/);
+    assert.doesNotMatch(view.textContent, /nodes?|FCS|Beacons received/);
+  }
+});
+
 test('mesh-only overview identifies cached diagnostics and leads to their first usable row', async t => {
   const thread = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', family: 'matter_thread',
     basis: 'cache_check', state: 'reported', channels: [18], check_age_s: 6 };

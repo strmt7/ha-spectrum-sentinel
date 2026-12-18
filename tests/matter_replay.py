@@ -70,22 +70,30 @@ def expected(attrs):
             channels=() if channel is None else (channel,),
             cca_reports=int(cca is not None),
         )
+        if channel is not None:
+            row["channel_reports"] = 1
         if cca is not None:
             row["cca_errors"] = (cca, cca)
         if busy is not None:
+            row["busy_reports"] = 1
             row["busy_errors"] = (busy, busy)
         if fcs is not None:
+            row["fcs_reports"] = 1
             row["fcs_errors"] = (fcs, fcs)
         rows.append(row)
     if any(v is not None for v in (wifi, rssi, lost, received)):
         row = dict(family="matter_wifi", state="reported")
         if wifi is not None:
+            row["channel_reports"] = 1
             row["channels"] = (wifi,)
         if rssi is not None:
+            row["rssi_reports"] = 1
             row["rssi_dbm"] = (rssi, rssi)
         if lost is not None:
+            row["beacons_lost_reports"] = 1
             row["beacons_lost"] = (lost, lost)
         if received is not None:
+            row["beacons_received_reports"] = 1
             row["beacons_received"] = (received, received)
         rows.append(row)
     if packets is not None:
@@ -93,7 +101,7 @@ def expected(attrs):
     return tuple(rows) or (dict(family="matter", state="no_data"),)
 
 
-def replay(read):
+def replay(read, combined):
     raw = (EVIDENCE / "profiles.json").read_bytes()
     assert (
         hashlib.sha256(raw).hexdigest()
@@ -101,6 +109,27 @@ def replay(read):
     )
     profiles = json.loads(raw)
     assert len(profiles) == 52
+    # Each public file becomes one synthetic node. These counts describe the
+    # pinned examples only. Repeated profiles must retain their multiplicity.
+    nodes = [
+        (dict(p["attributes"]), p["available"])
+        for p in profiles
+        for _ in range(p["count"])
+    ]
+    thread, wifi, ethernet = combined(nodes)
+    assert (
+        thread["channel_reports"],
+        thread["cca_reports"],
+        thread["busy_reports"],
+        thread["fcs_reports"],
+    ) == (42, 30, 30, 30)
+    assert (
+        wifi["channel_reports"],
+        wifi["rssi_reports"],
+        wifi["beacons_lost_reports"],
+    ) == (26, 26, 1)
+    assert "beacons_received_reports" not in wifi
+    assert ethernet["wired_reports"] == 14
     totals = Counter()
     for profile in profiles:
         attrs = profile["attributes"]

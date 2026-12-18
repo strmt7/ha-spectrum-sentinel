@@ -315,7 +315,14 @@ def check_models(hass, entries, module):
         node = matter_node(1, now, available, attrs)
         return module.matter_rows([node])
 
-    replay(read)
+    replay(
+        read,
+        lambda rows: module.matter_rows(
+            matter_node(i, now, available, attrs)
+            for i, (attrs, available) in enumerate(rows, 1)
+        ),
+    )
+    print("PASS: combined Matter node counts for all 137 Core fixtures")
     print("PASS: native Matter replay of 52 profiles from 137 Core fixtures")
     # The client can retain endpoint objects after their attributes disappear.
     # Only current paths may supply values, even during bridge churn.
@@ -468,6 +475,14 @@ async def exercise(hass):
                 assert rows["matter_wifi"]["beacons_received"] == [7, 7]
                 assert rows["matter_wifi"]["rssi_dbm"] == [-57, -57]
                 assert rows["matter_ethernet"]["wired_reports"] == 1
+                for family, metrics in (
+                    (
+                        "matter_wifi",
+                        ("channel", "rssi", "beacons_lost", "beacons_received"),
+                    ),
+                    ("matter_thread", ("channel", "cca", "busy", "fcs")),
+                ):
+                    assert all(rows[family][f"{key}_reports"] == 1 for key in metrics)
                 assert (
                     rows["thread_router"]["state"] == "loaded"
                     and rows["thread_router"]["routers"] == 1

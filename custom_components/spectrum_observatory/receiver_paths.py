@@ -1,6 +1,6 @@
 """Project existing observation paths; never discover, identify or control radios."""
 
-from .mesh_observations import ENTRY_STATES, MAX_BRIDGES
+from .mesh_observations import ENTRY_STATES, MAX_BRIDGES, MAX_NODES
 
 _DIRECT_STATES = frozenset(
     {
@@ -222,6 +222,14 @@ def _entry_states(pairs, expected):
     return tuple(counts.items())
 
 
+_MATTER_COUNTS = (
+    ("channels", "channel_reports"),
+    ("busy_errors", "busy_reports"),
+    ("fcs_errors", "fcs_reports"),
+    ("rssi_dbm", "rssi_reports"),
+    ("beacons_lost", "beacons_lost_reports"),
+    ("beacons_received", "beacons_received_reports"),
+)
 _ENTRY_LIMITS = ("registry", "enabled_entries")
 _CACHE_LIMITS = {
     "zigbee": (*_ENTRY_LIMITS, "nodes", "gateways"),
@@ -259,6 +267,11 @@ def _mesh_path(row):
         and row.get("server_connected") is False
     ):
         detail["server_connected"] = False
+    if state == "reported" and family in {"matter_thread", "matter_wifi"}:
+        for metric, counter in _MATTER_COUNTS:
+            count = row.get(counter)
+            if detail.get(metric) and type(count) is int and 1 <= count <= MAX_NODES:
+                detail[counter] = count
     limit = row.get("cache_limit")
     if (
         state == "partial"

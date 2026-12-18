@@ -471,8 +471,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !preview.textContent.includes('Busy channel errors 0 to 3')) return next('Missing or clipped diagnostics');
   const rssi = preview.querySelector('li span:nth-of-type(2)');
   const range = document.createRange();
-  range.selectNodeContents(rssi);
-  if (!rssi.textContent.includes('-64 dBm') || range.getClientRects().length !== 1 ||
+  const counts = [...preview.querySelectorAll('.node-reading small')];
+  if (counts.map(el => el.textContent.trim()).join('|') !==
+      '4 nodes|2 nodes|1 node|2 nodes|3 nodes|2 nodes|1 node' ||
+      counts.some(el => !fits(el.parentElement) || el.getClientRects().length !== 1))
+    return next('Incorrect or clipped Matter node counts');
+  range.selectNodeContents(rssi.firstChild);
+  if (rssi.firstChild.textContent !== 'Cached RSSI -64 dBm' || range.getClientRects().length !== 1 ||
+      range.getBoundingClientRect().right > counts[1].getBoundingClientRect().left ||
       root.querySelector('#overview-wifi').textContent !== 'No access-point reports') return next('Ambiguous Wi-Fi reading');
   action.focus();
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});

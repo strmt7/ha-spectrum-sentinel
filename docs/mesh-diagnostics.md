@@ -23,7 +23,10 @@ table reads only integrations that Home Assistant has already loaded:
   (lost and received). The table shows up to 16 distinct Wi-Fi channels
   in ascending order and flags omitted channels. A channel number alone
   cannot establish the band. Each range summarizes its own available
-  values across nodes and endpoints. Avoid dividing the counters to infer
+  values across nodes and endpoints. The [count beside each field](evidence/matter-replay/README.md#which-nodes-contributed)
+  tells you how many available nodes supplied it. One bridge can provide
+  several endpoint values but counts once for that field. Counts can
+  overlap across fields and transports. Avoid dividing the counters to infer
   loss because they can come from different devices or reset times.
   Ethernet contributes only a count of nodes reporting a wired counter.
   A diagnostic cluster does not establish the current network route.[4]

@@ -55,6 +55,53 @@ The public examples include only one numeric lost beacon count (zero)
 and no numeric received beacon counts. Synthetic cases exercise both
 counters, malformed values, extreme integers and channel truncation.
 
+## Which nodes contributed
+
+In Overview and Receiver paths, a number beside a Matter reading counts
+available nodes on that server that supplied a usable value for that field.
+For example, four nodes may supply a Wi-Fi channel while only two supply
+signal strength. A range can also come from two endpoints on a single node.
+Do not add counts across fields or use one field's count as a denominator
+for another. Even equal counts can describe different groups.
+
+[Google's data model](https://developers.home.google.com/matter/primer/device-data-model)
+and [Silicon Labs' description](https://docs.silabs.com/matter/2.5.2/matter-api-reference/sld288-matter-fundamentals-data-model-index)
+explain how endpoints belong to nodes. [Home Assistant](https://www.home-assistant.io/integrations/matter/#using-a-matter-bridge)
+can expose several devices through a [single bridge](https://docs.silabs.com/matter/2.3.0/matter-bridge/readme-overview).
+The counts describe the cache at check time. They cannot establish
+the number of physical radios, sample times or the active transport.
+
+The [replay](../../../tests/matter_replay.py) checks all 52 profiles
+individually and expands their multiplicities into one synthetic server
+with 137 nodes, one per pinned input. The following expected counts come
+from the available inputs with a numeric value at the corresponding path.
+
+| Transport | Field | Receiver path key | Nodes |
+| --- | --- | --- | ---: |
+| Thread | Channel | `channel_reports` | 42 |
+| Thread | CCA errors | `cca_reports` | 30 |
+| Thread | Busy channel errors | `busy_reports` | 30 |
+| Thread | FCS errors | `fcs_reports` | 30 |
+| Wi-Fi | Channel | `channel_reports` | 26 |
+| Wi-Fi | RSSI | `rssi_reports` | 26 |
+| Wi-Fi | Lost beacons | `beacons_lost_reports` | 1 |
+| Wi-Fi | Received beacons | `beacons_received_reports` | 0 |
+| Ethernet | RX counter present | `wired_reports` | 14 |
+
+Each valid endpoint can extend the range. Each node increments a field
+at most once. A numeric zero contributes. A missing, invalid or null
+value does not. Channel counts cover the full set before the Wi-Fi
+display limit. A count of zero in this table means no usable value.
+New fields are optional on version 1 rows and absent without a reading.
+The existing Thread `cca_reports` can still be zero. No node identifier
+or new history field is transmitted.
+
+[Tests](../../../tests/test_mesh_observations.py) include a two-endpoint
+bridge among 256 nodes and reverse the input order. The [Core harness](../../../tests/mesh_ha_smoke.py)
+also checks counts through the administrator summary. The phone fixture
+uses deliberately different counts and synthesized beacon values.
+[Research receipts](node-receipts.json) use the crawler credited below.
+
 ## Large bridges
 
 [Home Assistant](https://www.home-assistant.io/integrations/matter/#using-a-matter-bridge)

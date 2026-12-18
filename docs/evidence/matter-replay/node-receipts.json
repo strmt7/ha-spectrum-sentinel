@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://developers.home.google.com/matter/primer/device-data-model",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cf2816c098eee5c4b0ceedc893bb8582d0d88984a00ced2cf1e4a1eace48d304",
+    "chars": 25686,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "69c332573408e2b783758f5c5d4fb55e86ff295ae8eaf603aab7aa56fdf3449f",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/matter/2.3.0/matter-bridge/readme-overview",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ba35e87b5c54fa0069b172f8bb30a7302187523d9e48d8f7f909b003847ab958",
+    "chars": 9164,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/matter/2.5.2/matter-api-reference/sld288-matter-fundamentals-data-model-index",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "02ef105bc3dc5dcebd07be217b5a6eeb2fb5a45a98459353150e2d845cf97998",
+    "chars": 13587,
+    "reviewable": true
+  }
+]

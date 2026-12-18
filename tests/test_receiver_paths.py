@@ -64,6 +64,34 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_matter_counts_require_a_current_matching_metric(self):
+        def project(**changes):
+            row = dict(
+                family="matter_wifi",
+                state="reported",
+                at=NOW,
+                channel_reports=3,
+                channels=(),
+                busy_reports=1,
+                busy_errors=(0, 0),
+                beacons_lost_reports=2,
+                rssi_dbm=(-66, -66),
+                rssi_reports=256,
+            )
+            row.update(changes)
+            return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
+
+        row = project()
+        self.assertEqual(row["rssi_reports"], 256)
+        self.assertNotIn("channel_reports", row)
+        self.assertNotIn("busy_reports", row)
+        self.assertNotIn("beacons_lost_reports", row)
+        self.assertEqual(project(beacons_lost=(0, 0))["beacons_lost_reports"], 2)
+        for bad in (0, -1, True, 257, None, "1", 1.0):
+            self.assertNotIn("rssi_reports", project(rssi_reports=bad))
+        for state in ("no_data", "stale", "partial", "unavailable"):
+            self.assertNotIn("rssi_reports", project(state=state))
+
     def test_closed_server_flags_require_the_matching_alias_and_state(self):
         def project(family, source, state="unavailable", connected=False):
             row = dict(

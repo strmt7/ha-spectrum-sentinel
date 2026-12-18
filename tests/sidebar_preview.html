@@ -183,8 +183,10 @@
         trends: [], ble_signal_history: [],
         receiver_paths: { version: 1, rows: [
           { ...row, family: 'zigbee', state: 'stale', source: 'ZHA' },
-          { ...row, family: 'matter_wifi', channels: [6], rssi_dbm: [-64, -64], beacons_lost: [0, 0], beacons_received: [47, 47] },
-          { ...row, family: 'matter_thread', channels: [18], busy_errors: [0, 3], fcs_errors: [4, 4] },
+          { ...row, family: 'matter_wifi', channels: [6], channel_reports: 4, rssi_dbm: [-64, -64], rssi_reports: 2,
+            beacons_lost: [0, 0], beacons_lost_reports: 1, beacons_received: [47, 47], beacons_received_reports: 2 },
+          { ...row, family: 'matter_thread', channels: [18], channel_reports: 3, busy_errors: [0, 3], busy_reports: 2,
+            fcs_errors: [4, 4], fcs_reports: 1 },
         ] },
       });
     }

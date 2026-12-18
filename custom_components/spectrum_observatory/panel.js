@@ -196,43 +196,50 @@
     return settings;
   }
   const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
-  const meshReadings = row => {
-    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [`${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}`];
+  const meshMeasurements = row => {
+    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
+    function add(text, count) {
+      const nodes = boundedInt(count, 1, 256) ? num(count) + (count === 1 ? ' node' : ' nodes') : '';
+      values.push({ text, nodes });
+    }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
       const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
       const more = wifi && row.channels_truncated === true ? ' and more' : '';
-      if (channels.length) values.push(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}${more}`);
+      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}${more}`, row.channel_reports);
     }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
       const lqi = rangeText(row.lqi, 0, 255);
-      if (rssi) values.push(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(row.rssi_reports) : ''));
-      if (row.family === 'zigbee' && lqi) values.push(`LQI ${lqi}` + reportingDevices(row.lqi_reports));
+      if (rssi) add(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(row.rssi_reports) : ''),
+        row.family === 'matter_wifi' ? row.rssi_reports : undefined);
+      if (row.family === 'zigbee' && lqi) add(`LQI ${lqi}` + reportingDevices(row.lqi_reports));
       if (row.family === 'matter_wifi') {
         const lost = rangeText(row.beacons_lost, 0, 0xfffffffe);
         const received = rangeText(row.beacons_received, 0, 0xfffffffe);
-        if (lost) values.push('Beacons lost ' + lost);
-        if (received) values.push('Beacons received ' + received);
+        if (lost) add('Beacons lost ' + lost, row.beacons_lost_reports);
+        if (received) add('Beacons received ' + received, row.beacons_received_reports);
       }
     } else if (row.family === 'zwave') {
-      return controllerGroups(row).map(([label, items]) => label + ': ' + items.join(' / '));
+      for (const [label, items] of controllerGroups(row)) add(label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(row.cca_errors, 0, 0xffffffff);
-      if (errors && boundedInt(row.cca_reports, 1, 256)) values.push(`Cached CCA errors ${errors} · ${num(row.cca_reports)} ${row.cca_reports === 1 ? 'report' : 'reports'}`);
+      if (errors && boundedInt(row.cca_reports, 1, 256)) add(`Cached CCA errors ${errors}`, row.cca_reports);
       const busy = rangeText(row.busy_errors, 0, 0xffffffff);
       const fcs = rangeText(row.fcs_errors, 0, 0xffffffff);
-      if (busy) values.push('Busy channel errors ' + busy);
-      if (fcs) values.push('FCS errors ' + fcs);
+      if (busy) add('Busy channel errors ' + busy, row.busy_reports);
+      if (fcs) add('FCS errors ' + fcs, row.fcs_reports);
     } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
-      values.push(`${num(row.wired_reports)} wired ${row.wired_reports === 1 ? 'report' : 'reports'} · not RF`);
+      add('Ethernet wired counter · no RF data', row.wired_reports);
     }
     return values;
   };
+  const meshReadings = row => meshMeasurements(row).map(({ text, nodes }) =>
+    nodes ? text + ' · ' + nodes : text);
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && meshReadings(row).length > 0;
+    row.state === 'reported' && meshMeasurements(row).length > 0;
   const meshCoverage = row => [
     serverClosed(row) ? 'No server connection' : '',
     meshLimit(row),
@@ -423,6 +430,8 @@
       #mesh-preview li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
+      #mesh-preview .node-reading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; }
+      #mesh-preview .node-reading small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
       #mesh-preview dl { margin: 0; font-variant-numeric: tabular-nums; }
       #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
       #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
@@ -1767,7 +1776,14 @@
           }
           item.append(list);
         } else {
-          item.append(...meshReadings(row).map(reading => element('span', reading)));
+          for (const { text, nodes } of meshMeasurements(row)) {
+            const reading = element('span', text);
+            if (nodes) {
+              reading.className = 'node-reading';
+              reading.append(element('small', ' ' + nodes));
+            }
+            item.append(reading);
+          }
           const settings = zigbeeSettings(row);
           if (settings.length) {
             item.append(element('small', 'Coordinator configuration'),
