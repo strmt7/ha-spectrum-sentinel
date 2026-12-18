@@ -13,6 +13,8 @@ on:
       - 'tests/soapy_image_smoke.py'
       - 'tests/soapy_native/**'
       - 'tests/test_soapy*.py'
+      - 'tests/test_receiver_package.py'
+      - 'release_tools/receiver_package.py'
   pull_request:
     paths:
       - '.github/workflows/soapy-package.yml'
@@ -24,6 +26,8 @@ on:
       - 'tests/soapy_image_smoke.py'
       - 'tests/soapy_native/**'
       - 'tests/test_soapy*.py'
+      - 'tests/test_receiver_package.py'
+      - 'release_tools/receiver_package.py'
   workflow_dispatch:
 
 permissions:
@@ -53,17 +57,32 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Build native collector image
-        run: docker build --file deploy/soapy/Dockerfile --tag spectrum-sentinel-soapy:ci .
-      - name: Compile and export the CI-only native RX fixture
+          fetch-depth: 0
+      - name: Establish rollback image and save the exact native candidate
+        shell: bash
         run: |
-          docker buildx build --output "type=local,dest=$RUNNER_TEMP/spectrum-soapy-fixture" tests/soapy_native
-      - name: Verify the actual collector image without hardware
+          set -euo pipefail
+          prior=e4d0b50b0a55eb80985f822891475b5b38571836
+          mkdir "$RUNNER_TEMP/previous"
+          git archive "$prior" deploy/soapy LICENSE collectors custom_components/spectrum_observatory |
+            tar -x -C "$RUNNER_TEMP/previous"
+          docker buildx build --load --provenance=false --label "org.opencontainers.image.revision=$prior" \
+            --iidfile "$RUNNER_TEMP/previous-id" -f "$RUNNER_TEMP/previous/deploy/soapy/Dockerfile" "$RUNNER_TEMP/previous"
+          previous=$(cat "$RUNNER_TEMP/previous-id")
+          [[ "$previous" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx build --load --provenance=false --metadata-file "$RUNNER_TEMP/build.json" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.spectrum-sentinel.test=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            -f deploy/soapy/Dockerfile .
+          image=$(jq -er '."containerimage.config.digest"' "$RUNNER_TEMP/build.json")
+          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ && "$image" != "$previous" ]]
+          docker image save --output "$RUNNER_TEMP/receiver.tar" "$image"
+          echo "CANDIDATE=$image" >> "$GITHUB_ENV"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/soapy-inventory"
+          printf '%s linux %s\n' "$image" "$TARGET_ARCH" > "$RUNNER_TEMP/soapy-inventory/image.txt"
         env:
           TARGET_ARCH: ${{ matrix.arch }}
-        run: |
-          python3 -B tests/soapy_image_smoke.py --image spectrum-sentinel-soapy:ci --arch "$TARGET_ARCH" \
-            --native-fixture "$RUNNER_TEMP/spectrum-soapy-fixture/libSpectrumSentinelFixture.so"
       - name: Inventory the evaluated image for Debian advisory triage
         shell: bash
         env:
@@ -71,11 +90,8 @@ jobs:
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/soapy-inventory"
-          mkdir "$evidence"
-          image=$(docker image inspect --format '{{.Id}}' spectrum-sentinel-soapy:ci)
-          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image=$CANDIDATE
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$TARGET_ARCH"
-          printf '%s linux %s\n' "$image" "$TARGET_ARCH" > "$evidence/image.txt"
           timeout 30s docker run --pull=never --rm --read-only --network none --memory=128m \
             --cpus=0.5 --pids-limit=32 --cap-drop=ALL --security-opt no-new-privileges \
             --entrypoint /usr/bin/dpkg-query "$image" -W \
@@ -90,7 +106,41 @@ jobs:
                 END { if (bad || !installed) exit 1 }
               ' \
             > "$evidence/debian-packages.tsv"
-          (cd "$evidence" && sha256sum image.txt debian-packages.tsv > SHA256SUMS)
+          python3 -B -m release_tools.receiver_package --archive "$RUNNER_TEMP/receiver.tar" \
+            --metadata "$RUNNER_TEMP/build.json" --evidence "$evidence" --rollback "$PREVIOUS"
+          cp LICENSE "$evidence/LICENSE"
+      - name: Reinstall by verified local archive and exercise rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/soapy-inventory"
+          check_runtime() {
+            timeout 30s docker run --pull=never --rm --read-only --network none --memory=256m \
+            --cpus=1 --pids-limit=80 --cap-drop=ALL --security-opt no-new-privileges "$1" > "$2"
+            test "$(wc -c < "$2")" -le 18000
+            jq -e '.mode == "software_only" and .runtime == "software_ready" and .soapy_abi == "0.8"' "$2"
+          }
+          check_runtime "$PREVIOUS" "$evidence/before.json"
+          # Only remove the untagged CI candidate created by this attempt on this disposable runner.
+          docker image inspect "$CANDIDATE" | jq -e --arg run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            '.[0] | (.RepoTags | length) == 0 and .Config.Labels["org.spectrum-sentinel.test"] == $run'
+          docker image rm --no-prune "$CANDIDATE"
+          if docker image inspect "$CANDIDATE" >/dev/null 2>&1; then exit 1; fi
+          docker image load --input "$RUNNER_TEMP/receiver.tar"
+          check_runtime "$CANDIDATE" "$evidence/installed.json"
+          check_runtime "$PREVIOUS" "$evidence/rollback.json"
+          cmp "$evidence/before.json" "$evidence/rollback.json"
+          (cd "$evidence" && sha256sum image.txt debian-packages.tsv > SHA256SUMS &&
+            sha256sum SHA256SUMS LICENSE *.json copyright/* > PACKAGE-SHA256SUMS)
+      - name: Compile and export the CI-only native RX fixture
+        run: |
+          docker buildx build --output "type=local,dest=$RUNNER_TEMP/spectrum-soapy-fixture" tests/soapy_native
+      - name: Verify the actual collector image without hardware
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          python3 -B tests/soapy_image_smoke.py --image "$CANDIDATE" --arch "$TARGET_ARCH" \
+            --native-fixture "$RUNNER_TEMP/spectrum-soapy-fixture/libSpectrumSentinelFixture.so"
       - name: Retain both the evaluated image identity and package inventory
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -57,6 +57,35 @@ class SidecarTests(unittest.TestCase):
         )
         self.assertNotIn("private", out.getvalue())
 
+    def test_inventory_is_bounded_even_for_duplicate_or_infinite_module_lists(self):
+        def paths():
+            for _ in range(129):
+                yield "/private/same.so"
+            self.fail("inventory overread")
+
+        with (
+            patch.dict(sys.modules, {"SoapySDR": SoftwareBindings()}),
+            patch.object(SoftwareBindings, "listModules", return_value=paths()),
+        ):
+            self.assertEqual(
+                soapy_sidecar.software_report(),
+                {"schema": 1, "mode": "software_only", "runtime": "inventory_limit"},
+            )
+
+    def test_inventory_rejects_path_overflow_without_partial_disclosure(self):
+        with (
+            patch.dict(sys.modules, {"SoapySDR": SoftwareBindings()}),
+            patch.object(
+                SoftwareBindings,
+                "listModules",
+                return_value=["ok.so", "/" + "private/" * 600 + "test.so"],
+            ),
+        ):
+            self.assertEqual(
+                soapy_sidecar.software_report(),
+                {"schema": 1, "mode": "software_only", "runtime": "inventory_limit"},
+            )
+
     def test_wrong_abi_has_a_distinct_failure(self):
         class WrongABI(SoftwareBindings):
             @staticmethod

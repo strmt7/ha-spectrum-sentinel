@@ -24,7 +24,11 @@ def software_report() -> dict:
         version = soapy.getLibVersion()
         if not isinstance(version, str) or not FILE_LABEL.fullmatch(version):
             raise ValueError("Unexpected installed library version")
-        labels = {PurePath(path).name for path in soapy.listModules()}
+        labels = set()
+        for index, path in enumerate(soapy.listModules()):
+            if index >= 128 or not isinstance(path, str) or len(path) > 4096:
+                return {**base, "runtime": "inventory_limit"}
+            labels.add(PurePath(path).name)
         modules = sorted(label for label in labels if FILE_LABEL.fullmatch(label))
     except Exception:
         # Some Soapy bindings raise a plain Exception for an import-time ABI

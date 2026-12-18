@@ -430,6 +430,7 @@ def main():
     required = (
         "test_one_snapshot_emits_a_real_fft_and_releases_the_fixture",
         "test_default_reports_software_only_without_probing_receivers",
+        "test_inventory_is_bounded_even_for_duplicate_or_infinite_module_lists",
         "test_conflicting_device_options_do_not_override_the_receiver",
         "test_repeated_snapshot_options_never_enumerate",
         "test_burst_cli_uses_native_capture_when_cf32_is_not_advertised",
