@@ -4,9 +4,11 @@ import asyncio
 import os
 import re
 import sys
+from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass
 from hashlib import blake2b
+from heapq import heappush, heappushpop
 from secrets import token_bytes
 from statistics import median
 from time import monotonic
@@ -518,8 +520,56 @@ class _Selection:
             self.dbm = value
 
 
+@dataclass(frozen=True, slots=True)
+class _Expiry:
+    """Aggregate immediately after the records at seen leave the window."""
+
+    seen: float
+    count: int
+    median_dbm: float | None
+    strongest_dbm: float | None
+
+
+def _expiry_schedule(groups):
+    """Precompute anonymous aggregates so viewers only need a binary search."""
+    if len(groups) == 1 and None in groups:
+        return []
+    lower, upper = [], []
+    count = 0
+    peak = None
+    schedule = []
+    # Records in the newest 20 seconds outlive the 40-second check.
+    # Seed with them, then walk older groups backwards so each RSSI is
+    # inserted once and the heaps never need arbitrary deletion.
+    times = sorted(t for t in groups if t is not None)
+    for seen in [None, *reversed(times)]:
+        if seen is not None:
+            middle = None
+            if upper:
+                middle = (
+                    upper[0] if len(upper) > len(lower) else (upper[0] - lower[0]) / 2
+                )
+                middle = round(middle, 2)
+            schedule.append(_Expiry(seen, count, middle, peak))
+            if seen == times[0]:
+                break  # The initial aggregate already includes the oldest batch.
+        batch = groups.get(seen, ())
+        count += len(batch)
+        for signal in batch:
+            if signal is None:
+                continue
+            if peak is None or signal > peak:
+                peak = signal
+            if len(upper) == len(lower):
+                heappush(upper, -heappushpop(lower, -signal))
+            else:
+                heappush(lower, -heappushpop(upper, signal))
+    schedule.reverse()
+    return schedule
+
+
 def _summarize_bluetooth(
-    infos, scanners, now, registered, *, after=None, boundary=None
+    infos, scanners, now, registered, *, after=None, boundary=None, groups=None
 ):
     if not scanners:
         return _ble_reading("no_scanner", 0), {}, False, []
@@ -546,6 +596,11 @@ def _summarize_bluetooth(
         count += 1
         # A proxy can report a discovery without supplying usable RSSI.
         signal = rssi if rssi not in (-127, 0) else None
+        if groups is not None:
+            if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S):
+                groups.setdefault(seen, []).append(signal)
+            else:
+                groups[None].append(signal)
         if signal is not None:
             values.append(rssi)
             if after is not None and seen > after:
@@ -629,6 +684,7 @@ class BluetoothCache:
 
     def clear(self):
         self._checked: float | None = None
+        self._expiries: list[_Expiry] = []
         self._through: float | None = None
         self._history = deque(maxlen=BLE_HISTORY_ROWS)
         self._roster_checked: float | None = None
@@ -748,9 +804,17 @@ class BluetoothCache:
                 )
             except _SCANNER_ERRORS:
                 scanner_state = "unavailable"
+        groups = {None: []}
         report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
-            infos, scanners, steady, registered, after=self._through, boundary=boundary
+            infos,
+            scanners,
+            steady,
+            registered,
+            after=self._through,
+            boundary=boundary,
+            groups=groups,
         )
+        self._expiries = _expiry_schedule(groups) if report["state"] == "fresh" else []
         if (
             boundary is not None
             and steady - boundary <= BLE_AGE_S
@@ -806,6 +870,7 @@ class BluetoothCache:
         self._begin_check()
         self._record_interval("unavailable", at, steady, [])
         self._scanners = []
+        self._expiries = []
         self._incomplete_selection = False
         self._scanner_state = "unavailable"
         self._report = {**_ble_reading("unavailable", None), "measured_at": at}
@@ -825,9 +890,11 @@ class BluetoothCache:
             if stale:
                 row["state"] = "stale"
             else:
-                selected_age = None if selection is None else steady - selection.seen
-                if selected_age is not None and 0 <= selected_age <= BLE_AGE_S:
-                    row.update(state="reported", selected_age_s=selected_age)
+                if (
+                    selection is not None
+                    and steady - BLE_AGE_S <= selection.seen <= steady
+                ):
+                    row.update(state="reported", selected_age_s=steady - selection.seen)
                     if selection.dbm is not None and not self._incomplete_selection:
                         row["selected_dbm"] = selection.dbm
                 else:
@@ -862,4 +929,18 @@ class BluetoothCache:
                 "scanners": None,
                 "measured_at": self._report["measured_at"],
             }
+        if self._expiries:
+            # At exactly 60 seconds the record is still eligible.
+            index = bisect_left(
+                self._expiries, steady - BLE_AGE_S, key=lambda group: group.seen
+            )
+            if index:
+                window = self._expiries[index - 1]
+                return {
+                    **self._report,
+                    "state": "fresh" if window.count else "waiting",
+                    "count": window.count,
+                    "median_dbm": window.median_dbm,
+                    "strongest_dbm": window.strongest_dbm,
+                }
         return self._report

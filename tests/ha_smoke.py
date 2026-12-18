@@ -420,6 +420,33 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             assert stale["ble_signal_history"] == []
             assert stale["alarm"] is None and origin not in json.dumps(stale)
         assert cache_reads == ["discovery", "count"] * 3, cache_reads
+        # Simulate the gap between scheduled reads. Publishing and viewing
+        # must drop an aged-out advertiser without asking HA for another pass.
+        runtime.ble.clear()
+        checked = time.monotonic() - 10
+        runtime.ble.record(
+            [SimpleNamespace(time=checked - 55, rssi=-48, source=origin)],
+            scanners=1,
+            at=measured,
+            steady=checked,
+            scanner_inventory=[SimpleNamespace(source=origin)],
+        )
+        assert runtime.ble.snapshot(checked)["count"] == 1
+        runtime.async_publish()
+        expired = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert expired["ble"]["state"] == "waiting" and expired["ble"]["count"] == 0
+        assert expired["ble"]["measured_at"] == measured
+        assert expired["ble"]["median_dbm"] is expired["ble"]["strongest_dbm"] is None
+        paths = {r["kind"]: r for r in expired["receiver_paths"]["rows"]}
+        assert paths["ble_scanner"]["state"] == "no_selected"
+        assert paths["ble_cache"]["state"] == "no_recent"
+        assert hass.states.get(sensor).state == "0"
+        assert cache_reads == ["discovery", "count"] * 3 and origin not in json.dumps(
+            expired
+        )
+        print(
+            "PASS: Bluetooth entity, paths and snapshot expired together without another cache read"
+        )
     runtime.ble.clear()
     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()

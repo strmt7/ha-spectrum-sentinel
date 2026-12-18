@@ -1,6 +1,7 @@
 """One observation per selected Bluetooth record, not per cache read."""
 
 import unittest
+from statistics import median
 from types import SimpleNamespace
 
 from custom_components.spectrum_observatory.observations import (
@@ -67,6 +68,81 @@ class SignalHistoryTests(unittest.TestCase):
         first, _ = check(records, 105)
         self.assertEqual(first["selected_dbm"], -65)
         self.assertNotIn("selected_dbm", self.cache.scanner_paths(145)[0])
+
+    def test_aggregate_and_scanner_expire_together_between_checks(self):
+        scanners = [
+            SimpleNamespace(source=name) for name in ("private-scanner", "other")
+        ]
+        second = info(45, 0)
+        second.source = "other"
+        self.cache.record(
+            iter([info(40, -20), info(40, -80), info(43, -60), second]),
+            scanners=2,
+            at=1100,
+            steady=100,
+            scanner_inventory=scanners,
+        )
+        initial = self.cache.snapshot(100)
+        self.assertEqual(initial["count"], 4)
+        self.assertEqual(initial["median_dbm"], -60)
+        for now, count, middle, peak, state in (
+            (100.01, 2, -60, -60, "reported"),
+            (103, 2, -60, -60, "reported"),
+            (103.01, 1, None, None, "no_selected"),
+            (105, 1, None, None, "no_selected"),
+            (105.01, 0, None, None, "no_selected"),
+        ):
+            with self.subTest(now=now):
+                row = self.cache.snapshot(now)
+                self.assertEqual(
+                    (row["count"], row["median_dbm"], row["strongest_dbm"]),
+                    (count, middle, peak),
+                )
+                self.assertEqual(row["state"], "fresh" if count else "waiting")
+                self.assertEqual(row["measured_at"], 1100)
+                self.assertEqual(self.cache.scanner_paths(now)[0]["state"], state)
+                self.assertEqual(self.cache.signal_history(now), [])
+        self.assertEqual(initial["count"], 4)
+        self.assertEqual(self.cache.snapshot(140)["state"], "stale")
+
+    def test_dense_expiry_matches_an_independent_window_and_retains_history(self):
+        # Descending and interleaved times, repeated expirations, fractional
+        # RSSI, placeholders and fresh values that outlive the cache check.
+        records = [
+            info(
+                40 + ((i * 197) % 481) / 8,
+                (0, -127, -53.25, -101, -68, -99.5, 1)[i % 7],
+            )
+            for i in range(MAX_BLE_RECORDS)
+        ]
+        self.check(90, [])
+        history = self.check(100, iter(records))
+        for step in range(320):
+            for delta in (0, 0.001):
+                now = 100 + step / 8 + delta
+                current = [r.rssi for r in records if r.time >= now - 60]
+                signals = [v for v in current if v not in (0, -127)]
+                actual = self.cache.snapshot(now)
+                self.assertEqual(actual["count"], len(current))
+                self.assertEqual(actual["median_dbm"], round(median(signals), 2))
+                self.assertEqual(actual["strongest_dbm"], max(signals))
+        self.assertEqual(self.cache.signal_history(139.99), history)
+        self.assertNotIn("private", repr(vars(self.cache)))
+        self.cache.unavailable(1140, 140)
+        self.assertEqual(self.cache.snapshot(142)["state"], "unavailable")
+        self.check(150, [info(149, -45)])
+        self.assertEqual(self.cache.snapshot(155)["strongest_dbm"], -45)
+
+    def test_partial_or_replaced_check_never_reuses_expiry_schedule(self):
+        self.check(100, [info(41, -45)])
+        self.check(101, [info(50, -61)] * (MAX_BLE_RECORDS + 1))
+        self.assertEqual(self.cache.snapshot(120)["state"], "partial")
+        self.assertIsNone(self.cache.snapshot(120)["count"])
+        self.check(121, [info(65, -77)])
+        self.check(122, [], scanners=0)
+        self.assertEqual(self.cache.snapshot(127)["state"], "no_scanner")
+        self.cache.clear()
+        self.assertEqual(self.cache.snapshot(128)["state"], "not_setup")
 
     def test_selected_proxy_replacement_and_exact_time_boundaries(self):
         self.check(100, [], scanners=2)

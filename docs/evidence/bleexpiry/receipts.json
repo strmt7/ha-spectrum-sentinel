@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "77487358d6f1f052310d03eb7ed7baf6e783b76bd765137b712b71724c62e567",
+    "chars": 63303,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/bisect.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4b295e042607521d81f07b653450b082904ef40b3abfb4cfb93c8477a26176a6",
+    "chars": 15255,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/statistics.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "42bea7d43cf3be8c770e385140d42b062e79b51321335729681b6c8353e468bb",
+    "chars": 57335,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/time.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f0ed6ce6018d1463aac88965dbaba7e3a4bfb33515b1ee03f0da3408cd93711",
+    "chars": 55741,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.python.org/3/library/heapq.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2a983ccbcc7f6e823399fce6f3cb4f84fe27dcb462695bb5620357b9621382bd",
+    "chars": 24083,
+    "reviewable": true
+  }
+]

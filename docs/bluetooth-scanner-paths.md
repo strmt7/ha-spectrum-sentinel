@@ -232,6 +232,46 @@ See [page receipts](evidence/blesignal/receipts.json),
 [Core scanner replacement](../tests/ha_smoke.py) and the
 [payload comparison](comparative-evidence.md).
 
+## Expiry between checks
+
+A check at 10:00:00 might include a record from 09:59:05. Five seconds
+later that record is exactly 60 seconds old and still eligible. After
+that instant the next snapshot excludes it from both the scanner row
+and the advertiser count. The median and strongest RSSI also drop its
+contribution. The check timestamp stays at 10:00:00. If no qualifying
+records remain, the state becomes waiting with zero advertisers and
+unknown signal values. At 40 seconds without a check, the entire reading
+is stale and the count becomes unavailable.
+
+This example assumes uninterrupted elapsed time. The implementation uses
+[monotonic time](https://docs.python.org/3/library/time.html#time.monotonic)
+and the existing suspend checks. A snapshot projects the last complete
+[Home Assistant discovery cache](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+read. New advertisements enter only on a scheduled read. Historical points
+stay at their original check times. The entity updates on its next
+publication. No additional timer, radio query or per-viewer cache pass
+is needed.
+
+During a check, records sharing a timestamp expire together. Two
+[heaps](https://docs.python.org/3/library/heapq.html) track the
+[median](https://docs.python.org/3/library/statistics.html#statistics.median)
+as groups are processed newest first. Only the time boundaries and
+aggregate results survive in the expiry schedule. Records that outlive
+the 40-second check need no individual boundary. Each snapshot uses a
+[binary search](https://docs.python.org/3/library/bisect.html#bisect.bisect_left)
+to select the right aggregate. The schedule has at most 2,048 entries
+and is replaced on each check. A truncated pass publishes no schedule.
+
+[Window tests](../tests/test_ble_signal_history.py) compare 640 snapshot
+times with a direct calculation over 2,048 synthetic records. The
+[isolated Core fixture](../tests/ha_smoke.py) checks entity publication,
+scanner paths and the sidebar snapshot without another discovery read.
+Run `python -B -m benchmarks.sidebar_load --mode expiry` for the
+[distinct expiry workload](../benchmarks/sidebar_load.py). Each of 120
+measured samples times one cache build and a separate batch of 2,049
+snapshots. The batch time covers every count from 2,048 through zero.
+See the [source receipts](evidence/bleexpiry/receipts.json).
+
 ## Sources
 
 [1] <https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/api.py>

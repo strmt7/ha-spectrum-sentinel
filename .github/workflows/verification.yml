@@ -115,7 +115,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for mode in bluetooth repeated fixtures; do
+          for mode in bluetooth repeated expiry fixtures; do
             result="$RUNNER_TEMP/sidebar-$mode.json"
             docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1 \
               --pids-limit=64 --cap-drop=ALL --security-opt no-new-privileges \

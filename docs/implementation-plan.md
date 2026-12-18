@@ -136,6 +136,8 @@ Do not use the private Node test package's version as the release number.
    distinguishes a temporary connection pause from an expired observation.
    [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)
    pairs the value with its own timestamp and expires it with the record.
+   [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
+   advertiser counts and signal statistics now follow the same cutoff.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
    signals with a 120-second report lifetime. `last_reported` means HA
    received a write, not that RF acquisition happened then. After a

@@ -60,6 +60,37 @@ def bluetooth(repeated=False):
     }
 
 
+def bluetooth_expiry():
+    """Exercise one distinct expiration per record within a single check."""
+    cache = BluetoothCache(enabled=True)
+    records = [
+        SimpleNamespace(time=1000 - 60 + i / 64, rssi=-50 - i % 40)
+        for i in range(MAX_BLE_RECORDS)
+    ]
+    builds = []
+    queries = []
+    for _ in range(BLE_HISTORY_ROWS + 1):
+        cache.clear()
+        start = time.perf_counter_ns()
+        cache.record(iter(records), scanners=1, at=1800001000, steady=1000)
+        builds.append((time.perf_counter_ns() - start) / 1e6)
+        start = time.perf_counter_ns()
+        counts = [
+            cache.snapshot(1000 + i / 64)["count"] for i in range(MAX_BLE_RECORDS + 1)
+        ]
+        queries.append((time.perf_counter_ns() - start) / 1e6)
+        assert counts == list(range(MAX_BLE_RECORDS, -1, -1))
+        assert cache.snapshot(1032)["median_dbm"] is None
+        assert cache.snapshot(1040)["state"] == "stale"
+    return {
+        "records": MAX_BLE_RECORDS,
+        "snapshots_per_batch": MAX_BLE_RECORDS + 1,
+        "samples": len(builds) - 1,
+        "build": distribution(builds[1:]),
+        "snapshot_batch": distribution(queries[1:]),
+    }
+
+
 def encode(data):
     return json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False
@@ -109,13 +140,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--mode",
-        choices=("bluetooth", "repeated", "projection", "fixtures"),
+        choices=("bluetooth", "repeated", "expiry", "projection", "fixtures"),
         default="projection",
     )
     args = parser.parse_args()
     result = {"mode": args.mode}
     if args.mode in ("bluetooth", "repeated"):
         result["cache"] = bluetooth(args.mode == "repeated")
+    elif args.mode == "expiry":
+        result["cache"] = bluetooth_expiry()
     else:
         result["cases"] = projections(args.mode == "fixtures")
     if sys.platform.startswith("linux"):
