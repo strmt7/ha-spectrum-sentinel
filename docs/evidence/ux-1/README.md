@@ -366,6 +366,28 @@ The hosted `live-stale-phone.png` scenario shows a stale receiver alongside
 a rise elsewhere. Enter must restore automatic selection, selector focus
 and the current receiver's trace and waterfall.
 
+### Waterfall inspector
+
+Select a frequency, then choose a timestamp under Power over time.
+Row 1 is newest. The selection follows the measurement timestamp through
+incoming reports. If that timestamp disappears, the reading and dot
+disappear and the selector offers recovery. A receiver, grid or unit
+change restores Follow newest. The live trace continues independently.
+
+Use the 512-bin DOM fixture to compare two neighboring bins in a single
+column. The selected mean can be lower than the maximum used for color.
+Another fixture checks missing windows before a report, expiration,
+focus recovery and clearing on a receiver change. The phone test uses End
+to reach the oldest of 28 rows and checks the dot on the frequency cursor.
+The reader uses the existing snapshot and issues no additional requests.
+
+The [W3C chart guidance](https://www.w3.org/WAI/tutorials/images/complex/)
+informed the textual alternative. The [slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+and [seek example](https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/)
+inform the frequency control's spoken value. The report selector uses a
+native select with the reading as its description. [Source receipts](waterfall-receipts.json)
+record the review. Screen reader and participant checks remain open.
+
 The live waterfall labels elapsed time at the snapshot clock. A delayed
 latest frame retains its age. The desktop browser test checks the left edge
 of both age labels and compares the cursor with the highest point in the

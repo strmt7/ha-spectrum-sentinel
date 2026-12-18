@@ -1542,6 +1542,39 @@ def exercise(root, session, output):
     print(
         "PASS: live receiver selection preserves rise attribution and keyboard recovery"
     )
+    post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      root.getElementById('heat-inspector').scrollIntoView({block:'center',behavior:'instant'});
+      root.getElementById('heat-report').focus({preventScroll:true});
+    """,
+            "args": [],
+        },
+    )
+    press_key(post, "\ue010")  # End selects the oldest retained report.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const point = get('heat-point');
+      const reading = get('heat-reading').textContent;
+      return root.activeElement === get('heat-report') &&
+        get('heat-report').selectedIndex === 28 &&
+        reading.includes('54 s ago') && reading.includes('column max') &&
+        Number(point.getAttribute('cy')) > 125 &&
+        point.getAttribute('cx') === get('waterfall').querySelector('.cursor').getAttribute('x1') &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Waterfall keyboard selection missed the oldest report")
+    (output / "waterfall-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: waterfall keyboard reading at 320 CSS pixels and 125% text")
     if not post(
         "/execute/async",
         {

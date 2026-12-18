@@ -1727,6 +1727,49 @@ test('waterfall ages include delay since the last frame and reserve space for th
   assert.equal(Number(trace.dataset.axis.split(',')[0]), Number(ages[0].getAttribute('x')) + 5);
 });
 
+test('waterfall selection follows report time through new frames and shows expiry without substituting a value', async t => {
+  const { poll } = controlTimers(t);
+  const old = { ...frame.waterfall[0], missing_before: 2 };
+  let power = { ...frame, waterfall: [old, frame.waterfall[1]] };
+  const { root, requests } = mount(t, () => ({ ...live, at: power.measured_at, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const report = get('heat-report');
+  const select = at => {
+    report.value = String(at);
+    report.dispatchEvent(new dom.window.Event('change'));
+  };
+  assert.match(get('heat-reading').textContent, /0 s ago.*mean -42 dBFS/);
+  const top = Number(get('heat-point').getAttribute('cy'));
+  select(old.at);
+  assert.ok(Number(get('heat-point').getAttribute('cy')) > top);
+  assert.match(get('heat-reading').textContent, /3 s ago.*mean -76 dBFS · 2 missing windows before/);
+  assert.match(get('cursor-value').textContent, /mean -42 dBFS/);
+  assert.equal(requests.length, 1);
+  const at = power.measured_at + 1;
+  power = { ...power, measured_at: at, waterfall: [...power.waterfall, { at, values_db: frame.values_db }] };
+  report.focus();
+  poll();
+  await tick();
+  assert.equal(root.activeElement, report);
+  assert.equal(report.value, String(old.at));
+  assert.match(get('heat-reading').textContent, /4 s ago.*mean -76/);
+  power = { ...power, waterfall: power.waterfall.slice(1) };
+  poll();
+  await tick();
+  assert.match(get('heat-reading').textContent, /left the history/);
+  assert.doesNotMatch(get('heat-reading').textContent, /dBFS/);
+  assert.equal(get('heat-point').getAttribute('display'), 'none');
+  select('');
+  assert.match(get('heat-reading').textContent, /mean -42/);
+  select(frame.measured_at);
+  power = { ...power, unit: 'dB relative' };
+  poll();
+  await tick();
+  assert.equal(report.value, '');
+  assert.match(get('heat-reading').textContent, /mean -42 dB relative/);
+});
+
 test('waterfall cursor stays in the heat column containing the chosen FFT bin', async t => {
   const n = 512;
   const values = Array.from({ length: n }, (_, i) => -80 + i % 5);
@@ -1740,14 +1783,20 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
   cursor.value = 3;
   cursor.dispatchEvent(new dom.window.Event('input'));
   assert.equal(Number(marker.getAttribute('x1')), first);
+  assert.equal(Number(root.querySelector('#heat-point').getAttribute('cx')), first);
+  assert.match(root.querySelector('#heat-reading').textContent, /mean -77 dBFS · column max -77 dBFS/);
   cursor.value = 4;
   cursor.dispatchEvent(new dom.window.Event('input'));
   assert.ok(Number(marker.getAttribute('x1')) > first);
+  cursor.value = 5;
+  cursor.dispatchEvent(new dom.window.Event('input'));
+  assert.match(root.querySelector('#heat-reading').textContent, /mean -80 dBFS · column max -76 dBFS/);
 });
 
 for (const [page, control, data] of [
   ['spectrum', 'receiver', live],
   ['spectrum', 'bin', live],
+  ['spectrum', 'heat-report', live],
   ['surveys', 'sweep-source', { ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }],
   ['sources', 'wifi-select', live],
 ]) {
@@ -2006,6 +2055,8 @@ test('pinned live receiver stays independent of a rise elsewhere across loss, re
   select.dispatchEvent(new dom.window.Event('change'));
   assert.equal(get('trace').childElementCount, 0);
   assert.equal(get('waterfall').childElementCount, 0);
+  assert.equal(get('heat-report').options.length, 0);
+  assert.equal(get('heat-reading').textContent, '');
   assert.equal(get('peak').textContent, '');
   assert.equal(get('bin').getAttribute('aria-valuetext'), null);
   await tick();

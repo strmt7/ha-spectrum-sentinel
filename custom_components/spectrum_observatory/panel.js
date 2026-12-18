@@ -616,6 +616,8 @@
       .reading output { text-align: end; overflow-wrap: anywhere; }
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
+      #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: .86rem; }
+      #heat-reading { flex: 1 1 22ch; overflow-wrap: anywhere; }
       .water h3 { margin-bottom: 5px; }
       figcaption { font-size: .83rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 15px; }
       .legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -878,9 +880,13 @@
           <div class="reading"><label for="bin">Frequency cursor <input id="bin" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin"></output></div>
           <figure class="water">
             <h3>Power over time</h3>
-            <svg id="waterfall" class="plot" role="img" aria-label="Waterfall showing relative strength at each frequency, newest at the top"></svg>
+            <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Use the frequency cursor and waterfall report selector to inspect individual bins."></svg>
             <figcaption><span class="chart-instructions">Newest at top · strongest bin per column · dashed lines mark known gaps</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
+          <div id="heat-inspector">
+            <label class="control">Waterfall report<select id="heat-report" aria-describedby="heat-reading"></select></label>
+            <div id="heat-reading" class="numeric"></div>
+          </div>
         </div>
       </section>
       </div>
@@ -1366,6 +1372,11 @@
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
   const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
   const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
+  function columnPower(values, column, columns) {
+    const start = Math.floor(column * values.length / columns);
+    const end = Math.floor((column + 1) * values.length / columns);
+    return Math.max(...values.slice(start, end));
+  }
   const geometry = (chart, h, left = 44) => {
     const w = Math.max(280, Math.round(chart.clientWidth || 760));
     chart.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -1780,6 +1791,7 @@
         this.#meshAt = this.#meshRows[Number(event.target.value)]?.at;
         this.#drawMesh();
       });
+      this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('peak-toggle').addEventListener('change', () => {
         if (!this.#data?.power || this.$('rf-body').hidden) return;
@@ -2120,6 +2132,7 @@
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
         if (this.#lastSource !== key) {
           bin.value = String(Math.max(0, Math.round((frame.peak_hz - frame.start_hz) / frame.step_hz)));
+          this.$('heat-report').replaceChildren();
           this.#lastSource = key;
         }
       } else {
@@ -3195,6 +3208,8 @@
       this.$('trace').replaceChildren();
       this.$('waterfall').replaceChildren();
       this.$('heat-scale').replaceChildren();
+      this.$('heat-report').replaceChildren();
+      this.#text('heat-reading', '');
       this.$('bin').removeAttribute('aria-valuetext');
       this.#lastSource = undefined;
       for (const id of ['cursor-value', 'baseline-note', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
@@ -3238,6 +3253,11 @@
       const chart = this.$('waterfall');
       const g = geometry(chart, 156, 74);
       const rows = frame.waterfall.slice().reverse();
+      const report = this.$('heat-report');
+      const pinned = report.value;
+      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${fmtTime(row.at)}`]);
+      if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
+      this.#select(report, [['', 'Follow newest'], ...options], pinned);
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
       const lo = hi - 50;
       const columns = Math.min(frame.values_db.length, MAX_HEAT_COLUMNS);
@@ -3246,9 +3266,7 @@
       const paths = palette.map(() => []);
       for (const [j, row] of rows.entries()) {
         for (let i = 0; i < columns; i++) {
-          const start = Math.floor(i * row.values_db.length / columns);
-          const end = Math.floor((i + 1) * row.values_db.length / columns);
-          const value = Math.max(...row.values_db.slice(start, end));
+          const value = columnPower(row.values_db, i, columns);
           const color = Math.min(palette.length - 1, Math.max(0, Math.floor((value - lo) / (hi - lo) * palette.length)));
           paths[color].push(`M${(g.l + i * dx).toFixed(2)},${(g.t + j * dy).toFixed(2)}h${(dx + .15).toFixed(2)}v${(dy + .15).toFixed(2)}h-${(dx + .15).toFixed(2)}z`);
         }
@@ -3270,6 +3288,8 @@
         chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end' }, age(row.at, this.#data.at)));
       }
       chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));
+      chart.append(svg('circle', { id: 'heat-point', r: 4, stroke: '#132544', 'stroke-width': 2, fill: '#fff',
+        'data-top': g.t, 'data-height': dy, display: 'none' }));
       const key = element('span', '');
       key.className = 'heat-key';
       key.setAttribute('aria-hidden', 'true');
@@ -3291,11 +3311,36 @@
         const bins = f.values_db.length;
         const columns = Number(line.dataset.columns);
         // Invert the heatmap's half-open floor boundaries for this bin.
-        const fraction = columns ? (Math.ceil((i + 1) * columns / bins) - 1) / (columns - 1) : i / (bins - 1);
+        const column = columns ? Math.ceil((i + 1) * columns / bins) - 1 : i;
+        const fraction = column / ((columns || bins) - 1);
         const x = lo + (hi - lo) * fraction;
         line.setAttribute('x1', x);
         line.setAttribute('x2', x);
+        if (columns) this.#inspectHeat(f, i, x, column, columns);
       }
+    }
+
+    #inspectHeat(frame, bin, x, column, columns) {
+      const pinned = this.$('heat-report').value;
+      const rows = frame.waterfall;
+      const index = pinned ? rows.findIndex(row => String(row.at) === pinned) : rows.length - 1;
+      const point = this.$('heat-point');
+      const row = rows[index];
+      if (!row) {
+        point.setAttribute('display', 'none');
+        this.#text('heat-reading', 'This report left the history. Choose another or follow newest.');
+        return;
+      }
+      point.setAttribute('cx', x);
+      point.setAttribute('cy', Number(point.dataset.top) + (rows.length - index - .5) * Number(point.dataset.height));
+      point.removeAttribute('display');
+      const hz = frame.start_hz + frame.step_hz * bin;
+      const parts = [age(row.at, this.#data.at), mhz(hz), `mean ${num(row.values_db[bin])} ${frame.unit}`];
+      if (columns < row.values_db.length) {
+        parts.push(`column max ${num(columnPower(row.values_db, column, columns))} ${frame.unit}`);
+      }
+      if (row.missing_before) parts.push(gapText(row.missing_before) + ' before this report');
+      this.#text('heat-reading', parts.join(' · '));
     }
 
     #trend(rows) {

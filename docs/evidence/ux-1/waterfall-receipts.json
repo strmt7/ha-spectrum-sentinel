@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b06428535e6a396b3c2eb1d2942aa9c6840c8e768bb9652e12a412239802eb62",
+    "chars": 7659,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "64ba95498a60297d19c7e653bb4abee9d7ae8ab63b10559c26a335f4c1df74e9",
+    "chars": 12501,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/tutorials/images/complex/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fc2e2466ac445588411aef157c370ce8e5890e1b5eb2cbd245fed34fef102999",
+    "chars": 17873,
+    "reviewable": true
+  }
+]
