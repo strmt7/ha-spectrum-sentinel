@@ -383,6 +383,62 @@ test('overview leads with observed channels, never with a missing spectrum recei
   assert.equal(root.querySelector('#signal-status').textContent, 'No measured spectrum · RF monitoring unavailable');
 });
 
+test('sensor-only overview shows reported dBm and jumps to evidence without another request', async t => {
+  const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
+  let snapshot = { ...empty, receiver_paths: pathView(report, { ...report, source: 'HA signal 2', signal_dbm: -92 }) };
+  const { root, requests, setViewer } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const plot = get('sensor-preview');
+  assert.equal(plot.hidden, false);
+  assert.equal(get('trend-empty').hidden, true);
+  assert.match(plot.textContent, /HA signal 1.*-67 dBm.*HA signal 2.*-92 dBm/s);
+  assert.deepEqual([...plot.querySelectorAll('meter')].map(m => [m.min,m.max,m.value]), [[-100,0,-67],[-100,0,-92]]);
+  assert.match(get('signal-detail').textContent, /2 signal sensors/);
+  assert.equal(get('go-sources').textContent, 'Inspect sensor reports');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.equal(get('page-sources').hidden, false);
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  snapshot = { ...empty, receiver_paths: pathView({ ...report, state: 'stale' }, { ...report, signal_dbm: 101 }, { ...report, signal_dbm: null }) };
+  get('refresh').click();
+  await tick();
+  assert.equal(plot.hidden, true);
+  assert.equal(plot.querySelectorAll('meter').length, 0);
+  assert.doesNotMatch(plot.textContent, /HA signal 1|-67/);
+  assert.equal(get('trend-empty').hidden, false);
+  snapshot = { ...empty, receiver_paths: pathView(report) };
+  get('refresh').click();
+  await tick();
+  assert.equal(plot.hidden, false);
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(plot.hidden,true);
+  await tick();
+  assert.equal(plot.querySelectorAll('meter').length,0);
+  assert.doesNotMatch(get('page-overview').textContent, /HA signal 1|-67/);
+});
+
+test('passive shortcut follows Bluetooth, then Wi-Fi, then setup when reports stop', async t => {
+  let snapshot = { ...empty, ble: live.ble };
+  const { root, requests } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  for (const [view,label,focus] of [[snapshot,'Inspect Bluetooth','ble-title'],[live,'Inspect Wi-Fi','wifi-title'],[empty,'Check available sources','coverage-title']]) {
+    snapshot = view;
+    get('refresh').click();
+    await tick();
+    const before = requests.length;
+    assert.equal(get('go-sources').textContent, label);
+    get('go-sources').click();
+    assert.equal(root.activeElement.id,focus);
+    assert.equal(requests.length,before);
+    get('tab-overview').click();
+  }
+  assert.match(get('trend-empty-detail').textContent,/Settings/);
+  assert.match(get('next-step-detail').textContent,/separate/);
+});
+
 test('overview distinguishes a fresh zero from unavailable and points to setup', async t => {
   const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 } };
   const { root } = mount(t, () => snapshot);

@@ -348,6 +348,12 @@ async def restart(root, release):
         assert shown["external_receivers"]["collector_enabled"] is True
         assert shown["external_receivers"]["expected_receivers"] == "legacy-option"
         assert "collector_key" not in shown["external_receivers"]
+        collapsed = flow["data_schema"](
+            {"use_bluetooth": False, "use_local_wifi": False}
+        )
+        assert collapsed == shown, (
+            "Collapsed form lost existing receiver or passive options"
+        )
         fingerprint = entry_fingerprint(entry)
         digest = entry.options["key_digest"]
         saved = await hass.config_entries.options.async_configure(

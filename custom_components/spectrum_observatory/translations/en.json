@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Choose what to observe",
-        "description": "The defaults use observations already available to Home Assistant. No new radio scans are started. Leave External receivers closed unless you already have a separate receiver or bridge.",
+        "description": "Start with the reports Home Assistant already receives. After setup, open Spectrum Observatory and choose Overview to inspect a source. No new radio scans are started.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
@@ -19,7 +19,7 @@
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Only for a separate receiver or bridge that sends measurements to Home Assistant. Wi-Fi and Bluetooth observations do not need this.",
+            "description": "Only enable this for a sender you configure separately on the receiver host. This form does not install a service or start a receiver.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "Receiver access key",
@@ -35,6 +35,7 @@
       }
     },
     "error": {
+      "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
       "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
     },
@@ -60,7 +61,7 @@
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Wi-Fi and Bluetooth do not need an external receiver. Turning off reports removes authorization for your senders.",
+            "description": "Turning off reports revokes the key for all senders. Their services continue running on their own hosts until you stop them there.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "New receiver access key",
@@ -68,7 +69,7 @@
             },
             "data_description": {
               "collector_enabled": "Keep this on only for senders you set up.",
-              "collector_key": "Leave blank to retain the current key.",
+              "collector_key": "Leave blank to keep the current key. If you replace it, update each sender on its own host.",
               "expected_receivers": "Optional. Enter the senders’ source names, separated by commas."
             }
           }
@@ -76,6 +77,7 @@
       }
     },
     "error": {
+      "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
       "invalid_receivers": "List up to eight distinct IDs separated by commas. Match each collector's source ID exactly (case-sensitive)."
     }

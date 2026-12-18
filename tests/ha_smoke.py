@@ -947,6 +947,32 @@ async def run(config_dir):
             "collector_enabled": True,
             "collector_key": key,
         }
+        mismatch = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {
+                **settings,
+                "use_ha_signal_strength": False,
+                "use_mesh_diagnostics": False,
+                "external_receivers": {
+                    "collector_key": key,
+                    "collector_enabled": False,
+                },
+            },
+        )
+        assert (
+            mismatch["type"] == "form"
+            and mismatch["errors"]["base"] == "input_disabled"
+        )
+        retry = mismatch["data_schema"]({})
+        assert not retry["use_ha_signal_strength"] and not retry["use_mesh_diagnostics"]
+        assert not retry["external_receivers"]["collector_enabled"]
+        assert "collector_key" not in retry["external_receivers"]
+        print(
+            "PASS: disabled sender input rejects an unused key and preserves opt-outs",
+            flush=True,
+        )
+        # Explicitly opt back in for the subsequent signal and mesh fixtures.
+        settings.update(use_ha_signal_strength=True, use_mesh_diagnostics=True)
         invalid = await hass.config_entries.flow.async_configure(
             flow["flow_id"],
             {

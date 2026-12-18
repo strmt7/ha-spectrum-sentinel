@@ -63,7 +63,12 @@ function verify() {
   if (root.querySelectorAll('[role=tabpanel]:not([hidden])').length !== 1) return fail('Several workspaces visible');
   if (root.querySelector(`#tab-${tab}`).getAttribute('aria-selected') !== 'true') return fail('Tab is not announced');
   const expectedColumns = narrow ? 1 : 2;
-  if (tab === 'overview') {
+  if (mode === 'sensors') {
+    const meters = [...root.querySelectorAll('#sensor-preview meter')];
+    if (visible(root.querySelector('#trend-empty')) || !meters.every(visible) ||
+        meters.map(m => m.value).join() !== '-62,-84,-51' ||
+        root.querySelector('#go-sources').textContent !== 'Inspect sensor reports') return fail('Missing sensor preview');
+  } else if (tab === 'overview') {
     const marks = ['#trend .trend-wifi', '#trend .trend-ble'];
     const grid = root.querySelector('.overview-layout');
     if (getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length !== expectedColumns) return fail('Unexpected overview layout');
@@ -312,6 +317,11 @@ def exercise(root, session, output):
 
     post("/url", {"url": FIXTURE.as_uri()})
     if (
+        request(root, session + "/title") != "Spectrum Observatory visual test"
+        or request(root, session + "/url") != FIXTURE.as_uri()
+    ):
+        raise AssertionError("Unexpected sidebar fixture")
+    if (
         post("/execute/sync", {"script": "return typeof loadFixture", "args": []})
         != "function"
     ):
@@ -320,6 +330,8 @@ def exercise(root, session, output):
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("wifi-desktop", "activity", False, "sources", 1360, 1050),
         ("spectrum-desktop", "live", True, "spectrum", 1360, 1080),
+        ("sensors-desktop", "sensors", False, "overview", 1360, 960),
+        ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
         ("overview-empty-phone", "empty", False, "overview", 390, 1040),
         ("wifi-no-cache-phone", "empty", True, "sources", 390, 1040),
@@ -327,6 +339,7 @@ def exercise(root, session, output):
     )
     marks = {
         ("overview", "activity"): ("#trend .trend-wifi", "#trend .trend-ble"),
+        ("overview", "sensors"): ("#sensor-preview meter",),
         ("overview", "empty"): ("#overview-wifi-plot meter",),
         ("sources", "activity"): ("#wifi-channel-viz meter", "#wifi-busy-meter"),
         ("sources", "empty"): ("#wifi-band-viz meter",),
@@ -410,6 +423,25 @@ def exercise(root, session, output):
         else:
             (output / f"{name}.png").write_bytes(raw)
             print(f"PASS: {name} at {width}×{height}", flush=True)
+        if mode == "sensors":
+            result = post(
+                "/execute/sync",
+                {
+                    "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              root.getElementById('go-sources').click();
+              const row = root.querySelector('[data-current-signal]');
+              const box = row.getBoundingClientRect();
+              return root.activeElement.id === 'paths-table' && !root.getElementById('page-sources').hidden &&
+                row.textContent.includes('-62 dBm') && box.bottom > 0 && box.top < innerHeight;
+            """,
+                    "args": [],
+                },
+            )
+            if result is not True:
+                raise AssertionError(
+                    "Sensor shortcut did not focus the reported measurement"
+                )
     if failures:
         raise AssertionError(f"Missing or unstable chart pixels: {failures}")
 
@@ -447,6 +479,10 @@ def exercise(root, session, output):
         raise AssertionError(result)
     (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
     print("PASS: prepared evidence and late telemetry on phone")
+    logs = post("/se/log", {"type": "browser"})
+    if logs:
+        raise AssertionError(f"Unexpected browser warnings or errors: {logs[:3]}")
+    print("PASS: sensor shortcuts and clean fixture console")
 
 
 def main():
@@ -489,6 +525,7 @@ def main():
                     "capabilities": {
                         "alwaysMatch": {
                             "browserName": "chrome",
+                            "goog:loggingPrefs": {"browser": "WARNING"},
                             "timeouts": {"script": 8000, "pageLoad": 8000},
                             "goog:chromeOptions": {
                                 "args": [

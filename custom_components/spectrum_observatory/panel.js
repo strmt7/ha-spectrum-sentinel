@@ -197,8 +197,8 @@
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
-      #go-spectrum { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #go-spectrum:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #go-sources, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #go-sources:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       main { max-width: 1280px; margin-inline: auto; padding: 13px clamp(12px, 3cqw, 32px) 44px; }
       .workspaces { display: flex; flex-wrap: wrap; gap: 2px 7px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
       .workspaces button {
@@ -229,9 +229,11 @@
       p { max-width: 72ch; }
       .muted, .axis, figcaption { color: var(--muted); }
       time, .numeric, output, .axis { font-variant-numeric: tabular-nums; }
-      .intro { padding-block: 9px 19px; }
-      .intro p, .section-note { margin-top: 6px; }
-      .section-note { font-size: .92rem; }
+      .intro { padding-block: 9px 19px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+      #sensor-preview { overflow-wrap: anywhere; }
+      #sensor-preview .bar-list li { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
+      #sensor-preview meter { accent-color: var(--positive); }
+      .section-note { margin-top: 6px; font-size: .92rem; }
       .overview-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(230px, 1fr); gap: 17px; align-items: start; }
       .sheet { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(13px, 2.2cqw, 24px); }
       .activity-sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -421,10 +423,13 @@
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <p class="receiver-watch" id="receiver-watch" role="status" hidden></p>
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-        <div class="intro"><h1>Radio overview</h1><p class="muted">See what Home Assistant is picking up and where a receiver is needed.</p></div>
+        <div class="intro">
+          <h1>Radio overview</h1>
+          <button id="go-sources" class="secondary" type="button" data-target="coverage-title">Check available sources</button>
+        </div>
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
-            <h2 id="trend-title">Nearby activity</h2><p class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes, not signal power.</p>
+            <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes.</p>
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <strong id="trend-empty-title">Waiting for observations</strong><p id="trend-empty-detail" class="muted">The chart fills in automatically as Home Assistant receives reports.</p>
@@ -433,6 +438,10 @@
               <figcaption class="chart-legend"><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
               <div class="reading chart-reading"><label for="trend-cursor">Time in activity chart<input id="trend-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="trend-readout" for="trend-cursor" aria-live="off"></output></div>
+            </figure>
+            <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
+              <figcaption><div><h3 id="sensor-title">Signal strength from HA sensors</h3><p class="muted" id="sensor-note"></p></div></figcaption>
+              <ul class="bar-list" id="sensor-readings"></ul>
             </figure>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
@@ -446,7 +455,6 @@
               <div><dt><i class="status-dot ble-dot" aria-hidden="true"></i>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
               <div><dt><i class="status-dot mesh-dot" aria-hidden="true"></i>Mesh networks</dt><dd id="overview-mesh">Waiting for an update</dd></div>
             </dl>
-            <button id="go-sources" class="secondary" type="button">See Wi-Fi channels and sources</button>
           </aside>
         </div>
         <section class="sheet next-step" aria-labelledby="next-step-title">
@@ -543,7 +551,7 @@
         </section>
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
-            <div class="section-top"><div><h2 id="ble-title">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
             <dl class="ble-stats numeric"><div><dt>Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt>Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt>Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
@@ -573,7 +581,7 @@
         <output id="mesh-readout" for="mesh-cursor"></output>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
+        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
@@ -613,18 +621,23 @@
     return node;
   }
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  function meterRow(label, value, max, detail) {
+  function meterRow(label, value, max, detail, min = 0) {
     const item = element('li', '');
     const name = element('span', label);
     const count = element('span', detail);
     count.className = 'bar-detail numeric';
     const meter = document.createElement('meter');
+    meter.min = min;
     meter.max = max;
     meter.value = value;
     meter.setAttribute('aria-label', `${label}: ${detail}`);
     item.append(name, meter, count);
     return item;
   }
+  const currentSignal = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' &&
+    row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
+    typeof row.source === 'string' && /^HA signal [1-9][0-9]*$/.test(row.source) &&
+    Number.isFinite(row.signal_dbm) && row.signal_dbm >= -200 && row.signal_dbm <= 100;
   function inventoryRows(hardware) {
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
     return hardware.bands.filter(row => Number.isSafeInteger(row.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported)).slice(0, 12);
@@ -637,7 +650,7 @@
     `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
     row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
   );
-  function signalSummary(data, wifi, ble, hasPower) {
+  function signalSummary(data, wifi, ble, hasPower, sensorCount) {
     if (data.alarm === true) return ['Sustained power rise', 'A receiver measured a sustained increase. Its cause is unknown.', 'warning'];
     const limits = 'Live monitoring applies only to frequencies your receivers measure.';
     if (data.alarm === false) return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
@@ -647,6 +660,10 @@
       return [title, 'These are nearby activity reports, not live spectrum measurements.', 'quiet'];
     }
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
+    if (sensorCount) {
+      const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
+      return ['Sensors reporting · No measured spectrum · RF monitoring unavailable', summary + ' through Home Assistant. Live power needs a separate receiver.', 'quiet'];
+    }
     if (inventoryRows(data.wifi_hardware).length) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
     return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
   }
@@ -840,7 +857,13 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
-      this.$('go-sources').addEventListener('click', () => this.#showPage('sources', true));
+      this.$('go-sources').addEventListener('click', () => {
+        this.#showPage('sources');
+        const target = this.$(this.$('go-sources').dataset.target);
+        target.focus();
+        const row = target.id === 'paths-table' && target.querySelector('[data-current-signal]');
+        if (row) row.scrollIntoView?.({ block: 'center' });
+      });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
       this.#activity = new HistoryPlot(this.$('trend'), this.$('trend-cursor'), this.$('trend-readout'), [
@@ -1191,8 +1214,18 @@
       const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
       const hasPower = data.power_sources.some(row => row.state !== 'stale');
       const [title, detail, tone] = signalSummary(data, wifi.length > 0, Number.isFinite(bleCount), hasPower);
-      this.#text('signal-status', title);
-      this.#text('signal-detail', detail);
+      const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
+      this.#sensorPreview(sensors, data.at);
+      const sensorOnly = sensors.length && !wifi.length && !Number.isFinite(bleCount) && !hasPower && data.alarm == null;
+      this.#text('signal-status', sensorOnly && title.startsWith('No measured spectrum') ? 'Sensors reporting · ' + title : title);
+      const sensorSummary = sensors.length === 1 ? '1 signal sensor is reporting' : num(sensors.length) + ' signal sensors are reporting';
+      this.#text('signal-detail', sensorOnly ? sensorSummary + ' through Home Assistant. Live power needs a separate receiver.' : detail);
+      const [label, target] = wifi.length ? ['Inspect Wi-Fi', 'wifi-title']
+        : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
+        : sensors.length ? ['Inspect sensor reports', 'paths-table']
+        : ['Check available sources', 'coverage-title'];
+      this.#text('go-sources', label);
+      this.$('go-sources').dataset.target = target;
       this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}` : 'Not reporting';
       const bleMessage = Number.isFinite(bleCount) ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen in 60 s` : stateName(data.ble.state);
@@ -1202,10 +1235,30 @@
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : meshMessage);
       this.#text('trend-empty-title', online ? 'Waiting for observations' : 'Reconnect to see observations');
-      this.#text('trend-empty-detail', online ? 'The history starts when Wi-Fi or Bluetooth reports arrive.' : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
+      this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
+        : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
+      this.$('go-spectrum').dataset.live = String(hasPower);
       this.#text('next-step-title', hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
-      this.#text('next-step-detail', hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.' : 'Wi-Fi and Bluetooth observations are not a spectrum. Live power needs a compatible receiver.');
+      this.#text('next-step-detail', hasPower ? 'Open the spectrum to inspect power by frequency and see how it changed over time.' : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
+        : data.feed_enabled ? 'Input is enabled. Check the sender’s access key and destination on its receiver host.'
+        : 'Live power needs a separate spectrum receiver. Passive observations work without one.');
       this.$('settings-link').hidden = !this.#evidenceViewer;
+    }
+
+    #sensorPreview(rows, now) {
+      const shown = rows.slice(0, 3);
+      const low = Math.min(-100, ...shown.map(row => Math.floor(row.signal_dbm / 10) * 10));
+      const high = Math.max(0, ...shown.map(row => Math.ceil(row.signal_dbm / 10) * 10));
+      this.$('sensor-preview').hidden = !shown.length;
+      this.#text('sensor-note', shown.length ? (rows.length > 3 ? 'First three reports. ' : '') +
+        'Scale ' + num(low) + ' to ' + num(high) + ' dBm. Report times can repeat older readings.' : '');
+      this.$('sensor-readings').replaceChildren(...shown.map(row => {
+        const mark = meterRow(row.source, row.signal_dbm, high, dbm(row.signal_dbm), low);
+        const stamp = element('div', age(row.at, now));
+        stamp.className = 'muted';
+        mark.firstElementChild.append(stamp);
+        return mark;
+      }));
     }
 
     #wifi(sources) {
@@ -1644,6 +1697,7 @@
             detail = `${num(up)} up · ${num(down)} down${unknown ? ` · ${num(unknown)} unreadable` : ''}`;
           }
         }
+        if (currentSignal(row)) tr.dataset.currentSignal = '';
         if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           detail = '';
@@ -1855,7 +1909,10 @@
 
     #trend(rows) {
       const valid = rows.some(row => Number.isFinite(row.wifi) || Number.isFinite(row.ble));
-      this.$('trend-empty').hidden = valid;
+      const sensorOnly = !valid && !this.$('sensor-preview').hidden;
+      this.$('trend-empty').hidden = valid || sensorOnly;
+      this.#text('trend-title', sensorOnly ? 'Sensor reports' : 'Nearby activity');
+      this.#text('trend-note', sensorOnly ? 'Home Assistant reports each sensor separately. No additional scan is needed.' : 'Wi-Fi and Bluetooth observations over the last 20 minutes.');
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;

@@ -89,6 +89,10 @@ def _validate(user_input, current):
             result[DIGEST] = current[DIGEST]
         else:
             errors[KEY] = "invalid_key"
+    elif receiver.get(KEY) and not current.get(DIGEST):
+        # A first key with intake off would be discarded silently. Always
+        # allow revocation of an existing key, even with an autofilled field.
+        errors[KEY] = "input_disabled"
     if errors:
         errors["base"] = next(iter(errors.values()))
     return result, errors
