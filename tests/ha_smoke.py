@@ -575,7 +575,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             [],
             {},
             {42: b"fixture"},
-            None,
+            0 if strength == -42 else 8,
             {},
             time.monotonic() - 0.05,
         )
@@ -644,6 +644,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
             )
             assert 0 <= seen["selected_age_s"] <= 10
             assert seen["selected_dbm"] == -42 and "selected_dbm" not in not_selected
+            assert seen["cached_tx_dbm"] == 0 and "cached_tx_dbm" not in not_selected
+            assert "cached_tx_dbm" not in measured["ble"]
             assert (
                 not_selected["state"] == "no_selected"
                 and not_selected["mode"] == "passive"
@@ -674,6 +676,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
             runtime._read_bluetooth_cache()
             updated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert scanner_rows(updated)[0]["selected_dbm"] == -47
+            assert "cached_tx_dbm" not in scanner_rows(updated)[0]
+            print("PASS: cached advertiser TX metadata cleared independently of RSSI")
             [point] = updated["ble_signal_history"]
             assert point == {
                 "count": 1,

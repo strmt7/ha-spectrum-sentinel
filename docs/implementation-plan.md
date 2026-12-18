@@ -148,6 +148,10 @@ Do not use the private Node test package's version as the release number.
    scanner supplying the selected signal reading.
    [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)
    pairs the value with its own timestamp and expires it with the record.
+   [Cached advertiser TX power](bluetooth-scanner-paths.md#cached-advertiser-tx-power)
+   is optional administrator metadata from the same cache pass. Tests
+   cover all 256 signed byte codes, ambiguity, expiry and isolated Core
+   delivery. The advertiser's actual output remains unverified.
    [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
    advertiser counts and signal statistics now follow the same cutoff.
    The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)

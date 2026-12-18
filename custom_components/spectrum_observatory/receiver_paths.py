@@ -6,7 +6,7 @@ from .mesh_observations import (
     MAX_NODES,
     zwave_controller_info,
 )
-from .observations import BLE_AGE_S, BLE_SCAN_MODES
+from .observations import BLE_AGE_S, BLE_SCAN_MODES, valid_cached_tx
 
 _DIRECT_STATES = frozenset(
     {
@@ -213,15 +213,11 @@ def _ble_scanner_path(row):
         detail["selected_age_s"] = row["selected_age_s"]
         signal = row.get("selected_dbm")
         age = row["selected_age_s"]
-        if (
-            row["source"]
-            and type(age) in (int, float)
-            and 0 <= age <= BLE_AGE_S
-            and type(signal) in (int, float)
-            and -127 < signal <= 20
-            and signal != 0
-        ):
-            detail["selected_dbm"] = signal
+        if row["source"] and type(age) in (int, float) and 0 <= age <= BLE_AGE_S:
+            if type(signal) in (int, float) and -127 < signal <= 20 and signal != 0:
+                detail["selected_dbm"] = signal
+            if valid_cached_tx(tx := row.get("cached_tx_dbm")):
+                detail["cached_tx_dbm"] = tx
     return _path(
         "ble_scanner",
         "ha",

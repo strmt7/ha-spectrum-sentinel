@@ -517,22 +517,36 @@ class _Scanner:
     status: _ScannerStatus
 
 
+def valid_cached_tx(value):
+    """Exclude ambiguous transport sentinels. Zero dBm is valid TX metadata."""
+    return type(value) is int and -127 < value < 127
+
+
+def _cached_tx(info):
+    try:
+        value = getattr(info, "tx_power", None)
+    except _SCANNER_ERRORS:
+        return None
+    return value if valid_cached_tx(value) else None
+
+
 @dataclass(slots=True)
 class _Selection:
-    """One anonymous timestamp and the strongest usable value at that instant."""
+    """Newest anonymous record time, strongest tied RSSI and optional TX metadata."""
 
     seen: float
     dbm: float | None
+    tx_dbm: int | None
 
-    def include(self, seen, value):
+    def include(self, seen, value, info):
         if seen > self.seen:
-            self.seen, self.dbm = seen, value
-        elif (
-            seen == self.seen
-            and value is not None
-            and (self.dbm is None or value > self.dbm)
-        ):
-            self.dbm = value
+            self.seen, self.dbm, self.tx_dbm = seen, value, _cached_tx(info)
+        elif seen == self.seen:
+            # Several advertisers can share a timestamp. Never pair one
+            # advertiser's TX metadata with another's received signal.
+            self.tx_dbm = None
+            if value is not None and (self.dbm is None or value > self.dbm):
+                self.dbm = value
 
 
 @dataclass(frozen=True, slots=True)
@@ -628,9 +642,9 @@ def _summarize_bluetooth(
             scanner = registered.get(source)
             if scanner is not None and (scanner.after is None or seen > scanner.after):
                 if source in latest:
-                    latest[source].include(seen, signal)
+                    latest[source].include(seen, signal, info)
                 else:
-                    latest[source] = _Selection(seen, signal)
+                    latest[source] = _Selection(seen, signal, _cached_tx(info))
     return (
         _ble_reading("fresh" if count else "waiting", scanners, count, values),
         latest,
@@ -911,8 +925,11 @@ class BluetoothCache:
                     and steady - BLE_AGE_S <= selection.seen <= steady
                 ):
                     row.update(state="reported", selected_age_s=steady - selection.seen)
-                    if selection.dbm is not None and not self._incomplete_selection:
-                        row["selected_dbm"] = selection.dbm
+                    if not self._incomplete_selection:
+                        if selection.dbm is not None:
+                            row["selected_dbm"] = selection.dbm
+                        if selection.tx_dbm is not None and self._scanner_state is None:
+                            row["cached_tx_dbm"] = selection.tx_dbm
                 else:
                     row["state"] = (
                         "partial" if self._incomplete_selection else "no_selected"

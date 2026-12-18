@@ -139,6 +139,70 @@ class ObservationsTests(unittest.TestCase):
 
 
 class BluetoothCheckTests(unittest.TestCase):
+    def test_advertiser_tx_metadata_is_optional_and_independent_of_rssi(self):
+        cache = BluetoothCache(enabled=True)
+        scanner = SimpleNamespace(source="private")
+        for i, value in enumerate(
+            [*range(-128, 128), 128, True, False, None, "8", 3.5]
+        ):
+            now = 100 + i
+            record = SimpleNamespace(
+                source=scanner.source, time=now, rssi=0, tx_power=value
+            )
+            cache.record(
+                [record], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+            )
+            [row] = cache.scanner_paths(now)
+            with self.subTest(value=value):
+                if type(value) is int and -126 <= value <= 126:
+                    self.assertEqual(row["cached_tx_dbm"], value)
+                else:
+                    self.assertNotIn("cached_tx_dbm", row)
+                self.assertNotIn("selected_dbm", row)
+                self.assertNotIn("cached_tx_dbm", cache.snapshot(now))
+                self.assertNotIn("private", repr(row))
+
+    def test_advertiser_tx_requires_one_newest_record_and_complete_attribution(self):
+        scanner = SimpleNamespace(source="first")
+        older = SimpleNamespace(source="first", time=95, rssi=-51, tx_power=8)
+        newest = SimpleNamespace(source="first", time=99, rssi=-65, tx_power=-6)
+        tied = SimpleNamespace(source="first", time=99, rssi=-60, tx_power=2)
+
+        def observe(records, scanners=1):
+            cache = BluetoothCache(enabled=True)
+            cache.record(
+                records,
+                scanners=scanners,
+                at=100,
+                steady=100,
+                scanner_inventory=[scanner],
+            )
+            return cache.scanner_paths(100)[0]
+
+        for records in ([older, newest], [newest, older], [older, older, newest]):
+            self.assertEqual(observe(records)["cached_tx_dbm"], -6)
+        for records in ([newest, tied], [tied, newest, older]):
+            row = observe(records)
+            self.assertNotIn("cached_tx_dbm", row)
+            self.assertEqual(row["selected_dbm"], -60)
+        self.assertNotIn("cached_tx_dbm", observe([newest], 2))
+        self.assertNotIn(
+            "cached_tx_dbm", observe([newest, SimpleNamespace(time=97, rssi=-59)])
+        )
+        overflow = [newest] + [older] * observations.MAX_BLE_RECORDS
+        self.assertNotIn("cached_tx_dbm", observe(overflow))
+
+        class MissingPower:
+            source, time, rssi = "first", 100, -58
+
+            @property
+            def tx_power(self):
+                raise RuntimeError("unavailable")
+
+        row = observe([older, MissingPower()])
+        self.assertNotIn("cached_tx_dbm", row)
+        self.assertEqual(row["selected_dbm"], -58)
+
     def test_scanner_paths_use_only_selected_cache_times_and_safe_metadata(self):
         cache = BluetoothCache(enabled=True)
         wall = 1_800_000_000
@@ -155,7 +219,7 @@ class BluetoothCheckTests(unittest.TestCase):
             current_mode="unknown-mode-metadata",
             details=SimpleNamespace(scanner_type=SimpleNamespace(value="remote")),
         )
-        selected = SimpleNamespace(time=42, rssi=-56, source=a.source)
+        selected = SimpleNamespace(time=42, rssi=-56, source=a.source, tx_power=4)
         ignored = SimpleNamespace(time=99, rssi=-51, source="unregistered-fixture")
         cache.record(
             (selected, ignored),
@@ -174,6 +238,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "check_age_s": 0,
                 "selected_age_s": 58,
                 "selected_dbm": -56,
+                "cached_tx_dbm": 4,
                 "mode": "active",
                 "scanner_type": "usb",
                 "connectable": False,
@@ -205,6 +270,7 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual(expired["state"], "no_selected")
         self.assertNotIn("selected_age_s", expired)
         self.assertNotIn("selected_dbm", expired)
+        self.assertNotIn("cached_tx_dbm", expired)
         for row in cache.scanner_paths(141):
             self.assertEqual(row["state"], "stale")
             self.assertEqual(row["check_age_s"], 40)

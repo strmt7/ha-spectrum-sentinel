@@ -1,0 +1,62 @@
+{
+  "pages": [
+    {
+      "url": "https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/CSS_v14/out/en/core-supplementary-features/data-types-specification.html",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "cf54f2a9a2adb34a17548e3956fb44e1dddaa0a1246e9a790dbb74fd3d506d7b",
+      "chars": 60944,
+      "reviewable": true
+    },
+    {
+      "url": "https://bleak.readthedocs.io/en/stable/backends/index.html",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "14bb31cc971b71f67316fb7f5dba8480ebb6a28269f90a7b97a98577072936fb",
+      "chars": 31813,
+      "reviewable": true
+    },
+    {
+      "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "bf611e9feb907f3a2aa9981ae8f46d4aca0fb14cf332c7a7e8c185d53a330345",
+      "chars": 63303,
+      "reviewable": true
+    },
+    {
+      "url": "https://bleak.readthedocs.io/en/stable/_modules/bleak/backends/winrt/scanner.html",
+      "status": 200,
+      "success": true,
+      "error": "",
+      "provider": "0.9.5+flitzzip.portable2",
+      "digest": "055f0cb1b4aecff71077391209e47692469713c91b0847ae35443e80a06566b5",
+      "chars": 14938,
+      "reviewable": true
+    }
+  ],
+  "package": {
+    "url": "https://files.pythonhosted.org/packages/e4/c6/e72e866deab804aef1951a86a8e395af79d6a2639b17d94b9c951ff766af/habluetooth-7.2.1.tar.gz",
+    "sha256": "be759a6e968d847146ff0c1d0b1ec0fa121f41ebf70a84db53e0c750c40ae3f1",
+    "source_lines": {
+      "base_scanner.py": [
+        534,
+        566,
+        721
+      ],
+      "models.py": [
+        236,
+        270
+      ],
+      "manager.py": [
+        1312
+      ]
+    }
+  }
+}

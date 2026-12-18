@@ -363,6 +363,29 @@ class ReceiverPathTests(unittest.TestCase):
                 {k: row[k] for k in fields if k in row}, {} if changes else fields
             )
 
+    def test_cached_advertiser_tx_power_cannot_create_a_signal(self):
+        base = {
+            "source": "BLE scanner 1",
+            "state": "reported",
+            "at": NOW,
+            "check_age_s": 0,
+            "selected_age_s": 60,
+            "cached_tx_dbm": 0,
+        }
+        for change in (
+            {},
+            {"state": "partial"},
+            {"state": "stale"},
+            {"selected_age_s": -1},
+            {"selected_age_s": 61},
+            {"selected_age_s": True},
+            *({"cached_tx_dbm": v} for v in (-127, 127, False, 1.5, "8")),
+        ):
+            rows = index(result(ble_scanners=({**base, **change},)))
+            row = rows["ble_scanner", "ha", "BLE scanner 1"]
+            self.assertNotIn("selected_dbm", row)
+            self.assertEqual("cached_tx_dbm" in row, not change, change)
+
     def test_selected_scanner_signal_needs_a_current_record(self):
         base = {
             "source": "BLE scanner 1",

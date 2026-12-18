@@ -160,6 +160,7 @@
             connectable: row.scanner_type === 'usb',
             scan_state: row.scanner_type === 'usb' ? 'connecting' : 'scanning',
             selected_dbm: row.state === 'reported' ? -54 : undefined,
+            cached_tx_dbm: row.state === 'reported' ? 0 : undefined,
           } : row) },
         ble_signal_history: [-54, -71, -78].map((level, i) => ({
           at: now - 20 + i * 10, count: 1, median_dbm: level, strongest_dbm: level,

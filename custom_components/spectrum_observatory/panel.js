@@ -1322,9 +1322,9 @@
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
-  const scannerSignal = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
-    row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60 &&
-    Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
+  const selectedScanner = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
+    row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60;
+  const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
 
   const scannerStopped = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
     ['reported', 'no_selected'].includes(row.state) && ['not_scanning', 'connecting'].includes(row.scan_state);
@@ -3159,6 +3159,9 @@
               if (text) details.append(element('span', text));
             }
             if (signal) details.append(element('strong', signal));
+            if (selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126)) {
+              details.append(element('span', 'Cached advertiser TX power · ' + dbm(row.cached_tx_dbm) + ' · Update time unknown'));
+            }
             if (details.childElementCount) evidence.append(details);
           }
         }

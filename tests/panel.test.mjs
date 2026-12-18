@@ -2814,6 +2814,33 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
 });
 
+test('cached advertiser TX stays separate from received signal and live power', async t => {
+  const scanner = {kind:'ble_scanner', scope:'ha', basis:'check', state:'reported', source:'BLE scanner 1', selected_age_s:60, cached_tx_dbm:0};
+  const snapshot = {...empty, ble:{state:'fresh', count:1, scanners:1}, receiver_paths:pathView(scanner)};
+  const {root, setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async changes => {
+    snapshot.receiver_paths = pathView({...scanner,...changes});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.match(get('coverage-rows').textContent, /Cached advertiser TX power · 0 dBm · Update time unknown/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('measure-signal').textContent, 'No report');
+  assert.equal(root.querySelector('[data-scanner-signal]'), null);
+  for (const change of [{selected_age_s:61},{selected_age_s:-1},{state:'stale'},{state:'partial'},{source:null},
+    {cached_tx_dbm:-127},{cached_tx_dbm:127},{cached_tx_dbm:0.5},{cached_tx_dbm:false},{cached_tx_dbm:'10'}]) {
+    await refresh(change);
+    assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
+  }
+  await refresh({selected_dbm:-48, cached_tx_dbm:-10});
+  assert.match(get('coverage-rows').textContent, /-48 dBm.*advertiser TX power · -10 dBm/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
+});
+
 test('signal coverage selects the named Bluetooth scanner and clears when its record expires', async t => {
   const scanner = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 2', selected_dbm: -65, selected_age_s: 60};
   const first = {...scanner, source: 'BLE scanner 1', selected_dbm: 0};

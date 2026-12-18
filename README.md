@@ -84,6 +84,12 @@ If a scanner was idle at the last complete check, administrators can
 choose **Inspect scanner activity** on Overview to see the affected
 scanner. A connection can temporarily pause scanning while earlier
 advertisements remain visible.
+
+In **Radio sources → Receiver paths**, a Bluetooth scanner can also show
+**Cached advertiser TX power**. This optional value describes what the
+remote device advertised. Its update time is unknown. Use the separate
+received signal reading for RSSI. Neither value measures spectrum power.
+See [Bluetooth transmit metadata](docs/bluetooth-scanner-paths.md#cached-advertiser-tx-power).
 See [how we test compatibility without owning every adapter](docs/evidence/device-compatibility/README.md)
 for test methods, evidence limits and a guide to reporting device differences.
 [HA signal strength](docs/ha-signal-strength.md) adds reports from eligible

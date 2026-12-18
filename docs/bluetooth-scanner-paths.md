@@ -169,6 +169,41 @@ scanners and a third connectable registration. [Dashboard tests](../tests/panel.
 exercise mixed modes, incomplete lists, zero support and loss of admin access.
 These checks do not qualify physical adapters or establish connection success.
 
+## Cached advertiser TX power
+
+**Radio sources → Receiver paths** can show the transmit power reported
+by a remote advertiser alongside the scanner's received signal strength.
+These values have different origins even though both use dBm. The
+advertiser may report 0 dBm while the scanner receives −54 dBm. The
+display makes no estimate of path loss, distance, interference or actual
+radiated power. This field never supplies a signal chart, RF measurement,
+alarm, entity or stored event.
+
+The existing [Home Assistant cache](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+supplies an optional integer `tx_power`. [Bleak](https://bleak.readthedocs.io/en/stable/backends/index.html#bleak.backends.scanner.AdvertisementData.tx_power)
+describes the advertiser field. In [habluetooth 7.2.1](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L560-L568)
+a timestamp update can retain the prior TX value. The age shown belongs
+to the selected cache record. The TX field's own update time is unknown.
+
+- The administrator row includes `cached_tx_dbm` only for a complete
+  roster and complete attribution with one newest record for that scanner.
+  Equal newest timestamps suppress TX even when their RSSI differs.
+  A newer record without TX clears the previous value.
+- The [Bluetooth data types specification, section 1.5](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/CSS_v14/out/en/core-supplementary-features/data-types-specification.html)
+  defines −127 through +127 dBm. The integration conservatively omits both
+  endpoints because [habluetooth can substitute a missing RSSI code](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/models.py#L270)
+  of −127 and [Linux uses 127 for invalid TX power](https://github.com/torvalds/linux/blob/v6.18/include/net/bluetooth/hci.h#L728).
+  This can hide genuine endpoint values. Zero remains valid.
+- The existing 60-second record window and 40-second check expiry apply.
+  No additional Bluetooth calls, raw payloads or device identifiers are
+  needed. The reader retains only the optional scalar with the existing
+  anonymous selection.
+
+[Source receipts](evidence/bleactivity/tx-receipts.json) identify the
+reference material. The isolated Core fixture checks zero and its removal
+on a later advertisement. The hosted mobile fixture checks the separate
+TX and RSSI labels. Physical accuracy remains unqualified.
+
 ## Inspect scanner activity
 
 The administrator's Overview separates two questions. Which scanners

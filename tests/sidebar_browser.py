@@ -380,6 +380,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const details = reading.querySelector('.scanner-details');
     if (!details || details.clientWidth < table.clientWidth * 0.85 ||
         details.querySelector('strong')?.textContent !== '-54 dBm' ||
+        !details.textContent.includes('Cached advertiser TX power · 0 dBm · Update time unknown') ||
         !reading.textContent.includes('Requested Auto · Active mode at check') ||
         !table.textContent.includes('Requested Auto · Passive mode at check') ||
         table.scrollWidth > table.clientWidth + 1 ||
