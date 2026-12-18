@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3ca7aaeb170672f2f304b1dc9765126f8b09a8dad8562e42b44660e86e4dd080",
+    "chars": 63303,
+    "reviewable": true
+  },
+  {
+    "url": "https://bleak.readthedocs.io/en/stable/api/scanner.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "530cf7b15f766247335a2bc59c83b165c690dca6740408ba2858c43602d07132",
+    "chars": 22375,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/connectivity/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "41f7f95af9cbc6785ce0194ce014e4269cca1c6178a1bac03d90de4f67073267",
+    "chars": 42114,
+    "reviewable": true
+  }
+]

@@ -173,6 +173,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "at": wall,
                 "check_age_s": 0,
                 "selected_age_s": 58,
+                "selected_dbm": -56,
                 "mode": "active",
                 "scanner_type": "usb",
                 "connectable": False,
@@ -203,6 +204,7 @@ class BluetoothCheckTests(unittest.TestCase):
         expired = cache.scanner_paths(102.01)[0]
         self.assertEqual(expired["state"], "no_selected")
         self.assertNotIn("selected_age_s", expired)
+        self.assertNotIn("selected_dbm", expired)
         for row in cache.scanner_paths(141):
             self.assertEqual(row["state"], "stale")
             self.assertEqual(row["check_age_s"], 40)
@@ -398,6 +400,7 @@ class BluetoothCheckTests(unittest.TestCase):
         first, second, overall = cache.scanner_paths(100)
         self.assertEqual(first["state"], "reported")
         self.assertEqual(second["state"], "partial")
+        self.assertNotIn("selected_dbm", first)
         self.assertEqual((overall["source"], overall["state"]), (None, "partial"))
 
     def test_cache_with_missing_source_metadata_is_not_a_negative_match(self):

@@ -2034,6 +2034,39 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
 });
 
+test('signal coverage selects the named Bluetooth scanner and clears when its record expires', async t => {
+  const scanner = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 2', selected_dbm: -65, selected_age_s: 60};
+  const first = {...scanner, source: 'BLE scanner 1', selected_dbm: 0};
+  const snapshot = {...empty, ble: {state: 'fresh', count: 2, scanners: 2}, receiver_paths: pathView(first, scanner)};
+  const { root, setViewer } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async extra => {
+    snapshot.receiver_paths = pathView(first, {...scanner, ...extra});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  const link = get('measure-signal').querySelector('button');
+  assert.match(link.getAttribute('aria-label'), /Bluetooth scanner signal/);
+  link.click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*HA-selected record 60 s ago.*-65 dBm/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  get('tab-overview').click();
+  link.focus();
+  for (const extra of [{selected_age_s: 61}, {state: 'partial'}, {state: 'stale'}, {selected_dbm: -127}, {selected_dbm: 21}, {selected_dbm: false}]) {
+    await refresh(extra);
+    assert.equal(get('measure-signal').textContent, 'No report');
+    assert.equal(root.querySelector('[data-scanner-signal]'), null);
+    assert.equal(root.activeElement.id, 'go-sources');
+  }
+  await refresh({});
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(get('measure-signal').textContent, 'Unavailable');
+  assert.equal(root.querySelector('[data-scanner-signal]'), null);
+});
+
 test('Bluetooth scanner activity stays independent of cached records, mode and connection support', async t => {
   const first = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', scan_state: 'not_scanning'};
   const other = {...first, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', scan_state: 'connecting'};

@@ -1,6 +1,7 @@
 """Project existing observation paths; never discover, identify or control radios."""
 
 from .mesh_observations import ENTRY_STATES, MAX_BRIDGES, MAX_NODES
+from .observations import BLE_AGE_S
 
 _DIRECT_STATES = frozenset(
     {
@@ -196,6 +197,17 @@ def _ble_scanner_path(row):
             detail["scan_state"] = activity
     if state == "reported" and "selected_age_s" in row:
         detail["selected_age_s"] = row["selected_age_s"]
+        signal = row.get("selected_dbm")
+        age = row["selected_age_s"]
+        if (
+            row["source"]
+            and type(age) in (int, float)
+            and 0 <= age <= BLE_AGE_S
+            and type(signal) in (int, float)
+            and -127 < signal <= 20
+            and signal != 0
+        ):
+            detail["selected_dbm"] = signal
     return _path(
         "ble_scanner",
         "ha",

@@ -57,7 +57,22 @@ def _answer(rows, scanners):
             source = record["source"]
             if source in newest and (newest[source] is None or age < newest[source]):
                 newest[source] = age
-    return list(newest.values())
+    # Reconstruct ties from the decoded reference after fixing the newest age.
+    signals = [
+        max(
+            (
+                r["rssi"]
+                for r in rows
+                if r["source"] == source
+                and WALL - r["time"] == age
+                and -127 < r["rssi"] <= 20
+                and r["rssi"] != 0
+            ),
+            default=None,
+        )
+        for source, age in newest.items()
+    ]
+    return list(newest.values()), signals
 
 
 def measure(count):
@@ -108,12 +123,14 @@ def measure(count):
     ]
     decoded_records = json.loads(reference_wire)
     stale = sum(WALL - r["time"] > BLE_AGE_S for r in decoded_records)
-    expected = _answer(decoded_records, scanners)
+    expected, signals = _answer(decoded_records, scanners)
     if (
         not 0 < stale < count
         or len(candidates) != len(scanners)
         or expected[:-1] != [0.5, 1.5, 2.5]
         or [r.get("selected_age_s") for r in candidates] != expected
+        or signals != [-50, -51, -52, None]
+        or [r.get("selected_dbm") for r in candidates] != signals
         or [r["state"] for r in candidates] != ["reported"] * 3 + ["no_selected"]
     ):
         raise AssertionError(
@@ -135,6 +152,7 @@ def measure(count):
         # A purpose-built sender with the same out-of-band scanner order can
         # send just the answer vector; this is not a stock Core endpoint.
         "ages_only_bytes": len(_json(expected)),
+        "ages_and_signals_bytes": len(_json([expected, signals])),
     }
 
 
@@ -155,7 +173,7 @@ def main():
         )
     print(
         json.dumps(
-            {"schema": 1, "core": home_assistant, "synthetic": True, "cases": cases},
+            {"schema": 2, "core": home_assistant, "synthetic": True, "cases": cases},
             indent=2,
             sort_keys=True,
         )

@@ -569,6 +569,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 "remote",
             )
             assert 0 <= seen["selected_age_s"] <= 10
+            assert seen["selected_dbm"] == -42 and "selected_dbm" not in not_selected
             assert (
                 not_selected["state"] == "no_selected"
                 and not_selected["mode"] == "passive"
@@ -596,6 +597,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             )
             runtime._read_bluetooth_cache()
             updated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert scanner_rows(updated)[0]["selected_dbm"] == -47
             [point] = updated["ble_signal_history"]
             assert point == {
                 "count": 1,
@@ -721,6 +723,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 and selected["state"] == "reported"
             )
             assert switched["ble"]["count"] == 1
+            assert selected["selected_dbm"] == -37
+            print("PASS: newest Bluetooth signal followed selected scanner replacement")
             assert switched["ble_signal_history"][-1] == {
                 "count": 1,
                 "median_dbm": -37,

@@ -257,6 +257,31 @@ class ReceiverPathTests(unittest.TestCase):
                 {k: row[k] for k in fields if k in row}, {} if changes else fields
             )
 
+    def test_selected_scanner_signal_needs_a_current_record(self):
+        base = {
+            "source": "BLE scanner 1",
+            "state": "reported",
+            "at": NOW,
+            "check_age_s": 0,
+            "selected_age_s": 60,
+            "selected_dbm": -72,
+        }
+        for extra in (
+            {"state": "stale"},
+            {"state": "partial"},
+            {"selected_age_s": 60.1},
+            {"selected_age_s": False},
+            {"selected_dbm": 0},
+            {"selected_dbm": -127},
+            {"selected_dbm": True},
+            {"selected_dbm": "private"},
+        ):
+            with self.subTest(extra=extra):
+                rows = index(result(ble_scanners=({**base, **extra},)))
+                self.assertNotIn(
+                    "selected_dbm", rows["ble_scanner", "ha", "BLE scanner 1"]
+                )
+
     def test_bluetooth_scanner_compatibility_matrix(self):
         """Cross the observable API fields, not hardware model names."""
         cases = product(
@@ -359,6 +384,10 @@ class ReceiverPathTests(unittest.TestCase):
             self.assertEqual(
                 restored[alias].get("selected_age_s"),
                 6 if expected == "reported" else None,
+            )
+            self.assertEqual(
+                restored[alias].get("selected_dbm"),
+                -61 if expected == "reported" else None,
             )
             if alias in projected:
                 self.assertEqual(projected[alias]["state"], expected)

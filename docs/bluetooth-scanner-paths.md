@@ -206,6 +206,32 @@ bookkeeping context and recovery without contacting a device. [Cache tests](../t
 cover ambiguous flags, stale checks and retained records. [Panel tests](../tests/panel.test.mjs)
 cover partial attribution, viewer changes and an idle roster with recent records.
 
+## Signal at the newest selected time
+
+In **Receiver paths**, an administrator can see the RSSI in dBm next to the
+age of a scanner's newest eligible Home Assistant record. If multiple
+selected records have that same timestamp, the strongest usable value
+wins regardless of iteration order. A newer placeholder (0 or −127)
+supersedes older values. The panel omits the signal when only placeholders
+remain at the newest timestamp, attribution is incomplete, the cache pass
+is truncated, the record ages past 60 seconds or the check expires.
+
+The optional `selected_dbm` field uses the same anonymous scanner alias
+and `selected_age_s` as the existing diagnostic. It adds one value per
+reporting scanner. No advertiser identity, raw advertisement or per-device
+history is retained. The value can refer to a different advertiser at each
+check. It cannot rank scanner sensitivity or estimate distance. When
+there is no sensor or Wi-Fi signal to inspect, the Overview signal link
+opens the first qualifying scanner row.
+
+The [Home Assistant API](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+supplies cached records across [adapters and proxies](https://www.home-assistant.io/connectivity/bluetooth/).
+The integration does not start a [Bleak scanner](https://bleak.readthedocs.io/en/stable/api/scanner.html).
+See [page receipts](evidence/blesignal/receipts.json),
+[selection and tie tests](../tests/test_ble_signal_history.py),
+[Core scanner replacement](../tests/ha_smoke.py) and the
+[payload comparison](comparative-evidence.md).
+
 ## Sources
 
 [1] <https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/api.py>

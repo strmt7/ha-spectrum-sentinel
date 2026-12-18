@@ -337,8 +337,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   if (!root.querySelector('#overview-ble').textContent.includes('3 advertisers seen since reset'))
     return next('Bluetooth overview implies a full minute');
-  root.querySelector('#tab-sources').click();
+  root.querySelector('#measure-signal button').click();
   await frame();
+  const reading = root.querySelector('[data-scanner-signal]');
+  if (root.activeElement?.id !== 'paths-table' || !reading?.textContent.includes('BLE scanner 1') ||
+      !reading.textContent.includes('-54 dBm') || reading.getBoundingClientRect().bottom < 40 ||
+      reading.getBoundingClientRect().top > innerHeight)
+    return next('Bluetooth signal shortcut missed its scanner');
   const status = root.querySelector('#ble-status');
   const section = status.closest('section');
   const banner = document.querySelector('.fixture').getBoundingClientRect().bottom;

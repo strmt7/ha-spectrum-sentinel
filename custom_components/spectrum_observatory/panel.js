@@ -1157,6 +1157,10 @@
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
+  const scannerSignal = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
+    row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60 &&
+    Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
+
   function scannerSummary(ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
@@ -1203,7 +1207,7 @@
     const measurements = {
       busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
-        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal,
+        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal ?? paths?.find(scannerSignal),
       power,
     };
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
@@ -1846,6 +1850,8 @@
     #coverageLinks(model, online) {
       for (const [key, source] of Object.entries(model.measurements)) {
         const value = this.$('measure-' + key);
+        if (key === 'signal') value.previousElementSibling.textContent = source && scannerSignal(source)
+          ? 'Bluetooth scanner signal' : 'Access point or sensor signal';
         value.dataset.present = String(Boolean(online && source));
         if (!online || !source) {
           if (value.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
@@ -1858,9 +1864,9 @@
         if (!button.parentNode) {
           button.type = 'button';
           button.textContent = 'Reported';
-          button.setAttribute('aria-label', 'Inspect ' + value.previousElementSibling.textContent);
           value.replaceChildren(button);
         }
+        button.setAttribute('aria-label', 'Inspect ' + value.previousElementSibling.textContent);
         button.onclick = () => {
           if (key === 'power') {
             this.#selected = source.id;
@@ -1868,6 +1874,8 @@
             this.#showPage('spectrum', true);
           } else if (source === model.linkSignal) {
             this.#inspectSource('wifi-link-table');
+          } else if (scannerSignal(source)) {
+            this.#inspectSource('scanner-signal');
           } else if (currentSignal(source)) {
             this.#inspectSource('paths-table');
           } else {
@@ -1886,9 +1894,10 @@
     #inspectSource(id) {
       this.#showPage('sources');
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const target = this.$(mesh ? 'paths-table' : id);
+      const target = this.$(mesh || id === 'scanner-signal' ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
+        : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
         : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
@@ -2628,10 +2637,12 @@
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0
               ? `HA-selected record ${age(0, row.selected_age_s)}` : '';
+            const signal = scannerSignal(row) ? dbm(row.selected_dbm) : '';
+            if (signal) tr.dataset.scannerSignal = '';
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
               : row.connectable === false ? 'Advertisements only' : '';
             const activity = row.source ? scanStates.get(row.scan_state) : '';
-            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), activity, support, selected].filter(Boolean).join(' · ');
+            detail = [bleTypes.get(row.scanner_type), bleModes.get(row.mode), activity, support, selected, signal].filter(Boolean).join(' · ');
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;

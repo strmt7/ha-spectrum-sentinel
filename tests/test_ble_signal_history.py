@@ -28,6 +28,46 @@ class SignalHistoryTests(unittest.TestCase):
         )
         return self.cache.signal_history(steady)
 
+    def test_newest_signal_matches_record_age_despite_ties_and_placeholders(self):
+        scanners = [
+            SimpleNamespace(source=name) for name in ("private-scanner", "other")
+        ]
+        second = info(95, -35)
+        second.source = "other"
+        records = [info(97, -21), info(99, -86), info(99, -65), info(99, 0), second]
+
+        def check(rows, at):
+            self.cache.record(
+                iter(rows),
+                scanners=2,
+                at=1000 + at,
+                steady=at,
+                scanner_inventory=scanners,
+            )
+            paths = self.cache.scanner_paths(at)
+            self.assertNotIn("private", repr(paths))
+            return paths
+
+        for at, order in enumerate((records, reversed(records)), 100):
+            first, other = check(order, at)
+            self.assertEqual(
+                (first["selected_age_s"], first["selected_dbm"]), (at - 99, -65)
+            )
+            self.assertEqual(
+                (other["selected_age_s"], other["selected_dbm"]), (at - 95, -35)
+            )
+        for at, rssi in enumerate((0, -127), 102):
+            first, _ = check([*records, info(at, rssi)], at)
+            self.assertEqual(first["selected_age_s"], 0)
+            self.assertNotIn("selected_dbm", first)
+        missing = info(103, -60)
+        missing.source = None
+        first, _ = check([*records, missing], 104)
+        self.assertNotIn("selected_dbm", first)
+        first, _ = check(records, 105)
+        self.assertEqual(first["selected_dbm"], -65)
+        self.assertNotIn("selected_dbm", self.cache.scanner_paths(145)[0])
+
     def test_selected_proxy_replacement_and_exact_time_boundaries(self):
         self.check(100, [], scanners=2)
         first = info(119, -64)

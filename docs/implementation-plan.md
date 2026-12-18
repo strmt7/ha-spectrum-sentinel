@@ -134,6 +134,8 @@ Do not use the private Node test package's version as the release number.
    [registered connection support](bluetooth-scanner-paths.md#registered-connection-support).
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
+   [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)
+   pairs the value with its own timestamp and expires it with the record.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
    signals with a 120-second report lifetime. `last_reported` means HA
    received a write, not that RF acquisition happened then. After a
@@ -1017,9 +1019,9 @@ scorer; no running HA behavior should have changed in this phase.
 
 **Benchmark owner, after EVAL-1 and EVAL-2 for corresponding claims.** The
 [existing comparison](comparative-evidence.md) asks a narrow Bluetooth
-scanner-recency question. At 2,048 selected synthetic records the compact
-Core response was 477,185 bytes versus 1,256 bytes for receiver paths,
-379.92× in that workload. The compressed sizes were 14,247 and 264 bytes.
+scanner-recency and signal question. At 2,048 selected synthetic records the compact
+Core response was 477,185 bytes versus 1,313 bytes for receiver paths,
+363.43× in that workload. The compressed sizes were 14,247 and 278 bytes.
 This is not the whole snapshot, an accuracy improvement or a ranking of
 projects. A narrower answer than either response could be smaller still.
 

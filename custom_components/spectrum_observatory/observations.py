@@ -500,6 +500,24 @@ class _Scanner:
     status: _ScannerStatus
 
 
+@dataclass(slots=True)
+class _Selection:
+    """One anonymous timestamp and the strongest usable value at that instant."""
+
+    seen: float
+    dbm: float | None
+
+    def include(self, seen, value):
+        if seen > self.seen:
+            self.seen, self.dbm = seen, value
+        elif (
+            seen == self.seen
+            and value is not None
+            and (self.dbm is None or value > self.dbm)
+        ):
+            self.dbm = value
+
+
 def _summarize_bluetooth(
     infos, scanners, now, registered, *, after=None, boundary=None
 ):
@@ -527,7 +545,8 @@ def _summarize_bluetooth(
             continue
         count += 1
         # A proxy can report a discovery without supplying usable RSSI.
-        if rssi not in (-127, 0):
+        signal = rssi if rssi not in (-127, 0) else None
+        if signal is not None:
             values.append(rssi)
             if after is not None and seen > after:
                 interval.append(rssi)
@@ -538,7 +557,10 @@ def _summarize_bluetooth(
                 continue
             scanner = registered.get(source)
             if scanner is not None and (scanner.after is None or seen > scanner.after):
-                latest[source] = max(latest.get(source, seen), seen)
+                if source in latest:
+                    latest[source].include(seen, signal)
+                else:
+                    latest[source] = _Selection(seen, signal)
     return (
         _ble_reading("fresh" if count else "waiting", scanners, count, values),
         latest,
@@ -611,7 +633,7 @@ class BluetoothCache:
         self._history = deque(maxlen=BLE_HISTORY_ROWS)
         self._roster_checked: float | None = None
         self._aliases: dict[bytes, tuple[int, float | None]] = {}
-        self._scanners: list[tuple[_Scanner, float | None]] = []
+        self._scanners: list[tuple[_Scanner, _Selection | None]] = []
         self._scanner_state: str | None = None
         self._incomplete_selection = False
         self._report = {
@@ -798,14 +820,16 @@ class BluetoothCache:
         stale = not continuous or elapsed >= BLE_CHECK_STALE_S
         stamp = {"at": self._report["measured_at"], "check_age_s": check_age}
         rows = []
-        for scanner, seen in self._scanners:
+        for scanner, selection in self._scanners:
             row = {"source": f"BLE scanner {scanner.slot}", **stamp}
             if stale:
                 row["state"] = "stale"
             else:
-                selected_age = None if seen is None else steady - seen
+                selected_age = None if selection is None else steady - selection.seen
                 if selected_age is not None and 0 <= selected_age <= BLE_AGE_S:
                     row.update(state="reported", selected_age_s=selected_age)
+                    if selection.dbm is not None and not self._incomplete_selection:
+                        row["selected_dbm"] = selection.dbm
                 else:
                     row["state"] = (
                         "partial" if self._incomplete_selection else "no_selected"
