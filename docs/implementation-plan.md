@@ -116,7 +116,9 @@ Do not use the private Node test package's version as the release number.
    [transmit limits](observation-continuity.md#wi-fi-transmit-limits) and
    `wifi_interface_flags.py` administrative flags. `wifi_link.py` checks
    associated-link counters separately. The hardware and link cadences
-   are 60 and 20 seconds, respectively. A visible PHY need not have an
+   are at least 60 and 20 seconds, respectively. [Inventory after suspend](observation-continuity.md#wi-fi-inventory-after-suspend)
+   covers worker delays and expiry of both driver and interface data.
+   A visible PHY need not have an
    active interface. Empty AP results do not negate a valid busy-time
    sample. See [local link semantics](local-wifi-links.md).
 3. For Bluetooth, `integration.py:267-293` reuses selected HA cache

@@ -358,3 +358,38 @@ restriction fields invalidate the inventory because attribution is ambiguous.
 and request count. [Aggregation tests](../tests/test_wifi_hardware.py)
 exercise repeated centers and disabled entries in both orders. These
 synthetic cases cannot establish a particular adapter's calibration.
+
+## Wi-Fi inventory after suspend
+
+A host can sleep through a radio change while its monotonic clock advances
+only a few seconds. After a detected resume, Radio sources clears the old
+frequency groups, transmit limits, restrictions and interface counts.
+Both inventory paths become stale. The last completed check time remains
+available. A failed or interrupted refresh cannot give old values a new
+timestamp. A page refresh never schedules a hardware read.
+
+[Linux timekeeping](https://docs.kernel.org/core-api/timekeeping.html)
+and [Python clocks](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
+explain why the shared suspend check compares boot time with monotonic
+time. The check runs on the event loop before collection, after each
+[worker read](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread)
+and when projecting a completed inventory. An epoch change during Netlink
+collection skips the follow-up interface check. An epoch change during
+the interface check discards both results. A denied Netlink query alone
+still permits an independent interface check.
+
+- A worker delayed by at least 60 monotonic seconds skips its kernel read.
+  A result delivered at or beyond that deadline is discarded. This bounds
+  acceptance and does not forcibly interrupt a running system call.
+- The next scheduled check may start at least 60 monotonic seconds after
+  the last worker started. There are no catch-up passes on wake.
+- A completed snapshot ages out after 120 monotonic seconds. A detected
+  suspend invalidates it sooner. Without a usable boot clock the monotonic
+  age limit remains, so sleep detection cannot be guaranteed.
+
+[Worker tests](../tests/test_wifi_hardware.py) simulate queue delays,
+interrupted reads, wall-clock changes, rate limits and recovery.
+[Isolated Core](../tests/ha_smoke.py) checks the authenticated snapshot and
+both path summaries with a simulated suspend boundary. These tests do not
+exercise firmware suspend or physical hotplug.
+[Research receipts](evidence/phyresume/receipts.json) identify the source pages.

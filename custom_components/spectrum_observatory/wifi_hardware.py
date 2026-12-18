@@ -5,7 +5,7 @@ import sys
 from time import monotonic, time
 from typing import Literal, TypedDict
 
-from . import nl80211, wifi_interface_flags
+from . import nl80211, observation_clock, wifi_interface_flags
 
 PHY_REFRESH_S = 60
 PHY_STALE_S = 2 * PHY_REFRESH_S
@@ -97,12 +97,33 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
     ]
 
 
+def _stale(checked_at: float | None) -> HardwareSnapshot:
+    return {
+        "state": "stale",
+        "checked_at": checked_at,
+        "bands": [],
+        "interfaces": {"state": "stale", "counts": None},
+    }
+
+
+def _read_before_deadline(read, requested):
+    """Check queue delay on the worker before touching either kernel API."""
+    started = monotonic()
+    if not 0 <= started - requested < PHY_REFRESH_S:
+        return started, None
+    try:
+        return started, read()
+    except OSError:
+        return started, None
+
+
 class WifiHardware:
     """Cache one inventory per enabled local observer using monotonic cadence."""
 
     def __init__(self):
         self._next_due: float | None = None
         self._checked: float | None = None
+        self._epoch: int | None = None
         self.report: HardwareSnapshot = {
             "state": "waiting",
             "checked_at": None,
@@ -111,40 +132,65 @@ class WifiHardware:
         }
 
     def snapshot(self, steady: float) -> HardwareSnapshot:
-        if self._checked is not None and steady - self._checked > PHY_STALE_S:
-            return {
-                "state": "stale",
-                "checked_at": self.report["checked_at"],
-                "bands": [],
-                "interfaces": {"state": "stale", "counts": None},
-            }
+        if self._checked is not None and (
+            not 0 <= steady - self._checked <= PHY_STALE_S
+            or self._epoch != observation_clock.suspend_epoch()
+        ):
+            return _stale(self.report["checked_at"])
         return self.report
 
     async def async_refresh(self):
-        now = monotonic()
-        if self._next_due is not None and now < self._next_due:
+        requested = monotonic()
+        if self._next_due is not None and requested < self._next_due:
             return
-        self._next_due = now + PHY_REFRESH_S
-        bands: list[BandSummary] = []
-        state: InventoryState
-        interfaces: wifi_interface_flags.FlagReport
+        self._next_due = requested + PHY_REFRESH_S
         if sys.platform != "linux":
-            state = "unsupported"
-            interfaces = {"state": "unsupported", "counts": None}
-        else:
-            try:
-                channels = await asyncio.to_thread(nl80211.read_phy_channels)
-            except OSError:
-                state = "unavailable"
-            else:
-                bands = _summarize(channels)
-                state = "reported" if bands else "not_reported"
-            # This is a separate observation, not contingent on Netlink access.
-            interfaces = await asyncio.to_thread(wifi_interface_flags.read_flags)
-        self._checked = monotonic()
+            self.report = {
+                "state": "unsupported",
+                "checked_at": time(),
+                "bands": [],
+                "interfaces": {"state": "unsupported", "counts": None},
+            }
+            return
+
+        epoch = observation_clock.suspend_epoch()
+
+        def interrupted(steady):
+            # Never stamp an interrupted attempt with a new check time.
+            if (
+                epoch != observation_clock.suspend_epoch()
+                or not 0 <= steady - requested < PHY_REFRESH_S
+            ):
+                self.report = _stale(self.report["checked_at"])
+                return True
+            return False
+
+        started, channels = await asyncio.to_thread(
+            _read_before_deadline, nl80211.read_phy_channels, requested
+        )
+        self._next_due = started + PHY_REFRESH_S
+        if interrupted(monotonic()):
+            return
+
+        # A denied Netlink query still allows an independent sysfs reading.
+        started, interfaces = await asyncio.to_thread(
+            _read_before_deadline, wifi_interface_flags.read_flags, requested
+        )
+        self._next_due = started + PHY_REFRESH_S
+        bands = _summarize(channels) if channels is not None else []
+        checked = monotonic()
+        if interrupted(checked):
+            return
+        state: InventoryState = "unavailable"
+        if channels is not None:
+            state = "reported" if bands else "not_reported"
+        self._checked = checked
+        self._epoch = epoch
         self.report = {
             "state": state,
             "checked_at": time(),
             "bands": bands,
-            "interfaces": interfaces,
+            "interfaces": interfaces
+            if interfaces is not None
+            else {"state": "unavailable", "counts": None},
         }

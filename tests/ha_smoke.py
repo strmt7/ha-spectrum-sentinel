@@ -1520,6 +1520,34 @@ async def run(config_dir):
                     print(
                         "PASS: driver bands and disabled frequencies live outside activity and alert state"
                     )
+                    hardware_module = sys.modules[
+                        f"custom_components.{DOMAIN}.wifi_hardware"
+                    ]
+                    with patch.object(
+                        hardware_module,
+                        "observation_clock",
+                        SimpleNamespace(suspend_epoch=lambda: inventory._epoch + 1),
+                    ):
+                        resumed = await ws_call(
+                            admin, next(admin_ids), DOMAIN + "/snapshot"
+                        )
+                        assert resumed["wifi_hardware"] == {
+                            "state": "stale",
+                            "bands": [],
+                            "checked_at": snapshot["wifi_hardware"]["checked_at"],
+                            "interfaces": {"state": "stale", "counts": None},
+                        }
+                        paths = {
+                            r["kind"]: r for r in resumed["receiver_paths"]["rows"]
+                        }
+                        for kind in ("wifi_inventory", "wifi_interface"):
+                            assert (
+                                paths[kind]["state"] == "stale"
+                                and "counts" not in paths[kind]
+                            ), paths[kind]
+                    print(
+                        "PASS: simulated resume cleared driver limits and interface counts from the admin snapshot and paths"
+                    )
                     runtime = entry.runtime_data
                     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
                     check_rollback_does_not_revive_observations(

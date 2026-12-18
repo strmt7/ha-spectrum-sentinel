@@ -8,6 +8,129 @@ from custom_components.spectrum_observatory import wifi_hardware, wifi_interface
 from custom_components.spectrum_observatory.nl80211 import PhyChannel
 
 
+@patch.object(wifi_hardware.sys, "platform", "linux")
+class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.inventory = wifi_hardware.WifiHardware()
+        self.now = 10
+        self.epoch = 1
+        self.enterContext(
+            patch.object(wifi_hardware, "monotonic", side_effect=lambda: self.now)
+        )
+        self.enterContext(
+            patch.object(
+                wifi_hardware.observation_clock,
+                "suspend_epoch",
+                side_effect=lambda: self.epoch,
+            )
+        )
+        self.wall = self.enterContext(
+            patch.object(wifi_hardware, "time", return_value=1000)
+        )
+        self.channels = (PhyChannel(0, 0, 2412000, False, tx_limit_mbm=1750),)
+        self.flags = {"state": "reported", "counts": {"up": 1, "down": 0, "unknown": 0}}
+        self.phy = self.enterContext(
+            patch.object(
+                wifi_hardware.nl80211, "read_phy_channels", return_value=self.channels
+            )
+        )
+        self.sysfs = self.enterContext(
+            patch.object(wifi_interface_flags, "read_flags", return_value=self.flags)
+        )
+
+    def assert_stale(self, last_check=None):
+        self.assertEqual(
+            self.inventory.snapshot(self.now),
+            {
+                "state": "stale",
+                "bands": [],
+                "checked_at": last_check,
+                "interfaces": {"state": "stale", "counts": None},
+            },
+        )
+
+    async def test_resume_clears_both_paths_until_the_next_scheduled_read(self):
+        await self.inventory.async_refresh()
+        initial = self.inventory.snapshot(10)
+        self.assertEqual(initial["bands"][0]["tx_limits"]["low_mbm"], 1750)
+        self.assertEqual(initial["interfaces"], self.flags)
+        self.now = 11
+        self.wall.return_value = 800
+        self.assertEqual(self.inventory.snapshot(self.now), initial)
+        self.epoch += 1
+        self.assert_stale(1000)
+        await self.inventory.async_refresh()
+        self.assert_stale(1000)
+        self.phy.assert_called_once_with()
+        self.sysfs.assert_called_once_with()
+        self.now = 70
+        self.phy.return_value = (PhyChannel(1, 1, 5200000, True),)
+        self.sysfs.return_value = {"state": "no_interface", "counts": None}
+        await self.inventory.async_refresh()
+        current = self.inventory.snapshot(70)
+        self.assertEqual(current["checked_at"], 800)
+        self.assertEqual(current["interfaces"]["state"], "no_interface")
+        self.assertEqual([row["band"] for row in current["bands"]], ["5 GHz"])
+        self.assertIsNone(current["bands"][0]["tx_limits"])
+
+    async def test_suspend_between_reads_skips_sysfs(self):
+        def read():
+            self.epoch += 1
+            return self.channels
+
+        self.phy.side_effect = read
+        await self.inventory.async_refresh()
+        self.assert_stale()
+        self.sysfs.assert_not_called()
+        self.wall.assert_not_called()
+
+    async def test_suspend_during_sysfs_discards_both_results(self):
+        await self.inventory.async_refresh()
+        self.now = 70
+
+        def read():
+            self.epoch += 1
+            return self.flags
+
+        self.sysfs.side_effect = read
+        await self.inventory.async_refresh()
+        self.assert_stale(1000)
+        self.wall.assert_called_once_with()
+        self.sysfs.side_effect = None
+        self.now = 130
+        await self.inventory.async_refresh()
+        self.assertEqual(self.inventory.snapshot(130)["state"], "reported")
+
+    async def test_expired_queue_work_never_touches_kernel(self):
+        with patch.object(wifi_hardware, "monotonic", side_effect=[10, 70, 70]):
+            await self.inventory.async_refresh()
+        self.assert_stale()
+        self.phy.assert_not_called()
+        self.sysfs.assert_not_called()
+
+    async def test_expired_second_worker_does_not_read_flags(self):
+        with patch.object(wifi_hardware, "monotonic", side_effect=[10, 10, 11, 70, 70]):
+            await self.inventory.async_refresh()
+        self.assert_stale()
+        self.phy.assert_called_once_with()
+        self.sysfs.assert_not_called()
+
+    async def test_late_result_is_not_redated_or_retried_in_a_burst(self):
+        with patch.object(wifi_hardware, "monotonic", side_effect=[10, 30, 40, 50, 70]):
+            await self.inventory.async_refresh()
+        self.assert_stale()
+        self.wall.assert_not_called()
+        self.now = 109
+        await self.inventory.async_refresh()
+        self.phy.assert_called_once_with()
+        self.sysfs.assert_called_once_with()
+        self.now = 110
+        await self.inventory.async_refresh()
+        self.assertEqual(self.phy.call_count, 2)
+        self.assertEqual(self.sysfs.call_count, 2)
+        self.assertEqual(self.inventory.snapshot(110)["state"], "reported")
+
+
 class HardwareTests(unittest.IsolatedAsyncioTestCase):
     def test_limit_range_counts_distinct_consistent_non_disabled_centers(self):
         channels = (
@@ -144,7 +267,11 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                 "read_phy_channels",
                 side_effect=[sample, PermissionError(errno.EPERM, "fixture")],
             ) as probe,
-            patch.object(wifi_hardware, "monotonic", side_effect=[10, 11, 12, 70, 71]),
+            patch.object(
+                wifi_hardware,
+                "monotonic",
+                side_effect=[10, 10, 10, 10, 11, 12, 70, 70, 70, 70, 71],
+            ),
         ):
             await inventory.async_refresh()
             first = inventory.report
@@ -182,7 +309,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                 "read_phy_channels",
                 return_value=(PhyChannel(0, 0, 2412000, False),),
             ),
-            patch.object(wifi_hardware, "monotonic", side_effect=[10, 14]),
+            patch.object(wifi_hardware, "monotonic", side_effect=[10, 10, 11, 12, 14]),
         ):
             await inventory.async_refresh()
         self.assertEqual(inventory.snapshot(134)["state"], "reported")
@@ -207,6 +334,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             probe.assert_not_called()
             flags.assert_not_called()
         self.assertEqual(inventory.report["state"], "unsupported")
+        self.assertEqual(inventory.snapshot(10_000_000)["state"], "unsupported")
         self.assertEqual(
             inventory.report["interfaces"], {"state": "unsupported", "counts": None}
         )
@@ -222,7 +350,9 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 wifi_interface_flags, "read_flags", return_value=report
             ) as probe,
-            patch.object(wifi_hardware, "monotonic", side_effect=[10, 14, 15]),
+            patch.object(
+                wifi_hardware, "monotonic", side_effect=[10, 10, 11, 12, 14, 15]
+            ),
         ):
             await inventory.async_refresh()
             await inventory.async_refresh()
