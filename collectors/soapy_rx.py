@@ -13,6 +13,7 @@ import numpy as np
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
 
 from .continuous import (
+    MAX_CONSECUTIVE_GAPS,
     LatestPublisher,
     StreamDeactivationError,
     StreamFormat,
@@ -131,7 +132,7 @@ def _stream(soapy, device, stream, args, center, rate, output, sample_format):
         with closing(frames):
             output(next(frames))
         return 0
-    with LatestPublisher(output) as publisher, closing(frames):
+    with LatestPublisher(output, max_age_s=args.window_s) as publisher, closing(frames):
         for frame in frames:
             publisher.offer(frame)
 
@@ -289,6 +290,7 @@ def main(argv=None, *, dedicated_snapshot=False):
                 soapy, device, stream, args, center, rate, submit, sample_format
             )
         blocks = np.empty((args.averages, args.fft_size), dtype=np.complex64)
+        consecutive_gaps = 0
         while True:
             started = time.monotonic()
             try:
@@ -300,23 +302,35 @@ def main(argv=None, *, dedicated_snapshot=False):
                     rate=rate,
                     sample_format=sample_format,
                 )
-                submit(
-                    make_frame(
-                        blocks,
-                        args.source,
-                        center,
-                        rate,
-                        time.time(),
-                        unit=sample_format.unit,
-                    )
-                )
+                consecutive_gaps = 0
             except OSError as err:
+                consecutive_gaps += 1
                 print(f"Snapshot not delivered: {err}", file=sys.stderr)
                 if args.once or isinstance(err, StreamDeactivationError):
                     return 1
+                if consecutive_gaps >= MAX_CONSECUTIVE_GAPS:
+                    raise OSError(
+                        f"RX stopped after {consecutive_gaps} consecutive incomplete bursts"
+                    ) from err
             else:
-                if args.once:
-                    return 0
+                try:
+                    submit(
+                        make_frame(
+                            blocks,
+                            args.source,
+                            center,
+                            rate,
+                            time.time(),
+                            unit=sample_format.unit,
+                        )
+                    )
+                except OSError as err:
+                    print(f"Snapshot not delivered: {err}", file=sys.stderr)
+                    if args.once:
+                        return 1
+                else:
+                    if args.once:
+                        return 0
             time.sleep(max(0, args.interval - (time.monotonic() - started)))
     except KeyboardInterrupt:
         return 130 if dedicated_snapshot else 0

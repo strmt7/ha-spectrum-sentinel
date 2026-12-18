@@ -135,8 +135,7 @@ def assert_tone(test, frame):
 
 
 class SoapyFormatTests(unittest.TestCase):
-    def test_periodic_capture_never_reuses_a_stream_after_deactivation_fails(self):
-        device = NativeDevice()
+    def receiver_cli(self, device):
 
         class Factory:
             @staticmethod
@@ -162,6 +161,52 @@ class SoapyFormatTests(unittest.TestCase):
             str(FFT),
             "--stdout",
         ]
+        return library, argv
+
+    def test_wedged_burst_stops_after_five_failures_and_cancel_closes_in_order(self):
+        for failure, options, status, attempts in (
+            (OSError("wedged"), [], 1, 5),
+            (KeyboardInterrupt(), [], 0, 1),
+            (KeyboardInterrupt(), ["--continuous"], 0, 1),
+        ):
+            device = NativeDevice()
+            library, argv = self.receiver_cli(device)
+            events = []
+            with (
+                self.subTest(failure=failure, options=options),
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(
+                    device,
+                    "activateStream",
+                    side_effect=lambda _, events=events: events.append("start") or 0,
+                ),
+                patch.object(
+                    device,
+                    "deactivateStream",
+                    side_effect=lambda _, events=events: events.append("stop") or 0,
+                ),
+                patch.object(
+                    device,
+                    "closeStream",
+                    side_effect=lambda _, events=events: events.append("close"),
+                ),
+                patch.object(device, "readStream", side_effect=failure),
+                patch.object(
+                    soapy_rx.time,
+                    "sleep",
+                    side_effect=[None] * 4 + [KeyboardInterrupt()],
+                ) as sleep,
+                redirect_stdout(io.StringIO()) as stdout,
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(soapy_rx.main(argv + options), status)
+                self.assertEqual(sleep.call_count, attempts - 1)
+                self.assertEqual(events, ["start", "stop"] * attempts + ["close"])
+                self.assertEqual(stdout.getvalue(), "")
+
+    def test_periodic_capture_never_reuses_a_stream_after_deactivation_fails(self):
+        device = NativeDevice()
+        library, argv = self.receiver_cli(device)
         with (
             patch.dict(sys.modules, {"SoapySDR": library}),
             patch.object(

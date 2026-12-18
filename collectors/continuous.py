@@ -39,6 +39,8 @@ class SpectrumWindow:
         self.count = 0
 
     def add(self, iq):
+        if iq.ndim != 2 or not iq.shape[0] or iq.shape[1] != len(self.weights):
+            raise OSError("Expected complete FFT blocks")
         if not np.isfinite(iq).all():
             raise OSError("Receiver produced invalid IQ values")
         spectra = np.fft.fftshift(np.fft.fft(iq * self.weights, axis=1), axes=1)
@@ -130,6 +132,8 @@ class _StreamReader:
         self.rate = rate
         self.burst = burst
         self.mtu = device.getStreamMTU(stream)
+        if type(self.mtu) is not int or self.mtu < 0:
+            raise OSError("Invalid RX stream MTU")
         self.abrupt_flag = api.SOAPY_SDR_END_ABRUPT
         self.burst_flag = api.SOAPY_SDR_END_BURST
         self.has_time = api.SOAPY_SDR_HAS_TIME
@@ -172,6 +176,12 @@ class _StreamReader:
                 size,
                 timeoutUs=remaining,
             )
+            if (
+                type(result.ret) is not int
+                or type(result.flags) is not int
+                or (result.flags & self.has_time and type(result.timeNs) is not int)
+            ):
+                raise OSError("Invalid RX read metadata")
             premature_end = bool(result.flags & self.burst_flag) and (
                 not self.burst or offset + result.ret < samples.size
             )
@@ -211,6 +221,15 @@ class _StreamReader:
 
 
 def read_burst(api, device, stream, blocks, *, rate=None, sample_format=None):
+    if (
+        blocks.ndim != 2
+        or not blocks.size
+        or blocks.dtype != np.complex64
+        or not blocks.flags.c_contiguous
+        or not blocks.flags.writeable
+        or not blocks.flags.aligned
+    ):
+        raise ValueError("Expected a writable contiguous complex64 FFT buffer")
     with active_stream(device, stream):
         reader = _StreamReader(
             api, device, stream, rate=rate, sample_format=sample_format, burst=True
@@ -289,7 +308,12 @@ def continuous_frames(
 class LatestPublisher:
     """One outbound worker and at most one pending frame while the collector keeps reading."""
 
-    def __init__(self, output):
+    def __init__(self, output, *, max_age_s):
+        if not math.isfinite(max_age_s) or max_age_s <= 0:
+            raise ValueError("Expected a positive finite publisher lifetime")
+        self._max_age_s = max_age_s
+        self._error = None
+        self.skipped = 0
         self._output = output
         self._condition = Condition()
         self._pending = None
@@ -302,7 +326,13 @@ class LatestPublisher:
 
     def offer(self, frame):
         with self._condition:
-            self._pending = frame
+            if self._error is not None:
+                raise RuntimeError("RX publisher failed") from self._error
+            if self._closed:
+                raise RuntimeError("RX publisher closed")
+            if self._pending is not None:
+                self.skipped += 1
+            self._pending = (frame, time.monotonic() + self._max_age_s)
             self._condition.notify()
 
     def _send(self):
@@ -313,19 +343,41 @@ class LatestPublisher:
                 )
                 if self._pending is None:
                     return
-                frame = self._pending
+                frame, expires = self._pending
                 self._pending = None
+                if time.monotonic() >= expires:
+                    self.skipped += 1
+                    continue
             try:
                 self._output(frame)
             except OSError as error:
+                with self._condition:
+                    self.skipped += 1
                 print(f"Frame not delivered: {error}", file=sys.stderr)
+            except Exception as error:
+                with self._condition:
+                    self._error = error
+                    self.skipped += 1
+                    self._discard_pending()
+                return
 
-    def __exit__(self, *_):
+    def _discard_pending(self):
+        if self._pending is not None:
+            self._pending = None
+            self.skipped += 1
+
+    def __exit__(self, exc_type, *_):
         with self._condition:
             self._closed = True
+            if exc_type is not None:
+                self._discard_pending()
             self._condition.notify()
         self._worker.join(timeout=5)
         if self._worker.is_alive():
             with self._condition:
-                self._pending = None
-            print("Publisher still blocked; discarded pending output.", file=sys.stderr)
+                self._discard_pending()
+            print("Publisher still blocked. Discarded pending output.", file=sys.stderr)
+        if self.skipped:
+            print(f"Skipped outbound windows: {self.skipped}", file=sys.stderr)
+        if self._error is not None and exc_type is None:
+            raise RuntimeError("RX publisher failed") from self._error

@@ -89,6 +89,20 @@ class SigmfRecordingTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
 
+    def test_duplicate_metadata_never_reads_or_changes_samples(self):
+        data = tone(7).astype("<c8").tobytes()
+        meta = recording(self.folder, data)
+        original = meta.read_bytes().replace(
+            b'"core:frequency"', b'"core:frequency": 1, "core:frequency"', 1
+        )
+        meta.write_bytes(original)
+        with patch("collectors.sigmf_survey.os.open", wraps=os.open) as opened:
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                analyze_recording(meta, "fixture", fft_size=FFT)
+        self.assertEqual([call.args[0] for call in opened.call_args_list], [meta])
+        self.assertEqual(meta.read_bytes(), original)
+        self.assertEqual(meta.with_suffix(".sigmf-data").read_bytes(), data)
+
     def test_non_regular_dataset_is_rejected_before_opening_it(self):
         meta = recording(self.folder, tone(7).astype("<c8").tobytes())
         data = meta.with_suffix(".sigmf-data")

@@ -83,6 +83,7 @@ for index, path in enumerate(paths, 1):
 print(json.dumps({"native_modules_loaded": len(paths), "uid": os.getuid(), "numpy": numpy.__version__,
                   "project_license_sha256": sha256(Path("LICENSE").read_bytes()).hexdigest(),
                   "fft_chunk_blocks": CHUNK_BLOCKS,
+                  "api": SoapySDR.getAPIVersion(), "abi": SoapySDR.getABIVersion(),
                   "reports_native_scale": hasattr(SoapySDR, "NativeStreamFormat")}))
 """
 RX_COMMAND = (
@@ -249,6 +250,11 @@ def native_rx(image, fixture, reports_native_scale):
         ("cf64", "CF64", 99_973_000, 1.0, 0.04),
         ("cs8", "CS8", 99_984_000, 0.25, 0.14),
         ("cs32", "CS32", 100_021_000, 0.25, 0.04),
+        ("cf32_reverse", "CF32", 99_987_000, 0.5, 0.04),
+        ("cs16_reverse", "CS16", 100_019_000, 0.25, 0.04),
+        ("cf64_reverse", "CF64", 100_027_000, 1.0, 0.04),
+        ("cs8_reverse", "CS8", 100_016_000, 0.25, 0.14),
+        ("cs32_reverse", "CS32", 99_979_000, 0.25, 0.04),
     ):
         result = native_snapshot(image, fixture, mode)
         reads = native_reads(result, sample_format)
@@ -269,7 +275,7 @@ def native_rx(image, fixture, reports_native_scale):
         peak = max(range(len(values)), key=values.__getitem__)
         unit, high_amplitude = (
             ("dBFS", 0.5)
-            if mode == "cf32" or reports_native_scale
+            if sample_format == "CF32" or reports_native_scale
             else ("dB relative", storage_amplitude)
         )
         # One window has half the other's amplitude. CS16 puts the louder one
@@ -303,6 +309,13 @@ def native_rx(image, fixture, reports_native_scale):
         or native_reads(incomplete, "CF32") != [(61, 47)]
     ):
         raise RuntimeError("Premature native burst did not fail and clean up")
+    failed = native_snapshot(image, fixture, "failed_stop", status=1)
+    if (
+        failed.stdout
+        or "Could not deactivate RX stream" not in failed.stderr
+        or sum(count for _, count in native_reads(failed, "CF32")) != 256
+    ):
+        raise RuntimeError("Failed shutdown must close without publishing")
     packed = native_snapshot(image, fixture, "packed_only", status=2)
     if (
         packed.stdout
@@ -314,6 +327,8 @@ def native_rx(image, fixture, reports_native_scale):
         )
     return {
         **spectra,
+        "fixture_sha256": sha256(fixture.read_bytes()).hexdigest(),
+        "failed_stop_rejected": True,
         "premature_burst_rejected": True,
         "packed_only_rejected": True,
         "continuous_recovery": native_continuous_recovery(image, fixture),
@@ -372,6 +387,8 @@ def main():
     native = json.loads(
         execute(args.image, ("-B", "-c", DEPENDENCIES), entrypoint=PYTHON).stdout
     )
+    if (native["api"], native["abi"]) != ("0.8.0", "0.8"):
+        raise RuntimeError("Unexpected Soapy API or ABI")
     if native["native_modules_loaded"] != len(modules):
         raise RuntimeError("Native module load count differs from inventory")
     project_license = Path(__file__).resolve().parents[1] / "LICENSE"

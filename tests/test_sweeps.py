@@ -190,6 +190,8 @@ class CsvSweepTests(unittest.TestCase):
                 .replace("1003000", "2003000"),
                 "Z",
             ),
+            (row + row, "Z"),
+            (row.replace("12:00:00", ""), "Z"),
             (row, "+01:60"),
             (row, "Local"),
         ):

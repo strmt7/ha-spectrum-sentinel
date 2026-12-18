@@ -38,7 +38,7 @@ constexpr double centerHz = 100000000;
 constexpr double tau = 6.2831853071795864769;
 
 enum class Encoding { cf32, cf64, cs8, cs16, cs32, packed };
-enum class Scenario { burst, earlyEnd, recovery };
+enum class Scenario { burst, earlyEnd, recovery, failedStop };
 enum class StreamState { closed, inactive, active };
 
 struct Profile {
@@ -57,6 +57,12 @@ constexpr Profile profiles[] = {
     {"cf64", SOAPY_SDR_CF64, Encoding::cf64, 2.0, -27},
     {"cs8", SOAPY_SDR_CS8, Encoding::cs8, 64.0, -16},
     {"cs32", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, 21},
+    {"cf32_reverse", SOAPY_SDR_CF32, Encoding::cf32, 1.0, -13},
+    {"cs16_reverse", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, 19, true},
+    {"cf64_reverse", SOAPY_SDR_CF64, Encoding::cf64, 2.0, 27},
+    {"cs8_reverse", SOAPY_SDR_CS8, Encoding::cs8, 64.0, 16},
+    {"cs32_reverse", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, -21},
+    {"failed_stop", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedStop},
     {"packed_only", SOAPY_SDR_CS12, Encoding::packed, 2048.0, 0},
     {"early_end", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::earlyEnd},
     {"continuous_recovery", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::recovery},
@@ -251,7 +257,7 @@ public:
         if (flags) return SOAPY_SDR_NOT_SUPPORTED;
         state_ = StreamState::inactive;
         trace("deactivate");
-        return 0;
+        return profile_.scenario == Scenario::failedStop ? SOAPY_SDR_STREAM_ERROR : 0;
     }
 
     void closeStream(SoapySDR::Stream *stream) override

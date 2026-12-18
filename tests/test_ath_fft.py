@@ -93,6 +93,7 @@ class AthFftTests(unittest.TestCase):
         for data in (
             b"",
             ath9k()[:-1],
+            ath9k()[:1] + ath9k()[1:3][::-1] + ath9k()[3:],
             ath9k() + b"\x03\x00",
             ath9k() + b"\x03\x00\x00",
         ):

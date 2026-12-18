@@ -8,7 +8,12 @@ from unittest.mock import patch
 
 import numpy as np
 
-from collectors.continuous import LatestPublisher, continuous_frames, read_burst
+from collectors.continuous import (
+    LatestPublisher,
+    SpectrumWindow,
+    continuous_frames,
+    read_burst,
+)
 from collectors.soapy_rx import make_frame
 
 API = SimpleNamespace(
@@ -343,6 +348,92 @@ class ContinuousTests(unittest.TestCase):
         [gap] = gaps
         self.assertIsInstance(gap, TimeoutError)
 
+    def test_incomplete_fft_cannot_broadcast_across_bins(self):
+        window = SpectrumWindow(128)
+        for shape in ((1, 1), (0, 128), (128,), (1, 127)):
+            with self.subTest(shape=shape), self.assertRaises(OSError):
+                window.add(np.ones(shape, dtype=np.complex64))
+        self.assertEqual(window.count, 0)
+        self.assertFalse(window.total.any())
+        self.assertFalse(window.peak.any())
+
+    def test_burst_rejects_detached_or_wrong_width_buffers_before_activation(self):
+        driver = SampleDriver()
+        for blocks in (
+            np.zeros((2, 256), np.complex64)[:, ::2],
+            np.zeros((2, 128), np.float32),
+        ):
+            with self.subTest(dtype=blocks.dtype), self.assertRaises(ValueError):
+                read_burst(API, driver, "rx", blocks)
+        self.assertFalse(driver.calls)
+
+    def test_invalid_mtu_never_reaches_a_read(self):
+        for mtu in (-1, True, 2.5):
+            driver = SampleDriver()
+            with patch.object(driver, "getStreamMTU", return_value=mtu):
+                with self.subTest(mtu=mtu), self.assertRaisesRegex(OSError, "MTU"):
+                    read_burst(API, driver, "rx", np.empty((1, 128), np.complex64))
+            self.assertEqual(driver.calls, [("start", "rx"), ("stop", "rx")])
+
+    def test_invalid_driver_metadata_never_advances_a_burst(self):
+        for field, value in (
+            ("ret", True),
+            ("ret", 129),
+            ("flags", 0.5),
+            ("timeNs", float("nan")),
+        ):
+            driver = SampleDriver()
+            original = driver.readStream
+
+            def malformed(*args, original=original, field=field, value=value, **kwargs):
+                result = original(*args, **kwargs)
+                setattr(result, field, value)
+                return result
+
+            driver.readStream = malformed
+            with self.subTest(field=field, value=value), self.assertRaises(OSError):
+                read_burst(
+                    API,
+                    driver,
+                    "rx",
+                    np.empty((1, 128), np.complex64),
+                    rate=driver.rate,
+                )
+            self.assertEqual(driver.calls[-1], ("stop", "rx"))
+
+    def test_disconnect_expires_pending_without_replaying_it(self):
+        entered, resume = Event(), Event()
+        submitted = []
+
+        def submit(frame):
+            submitted.append(frame)
+            entered.set()
+            if not resume.wait(2):
+                raise AssertionError("test blocked")
+            raise OSError("offline")
+
+        with patch("collectors.continuous.time.monotonic", return_value=10) as clock:
+            with LatestPublisher(submit, max_age_s=1) as out:
+                out.offer(1)
+                try:
+                    self.assertTrue(entered.wait(2))
+                    out.offer(2)
+                    clock.return_value = 11
+                finally:
+                    resume.set()
+        self.assertEqual(submitted, [1])
+        self.assertEqual(out.skipped, 2)
+        with self.assertRaises(RuntimeError):
+            out.offer(3)
+
+    def test_worker_failure_is_visible_to_owner(self):
+        def broken(frame):
+            raise ValueError("encoder failed")
+
+        with self.assertRaisesRegex(RuntimeError, "publisher"):
+            with LatestPublisher(broken, max_age_s=1) as out:
+                out.offer(1)
+
     def test_slow_output_replaces_pending_frame_not_measurement_thread(self):
         entered, resume = Event(), Event()
         submitted = []
@@ -354,7 +445,7 @@ class ContinuousTests(unittest.TestCase):
                 if not resume.wait(2):
                     raise TimeoutError("test publisher timed out")
 
-        with LatestPublisher(submit) as out:
+        with LatestPublisher(submit, max_age_s=1) as out:
             out.offer(1)
             try:
                 self.assertTrue(entered.wait(2))
@@ -363,3 +454,4 @@ class ContinuousTests(unittest.TestCase):
             finally:
                 resume.set()
         self.assertEqual(submitted, [1, 3])
+        self.assertEqual(out.skipped, 1)
