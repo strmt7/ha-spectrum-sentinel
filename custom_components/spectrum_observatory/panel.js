@@ -1385,7 +1385,7 @@
       const survey = observed?.surveyReading;
       const measuredBusy = observed?.measuredBusy;
       this.$('wifi-survey').hidden = !survey;
-      this.#text('wifi-survey', survey ? `Operating channel · ${num(survey.frequency_mhz)} MHz · ${measuredBusy ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
+      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy ? `${num(survey.busy_pct)}% busy` : 'busy time not reported'} · ${Number.isFinite(survey.noise_dbm) ? `${dbm(survey.noise_dbm)} noise` : 'noise not reported'}` : '');
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
@@ -1397,7 +1397,7 @@
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-busy-viz').hidden = !measuredBusy;
       this.$('wifi-busy-meter').value = measuredBusy ? survey.busy_pct : 0;
-      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${num(survey.frequency_mhz)} MHz` : 'Adapter busy time');
+      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${fformat.format(survey.frequency_mhz)} MHz` : 'Adapter busy time');
       this.#text('wifi-busy-value', measuredBusy ? `${num(survey.busy_pct)}%` : '');
       const top = rows.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
         .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
@@ -1416,7 +1416,7 @@
         fill.style.width = `${100 * row.count / max}%`;
         meter.append(fill);
         count.append(meter);
-        tr.append(element('td', `${row.band} · ${row.channel ?? `${row.frequency_mhz} MHz`}`), count, wifiSignalCell(row, 'median'), wifiSignalCell(row, 'strongest'));
+        tr.append(element('td', `${row.band} · ${row.channel ?? `${fformat.format(row.frequency_mhz)} MHz`}`), count, wifiSignalCell(row, 'median'), wifiSignalCell(row, 'strongest'));
         return tr;
       }));
     }
@@ -1434,7 +1434,7 @@
         kind = 'busy';
         title = 'Adapter busy time';
         note = `${observer.label} · Reported airtime, not signal power.`;
-        marks = [meterRow(`${num(survey.frequency_mhz)} MHz`, survey.busy_pct, 100, `${num(survey.busy_pct)}%`)];
+        marks = [meterRow(`${fformat.format(survey.frequency_mhz)} MHz`, survey.busy_pct, 100, `${num(survey.busy_pct)}%`)];
       } else if (inventory.length) {
         kind = 'inventory';
         title = 'Wi-Fi adapter inventory';

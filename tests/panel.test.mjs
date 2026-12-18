@@ -724,6 +724,18 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(root.querySelector('#wifi-empty').textContent, /no fresh cached access-point data/i);
 });
 
+test('survey and overview keep a kilohertz offset below the normal display precision', async t => {
+  const snapshot = structuredClone(live);
+  const iface = snapshot.wifi_sources[0].interfaces[0];
+  iface.channels = [];
+  iface.survey[0].frequency_mhz = 915.005;
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  for (const id of ['wifi-busy-label', 'wifi-survey', 'overview-wifi-bars']) {
+    assert.match(root.getElementById(id).textContent, /915[.,]005 MHz/);
+  }
+});
+
 test('relative Wi-Fi signal stays on its own scale and expires with the adapter', async t => {
   const snapshot = structuredClone(live);
   const source = snapshot.wifi_sources[0];

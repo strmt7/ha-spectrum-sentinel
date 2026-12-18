@@ -44,6 +44,16 @@ def _relative_signal(raw, total):
     return {"count": count, "median": middle, "strongest": peak}
 
 
+def _frequency(row):
+    """Accept whole MHz or a center exactly representable at kHz resolution."""
+    frequency = _number(row.get("frequency_mhz"), 100, 100_000, "frequency_mhz")
+    if frequency.is_integer():
+        return int(frequency)
+    if round(frequency * 1000) / 1000 != frequency:
+        raise ValueError("Invalid sub-kHz frequency")
+    return frequency
+
+
 def _channels(raw):
     if not isinstance(raw, list) or len(raw) > 256:
         raise ValueError("Invalid channel list")
@@ -52,9 +62,9 @@ def _channels(raw):
     for row in raw:
         if not isinstance(row, dict):
             raise ValueError("Invalid channel")
-        freq = row.get("frequency_mhz")
+        freq = _frequency(row)
         count = row.get("count")
-        if type(freq) is not int or not 100 <= freq <= 100_000 or freq in seen:
+        if freq in seen:
             raise ValueError("Invalid channel frequency")
         if type(count) is not int or not 1 <= count <= 10_000:
             raise ValueError("Invalid channel count")
@@ -95,11 +105,9 @@ def _survey(raw):
     if not raw:
         return []
     row = raw[0]
-    if not isinstance(row, dict) or type(row.get("frequency_mhz")) is not int:
+    if not isinstance(row, dict):
         raise ValueError("Invalid operating-channel frequency")
-    frequency = row["frequency_mhz"]
-    if not 100 <= frequency <= 100_000:
-        raise ValueError("Invalid operating-channel frequency")
+    frequency = _frequency(row)
     busy, noise = row.get("busy_pct"), row.get("noise_dbm")
     return [
         {

@@ -632,6 +632,11 @@ Upgrade the integration before updating a relay that reports relative
 signals. Older receivers of these reports require numeric dBm fields.
 See [signal units and fixtures](docs/observation-continuity.md#relative-wi-fi-signal).
 
+Channel and operating survey frequencies use MHz with up to three
+fractional digits. Whole-MHz observations retain integer values. Upgrade
+Core's integration before using a relay that sends fractional centers.
+See [Linux frequency handling](docs/observation-continuity.md#linux-frequency-offsets).
+
 An optional `survey` list holds one operating-channel object
 with `frequency_mhz`, `noise_dbm`, and `busy_pct`; unknown values are `null`. An
 observer reports `fresh` only with fresh channel rows, `waiting` when its cache

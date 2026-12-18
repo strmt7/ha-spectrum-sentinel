@@ -35,6 +35,7 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     13,
     42,
 )
+SURVEY_FREQUENCY_OFFSET = 12
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
 NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
 NLM_F_DUMP_INTR = 0x10
@@ -66,8 +67,8 @@ class RelativeSignal:
 @dataclass(frozen=True, slots=True)
 class InterfaceSnapshot:
     index: int
-    records: tuple[tuple[int, float | RelativeSignal, int], ...] | None
-    survey: tuple[int, int | None, int | None, int | None] | None
+    records: tuple[tuple[int | float, float | RelativeSignal, int], ...] | None
+    survey: tuple[int | float, int | None, int | None, int | None] | None
     wdev: int | None = field(default=None, repr=False)
 
 
@@ -250,27 +251,53 @@ def _read_scoped(message, command, index, wdev, attribute):
     return fields.get(attribute)
 
 
+def center_mhz(mhz: int | None, offset_khz: int | None) -> int | float | None:
+    """Combine the two Linux fields once, preserving whole-MHz wire values."""
+    if mhz is None or offset_khz is None or not 0 <= offset_khz < 1000:
+        return None
+    khz = mhz * 1000 + offset_khz
+    if not 100_000 <= khz <= 100_000_000:
+        return None
+    return khz / 1000 if offset_khz else mhz
+
+
+def _center(info, frequency, offset):
+    return center_mhz(
+        _scalar(info, frequency, _U32),
+        _scalar(info, offset, _U32) if offset in info else 0,
+    )
+
+
+def _unique_fields(fields, keys):
+    """Reject ambiguous observations instead of using the last duplicate."""
+    info = {}
+    for key, raw in _attr_items(fields):
+        if key in keys:
+            if key in info:
+                return None
+            info[key] = raw
+    return info
+
+
 def _records(messages, index, wdev):
     valid = []
     for msg in messages:
         fields = _read_scoped(msg, NEW_SCAN_RESULTS, index, wdev, BSS)
         if fields is None:
             continue
-        info = {}
-        for key, raw in _attr_items(fields):
-            if key not in (
+        info = _unique_fields(
+            fields,
+            (
                 BSS_FREQUENCY,
+                BSS_FREQUENCY_OFFSET,
                 BSS_SIGNAL_MBM,
                 BSS_SIGNAL_UNSPEC,
                 BSS_SEEN_MS_AGO,
-            ):
-                continue
-            if key in info:
-                # Duplicate fields make this BSS ambiguous. Keep independent rows.
-                info.clear()
-                break
-            info[key] = raw
-        freq = _scalar(info, BSS_FREQUENCY, _U32)
+            ),
+        )
+        if info is None:
+            continue
+        freq = _center(info, BSS_FREQUENCY, BSS_FREQUENCY_OFFSET)
         power = _scalar(info, BSS_SIGNAL_MBM, _I32)
         age = _scalar(info, BSS_SEEN_MS_AGO, _U32)
         if freq is None or age is None:
@@ -290,13 +317,22 @@ def _survey(messages, index, wdev):
         fields = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
         if fields is None:
             continue
-        info = _attrs(
+        info = _unique_fields(
             fields,
-            (SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY),
+            (
+                SURVEY_FREQUENCY,
+                SURVEY_FREQUENCY_OFFSET,
+                SURVEY_NOISE,
+                SURVEY_IN_USE,
+                SURVEY_TIME,
+                SURVEY_BUSY,
+            ),
         )
-        frequency = _scalar(info, SURVEY_FREQUENCY, _U32)
+        if info is None:
+            return None
         if SURVEY_IN_USE in info:
-            if reading is not None or frequency is None:
+            frequency = _center(info, SURVEY_FREQUENCY, SURVEY_FREQUENCY_OFFSET)
+            if reading is not None or frequency is None or info[SURVEY_IN_USE]:
                 return None
             reading = (
                 frequency,

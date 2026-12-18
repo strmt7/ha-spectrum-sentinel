@@ -114,3 +114,39 @@ through authenticated ingest and checks the WebSocket reply. The dashboard
 tests cover zero, mixed units, navigation and stale removal. The hosted
 Wi-Fi fixture checks labels in the rendered table. No additional device
 queries, scans, identifiers or changes to RF alarms are required.
+
+## Linux frequency offsets
+
+The [kernel channel definition](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+represents a center as MHz plus an integer kHz offset. Linux emits the
+offset in [BSS attribute 20](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L12974)
+and, for nonzero survey offsets, [survey attribute 12](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L13150).
+Changing either field resets the busy-time baseline. A fractional center
+is shown by frequency without guessing a standard channel number.
+
+The [iw manual](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
+points to the [release directory](https://www.kernel.org/pub/software/network/iw/).
+On 18 December 2026 we checked [iw 6.17](https://www.kernel.org/pub/software/network/iw/iw-6.17.tar.xz)
+(SHA-256 `7d182e498289ab39b257da6780d562e415377107f50358ee5b55b8cfe40b1e33`).
+See the [page receipts](evidence/competitive-review/wifi-centers.json)
+and [research method and attribution](evidence/competitive-review/README.md#scope-and-reproducibility).
+
+- In `scan.c` lines 2691–2695 the suffix is the raw offset. Thus the
+  text `2412.0` means 2412 MHz and `2412.5` means 2412.005 MHz.
+  This interpretation applies only to that tool's unlabelled cache field.
+  JSON relays use decimal MHz directly.
+- At line 2714, signed quotient and remainder can yield `-53.-05` for
+  −5305 mBm. Both that form and conventional −53.05 dBm are supported.
+- In `survey.c` line 45 the output only gives whole MHz. A matching
+  fractional center in the fresh cache suppresses the ambiguous survey and
+  clears its baseline. If the cache lacks that evidence, the text reader
+  cannot detect a hidden offset. Native nl80211 preserves reported offsets.
+
+The earlier decoder discarded the dotted text form and merged native
+centers within a single MHz. Run the [standard checks](../AGENTS.md).
+The fixtures in `tests/test_observations.py` check 5,000 center round trips
+and 12,701 signed signal values. `tests/test_nl80211.py` covers malformed
+attributes, distinct channels, interval resets and relay validation.
+The Core and browser fixtures preserve 915.005 MHz. These are synthetic
+cases. No physical driver, frequency assignment or regulatory domain was
+qualified.

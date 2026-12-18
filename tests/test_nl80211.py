@@ -169,6 +169,86 @@ class NetlinkTests(unittest.TestCase):
         self.assertEqual(feed.summary(1001)[0]["count"], 4)
         self.assertFalse(feed.summary(1046)[0]["interfaces"])
 
+    def test_kernel_and_iw_centers_keep_integer_khz_offsets(self):
+        from custom_components.spectrum_observatory.observations import (
+            _summarize_channels,
+            parse_wifi_cache,
+        )
+
+        def entry(extra):
+            fields = number(2, 2412) + number(7, -4200, "i") + number(10, 2)
+            return genl(34, attr(47, fields + extra))
+
+        records = nl80211._records(
+            [entry(number(20, offset)) for offset in (0, 5, 50, 500, 1000)]
+            + [entry(b""), entry(number(20, 2, "B")), entry(number(20, 1) * 2)],
+            8,
+            None,
+        )
+        rows = _summarize_channels(records)
+        self.assertEqual(
+            [(r["frequency_mhz"], r["channel"], r["count"]) for r in rows],
+            [(2412, 1, 2), (2412.005, None, 1), (2412.05, None, 1), (2412.5, None, 1)],
+        )
+        self.assertIs(type(rows[0]["frequency_mhz"]), int)
+        text = "".join(
+            f"BSS private\n freq: {freq}\n signal: -42 dBm\n last seen: 2 ms ago\n"
+            for freq in (
+                "2412",
+                "2412.0",
+                "2412.5",
+                "2412.50",
+                "2412.500",
+                "2412.1000",
+                "2412.1\n freq: 2412.2",
+            )
+        )
+        self.assertEqual(parse_wifi_cache(text), rows)
+
+    def test_survey_offset_changes_reset_counter_baseline_and_survive_relay(self):
+        from custom_components.spectrum_observatory.observations import _survey_reading
+
+        def survey(extra, active=100):
+            fields = (
+                number(1, 915)
+                + attr(3)
+                + number(4, active, "Q")
+                + number(5, active // 2, "Q")
+            )
+            return nl80211._survey([genl(51, attr(84, fields + extra))], 8, None)
+
+        for invalid in [number(12, 1000), number(12, 1, "B"), number(12, 1) * 2]:
+            self.assertIsNone(survey(invalid))
+        with patch(
+            "custom_components.spectrum_observatory.observations.monotonic",
+            side_effect=[1, 2, 3],
+        ):
+            _, previous = _survey_reading(*survey(number(12, 5)), None)
+            changed, previous = _survey_reading(*survey(number(12, 15), 200), previous)
+            stable, _ = _survey_reading(*survey(number(12, 15), 300), previous)
+        self.assertIsNone(changed[0]["busy_pct"])
+        self.assertEqual(stable[0]["busy_pct"], 50)
+        self.assertEqual(stable[0]["frequency_mhz"], 915.015)
+        feed = RemoteWifiFeed()
+
+        def send(freq, at):
+            channel = dict(
+                frequency_mhz=freq, count=1, median_dbm=-50, strongest_dbm=-50
+            )
+            iface = dict(name="wifi0", state="fresh", channels=[channel], survey=stable)
+            feed.accept(
+                dict(source="relay", measured_at=at, state="fresh", interfaces=[iface]),
+                at,
+            )
+
+        send(915.005, 100)
+        for bad in (915.0001, float("nan"), True, "915.005", 100000.001):
+            with self.assertRaises(ValueError):
+                send(bad, 101)
+        [iface] = feed.summary(101)[0]["interfaces"]
+        self.assertEqual(iface["survey"], stable)
+        self.assertEqual(iface["channels"][0]["frequency_mhz"], 915.005)
+
     def test_multiple_operating_channels_are_not_one_survey(self):
         kernel = KernelFixture()
 

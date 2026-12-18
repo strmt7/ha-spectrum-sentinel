@@ -22,7 +22,7 @@
   const power = { id: 'Example receiver', measured_at: now, start_hz: hz, step_hz: step, peak_db: capture(27)[135], peak_hz: hz + step * 135, values_db: capture(27), baseline_db: base, waterfall: series, unit: 'dBFS', capture_mode: 'continuous', capture_seconds: .4 };
   const observations = [
     ['2.4 GHz', 1, 2412, 6, -63, -51], ['2.4 GHz', 6, 2437, 11, -68, -49], ['2.4 GHz', 11, 2462, 3, -71, -61],
-    ['5 GHz', 36, 5180, 4, -68, -56], ['5 GHz', 44, 5220, 5, -67, -57], ['5 GHz', 149, 5745, 2, -78, -70],
+    ['5 GHz', 36, 5180, 4, -68, -56], ['5 GHz', 44, 5220, 5, -67, -57], ['Other', null, 915.005, 2, -78, -70],
   ].map(([band, channel, frequency_mhz, count, median_dbm, strongest_dbm]) => ({ band, channel, frequency_mhz, count, median_dbm, strongest_dbm }));
   Object.assign(observations[0], { median_dbm: null, strongest_dbm: null, relative_signal: { count: 6, median: 55, strongest: 83 } });
   const trends = Array.from({ length: 115 }, (_, i) => {

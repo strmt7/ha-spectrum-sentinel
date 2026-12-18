@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.kernel.org/pub/software/network/iw/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7f75d221eb122cbbb2f42e0824827329461dff213f139d1a42552a11d293673a",
+    "chars": 29208,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "29f6b3bf09768e1a2daf7dd17151fd9756a3fbced894c3204a23f8a70b0a6d5d",
+    "chars": 51674,
+    "reviewable": true
+  }
+]

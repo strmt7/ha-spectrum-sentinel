@@ -92,6 +92,8 @@ function verify() {
     const first = root.querySelector('#wifi-rows tr');
     if (mode === 'empty' ? !scale.hidden : !visible(scale) || !first?.textContent.includes('55/100') ||
         !first.textContent.includes('83/100') || first.textContent.includes('dBm')) return fail('Wrong adapter signal scale');
+    if (mode === 'activity' && !root.querySelector('#wifi-rows').textContent.includes('915.005 MHz'))
+      return fail('Wi-Fi frequency offset lost');
     const busy = root.querySelector('#wifi-busy-viz');
     const meter = root.querySelector('#wifi-busy-meter');
     if (busy.hidden !== (mode === 'empty') || (mode !== 'empty' && (!visible(meter) || meter.value !== 18.2 || meter.max !== 100))) return fail('Wrong busy-time chart');

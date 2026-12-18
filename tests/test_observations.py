@@ -1,10 +1,11 @@
 """Fixture tests of read-only Wi-Fi and BLE observation adapters."""
 
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from custom_components.spectrum_observatory import nl80211, observations
+from custom_components.spectrum_observatory import nl80211, observations, remote_wifi
 from custom_components.spectrum_observatory.observations import (
     BluetoothCache,
     bluetooth_summary,
@@ -56,6 +57,51 @@ class ObservationsTests(unittest.TestCase):
         )
         self.assertNotIn("Private", repr(rows))
         self.assertNotIn("00:11", repr(rows))
+
+    def test_iw_signed_hundredths_and_offset_format(self):
+        def cached(freq, signal):
+            return f"BSS private\n freq: {freq}\n signal: {signal} dBm\n last seen: 1 ms ago\n"
+
+        for raw, expected in (
+            ("-53.-05", -53.05),
+            ("-53.-70", -53.7),
+            ("0.-01", -0.01),
+            ("-53.05", -53.05),
+        ):
+            with self.subTest(raw=raw):
+                [row] = parse_wifi_cache(cached("2412.0", raw))
+                self.assertEqual(row["strongest_dbm"], expected)
+                self.assertEqual(row["channel"], 1)
+        for raw in ("-53.-00", "-53.-1", "12.-05", "-127.-01"):
+            self.assertEqual(parse_wifi_cache(cached("2412", raw)), [])
+        self.assertEqual(parse_wifi_cache(cached("2412.5 MHz", "-53.00")), [])
+        self.assertEqual(
+            parse_wifi_cache(cached("2412 MHz", "-53.00"))[0]["channel"], 1
+        )
+
+    def test_iw_centers_and_signed_signal_cover_the_full_field_ranges(self):
+        def read(center, signal):
+            text = f"BSS synthetic\n freq: {center}\n signal: {signal} dBm\n last seen: 1 ms ago"
+            [(freq, strength, _)] = observations._iw_records(text)
+            return freq, strength
+
+        for base in (100, 915, 2412, 58320, 99999):
+            centers = set()
+            for offset in range(1000):
+                freq, _ = read(f"{base}.{offset}", "-64.-09")
+                self.assertEqual(freq, nl80211.center_mhz(base, offset))
+                encoded = json.dumps({"frequency_mhz": freq})
+                self.assertEqual(remote_wifi._frequency(json.loads(encoded)), freq)
+                centers.add(freq)
+            self.assertEqual(len(centers), 1000)
+
+        for raw in range(-12700, 1):
+            # C integer division truncates toward zero. The remainder keeps its sign.
+            whole = -(abs(raw) // 100)
+            remainder = raw - whole * 100
+            sign = "-" if remainder < 0 else ""
+            _, strength = read("2412.0", f"{whole}.{sign}{abs(remainder):02}")
+            self.assertEqual(strength, raw / 100)
 
     def test_common_wifi_channel_grids_and_special_cases(self):
         expected = {
@@ -295,6 +341,24 @@ class BluetoothCheckTests(unittest.TestCase):
 
 
 class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_iw_survey_cannot_identify_sub_mhz_center(self):
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface wifi0\n ifindex 8\n wdev 0x1"
+            if args[2] == "scan":
+                return (
+                    "BSS private\n freq: 915.500\n signal: 80/100\n last seen: 5 ms ago"
+                )
+            return "frequency: 915 MHz [in use]\nnoise: -90 dBm\nchannel active time: 100 ms\nchannel busy time: 20 ms"
+
+        previous = {}
+        reading = await read_wifi_cache(run, previous)
+        self.assertEqual(reading["interfaces"][0]["survey"], [])
+        self.assertEqual(
+            reading["interfaces"][0]["channels"][0]["frequency_mhz"], 915.5
+        )
+        self.assertEqual(previous, {})
+
     async def test_cache_and_relay_use_only_consecutive_survey_intervals(self):
         async def iw(*args):
             if args == ("dev",):

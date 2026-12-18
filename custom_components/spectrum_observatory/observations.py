@@ -27,8 +27,10 @@ MAX_INTERFACES = nl80211.MAX_INTERFACES
 WIFI_BACKENDS = ("iw", "nl80211")
 MAX_IW_OUTPUT = 768 * 1024
 _IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}\Z")
-_FREQ = re.compile(r"freq:\s+(\d{1,6})(?:\s+MHz)?")
+_FREQ = re.compile(r"freq:\s+(\d{1,6})(?:\.(\d{1,3})|\s+MHz)?")
 _SIGNAL = re.compile(r"signal:\s+(-?\d+(?:\.\d+)?)\s+dBm")
+# iw 6.17 scan.c formats the signed quotient and signed remainder separately.
+_SIGNED_MBM = re.compile(r"signal:\s+(0|-[1-9][0-9]{0,2})\.-(0[1-9]|[1-9][0-9])\s+dBm")
 _RELATIVE = re.compile(r"signal:\s+(\d{1,3})/100")
 _AGE = re.compile(r"last seen:\s+(\d{1,10})\s+ms ago")
 _SURVEY_FREQ = re.compile(r"frequency:\s+(\d{1,6})\s+MHz(\s+\[in use\])?")
@@ -36,7 +38,9 @@ _SURVEY_NOISE = re.compile(r"noise:\s+(-?\d{1,3})\s+dBm")
 _SURVEY_TIME = re.compile(r"channel (active|busy) time:\s+(\d{1,20})\s+ms")
 
 
-def wifi_channel(frequency: int) -> tuple[str, int | None]:
+def wifi_channel(frequency: int | float) -> tuple[str, int | None]:
+    if not isinstance(frequency, int):
+        return "Other", None
     if frequency == 2484:
         return "2.4 GHz", 14
     if frequency == 5935:
@@ -76,12 +80,20 @@ def _iw_records(text):
             in_bss = True
         elif in_bss:
             line = line.strip()
-            if match := _FREQ.fullmatch(line):
-                freq = int(match[1])
+            if line.startswith("freq:"):
+                # iw 6.17 scan.c prints "%d.%d" with an unpadded kHz offset.
+                match = _FREQ.fullmatch(line)
+                if freq is not None or not match:
+                    ambiguous = True
+                else:
+                    freq = nl80211.center_mhz(int(match[1]), int(match[2] or 0))
+                    ambiguous |= freq is None
             elif line.startswith("signal:"):
                 ambiguous |= signal is not None
                 if match := _SIGNAL.fullmatch(line):
                     signal = float(match[1])
+                elif match := _SIGNED_MBM.fullmatch(line):
+                    signal = (int(match[1]) * 100 - int(match[2])) / 100
                 elif match := _RELATIVE.fullmatch(line):
                     signal = nl80211.RelativeSignal(int(match[1]))
                 else:
@@ -91,7 +103,7 @@ def _iw_records(text):
 
 
 def _summarize_channels(records):
-    groups: dict[int, tuple[list[float], list[int]]] = {}
+    groups: dict[int | float, tuple[list[float], list[int]]] = {}
     for freq, signal, age in records:
         if not (
             100 <= freq <= 100_000
@@ -295,6 +307,15 @@ async def read_wifi_cache(run, previous=None):
                 await run("dev", name, "survey", "dump"), old.get(names[name])
             )
         except (OSError, TimeoutError):
+            survey, point = [], None
+        # iw 6.17 survey.c omits offsets. Never attribute a truncated
+        # survey or carry its counters forward if a matching offset is visible.
+        if survey and any(
+            survey[0]["frequency_mhz"]
+            < row["frequency_mhz"]
+            < survey[0]["frequency_mhz"] + 1
+            for row in channels
+        ):
             survey, point = [], None
         if point is not None and names[name] is not None:
             previous[names[name]] = point

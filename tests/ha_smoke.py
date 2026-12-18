@@ -2110,7 +2110,7 @@ async def run(config_dir):
                                 "state": "fresh",
                                 "channels": [
                                     {
-                                        "frequency_mhz": 2412,
+                                        "frequency_mhz": 915.005,
                                         "count": 2,
                                         "median_dbm": None,
                                         "strongest_dbm": None,
@@ -2138,6 +2138,10 @@ async def run(config_dir):
                     assert idle["state"] == "waiting" and remote_snapshot["count"] == 2
                     [channel] = reporting["channels"]
                     assert channel["relative_signal"] == relative
+                    assert (
+                        channel["frequency_mhz"] == 915.005
+                        and channel["channel"] is None
+                    )
                     assert channel["median_dbm"] is channel["strongest_dbm"] is None
                     assert snap["alarm"] == before_wifi["alarm"]
                     print(

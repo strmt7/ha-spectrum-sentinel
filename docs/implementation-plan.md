@@ -557,6 +557,10 @@ existing information before adding a new read. See
 
 Development checks and rollback are in the [continuity record](observation-continuity.md).
 
+**18 December 2026 frequency follow-up.** The [offset and signed mBm fixtures](observation-continuity.md#linux-frequency-offsets)
+exercise current Linux cache formats and separate survey intervals at kHz
+resolution. Hardware acceptance remains a separate RX-3 decision.
+
 **18 December 2026 follow-up.** The [relative signal fixtures](observation-continuity.md#relative-wi-fi-signal)
 extend both Linux readers, relay validation and the channel table. This is
 software evidence only. No driver or physical receiver is qualified by it.
