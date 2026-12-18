@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from threading import Lock
 
-from .planner import MAX_CLOCK_MS, MAX_PATHS, Choice, Mode, State, plan
+from .planner import MAX_CLOCK_MS, MAX_PATHS, Choice, Mode, candidates
 
 # Conservative simulation assumptions, not hardware operating limits.
 WINDOW_MS = 60_000
@@ -61,45 +61,41 @@ class Scheduler:
             state.advance(now)
         self._domains = {k: v for k, v in self._domains.items() if v.history or v.fault}
 
-    def reserve(self, offers, intent, grants, *, now_ms, busy_domains=frozenset()):
+    def reserve(
+        self,
+        offers,
+        intent,
+        grants,
+        *,
+        now_ms,
+        busy_domains=frozenset(),
+        required_key=None,
+    ):
         with self._lock:
             self._advance(now_ms)
             # Validate the full input before filtering. Never hide duplicate routes.
-            decision = plan(
+            choices, _ = candidates(
                 offers, intent, grants, now_ms=now_ms, busy_domains=busy_domains
             )
-            if intent.mode is not Mode.RECEIVE or decision.choice is None:
+            if intent.mode is not Mode.RECEIVE or intent.allow_wake:
                 return None
             end = now_ms + intent.duration_ms
             if end > MAX_CLOCK_MS or intent.duration_ms > BUDGET_MS:
                 return None
-            eligible = []
-            for row in offers:
-                domain = self._domains.get(row.key.domain)
-                if (
-                    row.state is not State.READY
-                    or row.checked_ms + row.valid_for_ms < end
-                ):
+            for choice in choices:
+                if required_key is not None and choice.key != required_key:
                     continue
+                domain = self._domains.get(choice.key.domain)
                 if domain is None and len(self._domains) >= MAX_PATHS:
                     continue
                 if domain and not domain.permits(now_ms, intent.duration_ms):
                     continue
-                eligible.append(row)
-            choice = plan(
-                tuple(eligible),
-                intent,
-                grants,
-                now_ms=now_ms,
-                busy_domains=busy_domains,
-            ).choice
-            if choice is None:
-                return None
-            ticket = Reservation(choice, end)
-            state = self._domains.setdefault(choice.key.domain, _Domain())
-            state.active = ticket
-            state.history.append(ticket)
-            return ticket
+                ticket = Reservation(choice, end)
+                state = self._domains.setdefault(choice.key.domain, _Domain())
+                state.active = ticket
+                state.history.append(ticket)
+                return ticket
+            return None
 
     def finish(self, ticket, *, now_ms, verified):
         with self._lock:

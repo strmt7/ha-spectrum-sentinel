@@ -81,8 +81,8 @@ class Simulation:
                 return None
             return self._leases.reserve(
                 request,
-                self._registry.lookup(key),
-                self._registry.grants,
+                key,
+                self._registry,
                 intent,
                 self._now,
                 fault,

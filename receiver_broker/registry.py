@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from .planner import Grant, Intent, Mode, Offer, RouteKey, State, plan
+from .planner import Grant, Intent, Mode, Offer, RouteKey, State, candidates, plan
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,20 +21,13 @@ class Registry:
         row = self.lookup(key)
         if row is None or row.state is not State.READY:
             return False
-        if intent.mode is not Mode.OBSERVE and any(
-            alias.key.domain == key.domain
-            and (
-                alias.state is not State.READY
-                or alias.checked_ms > now_ms
-                or alias.checked_ms + alias.valid_for_ms < now_ms + intent.duration_ms
-            )
-            for alias in self.offers
+        if (
+            intent.allow_wake
+            or now_ms + intent.duration_ms > row.checked_ms + row.valid_for_ms
         ):
             return False
-        # The entire transaction, including recovery, needs current proof.
-        if now_ms + intent.duration_ms > row.checked_ms + row.valid_for_ms:
-            return False
-        return plan((row,), intent, self.grants, now_ms=now_ms).choice is not None
+        choices, _ = candidates(self.offers, intent, self.grants, now_ms=now_ms)
+        return any(choice.key == key for choice in choices)
 
     def replace_group(self, domain, state, now_ms):
         """Fence every alias and invalidate old consent even on quick replug."""

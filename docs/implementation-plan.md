@@ -839,6 +839,9 @@ encoding or change a system driver.
 ### RX-2: Prove a broker lifecycle with fake drivers only
 
 **Implemented as a simulation.** See the [lifecycle and test command](receiver-architecture.md#rx-2-offline-lifecycle).
+The [shared policy tests](receiver-architecture.md#shared-receiver-state)
+cover conflicting aliases at planning and reservation, including 128
+concurrent requests across eight synthetic groups.
 
 **Host-service maintainer, after RX-1.** The current
 [planner](../receiver_broker/planner.py) chooses among offers and grants;

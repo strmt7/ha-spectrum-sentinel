@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/rfkill.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "81b3997de6ad1b1cdc19f13e7e32e9fd6bfccb4bb88c02e3e1214ae55da4e252",
+    "chars": 16834,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/usb/power-management.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "a61f2f4a574f7883488f2f0be47bdb6693a827a8dac6f09cce95fe3dfca27b1a",
+    "chars": 40699,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/bluez/bluez/blob/master/doc/org.bluez.Adapter.rst",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "05ff9abcd957316a63a87858b856e33baa8ca2fc3593b5025ba754fe28009f12",
+    "chars": 23101,
+    "reviewable": true
+  }
+]

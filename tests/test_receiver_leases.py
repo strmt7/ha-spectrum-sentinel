@@ -27,6 +27,14 @@ def simulation():
 
 
 class LeaseTests(unittest.TestCase):
+    def test_requested_alias_survives_whole_snapshot_reservation(self):
+        sim = simulation()
+        job = sim.reserve(1, ALIAS, INTENT)
+        self.assertEqual(job.key, ALIAS)
+        self.assertEqual(sim.finish(job), "verified")
+        self.assertIsNone(sim.reserve(2, KEY, INTENT))
+        self.assertEqual(sim.calls, ["acquire", "receive", "release", "verify"])
+
     def test_atomic_alias_reservation_and_stale_completion(self):
         sim = simulation()
         with ThreadPoolExecutor(max_workers=2) as pool:

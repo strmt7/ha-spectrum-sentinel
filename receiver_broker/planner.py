@@ -1,6 +1,7 @@
 """Select a capability path; never reserve, start, wake, or scan a device."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -244,15 +245,15 @@ def _reason(offer, intent, grant, now, busy):
     return None
 
 
-def plan(
+def candidates(
     offers: tuple[Offer, ...],
     intent: Intent,
     grants: tuple[Grant, ...] = (),
     *,
     now_ms: int,
     busy_domains: frozenset[str] = frozenset(),
-) -> Decision:
-    """Advisory selection for this sample only; never an execution token."""
+) -> tuple[tuple[Choice, ...], tuple[Rejection, ...]]:
+    """Check the whole snapshot before selecting or scheduling any route."""
     if (
         type(intent) is not Intent
         or type(busy_domains) is not frozenset
@@ -271,23 +272,50 @@ def plan(
         raise ValueError("Multiple grants for the same route revision")
     by_key = {grant.key: grant for grant in grants}
 
+    # Different kinds or providers can describe the same physical receiver.
+    # Inspect even routes without a grant before discarding ineligible offers.
+    end = now_ms + intent.duration_ms
+    counts = Counter(row.key.domain for row in offers)
+    uncertain = {
+        row.key.domain
+        for row in offers
+        if row.state is not State.READY
+        or row.checked_ms > now_ms
+        or row.checked_ms + row.valid_for_ms < end
+    }
     eligible = []
     rejected = []
     for row in sorted(offers, key=lambda item: item.key):
         reason = _reason(row, intent, by_key.get(row.key), now_ms, busy_domains)
-        if reason is None:
-            eligible.append(row)
-        else:
+        if reason is None and intent.mode is not Mode.OBSERVE:
+            if row.checked_ms + row.valid_for_ms < end:
+                reason = "offer_window"
+            elif counts[row.key.domain] > 1 and row.key.domain in uncertain:
+                reason = "alias_not_ready"
+        if reason is not None:
             rejected.append(Rejection(row.key, reason))
-    best = min(
-        eligible, key=lambda row: (row.state is State.SUSPENDED, row.key), default=None
+            continue
+        steps = (intent.mode.value,)
+        if row.state is State.SUSPENDED:
+            steps = ("wake", *steps)
+        eligible.append(
+            Choice(row.key, intent.kind, intent.band, intent.duration_ms, steps)
+        )
+    # Stable route order within each priority. Only a sole route can propose wake.
+    eligible.sort(key=lambda choice: choice.steps[0] == "wake")
+    return tuple(eligible), tuple(rejected)
+
+
+def plan(
+    offers: tuple[Offer, ...],
+    intent: Intent,
+    grants: tuple[Grant, ...] = (),
+    *,
+    now_ms: int,
+    busy_domains: frozenset[str] = frozenset(),
+) -> Decision:
+    """Advisory selection for this sample only; never an execution token."""
+    choices, rejected = candidates(
+        offers, intent, grants, now_ms=now_ms, busy_domains=busy_domains
     )
-    if best is None:
-        return Decision(None, tuple(rejected))
-    steps = (intent.mode.value,)
-    if best.state is State.SUSPENDED:
-        steps = ("wake", *steps)
-    return Decision(
-        Choice(best.key, intent.kind, intent.band, intent.duration_ms, steps),
-        tuple(rejected),
-    )
+    return Decision(choices[0] if choices else None, rejected)

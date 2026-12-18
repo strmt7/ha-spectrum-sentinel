@@ -190,6 +190,35 @@ needs exclusive consent and a matching revision. A replacement increments
 every alias revision and drops the group's grants. Passive observations
 can be checked separately without a grant.
 
+### Shared receiver state
+
+A [Linux wireless device](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+may expose multiple interfaces. A [USB power transition](https://docs.kernel.org/driver-api/usb/power-management.html)
+can affect every interface. [BlueZ discovery sessions](https://github.com/bluez/bluez/blob/master/doc/org.bluez.Adapter.rst)
+can share a procedure. These examples explain why host evidence about
+shared effects matters. Neither interface names nor transport types prove
+which resources are independent. See [rfkill](https://docs.kernel.org/driver-api/rfkill.html)
+and the [research receipts](evidence/rx-1/alias-receipts.json).
+
+Previously the registry vetoed a blocked alias but the standalone scheduler
+could drop it before checking the other offers. The planner, registry and
+scheduler now check the full supplied snapshot before choosing a route.
+For stateful proposals, `offer_window` means the route's evidence expires
+before completion. `alias_not_ready` means another description of the same
+hardware leaves the group unproven. Even a route with no grant or a different
+measurement kind can veto control. Passive observation checks only the
+selected cache. A wake proposal requires a sole route in its group. Simulated
+reservations reject wake requests and active discovery entirely.
+
+Run `python -B -m unittest discover -s tests -p test_receiver_scheduler.py -v`.
+The contention test submits 128 requests across eight groups with eight
+workers. One blocked alias in the last slot excludes its entire group.
+The seven other groups each admit exactly one request. The lease passes
+the full registry and pins the requested key, so another eligible route
+cannot take its place. All timing, grants and aliases are synthetic.
+
+### Reservation lifecycle
+
 The simulated dispatcher assigns strictly increasing request numbers
 across clients. A high-water mark prevents replay without keeping a
 request archive. Only the original in-memory lease object can advance or
