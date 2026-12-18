@@ -394,6 +394,32 @@ both path summaries with a simulated suspend boundary. These tests do not
 exercise firmware suspend or physical hotplug.
 [Research receipts](evidence/phyresume/receipts.json) identify the source pages.
 
+## Comparing Wi-Fi radios
+
+When at least two Linux radios report center frequencies, open **Radio
+sources** and read the band table. **Shared** counts exact centers also
+listed by another radio. **Only on this radio** counts the rest. Both
+counts exclude disabled entries. For example, if one radio lists 13
+non-disabled centers and another lists 11 of those, the first adds two
+centers and the second adds none. Either could still provide another
+observation of the same frequency. A third radio listing a shared center
+does not count that center twice in a row.
+
+The comparison uses the [kernel frequency and offset fields](https://github.com/torvalds/linux/blob/master/include/uapi/linux/nl80211.h)
+in [driver reports](https://github.com/torvalds/linux/blob/master/net/wireless/nl80211.c).
+It merges duplicate entries within each PHY before counting. Different
+driver band numbers can describe the same center, while the same rounded
+MHz value can hide different kHz offsets. The [channel flags](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+still apply. No initiating transmissions and radar restrictions remain
+visible. These numbers say nothing about bandwidth overlap, simultaneous
+operation, received power or legal permission to transmit.
+
+The comparison uses only the current inventory. A radio that reports only
+antennas cannot participate. A missing comparison in an older snapshot
+leaves the existing counts visible. The tests include 128 synthetic PHYs
+with 4,096 entries, a separate set-based calculation and an isolated Core
+snapshot. See the [source receipts](evidence/device-compatibility/overlap-receipts.json).
+
 ## Wi-Fi adapter changes
 
 The driver may return a radio list in several messages. Plugging in a USB

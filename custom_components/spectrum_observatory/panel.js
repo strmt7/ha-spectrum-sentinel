@@ -693,7 +693,7 @@
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas th:first-child { width: 23%; }
-      #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
+      #wifi-comparison, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-hardware-table th:first-child { width: 31%; }
@@ -976,7 +976,7 @@
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+              <table><caption id="wifi-comparison" hidden>Shared frequencies have the same center on another listed radio. The comparison excludes disabled entries.</caption><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
           </section>
         </section>
@@ -1101,6 +1101,18 @@
     return hardware.bands.filter(row => Number.isSafeInteger(row?.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported));
   }
   const txLimitFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  function comparableRadios(bands) {
+    const shared = new Map();
+    for (const row of bands) {
+      const total = row.reported - row.disabled;
+      if (!boundedInt(row.phy, 0, 0xffffffff) || !boundedInt(row.shared_centers, 0, total)) return false;
+      shared.set(row.phy, (shared.get(row.phy) ?? 0) + row.shared_centers);
+    }
+    if (shared.size < 2 || shared.size > 128) return false;
+    const counts = [...shared.values()];
+    // Every shared center must appear on at least one other radio.
+    return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
+  }
   function transmitLimits(row) {
     const { count, low_mbm: low, high_mbm: high } = row.tx_limits ?? {};
     const total = row.reported - row.disabled;
@@ -2731,6 +2743,9 @@
       this.$('wifi-band-viz').hidden = !plotted.length;
       this.$('wifi-band-bars').replaceChildren(...plotted.map(detailedInventoryMeter));
       this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
+      const compare = bands.length === hardware?.bands?.length && comparableRadios(bands)
+        && bands.some(row => row.reported > row.disabled);
+      this.$('wifi-comparison').hidden = !compare;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
         const low = mhz(band.low_khz * 1000);
@@ -2740,6 +2755,10 @@
         radio.append(element('div', band.band), element('div', `Radio ${band.phy}`));
         const limits = element('td', '');
         limits.append(element('div', span), element('div', inventoryCounts(band)), element('div', driverLimits(band)));
+        const total = band.reported - band.disabled;
+        if (compare && total) {
+          limits.append(element('strong', `${num(band.shared_centers)} shared · ${num(total - band.shared_centers)} only on this radio`));
+        }
         const power = transmitLimits(band);
         if (power) limits.append(element('div', power));
         tr.append(radio, limits);

@@ -1762,6 +1762,7 @@ async def run(config_dir):
                                     kernel.PhyChannel(
                                         0, 0, 2412000, False, tx_limit_mbm=1750
                                     ),
+                                    kernel.PhyChannel(7, 0, 2412000, False),
                                     kernel.PhyChannel(
                                         0,
                                         3,
@@ -1802,9 +1803,11 @@ async def run(config_dir):
                     )
                     assert [
                         row["tx_limits"] for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [{"count": 1, "low_mbm": 1750, "high_mbm": 1750}, None], (
-                        snapshot
-                    )
+                    ] == [
+                        {"count": 1, "low_mbm": 1750, "high_mbm": 1750},
+                        None,
+                        None,
+                    ], snapshot
                     assert [
                         (
                             row["band"],
@@ -1814,7 +1817,16 @@ async def run(config_dir):
                             row["radar_required"],
                         )
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [("2.4 GHz", 1, 0, 0, 0), ("6 GHz", 1, 1, 1, 0)], snapshot
+                    ] == [
+                        ("2.4 GHz", 1, 0, 0, 0),
+                        ("6 GHz", 1, 1, 1, 0),
+                        ("2.4 GHz", 1, 0, 0, 0),
+                    ], snapshot
+                    assert [
+                        row["shared_centers"]
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [1, 0, 1], snapshot
+                    print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot
                     assert (
                         snapshot["alarm"] is None and not snapshot["power_sources"]

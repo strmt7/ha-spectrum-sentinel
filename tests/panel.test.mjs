@@ -1611,6 +1611,38 @@ test('short Wi-Fi inventories expand and large inventories retain bounded scroll
   }
 });
 
+test('Wi-Fi compares only complete current multi-radio center counts', async t => {
+  const base = { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1, shared_centers: 11 };
+  const second = { ...base, phy: 7, reported: 11, disabled: 0 };
+  const hardware = { state: 'reported', bands: [base, second], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const caption = root.querySelector('#wifi-comparison');
+  const rows = root.querySelector('#wifi-hardware-rows');
+  assert.equal(caption.hidden, false);
+  assert.match(rows.textContent, /11 shared · 2 only on this radio/);
+  assert.match(rows.textContent, /11 shared · 0 only on this radio/);
+  for (const change of [{phy: 0}, {shared_centers: undefined}, {shared_centers: 10}, {shared_centers: 12},
+    {shared_centers: -1}, {shared_centers: true}, {shared_centers: '11'}]) {
+    hardware.bands = [base, {...second, ...change}];
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.equal(caption.hidden, true);
+    assert.doesNotMatch(rows.textContent, /shared/);
+    assert.match(rows.textContent, /14 listed/);
+  }
+  hardware.bands = [base, second, {...second, phy: 10}];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(caption.hidden, false);
+  hardware.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(caption.hidden, true);
+  assert.equal(rows.textContent, '');
+});
+
 test('Wi-Fi transmit limits preserve precision, coverage and separation from measured power', async t => {
   const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 };
   const hardware = { state: 'reported', bands: [band], checked_at: empty.at };

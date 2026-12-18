@@ -980,6 +980,9 @@ self-contained synthetic exercises and tests navigation in hosted Chrome.
 to the reported bands or failed entry where relevant. The hosted check
 also exercises Tab and Enter in all five files. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 keeps the Wi-Fi chart and its shortcut on the same reporting interface.
+[Comparing Wi-Fi radios](observation-continuity.md#comparing-wi-fi-radios)
+shows which center frequencies overlap across PHYs using exact kHz counts
+and excludes disabled entries without another driver request.
 [Noise-only reports](evidence/ux-1/README.md#operating-channel-noise) now
 show the frequency and dBm value with a shortcut for each displayed radio.
 The survey inspector now scopes the displayed measurements to the chosen

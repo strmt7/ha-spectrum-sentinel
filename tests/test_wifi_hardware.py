@@ -233,6 +233,53 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HardwareTests(unittest.IsolatedAsyncioTestCase):
+    def test_full_inventory_matches_independent_set_comparison(self):
+        channels = []
+        enabled = {}
+        for phy in range(128):
+            # Some radios have identical lists, others have overlapping gaps.
+            enabled[phy] = set()
+            for index in range(32):
+                khz = 5180000 + index * 5000 + (phy % (index + 1))
+                disabled = (phy + index) % 7 == 0
+                channels.append(PhyChannel(phy, phy % 4, khz, disabled))
+                if not disabled:
+                    enabled[phy].add(khz)
+        rows = wifi_hardware._summarize(tuple(reversed(channels)))
+        self.assertEqual(len(rows), 128)
+        for row in rows:
+            phy = row["phy"]
+            others = set().union(*(s for k, s in enabled.items() if k != phy))
+            self.assertEqual(row["shared_centers"], len(enabled[phy] & others))
+            self.assertEqual(
+                row["reported"] - row["disabled"] - row["shared_centers"],
+                len(enabled[phy] - others),
+            )
+
+    def test_compare_exact_centers_after_merging_every_radio(self):
+        channels = (
+            PhyChannel(0, 0, 2412000, False, no_ir=True),
+            PhyChannel(0, 1, 2412000, False),
+            PhyChannel(0, 0, 2437000, False),
+            PhyChannel(0, 0, 2462000, False),
+            PhyChannel(8, 9, 2412000, False),
+            PhyChannel(8, 9, 2437001, False),
+            PhyChannel(8, 9, 2462000, False),
+            PhyChannel(8, 0, 2462000, True),
+            PhyChannel(11, 2, 2412000, False, radar_required=True),
+            PhyChannel(11, 2, 5180000, False),
+        )
+        for sequence in (channels, tuple(reversed(channels))):
+            rows = wifi_hardware._summarize(sequence)
+            self.assertEqual(
+                [
+                    (r["phy"], r["reported"], r["disabled"], r["shared_centers"])
+                    for r in rows
+                ],
+                [(0, 3, 0, 1), (8, 3, 1, 1), (11, 1, 0, 1), (11, 1, 0, 0)],
+            )
+        self.assertNotIn("shared_centers", wifi_hardware._summarize(channels[:4])[0])
+
     def test_limit_range_counts_distinct_consistent_non_disabled_centers(self):
         channels = (
             PhyChannel(0, 1, 5200000, False, tx_limit_mbm=0),
@@ -284,6 +331,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "2.4 GHz",
                     "low_khz": 2412000,
                     "high_khz": 2437000,
+                    "shared_centers": 0,
                     "reported": 2,
                     "disabled": 0,
                     "no_ir": 0,
@@ -295,6 +343,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "6 GHz",
                     "low_khz": 5955000,
                     "high_khz": 5975000,
+                    "shared_centers": 0,
                     "reported": 2,
                     "disabled": 2,
                     "no_ir": 0,
@@ -306,6 +355,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "Band 12",
                     "low_khz": 7600000,
                     "high_khz": 7600000,
+                    "shared_centers": 0,
                     "reported": 1,
                     "disabled": 0,
                     "no_ir": 0,

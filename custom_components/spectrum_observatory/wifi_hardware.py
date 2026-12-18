@@ -2,6 +2,7 @@
 
 import asyncio
 import sys
+from collections import Counter
 from time import monotonic, time
 from typing import Literal, NotRequired, TypedDict
 
@@ -31,6 +32,7 @@ class BandSummary(TypedDict):
     no_ir: int
     radar_required: int
     tx_limits: TransmitLimits | None
+    shared_centers: NotRequired[int]
 
 
 class HardwareSnapshot(TypedDict):
@@ -70,6 +72,9 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
         key = (channel.phy, channel.frequency_khz)
         centers[key] = centers[key].merge(channel) if key in centers else channel
 
+    # Count each exact center once per PHY, after merging disabled flags.
+    owners = Counter(khz for (_, khz), row in centers.items() if not row.disabled)
+    compare = len({phy for phy, _ in centers}) > 1
     groups = {}
     for (phy, khz), channel in sorted(centers.items()):
         label = next(
@@ -93,6 +98,15 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             "no_ir": sum(c.no_ir for c in values),
             "radar_required": sum(c.radar_required for c in values),
             "tx_limits": _transmit_limits(values),
+            **(
+                {
+                    "shared_centers": sum(
+                        not c.disabled and owners[c.frequency_khz] > 1 for c in values
+                    )
+                }
+                if compare
+                else {}
+            ),
         }
         for (phy, label, _), values in groups.items()
     ]
