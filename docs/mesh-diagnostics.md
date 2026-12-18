@@ -70,8 +70,12 @@ window. Disabling mesh diagnostics clears the chart on reload.
 
 The reader runs at most once every 30 seconds and expires a check at 75
 seconds. It processes up to four entries per integration, 256 devices per
-cache, and 16 endpoints per Matter node. The reader checks the Matter
-node map size before visiting it. Excess data is marked partial. A client
+cache and 4,096 endpoints across available nodes on each Matter server.
+A bridge with 33 endpoints can now coexist with smaller nodes. The reader
+checks the node count and then the endpoint counts before processing
+diagnostics. If either limit is exceeded, that server reports a partial
+check without publishing a subset. Other servers remain independent.
+See [large bridge checks](evidence/matter-replay/README.md#large-bridges). A client
 without the expected cache shape is unavailable. Z-Wave and Matter aliases are local to
 the current check and not hardware identities. The admin response carries no
 addresses, node IDs, network names, raw packets, or topology.

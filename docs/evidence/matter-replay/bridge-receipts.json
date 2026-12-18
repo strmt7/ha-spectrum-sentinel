@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://github.com/canonical/matter-mqtt-bridge",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ac9c4696ef97b5c7456a729aea3fe8c8705f56b99c7e12dee4f7621abb33fd2e",
+    "chars": 19711,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/project-chip/connectedhomeip/blob/master/examples/bridge-app/esp32/README.md",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d11cef691b6b4f8c36cd71f7b1d6c787701d8e85394542e67a8fa2ff347b76f9",
+    "chars": 16539,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/matter/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3e9f68839d6e183e779b773974283a9086f860910b16aa8d86c8097d458d2c6c",
+    "chars": 74167,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/matter/2.3.0/matter-bridge/readme-overview",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ba35e87b5c54fa0069b172f8bb30a7302187523d9e48d8f7f909b003847ab958",
+    "chars": 9164,
+    "reviewable": true
+  }
+]

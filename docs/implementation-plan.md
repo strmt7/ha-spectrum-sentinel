@@ -361,7 +361,9 @@ a unit. No storage migration or reconfiguration of companions.
 
 The [Matter replay suite](evidence/matter-replay/README.md) checks nine
 optional cache fields against 52 reduced profiles from 137 public Core
-examples. Physical qualification remains separate.
+examples. The [large bridge checks](evidence/matter-replay/README.md#large-bridges)
+exercise a shared 4,096-endpoint server limit, a 33-endpoint client cache
+and loss and recovery of a reading. Physical qualification remains separate.
 
 ### PATH-1: Explain what can actually be observed
 

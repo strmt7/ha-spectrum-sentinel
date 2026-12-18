@@ -134,12 +134,24 @@ def seed_matter(hass, session):
     now = datetime.now(UTC)
     reports = (
         ({"0/53/0": 20, "0/53/36": 12, "0/53/38": 0, "0/53/54": 3}, True),
-        ({"0/54/4": -57, "0/54/3": 6, "0/54/5": 0, "0/54/6": 7}, True),
+        # A multi-endpoint node must not suppress the other transports.
+        (
+            {
+                **{f"{ep}/29/0": [{"0": 256, "1": 1}] for ep in range(1, 33)},
+                "0/29/3": list(range(1, 33)),
+                "0/54/4": -57,
+                "0/54/3": 6,
+                "0/54/5": 0,
+                "0/54/6": 7,
+            },
+            True,
+        ),
         ({"0/55/2": 0}, True),
         ({"0/54/4": -3}, False),
     )
     for i, (attrs, available) in enumerate(reports, 1):
         client._nodes[i] = matter_node(i, now, available, attrs)
+    assert len(client._nodes[2].endpoints) == 33
     runtime = MatterEntryData(
         adapter=SimpleNamespace(matter_client=client), listen_task=None
     )
@@ -305,6 +317,18 @@ def check_models(hass, entries, module):
 
     replay(read)
     print("PASS: native Matter replay of 52 profiles from 137 Core fixtures")
+    # The client can retain endpoint objects after their attributes disappear.
+    # Only current paths may supply values, even during bridge churn.
+    many = {f"{ep}/29/0": [{"0": 256, "1": 1}] for ep in range(1, 33)}
+    many["32/54/4"] = -62
+    changing = matter_node(5, now, True, many)
+    for attrs, expected in (({}, None), ({"32/54/4": -71}, (-71, -71))):
+        changing.update(matter_node(5, now, True, attrs).node_data)
+        assert len(changing.endpoints) == 33
+        [current] = module.matter_rows([changing])
+        assert current.get("rssi_dbm") == expected
+        assert current["state"] == ("no_data" if expected is None else "reported")
+    print("PASS: Matter 33-endpoint cache withdrawal and replacement")
     client = matter.runtime_data.adapter.matter_client
     original_nodes = client._nodes
 

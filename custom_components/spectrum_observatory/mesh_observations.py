@@ -14,7 +14,8 @@ HISTORY_SECONDS = 20 * 60
 HISTORY_LIMIT = HISTORY_SECONDS // CHECK_INTERVAL
 MAX_BRIDGES = 4
 MAX_NODES = 256
-MAX_ENDPOINTS = 16
+# Share the previous 256 x 16 endpoint allowance across each server.
+MAX_SERVER_ENDPOINTS = 4096
 # HA integration lifecycle only. Never copy a config entry reason or title.
 ENTRY_STATES = (
     "setup_retry",
@@ -219,9 +220,10 @@ def matter_rows(nodes):
     records = tuple(islice(nodes, MAX_NODES + 1))
     if len(records) > MAX_NODES:
         return (_row("matter", "partial"),)
-    thread_channels, wifi_channels = set(), set()
-    thread, wifi = {}, {}
-    cca_reports = wired_reports = 0
+    # Check all sizes before walking any endpoint map. A large bridge can
+    # use spare capacity without publishing a server-order-dependent subset.
+    caches = []
+    remaining = MAX_SERVER_ENDPOINTS
     for node in records:
         if node.available is not True:
             continue
@@ -229,10 +231,22 @@ def matter_rows(nodes):
         attributes = node.node_data.attributes
         if not isinstance(endpoints, Mapping) or not isinstance(attributes, Mapping):
             return (_row("matter", "unavailable"),)
-        if len(endpoints) > MAX_ENDPOINTS:
+        size = len(endpoints)
+        remaining -= size
+        if remaining < 0:
             return (_row("matter", "partial"),)
+        caches.append((endpoints, attributes, size))
+
+    thread_channels, wifi_channels = set(), set()
+    thread, wifi = {}, {}
+    cca_reports = wired_reports = 0
+    for endpoints, attributes, size in caches:
         cca = wired = False
-        for endpoint in endpoints:
+        seen = 0
+        for endpoint in islice(endpoints, size + 1):
+            seen += 1
+            if seen > size:
+                return (_row("matter", "unavailable"),)
             if _integer(endpoint, 0, 65534) is None:
                 continue
             channel = _integer(attributes.get(f"{endpoint}/{_THREAD_CHANNEL}"), 11, 26)
@@ -251,6 +265,8 @@ def matter_rows(nodes):
                 )
                 is not None
             )
+        if seen != size:
+            return (_row("matter", "unavailable"),)
         cca_reports += cca
         wired_reports += wired
     rows = []

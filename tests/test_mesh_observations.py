@@ -229,6 +229,63 @@ class MeshObservationTests(unittest.TestCase):
             )
         )
 
+    def test_matter_large_bridge_shares_budget_with_other_nodes(self):
+        bridge = endpoint_record({"0/53/36": 0, "65534/53/36": 42, "65534/54/4": -60})
+        bridge.endpoints = dict.fromkeys([*range(4094), 65534])
+        other = endpoint_record({"0/54/4": -78})
+        offline = endpoint_record({"0/54/4": -1}, available=False)
+        offline.endpoints = dict.fromkeys(range(4097))
+        expected = (
+            dict(
+                family="matter_thread",
+                state="reported",
+                channels=(),
+                cca_reports=1,
+                cca_errors=(0, 42),
+            ),
+            dict(family="matter_wifi", state="reported", rssi_dbm=(-78, -60)),
+        )
+        for nodes in ([bridge, other, offline], [offline, other, bridge]):
+            self.assertEqual(matter_rows(nodes), expected)
+            other.endpoints[1] = None
+            self.assertEqual(
+                matter_rows(nodes), (dict(family="matter", state="partial"),)
+            )
+            del other.endpoints[1]
+            self.assertEqual(matter_rows(nodes), expected)
+
+    def test_matter_inconsistent_endpoint_count_discards_all_results(self):
+        class Changed(dict):
+            def __iter__(self):
+                yield 0
+                yield 1
+                raise AssertionError("Reader exceeded the declared size plus one")
+
+        class Short(dict):
+            def __iter__(self):
+                yield 0
+
+        node = endpoint_record({"0/53/0": 20})
+        for mapping in (Changed({0: None}), Short.fromkeys(range(3))):
+            node.endpoints = mapping
+            self.assertEqual(
+                matter_rows([node]), (dict(family="matter", state="unavailable"),)
+            )
+
+    def test_matter_rejects_excess_before_any_endpoint_walk(self):
+        class Guarded(dict):
+            def __iter__(self):
+                raise AssertionError("Over-budget server traversed")
+
+        small = endpoint_record({})
+        small.endpoints = Guarded({0: None})
+        large = endpoint_record({})
+        large.endpoints = Guarded.fromkeys(range(4096))
+        for nodes in ([small, large], [large, small]):
+            self.assertEqual(
+                matter_rows(nodes), (dict(family="matter", state="partial"),)
+            )
+
     def test_matter_diagnostic_bounds_and_independent_fields(self):
         for attrs in (
             {"0/54/4": -121, "0/54/3": 65535, "0/54/5": 0xFFFFFFFF, "0/54/6": None},

@@ -54,7 +54,44 @@ The reader checks exact integer types and retains independent ranges.
 The public examples include only one numeric lost beacon count (zero)
 and no numeric received beacon counts. Synthetic cases exercise both
 counters, malformed values, extreme integers and channel truncation.
-The production reader checks up to 16 endpoints per available node.
+
+## Large bridges
+
+[Home Assistant](https://www.home-assistant.io/integrations/matter/#using-a-matter-bridge)
+can see multiple devices through one bridge. [Silicon Labs](https://docs.silabs.com/matter/2.3.0/matter-bridge/readme-overview)
+describes the endpoint mapping. The [ESP32 example](https://github.com/project-chip/connectedhomeip/blob/master/examples/bridge-app/esp32/README.md)
+supports adding and removing endpoints, and [Canonical's example](https://github.com/canonical/matter-mqtt-bridge)
+makes the count configurable. None of these examples establishes a typical
+installation size.
+
+Previously a single node with 17 endpoints suppressed every reading from
+its server. The reader now pools the same maximum of 256 × 16 endpoint
+visits per server. It checks sizes before walking any endpoint map.
+A node can use spare capacity. Unavailable nodes count toward the node
+limit but consume no endpoint allowance. Retained endpoint objects on an
+available node count toward the limit even if their attributes have gone.
+Only current attributes contribute readings. A changing map that yields
+more or fewer keys than declared makes the server unavailable.
+
+The pinned public inputs have at most 13 distinct endpoints with a Device
+Type List (paths ending in `/29/0`) per file. We therefore also use
+synthetic inputs.
+
+- [Unit tests](../../../tests/test_mesh_observations.py) combine a large
+  node and a small one in both orders. At 4,096 endpoints both contribute.
+  At 4,097 the result is partial with no measurements. Shrinking the map
+  restores coverage. Multiple CCA values on a node still count as one report.
+- [Isolated Core tests](../../../tests/mesh_ha_smoke.py) construct a
+  33-endpoint node with the real client and check administrator WebSocket
+  output alongside Thread and Ethernet reports. A separate node loses
+  and regains an RSSI value while the client retains the endpoint objects.
+  These tests model the cache shape without commissioning a bridge.
+
+We reviewed `matter_server/client/models/node.py` in the
+[1.6.1 wheel](https://pypi.org/project/matter-python-client/1.6.1/)
+with SHA-256 `d7d82da4be17dc1c6c100cdf4bdb2a379e0f6df6d3846a61ddae42ca94f4ffe8`.
+[Bridge research receipts](bridge-receipts.json) record the four
+Crawl4AI reads and their digests. The attribution below applies.
 
 ## Reproduce
 
