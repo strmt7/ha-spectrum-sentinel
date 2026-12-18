@@ -1346,11 +1346,11 @@
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
   const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
   const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
-  const geometry = (chart, h) => {
+  const geometry = (chart, h, left = 44) => {
     const w = Math.max(280, Math.round(chart.clientWidth || 760));
     chart.setAttribute('viewBox', `0 0 ${w} ${h}`);
     chart.setAttribute('height', h);
-    return { l: 44, r: w - 13, t: 12, b: h - 25, w };
+    return { l: left, r: w - 13, t: 12, b: h - 25, w };
   };
   const xAt = (g, proportion) => g.l + (g.r - g.l) * proportion;
   const yAt = (g, proportion) => g.b - (g.b - g.t) * proportion;
@@ -3066,7 +3066,7 @@
 
     #trace(frame) {
       const chart = this.$('trace');
-      const g = geometry(chart, 204);
+      const g = geometry(chart, 204, 74);
       const hold = this.$('peak-toggle').checked ? frame.peak_hold_db : null;
       const all = [...frame.values_db, ...(frame.baseline_db ?? []), ...(hold ?? [])];
       const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
@@ -3088,7 +3088,7 @@
 
     #heat(frame) {
       const chart = this.$('waterfall');
-      const g = geometry(chart, 156);
+      const g = geometry(chart, 156, 74);
       const rows = frame.waterfall.slice().reverse();
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
       const lo = hi - 50;
@@ -3119,7 +3119,7 @@
       for (const f of [0, .5, 1]) chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, shortFreq(frame.start_hz + frame.step_hz * n * f)));
       for (const [i, row] of rows.entries()) {
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
-        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end' }, age(row.at, frame.measured_at)));
+        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end' }, age(row.at, this.#data.at)));
       }
       chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));
       const key = element('span', '');

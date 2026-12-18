@@ -251,6 +251,12 @@ The hosted `live-stale-phone.png` scenario shows a stale receiver alongside
 a rise elsewhere. Enter must restore automatic selection, selector focus
 and the current receiver's trace and waterfall.
 
+The live waterfall labels elapsed time at the snapshot clock. A delayed
+latest frame retains its age. The desktop browser test checks the left edge
+of both age labels and compares the cursor with the highest point in the
+rendered mean trace. The fixture derives its peak from the latest values
+because the baseline can shift the maximum away from the simulated tone.
+
 References include W3C guidance on [predictable input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html),
 [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).

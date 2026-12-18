@@ -1715,6 +1715,18 @@ test('keeps the driver inventory local and removes its rows when stale', async t
   assert.equal(root.querySelector('#wifi-table').hidden, false);
 });
 
+test('waterfall ages include delay since the last frame and reserve space for the whole label', async t => {
+  const values_db = frame.values_db;
+  const waterfall = [1200, 900, 600, 0].map(seconds => ({ at: frame.measured_at - seconds, values_db }));
+  const { root } = mount(t, () => ({ ...live, at: frame.measured_at + 7, power: { ...frame, waterfall } }), {}, false, 'spectrum');
+  await tick();
+  const ages = Array.from(root.querySelectorAll('#waterfall text')).filter(el => el.textContent.endsWith('s ago'));
+  assert.deepEqual(ages.map(el => el.textContent), ['7 s ago', '1207 s ago']);
+  assert.ok(ages.every(el => Number(el.getAttribute('x')) >= 65));
+  const trace = root.querySelector('#trace .cursor');
+  assert.equal(Number(trace.dataset.axis.split(',')[0]), Number(ages[0].getAttribute('x')) + 5);
+});
+
 test('waterfall cursor stays in the heat column containing the chosen FFT bin', async t => {
   const n = 512;
   const values = Array.from({ length: n }, (_, i) => -80 + i % 5);

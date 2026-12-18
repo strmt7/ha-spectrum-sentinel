@@ -143,6 +143,17 @@ function verify() {
   }
   if (tab === 'spectrum' && (!pathDrawn(root.querySelector('#trace path.current'), 'stroke') ||
       !Array.from(root.querySelectorAll('#waterfall path.heat')).some(path => pathDrawn(path, 'fill')))) return fail('Missing live traces');
+  if (tab === 'spectrum') {
+    const waterfall = root.querySelector('#waterfall');
+    const ages = [...waterfall.querySelectorAll('text')].filter(el => el.textContent.endsWith('s ago'));
+    if (ages.map(el => el.textContent).join('/') !== '0 s ago/54 s ago' ||
+        ages.some(el => el.getBBox().x < 0)) return fail('Waterfall age missing or clipped');
+    const trace = root.querySelector('#trace path.current');
+    const points = trace.getAttribute('d').slice(1).split('L').map(pair => pair.split(',').map(Number));
+    const highest = points.reduce((a, b) => b[1] < a[1] ? b : a);
+    const cursor = Number(root.querySelector('#trace .cursor').getAttribute('x1'));
+    if (Math.abs(highest[0] - cursor) > .01) return fail('Cursor missed strongest mean bin');
+  }
   if (innerWidth !== width || innerHeight !== height || Math.abs(visualViewport.scale - 1) > .01 ||
       document.documentElement.scrollWidth > innerWidth + 1) return fail('Wrong viewport or horizontal overflow');
   if (getComputedStyle(panel).colorScheme !== (dark ? 'dark' : 'light')) return fail('Home Assistant theme not applied');
