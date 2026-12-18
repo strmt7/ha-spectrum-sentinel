@@ -169,6 +169,28 @@ scanners and a third connectable registration. [Dashboard tests](../tests/panel.
 exercise mixed modes, incomplete lists, zero support and loss of admin access.
 These checks do not qualify physical adapters or establish connection success.
 
+## Inspect scanner activity
+
+The administrator's Overview separates two questions. Which scanners
+supplied the cached records Home Assistant selected? Which ones were
+scanning at the last check? The answers can differ even when both counts
+are the same. **Inspect scanner activity** opens the first scanner that
+was not scanning. The signal shortcut still opens the scanner supplying
+the displayed reading. Both use the same snapshot.
+
+The shortcut appears only when the roster and activity fields are complete
+and at least one scanner was not scanning. Missing selections alone never
+trigger it. After recovery, focus returns to the main inspection action
+if the disappearing shortcut had focus. A single check cannot establish a
+hardware fault. No action on this panel starts or restarts scanning.
+
+The [hosted browser test](../tests/sidebar_browser.py) uses Enter at 320 CSS
+pixels to inspect a USB scanner paused while connecting. A remote scanner
+supplies the separate signal reading. [DOM tests](../tests/panel.test.mjs)
+also exercise stale and partial checks, reordered rows, access changes and recovery.
+See the [keyboard guidance](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+and [source receipts](evidence/bleactivity/overview-receipts.json).
+
 ## Scanner activity at the last check
 
 A recent advertisement can remain cached while the scanner pauses.

@@ -347,6 +347,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 BLE_RESET = """
 const next = arguments[arguments.length - 1];
 const captureScanner = arguments[0] === 'scanner';
+const capturePause = arguments[0] === 'pause';
 const root = loadFixture('ble-reset', true).shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
@@ -354,6 +355,17 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   if (!root.querySelector('#overview-ble').textContent.includes('3 advertisers seen since reset'))
     return next('Bluetooth overview implies a full minute');
+  if (capturePause) {
+    const link = root.querySelector('#ble-activity-link');
+    link.focus();
+    link.scrollIntoView({block:'center', behavior:'instant'});
+    await frame();
+    if (root.activeElement !== link || link.scrollWidth > link.clientWidth + 1 ||
+        document.documentElement.scrollWidth > innerWidth + 1 ||
+        !root.querySelector('#overview-ble').textContent.includes('1 of 2 scanning at last check'))
+      return next('Scanner activity shortcut missing or clipped');
+    return next('ok');
+  }
   root.querySelector('#measure-signal button').click();
   await frame();
   const reading = root.querySelector('[data-scanner-signal]');
@@ -1303,6 +1315,34 @@ def exercise(root, session, output):
     print(
         "PASS: synthetic page lifecycle hid old alarm and held live views until the return snapshot"
     )
+    result = post("/execute/async", {"script": BLE_RESET, "args": ["pause"]})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "bluetooth-activity-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const table = root.querySelector('#paths-table');
+          const paused = table.querySelector('[data-scanner-stopped]');
+          if (root.activeElement !== table || !paused?.textContent.includes('BLE scanner 2') ||
+              !paused.textContent.includes('Paused while connecting') ||
+              paused.hasAttribute('data-scanner-signal')) return false;
+          const box = paused.querySelector('.scanner-details').getBoundingClientRect();
+          const clip = table.getBoundingClientRect();
+          return box.top >= Math.max(clip.top, 40) - 1 && box.bottom <= Math.min(clip.bottom, innerHeight) + 1 &&
+            table.scrollWidth <= table.clientWidth + 1;
+        """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError("Scanner activity did not reveal the connection pause")
+    print("PASS: scanner pause shortcut and Enter navigation at 320 CSS pixels")
     result = post("/execute/async", {"script": BLE_RESET, "args": ["scanner"]})
     if result != "ok":
         raise AssertionError(result)

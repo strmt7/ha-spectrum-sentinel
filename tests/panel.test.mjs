@@ -2891,6 +2891,54 @@ test('Bluetooth scanner activity stays independent of cached records, mode and c
   assert.doesNotMatch(get('overview-ble').textContent, /scanning/);
 });
 
+test('Bluetooth activity opens the stopped scanner independently of selected records', async t => {
+  const active = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1',
+    scan_state: 'scanning', selected_dbm: -57, selected_age_s: 2};
+  const paused = {...active, source: 'BLE scanner 2', state: 'no_selected', scan_state: 'connecting'};
+  const snapshot = {...empty, ble: {state: 'fresh', count: 1, scanners: 2}, receiver_paths: pathView(active, paused)};
+  const {root, requests, setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const inspect = get('ble-activity-link');
+  const refresh = async (...rows) => {
+    snapshot.receiver_paths = pathView(...rows);
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  const before = requests.length;
+  assert.equal(inspect.hidden, false);
+  assert.match(get('overview-ble').textContent, /1 advertiser.*1 of 2 scanners.*1 of 2 scanning at last check/);
+  inspect.click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.match(root.querySelector('[data-scanner-stopped]').textContent, /scanner 2.*Check again.*Paused while connecting/);
+  get('tab-overview').click();
+  get('measure-signal').querySelector('button').click();
+  assert.match(root.querySelector('[data-scanner-signal]').textContent, /scanner 1.*-57 dBm/);
+  assert.equal(requests.length, before);
+  get('tab-overview').click();
+  await refresh({...paused, scan_state:'scanning'}, {...active, scan_state:'not_scanning'});
+  assert.match(root.querySelector('[data-scanner-stopped]').textContent, /scanner 1.*One check.*-57 dBm/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /after the connection/);
+  inspect.focus();
+  await refresh(active, {...paused, scan_state:'scanning'});
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal(root.querySelector('[data-scanner-stopped]'), null);
+  for (const extra of [{scan_state:'scanning'}, {scan_state:undefined}, {state:'stale'}, {state:'partial'}, {source:active.source}]) {
+    await refresh(active, {...paused, ...extra});
+    assert.equal(inspect.hidden, true);
+    assert.doesNotMatch(get('overview-ble').textContent, /scanning at last check/);
+  }
+  await refresh(paused);
+  assert.equal(inspect.hidden, true);
+  await refresh(active, paused);
+  assert.equal(inspect.hidden, false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(inspect.hidden, true);
+  assert.equal(root.querySelector('[data-scanner-stopped]'), null);
+  assert.doesNotMatch(get('overview-ble').textContent, /scanning at last check/);
+});
+
 test('Bluetooth requested mode stays separate from the last check and scan activity', async t => {
   const scanner = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'no_selected',
     source: 'BLE scanner 1', requested_mode: 'auto', mode: 'passive', scan_state: 'not_scanning'};

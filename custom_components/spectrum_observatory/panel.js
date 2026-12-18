@@ -84,8 +84,14 @@
     if (row.state === 'waiting') return 'Coverage is unknown. Wait for the first check or report.';
     if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
-    if (row.kind === 'ble_scanner' && row.state === 'reported' && row.requested_mode === 'auto' &&
-        ['passive', 'active'].includes(row.mode)) return 'Auto can switch between active and passive scans.';
+    if (row.kind === 'ble_scanner') {
+      const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
+        ? 'Auto can switch between active and passive scans.' : '';
+      const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
+        : 'Check again after the next update. One check cannot establish a fault.';
+      if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
+      if (auto) return auto;
+    }
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
     if (row.kind === 'mesh_cache' && entrySummary(row)) {
@@ -719,7 +725,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #wifi-cache-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-activity-link, #wifi-cache-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
@@ -854,7 +860,7 @@
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-cache-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd id="overview-ble">Waiting for an update</dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>Inspect scanner activity</button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button><button id="mesh-entry-link" type="button" hidden>Inspect unloaded entries</button></dd></div>
             </dl>
             <h2>Measurement coverage</h2>
@@ -1320,6 +1326,9 @@
     row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60 &&
     Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
 
+  const scannerStopped = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
+    ['reported', 'no_selected'].includes(row.state) && ['not_scanning', 'connecting'].includes(row.scan_state);
+
   function scannerSummary(ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
@@ -1335,6 +1344,9 @@
     if (rows.every(row => scanStates.has(row.scan_state))) {
       const scanning = rows.filter(row => row.scan_state === 'scanning').length;
       summary.idle = scanning === 0;
+      if (scanning < rows.length) {
+        summary.stopped = scanning ? num(scanning) + ' of ' + num(rows.length) + ' scanning at last check' : 'None scanning at last check';
+      }
       summary.activity = 'Scanning at last check · ' + num(scanning) + ' of ' + total;
       const paused = rows.filter(row => row.scan_state === 'connecting').length;
       if (paused) summary.activity += ' · ' + num(paused) + ' paused while connecting';
@@ -1809,6 +1821,9 @@
         if (!Number.isInteger(next)) return;
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
+      });
+      this.$('ble-activity-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
       this.$('wifi-cache-link').addEventListener('click', event => {
         const key = event.currentTarget.dataset.observer;
@@ -2339,10 +2354,11 @@
     #inspectSource(id) {
       this.#showPage('sources');
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const target = this.$(mesh || id === 'scanner-signal' ? 'paths-table' : id);
+      const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
       target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
+        : id === 'scanner-stopped' ? target.querySelector('[data-scanner-stopped]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
         : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
@@ -2469,7 +2485,7 @@
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
       this.#text('wifi-cache-link', missing.length ? `Inspect ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
       const scanners = online ? model.scanners : {};
-      const stopped = scanners.idle ? ' · None scanning at last check' : '';
+      const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
       this.$('ble-activity').hidden = !scanners.activity;
       this.#text('ble-activity', scanners.activity ?? '');
@@ -2478,6 +2494,7 @@
       const status = meshStatus(online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Inspect failed setup' : 'Inspect unloaded entries');
       for (const [id, visible] of [
+        ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
@@ -3124,6 +3141,7 @@
         if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
+          if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0

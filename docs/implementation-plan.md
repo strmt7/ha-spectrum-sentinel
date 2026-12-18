@@ -143,6 +143,9 @@ Do not use the private Node test package's version as the release number.
    and separates the signal from the age of the selected record.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
+   The [activity shortcut](bluetooth-scanner-paths.md#inspect-scanner-activity)
+   opens the first scanner that was not scanning, independently of the
+   scanner supplying the selected signal reading.
    [Selected scanner RSSI](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)
    pairs the value with its own timestamp and expires it with the record.
    [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
