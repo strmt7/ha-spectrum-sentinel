@@ -346,6 +346,20 @@ def native_rx(image, fixture, reports_native_scale):
         or native_reads(incomplete, "CF32") != [(61, 47)]
     ):
         raise RuntimeError("Premature native burst did not fail and clean up")
+    rejected = native_snapshot(image, fixture, "failed_start", status=1)
+    if (
+        rejected.stdout
+        or "Could not activate RX stream" not in rejected.stderr
+        or fixture_trace(rejected) != ["load", "setup CF32", "start rejected", "close"]
+    ):
+        raise RuntimeError("Failed activation must close without reading or retrying")
+    close_error = native_snapshot(image, fixture, "failed_close", status=1)
+    if (
+        close_error.stdout
+        or "Could not close RX stream" not in close_error.stderr
+        or sum(count for _, count in native_reads(close_error, "CF32")) != 256
+    ):
+        raise RuntimeError("Failed close must suppress the snapshot")
     failed = native_snapshot(image, fixture, "failed_stop", status=1)
     if (
         failed.stdout
@@ -367,6 +381,8 @@ def native_rx(image, fixture, reports_native_scale):
         "fixture_sha256": sha256(fixture.read_bytes()).hexdigest(),
         "invalid_formats_rejected": True,
         "invalid_gain_rejected": True,
+        "failed_start_rejected": True,
+        "failed_close_rejected": True,
         "failed_stop_rejected": True,
         "premature_burst_rejected": True,
         "packed_only_rejected": True,

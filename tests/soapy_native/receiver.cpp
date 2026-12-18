@@ -39,7 +39,7 @@ constexpr double centerHz = 100000000;
 constexpr double tau = 6.2831853071795864769;
 
 enum class Encoding { cf32, cf64, cs8, cs16, cs32, cu8, cu16, cu32, packed };
-enum class Scenario { burst, earlyEnd, recovery, failedStop };
+enum class Scenario { burst, earlyEnd, recovery, failedStart, failedStop, failedClose };
 enum class StreamState { closed, inactive, active };
 
 struct Profile {
@@ -71,6 +71,8 @@ constexpr Profile profiles[] = {
     {"cs32_reverse", SOAPY_SDR_CS32, Encoding::cs32, 1073741824.0, -21},
     {"bad_formats", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13},
     {"bad_gain", SOAPY_SDR_CS16, Encoding::cs16, 16384.0, -19},
+    {"failed_start", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedStart},
+    {"failed_close", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedClose},
     {"failed_stop", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::failedStop},
     {"packed_only", SOAPY_SDR_CS12, Encoding::packed, 2048.0, 0},
     {"early_end", SOAPY_SDR_CF32, Encoding::cf32, 1.0, 13, false, Scenario::earlyEnd},
@@ -217,6 +219,10 @@ public:
     {
         requireState(stream, StreamState::inactive);
         if (flags || count) return SOAPY_SDR_NOT_SUPPORTED;
+        if (profile_.scenario == Scenario::failedStart) {
+            trace("start rejected");
+            return SOAPY_SDR_STREAM_ERROR;
+        }
         state_ = StreamState::active;
         cursor_ = 0;
         overflowSent_ = false;
@@ -302,6 +308,8 @@ public:
         requireState(stream, StreamState::inactive);
         state_ = StreamState::closed;
         trace("close");
+        if (profile_.scenario == Scenario::failedClose)
+            throw std::runtime_error("Fixture close failed");
     }
 
 private:

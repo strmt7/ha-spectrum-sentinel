@@ -100,26 +100,29 @@ def make_frame(blocks, source, center, rate, measured_at, *, unit="dBFS"):
     return window.frame(source, center, rate, measured_at, unit=unit)
 
 
-class StreamDeactivationError(OSError):
-    """The RX stream must be closed rather than activated again."""
+class StreamLifecycleError(OSError):
+    """The stream cannot be reused after a failed state transition."""
+
+
+def _transition(method, stream, action):
+    message = f"Could not {action} RX stream"
+    try:
+        status = method(stream)
+    except (OSError, RuntimeError, TypeError, ValueError) as error:
+        raise StreamLifecycleError(message) from error
+    if type(status) is not int:
+        raise StreamLifecycleError(f"{message} (invalid status)")
+    if status != 0:
+        raise StreamLifecycleError(f"{message} (code {status})")
 
 
 @contextmanager
 def active_stream(device, stream):
-    status = device.activateStream(stream)
-    if status != 0:
-        raise OSError(f"Could not activate RX stream (code {status})")
+    _transition(device.activateStream, stream, "activate")
     try:
         yield
     finally:
-        try:
-            status = device.deactivateStream(stream)
-        except (OSError, RuntimeError) as error:
-            raise StreamDeactivationError("Could not deactivate RX stream") from error
-        if status != 0:
-            raise StreamDeactivationError(
-                f"Could not deactivate RX stream (code {status})"
-            )
+        _transition(device.deactivateStream, stream, "deactivate")
 
 
 def _check_iq_components(values):

@@ -793,6 +793,9 @@ and changes outside the collector remain unverified.
 [Native sample scale](receiver-compatibility-testing.md#native-sample-scale)
 now covers non-unit CF32 burst and continuous driver doubles. The native
 fixture also supplies a malformed list containing a valid first choice.
+[Stream lifecycle checks](receiver-compatibility-testing.md#stream-lifecycle)
+cover invalid handles, start and stop failures and withholding a single frame
+through close. The virtual module exercises failed activation and close.
 
 **Receiver maintainer, device-free.** Use the
 [existing hardware-independent strategy](receiver-compatibility-testing.md).

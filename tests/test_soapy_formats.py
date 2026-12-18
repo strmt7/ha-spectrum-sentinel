@@ -213,6 +213,112 @@ class SoapyFormatTests(unittest.TestCase):
                 self.assertEqual(events, ["start", "stop"] * attempts + ["close"])
                 self.assertEqual(stdout.getvalue(), "")
 
+    def test_missing_handle_stops_before_activation_or_close(self):
+        for result in (None, RuntimeError("setup")):
+            device = NativeDevice()
+            library, argv = self.receiver_cli(device)
+            with (
+                self.subTest(result=result),
+                patch.dict(sys.modules, {"SoapySDR": library}),
+                patch.object(device, "setupStream", side_effect=[result]) as setup,
+                patch.object(device, "activateStream") as start,
+                patch.object(device, "closeStream") as close,
+                redirect_stdout(io.StringIO()) as stdout,
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(soapy_rx.main(argv), 1)
+                setup.assert_called_once()
+                start.assert_not_called()
+                close.assert_not_called()
+                self.assertEqual(stdout.getvalue(), "")
+
+    def test_activation_failure_is_terminal_before_any_read(self):
+        for options in ([], ["--continuous"], ["--once"]):
+            for status in (
+                -1,
+                False,
+                0.0,
+                None,
+                OSError("start"),
+                RuntimeError("start"),
+            ):
+                device = NativeDevice()
+                library, argv = self.receiver_cli(device)
+                with (
+                    self.subTest(options=options, status=status),
+                    patch.dict(sys.modules, {"SoapySDR": library}),
+                    patch.object(
+                        device, "activateStream", side_effect=[status]
+                    ) as start,
+                    patch.object(device, "readStream") as read,
+                    patch.object(device, "closeStream") as close,
+                    patch.object(
+                        soapy_rx.time, "sleep", side_effect=KeyboardInterrupt
+                    ) as sleep,
+                    redirect_stdout(io.StringIO()) as stdout,
+                    redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    self.assertEqual(soapy_rx.main(argv + options), 1)
+                    start.assert_called_once()
+                    read.assert_not_called()
+                    sleep.assert_not_called()
+                    self.assertEqual(device.stops, 0)
+                    close.assert_called_once_with("fixture-rx")
+                    self.assertEqual(stdout.getvalue(), "")
+                    self.assertIn("Could not activate RX stream", stderr.getvalue())
+
+    def test_single_report_waits_for_confirmed_cleanup(self):
+        for options in (["--once"], ["--once", "--continuous"]):
+            for stop_status, close_error in (
+                (0, None),
+                (-1, None),
+                (False, None),
+                (0.0, None),
+                (RuntimeError("stop"), None),
+                (0, RuntimeError("close")),
+            ):
+                device = NativeDevice()
+                library, argv = self.receiver_cli(device)
+                events = []
+
+                def record_stop(_, events=events, status=stop_status):
+                    events.append("stop")
+                    if isinstance(status, Exception):
+                        raise status
+                    return status
+
+                def record_close(_, events=events, error=close_error):
+                    events.append("close")
+                    if error:
+                        raise error
+
+                with (
+                    self.subTest(options=options, stop=stop_status, close=close_error),
+                    patch.dict(sys.modules, {"SoapySDR": library}),
+                    patch.object(device, "deactivateStream", side_effect=record_stop),
+                    patch.object(device, "closeStream", side_effect=record_close),
+                    patch.object(
+                        soapy_rx,
+                        "make_output",
+                        return_value=lambda _, events=events: events.append("publish"),
+                    ),
+                    redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    success = (
+                        type(stop_status) is int
+                        and stop_status == 0
+                        and close_error is None
+                    )
+                    self.assertEqual(soapy_rx.main(argv + options), 0 if success else 1)
+                    self.assertEqual(
+                        events, ["stop", "close"] + (["publish"] if success else [])
+                    )
+                    if not success:
+                        self.assertIn(
+                            "close RX" if close_error else "deactivate RX",
+                            stderr.getvalue(),
+                        )
+
     def test_periodic_capture_never_reuses_a_stream_after_deactivation_fails(self):
         device = NativeDevice()
         library, argv = self.receiver_cli(device)

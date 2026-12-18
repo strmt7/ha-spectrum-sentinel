@@ -6,7 +6,7 @@ import math
 import re
 import sys
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from importlib import import_module
 from itertools import islice
 from numbers import Real
@@ -18,8 +18,8 @@ from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from .continuous import (
     MAX_CONSECUTIVE_GAPS,
     LatestPublisher,
-    StreamDeactivationError,
     StreamFormat,
+    StreamLifecycleError,
     continuous_frames,
     integer_midpoint,
     make_frame,
@@ -258,6 +258,23 @@ def burst_reference(channel, gain_db, sample_format, stages=()):
     return hashlib.sha256(settings.encode("ascii")).hexdigest()[:32]
 
 
+@contextmanager
+def _rx_stream(device, rx, sample_format, channel):
+    try:
+        stream = device.setupStream(rx, sample_format.name, [channel])
+    except (OSError, RuntimeError, TypeError, ValueError) as error:
+        raise StreamLifecycleError("Could not set up RX stream") from error
+    if stream is None:
+        raise StreamLifecycleError("Missing RX stream handle")
+    try:
+        yield stream
+    finally:
+        try:
+            device.closeStream(stream)
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            raise StreamLifecycleError("Could not close RX stream") from error
+
+
 def _stream(soapy, device, stream, args, center, rate, output, sample_format):
     def report_gap(error):
         print(f"Dropped RX window: {error}", file=sys.stderr)
@@ -276,11 +293,55 @@ def _stream(soapy, device, stream, args, center, rate, output, sample_format):
     )
     if args.once:
         with closing(frames):
-            output(next(frames))
-        return 0
+            return next(frames)
     with LatestPublisher(output, max_age_s=args.window_s) as publisher, closing(frames):
         for frame in frames:
             publisher.offer(frame)
+
+
+def _bursts(
+    soapy, device, stream, args, center, rate, submit, sample_format, reference
+):
+    blocks = np.empty((args.averages, args.fft_size), dtype=np.complex64)
+    consecutive_gaps = 0
+    while True:
+        started = time.monotonic()
+        try:
+            read_burst(
+                soapy,
+                device,
+                stream,
+                blocks,
+                rate=rate,
+                sample_format=sample_format,
+            )
+            consecutive_gaps = 0
+        except OSError as err:
+            consecutive_gaps += 1
+            if args.once or isinstance(err, StreamLifecycleError):
+                raise
+            print(f"Snapshot not delivered: {err}", file=sys.stderr)
+            if consecutive_gaps >= MAX_CONSECUTIVE_GAPS:
+                raise OSError(
+                    f"RX stopped after {consecutive_gaps} consecutive incomplete bursts"
+                ) from err
+        else:
+            frame = make_frame(
+                blocks,
+                args.source,
+                center,
+                rate,
+                time.time(),
+                unit=sample_format.unit,
+            )
+            frame["acquisition"]["reference_id"] = reference
+            if args.once:
+                return frame
+            try:
+                submit(frame)
+            except OSError as err:
+                print(f"Snapshot not delivered: {err}", file=sys.stderr)
+        time.sleep(max(0, args.interval - (time.monotonic() - started)))
 
 
 def main(argv=None, *, dedicated_snapshot=False):
@@ -445,62 +506,33 @@ def main(argv=None, *, dedicated_snapshot=False):
             )
     except ValueError as error:
         parser.error(str(error))
-    stream = device.setupStream(rx, sample_format.name, [channel])
     try:
-        if args.continuous:
-            return _stream(
-                soapy, device, stream, args, center, rate, submit, sample_format
-            )
-        blocks = np.empty((args.averages, args.fft_size), dtype=np.complex64)
-        consecutive_gaps = 0
-        while True:
-            started = time.monotonic()
-            try:
-                read_burst(
+        with _rx_stream(device, rx, sample_format, channel) as stream:
+            if args.continuous:
+                frame = _stream(
+                    soapy, device, stream, args, center, rate, submit, sample_format
+                )
+            else:
+                frame = _bursts(
                     soapy,
                     device,
                     stream,
-                    blocks,
-                    rate=rate,
-                    sample_format=sample_format,
+                    args,
+                    center,
+                    rate,
+                    submit,
+                    sample_format,
+                    reference,
                 )
-                consecutive_gaps = 0
-            except OSError as err:
-                consecutive_gaps += 1
-                print(f"Snapshot not delivered: {err}", file=sys.stderr)
-                if args.once or isinstance(err, StreamDeactivationError):
-                    return 1
-                if consecutive_gaps >= MAX_CONSECUTIVE_GAPS:
-                    raise OSError(
-                        f"RX stopped after {consecutive_gaps} consecutive incomplete bursts"
-                    ) from err
-            else:
-                try:
-                    frame = make_frame(
-                        blocks,
-                        args.source,
-                        center,
-                        rate,
-                        time.time(),
-                        unit=sample_format.unit,
-                    )
-                    frame["acquisition"]["reference_id"] = reference
-                    submit(frame)
-                except OSError as err:
-                    print(f"Snapshot not delivered: {err}", file=sys.stderr)
-                    if args.once:
-                        return 1
-                else:
-                    if args.once:
-                        return 0
-            time.sleep(max(0, args.interval - (time.monotonic() - started)))
+        # A single report can wait for both deactivation and close.
+        if args.once:
+            submit(frame)
+        return 0
     except KeyboardInterrupt:
         return 130 if dedicated_snapshot else 0
     except OSError as err:
         print(f"Receiver stopped: {err}", file=sys.stderr)
         return 1
-    finally:
-        device.closeStream(stream)
 
 
 if __name__ == "__main__":

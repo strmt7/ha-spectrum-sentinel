@@ -31,6 +31,31 @@ boundary catches problems a Python mock cannot.[2][4] The fixture's data is
 generated in memory. The production image contains neither this driver nor
 a compiler.
 
+## Stream lifecycle
+
+The [SoapySDR interface](https://github.com/pothosware/SoapySDR/blob/soapy-sdr-0.8.1/include/SoapySDR/Device.hpp)
+defines integer status for activation and deactivation. Closing a stream
+returns void. Driver internals differ. [SoapyUHD](https://github.com/pothosware/SoapyUHD/blob/master/SoapyUHDDevice.cpp)
+issues a stream command while [SoapyHackRF](https://github.com/pothosware/SoapyHackRF/blob/master/HackRF_Streaming.cpp)
+tracks transceiver state. A successful call alone cannot verify physical
+recovery. See the [Python wrapper](https://github.com/pothosware/SoapySDR/blob/master/swig/python/SoapySDR.in.i)
+and [source receipts](evidence/rx-1/stream-receipts.json).
+
+The optional collector requires a handle and integer zero for start and
+stop. A rejected start ends capture immediately and closes the handle once.
+Only a confirmed start leads to deactivation. A failed stop or close also
+ends the run. The five-attempt limit for incomplete reads never authorizes
+retrying a failed state transition. A driver that hangs inside a call still
+needs external supervision.
+
+For a single burst or one continuous window, output waits until the close
+call returns normally. Long-running capture publishes during the session
+and cannot retract previously delivered frames. The Python CLI tests check
+both modes, including Boolean and floating-point zeros. The isolated native
+fixture uses `failed_start` to reject activation before reading and
+`failed_close` to throw after deactivation. Each must close once and leave
+standard output empty. These profiles extend the historical RX-1 matrix.
+
 ## Native sample scale
 
 A receiver can offer a stream through conversion. For example,
