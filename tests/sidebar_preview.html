@@ -53,6 +53,13 @@
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [] }], ble: { state: 'no_scanner', count: null }, trends: [], receiver_paths: { version: 1, rows: [] } } : overview;
+    if (mode === 'mesh') {
+      data.mesh_history = Array.from({ length: 40 }, (_, i) => ({
+        at: now - (39 - i) * 30, zigbee: i >= 32 ? 'partial' : 'reported',
+        zwave: i >= 12 && i < 17 ? 'unavailable' : 'reported',
+        matter: i < 8 ? 'not_loaded' : 'reported', thread_router: 'loaded',
+      }));
+    }
     if (mode === 'coverage') {
       data.receiver_paths = { version: 1, rows: [
         { ...overview.receiver_paths.rows[0], coverage: 'partial', loaded: 1, eligible: 2 },

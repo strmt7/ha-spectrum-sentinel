@@ -102,10 +102,15 @@ class SignalReports:
         )
         if dbm is None:
             if old is not None:
+                if valid_time and report_at < old.seen_at:
+                    return
                 old.signal_dbm = None
                 # Block replays without dating the last good value to an outage.
                 if valid_time:
                     old.seen_at = max(old.seen_at, report_at)
+            elif valid_time and key in self._retired:
+                # A replacement owner's outage also supersedes earlier writes.
+                self._retired[key] = max(self._retired[key], report_at)
             return
         if not valid_time or (old is not None and report_at <= old.seen_at):
             return

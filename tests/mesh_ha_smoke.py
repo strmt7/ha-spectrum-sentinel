@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import time
 from datetime import UTC, datetime
+from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,7 +122,78 @@ def seed_matter(hass, session):
     return seeded_entry(hass, "matter", runtime)
 
 
+def check_models(hass, entries, module):
+    """Probe only the native caches already constructed in this harness."""
+    zha, zwave, matter, router = entries
+    gateway = hass.data[DATA_ZHA].gateway_proxy.gateway
+    [device] = gateway.devices.values()
+    packet = device._zigpy_device
+    packet.rssi, packet.lqi = None, None
+    assert module.zha_row(gateway)["state"] == "no_data"
+    packet.rssi, packet.lqi = -90, 0
+    assert module.zha_row(gateway)["lqi"] == (0, 0)
+    packet.rssi, packet.lqi = -68, 142
+    controller = zwave.runtime_data.client.driver.controller
+    original = controller.data
+    try:
+        # A failed model update replaces the raw map before constructing statistics.
+        try:
+            controller.update({"statistics": {"messagesRX": 99}})
+        except KeyError:
+            pass
+        else:
+            raise AssertionError("Unexpected statistics contract")
+        assert module.zwave_row(controller, 1)["state"] == "no_data", (
+            "stale typed counters"
+        )
+        controller.update({})
+        assert module.zwave_row(controller, 1)["state"] == "no_data"
+        controller.update({"statistics": {**original["statistics"], "messagesTX": 0}})
+        row = module.zwave_row(controller, 1)
+        assert row["tx"] == row["rx"] == 0 and "delta" not in row
+    finally:
+        controller.update(original)
+
+    client = matter.runtime_data.adapter.matter_client
+    original_nodes = client._nodes
+
+    class Oversized(dict):
+        def values(self):
+            raise AssertionError("Over-budget node collection traversed")
+
+    try:
+        client._nodes = Oversized.fromkeys(range(module.MAX_NODES + 1))
+        [row] = module._read_matter(None, [matter])
+        assert row["state"] == "partial"
+        client._nodes = None
+        [row] = module._read_matter(None, [matter])
+        assert row["state"] == "unavailable"
+    finally:
+        client._nodes = original_nodes
+
+    attributes = original_nodes[1].node_data.attributes
+    for value, expected in ((0, (0, 0)), (None, None), (True, None), (12, (12, 12))):
+        attributes["0/53/36"] = value
+        thread = next(module._read_matter(None, [matter]))
+        assert thread.get("cca_errors") == expected and "delta" not in thread
+
+    assert module._read_otbr(None, [router]) == (
+        {"family": "thread_router", "state": "loaded", "routers": 1},
+    )
+    assert zha.state is config_entries.ConfigEntryState.LOADED
+    print(
+        "PASS: native Z-Wave replacement, Matter limits, missing fields and counter resets"
+    )
+
+
 async def exercise(hass):
+    for package, expected in (
+        ("homeassistant", "2026.12.2"),
+        ("zha", "2.5.2"),
+        ("zwave-js-server-python", "0.75.0"),
+        ("matter-python-client", "1.6.1"),
+    ):
+        assert version(package) == expected, (package, version(package))
     await hass.async_start()
     async with ClientSession() as client:
         fixture_entries = [
@@ -145,6 +217,11 @@ async def exercise(hass):
             assert created["type"] == "create_entry"
             entry = created["result"]
             assert entry.state is config_entries.ConfigEntryState.LOADED
+            from custom_components.spectrum_observatory import (
+                mesh_observations as module,
+            )
+
+            check_models(hass, fixture_entries, module)
             async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
                 # Core makes the first account the owner irrespective of its group.
                 async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
@@ -157,6 +234,14 @@ async def exercise(hass):
                     row["family"]: row
                     for row in snapshot["receiver_paths"]["rows"]
                     if row["kind"] == "mesh_cache"
+                }
+                [first] = snapshot["mesh_history"]
+                assert first == {
+                    "at": rows["zigbee"]["at"],
+                    "zigbee": "reported",
+                    "zwave": "reported",
+                    "matter": "reported",
+                    "thread_router": "loaded",
                 }
                 assert set(rows) == {
                     "zigbee",
@@ -209,6 +294,14 @@ async def exercise(hass):
                         mixed = await ws_call(
                             admin, next(ids), f"{DOMAIN}/snapshot", view="summary"
                         )
+                        family = {
+                            "zha": "zigbee",
+                            "zwave_js": "zwave",
+                            "matter": "matter",
+                            "otbr": "thread_router",
+                        }[domain]
+                        assert mixed["mesh_history"][-1][family] == "partial"
+                        assert mixed["alarm"] is None
                         partial = [
                             row
                             for row in mixed["receiver_paths"]["rows"]
@@ -251,6 +344,7 @@ async def exercise(hass):
                     for r in snapshot["receiver_paths"]["rows"]
                     if r["kind"] == "mesh_cache"
                 ]
+                assert "mesh_history" not in snapshot
                 assert row["state"] == "disabled" and row["basis"] is None
                 print(
                     "PASS: saved mesh opt-out reloaded cleanly and hid all companion values"

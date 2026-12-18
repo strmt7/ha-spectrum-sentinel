@@ -254,6 +254,31 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+MESH_HISTORY = """
+const next = arguments[arguments.length - 1];
+const panel = loadFixture('mesh', true);
+const root = panel.shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  root.querySelector('#tab-sources').click();
+  await frame();
+  const section = root.querySelector('#mesh-history');
+  const cursor = root.querySelector('#mesh-cursor');
+  cursor.focus({preventScroll:true});
+  section.scrollIntoView({block:'center',behavior:'instant'});
+  await frame();
+  const box = section.getBoundingClientRect();
+  const marks = [...section.querySelectorAll('i')];
+  if (root.activeElement !== cursor || !cursor.getAttribute('aria-valuetext')?.includes('Partial check') ||
+      marks.length !== 160 || marks.some(mark => mark.getBoundingClientRect().width < 2) ||
+      box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight ||
+      section.scrollWidth > section.clientWidth + 1) return next('Invalid availability layout');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -381,6 +406,14 @@ def exercise(root, session, output):
     print(
         "PASS: keyboard navigation and partial coverage at 125% root text with reduced motion"
     )
+
+    result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "mesh-large-text-phone.png").write_bytes(
+        screenshot(root, session, width, height)
+    )
+    print("PASS: mesh availability with 40 checks on phone at 125% root text")
 
 
 def main():

@@ -156,6 +156,16 @@ class SignalReportTests(unittest.TestCase):
         self.write(value="nan")
         self.assertEqual(self.book.summary(STEADY)[0]["state"], "unavailable")
 
+    def test_old_outage_and_reassigned_write_cannot_replace_newer_state(self):
+        self.write()
+        self.write(value="unavailable", report_at=NOW - 1)
+        self.assertEqual(self.book.summary(STEADY)[0]["signal_dbm"], -61.5)
+        self.write(owner="new", value="unavailable", report_at=NOW + 2, now=NOW + 2)
+        self.write(owner="new", report_at=NOW + 1, now=NOW + 3)
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(owner="new", report_at=NOW + 3, now=NOW + 3)
+        self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 2")
+
     def test_owner_change_discards_history_before_validation_or_replay_checks(self):
         self.write()
         self.write(owner="replacement")

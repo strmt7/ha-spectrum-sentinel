@@ -79,6 +79,8 @@ def build_snapshot(runtime, now, steady, source=None, sweep_source=None, *, view
             else ({"state": "disabled"},)
         ),
     )
+    if runtime.mesh is not None:
+        data["mesh_history"] = runtime.mesh.history(steady)
     if view is not None:
         data["view"] = view
     return data

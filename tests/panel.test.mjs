@@ -1043,6 +1043,35 @@ test('partial mesh coverage keeps loaded values and explains missing entries', a
   assert.match(root.querySelector('#overview-mesh').textContent, /partial/i);
 });
 
+test('mesh availability follows the selected check until eviction and clears on logout', async t => {
+  const point = (index, zigbee) => ({ at: empty.at + index * 30, zigbee, matter: 'not_configured', thread_router: 'loaded' });
+  let history = [point(-3, 'unavailable'), point(-2, 'partial'), point(-1, 'reported')];
+  const { root, setViewer } = mount(t, () => ({ ...empty, mesh_history: history }));
+  await tick();
+  const tracks = root.querySelector('#mesh-tracks');
+  const control = root.querySelector('#mesh-cursor');
+  assert.equal(tracks.children.length, 2);
+  assert.equal(control.value, '2');
+  control.value = '1';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(control.getAttribute('aria-valuetext'), /Zigbee Partial check.*Thread router Integration loaded/);
+  history = [...history.slice(1), point(0, 'reported')];
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(control.value, '0');
+  history = history.slice(1);
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.equal(control.value, '1');
+  assert.equal(tracks.querySelectorAll('[data-selected]').length, 2);
+  assert.doesNotMatch(tracks.textContent, /MHz|dBm|Matter/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(tracks.childElementCount, 0);
+  assert.equal(control.hasAttribute('aria-valuetext'), false);
+  assert.equal(root.querySelector('#mesh-history').hidden, true);
+});
+
 test('mesh sources show cached units and never imply measured spectrum', async t => {
   const observation = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'reported', basis: 'cache_check', at: empty.at + 60, check_age_s: 5 };
   let paths = pathView(

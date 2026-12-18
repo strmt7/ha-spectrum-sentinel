@@ -61,10 +61,11 @@ class MeshObservationTests(unittest.TestCase):
             ),
         )
         ctrl = Obj(
-            data={"statistics": {}},
+            data={"statistics": {"messagesTX": 0, "messagesRX": 8}},
             statistics=stats,
             get_background_rssi=Mock(side_effect=AssertionError("No new RX work")),
         )
+        stats.data = ctrl.data["statistics"]
         self.assertEqual(
             zwave_row(ctrl, 1),
             {
@@ -114,6 +115,72 @@ class MeshObservationTests(unittest.TestCase):
             matter_rows([endpoint_record({})]),
             ({"family": "matter", "state": "no_data"},),
         )
+
+    def test_history_is_provider_scoped_bounded_and_expires_without_replay(self):
+        loaded = Obj(state="loaded")
+        entries = [loaded]
+
+        def lookup(domain, **kwargs):
+            return entries if domain == "otbr" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+        for tick in range(41):
+            cache.refresh(at=1000 + tick * 30, steady=tick * 30)
+        rows = cache.history(1200)
+        self.assertEqual(len(rows), 40)
+        self.assertEqual(
+            rows[0],
+            {
+                "at": 1030,
+                "zigbee": "not_configured",
+                "matter": "not_configured",
+                "zwave": "not_configured",
+                "thread_router": "loaded",
+            },
+        )
+        rows[-1].clear()
+        cache.refresh(at=2229, steady=1229)
+        self.assertEqual(cache.history(1229)[-1]["at"], 2200)
+        entries.append(Obj(state="setup_retry"))
+        cache.refresh(at=2230, steady=1230)
+        self.assertEqual(cache.history(1230)[-1]["thread_router"], "partial")
+        self.assertEqual(cache.history(1305), [])
+        cache.refresh(at=2305, steady=1305)
+        self.assertEqual(len(cache.history(1305)), 1)
+        cache.refresh(at=2337, steady=1335)
+        self.assertEqual(len(cache.history(1335)), 2)
+        cache.refresh(at=2370, steady=1365)
+        self.assertEqual(len(cache.history(1365)), 1)
+        cache.refresh(at=1000, steady=5)
+        self.assertEqual(len(cache.history(5)), 1)
+
+    def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
+        client = Obj(
+            connection=Obj(connected=True),
+            _nodes={1: endpoint_record({"0/53/0": 11, "0/54/4": -64})},
+        )
+        bridge = Obj(
+            state="loaded", runtime_data=Obj(adapter=Obj(matter_client=client))
+        )
+        entries = [bridge, Obj(state="loaded", runtime_data=Obj())]
+        cache = MeshCache(
+            Obj(
+                config_entries=Obj(
+                    async_entries=lambda domain, **kw: (
+                        entries if domain == "matter" else []
+                    )
+                )
+            )
+        )
+        cache.refresh(at=100, steady=0)
+        self.assertEqual(cache.history(0)[0]["matter"], "partial")
+        entries.pop()
+        cache.refresh(at=130, steady=30)
+        self.assertEqual(cache.history(30)[-1]["matter"], "reported")
+        client._nodes = {}
+        cache.refresh(at=160, steady=60)
+        self.assertEqual(cache.history(60)[-1]["matter"], "no_data")
+        self.assertNotIn("-64", repr(cache.history(60)))
 
     def test_mesh_check_expiry_hides_numbers_and_throttles_reads(self):
         entries = Mock(return_value=[])

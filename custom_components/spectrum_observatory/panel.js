@@ -329,6 +329,16 @@
       .coverage { margin-top: 16px; }
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
+      #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
+      .mesh-track { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+      .mesh-track > span { color: var(--muted); text-align: right; }
+      .mesh-band { display: flex; gap: 2px; grid-column: 1 / -1; height: 20px; align-items: center; }
+      .mesh-band i { flex: 1; background: var(--muted); height: 3px; border-radius: 2px; }
+      .mesh-band i[data-state="reported"], .mesh-band i[data-state="loaded"] { background: var(--positive); height: 14px; }
+      .mesh-band i[data-state="partial"] { background: var(--alert); height: 8px; }
+      .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
+      #mesh-history input { width: 100%; margin: 8px 0; accent-color: var(--wave); }
+      #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
       #paths-table td { vertical-align: top; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary { cursor: pointer; font-weight: 650; }
@@ -536,6 +546,14 @@
         <div class="scroller" tabindex="0" aria-label="External radio telemetry by source">
           <table><thead><tr><th scope="col">Source</th><th scope="col">Medium</th><th scope="col">Reported channel</th><th scope="col">Observations</th><th scope="col">Last report</th></tr></thead><tbody id="radio-rows"></tbody></table>
         </div>
+      </section>
+      <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
+        <h2 id="mesh-title">Mesh availability</h2>
+        <p class="muted subtle">Each mark is one cache check, oldest first. Tall marks show data or a loaded router entry. Short marks show partial coverage. Dashes show no reading.</p>
+        <div id="mesh-tracks"></div>
+        <label for="mesh-cursor">Inspect a cache check</label>
+        <input id="mesh-cursor" type="range" min="0" max="0" step="1" value="0">
+        <output id="mesh-readout" for="mesh-cursor"></output>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
         <h2 id="coverage-title">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
@@ -754,6 +772,8 @@
     #lastSource;
     #activity;
     #signals;
+    #meshAt;
+    #meshRows = [];
 
     constructor() {
       super();
@@ -801,6 +821,10 @@
       this.$('wifi-select').addEventListener('change', event => {
         this.#wifiSelection = event.target.value;
         this.#wifi(this.#data?.wifi_sources ?? []);
+      });
+      this.$('mesh-cursor').addEventListener('input', event => {
+        this.#meshAt = this.#meshRows[Number(event.target.value)]?.at;
+        this.#drawMesh();
       });
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('peak-toggle').addEventListener('change', () => {
@@ -1102,6 +1126,9 @@
       this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
       this.#text('ble-median', dbm(recent.median_dbm));
       this.#text('ble-peak', dbm(recent.strongest_dbm));
+      this.#meshRows = online && this.#evidenceViewer && Array.isArray(data.mesh_history)
+        ? data.mesh_history.slice(-40).filter(row => Number.isFinite(row?.at) && row.at <= data.at && data.at - row.at < 1200) : [];
+      this.#drawMesh();
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
@@ -1454,6 +1481,50 @@
       }));
       if (!rows.length && (fromTable || lostSave)) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostSave)) (restoreFocus ?? table).focus({ preventScroll: true });
+    }
+
+    #drawMesh() {
+      const rows = this.#meshRows;
+      const control = this.$('mesh-cursor');
+      const tracks = this.$('mesh-tracks');
+      const families = [['zigbee', 'Zigbee'], ['zwave', 'Z-Wave'], ['matter', 'Matter'], ['thread_router', 'Thread router']]
+        .filter(([key]) => rows.some(row => pathState.has(row[key]) && row[key] !== 'not_configured'));
+      const visible = families.length > 0 && rows.length > 1;
+      this.$('mesh-history').hidden = !visible;
+      tracks.replaceChildren();
+      if (!visible) {
+        this.#meshAt = undefined;
+        control.max = control.value = '0';
+        control.removeAttribute('aria-valuetext');
+        this.#text('mesh-readout', '');
+        return;
+      }
+      const previous = rows.findIndex(row => row.at === this.#meshAt);
+      if (previous < 0) this.#meshAt = undefined;
+      const selected = previous < 0 ? rows.length - 1 : previous;
+      control.max = String(rows.length - 1);
+      control.value = String(selected);
+      const time = fmtTime(rows[selected].at);
+      const labels = [time];
+      for (const [key, name] of families) {
+        const track = element('div', '');
+        track.className = 'mesh-track';
+        const band = element('div', '');
+        band.className = 'mesh-band';
+        band.setAttribute('aria-hidden', 'true');
+        for (const [index, row] of rows.entries()) {
+          const mark = element('i', '');
+          if (pathState.has(row[key])) mark.dataset.state = row[key];
+          mark.toggleAttribute('data-selected', index === selected);
+          band.append(mark);
+        }
+        const state = pathState.get(rows[selected][key]) ?? 'Unknown';
+        labels.push(name + ' ' + state);
+        track.append(element('strong', name), element('span', state), band);
+        tracks.append(track);
+      }
+      control.setAttribute('aria-valuetext', labels.join(' · '));
+      this.#text('mesh-readout', time + ' · Check ' + (selected + 1) + ' of ' + rows.length);
     }
 
     #receiverPaths(report, now, emptyText) {

@@ -4,11 +4,14 @@ These adapters never start a companion integration, subscribe to a device,
 request RF statistics, or turn a cache check into a sample timestamp.
 """
 
+from collections import deque
 from collections.abc import Mapping
 from itertools import islice
 
 CHECK_INTERVAL = 30
 CHECK_TTL = 75
+HISTORY_SECONDS = 20 * 60
+HISTORY_LIMIT = HISTORY_SECONDS // CHECK_INTERVAL
 MAX_BRIDGES = 4
 MAX_NODES = 256
 MAX_ENDPOINTS = 16
@@ -76,9 +79,14 @@ def zwave_row(controller, slot):
     source = f"Controller {slot}"
     # The client library constructs a default all-zero Statistics object before
     # the server provides data. A real zero report has an actual statistics map.
-    if not isinstance(controller.data.get("statistics"), Mapping):
+    raw = controller.data.get("statistics")
+    if not isinstance(raw, Mapping) or not raw:
         return _row("zwave", "no_data", source=source)
     stats = controller.statistics
+    # The client installs raw data before constructing the typed statistics.
+    # A rejected update can leave the old model alongside a newer mapping.
+    if getattr(stats, "data", None) is not raw:
+        return _row("zwave", "no_data", source=source)
     values = {
         field: number
         for attr, field in _ZWAVE_COUNTERS
@@ -192,10 +200,16 @@ def _read_matter(_hass, entries):
         try:
             client = entry.runtime_data.adapter.matter_client
             if client.connection.connected is True:
-                yield from (
-                    {**row, "source": source} for row in matter_rows(client.get_nodes())
-                )
-                continue
+                # matter-python-client 1.6.1 get_nodes() copies the entire map.
+                # Check the cache shape and size before even requesting values.
+                nodes = getattr(client, "_nodes", None)
+                if isinstance(nodes, Mapping):
+                    if len(nodes) > MAX_NODES:
+                        yield _row("matter", "partial", source=source)
+                    else:
+                        for row in matter_rows(nodes.values()):
+                            yield {**row, "source": source}
+                    continue
         except _ACCESS_ERRORS:
             pass
         yield _row("matter", "unavailable", source=source)
@@ -214,13 +228,22 @@ _PROVIDERS = (
 )
 
 
+def _availability(rows):
+    """Fold one provider check across bridges, never across sample times."""
+    states = {row["state"] for row in rows}
+    if len(states) != 1 or any(row.get("coverage") == "partial" for row in rows):
+        return "partial"
+    return next(iter(states), "unavailable")
+
+
 class MeshCache:
-    """Retain only the last bounded, read-only check, with monotonic expiry."""
+    """Keep the latest diagnostics and a short history of provider states only."""
 
     def __init__(self, hass):
         self._hass = hass
         self._checked = None
         self._rows = ()
+        self._history = deque(maxlen=HISTORY_LIMIT)
 
     def _read(self, domain, family, provider):
         try:
@@ -263,10 +286,32 @@ class MeshCache:
     def refresh(self, *, at, steady):
         if self._checked is not None and 0 <= steady - self._checked < CHECK_INTERVAL:
             return
-        self._rows = tuple(
-            {**row, "at": at} for args in _PROVIDERS for row in self._read(*args)
-        )
+        rows = []
+        check = {"at": at}
+        for domain, family, provider in _PROVIDERS:
+            readings = self._read(domain, family, provider)
+            rows.extend({**row, "at": at} for row in readings)
+            check[family] = _availability(readings)
+        if self._history:
+            last, previous = self._history[-1]
+            elapsed = steady - last
+            if not 0 < elapsed < CHECK_TTL or abs(at - previous["at"] - elapsed) > 2:
+                self._history.clear()
+        while self._history and steady - self._history[0][0] >= HISTORY_SECONDS:
+            self._history.popleft()
+        self._history.append((steady, check))
+        self._rows = tuple(rows)
         self._checked = steady
+
+    def history(self, steady):
+        """Return anonymous check states only while the latest check is current."""
+        if self._checked is None or not 0 <= steady - self._checked < CHECK_TTL:
+            return []
+        return [
+            point.copy()
+            for end, point in self._history
+            if steady - end < HISTORY_SECONDS
+        ]
 
     def rows(self, steady):
         if self._checked is None:
