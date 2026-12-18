@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://www.bastibl.net/ath9k-spectrum-scanning/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f67c86cd49f9d66380e032db780c8a9c7b63bb02f933275865b66798f990e7e",
+    "chars": 5650,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath9k.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "ef9c4a34aaeb59226a369aea65964937a77a2f1d2841e8bc6ba3a1da46728300",
+    "chars": 51448,
+    "reviewable": true
+  },
+  {
+    "url": "https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath9k/spectral_scan.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "27dedc174bb92baaad2fefcba53eabfe416fceb89f07b01a583791be8c39e9d2",
+    "chars": 34653,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/simonwunderlich/FFT_eval",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0f8f40a54207485f18a0124b7491fc6004a10aae05ef756552c483b89643d479",
+    "chars": 17549,
+    "reviewable": true
+  }
+]

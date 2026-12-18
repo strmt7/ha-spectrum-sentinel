@@ -2115,60 +2115,90 @@ async def run(config_dir):
                     )
                     values = bytearray([8] * 128)
                     values[70] = 80
-                    await asyncio.to_thread(
-                        wifi_dump.write_bytes,
-                        struct.pack(">BH", 3, len(header) + len(values))
-                        + header
-                        + values,
-                    )
-                    wifi_fft = await asyncio.create_subprocess_exec(
-                        sys.executable,
-                        "-B",
-                        "-m",
-                        "collectors.ath_fft",
-                        "survey",
-                        "--capture",
-                        str(wifi_dump),
-                        "--index",
-                        "0",
-                        "--source",
-                        "chipset_fixture",
-                        "--recorded-at",
-                        captured.isoformat().replace("+00:00", "Z"),
-                        "--ha-url",
-                        ORIGIN,
-                        "--allow-insecure-loopback",
-                        cwd=SRC,
-                        env={**os.environ, "SPECTRUM_COLLECTOR_KEY": key},
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-                    try:
-                        async with asyncio.timeout(10):
-                            _, errors = await wifi_fft.communicate()
-                    except TimeoutError:
-                        if wifi_fft.returncode is None:
-                            wifi_fft.kill()
-                        await wifi_fft.communicate()
-                        raise
-                    assert wifi_fft.returncode == 0, errors.decode(errors="replace")
-                    wifi_view = await ws_call(
-                        admin,
-                        next(admin_ids),
-                        DOMAIN + "/snapshot",
-                        sweep_source="chipset_fixture",
-                    )
-                    fft = wifi_view["sweep"]
-                    assert (
-                        fft["backend"] == "ath10k_fft"
-                        and fft["unit"] == "dB relative"
-                        and fft["bin_count"] == 128
-                        and fft["peak_db"] == 0
-                        and fft["peak_hz"] == 5_181_031_250
-                        and fft["measured_at"] == captured.timestamp()
-                    ), fft
-                    assert wifi_view["alarm"] is None and not wifi_view["power_sources"]
+                    ht40_bins = bytearray([8] * 128)
+                    ht40_bins[60] = 40
+                    ht40_bins[63:66] = bytes([255] * 3)
+                    ht40_bins[70] = 80
+                    ht40 = struct.pack(">BHBH20xB", 2, 152, 3, 2442, 3) + ht40_bins
+                    for backend, raw, half_args, bins, peak in (
+                        (
+                            "ath10k_fft",
+                            struct.pack(">BH", 3, len(header) + len(values))
+                            + header
+                            + values,
+                            (),
+                            128,
+                            5_181_031_250,
+                        ),
+                        (
+                            "ath9k_ht40_lower",
+                            ht40,
+                            ("--half", "lower"),
+                            63,
+                            2_450_625_000,
+                        ),
+                        (
+                            "ath9k_ht40_upper",
+                            ht40,
+                            ("--half", "upper"),
+                            62,
+                            2_454_062_500,
+                        ),
+                    ):
+                        survey_id = backend + "_fixture"
+                        await asyncio.to_thread(wifi_dump.write_bytes, raw)
+                        wifi_fft = await asyncio.create_subprocess_exec(
+                            sys.executable,
+                            "-B",
+                            "-m",
+                            "collectors.ath_fft",
+                            "survey",
+                            *half_args,
+                            "--capture",
+                            str(wifi_dump),
+                            "--index",
+                            "0",
+                            "--source",
+                            survey_id,
+                            "--recorded-at",
+                            captured.isoformat().replace("+00:00", "Z"),
+                            "--ha-url",
+                            ORIGIN,
+                            "--allow-insecure-loopback",
+                            cwd=SRC,
+                            env={**os.environ, "SPECTRUM_COLLECTOR_KEY": key},
+                            stderr=asyncio.subprocess.PIPE,
+                        )
+                        try:
+                            async with asyncio.timeout(10):
+                                _, errors = await wifi_fft.communicate()
+                        except TimeoutError:
+                            if wifi_fft.returncode is None:
+                                wifi_fft.kill()
+                            await wifi_fft.communicate()
+                            raise
+                        assert wifi_fft.returncode == 0, errors.decode(errors="replace")
+                        wifi_view = await ws_call(
+                            admin,
+                            next(admin_ids),
+                            DOMAIN + "/snapshot",
+                            sweep_source=survey_id,
+                        )
+                        fft = wifi_view["sweep"]
+                        assert (
+                            fft["backend"] == backend
+                            and fft["unit"] == "dB relative"
+                            and fft["bin_count"] == bins
+                            and fft["peak_db"] == 0
+                            and fft["peak_hz"] == peak
+                            and fft["measured_at"] == captured.timestamp()
+                        ), fft
+                        assert (
+                            wifi_view["alarm"] is None
+                            and not wifi_view["power_sources"]
+                        )
                     print(
-                        "PASS: chipset FFT CLI imported nominal bin centers as a non-alerting survey"
+                        "PASS: chipset FFT CLI including both HT40 halves imported nominal bin centers as a non-alerting survey"
                     )
                     payload = {
                         "source": "isolated",

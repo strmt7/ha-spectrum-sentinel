@@ -14,14 +14,35 @@ sample type.[1] The importer accepts:
 | Driver record | Supported geometries |
 | --- | --- |
 | `ath9k` HT20 (type 1) | 56 recorded bins from a 64-point, 22 MHz FFT |
+| `ath9k` HT40 (type 2) | Lower 63 or upper 62 usable bins from a 128-point, 44 MHz FFT |
 | `ath10k` (type 3) | 64, 128 or 256 bins for 22/44 MHz reported FFT bandwidth |
 | `ath10k` (type 3) | 128 or 256 bins for 88 MHz reported FFT bandwidth |
 
 The `ath10k` driver reports **FFT bandwidth**, not the nominal 20/40/80 MHz
 channel label, and discards the 88 MHz/64-bin combination.[3]
-Split `ath10k` channels, `ath9k` HT40 and `ath11k` records are not supported
-by this importer. The two halves of `ath9k` HT40 have separate RSSI scales;
-this importer does not combine them into one apparent measurement.[2]
+Split `ath10k` channels and `ath11k` records remain unsupported.
+
+### Choosing an ath9k HT40 half
+
+For type 2 only, add `--half lower` or `--half upper` to either command.
+For example, to examine frequencies below the bonded center on Linux, run
+
+```sh
+python -B -m collectors.ath_fft inspect --capture recording.dump --index 0 --half lower
+```
+
+The [Linux driver](https://github.com/torvalds/linux/blob/v6.18/drivers/net/wireless/ath/ath9k/common-spectral.c#L262-L335)
+reports the primary frequency. The bonded center is 10 MHz higher for
+[HT40+ and 10 MHz lower for HT40−](https://github.com/torvalds/linux/blob/v6.18/include/uapi/linux/nl80211.h#L5184-L5189).
+Each bin is 343,750 Hz wide. Linux interpolates index 64. We also exclude
+its two immediate neighbors because they frequently dominate the reference
+recordings. This leaves indices 0–62 and 66–127, with a 1.03125 MHz gap.
+A signal inside that gap can be missed.
+
+The [halves have independent scales](https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath9k/spectral_scan.html).
+Each half uses its own strongest retained bin as 0 dB. Inspect both separately
+when the signal location is unknown. Use distinct survey source IDs to keep
+both visible. Comparing their peak heights cannot identify the stronger half.
 
 ## Inspect a file or import a recent sample
 
@@ -90,6 +111,28 @@ python -B -m benchmarks.ath_fft_reference /path/to/captures
 Unit and DOM tests also exercise unsupported geometries, malformed inputs,
 separate survey labels and the sample-relative scale. Isolated Home Assistant
 checks the actual upload, chart data and unchanged alert state.
+
+### AR9287 HT40 replay
+
+Use the same pinned [sample directory](https://github.com/simonwunderlich/FFT_eval/tree/93eb01e6a653917819a2e46e8561b3026625016a/samples)
+and the two files named in the [HT40 results](../benchmarks/results/ath_ht40_reference.json).
+
+```sh
+python -B -m benchmarks.ath_ht40_reference /path/to/captures
+```
+
+The replay uses the labeled tone to choose the half, including the −14.5 MHz
+tone for channel 11 and −15 MHz for channel 7. Within that half, 45 of 96
+untrimmed peaks and 93 of 96 retained peaks fell within one bin of the label.
+The three misses were at −7, +3 and +15 MHz on HT40+. The largest error was
+40.64 bins (about 14 MHz). All 24 medians of four peak frequencies passed.
+The center exclusion was chosen after reviewing these recordings. These
+in-sample results check frequency placement with a known half. They cannot
+establish blind detection accuracy, generalization to other radios or live
+driver compatibility.
+
+[Research receipts](evidence/ht40/receipts.json) cover the kernel documentation,
+project overview and analysis. This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Sources
 

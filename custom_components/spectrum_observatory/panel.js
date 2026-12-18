@@ -38,6 +38,7 @@
   const stateName = state => stateNames[state] ?? 'Unknown';
   const surveyNames = new Map([
     ['sigmf', 'SigMF recording'], ['rtl_power', 'RTL-SDR CSV'], ['hackrf_sweep', 'HackRF CSV'],
+    ['ath9k_ht40_lower', 'ath9k HT40 lower half'], ['ath9k_ht40_upper', 'ath9k HT40 upper half'],
     ['ath9k_fft', 'ath9k FFT recording'], ['ath10k_fft', 'ath10k FFT recording'],
   ]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
@@ -2816,6 +2817,10 @@
       this.#text('sweep-bins', num(view.bin_count));
       const period = view.first_at === view.measured_at ? fmtTime(view.measured_at) : `${fmtTime(view.first_at)} to ${fmtTime(view.measured_at)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(view.measured_at, data.at)}`);
+      if (view.backend === 'ath9k_ht40_lower' || view.backend === 'ath9k_ht40_upper') {
+        this.#text('sweep-unit', 'dB relative to the strongest bin in this half only · MHz · Center and two adjacent bins omitted · Zero codes shown at −120 dB');
+        return;
+      }
       const chipset = view.backend === 'ath9k_fft' || view.backend === 'ath10k_fft';
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : `${view.unit} per bin · frequency in MHz`);
     }

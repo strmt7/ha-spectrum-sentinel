@@ -496,6 +496,8 @@ the sustained-rise alarm.
 ### Wi-Fi chipset FFT recordings
 
 Inspect existing `ath9k` or `ath10k` FFT files without activating the adapter.
+For `ath9k` HT40, choose `--half lower` or `--half upper`. Each uses its own
+relative scale and omits the center region.
 A recent sample with a known UTC observation time can appear under **Measured
 surveys**. See [Wi-Fi FFT recordings](docs/wifi-fft-recordings.md) for the exact
 formats, limits and reproducible checks against physical recordings.
@@ -702,7 +704,8 @@ has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 labels. A remote Wi-Fi report expires after 45 seconds.
 
 For a survey report, send `kind: "sweep"`, `source`, `unit`, optional
-`backend` (`external`, `rtl_power`, `hackrf_sweep`, `sigmf`, `ath9k_fft`, or
+`backend` (`external`, `rtl_power`, `hackrf_sweep`, `sigmf`, `ath9k_fft`,
+`ath9k_ht40_lower`, `ath9k_ht40_upper`, or
 `ath10k_fft`), and `segments`. Each segment is
 `[lower_edge_hz, upper_edge_hz, observed_at_utc_seconds, [powers_db]]`. Bins
 span the segment evenly; gaps between segments are not filled. A report becomes

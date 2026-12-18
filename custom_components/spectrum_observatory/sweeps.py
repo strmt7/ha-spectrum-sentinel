@@ -15,9 +15,16 @@ from .measurements import bounded_number as _number
 SWEEP_TTL = 120
 MAX_SWEEP_SEGMENTS = 1536
 MAX_SWEEP_BINS = 4096
-CHIPSET_BACKENDS = ("ath9k_fft", "ath10k_fft")
+# Half-open raw bin ranges. Linux interpolates DC at 64. Guard its
+# immediate neighbors too, which can dominate the tone recordings.
+HT40_RANGES = {"ath9k_ht40_lower": (0, 63), "ath9k_ht40_upper": (66, 128)}
+CHIPSET_BACKENDS = ("ath9k_fft", "ath10k_fft", *HT40_RANGES)
 BACKENDS = ("external", "rtl_power", "hackrf_sweep", "sigmf", *CHIPSET_BACKENDS)
 _CHIPSET_SPANS = {
+    **{
+        name: {end - start: ((end - start) * 343_750,)}
+        for name, (start, end) in HT40_RANGES.items()
+    },
     "ath9k_fft": {56: (19_250_000,)},
     "ath10k_fft": {
         64: (22_000_000, 44_000_000),
@@ -25,6 +32,13 @@ _CHIPSET_SPANS = {
         256: (22_000_000, 44_000_000, 88_000_000),
     },
 }
+
+
+def chipset_center_index(backend, count):
+    """Signed bin index of the FFT center, possibly outside this half."""
+    if backend in HT40_RANGES:
+        return 64 - HT40_RANGES[backend][0]
+    return count // 2
 
 
 def chipset_bin_step(backend, center_hz, count, span_hz):
@@ -110,7 +124,9 @@ class Sweep:
             powers = tuple(_number(value, -250, 100, "sweep power") for value in values)
             if chipset:
                 span = high - low
-                center = low + (len(powers) // 2 + 0.5) * (span / len(powers))
+                center = low + (chipset_center_index(backend, len(powers)) + 0.5) * (
+                    span / len(powers)
+                )
                 chipset_bin_step(backend, center, len(powers), span)
                 if max(powers) != 0 or min(powers) < -120:
                     raise ValueError(

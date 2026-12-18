@@ -779,6 +779,10 @@ Wi-Fi, Bluetooth, Zigbee, Z-Wave and Thread radios are never test substitutes.
 
 **Implemented in software.** See the [native matrix and limitations](evidence/rx-1/README.md).
 
+[AR9287 HT40 replay](wifi-fft-recordings.md#ar9287-ht40-replay) adds two historical
+recordings with separate half scales. Three individual peaks missed the target
+by more than one bin. Live radio qualification remains open.
+
 **Receiver maintainer, device-free.** Use the
 [existing hardware-independent strategy](receiver-compatibility-testing.md).
 The first PR adds a named capability matrix and missing negative cases,

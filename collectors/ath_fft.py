@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from custom_components.spectrum_observatory.sweeps import Sweep, chipset_bin_step
+from custom_components.spectrum_observatory.sweeps import (
+    HT40_RANGES,
+    Sweep,
+    chipset_bin_step,
+    chipset_center_index,
+)
 
 from .upload import add_output_args, make_output
 
@@ -63,7 +68,10 @@ class BinSurvey:
 
     @property
     def first_bin_hz(self):
-        return self.center_hz - (len(self.values_db) // 2) * self.step_hz
+        return (
+            self.center_hz
+            - chipset_center_index(self.backend, len(self.values_db)) * self.step_hz
+        )
 
     @property
     def peak_hz(self):
@@ -72,6 +80,14 @@ class BinSurvey:
     def inspect(self):
         return {
             "backend": self.backend,
+            **(
+                {
+                    "omitted_center_bins": [63, 64, 65],
+                    "half": self.backend.rsplit("_", 1)[1],
+                }
+                if self.backend in HT40_RANGES
+                else {}
+            ),
             "center_hz": self.center_hz,
             "first_bin_hz": self.first_bin_hz,
             "step_hz": self.step_hz,
@@ -82,7 +98,9 @@ class BinSurvey:
         }
 
 
-def _decode(typ, body):
+def _decode(typ, body, half):
+    if typ != 2 and half is not None:
+        raise ValueError("--half only applies to ath9k HT40")
     if typ == 1 and len(body) == _ATH9K_HEADER + 56:
         if body[0] > 7:
             raise ValueError("Invalid ath9k bin exponent")
@@ -91,6 +109,22 @@ def _decode(typ, body):
         magnitudes = body[_ATH9K_HEADER:]
         # The hardware exposes the middle 56 of a 64-point, 22 MHz FFT.
         span_hz = 56 * (22_000_000 / 64)
+    elif typ == 2 and len(body) == 24 + 128:
+        if half not in ("lower", "upper"):
+            raise ValueError("Select --half lower or upper for ath9k HT40")
+        direction, primary = struct.unpack_from(">BH", body)
+        if (
+            direction not in (2, 3)
+            or body[23] > 7
+            or not (2300 <= primary <= 2600 or 4800 <= primary <= 6000)
+        ):
+            raise ValueError("Unsupported ath9k HT40 channel or exponent")
+        # nl80211 HT40MINUS / HT40PLUS describe the secondary channel.
+        center_mhz = primary + (-10 if direction == 2 else 10)
+        backend = f"ath9k_ht40_{half}"
+        start, end = HT40_RANGES[backend]
+        magnitudes = body[24 + start : 24 + end]
+        span_hz = len(magnitudes) * (44_000_000 // 128)
     elif typ == 3 and len(body) >= _ATH10K_HEADER:
         backend = "ath10k_fft"
         width, center_mhz, secondary = struct.unpack_from(">BHH", body)
@@ -114,7 +148,7 @@ def _decode(typ, body):
     return BinSurvey(backend, center_hz, step_hz, powers)
 
 
-def decode_record(raw, index):
+def decode_record(raw, index, *, half=None):
     """Select one zero-based TLV; never infer wall time from the device counter."""
     if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_CAPTURE_BYTES:
         raise ValueError("FFT capture must contain 1 byte to 1 MiB")
@@ -137,7 +171,7 @@ def decode_record(raw, index):
         pos += length
     if selected is None:
         raise ValueError("FFT record index is not in the file")
-    return _decode(*selected)
+    return _decode(*selected, half)
 
 
 def _regular(info):
@@ -250,6 +284,11 @@ def main():
         mode.add_argument(
             "--index", type=int, required=True, help="Zero-based record index"
         )
+        mode.add_argument(
+            "--half",
+            choices=("lower", "upper"),
+            help="Required for ath9k HT40 only. Select one frequency half, excluding the center three bins",
+        )
     survey_mode.add_argument(
         "--recorded-at",
         required=True,
@@ -264,7 +303,7 @@ def main():
             if args.capture == Path("-")
             else load_capture(args.capture)
         )
-        recording = decode_record(raw, args.index)
+        recording = decode_record(raw, args.index, half=args.half)
         if args.mode == "inspect":
             print(json.dumps(recording.inspect(), allow_nan=False))
             return

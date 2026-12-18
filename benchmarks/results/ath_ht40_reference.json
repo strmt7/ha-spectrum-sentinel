@@ -1,0 +1,240 @@
+{
+  "source_commit": "93eb01e6a653917819a2e46e8561b3026625016a",
+  "known_half": true,
+  "records": 96,
+  "unguarded_within_one_bin": 45,
+  "within_one_bin": 93,
+  "medians_within_one_bin": 24,
+  "cases": [
+    {
+      "file": "ar9287_ch11_ht40minus_tones.dump",
+      "sha256": "4fed75802b5d44cef41b3d4bc1b413d5ae7e647e0f6db792e37ddf035b04f672",
+      "records": 48,
+      "tones": [
+        {
+          "offset_mhz": -19,
+          "half": "lower",
+          "unguarded_within_one_bin": 4,
+          "within_one_bin": 4,
+          "median_peak_hz": 2433093750.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        },
+        {
+          "offset_mhz": -14.5,
+          "half": "lower",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2437562500.0,
+          "median_error_bins": 0.18182,
+          "worst_error_bins": 0.18182
+        },
+        {
+          "offset_mhz": -11,
+          "half": "lower",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2441000000.0,
+          "median_error_bins": 0.0,
+          "worst_error_bins": 0.0
+        },
+        {
+          "offset_mhz": -7,
+          "half": "lower",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2445125000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 0.36364
+        },
+        {
+          "offset_mhz": -3,
+          "half": "lower",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2448906250.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        },
+        {
+          "offset_mhz": -1,
+          "half": "lower",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2450968750.0,
+          "median_error_bins": 0.09091,
+          "worst_error_bins": 0.09091
+        },
+        {
+          "offset_mhz": 1,
+          "half": "upper",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2453031250.0,
+          "median_error_bins": 0.09091,
+          "worst_error_bins": 0.09091
+        },
+        {
+          "offset_mhz": 3,
+          "half": "upper",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2455093750.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        },
+        {
+          "offset_mhz": 7,
+          "half": "upper",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2458875000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 0.36364
+        },
+        {
+          "offset_mhz": 11,
+          "half": "upper",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2463000000.0,
+          "median_error_bins": 0.0,
+          "worst_error_bins": 0.0
+        },
+        {
+          "offset_mhz": 15,
+          "half": "upper",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2467125000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 0.36364
+        },
+        {
+          "offset_mhz": 19,
+          "half": "upper",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2470906250.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        }
+      ]
+    },
+    {
+      "file": "ar9287_ch7_ht40plus_tones.dump",
+      "sha256": "510d5db6941c688d550dcaef9f7d118a46d2aa8e940e4a4cd05bc168a19f9c20",
+      "records": 48,
+      "tones": [
+        {
+          "offset_mhz": -19,
+          "half": "lower",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2433093750.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        },
+        {
+          "offset_mhz": -15,
+          "half": "lower",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2436875000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 0.36364
+        },
+        {
+          "offset_mhz": -11,
+          "half": "lower",
+          "unguarded_within_one_bin": 0,
+          "within_one_bin": 4,
+          "median_peak_hz": 2441000000.0,
+          "median_error_bins": 0.0,
+          "worst_error_bins": 0.0
+        },
+        {
+          "offset_mhz": -7,
+          "half": "lower",
+          "unguarded_within_one_bin": 0,
+          "within_one_bin": 3,
+          "median_peak_hz": 2445125000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 17.36364
+        },
+        {
+          "offset_mhz": -3,
+          "half": "lower",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2448906250.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        },
+        {
+          "offset_mhz": -1,
+          "half": "lower",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2450968750.0,
+          "median_error_bins": 0.09091,
+          "worst_error_bins": 0.09091
+        },
+        {
+          "offset_mhz": 1,
+          "half": "upper",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2453031250.0,
+          "median_error_bins": 0.09091,
+          "worst_error_bins": 0.09091
+        },
+        {
+          "offset_mhz": 3,
+          "half": "upper",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 3,
+          "median_peak_hz": 2455093750.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 5.72727
+        },
+        {
+          "offset_mhz": 7,
+          "half": "upper",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 4,
+          "median_peak_hz": 2459046875.0,
+          "median_error_bins": 0.13636,
+          "worst_error_bins": 0.63636
+        },
+        {
+          "offset_mhz": 11,
+          "half": "upper",
+          "unguarded_within_one_bin": 3,
+          "within_one_bin": 4,
+          "median_peak_hz": 2463000000.0,
+          "median_error_bins": 0.0,
+          "worst_error_bins": 0.0
+        },
+        {
+          "offset_mhz": 15,
+          "half": "upper",
+          "unguarded_within_one_bin": 1,
+          "within_one_bin": 3,
+          "median_peak_hz": 2467125000.0,
+          "median_error_bins": 0.36364,
+          "worst_error_bins": 40.63636
+        },
+        {
+          "offset_mhz": 19,
+          "half": "upper",
+          "unguarded_within_one_bin": 2,
+          "within_one_bin": 4,
+          "median_peak_hz": 2470906250.0,
+          "median_error_bins": 0.27273,
+          "worst_error_bins": 0.27273
+        }
+      ]
+    }
+  ]
+}

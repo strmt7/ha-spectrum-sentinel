@@ -34,6 +34,15 @@ def ath9k(*, peak=31, center=2462, exponent=3):
     return struct.pack(">BH", 1, len(payload) + len(values)) + payload + values
 
 
+def ht40(direction=2, primary=2462, exponent=7, upper=80, lower=20):
+    values = bytearray(128)
+    values[0:2] = bytes([lower, lower // 2])
+    values[63:66] = bytes([255] * 3)
+    values[127] = upper
+    body = struct.pack(">BH20xB", direction, primary, exponent) + values
+    return struct.pack(">BH", 2, len(body)) + body
+
+
 def ath10k(*, count=128, width=22, center=5180, secondary=0, peak=None):
     values = bytearray([3] * count)
     values[count // 2 + 6 if peak is None else peak] = 96
@@ -57,6 +66,57 @@ def ath10k(*, count=128, width=22, center=5180, secondary=0, peak=None):
 
 
 class AthFftTests(unittest.TestCase):
+    def test_ht40_half_geometry_and_independent_normalization(self):
+        for raw in (ht40(), ht40(3, 2442, 0)):
+            lower = decode_record(raw, 0, half="lower")
+            upper = decode_record(raw, 0, half="upper")
+            self.assertEqual(lower, decode_record(ht40(upper=250), 0, half="lower"))
+            self.assertEqual(upper, decode_record(ht40(lower=240), 0, half="upper"))
+            self.assertEqual(lower.values_db[:3], (0, -6.021, -120))
+            for row, half, count, first, last in (
+                (lower, "lower", 63, -64, -2),
+                (upper, "upper", 62, 2, 63),
+            ):
+                self.assertEqual(row.inspect()["half"], half)
+                self.assertEqual(row.inspect()["omitted_center_bins"], [63, 64, 65])
+                self.assertEqual(len(row.values_db), count)
+                self.assertEqual(row.first_bin_hz, 2452e6 + first * 343750)
+                self.assertEqual(
+                    row.first_bin_hz + (count - 1) * row.step_hz, 2452e6 + last * 343750
+                )
+                report = survey_report(row, "fixture", UTC)
+                at = report["segments"][0][2]
+                self.assertEqual(
+                    Sweep.from_json(report, at).peak_hz,
+                    2452e6 + (-64 if half == "lower" else 63) * 343750,
+                )
+                other = "upper" if half == "lower" else "lower"
+                with self.assertRaises(ValueError):
+                    Sweep.from_json({**report, "backend": "ath9k_ht40_" + other}, at)
+                report["segments"][0][0] += 1
+                report["segments"][0][1] += 1
+                with self.assertRaises(ValueError):
+                    Sweep.from_json(report, at)
+
+    def test_ht40_rejects_ambiguous_or_empty_halves(self):
+        for raw, half in (
+            (ht40(), None),
+            (ht40(), "both"),
+            (ath9k(), "lower"),
+            (ath10k(), "upper"),
+            (ht40(lower=0), "lower"),
+            (ht40(upper=0), "upper"),
+            (ht40(1), "lower"),
+            (ht40(4), "upper"),
+            (ht40(primary=2300), "upper"),
+            (ht40(exponent=8), "lower"),
+            (ht40()[:-1], "upper"),
+            (ht40() + b"x", "upper"),
+            (b"\\x02\\x00\\x97" + ht40()[3:-1], "lower"),
+        ):
+            with self.subTest(half=half, size=len(raw)), self.assertRaises(ValueError):
+                decode_record(raw, 0, half=half)
+
     def test_ht20_has_56_recorded_bins_centered_on_index_28(self):
         row = decode_record(ath9k(), 0)
         self.assertEqual(row.backend, "ath9k_fft")

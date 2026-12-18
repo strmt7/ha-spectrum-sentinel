@@ -1926,6 +1926,20 @@ test('labels SigMF capture power as an imported survey rather than live monitori
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
 });
 
+for (const half of ['lower', 'upper']) {
+  test(`explains the ath9k HT40 ${half} half scale and center gap`, async t => {
+    const bins = half === 'lower' ? 63 : 62;
+    const low = 2452e6 + (half === 'lower' ? -64.5 : 1.5) * 343750;
+    const high = low + bins * 343750;
+    const sweep = { id: 'ht40', state: 'fresh', backend: 'ath9k_ht40_' + half, unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: low, high_hz: high, span_hz: high - low, covered_hz: high - low, band_count: 1, bin_count: bins, peak_db: 0, peak_hz: low + 171875, bands_hz: [[low, high]], segments: [[low, high, empty.at, [0, ...Array(bins - 1).fill(-120)]]] };
+    const { root } = mount(t, () => ({ ...empty, feed_enabled: true, sweep_sources: [sweep], sweep }), {}, false, 'surveys');
+    await tick();
+    assert.ok(root.querySelector('#sweep-time').textContent.includes('ath9k HT40 ' + half + ' half'));
+    assert.match(root.querySelector('#sweep-unit').textContent, /this half only.*Center and two adjacent bins omitted.*120 dB/);
+    assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
+  });
+}
+
 test('labels chipset FFT imports as recordings and not live RF measurements', async t => {
   const overview = { id: 'wifi-fft', state: 'fresh', backend: 'ath10k_fft', unit: 'dB relative', first_at: empty.at, measured_at: empty.at, low_hz: 5170e6, high_hz: 5190e6, span_hz: 20e6, covered_hz: 20e6, band_count: 1, bin_count: 2 };
   const capture = { ...overview, peak_db: 0, peak_hz: 5185e6, bands_hz: [[5170e6, 5190e6]], segments: [[5170e6, 5190e6, empty.at, [-20, 0]]] };
