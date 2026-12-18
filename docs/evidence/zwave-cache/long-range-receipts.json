@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://www.home-assistant.io/connectivity/z-wave/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "23ec8bd343ff3b981a503dc8c36d32dd3678634850fb5a87b15cb648a9318e20",
+    "chars": 17140,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/connect/zwa-2/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "93aeb351016b0d01953499b4a3350ce45326bce8183c240eb65c7f3c016e71b3",
+    "chars": 30470,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/zwave_js/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7fc95eec66acc368f45d380180e64ab11d556c97087437eda95827e0bcb5d3a5",
+    "chars": 110105,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/blog/2025/08/13/home-assistant-connect-zwa-2/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "afe9dfe6c5beb0bcbddb182ea16ce565f1abd936ebc56e22b26fb4e961ca7b9d",
+    "chars": 24035,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.silabs.com/z-wave/7.24.3/z-wave-performance-report/overview",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "229584d099e645b3ac85d044e14df3e8c184f2bf36e326fda9cbb6e25c1a4f86",
+    "chars": 9614,
+    "reviewable": true
+  }
+]

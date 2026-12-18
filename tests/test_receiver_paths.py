@@ -308,6 +308,34 @@ class ReceiverPathTests(unittest.TestCase):
                 {key: row[key] for key in fields | metrics if key in row}, expected
             )
 
+    def test_zwave_controller_info_needs_a_current_anonymous_source(self):
+        info = dict(long_range=True, channel=2, max_tx_dbm=-2.5, lr_bytes=101)
+
+        def project(**changes):
+            row = dict(
+                family="zwave",
+                source="Controller 1",
+                state="no_data",
+                at=NOW,
+                controller_info={**info, "private": "secret", "auto_channel": 1},
+            )
+            row.update(changes)
+            return next(
+                r for r in result(mesh=(row,))["rows"] if r["kind"] == "mesh_cache"
+            )
+
+        self.assertEqual(project()["controller_info"], info)
+        self.assertEqual(project(state="reported")["controller_info"], info)
+        for changes in (
+            dict(state="stale"),
+            dict(state="unavailable"),
+            dict(source="private"),
+            dict(controller_info=[]),
+            dict(controller_info={"private": True}),
+            dict(family="zigbee"),
+        ):
+            self.assertNotIn("controller_info", project(**changes))
+
     def test_zwave_driver_fields_never_survive_stale_or_cross_family(self):
         fields = dict(
             nak=0,

@@ -2537,6 +2537,49 @@ test('ZHA settings stay separate from received signal and survive only current c
   assert.equal(evidence(), '');
 });
 
+test('Z-Wave controller configuration is distinct from measured power and disappears on disconnect', async t => {
+  const info = {long_range:true,auto_channel:true,channel:255,max_tx_dbm:12.3,lr_bytes:150,explorer_bytes:46};
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zwave', source:'Controller 1',
+    state:'no_data', controller_info:info};
+  let paths = pathView(row);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  const get = id => root.getElementById(id);
+  const refresh = async changes => {
+    paths = pathView({...row, ...changes});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.equal(get('mesh-preview').hidden, true);
+  assert.match(get('signal-status').textContent, /Integration status/);
+  assert.match(get('setup-preview').textContent, /Controller 1.*No readings.*Long Range supported.*LR channel Auto.*12.3 dBm.*150 bytes.*46 bytes/);
+  assert.equal(get('measure-power').textContent, 'No report');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'paths-table');
+  assert.match(get('coverage-rows').textContent, /LR channel Auto/);
+  for (const [channel, label] of [[0,'unavailable in configured region'],[1,'channel A'],[2,'channel B'],[255,'channel Auto']]) {
+    await refresh({state:'reported',rx:0,controller_info:{...info,channel,max_tx_dbm:30}});
+    assert.ok(get('mesh-preview').textContent.includes(label));
+    assert.match(get('mesh-preview').textContent, /0 RX.*Cached controller settings.*30 dBm/);
+    assert.equal(get('measure-power').textContent, 'No report');
+  }
+  await refresh({controller_info:{...info,long_range:false}});
+  assert.match(get('setup-preview').textContent, /Long Range unsupported.*46 bytes/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /LR channel|dBm|150 bytes/);
+  await refresh({controller_info:{...info,auto_channel:false,channel:255,max_tx_dbm:12.34,lr_bytes:256}});
+  assert.match(get('coverage-rows').textContent, /Auto selection unsupported/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /channel Auto|dBm|256 bytes/);
+  for (const changes of [{state:'stale'}, {state:'unavailable'}, {source:null}, {family:'zigbee'},
+      {controller_info:{long_range:1,channel:1,max_tx_dbm:0,explorer_bytes:'private'}}]) {
+    await refresh(changes);
+    assert.doesNotMatch(get('coverage-rows').textContent + get('setup-preview').textContent, /Long Range|LR channel|dBm|private|frame payload/);
+  }
+  await refresh({});
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(get('coverage-rows').textContent + get('setup-preview').textContent,'');
+});
+
 test('Z-Wave background values, driver estimates and host counters keep distinct meanings', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', source: 'Controller 1',
     state: 'reported', basis: 'cache_check', check_age_s: 2, at: empty.at,

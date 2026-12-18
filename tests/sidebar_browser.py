@@ -705,6 +705,23 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 }));
 """
 
+CONTROLLER_SETTINGS = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('controller-settings', true).shadowRoot;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#setup-preview');
+  preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
+  const box = preview.getBoundingClientRect();
+  if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
+      preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
+      !preview.textContent.includes('LR channel Auto') || !preview.textContent.includes('LR transmit limit 12.3 dBm') ||
+      !preview.textContent.includes('150 bytes') || !preview.textContent.includes('46 bytes') ||
+      root.querySelector('#measure-power').textContent !== 'No report' || !root.querySelector('#mesh-preview').hidden)
+    return next('Missing, clipped or promoted controller settings');
+  next('ok');
+}));
+"""
+
 CONTROLLER = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('controller', false);
@@ -1297,6 +1314,13 @@ def exercise(root, session, output):
     print(
         "PASS: ZHA diagnostics and coordinator settings at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": CONTROLLER_SETTINGS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "controller-settings-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: cached Z-Wave controller settings without readings at 320 CSS pixels")
     result = post("/execute/async", {"script": CONTROLLER, "args": []})
     if result != "ok":
         raise AssertionError(result)

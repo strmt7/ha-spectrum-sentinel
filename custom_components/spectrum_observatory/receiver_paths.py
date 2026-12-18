@@ -1,6 +1,11 @@
 """Project existing observation paths; never discover, identify or control radios."""
 
-from .mesh_observations import ENTRY_STATES, MAX_BRIDGES, MAX_NODES
+from .mesh_observations import (
+    ENTRY_STATES,
+    MAX_BRIDGES,
+    MAX_NODES,
+    zwave_controller_info,
+)
 from .observations import BLE_AGE_S, BLE_SCAN_MODES
 
 _DIRECT_STATES = frozenset(
@@ -328,6 +333,10 @@ def _mesh_path(row):
         if state in {"reported", "loaded"}
         else {}
     )
+    if family == "zwave" and source and state in {"reported", "no_data"}:
+        info = row.get("controller_info")
+        if type(info) is dict and (filtered := zwave_controller_info(info)):
+            detail["controller_info"] = filtered
     if family == "zigbee" and state == "reported":
         if roles := _zigbee_roles(row, detail):
             detail["device_roles"] = roles

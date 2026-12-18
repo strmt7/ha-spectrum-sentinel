@@ -91,6 +91,7 @@
     if (meshUnavailable(row)) return 'Check the integration in Devices & services. Device reception is unknown.';
     if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
+    if (controllerSettings(row).length) return 'Controller settings can change. They do not establish device range or measured power.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
     if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
@@ -168,7 +169,7 @@
   }
   const meshSetup = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
     (serverClosed(row) || Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
-      (row.state === 'no_data' && zigbeeSettings(row).length > 0));
+      (row.state === 'no_data' && (zigbeeSettings(row).length > 0 || controllerSettings(row).length > 0)));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
   ]);
@@ -180,6 +181,27 @@
       }
     }
     return pairs;
+  }
+  function controllerSettings(row) {
+    const info = row.controller_info;
+    if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.family !== 'zwave' ||
+        !['reported','no_data'].includes(row.state) || typeof row.source !== 'string' ||
+        !/^Controller [1-4]$/.test(row.source) || !info || typeof info !== 'object' || Array.isArray(info)) return [];
+    const settings = [];
+    if (typeof info.long_range === 'boolean') settings.push(info.long_range ? 'Long Range supported' : 'Long Range unsupported');
+    if (info.long_range === true) {
+      if (info.channel === 0) settings.push('Long Range unavailable in configured region');
+      if (info.channel === 1 || info.channel === 2) settings.push('LR channel ' + (info.channel === 1 ? 'A' : 'B'));
+      if (info.channel === 255 && info.auto_channel === true) settings.push('LR channel Auto');
+      else if (typeof info.auto_channel === 'boolean') settings.push('Auto selection ' + (info.auto_channel ? 'supported' : 'unsupported'));
+      const limit = info.max_tx_dbm;
+      if (Number.isFinite(limit) && limit >= -10 && limit <= 30 && Number.isInteger(limit * 10)) {
+        settings.push('LR transmit limit ' + num(limit) + ' dBm');
+      }
+      if (boundedInt(info.lr_bytes, 1, 255)) settings.push('LR frame payload up to ' + num(info.lr_bytes) + ' bytes');
+    }
+    if (boundedInt(info.explorer_bytes, 1, 255)) settings.push('Explorer frame payload up to ' + num(info.explorer_bytes) + ' bytes');
+    return settings;
   }
   function controllerGroups(row) {
     const values = [];
@@ -1955,13 +1977,13 @@
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
-        if (serverClosed(row)) item.append(element('span', row.source));
+        if (serverClosed(row) || controllerSettings(row).length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
           : meshReadings(row)[0] || pathState.get(row.state);
         item.append(element('span', status));
-        for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
+        for (const setting of [...zigbeeSettings(row), ...controllerSettings(row)]) item.append(element('span', setting));
         const summary = entrySummary(row);
         if (summary) item.append(element('span', summary));
         item.append(element('small', pathGuide(row)));
@@ -1989,7 +2011,10 @@
         item.append(element('strong', meshNames.get(row.family)));
         if (row.family === 'zwave') {
           const list = element('dl', '');
-          for (const [label, readings] of controllerGroups(row)) {
+          const groups = controllerGroups(row);
+          const settings = controllerSettings(row);
+          if (settings.length) groups.push(['Cached controller settings', settings]);
+          for (const [label, readings] of groups) {
             const group = element('div', '');
             group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
             list.append(group);
@@ -2715,7 +2740,7 @@
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (setupFailed(row)) tr.dataset.meshFailed = '';
-          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row), meshCoverage(row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;

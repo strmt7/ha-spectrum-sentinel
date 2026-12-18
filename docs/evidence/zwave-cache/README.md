@@ -1,7 +1,7 @@
 # Reading cached Z-Wave JS statistics
 
 The [Home Assistant integration](https://www.home-assistant.io/integrations/zwave_js/)
-uses a Z-Wave JS server. Sentinel reads only the statistics object already
+uses a Z-Wave JS server. Sentinel reads the statistics and controller settings already
 supplied to a loaded, connected client. A USB stick and a remote server can
 share this interface. The reader neither opens a serial port nor asks
 the controller to refresh RSSI. The upstream [controller request](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/zwave-js/src/lib/controller/Controller.ts#L9262-L9328)
@@ -43,6 +43,51 @@ some controllers. Treat surprising readings as driver reports only.
 None of these values controls the live power alarm. For context on physical
 variation see the [placement guide](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/docs/troubleshooting/first-steps.md)
 and [Home Assistant's adapter example](https://www.home-assistant.io/connect/zwa-2/).
+
+## Long Range controller settings
+
+A controller can support [both mesh and Long Range devices](https://www.home-assistant.io/connect/zwa-2/).
+[Home Assistant](https://www.home-assistant.io/connectivity/z-wave/) describes
+the direct connection used by Long Range. A cached capability does not
+identify a device's network, current channel occupancy or effective range.
+A transmit limit cannot establish actual radiated or received power.
+
+The administrator can inspect controller settings on Receiver paths.
+When no measurements exist, Overview can show these under Integration
+status with **No readings reported**. A controller with statistics
+shows settings separately from background RSSI. Missing support stays
+unknown. Explicit false is a driver report, including on controllers
+where [the driver determines support at startup](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/zwave-js/src/lib/controller/Controller.ts#L1278-L1283).
+Settings disappear on disconnect, expiry or replacement without the fields.
+
+[Z-Wave JS Server 3.13.0](https://github.com/zwave-js/zwave-js-server/blob/92aaa8e84890fc93e822da23ece038383e4c42d3/src/lib/state.ts#L1056-L1080)
+adds fields in stages. The [Python client 0.75.0](https://pypi.org/project/zwave-js-server-python/0.75.0/)
+supports schema versions up to 52. Its controller retains the server
+mapping on update. This is the source for optional `controller_info`
+on version 1 receiver paths. Only the following fields are projected.
+
+| Server schema | Cache fields | Display rule |
+| --- | --- | --- |
+| 35 | supportsLongRange | Exact boolean. Only true permits the other Long Range fields |
+| 36 | longRangeChannel, supportsLongRangeAutoChannelSelection | [Code 0](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/core/src/definitions/Protocol.ts#L114-L122) means unavailable in the configured region. Codes 1 and 2 mean A and B. Code 255 means Auto only with explicit [automatic selection support](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/zwave-js/src/lib/controller/Controller.ts#L7811-L7822). No frequency mapping |
+| 36 | maxLongRangePowerlevel | Cached LR transmit limit, in tenths of a dBm already converted to dBm by the driver |
+| 47 | maxPayloadSize, maxPayloadSizeLR | Positive one-byte [Explorer and LR frame payload limits](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/zwave-js/src/lib/controller/Controller.ts#L777-L787). These do not predict application throughput |
+
+The [serial decoder](https://github.com/zwave-js/zwave-js/blob/da478e863e59e8148daf8af6696ad05c9f5c2be2/packages/serial/src/serialapi/capability/SerialAPISetupMessages.ts#L974-L1020)
+reads signed 16-bit tenths. The driver setter accepts −10 to +20 dBm.
+[Silicon Labs](https://docs.silabs.com/z-wave/7.24.3/z-wave-performance-report/overview)
+also describes LR output up to +30 dBm in the US. The reader's conservative
+display interval is −10 through +30 dBm. This is a validation choice,
+not regulatory guidance or a statement that every controller can use it.
+No command is sent to read, change or test these settings.
+
+[Source receipts](long-range-receipts.json) cover five public pages.
+The Python wheel SHA-256 was
+`b91dcfdc0e4c71b8d686bef065fae1cb225dfb63b82b2d8de364e23cb53c66d0`.
+The [native fixture](../../../tests/mesh_ha_smoke.py) checks all 256
+channel codes and replacement with an older cache. The unit suite also
+checks all 401 accepted power steps. The setup preview uses a synthetic
+controller without statistics to verify the boundary with RF measurements.
 
 ## Reproduce the checks
 

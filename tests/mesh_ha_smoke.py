@@ -95,6 +95,12 @@ def seed_zwave(hass, session):
     )
     controller.update(
         {
+            "supportsLongRange": True,
+            "supportsLongRangeAutoChannelSelection": True,
+            "longRangeChannel": 255,
+            "maxLongRangePowerlevel": 12.3,
+            "maxPayloadSize": 46,
+            "maxPayloadSizeLR": 150,
             "statistics": {
                 "messagesTX": 8,
                 "messagesRX": 0,
@@ -112,7 +118,7 @@ def seed_zwave(hass, session):
                     "channel2": {"current": 126, "average": 0},
                     "channel3": {"current": 125, "average": -128},
                 },
-            }
+            },
         }
     )
     client.driver = SimpleNamespace(controller=controller)
@@ -285,6 +291,32 @@ def check_models(hass, entries, module):
     controller = zwave.runtime_data.client.driver.controller
     original = controller.data
     try:
+        assert controller.supports_long_range is True
+        assert (
+            controller.max_payload_size == 46 and controller.max_payload_size_lr == 150
+        )
+        for code in range(256):
+            controller.update(
+                {
+                    "supportsLongRange": True,
+                    "longRangeChannel": code,
+                    "supportsLongRangeAutoChannelSelection": True,
+                }
+            )
+            row = module.zwave_row(controller, 1)
+            assert row["state"] == "no_data" and "tx" not in row
+            assert row["controller_info"].get("channel") == (
+                code if code in (0, 1, 2, 255) else None
+            )
+        controller.update({"supportsLongRange": False})
+        assert module.zwave_row(controller, 1)["controller_info"] == {
+            "long_range": False
+        }
+        controller.update({})
+        assert "controller_info" not in module.zwave_row(controller, 1)
+        print(
+            "PASS: native Z-Wave controller cache across 256 Long Range codes and replacement"
+        )
         # A failed model update replaces the raw map before constructing statistics.
         try:
             controller.update({"statistics": {"messagesRX": 99}})
@@ -479,6 +511,14 @@ async def exercise(hass):
                     rows["zigbee"]["rssi_reports"] == rows["zigbee"]["lqi_reports"] == 1
                 )
                 assert rows["zwave"]["rx"] == 0 and rows["zwave"]["dropped_tx"] == 3
+                assert rows["zwave"]["controller_info"] == {
+                    "long_range": True,
+                    "channel": 255,
+                    "auto_channel": True,
+                    "max_tx_dbm": 12.3,
+                    "lr_bytes": 150,
+                    "explorer_bytes": 46,
+                }
                 assert rows["zwave"]["background_dbm"] == [[0, -95]]
                 assert rows["zwave"]["background_average_dbm"] == [[0, -96]]
                 assert rows["zwave"]["background_updated_ms"] == 1800000000000
@@ -674,6 +714,7 @@ async def exercise(hass):
                             assert not any(
                                 {
                                     "channels",
+                                    "controller_info",
                                     "thread_roles",
                                     "wifi_versions",
                                     "rx",

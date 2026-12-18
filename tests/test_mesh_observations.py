@@ -291,6 +291,87 @@ class MeshObservationTests(unittest.TestCase):
             {"family": "zwave", "source": "Controller 1", "state": "reported", "rx": 0},
         )
 
+    def test_zwave_long_range_settings_do_not_create_readings(self):
+        ctrl = Obj(
+            data={
+                "supportsLongRange": True,
+                "supportsLongRangeAutoChannelSelection": True,
+                "maxLongRangePowerlevel": 12.3,
+                "maxPayloadSize": 46,
+                "maxPayloadSizeLR": 150,
+                "private": "do-not-export",
+            }
+        )
+        for code in range(256):
+            ctrl.data["longRangeChannel"] = code
+            row = zwave_row(ctrl, 2)
+            self.assertEqual(row["state"], "no_data")
+            self.assertNotIn("do-not-export", repr(row))
+            caps = dict(
+                long_range=True,
+                auto_channel=True,
+                max_tx_dbm=12.3,
+                explorer_bytes=46,
+                lr_bytes=150,
+            )
+            if code in (0, 1, 2, 255):
+                caps["channel"] = code
+            self.assertEqual(row["controller_info"], caps)
+        for flag in (None, 0, 1, "true", False):
+            ctrl.data["supportsLongRange"] = flag
+            caps = zwave_row(ctrl, 2)["controller_info"]
+            self.assertEqual(
+                caps,
+                {
+                    "explorer_bytes": 46,
+                    **({"long_range": False} if flag is False else {}),
+                },
+            )
+
+    def test_zwave_controller_metadata_limits_and_replacement(self):
+        ctrl = Obj(
+            data={
+                "supportsLongRange": True,
+                "longRangeChannel": 255,
+                "supportsLongRangeAutoChannelSelection": False,
+            }
+        )
+        for n in range(-100, 301):
+            ctrl.data["maxLongRangePowerlevel"] = n / 10
+            self.assertEqual(
+                zwave_row(ctrl, 1)["controller_info"],
+                dict(long_range=True, auto_channel=False, max_tx_dbm=n / 10),
+            )
+        for bad in (
+            None,
+            True,
+            30.1,
+            -10.1,
+            1.01,
+            float("nan"),
+            float("inf"),
+            "secret",
+            [],
+        ):
+            ctrl.data.update(maxLongRangePowerlevel=bad, longRangeChannel=bad)
+            self.assertEqual(
+                zwave_row(ctrl, 1)["controller_info"],
+                dict(long_range=True, auto_channel=False),
+            )
+        for bad in (None, True, 0, 256, "1", 1.0, []):
+            ctrl.data.update(maxPayloadSize=bad, maxPayloadSizeLR=bad)
+            self.assertEqual(
+                zwave_row(ctrl, 1)["controller_info"],
+                dict(long_range=True, auto_channel=False),
+            )
+        ctrl.data.update(maxPayloadSize=1, maxPayloadSizeLR=255)
+        ctrl.statistics = Obj(data={}, messages_rx=9)
+        ctrl.data["statistics"] = {"messagesRX": 99}
+        self.assertEqual(
+            zwave_row(ctrl, 1),
+            dict(family="zwave", source="Controller 1", state="no_data"),
+        )
+
     def test_zwave_native_default_statistics_are_not_measurements(self):
         controller = Obj(data={}, statistics=Obj(messages_tx=0, messages_rx=0))
         self.assertEqual(

@@ -182,6 +182,17 @@
         ] },
       });
     }
+    if (mode === 'controller-settings') {
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: {state: 'no_scanner', count: null},
+        trends: [], ble_signal_history: [],
+        receiver_paths: {version: 1, rows: [{
+          kind: 'mesh_cache', scope: 'ha_mesh', source: 'Controller 1', state: 'no_data', family: 'zwave',
+          at: now - 4, check_age_s: 4, basis: 'cache_check',
+          controller_info: {long_range:true,auto_channel:true,channel:255,max_tx_dbm:12.3,lr_bytes:150,explorer_bytes:46},
+        }]},
+      });
+    }
     if (mode === 'controller') {
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },

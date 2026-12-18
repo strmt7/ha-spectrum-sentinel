@@ -192,12 +192,58 @@ def zha_row(gateway):
     )
 
 
+def zwave_controller_info(data):
+    """Filter cached controller configuration independently of statistics."""
+    info = {}
+    explorer = _integer(data.get("explorer_bytes"), 1, 255)
+    if explorer is not None:
+        info["explorer_bytes"] = explorer
+    support = data.get("long_range")
+    if type(support) is bool:
+        info["long_range"] = support
+    if support is not True:
+        return info
+    auto = data.get("auto_channel")
+    if type(auto) is bool:
+        info["auto_channel"] = auto
+    channel = _integer(data.get("channel"), 0, 255)
+    if channel in (0, 1, 2) or (channel == 255 and auto is True):
+        info["channel"] = channel
+    power = data.get("max_tx_dbm")
+    if (
+        type(power) in (int, float)
+        and -10 <= power <= 30
+        and int(power * 10) / 10 == power
+    ):
+        info["max_tx_dbm"] = power
+    limit = _integer(data.get("lr_bytes"), 1, 255)
+    if limit is not None:
+        info["lr_bytes"] = limit
+    return info
+
+
 def zwave_row(controller, slot):
     """Read the existing controller cache, including optional background RSSI."""
     source = f"Controller {slot}"
     # The client library constructs a default all-zero Statistics object before
     # the server provides data. A real zero report has an actual statistics map.
-    raw = controller.data.get("statistics")
+    data = controller.data
+    raw = data.get("statistics")
+    # Server schemas 35, 36 and 47 add these independently. The Python
+    # client retains the original controller mapping, including schema 36.
+    info = zwave_controller_info(
+        {
+            "long_range": data.get("supportsLongRange"),
+            "auto_channel": data.get("supportsLongRangeAutoChannelSelection"),
+            "channel": data.get("longRangeChannel"),
+            "max_tx_dbm": data.get("maxLongRangePowerlevel"),
+            "explorer_bytes": data.get("maxPayloadSize"),
+            "lr_bytes": data.get("maxPayloadSizeLR"),
+        }
+    )
+    metadata = {"controller_info": info} if info else {}
+    if "statistics" not in data:
+        return _row("zwave", "no_data", source=source, **metadata)
     if not isinstance(raw, Mapping) or not raw:
         return _row("zwave", "no_data", source=source)
     stats = controller.statistics
@@ -237,7 +283,13 @@ def zwave_row(controller, slot):
         updated = _integer(getattr(background, "timestamp", None), 10**12, 10**13 - 1)
         if updated is not None:
             values["background_updated_ms"] = updated
-    return _row("zwave", "reported" if values else "no_data", source=source, **values)
+    return _row(
+        "zwave",
+        "reported" if values else "no_data",
+        source=source,
+        **values,
+        **metadata,
+    )
 
 
 def _merge_ranges(row, fields, attributes, endpoint, contributed):
