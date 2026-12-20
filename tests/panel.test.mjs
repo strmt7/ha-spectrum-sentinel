@@ -5097,7 +5097,7 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(rows.length, 4);
   assert.match(rows[0].textContent, /Wi-Fi driver inventory.*Reported.*Checked.*4 s ago/);
   assert.match(rows[1].textContent, /Wi-Fi cache.*Linux kernel.*No recent records/);
-  assert.match(rows[2].textContent, /<img.*Radio metrics.*example-fsk.*Measured/);
+  assert.match(rows[2].textContent, /<img.*Radio readings.*example-fsk.*Measured/);
   assert.match(rows[3].textContent, /<img.*Fixed-band RF power.*Stale/);
   assert.doesNotMatch(rows[3].textContent, /MHz|dBFS/);
   assert.equal(table.querySelectorAll('img').length, 0);
@@ -6359,14 +6359,14 @@ test('receiver search opens only the radio sample with the same source, label, t
   assert.equal(get('coverage-rows').childElementCount, 2);
   assert.equal(actions().length, 2);
   const search = get('path-filter');
-  search.value = 'garden-east sub-ghz';
+  search.value = 'garden-east sub-ghz −77 dBm';
   search.dispatchEvent(new dom.window.Event('input'));
   assert.equal(actions().length, 1);
   assert.equal(actions()[0].getAttribute('aria-label'), 'View readings for garden-east · sub-ghz');
   actions()[0].click();
   assert.equal(root.activeElement, get('radio-rows').firstElementChild);
   assert.match(root.activeElement.textContent, /RSSI -77 dBm/);
-  assert.equal(search.value, 'garden-east sub-ghz');
+  assert.equal(search.value, 'garden-east sub-ghz −77 dBm');
   assert.equal(requests.length, 1);
   get('path-clear').click();
   const old = actions()[1];
@@ -6380,6 +6380,7 @@ test('receiver search opens only the radio sample with the same source, label, t
     rows = [{...path,...change}];
     await timers.advance(1);
     assert.equal(actions().length, 0);
+    assert.doesNotMatch(get('coverage-rows').textContent, /RSSI|dBm/);
     assert.equal(root.activeElement, get('paths-table'));
   }
   old.click();
@@ -6395,6 +6396,33 @@ test('receiver search opens only the radio sample with the same source, label, t
   await tick();
   assert.equal(actions().length, 0);
   assert.doesNotMatch(root.textContent, /garden|sub-ghz/);
+});
+
+test('radio search covers the displayed measurements and window without indexing age or expired values', async t => {
+  const timers = controlTimers(t);
+  const sample = {id:'office', medium:'relay', state:'fresh', measured_at:empty.at - 23,
+    center_hz:868100001, bandwidth_hz:125000, window_s:2.25, metrics:{busy_pct:0,loss_pct:0.02,lqi:256}};
+  let reports = [sample];
+  const row = {kind:'radio_metrics', scope:'relay', source:sample.id, medium:sample.medium,
+    state:'reported', basis:'sample', at:sample.measured_at};
+  const {root, requests} = mount(t, () => ({...empty, receiver_paths:pathView(row), radio_sources:reports}));
+  await tick();
+  const facts = root.querySelector('.radio-facts');
+  assert.match(facts.textContent, /868[.,]100001 MHz.*125 kHz wide.*Busy 0%.*Loss 0[.,]02%.*2[.,]25 s window/);
+  assert.doesNotMatch(facts.textContent, /23 s|256/);
+  const search = root.querySelector('#path-filter');
+  const table = root.querySelector('#paths-table');
+  for (const term of ['23 s', 'LQI', 'Busy 0% 125 kHz window']) {
+    search.value = term;
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(table.hidden, !term.startsWith('Busy'));
+  }
+  assert.equal(requests.length, 1);
+  reports = [{...sample, state:'stale'}];
+  await timers.advance(1);
+  assert.ok(table.hidden);
+  assert.equal(root.querySelector('.radio-facts'), null);
+  assert.doesNotMatch(table.textContent, /MHz|kHz|Busy|Loss|window/);
 });
 
 test('receiver list distinguishes a valid empty table from unreadable rows while radio readings remain', async t => {

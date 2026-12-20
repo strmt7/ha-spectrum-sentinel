@@ -201,7 +201,7 @@
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
-    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'Signal strength'], ['mesh_cache', 'Mesh diagnostics'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio readings'], ['ha_signal', 'Signal strength'], ['mesh_cache', 'Mesh diagnostics'],
   ]);
   const pathGroups = new Map([
     ['Wi-Fi', ['wifi_inventory', 'wifi_interface', 'wifi_cache', 'wifi_survey', 'wifi_link']],
@@ -225,7 +225,7 @@
     ['ble_scanner', 'The selected report can be older than the scanner check.'],
     ['mesh_cache', 'Home Assistant checked for updates. Device readings can be older.'],
     ['ha_signal', 'The source sensor can send the same value again.'],
-    ['radio_metrics', 'Check Events for changes around this time. A match won’t tell you the cause.'],
+    ['radio_metrics', 'No matching readings are available for this report.'],
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
@@ -628,10 +628,11 @@
       const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
       const readings = fresh ? radioReadings(fmt, row.metrics, hasWindow) : [];
       if (fresh && !readings.length) continue;
-      const timing = [age(row.measured_at, data.at)];
-      if (hasWindow) timing.push((seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window');
+      const windowLabel = hasWindow
+        ? (seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window' : '';
+      const timing = [age(row.measured_at, data.at), windowLabel].filter(Boolean);
       reports.push({ id: row.id, medium: row.medium, measuredAt: row.measured_at,
-        key: row.id + '/' + row.medium, fresh, channel, readings, timing });
+        key: row.id + '/' + row.medium, fresh, channel, readings, timing, windowLabel });
     }
     // The relay contract permits one aggregate per source. Never guess which duplicate to open.
     const ids = new Set();
@@ -1123,6 +1124,9 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
+      #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
+        font-weight: 400; font-variant-numeric: tabular-nums; }
+      #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary, #radio-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
@@ -1728,7 +1732,7 @@
   }
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   // Match the visible source, reading and status, excluding advice and changing ages.
-  const pathSearchText = text => text.toLowerCase().replace(/wi[-‑ ]fi/g, 'wifi');
+  const pathSearchText = text => text.toLowerCase().replace(/wi[-‑ ]fi/g, 'wifi').replace(/−/g, '-');
   function pathMatches(row, terms) {
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
@@ -5405,8 +5409,21 @@
             report.id === row.source && report.medium === row.medium && report.measuredAt === row.at);
         if (match) source.replaceChildren(radioButton(match));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
-        source.append(Object.assign(element('div', pathGuide(this.#fmt, row)), { className: 'muted path-guide' }));
-        if (row.kind === 'mesh_cache') this.#appendMeshAction(source.lastElementChild, row);
+        if (match) {
+          const facts = element('div', '');
+          facts.className = 'radio-facts';
+          const values = [...match.channel, ...match.readings.map(reading => reading.text)];
+          if (match.windowLabel) values.push(match.windowLabel);
+          for (const text of values) {
+            facts.append(element('span', text), ' ');
+          }
+          source.append(facts);
+        } else {
+          const guide = element('div', pathGuide(this.#fmt, row));
+          guide.className = 'muted path-guide';
+          if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row);
+          source.append(guide);
+        }
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
         if (row.kind === 'wifi_interface') {

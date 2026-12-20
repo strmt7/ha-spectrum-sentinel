@@ -22,9 +22,10 @@ disappears, the group stays selected and shows zero until a report
 returns or you change the filter. If no reports match anywhere,
 try fewer words. Press Escape or select **Clear filter** to start over.
 
-For an external radio, select the underlined source name to open its
-readings. Your search stays in place. If the name is plain text, the
-panel couldn’t match that entry to a current report from the same
+For an external radio, search for a value like `-89 dBm` or combine a
+source name with a reading, such as `garden -89`. Select the underlined
+name to open the full report. Your search stays in place. If the name is
+plain text, the panel couldn’t match that entry to a current report from the same
 source with the same radio label and measurement time.
 
 An empty list describes this table only. Other sections can still show
@@ -80,7 +81,7 @@ transport rows. Stale rows drop counts and measurements.
   last time but no longer shows its previous span as covered.
 - **Measured RF survey:** An imported recording or receiver sweep. Its
   measured megahertz never includes gaps. It cannot drive the live RF alert.
-- **Radio metrics:** A relay's reported protocol or medium and observation
+- **Radio readings:** A relay's reported protocol or medium and observation
   time. An unfamiliar medium is accepted through the same existing schema.
   A reported metric does not establish RF coverage or a diagnosis.
 - **HA signal strength:** An anonymous report from an existing HA sensor in

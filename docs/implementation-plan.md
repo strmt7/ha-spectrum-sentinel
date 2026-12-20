@@ -1127,7 +1127,10 @@ Overview and Receiver reports share one check for supported rows. The
 distinguishes an empty list from an unreadable one. A reported relay
 sample links to Radio readings only when its alias, medium and timestamp
 match a current report in the same snapshot. The hosted keyboard check
-filters five rows and opens the matching report without clearing the search.
+searches five rows by name and dBm value and opens the matching report
+without clearing the search. Channel, readings and measurement window
+are searchable only while the matching report is current. Age stays out
+of search results.
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 

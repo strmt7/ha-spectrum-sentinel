@@ -3319,7 +3319,7 @@ return rows.children.length === 5 && !rows.firstElementChild.querySelector('butt
         },
     ):
         raise AssertionError("External radio reports disagree with the receiver list")
-    for key in "garden-east":
+    for key in "garden -89":
         press_key(post, key)
     press_key(post, "\ue004")  # Clear filter
     press_key(post, "\ue004")  # Receiver reports region
@@ -3334,6 +3334,7 @@ const table = root.getElementById('paths-table');
 root.getElementById('coverage-title').scrollIntoView({block:'start', behavior:'instant'});
 return button.matches('button[data-radio-key]') && button.textContent === 'garden-east' &&
   button.offsetHeight >= 44 && table.scrollWidth <= table.clientWidth + 1 &&
+  button.closest('td').querySelector('.radio-facts')?.textContent.includes('RSSI -89 dBm') &&
   root.getElementById('path-count').textContent === '1 of 5 reports' &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,
@@ -3352,7 +3353,7 @@ return button.matches('button[data-radio-key]') && button.textContent === 'garde
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 return root.activeElement.matches('tr[data-current-radio]') &&
   root.activeElement.cells[0].textContent === 'garden-east' &&
-  root.getElementById('path-filter').value === 'garden-east';
+  root.getElementById('path-filter').value === 'garden -89';
 """,
             "args": [],
         },
