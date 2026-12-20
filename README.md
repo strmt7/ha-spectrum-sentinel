@@ -97,9 +97,15 @@ Home Assistant scanners and the age of cache records selected from them,
 without starting discovery or exposing device identities. An incomplete
 scanner list is shown separately from the advertiser count.
 If a scanner was idle at the last complete check, administrators can
-choose **Inspect scanner activity** on Overview to see the affected
+choose **View scanner activity** on Overview to see the affected
 scanner. A connection can temporarily pause scanning while earlier
 advertisements remain visible.
+
+In **Radio sources → Bluetooth nearby**, the chart shows the signal strength
+of new reports at each check. A gap can appear while the one-minute count
+still includes earlier reports. If the latest check has no new signal,
+choose **Last reading** to see the most recent signal in the chart.
+**Show latest** returns to the newest check, even when it’s a gap.
 
 In **Radio sources → Receiver paths**, a Bluetooth scanner can also show
 **Cached advertiser TX power**. This optional value describes what the

@@ -88,7 +88,7 @@
       const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
         ? 'Auto can switch between active and passive scans.' : '';
       const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
-        : 'Check again after the next update. One check cannot establish a fault.';
+        : 'Check again after the next update. One check can’t tell you if the scanner has stopped working.';
       if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
       if (auto) return auto;
     }
@@ -608,11 +608,11 @@
         #trend-body figcaption { grid-template-columns: minmax(0, 1fr); }
         .trend-series { display: flex; gap: 10px; align-items: center; }
       }
-      #trend-time { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); font-size: .88rem; }
-      #trend-latest { color: var(--wave); border: none; background: transparent; padding-inline: 5px; font-size: inherit; }
-      #trend-latest:disabled { color: var(--muted); cursor: default; opacity: 1; }
-      #trend-latest:enabled:hover { background: var(--wash); }
-      #trend-cursor { flex: 1 1 7rem; min-width: 0; margin: 0; min-height: 44px; }
+      .history-time { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); font-size: .88rem; }
+      .history-time button { color: var(--wave); border: none; background: transparent; padding-inline: 5px; font-size: inherit; }
+      .history-time button:disabled { color: var(--muted); cursor: default; opacity: 1; }
+      .history-time button:enabled:hover { background: var(--wash); }
+      .history-time input { flex: 1 1 5rem; max-width: 100%; min-width: 0; margin: 0; min-height: 44px; }
       .empty { padding: 17px; margin-top: 14px; border: 1px solid var(--line); background: var(--neutral-wash); border-radius: 9px; font-size: .94rem; }
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
@@ -668,9 +668,8 @@
       .ble-typical { stroke: var(--ble); }
       .signal-key { border-color: var(--ble); }
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
-      #ble-history .reading { grid-template-columns: minmax(0,1fr); }
       #ble-history input { accent-color: var(--ble); }
-      #ble-history output { text-align: start; font-variant-numeric: tabular-nums; min-height: 2.8em; }
+      #ble-history output { display: block; font-size: .86rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em; }
       #ble-history .activity-cursor { stroke: var(--ble); }
       .trend-point.strongest { fill: var(--ref); }
       #ble-history-note { margin: 12px 0 0; }
@@ -907,7 +906,7 @@
                 <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></span>
               </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
-              <div id="trend-time">
+              <div id="trend-time" class="history-time">
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
@@ -1086,7 +1085,11 @@
                 <span class="legend"><span class="line-key baseline-key"></span>Strongest</span>
               </figcaption>
               <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time. Gaps mean no new reading."></svg>
-              <div class="reading chart-reading"><label for="ble-cursor">Signal at selected time<input id="ble-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="ble-readout" for="ble-cursor" aria-live="off"></output></div>
+              <div class="history-time">
+                <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
+                <button id="ble-latest" type="button" disabled>Show latest</button>
+              </div>
+              <output id="ble-readout" for="ble-cursor" aria-live="off"></output>
             </figure>
             <p class="muted capture-note" id="ble-history-note" hidden></p>
           </section>
@@ -1484,6 +1487,20 @@
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
+  function bluetoothStatus(ble) {
+    if (rebuildingBluetooth(ble)) return 'Report timing changed. For one minute, only new reports count.';
+    switch (ble.state) {
+      case 'fresh': return 'Home Assistant can use one report even when several scanners hear the same device.';
+      case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
+      case 'disabled': return 'To see Bluetooth readings, turn on Nearby Bluetooth in Settings.';
+      case 'not_setup': return 'Set up Bluetooth in Home Assistant to see readings here.';
+      case 'no_scanner': return 'No scanners found. Check your Bluetooth adapters or proxies in Home Assistant.';
+      case 'partial': return 'There were too many reports to check them all. The total and signal readings are unavailable.';
+      case 'stale': return 'The last Bluetooth check is out of date. Wait for the next update.';
+      default: return 'Bluetooth readings are unavailable. Check Bluetooth in Home Assistant.';
+    }
+  }
+
   const selectedScanner = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
     row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60;
   const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
@@ -1515,7 +1532,9 @@
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
       const count = rows.filter(row => row.connectable).length;
-      summary.connections = 'Connection support · ' + num(count) + ' of ' + total + '. Free slots unknown.';
+      summary.connections = rows.length === 1
+        ? (count ? 'This scanner supports connections. Free slots unknown.' : 'This scanner doesn’t support connections.')
+        : num(count) + ' of ' + total + ' support connections. Free slots unknown.';
     }
     return summary;
   }
@@ -1965,8 +1984,16 @@
     #at;
     #plot;
 
-    constructor(chart, control, output, series, describe, selection) {
-      this.selection = selection;
+    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading }) {
+      this.jump = jump;
+      this.hasReading = hasReading;
+      jump.addEventListener('click', () => {
+        if (!this.#plot || jump.disabled) return;
+        control.value = String(this.#target());
+        control.focus({ preventScroll: true });
+        this.#read(true);
+      });
+      this.renderValues = renderValues;
       this.chart = chart;
       this.control = control;
       this.output = output;
@@ -1979,17 +2006,23 @@
       this.#plot = this.#at = undefined;
       this.chart.replaceChildren();
       this.output.textContent = '';
-      this.selection?.();
+      this.renderValues?.();
+      this.jump.disabled = true;
+      this.jump.textContent = 'Show latest';
       this.control.disabled = true;
       this.control.max = this.control.value = '0';
       this.control.removeAttribute('aria-valuetext');
     }
 
-    latest() {
-      if (!this.#plot) return;
-      this.control.value = this.control.max;
-      this.control.focus({ preventScroll: true });
-      this.#read(true);
+    // A check with no new signal is still the latest check. Inspecting the
+    // last real reading pins its time without filling the intervening gap.
+    #target() {
+      const { rows } = this.#plot;
+      const latest = rows.length - 1;
+      if (this.hasReading && Number(this.control.value) === latest) {
+        return rows.findLastIndex(this.hasReading);
+      }
+      return latest;
     }
 
     draw(rows, low, high, height) {
@@ -2033,8 +2066,14 @@
       const row = rows[index];
       if (!row) return;
       if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
-      const text = `${fmtTime(row.at)} · ${this.describe(row)}`;
-      this.output.textContent = this.selection ? this.selection(row, index === rows.length - 1) : text;
+      const latest = index === rows.length - 1;
+      const target = this.#target();
+      this.jump.disabled = target < 0 || target === index;
+      this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
+      const time = (latest ? 'Latest' : 'Selected') + ' · ' + fmtTime(row.at);
+      const text = time + ' · ' + this.describe(row);
+      this.renderValues?.(row);
+      this.output.textContent = this.renderValues ? time : text;
       this.control.setAttribute('aria-valuetext', text);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
       for (const { key, marker } of this.series) if (Number.isFinite(row[key])) {
@@ -2159,23 +2198,34 @@
       });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
-      this.#activity = new HistoryPlot(this.$('trend'), this.$('trend-cursor'), this.$('trend-readout'), [
-        { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
-        { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
-      ], row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`, (row, latest) => {
-        for (const key of ['wifi', 'ble']) {
-          const value = this.$('trend-' + key + '-value');
-          value.textContent = row ? count(row[key]) : '';
-          value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
-        }
-        this.$('trend-latest').disabled = !row || latest;
-        return row ? (latest ? 'Latest' : 'Selected') + ' · ' + fmtTime(row.at) : '';
+      this.#activity = new HistoryPlot({
+        chart: this.$('trend'), control: this.$('trend-cursor'),
+        output: this.$('trend-readout'), jump: this.$('trend-latest'),
+        series: [
+          { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
+          { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
+        ],
+        describe: row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`,
+        renderValues: row => {
+          for (const key of ['wifi', 'ble']) {
+            const value = this.$('trend-' + key + '-value');
+            value.textContent = row ? count(row[key]) : '';
+            value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
+          }
+        },
       });
-      this.$('trend-latest').addEventListener('click', () => this.#activity.latest());
-      this.#signals = new HistoryPlot(this.$('ble-signal'), this.$('ble-cursor'), this.$('ble-readout'), [
-        { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' },
-        { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' },
-      ], row => row.count ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}` : 'No new reading');
+      this.#signals = new HistoryPlot({
+        chart: this.$('ble-signal'), control: this.$('ble-cursor'),
+        output: this.$('ble-readout'), jump: this.$('ble-latest'),
+        series: [
+          { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' },
+          { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' },
+        ],
+        hasReading: row => row.count > 0,
+        describe: row => row.count
+          ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}`
+          : 'No new reading',
+      });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver-actions').addEventListener('click', event => {
@@ -2526,7 +2576,7 @@
     #render(data, online = true) {
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
-      const hadVisibleFocus = focused && !focused.closest('[hidden]');
+      const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
       this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
@@ -2587,9 +2637,7 @@
       this.#wifiHardware(data.wifi_hardware, data.at);
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
-      this.#text('ble-status', rebuilding
-        ? 'Observation timing changed. Only reports since reset count for the first minute.'
-        : `${stateName(data.ble.state)} · Uses observations Home Assistant already has.`);
+      this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Reconnect to Home Assistant to see Bluetooth readings.');
       this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
@@ -2606,8 +2654,9 @@
       this.#rises(data.recent_rises, online);
       this.#draw();
       const current = this.shadowRoot.activeElement;
-      if (hadVisibleFocus && (!current || current === focused) && focused.closest('[hidden]')) {
-        const target = this.#wifiFocusTarget(focused);
+      if (hadVisibleFocus && (!current || current === focused) &&
+          (focused.closest('[hidden]') || (focused.disabled && focused.closest('.history-time')))) {
+        const target = this.#readingFocusTarget(focused);
         if (target && !target.closest('[hidden]')) {
           target.focus({ preventScroll: true });
           target.scrollIntoView?.({ block: 'center' });
@@ -2617,7 +2666,11 @@
       }
     }
 
-    #wifiFocusTarget(focused) {
+    #readingFocusTarget(focused) {
+      if (this.$('ble-history').contains(focused)) {
+        return this.$(this.$('ble-cursor').disabled ? 'ble-title' : 'ble-cursor');
+      }
+      if (focused === this.$('trend-latest') && !this.$('trend-cursor').disabled) return this.$('trend-cursor');
       // Keep readers beside the evidence that replaced the hidden control.
       if (this.$('wifi-hardware').contains(focused)) {
         return this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
@@ -3983,8 +4036,8 @@
       this.$('ble-history').hidden = !readings.length;
       note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
       note.textContent = note.hidden ? '' : readings.length
-        ? 'Higher values mean stronger signals. Gaps mark periods without a new reading.'
-        : 'Waiting for a new signal reading. Reports already counted won’t be plotted again.';
+        ? 'Higher values mean stronger signals. A gap means there was no new signal reading.'
+        : 'Waiting for a new signal reading. A device can appear in the count without reporting signal strength.';
       if (!readings.length) return this.#signals.clear();
       const weakest = Math.min(...readings.map(row => row.median_dbm));
       const strongest = Math.max(...readings.map(row => row.strongest_dbm));

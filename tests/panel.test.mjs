@@ -892,6 +892,73 @@ test('Bluetooth signal history shows only new RSSI, retains the cursor and break
   assert.equal(get('rf-body').hidden, true);
 });
 
+test('Bluetooth jumps to the last usable signal without treating an empty check as a reading', async t => {
+  const { advance } = controlTimers(t);
+  const point = (offset, level) => ({ at: empty.at + offset, count: 1, median_dbm: level, strongest_dbm: level });
+  const history = [point(-30, -70), point(-20, -64), point(-10, 0), { at: empty.at }];
+  const snapshot = { ...empty, ble: live.ble, ble_signal_history: history };
+  const { root, requests } = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const slider = get('ble-cursor'), jump = get('ble-latest'), output = get('ble-readout');
+  await tick();
+  assert.match(output.textContent, /^Latest .*No new reading$/);
+  assert.equal(jump.textContent, 'Last reading');
+  assert.equal(jump.disabled, false);
+  jump.focus();
+  jump.click();
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '1');
+  assert.match(output.textContent, /^Selected .*1 report.*-64 dBm/);
+  assert.equal(output.textContent, slider.getAttribute('aria-valuetext'));
+  assert.equal(jump.textContent, 'Show latest');
+  assert.equal(requests.length, 1);
+  history.shift();
+  history.push({ at: empty.at + 10 });
+  await advance(1);
+  assert.equal(slider.value, '0');
+  assert.match(output.textContent, /^Selected .*1 report.*-64 dBm/);
+  jump.click();
+  assert.equal(slider.value, slider.max);
+  assert.match(output.textContent, /^Latest .*No new reading$/);
+  assert.doesNotMatch(output.textContent, /dBm/);
+  assert.equal(get('ble-signal').querySelectorAll('.trend-point').length, 0);
+  assert.equal(requests.length, 2);
+  jump.focus();
+  history.push(point(20, -59));
+  await advance(1);
+  assert.equal(root.activeElement, slider);
+  assert.match(output.textContent, /^Latest .*-59 dBm/);
+  assert.equal(jump.disabled, true);
+  history.splice(0, history.length - 1);
+  await advance(1);
+  assert.ok(slider.disabled);
+  assert.equal(root.activeElement, get('ble-title'));
+});
+
+test('Bluetooth explains missing coverage and clears both history actions on loss of data', async t => {
+  const { advance } = controlTimers(t);
+  const snapshot = { ...empty, ble: live.ble, ble_signal_history: [
+    { at: empty.at - 10, count: 1, median_dbm: -70, strongest_dbm: -70 }, { at: empty.at },
+  ] };
+  const { root } = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('ble-status').textContent, /several scanners/);
+  get('ble-latest').focus();
+  for (const [state, detail] of [
+    ['stale', /out of date/], ['disabled', /turn on Nearby Bluetooth/],
+    ['no_scanner', /adapters or proxies/], ['partial', /too many reports/],
+    ['not_setup', /Set up Bluetooth/], ['unavailable', /unavailable/],
+  ]) {
+    snapshot.ble = { state };
+    await advance(1);
+    assert.equal(root.activeElement, get('ble-title'));
+    assert.match(get('ble-status').textContent, detail);
+    assert.ok(get('ble-history').hidden && get('ble-latest').disabled && get('ble-cursor').disabled);
+    assert.equal(get('ble-readout').textContent, '');
+  }
+});
+
 test('Bluetooth single reading is a point, clears on stale, incomplete and offline states', async t => {
   let snapshot = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -66, strongest_dbm: -66 }] };
   const { root, setViewer } = mount(t, () => snapshot);

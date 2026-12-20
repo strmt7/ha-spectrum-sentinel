@@ -702,6 +702,63 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_bluetooth_history(post, width):
+    """Visit a real reading from an empty check and return to the gap."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('ble-gap', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      get('tab-sources').click();
+      requestAnimationFrame(() => {
+        const jump = get('ble-latest');
+        jump.focus();
+        get('ble-history').scrollIntoView({block:'center', behavior:'instant'});
+        requestAnimationFrame(() => {
+          const box = get('ble-history').getBoundingClientRect();
+          next(root.activeElement === jump && jump.textContent === 'Last reading' &&
+            get('ble-readout').textContent.endsWith('No new reading') &&
+            get('ble-cursor').clientWidth > 60 && jump.clientHeight >= 42 &&
+            box.top >= 40 && box.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Latest Bluetooth gap or controls clipped at {width}px")
+    for selected in (True, False):
+        press_key(post, "\ue007")  # Enter
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const slider = get('ble-cursor'), jump = get('ble-latest');
+          const text = get('ble-readout').textContent;
+          if (root.activeElement !== slider || slider.getAttribute('aria-valuetext') !== text ||
+              document.documentElement.scrollWidth > innerWidth + 1) return false;
+          return arguments[0]
+            ? text.startsWith('Selected') && text.includes('-63 dBm') && slider.value === '1' &&
+              jump.textContent === 'Show latest'
+            : text.startsWith('Latest') && text.endsWith('No new reading') &&
+              !text.includes('dBm') && slider.value === slider.max && jump.textContent === 'Last reading';
+        """,
+                "args": [selected],
+            },
+        ):
+            raise AssertionError(
+                f"Bluetooth selection or keyboard focus lost at {width}px"
+            )
+        if selected:
+            press_key(post, "\ue004")  # Tab back to Show latest.
+    print(f"PASS: keyboard Bluetooth last reading and latest gap at {width} CSS pixels")
+
+
 def check_receiver_warning(post, width):
     """Use a warning from another tab, then change receivers inside Live spectrum."""
     result = post(
@@ -1586,6 +1643,7 @@ def exercise(root, session, output):
             },
         )
         if name == "wifi-desktop":
+            check_bluetooth_history(post, width)
             check_receiver_warning(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
@@ -1828,6 +1886,7 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
     check_wifi_focus(post, 320)
     (output / "wifi-comparison-phone.png").write_bytes(

@@ -174,6 +174,13 @@
         ] },
       });
     }
+    if (mode === 'ble-gap') {
+      data.ble_signal_history = [
+        { at: now - 30, count: 2, median_dbm: -70, strongest_dbm: -61 },
+        { at: now - 20, count: 1, median_dbm: -63, strongest_dbm: -63 },
+        { at: now - 10 }, { at: now },
+      ];
+    }
     if (mode === 'ble-reset') {
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null,

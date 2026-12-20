@@ -1004,6 +1004,12 @@ An observed first-use session remains open.
 The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
+The Bluetooth chart labels the latest check and historical selections.
+**Last reading** visits the most recent valid signal when the latest check
+is empty. **Show latest** resumes live updates without filling the gap.
+The [slider guidance](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+and [ONS line chart guidance](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)
+inform the keyboard and missing-data checks.
 Wi-Fi busy time and noise link directly to their contributing adapters.
 A single Wi-Fi source needs only a name. Keep the **Source** menu if the
 selected radio disappears so the user can choose the remaining radio.
