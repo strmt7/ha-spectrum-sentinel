@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import bellows.types as bellows_types
 import zigpy_deconz.types as deconz_types
 from aiohttp import ClientSession
+from core_target import require_core
 from ha_smoke import login_ws, ws_call
 from homeassistant import config_entries
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
@@ -434,7 +435,6 @@ def check_models(hass, entries, module):
 
 async def exercise(hass):
     for package, expected in (
-        ("homeassistant", "2026.12.2"),
         ("zha", "2.5.2"),
         ("zigpy", "2.5.2"),
         ("bellows", "1.3.0"),
@@ -799,10 +799,7 @@ async def main(config):
 
 
 if __name__ == "__main__":
-    if not __debug__ or SRC != Path("/src"):
-        raise RuntimeError(
-            "Run with assertions in the pinned isolated Core test container"
-        )
+    require_core()
     with tempfile.TemporaryDirectory(
         dir="/tmp", prefix="spectrum-mesh-test-"
     ) as temporary:

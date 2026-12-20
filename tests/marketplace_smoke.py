@@ -9,12 +9,12 @@ import asyncio
 import json
 import sys
 import tempfile
-from importlib.metadata import version
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from aiohttp import ClientSession
+from core_target import require_core
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import frontend
 from homeassistant.components.marketplace import base as marketplace
@@ -236,7 +236,7 @@ async def run(work, session):
         assert DOMAIN not in await loader.async_get_custom_components(hass)
         repo = await catalog_repository(hass, manifest, session)
         print(
-            f"Core 2026.12.2: {DOMAIN} {manifest['version']}; commit without a release",
+            f"Core: {DOMAIN} {manifest['version']}; commit without a release",
             flush=True,
         )
         negative = files.copy()
@@ -273,8 +273,7 @@ async def run(work, session):
 
 
 async def main():
-    if not __debug__ or SRC != Path("/src") or version("homeassistant") != "2026.12.2":
-        raise RuntimeError("Run with assertions in the pinned Core 2026.12.2 container")
+    require_core()
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="spectrum-market-") as temp:
         async with ClientSession() as session:
             await run(Path(temp), session)

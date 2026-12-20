@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp import ClientSession, ClientWSTimeout
+from core_target import require_core
 from habluetooth import (
     BaseHaRemoteScanner,
     BluetoothManager,
@@ -3228,5 +3229,6 @@ async def run(config_dir):
 
 
 if __name__ == "__main__":
+    require_core()
     # The disposable container removes its tmpfs; HA instruments filesystem calls.
     sys.exit(asyncio.run(run(tempfile.mkdtemp(prefix="spectrum-ha-"))))

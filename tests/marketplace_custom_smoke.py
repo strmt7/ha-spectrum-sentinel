@@ -11,13 +11,13 @@ import re
 import tempfile
 from base64 import b64encode
 from hashlib import sha256
-from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from aiohttp import ClientSession, web
+from core_target import require_core
 from ha_smoke import login_ws, ws_call
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
@@ -331,8 +331,7 @@ async def run(work, replay):
 
 
 def main():
-    if not __debug__ or SRC != Path("/src") or version("homeassistant") != "2026.12.2":
-        raise RuntimeError("Run with assertions in the pinned Core test container")
+    require_core()
     replay = Replay(*load_candidate(Path("/candidate")))
     with tempfile.TemporaryDirectory(
         dir="/tmp", prefix="spectrum-custom-link-"

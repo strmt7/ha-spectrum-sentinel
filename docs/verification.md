@@ -13,21 +13,46 @@ npm ci --ignore-scripts && npm test     # isolated DOM; no Chromium/browser laun
 node --check custom_components/spectrum_observatory/panel.js
 ```
 
-Use the pinned official Home Assistant image for both smoke tests. The
-command below uses Unix shell syntax; for Git Bash with native Docker on
-Windows, use `$(pwd -W)` as the bind mount source. Pull the image digest
-below in the test environment if it is not already present.
+## Core compatibility
+
+The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)
+published on 19 December 2026 advanced beyond the 2026.12.2 minimum. The [upstream comparison](https://github.com/home-assistant/core/compare/2026.12.2...2026.12.3)
+includes changes to Marketplace release selection, ZHA and Z-Wave.
+The [workflow](../.github/workflows/verification.yml) tests each version
+on native Linux runners. Each runs the integration, mesh cache, Marketplace
+install, custom link and upgrade with cold restart. All four ZIP digests
+must match before retention. Host Python and DOM checks run once per
+architecture. The recorded workload comparisons stay on the floor.
+
+Use `docker buildx imagetools inspect --raw ghcr.io/home-assistant/home-assistant:VERSION`
+to verify the SHA-256 of the unmodified index bytes and the Linux platform
+entries before changing a pin. Update the workflow and the explicit allowed
+versions in [core_target.py](../tests/core_target.py) together.
+
+| Core | Linux AMD64 manifest SHA-256 | Linux ARM64 manifest SHA-256 |
+| --- | --- | --- |
+| 2026.12.2 | `43ce996bc9aa97a742da4b48b864875d2c8254cf2ff5836abbcb091ed9e629ac` | `4003b64579a9a0a585f141ae49a4213d92fa808af47813c8ea7f40bffeba824f` |
+| 2026.12.3 | `c4db5b6ae253e6484e896265cce937feb9abfa4e89eb5b27e744f5fa04d24aeb` | `59973221d31e6d6f1b59212011a7eb3b35b566806b194378e9900c025b35b010` |
+
+Run the following checks for each target from a clean checkout. For Git
+Bash with native Docker on Windows, use `$(pwd -W)` as the bind mount
+source. Pull each pinned index before running the isolated containers.
 
 ```sh
-HA_IMAGE='ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d'
-for test in ha_smoke.py marketplace_smoke.py; do
-  docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
-    --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
-    --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-    --env PYTHONDONTWRITEBYTECODE=1 \
-    --mount "type=bind,source=$(pwd),target=/src,readonly" \
-    --entrypoint python3 "$HA_IMAGE" "/src/tests/$test" || exit
+for target in '2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d' \
+              '2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae'; do
+  export EXPECTED_CORE="${target%%@*}"
+  HA_IMAGE="ghcr.io/home-assistant/home-assistant@${target#*@}"
+  for test in ha_smoke.py mesh_ha_smoke.py marketplace_smoke.py; do
+    docker run --pull=never --rm --network none --memory=1g --cpus=1.5 \
+      --pids-limit=120 --cap-drop=ALL --security-opt no-new-privileges \
+      --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+      --env PYTHONDONTWRITEBYTECODE=1 --env EXPECTED_CORE \
+      --mount "type=bind,source=$(pwd),target=/src,readonly" \
+      --entrypoint python3 "$HA_IMAGE" "/src/tests/$test" || exit
+  done
 done
+unset EXPECTED_CORE
 ```
 
 The integration smoke creates and removes its own disposable environment: its runtime

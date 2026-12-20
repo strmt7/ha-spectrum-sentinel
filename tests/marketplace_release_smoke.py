@@ -15,12 +15,12 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from hashlib import sha256
-from importlib.metadata import version
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_STORED, ZipFile
 
 from aiohttp import ClientSession
+from core_target import require_core
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import frontend
 from homeassistant.components.marketplace.enums import RepositoryCategory
@@ -41,7 +41,6 @@ from marketplace_smoke import (
     component_files,
 )
 
-PINNED_CORE = "2026.12.2"
 PREVIOUS_COMMIT = "c7cfe54354ce7ba5005a74ff866dab6e676af640"
 MAX_ARCHIVE = 17 * 1024 * 1024
 
@@ -385,10 +384,7 @@ async def restart(root, release):
 
 
 def main():
-    if not __debug__ or SRC != Path("/src") or version("homeassistant") != PINNED_CORE:
-        raise RuntimeError(
-            "Run in the pinned, isolated Core test container with assertions enabled"
-        )
+    require_core()
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--current", required=True, type=Path)
     parser.add_argument("--previous", type=Path)

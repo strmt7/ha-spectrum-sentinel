@@ -20,9 +20,9 @@ build of the others.
 
 The [Core and workload record](evidence/qa-1/README.md) covers the
 2026.12.2 lifecycle checks, delayed reload fix, keyboard recovery,
-narrow receiver layout and synthetic workloads. The Core floor was
-also the latest stable version checked. Retain the floor and add a
-separate compatibility job when a newer stable version is available.
+narrow receiver layout and synthetic workloads. The [compatibility matrix](verification.md#core-compatibility)
+now keeps 2026.12.2 as the floor and tests 2026.12.3 separately on native
+AMD64 and ARM64. Refresh the stable pin when a newer full release appears.
 
 The [OBS-1 record](observation-continuity.md) covers Wi-Fi survey identity,
 station intervals, independent Bluetooth checks during a stalled Wi-Fi

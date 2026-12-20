@@ -15,25 +15,36 @@ concurrency:
 
 jobs:
   verification:
-    name: Python, sidebar and isolated Home Assistant (${{ matrix.arch }})
+    name: Home Assistant ${{ matrix.core }} (${{ matrix.arch }}, ${{ matrix.track }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
+        arch: [amd64, arm64]
+        track: [floor, stable]
         include:
+          - track: floor
+            core: '2026.12.2'
+            digest: sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+          - track: stable
+            core: '2026.12.3'
+            digest: sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
           - arch: amd64
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
     timeout-minutes: 15
     outputs:
-      sha256_amd64: ${{ steps.tested_zip.outputs.sha256_amd64 }}
-      sha256_arm64: ${{ steps.tested_zip.outputs.sha256_arm64 }}
+      floor_amd64: ${{ steps.tested_zip.outputs.floor_amd64 }}
+      floor_arm64: ${{ steps.tested_zip.outputs.floor_arm64 }}
+      stable_amd64: ${{ steps.tested_zip.outputs.stable_amd64 }}
+      stable_arm64: ${{ steps.tested_zip.outputs.stable_arm64 }}
     permissions:
       contents: read
     env:
-      HA_IMAGE: ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+      HA_IMAGE: ghcr.io/home-assistant/home-assistant@${{ matrix.digest }}
+      EXPECTED_CORE: ${{ matrix.core }}
       PREVIOUS_INTEGRATION: 'c7cfe54354ce7ba5005a74ff866dab6e676af640'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -47,12 +58,14 @@ jobs:
         with:
           node-version: '24.22.3'
       - name: Python checks
+        if: matrix.track == 'floor'
         run: |
           python -m pip install -r requirements-test.txt
           ruff check --select E4,E7,E9,F,I,B,ASYNC .
           ruff format --check .
           python -B -m unittest discover -s tests -v
       - name: Sidebar checks
+        if: matrix.track == 'floor'
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node --check custom_components/spectrum_observatory/panel.js
@@ -68,14 +81,14 @@ jobs:
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
-            --entrypoint python3 "$HA_IMAGE" /src/tests/ha_smoke.py
+            --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" /src/tests/ha_smoke.py
       - name: Exercise native mesh cache models in Core
         run: |
           docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1 \
             --pids-limit=96 --cap-drop=ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
-            --entrypoint python3 "$HA_IMAGE" -B /src/tests/mesh_ha_smoke.py
+            --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/mesh_ha_smoke.py
       - name: Exercise the actual Marketplace archive installer
         run: |
           docker run --pull=never --rm --network none --memory=768m --cpus=1.25 \
@@ -83,7 +96,7 @@ jobs:
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
-            --entrypoint python3 "$HA_IMAGE" /src/tests/marketplace_smoke.py
+            --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" /src/tests/marketplace_smoke.py
       - name: Prepare exact source candidates without publishing a release
         run: |
           bundle="$RUNNER_TEMP/spectrum-release"
@@ -99,8 +112,9 @@ jobs:
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/spectrum-release/current,target=/candidate,readonly" \
-            --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_custom_smoke.py
+            --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_custom_smoke.py
       - name: Compare matched Bluetooth diagnostic payloads
+        if: matrix.track == 'floor'
         shell: bash
         run: |
           set -euo pipefail
@@ -112,6 +126,7 @@ jobs:
             --entrypoint python3 "$HA_IMAGE" -B -m benchmarks.bluetooth_payload | tee "$result"
           diff -u benchmarks/results/bluetooth_payload_core_2026_12_2.json "$result"
       - name: Measure bounded synthetic cache, projection and DOM workloads
+        if: matrix.track == 'floor'
         shell: bash
         run: |
           set -euo pipefail
@@ -138,14 +153,14 @@ jobs:
             --mount "type=bind,source=$PWD,target=/src,readonly" \
             --mount "type=bind,source=$bundle/previous,target=/previous,readonly" \
             --mount "type=bind,source=$bundle/current,target=/candidate,readonly" \
-            --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
+            --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
               --previous /previous --current /candidate
       - name: Report the tested source ZIP digest
         id: tested_zip
         shell: bash
         working-directory: ${{ runner.temp }}/spectrum-release/current
         env:
-          OUTPUT_KEY: sha256_${{ matrix.arch }}
+          OUTPUT_KEY: ${{ matrix.track }}_${{ matrix.arch }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -164,8 +179,10 @@ jobs:
     permissions:
       contents: read
     env:
-      AMD64_SHA256: ${{ needs.verification.outputs.sha256_amd64 }}
-      ARM64_SHA256: ${{ needs.verification.outputs.sha256_arm64 }}
+      AMD64_SHA256: ${{ needs.verification.outputs.floor_amd64 }}
+      ARM64_SHA256: ${{ needs.verification.outputs.floor_arm64 }}
+      STABLE_AMD64_SHA256: ${{ needs.verification.outputs.stable_amd64 }}
+      STABLE_ARM64_SHA256: ${{ needs.verification.outputs.stable_arm64 }}
     steps:
       - name: Require matching native source ZIP digests
         shell: bash
@@ -175,6 +192,8 @@ jobs:
           [[ "$AMD64_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$ARM64_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$AMD64_SHA256" == "$ARM64_SHA256" ]]
+          [[ "$AMD64_SHA256" == "$STABLE_AMD64_SHA256" ]]
+          [[ "$AMD64_SHA256" == "$STABLE_ARM64_SHA256" ]]
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
