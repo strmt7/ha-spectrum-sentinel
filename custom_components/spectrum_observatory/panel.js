@@ -707,7 +707,10 @@
         grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere;
       }
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
-      #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--secondary-text-color); }
+      #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--muted); }
+      #wifi-band-control { margin-top: 12px; }
+      #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
+      #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
       meter { width: 100%; height: .85rem; accent-color: var(--wave); }
       meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
@@ -1041,20 +1044,22 @@
             </div>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
-            <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Driver-reported Wi-Fi bands</h3>
+            <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
-              <table><caption>Antennas allowed by the driver out of those listed. These counts describe configuration. Signal chains are reported separately.</caption>
+              <table><caption>Antennas the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
                 <thead><tr><th scope="col">Radio</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
                 <tbody id="wifi-antenna-rows"></tbody>
               </table>
             </div>
-            <figure id="wifi-band-viz" class="channel-plot" aria-label="Local adapter channel inventory" hidden>
-              <figcaption>Adapter configuration, not measured activity. Bars count frequencies without a disabled flag. Restrictions can overlap. A dash means no count was provided.</figcaption>
+            <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
+            <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
+              <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
+                Each bar shows how many listed frequencies the driver hasn’t disabled. Restrictions can overlap. A dash means no count was reported.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table><caption id="wifi-comparison" hidden>Shared frequencies have the same center on another listed radio. The comparison excludes disabled entries.</caption><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+              <table><caption id="wifi-comparison" hidden>Shared means another radio lists the same center frequency. Disabled frequencies don’t count.</caption><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
           </section>
         </section>
@@ -1226,18 +1231,28 @@
   }
   function driverLimits(row) {
     const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
-    return `No initiating transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
-  }
-  function detailedInventoryMeter(row) {
-    const item = inventoryMeter(row);
-    item.append(element('span', driverLimits(row)));
-    return item;
+    return `Can’t start transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
   }
   const inventoryCounts = row => `${num(row.reported)} listed · ${num(row.disabled)} disabled`;
-  const inventoryMeter = row => meterRow(
-    `${row.band} · Radio ${row.phy}`, row.reported - row.disabled, row.reported,
-    inventoryCounts(row),
-  );
+
+  // Unmapped centers can share a driver band ID without belonging to one band.
+  function inventoryBand(row) {
+    return typeof row.band === 'string' && /^Band [0-9]+$/.test(row.band) &&
+      Number.isFinite(row.low_khz) && row.low_khz === row.high_khz
+      ? row.band + ' · ' + mhz(row.low_khz * 1000) : row.band;
+  }
+
+  // Keep the count axis fixed across radios, views and filters.
+  const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
+  function inventoryMeters(rows, max, detailed = false) {
+    return rows.map(row => {
+      const count = row.reported - row.disabled;
+      const item = meterRow(`${inventoryBand(row)} · Radio ${row.phy}`, count, max, `${num(count)} of ${num(row.reported)}`);
+      item.querySelector('meter').setAttribute('aria-valuetext', `${num(count)} frequencies, ${inventoryCounts(row)}`);
+      if (detailed) item.append(element('span', driverLimits(row)));
+      return item;
+    });
+  }
   const channelMeter = (row, maximum) => meterRow(
     `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
     row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
@@ -1351,7 +1366,7 @@
     ['invalid_interval', 'Inconsistent channel timing'],
   ]);
   const surveyIssues = new Map([
-    ['not_supported', 'Linux reported that this channel survey request is unsupported.'],
+    ['not_supported', 'The driver doesn’t support this channel survey.'],
     ['denied', 'Linux denied access to the channel survey.'],
     ['timeout', 'The channel survey check timed out.'],
     ['unavailable', 'The channel survey could not be read.'],
@@ -2062,6 +2077,7 @@
     #sweepBinKey;
     #sweepSegment;
     #wifiSelection = '';
+    #wifiBand = '';
     #risesKey;
     #evidenceViewer;
     #exportState;
@@ -2156,6 +2172,11 @@
       this.$('wifi-select').addEventListener('change', event => {
         this.#wifiSelection = event.target.value;
         this.#wifi();
+      });
+      this.$('wifi-band-filter').addEventListener('change', event => {
+        if (!this.#data?.wifi_hardware) return;
+        this.#wifiBand = event.target.value;
+        this.#wifiBands(this.#data.wifi_hardware);
       });
       this.$('mesh-cursor').addEventListener('input', event => {
         this.#meshAt = this.#meshRows[Number(event.target.value)]?.at;
@@ -2269,6 +2290,7 @@
         this.#sweepBand = '';
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
+        this.#wifiBand = '';
         this.#lastSource = undefined;
       }
       this.#evidenceViewer = viewer;
@@ -2933,7 +2955,7 @@
       const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another observer or wait for the selected one to return.'
-        : observed?.state === 'waiting' ? 'No recent Wi-Fi results yet. Home Assistant waits for the next update without starting a scan.'
+        : observed?.state === 'waiting' ? 'No recent Wi-Fi results. Home Assistant will wait for an update without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'Access-point cache unavailable for this observer.' + (survey ? ' Channel measurements are reported separately.' : '')
@@ -3029,9 +3051,10 @@
         marks = radioMarks(observer.radioTiming);
       } else if (inventory.length) {
         kind = 'inventory';
-        title = 'Wi-Fi bands';
-        note = 'The bars count frequencies the driver hasn’t disabled. Local rules can still limit use. These counts don’t show channel activity.';
-        marks = inventory.slice(0, 3).map(inventoryMeter);
+        const max = inventoryScale(inventory);
+        title = 'Wi-Fi bands · 0–' + num(max) + ' frequencies';
+        note = 'These counts exclude disabled frequencies. They don’t show channel activity or permission to transmit.';
+        marks = inventoryMeters(inventory.slice(0, 3), max);
         if (inventory.length > 3) note += ' First three groups shown.';
       }
       plot.hidden = !marks.length;
@@ -3129,17 +3152,16 @@
     }
 
     #wifiHardware(hardware, now) {
-      const bands = inventoryRows(hardware);
       const status = {
-        waiting: 'Waiting for the local driver inventory.',
+        waiting: 'Waiting for the first adapter check.',
         not_reported: 'No local Wi-Fi frequencies were reported by the driver.',
-        unavailable: 'Could not read the local driver frequency inventory.',
-        stale: 'Driver inventory is stale. Waiting for a new check.',
-        unsupported: 'Local driver inventory requires Linux.',
+        unavailable: 'Could not read the Wi-Fi bands from this adapter.',
+        stale: 'The last adapter check is out of date. Waiting for an update.',
+        unsupported: 'Home Assistant needs Linux to read Wi-Fi adapter settings.',
       };
       this.$('wifi-hardware').hidden = !hardware;
       const antennas = antennaRows(hardware);
-      this.#text('wifi-hardware-title', antennas.length ? 'Wi-Fi driver configuration' : 'Driver-reported Wi-Fi bands');
+      this.#text('wifi-hardware-title', antennas.length ? 'Local Wi-Fi radios' : 'Local Wi-Fi bands');
       const antennaTable = this.$('wifi-antennas');
       antennaTable.hidden = !antennas.length;
       antennaTable.tabIndex = antennas.length > 3 ? 0 : -1;
@@ -3148,15 +3170,31 @@
         tr.append(...values.map(value => element('td', value)));
         return tr;
       }));
+      const bands = inventoryRows(hardware);
+      this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant checked the adapter ${age(hardware.checked_at, now)}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#wifiBands(hardware, bands);
+    }
+
+    #wifiBands(hardware, all = inventoryRows(hardware)) {
+      const names = [...new Set(all.map(inventoryBand))];
+      const filterable = names.length > 1 && names.every(name => typeof name === 'string' && name.trim());
+      if (!filterable || !names.includes(this.#wifiBand)) this.#wifiBand = '';
+      this.$('wifi-band-control').hidden = !filterable;
+      const options = filterable ? names.map(name => [name, name]) : [];
+      this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...options], this.#wifiBand);
+      const bands = this.#wifiBand ? all.filter(row => inventoryBand(row) === this.#wifiBand) : all;
       const table = this.$('wifi-hardware-table');
       table.hidden = !bands.length;
       table.toggleAttribute('data-compact', bands.length <= 3);
       table.tabIndex = bands.length <= 3 ? -1 : 0;
-      const plotted = bands.slice(0, 12);
-      this.$('wifi-band-viz').hidden = !plotted.length;
-      this.$('wifi-band-bars').replaceChildren(...plotted.map(detailedInventoryMeter));
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant checked the adapter ${age(hardware.checked_at, now)}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Driver inventory unavailable.');
-      const compare = bands.length === hardware?.bands?.length && comparableRadios(bands)
+      const maxBars = 12;
+      this.$('wifi-band-viz').hidden = !bands.length;
+      const max = inventoryScale(all);
+      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(bands.slice(0, maxBars), max, true));
+      const title = `${this.#wifiBand || 'All bands'} · 0–${num(max)} frequencies`;
+      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${num(bands.length)} rows. See the table for all rows.` : '';
+      this.#text('wifi-band-summary', bands.length ? title + limit : '');
+      const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {

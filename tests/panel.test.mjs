@@ -1730,7 +1730,7 @@ test('channel survey explanations follow the selected adapter and clear on expir
   select.dispatchEvent(new dom.window.Event('change'));
   assert.match(status.textContent, /denied access/);
   for (const [backend, issue, label] of [
-    ['nl80211', 'denied', /denied access/], ['nl80211', 'not_supported', /unsupported/],
+    ['nl80211', 'denied', /denied access/], ['nl80211', 'not_supported', /doesn’t support this channel survey/],
     ['iw', 'imprecise_frequency', /too imprecise/], ['iw', 'timeout', /timed out/],
     ['iw', 'no_reading', /No usable/], ['nl80211', 'unavailable', /could not be read/],
   ]) {
@@ -1855,7 +1855,7 @@ test('Wi-Fi driver tables return focus to visible context on partial or total re
   get('wifi-hardware-table').focus();
   await refresh({ state: 'stale', bands: [] });
   assert.equal(root.activeElement, get('wifi-hardware-title'));
-  assert.match(get('wifi-hardware-status').textContent, /stale/i);
+  assert.match(get('wifi-hardware-status').textContent, /out of date/i);
   await refresh(null);
   assert.equal(root.activeElement, get('wifi-title'));
 });
@@ -1951,10 +1951,11 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
   const inventoryPlot = root.querySelector('#wifi-band-viz');
   assert.equal(inventoryPlot.hidden, false);
-  assert.match(inventoryPlot.textContent, /configuration, not measured activity/);
-  assert.match(inventoryPlot.textContent, /8 listed.*2 disabled/s);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /settings, not measured activity/);
+  assert.match(inventoryPlot.textContent, /6 of 8/);
+  assert.match(inventoryPlot.querySelector('meter').getAttribute('aria-valuetext'), /6 frequencies, 8 listed · 2 disabled/);
   assert.equal(inventoryPlot.querySelector('meter').value, 6);
-  assert.match(inventoryPlot.textContent, /No initiating transmissions: — · Radar detection required: —/);
+  assert.match(inventoryPlot.textContent, /Can’t start transmissions: — · Radar detection required: —/);
   const flags = root.querySelector('#wifi-hardware-rows');
   for (const [no_ir, radar_required, expected] of [
     [0, 0, '0 · Radar detection required: 0'],
@@ -1966,7 +1967,7 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
     root.querySelector('#refresh').click();
     await tick();
     for (const target of [inventoryPlot, flags]) {
-      assert.ok(target.textContent.includes('No initiating transmissions: ' + expected));
+      assert.ok(target.textContent.includes('Can’t start transmissions: ' + expected));
     }
   }
   state = 'stale';
@@ -1976,6 +1977,77 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(inventoryPlot.querySelectorAll('meter').length, 0);
   assert.equal(overview.hidden, true);
   assert.equal(overview.querySelectorAll('meter').length, 0);
+});
+
+test('Wi-Fi frequency counts share a scale across radios, views and band filters', async t => {
+  const timers = controlTimers(t);
+  const a = { band: '2.4 GHz', phy: 0, low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1, shared_centers: 11 };
+  const b = { ...a, phy: 7, reported: 11, disabled: 0 };
+  const c = { ...a, band: '5 GHz', reported: 24, disabled: 6, shared_centers: 0, low_khz: 5180000, high_khz: 5825000 };
+  const hardware = { state: 'reported', bands: [a, b, c], checked_at: empty.at };
+  const { dom, root, requests, setViewer } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const meters = id => [...get(id).querySelectorAll('meter')].map(m => [m.value, m.max]);
+  const all = [[13, 24], [11, 24], [18, 24]];
+  assert.deepEqual(meters('overview-wifi-bars'), all);
+  get('go-sources').click();
+  await tick();
+  const filter = get('wifi-band-filter');
+  const select = value => {
+    filter.value = value;
+    filter.dispatchEvent(new dom.window.Event('change'));
+  };
+  assert.deepEqual([...filter.options].map(option => option.textContent), ['All bands', '2.4 GHz', '5 GHz']);
+  assert.deepEqual(meters('wifi-band-bars'), all);
+  const count = requests.length;
+  filter.focus();
+  select(a.band);
+  assert.equal(requests.length, count);
+  assert.equal(root.activeElement, filter);
+  assert.deepEqual(meters('wifi-band-bars'), all.slice(0, 2));
+  assert.deepEqual(meters('overview-wifi-bars'), all);
+  assert.equal(get('wifi-hardware-rows').children.length, 2);
+  assert.match(get('wifi-hardware-rows').textContent, /11 shared · 2 only on this radio/);
+  assert.doesNotMatch(get('wifi-hardware-rows').textContent, /5 GHz/);
+  hardware.bands = [c, b, a];
+  await timers.advance(1);
+  assert.equal(filter.value, a.band);
+  assert.deepEqual(meters('wifi-band-bars'), [[11, 24], [13, 24]]);
+  select(c.band);
+  assert.match(get('wifi-band-summary').textContent, /5 GHz/);
+  assert.deepEqual(meters('wifi-band-bars'), [[18, 24]]);
+  hardware.bands = [a, b];
+  await timers.advance(1);
+  assert.equal(filter.value, '');
+  assert.ok(get('wifi-band-control').hidden);
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  assert.deepEqual(meters('wifi-band-bars'), [[13, 14], [11, 14]]);
+  hardware.bands = [a, b, { ...c, band: 'Other band 17', disabled: 24 }];
+  await timers.advance(1);
+  select('Other band 17');
+  assert.deepEqual(meters('wifi-band-bars'), [[0, 24]]);
+  assert.ok(get('wifi-comparison').hidden);
+  hardware.bands = [a, b, { ...c, band: 'Band 9', low_khz: 1300000, high_khz: 1300000, reported: 1, disabled: 0 },
+    { ...c, band: 'Band 9', low_khz: 1300125, high_khz: 1300125, reported: 1, disabled: 0 }];
+  await timers.advance(1);
+  assert.equal(filter.value, '');
+  assert.equal(filter.options.length, 4);
+  assert.notEqual(filter.options[2].value, filter.options[3].value);
+  select(filter.options[2].value);
+  assert.deepEqual(meters('wifi-band-bars'), [[1, 14]]);
+  assert.match(get('wifi-band-summary').textContent, /Band 9.*MHz.*0–14 frequencies/);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.deepEqual(meters('wifi-band-bars'), []);
+  assert.equal(filter.value, '');
+  assert.equal(get('wifi-band-summary').textContent, '');
+  hardware.state = 'reported';
+  await timers.advance(1);
+  select(a.band);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(filter.value, '');
+  assert.equal(get('wifi-hardware-rows').textContent, '');
 });
 
 test('short Wi-Fi inventories expand and large inventories retain bounded scrolling', async t => {
@@ -1995,6 +2067,7 @@ test('short Wi-Fi inventories expand and large inventories retain bounded scroll
     assert.equal(table.tabIndex, size <= 3 ? -1 : 0);
     assert.equal(table.querySelectorAll('tbody tr').length, size);
     assert.equal(root.querySelectorAll('#wifi-band-bars meter').length, Math.min(12, size));
+    assert.equal(root.querySelector('#wifi-band-summary').textContent.includes('First 12 of 13'), size > 12);
   }
 });
 
@@ -2181,7 +2254,7 @@ test('keeps the driver inventory local and removes its rows when stale', async t
   inventory = { ...inventory, state: 'stale', bands: [] };
   root.querySelector('#refresh').click();
   await tick();
-  assert.match(root.querySelector('#wifi-hardware-status').textContent, /stale/i);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /out of date/i);
   assert.equal(root.querySelector('#wifi-hardware-table').hidden, true);
   assert.equal(root.querySelector('#wifi-hardware-rows').children.length, 0);
   assert.equal(root.querySelector('#wifi-table').hidden, false);

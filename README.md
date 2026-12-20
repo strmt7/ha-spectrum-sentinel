@@ -223,7 +223,15 @@ Assistant instance:
 
 ## Local driver channel inventory
 
-With the local Wi-Fi observer enabled, **Driver-reported Wi-Fi bands** reads
+In **Radio sources**, **Compare by band** filters the local Wi-Fi chart and
+frequency table when the driver lists more than one group. The antenna
+table still covers all local radios. A reading of **13 of 14** means the
+driver lists 14 frequencies and marks one disabled. The bars share a count
+scale across radios and keep that scale when you filter. If the selected
+band disappears, the panel returns to all bands. Filtering uses the current
+report and doesn’t change the radio.
+
+With the local Wi-Fi observer enabled, Spectrum Observatory reads
 the kernel's PHY inventory directly from the Home Assistant runtime. The
 split `nl80211` metadata query does not need `iw`, trigger a scan, retune the
 adapter, or change its mode.[24] The integration checks at most once a minute

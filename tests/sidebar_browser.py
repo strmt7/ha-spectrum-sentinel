@@ -108,7 +108,7 @@ function verify() {
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
     if (mode === 'empty') {
       const reason = root.querySelector('#wifi-survey');
-      if (!visible(reason) || !reason.textContent.includes('survey request is unsupported') ||
+      if (!visible(reason) || !reason.textContent.includes('doesn’t support this channel survey') ||
           reason.scrollWidth > reason.clientWidth + 1) return fail('Missing or clipped survey outcome');
       const antennas = root.querySelector('#wifi-antennas');
       if (!visible(antennas) || antennas.scrollWidth > antennas.clientWidth + 1 ||
@@ -124,7 +124,7 @@ function verify() {
           !table.textContent.includes('Transmit limit · 17 to 23 dBm (16 of 18 frequencies') ||
           !table.textContent.includes('Radar detection required: 12')) return fail('Driver table does not fit');
       const flags = root.querySelector('#wifi-band-bars li:last-child span:last-child');
-      if (!visible(flags) || !flags.textContent.includes('No initiating transmissions: 8 · Radar detection required: 12') ||
+      if (!visible(flags) || !flags.textContent.includes('Can’t start transmissions: 8 · Radar detection required: 12') ||
           flags.scrollWidth > flags.clientWidth + 1) return fail('Missing or clipped driver restrictions');
     }
     const scale = root.querySelector('#wifi-scale');
@@ -634,7 +634,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await check('bands', 'wifi-hardware-title');
   focus('wifi-hardware-table');
   await check('expired', 'wifi-hardware-title');
-  if (!get('wifi-hardware-status').textContent.includes('stale')) throw Error('Missing inventory reason');
+  if (!get('wifi-hardware-status').textContent.includes('out of date')) throw Error('Missing inventory reason');
   await check('disabled', 'wifi-title');
   next('ok');
 })().catch(err => next(String(err)));
@@ -702,6 +702,55 @@ def check_wifi_focus(post, width):
     if result != "ok":
         raise AssertionError(result)
     print(f"PASS: Wi-Fi cache and inventory focus recovery at {width} CSS pixels")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('empty', false).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        root.querySelector('#tab-sources').click();
+        await frame();
+        const filter = root.querySelector('#wifi-band-filter');
+        filter.focus();
+        const bars = [...root.querySelectorAll('#wifi-band-bars meter')];
+        next(root.activeElement === filter && bars.map(m => m.value).join() === '13,11,18' &&
+          bars.every(m => m.max === 24) && filter.options.length === 3);
+      })().catch(err => next(String(err)));
+    """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError(f"Missing common Wi-Fi scale at {width}px: {result}")
+    press_key(post, "\ue015")  # Arrow down to the first band.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const filter = get('wifi-band-filter');
+      const bars = [...get('wifi-band-bars').querySelectorAll('meter')];
+      const rows = get('wifi-hardware-rows');
+      get('wifi-band-viz').scrollIntoView({block:'center',behavior:'instant'});
+      const bounds = filter.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 25 && bounds.bottom <= innerHeight &&
+        root.activeElement === filter && filter.value === '2.4 GHz' &&
+        bars.map(m => m.value).join() === '13,11' && bars.every(m => m.max === 24) &&
+        rows.children.length === 2 && !rows.textContent.includes('5 GHz') &&
+        get('wifi-band-summary').textContent.includes('2.4 GHz') &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Wi-Fi comparison lost selection, scale or layout at {width}px"
+        )
+    print(f"PASS: keyboard Wi-Fi band comparison at {width} CSS pixels")
 
 
 WIFI_STALE = """
@@ -1698,6 +1747,9 @@ def exercise(root, session, output):
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
     check_wifi_focus(post, 320)
+    (output / "wifi-comparison-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
