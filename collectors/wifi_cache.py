@@ -54,6 +54,8 @@ async def collect(args, output):
         ):
             # The station and cache share one frame timestamp and deadline.
             previous.clear()
+            if station is not None:
+                station.expire()
             data = {"state": "unavailable", "interfaces": []}
             extra.clear()
         frame = {
@@ -66,6 +68,10 @@ async def collect(args, output):
         try:
             await asyncio.to_thread(output, frame)
         except OSError as err:
+            # The next delivered interval must not start at an unconfirmed frame.
+            previous.clear()
+            if station is not None:
+                station.discard_baseline()
             print(f"Wi-Fi report not delivered: {err}", file=sys.stderr)
             if args.once:
                 return 1

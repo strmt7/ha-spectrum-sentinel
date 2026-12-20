@@ -625,7 +625,9 @@ unqualified.
 **Wi-Fi timing.** [Scheduling and suspend handling](local-wifi-links.md#timing-and-resume)
 covers relay timer jitter, station worker delays and stale Wi-Fi readings
 after detected Linux resume. Local and relayed cache checks discard
-expired or interrupted counter baselines. The native reader checks the
+expired or interrupted counter baselines. Station intervals respect the
+prior request's expiry. Failed delivery resets station and survey
+comparisons without resetting the worker cooldown. The native reader checks the
 remaining time before each dump. Reproduce with `tests/test_wifi_clock.py`
 and the isolated Core checks.
 

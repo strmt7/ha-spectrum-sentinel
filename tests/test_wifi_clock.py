@@ -222,6 +222,92 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(second["links"][0]["retry_delta"])
             self.assertEqual(second["links"][0]["interval_reason"], "baseline")
 
+    async def test_previous_station_deadline_includes_queue_and_relay_wait(self):
+        for deadline, end, expected in (
+            (None, 39.99, 0),
+            (None, 40, None),
+            (38, 38, None),
+        ):
+            with (
+                self.subTest(deadline=deadline, end=end),
+                patch.object(
+                    wifi_link,
+                    "monotonic",
+                    side_effect=[0, 10, 11, 30, 30, end, 55, 55, 56],
+                ),
+                patch.object(
+                    wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+                ),
+            ):
+                source = wifi_link.WifiLinks()
+                await source.async_refresh(deadline=deadline)
+                state = source.snapshot(end)["state"]
+                [row] = (await source.async_refresh())["links"]
+                self.assertEqual(row["retry_delta"], expected)
+                if expected is None:
+                    self.assertEqual(state, "stale")
+                    self.assertEqual(row["interval_reason"], "gap")
+                    self.assertIsNone(row["window_s"])
+                else:
+                    self.assertEqual(state, "checked")
+                    self.assertAlmostEqual(row["window_s"], end - 11)
+                [recovered] = (await source.async_refresh())["links"]
+                self.assertEqual(recovered["retry_delta"], 0)
+
+    async def test_failed_delivery_breaks_both_intervals_without_resetting_cooldown(
+        self,
+    ):
+        args = SimpleNamespace(
+            station_links=True, interval=20, once=False, source="wifi"
+        )
+        frames, waits, baselines = [], [], []
+
+        async def cache(run, previous, *, deadline):
+            baselines.append(dict(previous))
+            previous["radio"] = 1
+            return CACHE
+
+        def deliver(frame):
+            frames.append(frame)
+            if len(frames) == 1:
+                raise OSError("delivery failed")
+
+        async def wait(deadline):
+            waits.append(deadline)
+            if len(waits) == 3:
+                raise StopAsyncIteration
+
+        with (
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(
+                wifi_link, "monotonic", side_effect=[0, 5, 6, 25, 25, 26, 45, 45, 46]
+            ),
+            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(wifi_cache, "read_wifi_cache", side_effect=cache),
+            patch.object(wifi_cache, "_wait_until", side_effect=wait),
+            patch("sys.stderr"),
+            self.assertRaises(StopAsyncIteration),
+        ):
+            clock.monotonic.side_effect = [0, 7, 25, 27, 45, 47]
+            clock.time.side_effect = [100, 125, 145]
+            await wifi_cache.collect(args, deliver)
+        self.assertEqual(waits, [25, 45, 65])
+        self.assertEqual(baselines, [{}, {}, {"radio": 1}])
+        feed = RemoteWifiFeed()
+        for frame, delta in zip(frames[1:], [None, 0], strict=True):
+            at = frame["measured_at"]
+            feed.accept(frame, at)
+            [row] = feed.summary(at)[0]["station"]["links"]
+            if delta is None:
+                self.assertEqual(row["interval_reason"], "baseline")
+                self.assertTrue(
+                    {"retry_delta", "failed_delta", "window_s"}.isdisjoint(row)
+                )
+            else:
+                self.assertEqual(row["retry_delta"], delta)
+                self.assertEqual(row["failed_delta"], 0)
+                self.assertEqual(row["window_s"], 20)
+
     async def test_resume_invalidates_link_and_restarts_interval(self):
         with (
             patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch,
@@ -261,6 +347,37 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("station", frame)
         self.assertEqual(frame["state"], "unavailable")
         self.assertEqual(frame["measured_at"], 100)
+
+    async def test_resume_before_station_start_cannot_seed_next_frame(self):
+        frames = []
+        args = SimpleNamespace(
+            station_links=True, interval=20, once=False, source="wifi"
+        )
+
+        def start_frame():
+            epoch.return_value = 1
+            return 100 + 20 * len(frames)
+
+        async def wait(_):
+            if len(frames) == 2:
+                raise StopAsyncIteration
+
+        with (
+            patch.object(observation_clock, "suspend_epoch", return_value=0) as epoch,
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21]),
+            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE),
+            patch.object(wifi_cache, "_wait_until", side_effect=wait),
+            self.assertRaises(StopAsyncIteration),
+        ):
+            clock.monotonic.side_effect = [0, 20, 21]
+            clock.time.side_effect = start_frame
+            await wifi_cache.collect(args, frames.append)
+        self.assertNotIn("station", frames[0])
+        [row] = frames[1]["station"]["links"]
+        self.assertIsNone(row["retry_delta"])
+        self.assertEqual(row["interval_reason"], "gap")
 
     async def test_resume_mid_frame_discards_station_and_survey_baselines(self):
         frames = []

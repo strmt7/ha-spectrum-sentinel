@@ -79,8 +79,8 @@ Cache checks have a 40-second deadline from the initial request. A relay
 shares that budget with its optional station check. Time in the executor
 queue counts against it. Station queries and the association recheck use
 whichever deadline comes first, the station limit or the relay deadline.
-Each native dump uses the earliest of its own
-timeout, the native batch limit and the cache deadline. The text fallback
+Each native dump uses the earliest of its own timeout, the native batch
+limit and the cache deadline. The text fallback
 checks before starting each command. A command already running can finish
 after the deadline. Its result cannot establish an interval.
 
@@ -88,7 +88,18 @@ Core and the relay stage channel and whole-radio counters until the cache
 check completes. Expiry, cancellation or detected suspend during collection
 discards the pending counters. The first complete reading after a gap
 starts a baseline. A second comparable reading can supply timing deltas.
-The receiver's 45-second relay expiry remains independent.
+
+A station comparison must finish before the preceding report expires.
+For example, if the first request waits ten seconds and completes at
+second 11, a second reading completed at second 40 shows a gap, even
+though the completions are only 29 seconds apart. A discarded relay
+frame also expires its station reading, including when the station
+worker started after a wake that interrupted the frame.
+
+If output fails, the relay drops both station and survey counter baselines.
+The next delivered report can show fresh totals. Changes require another
+comparable reading. The worker cooldown still applies and there is no
+immediate retry. The receiver's 45-second relay expiry remains independent.
 
 On hosts with a working Linux boot clock, Core and the collector each
 compare boot time with monotonic time. The difference includes time

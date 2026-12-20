@@ -87,7 +87,7 @@ class WifiLinks:
     def __init__(self):
         self._next_due: float | None = None
         self._epoch = observation_clock.suspend_epoch()
-        self._requested: float | None = None
+        self._expires: float | None = None
         self._checked: float | None = None
         self._previous: dict[int, nl80211.StationLink] = {}
         self.report = {"state": "waiting", "checked_at": None, "links": []}
@@ -97,12 +97,20 @@ class WifiLinks:
         """Earliest monotonic start for the next managed link check."""
         return self._next_due
 
+    def expire(self) -> None:
+        """End validity at completion when the enclosing relay frame expired."""
+        self._expires = self._checked
+
+    def discard_baseline(self) -> None:
+        """Forget undelivered counters without shortening the worker cooldown."""
+        self._previous.clear()
+
     def snapshot(self, steady: float) -> dict:
         if (
             self.report["state"] != "unsupported"
-            and self._requested is not None
+            and self._expires is not None
             and (
-                steady - self._requested >= LINK_STALE_S
+                steady >= self._expires
                 or self._epoch != observation_clock.suspend_epoch()
             )
         ):
@@ -140,7 +148,10 @@ class WifiLinks:
             state, links = "unavailable", ()
         elapsed = (
             0.0
-            if self._checked is None or self._epoch != epoch
+            if self._checked is None
+            or self._epoch != epoch
+            or self._expires is None
+            or checked >= self._expires
             else checked - self._checked
         )
         self._epoch = epoch
@@ -166,7 +177,7 @@ class WifiLinks:
                     else None,
                 }
             )
-        self._requested = now
+        self._expires = limit
         self._checked = checked
         self._previous = {
             link.index: link for link in links if link.state == "reported"

@@ -1860,9 +1860,11 @@ async def run(config_dir):
                     ) as read_links:
                         # Exercise the link reader without scheduling a cache refresh
                         # that could still be pending in the independent-task test.
+                        earliest = time.monotonic() + 40
                         await link_reader.async_refresh()
+                        assert earliest <= link_reader._expires <= time.monotonic() + 40
                         read_links.assert_called_once_with(
-                            deadline=link_reader._requested + 40
+                            deadline=link_reader._expires
                         )
                     own_link = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
