@@ -2720,6 +2720,7 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   const timers = controlTimers(t);
   const old = Array(257).fill(-85);
   old[1] = -40;
+  old[0] = -40.01;
   old[255] = old[256] = -60;
   const current = Array(257).fill(-90);
   current[0] = -51;
@@ -2742,8 +2743,11 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   assert.equal(report.value, String(frame.measured_at - 7));
   assert.equal(root.activeElement, report);
   assert.equal(bin.value, '1');
-  assert.match(get('heat-reading').textContent, /7 s ago.*mean -40 dBFS.*column max -40 dBFS.*2 missing windows/);
+  assert.match(get('heat-reading').textContent, /7 s ago.*mean -40 dBFS · strongest in this column · 2 missing windows/);
   assert.match(get('cursor-value').textContent, /mean -90 dBFS/);
+  bin.value = '0';
+  bin.dispatchEvent(new dom.window.Event('input'));
+  assert.match(get('heat-reading').textContent, /mean -40 dBFS · less than 0.1 dB below the strongest bin/);
   pick(get('trace'), 747, 80);
   assert.equal(root.activeElement, bin);
   assert.equal(bin.value, '256');
@@ -2764,6 +2768,20 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   assert.equal(bin.value, '0');
 });
 
+test('a single-bin column has no redundant peak label beside grouped columns', async t => {
+  const values_db = Array(192).fill(-65);
+  const power = { ...frame, values_db, waterfall: [{ at: frame.measured_at, values_db }] };
+  const { root } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const bin = root.getElementById('bin');
+  const reading = root.getElementById('heat-reading');
+  for (const [index, expected] of [[0, /mean -65 dBFS$/], [1, /mean -65 dBFS · strongest in this column$/]]) {
+    bin.value = String(index);
+    bin.dispatchEvent(new dom.window.Event('input'));
+    assert.match(reading.textContent, expected);
+  }
+});
+
 test('waterfall cursor stays in the heat column containing the chosen FFT bin', async t => {
   const n = 512;
   const values = Array.from({ length: n }, (_, i) => -80 + i % 5);
@@ -2778,7 +2796,7 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
   cursor.dispatchEvent(new dom.window.Event('input'));
   assert.equal(Number(marker.getAttribute('x1')), first);
   assert.equal(Number(root.querySelector('#heat-point').getAttribute('cx')), first);
-  assert.match(root.querySelector('#heat-reading').textContent, /mean -77 dBFS · column max -77 dBFS/);
+  assert.match(root.querySelector('#heat-reading').textContent, /mean -77 dBFS · strongest in this column$/);
   cursor.value = 4;
   cursor.dispatchEvent(new dom.window.Event('input'));
   assert.ok(Number(marker.getAttribute('x1')) > first);

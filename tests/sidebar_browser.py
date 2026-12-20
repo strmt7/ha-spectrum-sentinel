@@ -778,12 +778,31 @@ return [root.activeElement?.id, get('heat-report').selectedIndex, Number(get('bi
         )
         focus, index, bin_index, text, hit = result
         correct = (
-            focus == "heat-report" and bin_index == 68 and "mean -74.7 dBFS" in text
+            focus == "heat-report"
+            and bin_index == 68
+            and "mean -74.7 dBFS · strongest in this column" in text
             if expected == "waterfall"
             else focus == "bin" and bin_index in (95, 96)
         )
         if not hit or not correct or index != 15 or "28 s ago" not in text:
             raise AssertionError(f"{pointer} missed {expected} at {width}px: {result}")
+    press_key(post, "\ue014")  # Continue from the selected frequency with Right arrow.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const bin = root.getElementById('bin');
+return root.activeElement === bin && Number(bin.value) === arguments[0] + 1 &&
+  root.getElementById('heat-report').selectedIndex === 15 &&
+  root.getElementById('heat-reading').textContent.includes('28 s ago');
+""",
+            "args": [bin_index],
+        },
+    ):
+        raise AssertionError(
+            f"Keyboard lost the pinned report after {pointer} selection"
+        )
     print(f"PASS: {pointer} selected waterfall peak and retained report at {width}px")
 
 
@@ -2707,7 +2726,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const reading = get('heat-reading').textContent;
       return root.activeElement === get('heat-report') &&
         get('heat-report').selectedIndex === 28 &&
-        reading.includes('54 s ago') && reading.includes('column max') &&
+        reading.includes('54 s ago') && reading.includes('strongest in this column') &&
         Number(point.getAttribute('cy')) > 125 &&
         point.getAttribute('cx') === get('waterfall').querySelector('.cursor').getAttribute('x1') &&
         document.documentElement.scrollWidth <= innerWidth + 1;

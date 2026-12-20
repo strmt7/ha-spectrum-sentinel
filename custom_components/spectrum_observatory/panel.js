@@ -1788,9 +1788,10 @@
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
   const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
   const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
+  const columnStart = (column, bins, columns) => Math.floor(column * bins / columns);
   function columnPeak(values, column, columns) {
-    const start = Math.floor(column * values.length / columns);
-    const end = Math.floor((column + 1) * values.length / columns);
+    const start = columnStart(column, values.length, columns);
+    const end = columnStart(column + 1, values.length, columns);
     let peak = start;
     for (let i = start + 1; i < end; i++) if (values[i] > values[peak]) peak = i;
     return peak;
@@ -4379,9 +4380,14 @@
       point.setAttribute('cy', Number(point.dataset.top) + (rows.length - index - .5) * Number(point.dataset.height));
       point.removeAttribute('display');
       const hz = frame.start_hz + frame.step_hz * bin;
-      const parts = [age(row.at, this.#data.at), mhz(hz), `mean ${num(row.values_db[bin])} ${frame.unit}`];
-      if (columns < row.values_db.length) {
-        parts.push(`column max ${num(columnPower(row.values_db, column, columns))} ${frame.unit}`);
+      const bins = row.values_db.length;
+      const mean = row.values_db[bin];
+      const parts = [age(row.at, this.#data.at), mhz(hz), `mean ${num(mean)} ${frame.unit}`];
+      if (columnStart(column + 1, bins, columns) - columnStart(column, bins, columns) > 1) {
+        const highest = columnPower(row.values_db, column, columns);
+        if (mean === highest) parts.push('strongest in this column');
+        else if (num(mean) === num(highest)) parts.push('less than 0.1 dB below the strongest bin');
+        else parts.push(`column max ${num(highest)} ${frame.unit}`);
       }
       if (row.missing_before) parts.push(gapText(row.missing_before) + ' before this report');
       this.#text('heat-reading', parts.join(' · '));
