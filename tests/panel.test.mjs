@@ -1546,7 +1546,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   link.click();
   assert.equal(root.activeElement.id, 'wifi-title');
   assert.equal(select.value, 'Home Assistant:radio-2');
-  assert.equal([...select.options].filter(o => o.text.includes('Cache unavailable')).length, 2);
+  assert.equal([...select.options].filter(o => o.text.includes('Access point list unavailable')).length, 2);
   assert.match(get('wifi-empty').textContent, /No saved list of nearby access points/);
   assert.match(get('wifi-survey').textContent, /-89/);
   get('tab-overview').click();
@@ -1567,7 +1567,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   assert.equal(link.hidden, true);
   assert.equal(link.dataset.observer, '');
   assert.equal(root.activeElement.id, 'go-sources');
-  assert.equal([...select.options].some(o => o.text.includes('Cache unavailable')), false);
+  assert.equal([...select.options].some(o => o.text.includes('Access point list unavailable')), false);
   relay.state = 'unavailable';
   await refresh();
   assert.equal(link.hidden, false);
@@ -1731,9 +1731,11 @@ test('Channel details follow partial readings and clear when the frequency canno
   assert.equal(get('survey').textContent.match(/%/g).length, 1);
   assert.equal(meter.getAttribute('aria-labelledby'), 'wifi-frequency wifi-busy-label');
   assert.equal(get('busy-label').textContent, 'Busy time');
+  assert.match(root.getElementById('signal-detail').textContent, /sensed activity/);
   assert.equal(get('noise').hidden, true);
   await show({ noise_dbm: -90 });
   assert.equal(get('noise-value').textContent, '-90 dBm');
+  assert.match(root.getElementById('signal-detail').textContent, /background noise/);
   assert.equal(meter.value, 0);
   assert.equal(meter.hasAttribute('aria-valuetext'), false);
   assert.doesNotMatch(get('survey').textContent, /%|ms active/);
@@ -2257,7 +2259,7 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   await tick();
   const get = id => root.getElementById(id);
   assert.equal(get('go-sources').textContent, 'View antennas');
-  assert.match(get('signal-detail').textContent, /no frequency list/);
+  assert.match(get('signal-detail').textContent, /antenna settings but didn’t list any frequencies/);
   assert.equal(get('measure-power').textContent, 'No report');
   const before = requests.length;
   get('go-sources').click();
@@ -4963,7 +4965,7 @@ test('receiver paths do not treat an unknown schema as zero devices', async t =>
   await tick();
   assert.equal(root.querySelector('#paths-table').hidden, true);
   assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
-  assert.match(root.querySelector('#paths-empty').textContent, /not available in this snapshot/i);
+  assert.match(root.querySelector('#paths-empty').textContent, /didn’t report any receiver paths/i);
 });
 
 test('a snapshot deadline clears ages and permits a fresh retry that a late reply cannot replace', async t => {

@@ -1878,7 +1878,7 @@
   function activityMessage(online, model, ble, cache) {
     if (!online) return ['Waiting for readings', 'The chart will return when the panel receives new readings.'];
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
-      return ['Waiting for activity history', 'See Sources for the latest count. The chart fills in as readings arrive.'];
+      return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
     if (model.observers.radioSource) return ['No recent counts', 'The radio reports elapsed time. This chart needs a count of nearby devices.'];
     if (model.surveySource || model.linkSignal) {
@@ -1936,16 +1936,22 @@
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
       return [summary, 'These sensors measure signal strength. Live spectrum needs a separate receiver.', 'quiet'];
     }
-    if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'The driver reports time across the radio. Scanning time can include other software’s scans.', 'quiet'];
-    if (model.surveySource) return ['Wi-Fi channel readings', 'Your adapter measured its current channel. Open Wi-Fi to see the details.', 'quiet'];
+    if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'These times cover the whole radio, including scans started by other apps.', 'quiet'];
+    if (model.surveySource) {
+      const reading = model.surveySource;
+      const detail = reading.measuredBusy ? 'The percentage shows how much of the time your adapter sensed activity on this channel.'
+        : reading.airtime ? 'Airtime measures how long your adapter spent on each activity.'
+        : 'The noise floor tells you how much background noise your adapter picked up.';
+      return ['Wi-Fi channel readings', detail, 'quiet'];
+    }
     if (model.linkSignal?.relay) return ['Wi-Fi signal from a relay', 'The relay shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
     if (model.linkSignal) return ['Local Wi-Fi signal', 'Home Assistant shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
     if (model.radio.length) return ['External radio readings', 'These readings describe the radio link. Live spectrum needs a separate receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
-    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Open Bluetooth to check your scanners. They may be paused temporarily.', 'quiet'];
-    if (model.antennaOnly) return ['Wi-Fi adapter found', 'You can see the antenna settings. The driver returned no frequency list.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found', 'You can view the bands your adapter supports. Live spectrum needs a separate receiver.', 'quiet'];
+    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
+    if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found', 'The band list shows which frequencies your adapter supports. Live spectrum needs a separate receiver.', 'quiet'];
     return ['No live spectrum data', 'You only need a separate receiver for live spectrum.', 'quiet'];
   }
   // Compare with the snapshot, never the browser clock. Check ages can also
@@ -3256,7 +3262,7 @@
       this.#bluetoothStats(data.ble);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
-        online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths are unavailable.');
+        online ? 'Home Assistant didn’t report any receiver paths.' : 'Receiver paths are unavailable.');
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
@@ -3641,7 +3647,7 @@
       const issue = survey ? '' : surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
       this.$('wifi-frequency').hidden = !survey;
-      this.#text('wifi-frequency', survey ? 'Operating channel · ' + this.#fmt.fine(survey.frequency_mhz) + ' MHz' : '');
+      this.#text('wifi-frequency', survey ? 'Operating channel ' + this.#fmt.fine(survey.frequency_mhz) + ' MHz' : '');
       this.$('wifi-busy-viz').hidden = !busy;
       const meter = this.$('wifi-busy-meter');
       meter.value = busy?.rate ?? 0;
@@ -3675,7 +3681,7 @@
           item.option ?? item.label,
           item.state === 'stale' && 'Stale',
           observers.length > 1 && item.radioTiming && 'Radio timing',
-          item.option && item.state === 'unavailable' && 'Cache unavailable',
+          item.option && item.state === 'unavailable' && 'Access point list unavailable',
         ].filter(Boolean).join(' · '),
       ]);
       if (missing) options.unshift(['', 'Choose a source']);
@@ -3711,7 +3717,7 @@
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
         : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);
-      this.$('wifi-empty').classList.toggle('empty', !observed?.surveyReading);
+      this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? 'The chart shows the 12 channels with the most access points in the saved scan. The table lists them all.' : 'Access point counts don’t tell you how busy a channel is or how strong the signals are.');
