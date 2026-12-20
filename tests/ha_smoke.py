@@ -571,9 +571,9 @@ async def check_scanner_selection(hass, admin, ids, entry):
     identifiers = ("02:00:00:00:01:01", "02:00:00:00:01:02")
     registrations = []
 
-    def advertise(scanner, strength):
+    def advertise(scanner, strength, *, beacon_address=address, age=0.0):
         scanner._async_on_advertisement(
-            address,
+            beacon_address,
             strength,
             "Synthetic beacon",
             [],
@@ -581,7 +581,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             {42: b"fixture"},
             0 if strength == -42 else 8,
             {},
-            time.monotonic() - 0.05,
+            time.monotonic() - age,
         )
 
     def scanner_rows(snapshot):
@@ -605,7 +605,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 requested_mode=BluetoothScanningMode.AUTO,
             )
             registrations.append(manager.async_register_scanner(scanner))
-            advertise(scanner, strength)
+            advertise(scanner, strength, age=0.05)
             assert address in scanner.discovered_device_timestamps
 
         assert [
@@ -906,6 +906,23 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 print(
                     "PASS: suspended Bluetooth cache rejected retained proxy data and recovered on a new advertisement"
                 )
+
+                # The same name and payload can appear under a new address.
+                # The manager merges repeat reports only for the same address.
+                rotated = "02:00:00:00:02:02"
+                advertise(other, -52)
+                advertise(other, -52, beacon_address=rotated)
+                advertise(other, -51, beacon_address=rotated)
+                runtime._read_bluetooth_cache()
+                runtime.async_publish()
+                counted = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert counted["ble"]["count"] == 2, counted["ble"]
+                assert hass.states.get(sensor).state == "2"
+                assert all(
+                    value not in json.dumps(counted)
+                    for value in (*identifiers, address, rotated, "Synthetic beacon")
+                )
+                print("PASS: Bluetooth counts addresses once without exposing them")
     finally:
         while registrations:
             registrations.pop()()

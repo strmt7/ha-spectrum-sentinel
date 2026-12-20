@@ -446,7 +446,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   await document.fonts.ready;
   await frame();
-  if (!root.querySelector('#overview-ble').textContent.includes('3 advertisers seen since reset'))
+  if (!root.querySelector('#overview-ble').textContent.includes('3 addresses seen since reset'))
     return next('Bluetooth overview implies a full minute');
   if (capturePause) {
     const link = root.querySelector('#ble-activity-link');
@@ -459,6 +459,17 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       return next('Scanner activity shortcut missing or clipped');
     return next('ok');
   }
+  const count = root.querySelector('#ble-count-link');
+  count.focus();
+  if (root.activeElement !== count || count.scrollWidth > count.clientWidth + 1)
+    return next('Bluetooth count shortcut clipped or missing');
+  count.click();
+  await frame();
+  const title = root.querySelector('#ble-title');
+  if (root.activeElement !== title || title.getBoundingClientRect().top < 40 ||
+      root.querySelector('#ble-count').getBoundingClientRect().bottom > innerHeight)
+    return next('Bluetooth shortcut missed the count');
+  root.querySelector('#tab-overview').click();
   root.querySelector('#measure-signal button').click();
   await frame();
   const reading = root.querySelector('[data-scanner-signal]');

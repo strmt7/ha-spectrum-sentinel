@@ -985,7 +985,7 @@
       #wifi-channel-bars p { margin: 0 0 6px; text-align: end; color: var(--muted); }
       #wifi-channel-bars dd { margin: 0; text-align: end; }
       #wifi-band-control { margin-top: 12px; }
-      #wifi-hardware-title { scroll-margin-block-start: 4rem; }
+      #ble-title, #wifi-hardware-title { scroll-margin-block-start: 4rem; }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
@@ -1039,9 +1039,10 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #overview-ble > span { display: block; }
+      #overview-ble > span:empty { display: none; }
       #overview-ble > span + span { margin-top: .35rem; }
       #path-groups { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0; margin: 0 0 6px; border: 0; }
       #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
@@ -1233,7 +1234,7 @@
               <figcaption>
                 <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
                 <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span></span>
-                <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></span>
+                <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth addresses</span></span>
               </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
               <div id="trend-time" class="history-time">
@@ -1272,7 +1273,7 @@
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
             <h2>Measurements</h2>
@@ -1442,7 +1443,7 @@
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
             <dl id="ble-stats" class="ble-stats numeric" hidden>
-              <div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div>
+              <div><dt id="ble-count-label">Addresses in the last minute</dt><dd id="ble-count">—</dd></div>
               <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
               <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
               <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
@@ -1955,7 +1956,7 @@
   function bluetoothStatus(ble) {
     if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count. Only reports since the reset are included.';
     switch (ble.state) {
-      case 'fresh': return 'Home Assistant may use just one report when several scanners hear the same device.';
+      case 'fresh': return 'Each address counts once, even if several scanners hear it. A device can change its address.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
       case 'disabled': return 'To see Bluetooth readings, turn on Nearby Bluetooth in Settings.';
       case 'not_setup': return 'Set up Bluetooth in Home Assistant to see readings here.';
@@ -2044,7 +2045,7 @@
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
     if (model.observers.radioSource || model.surveySource || model.linkSignal) {
-      return ['No activity history yet', 'History starts with the first count of Wi-Fi access points or Bluetooth advertisers.'];
+      return ['No activity history yet', 'History starts with the first count of Wi-Fi access points or Bluetooth addresses.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
     if (cache === 'no_recent') {
@@ -2066,7 +2067,7 @@
   }
 
   const accessPointCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' access-point report' : ' access-point reports');
-  const advertiserCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' advertiser' : ' advertisers');
+  const addressCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' address' : ' addresses');
 
   function nearbySummary(fmt, data, model) {
     const wifi = model.wifi.length > 0;
@@ -2074,7 +2075,7 @@
     const idle = bluetooth && model.scanners.idle;
     const period = rebuildingBluetooth(data.ble) ? 'since the last reset' : 'in the last minute';
     if (!wifi && idle) {
-      if (model.bleCount === 0) return ['Bluetooth scanners idle at last check', 'No advertisers reported ' + period + '.', 'quiet'];
+      if (model.bleCount === 0) return ['Bluetooth scanners idle at last check', 'No Bluetooth addresses seen ' + period + '.', 'quiet'];
       return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Saved reports stay visible until they expire.', 'quiet'];
     }
     const title = wifi && bluetooth && !idle ? 'Wi-Fi and Bluetooth' : wifi ? 'Wi-Fi' : 'Bluetooth';
@@ -2082,7 +2083,7 @@
       const counts = [];
       if (wifi) counts.push(accessPointCount(fmt, model.wifiCount));
       if (idle) counts.push('Bluetooth scanners idle at last check');
-      else if (bluetooth) counts.push(advertiserCount(fmt, model.bleCount) + ' ' + period);
+      else if (bluetooth) counts.push(addressCount(fmt, model.bleCount) + ' ' + period);
       return [title + ' counts', counts.join(' · '), 'quiet'];
     }
     const notes = [];
@@ -2090,7 +2091,7 @@
       ? 'More than one Wi-Fi source can report the same access point.'
       : 'Wi-Fi uses saved results.');
     if (idle) notes.push('Bluetooth scanners were idle at the last check.');
-    else if (bluetooth) notes.push('Bluetooth counts advertisers seen ' + period + '.');
+    else if (bluetooth) notes.push('Bluetooth counts addresses seen ' + period + '.');
     return [title + ' activity', notes.join(' '), 'quiet'];
   }
 
@@ -3011,6 +3012,9 @@
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
+      this.$('ble-count-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('ble-title');
+      });
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
@@ -3064,7 +3068,7 @@
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
-        describe: row => [`Wi-Fi: ${count(row.wifi)}`, `Bluetooth: ${count(row.ble)}`],
+        describe: row => [`Wi-Fi: ${count(row.wifi)}`, `Bluetooth addresses: ${count(row.ble)}`],
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
             const value = this.$('trend-' + key + '-value');
@@ -3574,7 +3578,7 @@
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
       this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Bluetooth readings are unavailable.');
-      this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
+      this.#text('ble-count-label', rebuilding ? 'Addresses since reset' : 'Addresses in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
@@ -3784,7 +3788,7 @@
       target.focus();
       if (row) row.scrollIntoView?.({ block: 'center' });
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
-      if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
+      if (id === 'ble-title' || id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
     }
 
     #setupPreview(rows) {
@@ -3901,7 +3905,7 @@
         : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
-        ? advertiserCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in 60 s')
+        ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
@@ -3913,8 +3917,12 @@
       this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
-      const details = online ? [bleMessage, scanners.selection, scanners.stopped] : ['Unavailable'];
-      this.$('overview-ble').replaceChildren(...details.filter(Boolean).map(text => element('span', text)));
+      const showCount = online && Number.isFinite(bleCount);
+      this.#text('ble-count-link', showCount ? bleMessage : '');
+      this.$('ble-count-link').setAttribute('aria-label', showCount ? bleMessage + '. View Bluetooth readings' : '');
+      this.#text('ble-summary', showCount ? '' : online ? bleMessage : 'Unavailable');
+      this.#text('ble-selection', scanners.selection || '');
+      this.#text('ble-stopped', scanners.stopped || '');
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
         ['ble-activity', 'Scanning at last check', scanners.activity],
@@ -3930,6 +3938,7 @@
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
+        ['ble-count-link', showCount],
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
         ['wifi-stale-link', staleCount > 0],

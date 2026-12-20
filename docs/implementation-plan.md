@@ -1116,6 +1116,13 @@ three histories at Pacific midnight. Panel tests cover the repeated hour
 in New York and a switch to UTC. See [Grafana time settings](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/)
 and [Highcharts axis labels](https://www.highcharts.com/docs/chart-concepts/axes#axis-labels-tickmarks-and-gridlines).
 
+The Overview count opens **Bluetooth nearby**. Each address counts once
+across scanners. [Home Assistant documents why a device can change
+addresses](https://www.home-assistant.io/integrations/private_ble_device/).
+The [Core exercise](../tests/ha_smoke.py) repeats a report and sends the
+same name and payload under a second address. It checks the sensor, the
+sidebar count and the absence of both addresses in the response.
+
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete
 data for that field. Connection support says nothing about free slots.

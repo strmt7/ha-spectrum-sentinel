@@ -55,6 +55,13 @@ cannot provide channel power, I/Q samples, or interference attribution.
 
 ## Reading the Bluetooth chart
 
+On **Overview**, select the Bluetooth address count to open **Bluetooth nearby**.
+Home Assistant keeps one discovery record per address, even when several
+scanners hear it. [Some devices change their address](https://www.home-assistant.io/integrations/private_ble_device/),
+so one device can count twice in a minute. Home Assistant sends the panel
+the count without the addresses. The **Recent Bluetooth advertisers** sensor
+keeps its existing name and reports the same count.
+
 In **Radio sources → Bluetooth nearby**, the numbers above the chart describe
 Home Assistant's selected records from the last minute. The chart asks a
 narrower question: **How strong were the new reports since the last check?**

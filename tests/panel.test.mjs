@@ -542,7 +542,7 @@ test('overview leads with observed channels, never with a missing spectrum recei
   const { root, requests } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#signal-status').textContent, /Wi-Fi and Bluetooth activity/);
-  assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts advertisers seen in the last minute/);
+  assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts addresses seen in the last minute/);
   const plot = root.querySelector('#overview-wifi-plot');
   assert.equal(plot.hidden, false);
   assert.match(plot.textContent, /Access points by channel.*Channel 1.*2 access points/s);
@@ -1027,7 +1027,7 @@ test('Overview distinguishes zero counts, overlapping sources, a reset and disab
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   assert.equal(get('signal-status').textContent, 'Wi-Fi and Bluetooth counts');
-  assert.equal(get('signal-detail').textContent, '0 access-point reports · 1 advertiser since the last reset');
+  assert.equal(get('signal-detail').textContent, '0 access-point reports · 1 address since the last reset');
   snapshot.wifi_sources.push(...live.wifi_sources);
   await refresh();
   assert.match(get('signal-detail').textContent, /same access point.*since the last reset/);
@@ -1053,7 +1053,7 @@ test('overview distinguishes a fresh zero from unavailable and points to setup',
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#overview-wifi').textContent, /Not reporting/);
-  assert.match(root.querySelector('#overview-ble').textContent, /0 advertisers/);
+  assert.match(root.querySelector('#overview-ble').textContent, /0 addresses/);
   assert.equal(root.querySelector('#signal-status').textContent, 'Bluetooth counts');
   assert.equal(root.querySelector('#trend-empty-title').textContent, 'Waiting for activity history');
   assert.match(root.querySelector('#trend-empty-detail').textContent, /latest count/);
@@ -1206,6 +1206,39 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   assert.equal(root.activeElement, get('ble-title'));
 });
 
+test('the Bluetooth address count opens its explanation and keeps focus through updates', async t => {
+  const timers = controlTimers(t);
+  const snapshot = { ...live };
+  const { root, requests } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('ble-count-link');
+  assert.equal(link.hidden, false);
+  link.focus();
+  snapshot.ble = { ...live.ble, count: 1 };
+  await timers.advance(1);
+  assert.equal(root.activeElement, link);
+  assert.equal(link.textContent, '1 address seen in the last minute');
+  assert.ok(link.getAttribute('aria-label').startsWith(link.textContent));
+  const before = requests.length;
+  link.click();
+  await tick();
+  assert.equal(root.activeElement, get('ble-title'));
+  assert.equal(get('ble-count').textContent, '1');
+  assert.match(get('ble-status').textContent, /Each address counts once.*device can change its address/);
+  assert.equal(requests.length, before);
+  get('tab-overview').click();
+  link.focus();
+  snapshot.ble = { state: 'stale' };
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(link.hidden);
+  assert.equal(link.textContent, '');
+  assert.equal(link.getAttribute('aria-label'), '');
+  link.click();
+  assert.equal(get('page-overview').hidden, false);
+});
+
 test('Bluetooth explains missing coverage and clears both history actions on loss of data', async t => {
   const { advance } = controlTimers(t);
   const snapshot = { ...empty, ble: live.ble, ble_signal_history: [
@@ -1316,14 +1349,14 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   assert.equal(get('ble-peak').textContent, '—');
   data.ble = { ...live.ble, window_reset: true };
   await refresh();
-  assert.match(get('overview-ble').textContent, /4 advertisers seen since reset/);
+  assert.match(get('overview-ble').textContent, /4 addresses seen since reset/);
   for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
     assert.match(get(id).textContent, /since reset/);
   }
   assert.equal(get('ble-count').textContent, '4');
   data.ble = live.ble;
   await refresh();
-  assert.match(get('overview-ble').textContent, /4 advertisers seen in 60 s/);
+  assert.match(get('overview-ble').textContent, /4 addresses seen in the last minute/);
   assert.doesNotMatch(get('ble-status').textContent, /timing gap|since the reset/);
   for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
     assert.match(get(id).textContent, /last minute/);
@@ -1465,7 +1498,7 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   click(90);
   assert.equal(slider.value, '1');
   assert.equal(root.activeElement, slider);
-  assert.match(slider.getAttribute('aria-valuetext'), /Wi-Fi: no reading.*Bluetooth: 0/);
+  assert.match(slider.getAttribute('aria-valuetext'), /Wi-Fi: no reading.*Bluetooth addresses: 0/);
   assert.equal(requests.length, 1);
   trends.shift();
   trends.push({ at: empty.at + 10, wifi: 3, ble: 4 });
@@ -1500,7 +1533,7 @@ test('activity cursor reads real samples and leaves gaps in each series', async 
   assert.equal(get('trend-wifi-value').hasAttribute('data-missing'), true);
   assert.equal(get('trend-ble-value').textContent, '0');
   assert.match(get('trend-readout').textContent, /^Selected/);
-  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: no reading.*Bluetooth: 0/);
+  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: no reading.*Bluetooth addresses: 0/);
   assert.equal(root.querySelectorAll('#trend circle.trend-point').length, 1);
   const latest = get('trend-latest');
   latest.focus();
@@ -1563,7 +1596,7 @@ test('connection loss clears the observation chart and roster, not just the RF s
   let failed = false;
   const { root } = mount(t, () => { if (failed) throw new Error('fixture offline'); return live; });
   await tick();
-  assert.match(root.querySelector('#overview-ble').textContent, /4 advertisers/);
+  assert.match(root.querySelector('#overview-ble').textContent, /4 addresses/);
   failed = true;
   root.querySelector('#refresh').click();
   await tick();
@@ -4153,7 +4186,7 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   root.querySelector('#refresh').click();
   await tick();
   assert.equal(root.querySelector('#signal-status').textContent, 'Wi-Fi and Bluetooth activity');
-  assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts advertisers seen in the last minute/);
+  assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts addresses seen in the last minute/);
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
@@ -4612,12 +4645,12 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   const { root, setViewer } = mount(t, () => snapshot);
   const overview = root.querySelector('#overview-ble');
   await tick();
-  assert.match(overview.textContent, /4 advertisers.*1 of 2 scanners/);
+  assert.match(overview.textContent, /4 addresses.*1 of 2 scanners/);
   assert.match(root.querySelector('#coverage-rows').textContent, /Mode at check Auto/);
   snapshot.receiver_paths = pathView(scanner, {kind:'ble_scanner',scope:'ha',source:null,state:'partial'});
   root.querySelector('#refresh').click();
   await tick();
-  assert.match(overview.textContent, /4 advertisers.*incomplete/i);
+  assert.match(overview.textContent, /4 addresses.*incomplete/i);
   assert.doesNotMatch(overview.textContent, /1 of 2/);
   setViewer({id:'limited',is_admin:false});
   await tick();
@@ -4729,7 +4762,7 @@ test('Bluetooth scanner activity stays independent of cached records, mode and c
     await tick();
   };
   await tick();
-  assert.match(get('overview-ble').textContent, /1 advertiser.*1 of 2 scanners.*None scanning/);
+  assert.match(get('overview-ble').textContent, /1 address.*1 of 2 scanners.*None scanning/);
   assert.match(get('signal-status').textContent, /Recent Bluetooth reports/);
   assert.equal(get('scanner-summary').hidden, false);
   assert.deepEqual([...get('ble-activity').children].map(el => el.textContent),
@@ -4780,7 +4813,7 @@ test('Bluetooth activity opens the stopped scanner independently of selected rec
   await tick();
   const before = requests.length;
   assert.equal(inspect.hidden, false);
-  assert.match(get('overview-ble').textContent, /1 advertiser.*1 of 2 scanners.*1 of 2 scanning at last check/);
+  assert.match(get('overview-ble').textContent, /1 address.*1 of 2 scanners.*1 of 2 scanning at last check/);
   inspect.click();
   assert.equal(root.activeElement.id, 'paths-table');
   assert.match(root.querySelector('[data-scanner-stopped]').textContent, /scanner 2.*Check again.*Paused while connecting/);

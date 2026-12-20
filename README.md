@@ -138,7 +138,7 @@ third-party components keep their own licenses.
 
 ## What each source can measure
 
-- **Existing HA Bluetooth:** Recent BLE advertisers, scanner count, median and
+- **Existing HA Bluetooth:** Count of recent Bluetooth addresses, scanner count, median and
   strongest RSSI, plus up to 20 minutes of anonymous signal history. Uses
   the HA discovery cache, including reports already
   received from compatible proxies. No new scanners, active scan requests,
