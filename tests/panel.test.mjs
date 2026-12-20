@@ -3348,6 +3348,46 @@ test('shows peak hold and known coverage gaps independently of the sustained ale
   assert.doesNotMatch(root.querySelector('#bin').getAttribute('aria-valuetext'), /peak/);
 });
 
+test('gap inspection cycles across unmeasured ranges without shifting the survey reading', async t => {
+  const timers = controlTimers(t);
+  const bands = [[90e6, 91e6], [92e6, 94e6], [97e6, 100e6]];
+  const sweep = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 100e6,
+    covered_hz: 6e6, bands_hz: bands, segments: bands.map(([a, b]) => [a, b, empty.at, [-65]]) };
+  const { root, requests } = mount(t, () => ({ ...empty, sweep }), {}, false, 'surveys');
+  await tick();
+  const get = id => root.getElementById('sweep-' + id);
+  const next = get('gap-next');
+  const marker = () => get('chart').querySelector('.gap-marker');
+  const reading = get('reading').textContent;
+  next.focus();
+  next.click();
+  const width = Number(marker().getAttribute('width'));
+  assert.ok(width > 0);
+  assert.match(get('gap-key').textContent, /91 MHz and 92 MHz/);
+  assert.equal(next.textContent, 'Next gap');
+  next.click();
+  assert.match(get('gap-key').textContent, /94 MHz and 97 MHz/);
+  assert.ok(Math.abs(Number(marker().getAttribute('width')) - 3 * width) < .001);
+  assert.equal(next.textContent, 'Clear');
+  assert.equal(get('reading').textContent, reading);
+  assert.equal(requests.length, 1);
+  await timers.advance(1);
+  assert.equal(root.activeElement, next);
+  assert.match(get('gap-key').textContent, /94 MHz and 97 MHz/);
+  next.click();
+  assert.equal(marker(), null);
+  assert.equal(next.textContent, 'Show gap');
+  next.click();
+  sweep.bands_hz = [[90e6, 100e6]];
+  sweep.segments = [[90e6, 100e6, empty.at, [-72]]];
+  sweep.covered_hz = 10e6;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('bin'));
+  assert.equal(marker(), null);
+  assert.equal(next.onclick, null);
+  assert.ok(get('gaps').hidden);
+});
+
 test('survey picks use measured widths, preserve the cursor in gaps and clear on source loss', async t => {
   const timers = controlTimers(t);
   let sweep = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 100e6,
@@ -3381,7 +3421,7 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   click(501);
   get('band').value = '0';
   get('band').dispatchEvent(new dom.window.Event('change'));
-  assert.ok(hint.hidden);
+  assert.ok(get('gaps').hidden);
   assert.equal(hint.textContent, '');
   click(747);
   assert.match(get('reading').textContent, /94.75 MHz.*-64 dBFS/);
@@ -3545,7 +3585,10 @@ test('range selection updates the peak, time, coverage and cursor together', asy
   assert.equal(text('peak'), '-61 dB relative · 92.25 MHz');
   assert.notEqual(text('time'), allTime);
   assert.equal(el('chart').querySelector('.sweep-gap'), null);
-  assert.ok(el('gap-key').hidden);
+  assert.ok(el('gaps').hidden);
+  assert.equal(el('gap-key').textContent, '');
+  assert.equal(el('gap-next').onclick, null);
+  assert.equal(el('chart').querySelector('.gap-marker'), null);
   assert.equal(slider.value, '3');
   assert.equal(slider.max, '5');
   for (const [i, hz] of [91, 91.25, 91.75, 92.25, 92.75, 93].entries()) {

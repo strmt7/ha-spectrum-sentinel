@@ -758,7 +758,7 @@ return [root.activeElement === slider, slider.value, slider.getAttribute('aria-v
     return result[2]
 
 
-def check_survey_picks(post, width):
+def check_survey_picks(post, width, capture_gap=None):
     """Select a wide bin next to a narrow one, then inspect an unmeasured gap."""
     pointer = pick_chart(post, width, "sweep-chart", 17.25 / 22)
     for gap in (False, True):
@@ -799,6 +799,44 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         },
     ):
         raise AssertionError("Selecting a narrow bin did not restore survey controls")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('sweep-gap-next').focus({preventScroll: true});
+""",
+            "args": [],
+        },
+    )
+    for selected in (True, False):
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById('sweep-' + id);
+const marker = get('chart').querySelector('.gap-marker');
+const bar = get('gaps').getBoundingClientRect();
+if (root.activeElement !== get('gap-next') || bar.bottom > innerHeight || bar.top < 25 ||
+    get('gaps').scrollWidth > get('gaps').clientWidth + 1 ||
+    !get('reading').textContent.includes('106.25 MHz')) return false;
+if (!arguments[0]) return !marker && get('gap-next').textContent === 'Show gap';
+const gap = get('chart').querySelector('.sweep-gap').getBBox();
+return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
+  Math.abs(marker.getBBox().width - gap.width) < 1 &&
+  getComputedStyle(marker).stroke !== 'none' && get('gap-key').textContent.includes('98 MHz and 106 MHz');
+""",
+                "args": [selected],
+            },
+        ):
+            raise AssertionError(
+                f"Gap outline or keyboard selection failed at {width}px"
+            )
+        if selected and capture_gap:
+            capture_gap()
+    press_key(post, "\ue004")  # Tab back to the frequency slider
     print(
         f"PASS: {pointer} selected unequal survey bins and preserved a gap at {width}px"
     )
@@ -2558,7 +2596,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if result != "ok":
         raise AssertionError(result)
     (output / "survey-phone.png").write_bytes(screenshot(root, session, 320, 1080))
-    check_survey_picks(post, 320)
+    check_survey_picks(
+        post,
+        320,
+        lambda: (output / "survey-gap-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        ),
+    )
     press_key(post, "\ue011")
     if not post(
         "/execute/sync",

@@ -734,7 +734,10 @@
       #sweep-coverage { color: var(--wave); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: .86rem; }
       #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
-      #sweep-gap-key { font-size: .86rem; overflow-wrap: anywhere; }
+      #sweep-gaps { display: flex; align-items: center; gap: .5rem; font-size: .86rem; }
+      #sweep-gap-key { flex: 1; overflow-wrap: anywhere; }
+      #sweep-gap-next { padding-inline: .35rem; color: var(--wave); }
+      .gap-marker { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
       .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
       .sweep-band-mark { fill: var(--wash); stroke: var(--line); stroke-width: 1; }
@@ -1081,7 +1084,10 @@
           <figure>
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
             <svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
-            <div id="sweep-gap-key" class="muted" role="status" hidden></div>
+            <div id="sweep-gaps" hidden>
+              <span id="sweep-gap-key" class="muted" role="status"></span>
+              <button id="sweep-gap-next" type="button" aria-describedby="sweep-gap-key">Show gap</button>
+            </div>
             <div class="reading chart-reading"><label for="sweep-bin">Frequency bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
             <div id="sweep-overlap" hidden>
               <span id="sweep-segment" class="numeric"></span>
@@ -2479,6 +2485,7 @@
     #sweepKey;
     #sweepBinKey;
     #sweepSegment;
+    #sweepGap = 0;
     #wifiSelection = '';
     #wifiBand = '';
     #risesKey;
@@ -3042,6 +3049,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
         return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
@@ -4186,8 +4194,7 @@
         this.#sweepSegment = isolated ? undefined : reading.segment;
         this.#wideband(view, reading);
       };
-      const gapHint = gaps ? 'Stripes mark gaps in the survey.' : '';
-      if (key !== this.#sweepBinKey || anchor) this.#text('sweep-gap-key', gapHint);
+      if (key !== this.#sweepBinKey || anchor || !gaps) this.#sweepGap = 0;
       this.#sweepBinKey = key;
       const chart = this.$('sweep-chart');
       chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range}. ${coverage}. Peak ${peakText}. Inspect each reading with the measured bin slider.`);
@@ -4198,7 +4205,7 @@
       const y = value => yAt(g, (value - floor) / (ceiling - floor));
       chart.replaceChildren();
       grid(chart, g, f => num(floor + f * (ceiling - floor)), f => shortFreq(lo + f * (hi - lo)));
-      this.$('sweep-gap-key').hidden = !gaps;
+      this.$('sweep-gaps').hidden = !gaps;
       if (gaps) {
         const pattern = svg('pattern', { id: 'survey-hatch', width: 7, height: 7, patternUnits: 'userSpaceOnUse' });
         pattern.append(svg('path', { d: 'M0 7L7 0', stroke: 'currentColor', opacity: .32 }));
@@ -4220,6 +4227,22 @@
       const guide = svg('line', { class: 'cursor', y1: g.t, y2: g.b });
       const dot = svg('circle', { class: 'trend-point', r: 4.5 });
       chart.append(guide, dot);
+      const showGap = index => {
+        this.#sweepGap = index;
+        chart.querySelector('.gap-marker')?.remove();
+        this.#text('sweep-gap-next', !index ? 'Show gap' : index < gaps ? 'Next gap' : 'Clear');
+        if (!index) {
+          this.#text('sweep-gap-key', gaps ? 'Stripes mark gaps.' : '');
+          return;
+        }
+        const from = view.bands_hz[index - 1][1], to = view.bands_hz[index][0];
+        chart.append(svg('rect', {
+          class: 'gap-marker', x: x(from), y: g.t, width: x(to) - x(from), height: g.b - g.t,
+        }));
+        this.#text('sweep-gap-key', `No readings between ${mhz(from)} and ${mhz(to)}. The cursor hasn’t moved.`);
+      };
+      this.$('sweep-gap-next').onclick = gaps ? () => showGap((this.#sweepGap + 1) % (gaps + 1)) : null;
+      showGap(this.#sweepGap);
       plotTarget(chart, g);
       chart.onclick = event => {
         const point = plotPoint(event);
@@ -4229,11 +4252,7 @@
         const index = surveyIndex(scope, hz, db, Number(slider.value));
         if (index < 0) {
           const next = view.bands_hz.findIndex(([start]) => start > hz);
-          if (gaps && next > 0) {
-            const from = mhz(view.bands_hz[next - 1][1]);
-            const to = mhz(view.bands_hz[next][0]);
-            this.#text('sweep-gap-key', `No readings between ${from} and ${to}. The cursor hasn’t moved.`);
-          }
+          if (gaps && next > 0) showGap(next);
           return;
         }
         slider.value = String(index);
@@ -4241,7 +4260,7 @@
         slider.focus({ preventScroll: true });
       };
       slider.oninput = () => {
-        this.#text('sweep-gap-key', gapHint);
+        if (this.#sweepGap) showGap(0);
         showReading();
       };
       const showReading = () => {
@@ -4297,6 +4316,8 @@
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');
       this.$('sweep-chart').onclick = null;
+      this.$('sweep-gap-next').onclick = null;
+      this.#sweepGap = 0;
       this.$('sweep-guide').hidden = true;
       this.#text('sweep-guide', '');
       this.#text('sweep-gap-key', '');

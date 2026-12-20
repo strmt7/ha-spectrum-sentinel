@@ -1193,7 +1193,10 @@ Select a survey trace to inspect a measured frequency. The panel first
 checks which bins cover the frequency, then chooses the closest power
 level where segments overlap. Equal distances favor the current bin.
 Selecting a striped gap names the unmeasured range and leaves the cursor
-in place. The [browser checks](../tests/sidebar_browser.py) cover unequal
+in place. **Show gap** outlines the first gap. **Next gap** moves through
+additional gaps. **Clear** removes the outline. Returning to the frequency
+slider and moving it also clears the highlight.
+The [browser checks](../tests/sidebar_browser.py) cover unequal
 bin widths, gaps and two different readings at 91.5 MHz. See
 [Highcharts on matching overlapping points](https://api.highcharts.com/highcharts/series.line.findNearestPointBy)
 and [ONS guidance on missing data](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart).
