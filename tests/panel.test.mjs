@@ -1250,6 +1250,52 @@ test('both cursors return to the newest check after eviction and follow later up
   await advance(3);
 });
 
+test('chart clicks snap to check times across gaps, preserve selection on refresh and resume live', async t => {
+  const timers = controlTimers(t);
+  const trends = [
+    { at: empty.at - 100, wifi: 5, ble: 2 },
+    { at: empty.at - 90, wifi: null, ble: 0 },
+    { at: empty.at - 10, wifi: 7, ble: 4 },
+    { at: empty.at, wifi: 8, ble: 1 },
+  ];
+  const { root, requests } = mount(t, () => ({ ...empty, trends: [...trends] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const chart = get('trend'), slider = get('trend-cursor');
+  // Simulate an offset chart at half scale in the DOM fixture.
+  chart.getScreenCTM = () => ({ inverse: () => ({
+    transformPoint: ({ x, y }) => ({ x: (x - 30) * 2, y: (y - 50) * 2 }),
+  }) });
+  const click = (clientX, clientY = 80, button = 0) => chart.dispatchEvent(
+    new dom.window.MouseEvent('click', { clientX, clientY, button }));
+  click(40);
+  click(60, 53);
+  click(60, 80, 2);
+  assert.equal(slider.value, '3');
+  click(60);
+  assert.equal(slider.value, '0');
+  click(90);
+  assert.equal(slider.value, '1');
+  assert.equal(root.activeElement, slider);
+  assert.match(slider.getAttribute('aria-valuetext'), /Wi-Fi: no reading.*Bluetooth: 0/);
+  assert.equal(requests.length, 1);
+  trends.shift();
+  trends.push({ at: empty.at + 10, wifi: 3, ble: 4 });
+  await timers.advance(1);
+  assert.equal(slider.value, '0');
+  assert.equal(get('trend-wifi-value').textContent, 'no reading');
+  click(402);
+  assert.equal(slider.value, slider.max);
+  assert.ok(get('trend-latest').disabled);
+  trends.splice(0, 3);
+  await timers.advance(1);
+  assert.ok(slider.disabled);
+  assert.doesNotMatch(get('trend-note').textContent, /Select a time/);
+  assert.equal(chart.querySelector('rect[cursor]'), null);
+  click(90);
+  assert.equal(slider.value, '0');
+});
+
 test('activity cursor reads real samples and leaves gaps in each series', async t => {
   const { dom, root } = mount(t, () => ({ ...empty, trends: [
     { at: empty.at - 30, wifi: 4, ble: 8 }, { at: empty.at - 20, wifi: null, ble: 0 },

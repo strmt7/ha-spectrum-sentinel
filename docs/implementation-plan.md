@@ -1058,7 +1058,15 @@ records a state write, even if the value stayed the same. For saved Wi-Fi
 results, **Sender checked** gives the time of the external check. On Live
 spectrum, select a waterfall row to read its age to the nearest second.
 
-On Overview, use the activity slider and **Show latest** to compare samples.
+On **Nearby activity** and the Bluetooth signal chart, tap or click a time
+to inspect the nearest recorded check. Arrow keys move one check at a time.
+**Show latest** resumes live updates. Choosing a gap leaves missing values
+blank or marked unavailable. The [browser checks](../tests/sidebar_browser.py)
+exercise touch at 320 CSS pixels and mouse input at 1360 CSS pixels, then
+continue with the keyboard. Using a completed click keeps the chart usable
+[without dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+and allows [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html).
+
 The **Receiver paths** section explains Wi-Fi and mesh below the filter
 only when the corresponding rows are visible.
 **View mesh history** opens the time slider from Overview when history is available.

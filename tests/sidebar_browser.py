@@ -675,6 +675,60 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+def pick_history_time(post, width, chart, fraction, expected):
+    """Tap a plotted time directly, then use its focused slider with the keyboard."""
+    x, y = post(
+        "/execute/async",
+        {
+            "script": """
+const [id, fraction, done] = arguments;
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const plot = root.getElementById(id);
+plot.scrollIntoView({block: 'center', behavior: 'instant'});
+requestAnimationFrame(() => {
+  const grid = plot.querySelectorAll('.gridline');
+  const box = grid[2].getBoundingClientRect();
+  done([Math.round(box.left + box.width * fraction), Math.round(box.top)]);
+});
+""",
+            "args": [chart, fraction],
+        },
+    )
+    pointer = "touch" if width == 320 else "mouse"
+    post(
+        "/actions",
+        {
+            "actions": [
+                {
+                    "type": "pointer",
+                    "id": f"history-{pointer}",
+                    "parameters": {"pointerType": pointer},
+                    "actions": [
+                        {"type": "pointerMove", "x": x, "y": y, "duration": 0},
+                        {"type": "pointerDown", "button": 0},
+                        {"type": "pointerUp", "button": 0},
+                    ],
+                }
+            ]
+        },
+    )
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const slider = root.getElementById(arguments[0]);
+return [root.activeElement === slider, slider.value, slider.getAttribute('aria-valuetext')];
+""",
+            "args": ["trend-cursor" if chart == "trend" else "ble-cursor"],
+        },
+    )
+    if result[:2] != [True, str(expected)] or "Selected" not in result[2]:
+        raise AssertionError(f"{pointer} missed {chart} at {width}px: {result}")
+    print(f"PASS: {pointer} selected {chart} at {width} CSS pixels")
+    return result[2]
+
+
 def check_activity_cursor(post, width):
     """Read an actual gap and resume the newest sample using the keyboard."""
     result = post(
@@ -706,6 +760,10 @@ def check_activity_cursor(post, width):
     )
     if result is not True:
         raise AssertionError(f"Activity selection or measurement mismatch at {width}px")
+    press_key(post, "\ue011")  # Home, away from the gap before the pointer test
+    text = pick_history_time(post, width, "trend", 46 / 114, 46)
+    if "Wi-Fi: no reading" not in text:
+        raise AssertionError(f"Pointer filled a Wi-Fi gap at {width}px")
     press_key(post, "\ue004")  # Tab
     press_key(post, "\ue007")  # Enter
     if (
@@ -825,6 +883,24 @@ def check_bluetooth_history(post, width):
         if selected:
             press_key(post, "\ue004")  # Tab back to Show latest.
     print(f"PASS: keyboard Bluetooth last reading and latest gap at {width} CSS pixels")
+    text = pick_history_time(post, width, "ble-signal", 2 / 3, 2)
+    if not text.endswith("No new reading") or "dBm" in text:
+        raise AssertionError("Bluetooth gap acquired a reading")
+    press_key(post, "\ue012")  # Left arrow
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.getElementById('ble-cursor').value === '1' &&
+  root.getElementById('ble-readout').textContent.includes('-63');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Keyboard could not continue from the selected Bluetooth gap"
+        )
 
 
 def check_receiver_warning(post, width):

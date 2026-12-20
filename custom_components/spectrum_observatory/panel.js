@@ -963,7 +963,7 @@
         </div>
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
-            <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Up to 20 minutes. Gaps mark missing readings.</p>
+            <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note"></p>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
@@ -2168,6 +2168,26 @@
       this.series = series;
       this.describe = describe;
       control.addEventListener('input', () => this.#read(true));
+      chart.addEventListener('click', event => this.#pick(event));
+    }
+
+    #pick(event) {
+      const { chart, control } = this;
+      if (!this.#plot || control.disabled || event.button !== 0 || chart.closest('[hidden]')) return;
+      const matrix = chart.getScreenCTM();
+      if (!matrix) return;
+      const point = matrix.inverse().transformPoint({ x: event.clientX, y: event.clientY });
+      const { rows, x, g } = this.#plot;
+      if (!(point.x >= g.l && point.x <= g.r && point.y >= g.t && point.y <= g.b)) return;
+      // Checks can be unevenly spaced. Snap to a recorded time, including
+      // checks without a value. A tie goes to the more recent check.
+      let nearest = 0;
+      for (let i = 1; i < rows.length; i++) {
+        if (Math.abs(x(i) - point.x) <= Math.abs(x(nearest) - point.x)) nearest = i;
+      }
+      control.value = String(nearest);
+      control.focus({ preventScroll: true });
+      this.#read(true);
     }
 
     clear() {
@@ -2218,6 +2238,9 @@
       }
       const cursor = svg('g');
       chart.append(cursor);
+      if (rows.length > 1) chart.append(svg('rect', {
+        x: g.l, y: g.t, width: g.r - g.l, height: g.b - g.t, fill: 'transparent', cursor: 'crosshair',
+      }));
       this.#plot = { rows, x, y, g, cursor };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
@@ -4340,7 +4363,8 @@
         return this.#activity.clear();
       }
       this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.');
+      this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+        (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
@@ -4354,7 +4378,8 @@
       this.$('ble-history').hidden = !readings.length;
       note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
       note.textContent = note.hidden ? '' : readings.length
-        ? 'Higher values mean stronger signals. A gap means there was no new signal reading.'
+        ? 'Higher values mean stronger signals. Gaps mean no new signal reading.' +
+          (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
         : 'Waiting for a new signal reading. A device can appear in the count without reporting signal strength.';
       if (!readings.length) return this.#signals.clear();
       const weakest = Math.min(...readings.map(row => row.median_dbm));
