@@ -2973,6 +2973,50 @@ test('waterfall keeps the selected instant across a clock change and resumes at 
   assert.equal(report.options.length, 0);
 });
 
+test('pinned power compares only the selected bin against a matching latest report', async t => {
+  const timers = controlTimers(t);
+  const old = { at: frame.measured_at - 5, values_db: [-70, -76, -58, -75.96] };
+  const last = { at: frame.measured_at, values_db: frame.values_db };
+  let power = { ...frame, waterfall: [old, last] };
+  const { root, requests } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const change = get('heat-change'), report = get('heat-report');
+  const move = index => {
+    get('bin').value = String(index);
+    get('bin').dispatchEvent(new dom.window.Event('input'));
+    return change.textContent;
+  };
+  assert.ok(change.hidden);
+  report.value = String(old.at);
+  report.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(!change.hidden);
+  assert.match(report.getAttribute('aria-describedby'), /heat-change/);
+  assert.match(get('bin').getAttribute('aria-valuetext'), /^Latest/);
+  assert.equal(move(0), 'Latest mean is 3 dB lower');
+  assert.equal(move(1), 'Latest mean is 34 dB higher');
+  assert.equal(move(2), 'Same mean power as the latest report');
+  assert.equal(move(3), 'Within 0.1 dB of the latest mean');
+  assert.equal(requests.length, 1);
+  for (const waterfall of [
+    [old, { ...last, at: last.at - 1 }],
+    [old, { ...last, values_db: [-73, -42, -58, -77] }],
+    [last],
+  ]) {
+    power = { ...frame, waterfall };
+    await timers.advance(1);
+    assert.ok(change.hidden);
+    assert.equal(change.textContent, '');
+  }
+  power = { ...frame, waterfall: [old, last] };
+  await timers.advance(1);
+  assert.ok(!change.hidden);
+  get('heat-latest').click();
+  assert.ok(change.hidden);
+  assert.equal(change.textContent, '');
+  assert.doesNotMatch(get('bin').getAttribute('aria-valuetext'), /^Latest/);
+});
+
 test('waterfall selection follows report time through new frames and shows expiry without substituting a value', async t => {
   const { poll } = controlTimers(t);
   const old = { ...frame.waterfall[0], missing_before: 2 };

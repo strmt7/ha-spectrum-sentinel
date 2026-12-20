@@ -1280,7 +1280,9 @@ older forms after another change, including while reload is pending.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
 Tap a color to pin the report and select the frequency that produced it.
-**Show latest** follows new reports at that frequency. The picker and
+While an older report is pinned, the inspector compares its mean with
+the latest mean in that bin. A missing or mismatched reading clears the
+comparison. **Show latest** follows new reports at that frequency. The picker and
 selected reading share the survey clock rules across midnight and offset
 changes. [Keyboard focus](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 returns to the report picker when the shortcut becomes unavailable.

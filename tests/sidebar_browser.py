@@ -3099,6 +3099,9 @@ return root.activeElement === root.getElementById('sweep-bin') &&
       return root.activeElement === get('heat-report') &&
         get('heat-report').selectedIndex === 28 &&
         reading.includes('54 s ago') && reading.includes('strongest in this column') &&
+        get('cursor-value').textContent.startsWith('Latest') && !get('heat-change').hidden &&
+        get('heat-change').textContent.includes('Within 0.1 dB of the latest mean') &&
+        get('heat-change').getBoundingClientRect().bottom <= innerHeight &&
         Number(point.getAttribute('cy')) > 125 &&
         point.getAttribute('cx') === get('waterfall').querySelector('.cursor').getAttribute('x1') &&
         document.documentElement.scrollWidth <= innerWidth + 1;
@@ -3161,7 +3164,7 @@ root.getElementById('heat-report').focus();
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 return root.activeElement === get('heat-report') && get('heat-report').value === '' &&
-  get('heat-latest').disabled && get('bin').value === '133' &&
+  get('heat-latest').disabled && get('heat-change').hidden && get('bin').value === '133' &&
   get('heat-reading').textContent.includes('just now') &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,

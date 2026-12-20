@@ -502,6 +502,14 @@ When a clock change or midnight falls between the oldest reading and the
 current check, look for a date and UTC offset. Check the full timestamp
 below the picker on narrow screens. Fractional times include milliseconds.
 
+Pin an older report and move the frequency cursor. The live reading is
+marked **Latest**. The comparison below the picker subtracts the pinned
+mean from the latest mean at the same frequency. The difference is in
+[dB](https://en.wikipedia.org/wiki/Decibel), even when the displayed level
+is in dBm or dBFS. This compares two readings within one receiver track.
+A change in capture reference starts a new track. If the newest history
+row and live reading disagree at this frequency, the comparison disappears.
+
 Use the 512-bin DOM fixture to compare two neighboring bins in a single
 column. The selected mean can be lower than the maximum used for color.
 Another fixture checks missing windows before a report, expiration,

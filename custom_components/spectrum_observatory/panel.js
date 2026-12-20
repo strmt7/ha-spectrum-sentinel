@@ -868,7 +868,8 @@
       #heat-latest { grid-column: 2; grid-row: 1; }
       #heat-inspector .numeric { flex: 2 1 22ch; min-width: 0; overflow-wrap: anywhere; }
       #heat-at { display: block; margin-bottom: 4px; }
-      #heat-reading span { display: inline-block; max-width: 100%; vertical-align: top; }
+      #heat-change { margin-top: 4px; font-weight: 620; }
+      #cursor-value span, #heat-reading span { display: inline-block; max-width: 100%; vertical-align: top; }
       .water h3 { margin-bottom: 5px; }
       figcaption { font-size: .83rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 15px; }
       .legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -1306,12 +1307,13 @@
           <div id="heat-inspector">
             <div id="heat-controls" class="history-time">
               <label for="heat-report">Report time</label>
-              <select id="heat-report" aria-describedby="heat-at heat-reading"></select>
+              <select id="heat-report" aria-describedby="heat-at heat-reading heat-change"></select>
               <button id="heat-latest" type="button" disabled>Show latest</button>
             </div>
             <div class="numeric">
               <time id="heat-at" hidden></time>
               <div id="heat-reading"></div>
+              <div id="heat-change" hidden></div>
             </div>
           </div>
         </div>
@@ -2281,6 +2283,19 @@
       ? values : null;
   }
 
+  function waterfallChange(fmt, frame, row, bin) {
+    const latest = frame.waterfall.at(-1);
+    // Compare the same bin within this track, never a grouped column maximum.
+    if (!row || latest.at !== frame.measured_at || row.at >= latest.at ||
+        row.values_db.length !== frame.values_db.length || latest.values_db.length !== frame.values_db.length ||
+        latest.values_db[bin] !== frame.values_db[bin]) return '';
+    const delta = frame.values_db[bin] - row.values_db[bin];
+    if (!Number.isFinite(delta)) return '';
+    if (!delta) return 'Same mean power as the latest report';
+    if (Math.abs(delta) < .1) return 'Within ' + fmt.num(.1) + ' dB of the latest mean';
+    return 'Latest mean is ' + fmt.num(Math.abs(delta)) + (delta > 0 ? ' dB higher' : ' dB lower');
+  }
+
   function baselineComparison(fmt, mean, reference, prefix = ' · ') {
     if (!Number.isFinite(mean) || !Number.isFinite(reference)) return '';
     const delta = mean - reference;
@@ -3028,7 +3043,10 @@
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
-      this.$('heat-report').addEventListener('change', () => this.#cursor());
+      this.$('heat-report').addEventListener('change', () => {
+        this.#cursor();
+        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      });
       this.$('heat-latest').addEventListener('click', () => {
         const report = this.$('heat-report');
         report.value = '';
@@ -4910,6 +4928,8 @@
       this.$('heat-scale').replaceChildren();
       this.$('heat-report').replaceChildren();
       this.#text('heat-reading', '');
+      this.#text('heat-change', '');
+      this.$('heat-change').hidden = true;
       this.$('heat-latest').disabled = true;
       this.#heatClock = undefined;
       this.#heatTime();
@@ -5025,6 +5045,7 @@
       }
       this.#cursor();
       (waterfall ? report : bin).focus({ preventScroll: true });
+      if (waterfall) this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
     }
 
     #cursor() {
@@ -5034,8 +5055,9 @@
       const i = Number(bin.value);
       const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
       const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceReference?.[i]);
-      const text = `${this.#fmt.mhz(f.start_hz + f.step_hz * i)} · mean ${this.#fmt.num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
-      this.#text('cursor-value', text);
+      const label = this.$('heat-report').value ? 'Latest · ' : '';
+      const text = `${label}${this.#fmt.mhz(f.start_hz + f.step_hz * i)} · mean ${this.#fmt.num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
+      measurementText(this.$('cursor-value'), text);
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
         const [lo, hi] = line.dataset.axis.split(',').map(Number);
@@ -5069,6 +5091,9 @@
       const row = rows[index];
       this.$('heat-latest').disabled = !pinned;
       this.#heatTime(row?.at);
+      const change = pinned ? waterfallChange(this.#fmt, frame, row, bin) : '';
+      this.#text('heat-change', change);
+      this.$('heat-change').hidden = !change;
       if (!row) {
         point.setAttribute('display', 'none');
         this.#text('heat-reading', 'This report left the history. Choose another time or select Show latest.');
