@@ -1041,6 +1041,14 @@
       #radio-preview span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-counts summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts p { margin: 0 0 8px; }
+      #wifi-count-rows button {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
+        width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+        color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
+      }
+      #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
       #overview-ble > span { display: block; }
       #overview-ble > span:empty { display: none; }
       #overview-ble > span + span { margin-top: .35rem; }
@@ -1233,7 +1241,7 @@
             <figure id="trend-body" class="chart-module" hidden>
               <figcaption>
                 <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
-                <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span></span>
+                <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Saved Wi-Fi results</span></span>
                 <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth addresses</span></span>
               </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
@@ -1272,7 +1280,13 @@
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
+                <details id="wifi-counts" hidden>
+                  <summary id="wifi-count-title"></summary>
+                  <p>Two sources can see the same access point. Both results count.</p>
+                  <div id="wifi-count-rows"></div>
+                </details>
+                <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
@@ -1886,6 +1900,25 @@
       staleCount: staleSources.size, firstStale: staleSources.values().next().value };
   }
 
+  // Only offer a breakdown when the channels explain each source's total.
+  // Never infer a missing adapter's count by subtracting other adapters.
+  function wifiContributions(sources, adapters) {
+    if (adapters.length < 2) return [];
+    const remaining = new Map(sources.map(node => [node.id, node.count]));
+    const rows = [];
+    for (const { key, sourceId, label, channels } of adapters) {
+      if (!remaining.has(sourceId) || !channels.length) continue;
+      let count = 0;
+      for (const row of channels) {
+        if (!Number.isSafeInteger(row.count) || row.count < 0) return [];
+        count += row.count;
+      }
+      remaining.set(sourceId, remaining.get(sourceId) - count);
+      rows.push({ key, label, count });
+    }
+    return [...remaining.values()].every(value => value === 0) ? rows : [];
+  }
+
   function wifiInspection({ adapters, primary }, selection) {
     if (!selection) return { observed: primary ?? adapters[0] };
     const exact = adapters.find(item => item.key === selection);
@@ -2025,6 +2058,7 @@
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
+    const contributions = wifiContributions(wifi, adapters);
     const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
     const measurements = {
       busy, noise,
@@ -2036,7 +2070,7 @@
     const antennaOnly = !hasBands && antennaRows(fmt, data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
+    return { wifi, paths, reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -2045,7 +2079,7 @@
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
     if (model.observers.radioSource || model.surveySource || model.linkSignal) {
-      return ['No activity history yet', 'History starts with the first count of Wi-Fi access points or Bluetooth addresses.'];
+      return ['No activity history yet', 'History starts when Home Assistant has Wi-Fi results or Bluetooth addresses to count.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
     if (cache === 'no_recent') {
@@ -2066,7 +2100,7 @@
     return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
   }
 
-  const accessPointCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' access-point report' : ' access-point reports');
+  const wifiResultCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' saved Wi-Fi result' : ' saved Wi-Fi results');
   const addressCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' address' : ' addresses');
 
   function nearbySummary(fmt, data, model) {
@@ -2081,14 +2115,14 @@
     const title = wifi && bluetooth && !idle ? 'Wi-Fi and Bluetooth' : wifi ? 'Wi-Fi' : 'Bluetooth';
     if ((wifi && model.wifiCount === 0) || (bluetooth && !idle && model.bleCount === 0)) {
       const counts = [];
-      if (wifi) counts.push(accessPointCount(fmt, model.wifiCount));
+      if (wifi) counts.push(wifiResultCount(fmt, model.wifiCount));
       if (idle) counts.push('Bluetooth scanners idle at last check');
       else if (bluetooth) counts.push(addressCount(fmt, model.bleCount) + ' ' + period);
       return [title + ' counts', counts.join(' · '), 'quiet'];
     }
     const notes = [];
-    if (wifi) notes.push(model.wifi.length > 1
-      ? 'More than one Wi-Fi source can report the same access point.'
+    if (wifi) notes.push(model.wifi.length > 1 || model.contributions.length > 1
+      ? 'Wi-Fi results can include the same access point more than once.'
       : 'Wi-Fi uses saved results.');
     if (idle) notes.push('Bluetooth scanners were idle at the last check.');
     else if (bluetooth) notes.push('Bluetooth counts addresses seen ' + period + '.');
@@ -3012,6 +3046,10 @@
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
+      this.$('wifi-count-rows').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value);
+      });
       this.$('ble-count-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('ble-title');
       });
@@ -3764,6 +3802,41 @@
       }
     }
 
+    #wifiCounts(rows) {
+      const details = this.$('wifi-counts');
+      const list = this.$('wifi-count-rows');
+      const focused = this.shadowRoot.activeElement;
+      if (rows.length < 2) {
+        if (details.contains(focused)) this.$('go-sources').focus({ preventScroll: true });
+        details.hidden = true;
+        details.open = false;
+        if (list.childElementCount) list.replaceChildren();
+        this.#text('wifi-count-title', '');
+        return;
+      }
+      details.hidden = false;
+      this.#text('wifi-count-title', 'Compare ' + this.#fmt.num(rows.length) + ' sources');
+      const hadFocus = list.contains(focused);
+      const existing = new Map(Array.from(list.children, button => [button.value, button]));
+      for (const [index, { key, label, count }] of rows.entries()) {
+        const button = existing.get(key) ?? element('button', '');
+        existing.delete(key);
+        button.type = 'button';
+        button.value = key;
+        const value = this.#fmt.num(count);
+        if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== label) {
+          button.replaceChildren(element('span', label), element('strong', value));
+          button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
+        }
+        if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
+      }
+      for (const button of existing.values()) button.remove();
+      if (hadFocus) {
+        const target = list.contains(focused) ? focused : this.$('wifi-count-title');
+        if (this.shadowRoot.activeElement !== target) target.focus({ preventScroll: true });
+      }
+    }
+
     #inspectWifi(key) {
       this.#wifiSelection = key;
       this.#wifi();
@@ -3895,7 +3968,7 @@
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
       const cache = paths?.find(row => row.kind === 'wifi_cache' && row.scope === 'core')?.state;
-      const wifiMessage = wifi.length ? accessPointCount(this.#fmt, wifiCount)
+      const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
@@ -3908,6 +3981,7 @@
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      this.#wifiCounts(online ? model.contributions : []);
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];

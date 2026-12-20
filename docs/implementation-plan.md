@@ -1261,6 +1261,13 @@ self-contained synthetic exercises and tests navigation in hosted Chrome.
 to the reported bands or failed entry where relevant. The hosted check
 also exercises Tab and Enter in all five files. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 keeps the Wi-Fi chart and its shortcut on the same reporting interface.
+**Compare sources** on Overview splits the total into saved Wi-Fi results
+per interface. Two adapters can see the same access point. A single access
+point can also [advertise several network names](https://documentation.meraki.com/Wireless/Design_and_Configure/Architecture_and_Best_Practices/Calculating_Cisco_Meraki_BSSID_MAC_Addresses).
+Each row opens that interface's channels. If the channel counts disagree
+with any host's total, only the reported total remains. The hosted keyboard
+check opens the second radio at 320 CSS pixels and 125% text.
+
 [Comparing Wi-Fi radios](observation-continuity.md#comparing-wi-fi-radios)
 shows which center frequencies overlap across PHYs using exact kHz counts
 and excludes disabled entries without another driver request.

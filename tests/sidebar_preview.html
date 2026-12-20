@@ -139,6 +139,12 @@
         data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
       }
     }
+    if (mode === 'wifi-counts') {
+      const [source] = overview.wifi_sources;
+      const extra = { name: 'Radio 2', state: 'fresh', channels: [observations[4]], survey: [] };
+      data.wifi_sources = [{ ...source, count: cachedCount + extra.channels[0].count, interfaces: [...source.interfaces, extra] }];
+      data.trends = [...trends.slice(0, -1), { at: now, wifi: data.wifi_sources[0].count, ble: 14 }];
+    }
     if (mode === 'stale-wifi') {
       data.wifi_sources = [...overview.wifi_sources, {
         id: 'studio-upstairs', state: 'stale', backend: 'nl80211',

@@ -640,6 +640,32 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_COUNTS = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('wifi-counts', true).shadowRoot;
+const get = id => root.getElementById(id);
+(async () => {
+  await document.fonts.ready;
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  get('wifi-count-title').click();
+  const buttons = [...get('wifi-count-rows').children];
+  if (!get('wifi-counts').open || buttons.length !== 2 ||
+      !get('signal-detail').textContent.includes('same access point') ||
+      buttons.reduce((total, b) => total + Number(b.lastElementChild.textContent), 0) !==
+        parseInt(get('overview-wifi').textContent, 10)) return next('Inconsistent Wi-Fi totals');
+  buttons[1].focus();
+  get('wifi-counts').scrollIntoView({block:'center', behavior:'instant'});
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  if (root.activeElement !== buttons[1] || get('wifi-counts').getBoundingClientRect().top < 40 ||
+      buttons[1].getBoundingClientRect().bottom > innerHeight ||
+      ![document.documentElement, ...buttons].every(el => el.clientWidth && el.scrollWidth <= el.clientWidth + 1))
+    return next('Wi-Fi count controls clipped');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
 WIFI_PARTIAL = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -666,7 +692,7 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   link.scrollIntoView({block:'center', behavior:'instant'});
   await new Promise(resolve => requestAnimationFrame(resolve));
   if (root.activeElement !== link || link.textContent !== 'Check 1 unavailable cache' ||
-      !root.querySelector('#overview-wifi').textContent.includes('access-point') ||
+      !root.querySelector('#overview-wifi').textContent.includes('saved Wi-Fi results') ||
       !root.querySelector('#overview-wifi-plot').textContent.includes('Radio 1') ||
       ![document.documentElement, link, link.parentElement].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1))
     return next('Partial Wi-Fi coverage lost a report, keyboard focus or mobile fit');
@@ -2667,6 +2693,26 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: Wi-Fi noise values and Enter navigation at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-counts-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              return root.activeElement?.id === 'wifi-title' &&
+                root.querySelector('#wifi-select').value === 'Home Assistant:Radio 2' &&
+                root.querySelector('#wifi-rows').children.length === 1 &&
+                root.querySelector('#wifi-channel-bars meter').value === 5;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi result count opened another adapter")
+    print("PASS: keyboard Wi-Fi result comparison at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": WIFI_PARTIAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

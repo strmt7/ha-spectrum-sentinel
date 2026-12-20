@@ -956,7 +956,7 @@ test('empty activity follows local checks and gives current counts priority over
     wifi_sources: [{ id: 'relay', state: 'fresh', count: 0, interfaces: [] }] };
   get('refresh').click();
   await tick();
-  assert.equal(get('overview-wifi').textContent, '0 access-point reports');
+  assert.equal(get('overview-wifi').textContent, '0 saved Wi-Fi results');
   assert.equal(get('trend-empty-title').textContent, 'Waiting for activity history');
   snapshot = live;
   get('refresh').click();
@@ -1027,7 +1027,7 @@ test('Overview distinguishes zero counts, overlapping sources, a reset and disab
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   assert.equal(get('signal-status').textContent, 'Wi-Fi and Bluetooth counts');
-  assert.equal(get('signal-detail').textContent, '0 access-point reports · 1 address since the last reset');
+  assert.equal(get('signal-detail').textContent, '0 saved Wi-Fi results · 1 address since the last reset');
   snapshot.wifi_sources.push(...live.wifi_sources);
   await refresh();
   assert.match(get('signal-detail').textContent, /same access point.*since the last reset/);
@@ -1730,6 +1730,58 @@ test('coverage opens a current receiver even if a stale receiver was listed firs
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('Wi-Fi results reconcile by adapter and open the exact source even after reordering', async t => {
+  const timers = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const [first] = local.interfaces;
+  const adapter = (name, count) => ({ ...first, name, channels: [{ ...first.channels[0], count }] });
+  const second = adapter('wifi1', 1);
+  const third = adapter('wifi2', 4);
+  const source = { ...local, interfaces: [first, second], count: 3 };
+  const snapshot = { ...empty, wifi_sources: [source] };
+  const { root, requests } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const details = get('wifi-counts');
+  const list = get('wifi-count-rows');
+  await tick();
+  assert.match(get('signal-detail').textContent, /same access point/);
+  assert.equal(get('overview-wifi').textContent, '3 saved Wi-Fi results');
+  assert.equal(details.hidden, false);
+  assert.equal(details.open, false);
+  details.open = true;
+  const button = list.lastElementChild;
+  assert.match(button.getAttribute('aria-label'), /wifi1, 1 saved Wi-Fi result\./);
+  button.focus();
+  source.interfaces = [second, first, third];
+  source.count = 7;
+  await timers.advance(1);
+  assert.ok(details.open);
+  assert.equal(root.activeElement, button);
+  assert.equal(list.firstElementChild, button);
+  const before = requests.length;
+  button.firstElementChild.click();
+  await tick();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi1');
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(requests.length, before);
+  get('tab-overview').click();
+  button.focus();
+  source.interfaces = [first, third];
+  source.count = 6;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('wifi-count-title'));
+  assert.equal(list.children.length, 2);
+  assert.ok(!button.isConnected);
+  list.lastElementChild.focus();
+  source.count = 8;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(details.hidden, true);
+  assert.equal(details.open, false);
+  assert.equal(list.children.length, 0);
+  assert.equal(get('overview-wifi').textContent, '8 saved Wi-Fi results');
+});
+
 test('Overview links only current cache failures and keeps separate surveys and healthy channels', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const lost = { name: 'radio-2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
@@ -1744,7 +1796,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   const refresh = async () => { get('refresh').click(); await tick(); };
   assert.equal(link.hidden, false);
   assert.equal(link.textContent, 'Check 2 unavailable caches');
-  assert.equal(get('overview-wifi').textContent, '2 access-point reports');
+  assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
   assert.match(get('overview-wifi-plot').textContent, /wifi0/);
   const count = requests.length;
   link.click();
@@ -2038,7 +2090,7 @@ test('expired Wi-Fi sources stay distinct from removed interfaces and healthy ca
   assert.match(get('wifi-observer').textContent, /studio.*Stale/);
   assert.match(get('wifi-empty').textContent, /Last report.*\d{2}:\d{2}:\d{2}\.\d{3}.*GMT/);
   assert.ok(get('wifi-channel-viz').hidden && get('wifi-busy-viz').hidden);
-  assert.equal(get('overview-wifi').textContent, '2 access-point reports');
+  assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
   const link = get('wifi-stale-link');
   assert.equal(link.textContent, 'Check 2 stale sources');
   assert.ok(get('wifi-cache-link').hidden);
