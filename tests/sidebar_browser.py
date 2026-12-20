@@ -395,6 +395,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (root.activeElement !== region || !row?.textContent.includes('1 of 2 entries loaded') ||
       !row.textContent.includes('Setup failed (1)') || !row.textContent.includes('RSSI -77 to -52') ||
       !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
+  const zha = row.querySelector('.mesh-action');
+  if (zha?.getAttribute('href') !== '/config/integrations/integration/zha' || zha.offsetHeight < 44)
+    return fail('Missing ZHA settings link');
   if (region.scrollWidth > region.clientWidth + 1) return fail('Receiver table overflows');
   for (const guide of region.querySelectorAll('.path-guide')) {
     if (guide.clientWidth < guide.closest('tr').clientWidth * .9 || guide.scrollWidth > guide.clientWidth + 1)
@@ -2089,6 +2092,9 @@ const panel = loadFixture('thread-setup', false);
 const root = panel.shadowRoot;
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const preview = root.querySelector('#setup-preview');
+  const links = preview.querySelectorAll('.mesh-action');
+  if (links.length !== 1 || links[0].getAttribute('href') !== '/config/integrations/integration/otbr' ||
+      links[0].offsetHeight < 44) return next('Missing Thread settings link');
   const action = root.querySelector('#go-sources');
   action.focus();
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
@@ -2449,7 +2455,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const settings = get('#settings-link');
   if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
-      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings')].some(link =>
+      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings, .mesh-action')].some(link =>
         link.getAttribute('aria-disabled') !== 'true' || link.tabIndex >= 0) ||
       document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
     throw Error('Exercise isolation failed');
@@ -2463,6 +2469,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   get(target).click();
   await frame();
   await frame();
+  if (root.querySelector('a[href]') || (code === 'C' &&
+      !get('#coverage-rows .mesh-action[aria-disabled="true"][tabindex="-1"]')))
+    throw Error('Exercise settings isolation after navigation');
   const result = get(evidence);
   const banner = document.querySelector('.fixture');
   if (!result?.getClientRects().length || !result.textContent.includes(text))
@@ -3232,6 +3241,24 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     if post("/execute/sync", {"script": SETUP_TARGET, "args": []}) is not True:
         raise AssertionError("Setup shortcut missed the Thread entry")
+    press_key(post, "\ue004")
+    if (
+        post(
+            "/execute/sync",
+            {
+                "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const link = root.activeElement;
+        return link?.closest('[data-mesh-setup]') &&
+          link.getAttribute('href') === '/config/integrations/integration/otbr' &&
+          link.getBoundingClientRect().bottom <= innerHeight && link.getBoundingClientRect().top >= 0;
+    """,
+                "args": [],
+            },
+        )
+        is not True
+    ):
+        raise AssertionError("Tab missed the Thread settings link")
     print("PASS: mixed Thread setup and source focus at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": ZIGBEE, "args": []})
     if result != "ok":

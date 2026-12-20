@@ -253,13 +253,14 @@
     if (meshEntryGap(row)) {
       const states = entryStates(row);
       const has = key => states.some(([name]) => name === key);
-      if (has('failed_unload')) return 'Home Assistant couldn’t unload an entry. Check Settings → Devices & services.';
-      if (has('setup_error') || has('migration_error')) return 'Review the failed entry in Settings → Devices & services.';
+      if (has('failed_unload')) return 'Home Assistant couldn’t unload an entry. It may still be running.';
+      if (has('setup_error') || has('migration_error')) return 'Review the failed entry in Home Assistant.';
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
       if (has('setup_in_progress') || has('unload_in_progress')) return 'Home Assistant is updating the integration. Check again shortly.';
     }
     if (row.kind === 'mesh_cache' && row.family === 'matter_thread' && channelCounts(row).length) return 'Thread roles can change. They don’t tell you which border router or route a device uses.';
     if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'The Wi-Fi version alone can’t tell you the current route or the fastest mode the radio supports.';
+    if (serverClosed(row)) return 'Check the connection to the server. Signal strength is unknown.';
     if (meshUnavailable(row)) return 'Check Devices & services. Signal strength is unknown.';
     if (meshLimit(row)) return 'This check skipped the cache. Open Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
@@ -1087,7 +1088,7 @@
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
       #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
-      .ble-setup a, .wifi-settings {
+      .ble-setup a, .wifi-settings, .mesh-action {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: .9rem; font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
       }
@@ -1249,6 +1250,12 @@
       <strong>Spectrum Observatory</strong>
       <div class="app-actions"><a id="settings-link" hidden aria-label="Settings" title="Settings" class="action secondary" href="/config/integrations/integration/spectrum_observatory"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z"/></svg><span>Settings</span></a><button id="refresh" hidden title="Refresh" aria-label="Refresh" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span>Refresh</span></button></div>
     </div></header>
+    <div hidden id="mesh-destinations">
+      <a class="mesh-action" data-families="zigbee" href="/config/integrations/integration/zha">View ZHA</a>
+      <a class="mesh-action" data-families="zwave" href="/config/integrations/integration/zwave_js">View Z-Wave JS</a>
+      <a class="mesh-action" data-families="matter matter_thread matter_wifi matter_ethernet" href="/config/integrations/integration/matter">View Matter</a>
+      <a class="mesh-action" data-families="thread_router" href="/config/integrations/integration/otbr">View OpenThread Border Router</a>
+    </div>
     <main>
       <div id="view-nav" hidden>
       <button type="button" id="views-back" aria-label="Scroll tabs left" aria-controls="workspaces" hidden><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -3769,6 +3776,8 @@
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
+      const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
+        ? focused.closest('[role="tabpanel"]') : null;
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
@@ -3851,6 +3860,15 @@
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
+      if (meshPage && !current) {
+        const same = Array.from(meshPage.querySelectorAll('.mesh-action'))
+          .find(link => link.dataset.families === focused.dataset.families && !link.closest('[hidden]'));
+        const fallback = meshPage.id === 'page-overview' ? 'go-sources'
+          : !this.$('paths-table').hidden ? 'paths-table' : this.$('path-tools').hidden ? 'paths-empty' : 'path-filter';
+        const target = same ?? this.$(fallback);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'nearest' });
+      }
       if (hadVisibleFocus && (!current || current === focused) &&
           (focused.closest('[hidden]') || (focused.disabled && focused.closest('.history-time')))) {
         const target = this.#readingFocusTarget(focused);
@@ -4108,6 +4126,22 @@
       if (id === 'ble-title' || id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
     }
 
+    #appendMeshAction(parent, row) {
+      if (!entryFailures(row).length && !serverClosed(row)) return;
+      const link = Array.from(this.$('mesh-destinations').children)
+        .find(item => item.dataset.families.split(' ').includes(row.family));
+      if (link) parent.append(link.cloneNode(true));
+    }
+
+    // Matter transports share one integration. Keep the link on the first visible report.
+    #meshActions(container) {
+      const seen = new Set();
+      for (const link of container.querySelectorAll('.mesh-action')) {
+        link.hidden = !!link.closest('tr[hidden]') || seen.has(link.dataset.families);
+        if (!link.hidden) seen.add(link.dataset.families);
+      }
+    }
+
     #setupPreview(rows) {
       const list = this.$('setup-preview');
       list.hidden = !rows.length;
@@ -4127,6 +4161,7 @@
         const summary = entrySummary(this.#fmt, row);
         if (summary) item.append(element('span', summary));
         item.append(element('small', pathGuide(this.#fmt, row)));
+        this.#appendMeshAction(item, row);
         return item;
       }));
     }
@@ -4190,9 +4225,11 @@
         }
         const context = [row.source, meshCoverage(this.#fmt, row)].filter(Boolean).join(' · ');
         if (context) item.append(element('small', context));
+        this.#appendMeshAction(item, row);
         return item;
       }));
       preview.dataset.total = String(mesh.length);
+      this.#meshActions(this.$('page-overview'));
       const [title, detail, tone] = signalSummary(this.#fmt, data, model);
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
@@ -5182,6 +5219,7 @@
       if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
       this.#text('paths-note', notes.join(' '));
       this.$('paths-note').hidden = !notes.length;
+      this.#meshActions(table);
       table.hidden = !count;
       if (resetScroll) table.scrollTop = 0;
     }
@@ -5202,6 +5240,7 @@
         const source = element('td', label ?? pathScope.get(row.scope));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         source.append(Object.assign(element('div', pathGuide(this.#fmt, row)), { className: 'muted path-guide' }));
+        if (row.kind === 'mesh_cache') this.#appendMeshAction(source.lastElementChild, row);
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
         if (row.kind === 'wifi_interface') {

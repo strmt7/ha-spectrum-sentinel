@@ -1096,6 +1096,11 @@ Receiver paths apply the same checks to aliases, dBm values and report times.
 [Receiver paths](mesh-diagnostics.md#checking-setup) separates saved readings
 from the [Home Assistant entry state](https://contributors.home-assistant.io/core/integrations/config-entries/).
 Both setup shortcuts lead to confirmed errors before pending retries.
+Confirmed setup, migration and unload failures and disconnected servers
+link to the [Home Assistant integration page](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/ha-config-integrations.ts).
+The panel uses fixed destinations for ZHA, Z-Wave JS, Matter and OpenThread
+Border Router. Scheduled retries alone have no settings link. Offline
+exercises disable the destinations before any subsequent refresh.
 Following the GOV.UK guidance on [tables](https://design-system.service.gov.uk/components/table/)
 and [status labels](https://design-system.service.gov.uk/components/tag/),
 the table names each failure and marks only its line when other entries

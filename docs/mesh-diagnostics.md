@@ -56,8 +56,13 @@ setup, migration or unload problem over a scheduled retry.
 **Evidence** shows the readings that are still available. **State** tells
 you how many entries loaded and what happened to the rest. Home Assistant
 handles a scheduled retry automatically. An unload failure means the
-integration may still be running. Review errors under **Settings → Devices
-& services**.
+integration may still be running.
+
+If setup fails or the server disconnects, select **View ZHA**, **View
+Z-Wave JS**, **View Matter**, or **View OpenThread Border Router** next
+to the report. You can also find the integration under **Settings →
+Devices & services**. Matter reports share one link. If you filter the
+list, the link moves to the first matching report with an error.
 
 When several transports share the same
 integration, their setup counts describe the same entries. Do not sum

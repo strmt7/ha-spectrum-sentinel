@@ -5591,6 +5591,63 @@ test('mesh limit notices reject unrelated and stale codes', async t => {
   assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /private|256 devices|endpoints/);
 });
 
+test('mesh failures link to the affected integration and keep focus across polls', async t => {
+  const { poll } = controlTimers(t);
+  const failed = family => ({kind:'mesh_cache', scope:'ha_mesh', family, state:'not_loaded', entry_states:[['setup_error',1]]});
+  const rows = ['zigbee','zwave','thread_router','matter'].map(failed);
+  let paths = pathView(...rows);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const update = async (...reports) => { paths = pathView(...reports); poll(); await tick(); };
+  const links = id => [...get(id).querySelectorAll('.mesh-action:not([hidden])')];
+  const routes = ['zha','zwave_js','otbr','matter'].map(domain => '/config/integrations/integration/' + domain);
+  for (const id of ['setup-preview','paths-table']) {
+    assert.deepEqual(links(id).map(link => link.getAttribute('href')), routes);
+  }
+  links('setup-preview')[1].focus();
+  await update(...rows.slice().reverse());
+  assert.equal(root.activeElement, links('setup-preview')[2]);
+  await update(rows[0]);
+  assert.equal(root.activeElement, get('go-sources'));
+  get('tab-sources').click();
+  links('paths-table')[0].focus();
+  await update(rows[2], rows[0]);
+  assert.equal(root.activeElement, links('paths-table')[1]);
+  await update({...rows[0], state:'stale'}, {...rows[1], entry_states:[['setup_retry',1]]},
+    {...rows[2], entry_states:[['migration_error',0]]}, failed('../unknown'));
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(links('paths-table').length, 0);
+  await update({...rows[3], state:'unavailable', source:'Matter server 1', server_connected:false});
+  assert.equal(links('paths-table')[0].getAttribute('href'), routes[3]);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(root.querySelector('main .mesh-action'), null);
+});
+
+test('filtering Matter reports keeps one settings link on the first visible failure', async t => {
+  const paths = pathView(...['matter_wifi','matter_thread','matter_ethernet'].map(family => ({
+    kind:'mesh_cache', scope:'ha_mesh', family, state:'reported', coverage:'partial',
+    loaded:1, eligible:2, entry_states:[['migration_error',1]], rssi_dbm:[-70,-63],
+  })));
+  const {root, requests} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const links = id => [...get(id).querySelectorAll('.mesh-action:not([hidden])')];
+  assert.equal(links('mesh-preview').length, 1);
+  get('tab-sources').click();
+  const filter = get('path-filter');
+  for (const [term, index] of [['Thread',1], ['Ethernet',2], ['',0]]) {
+    filter.value = term;
+    filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
+    const visible = links('paths-table');
+    assert.equal(visible.length, 1);
+    assert.equal(visible[0].closest('tr'), get('coverage-rows').children[index]);
+    assert.equal(visible[0].getAttribute('href'), '/config/integrations/integration/matter');
+  }
+  assert.equal(requests.length, 1);
+});
+
 test('entry shortcut prioritizes a confirmed failure over pending setup and clears on recovery', async t => {
   const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'reported',
     coverage:'partial', loaded:1, eligible:2, lqi:[45,50], entry_states:[['setup_error',1]]};
