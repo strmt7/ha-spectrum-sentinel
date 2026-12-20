@@ -752,7 +752,7 @@ def check_bluetooth_history(post, width):
           if (root.activeElement !== slider || slider.getAttribute('aria-valuetext') !== text ||
               document.documentElement.scrollWidth > innerWidth + 1) return false;
           return arguments[0]
-            ? text.startsWith('Selected') && text.includes('-63 dBm') && slider.value === '1' &&
+            ? text.startsWith('Selected') && text.includes('-63\u00a0dBm') && slider.value === '1' &&
               jump.textContent === 'Show latest'
             : text.startsWith('Latest') && text.endsWith('No new reading') &&
               !text.includes('dBm') && slider.value === slider.max && jump.textContent === 'Last reading';
@@ -761,7 +761,7 @@ def check_bluetooth_history(post, width):
             },
         ):
             raise AssertionError(
-                f"Bluetooth selection or keyboard focus lost at {width}px"
+                f"Bluetooth selection or keyboard focus lost at {width}px (selected={selected})"
             )
         if selected:
             press_key(post, "\ue004")  # Tab back to Show latest.
