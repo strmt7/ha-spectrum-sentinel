@@ -882,8 +882,21 @@
       tr:last-child td { border-bottom: 0; }
       tr:focus-within { background: var(--wash); }
       td:first-child { overflow-wrap: anywhere; }
-      .ap-meter { height: 3px; min-width: 18px; background: var(--wash); margin-top: 3px; }
-      .ap-meter span { display: block; height: 3px; background: var(--wave); }
+      #wifi-table { container: channels / inline-size; font-variant-numeric: tabular-nums; }
+      #wifi-table :is(td, th:not(:first-child)) { text-align: end; }
+      #wifi-rows th { position: static; background: transparent; font-weight: 580; }
+      #wifi-rows tr:last-child th { border-bottom: 0; }
+      #wifi-rows tr:hover { background: var(--wash); }
+      #wifi-rows .muted { font-size: .82rem; }
+      @container channels (max-width: 32rem) {
+        #wifi-table table, #wifi-rows { display: block; }
+        #wifi-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        #wifi-rows tr { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+        #wifi-rows tr:last-child { border-bottom: 0; }
+        #wifi-rows :is(th, td) { padding: .2rem .25rem; border: 0; overflow-wrap: anywhere; }
+        #wifi-rows td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .5rem; }
+        #wifi-rows td::before { content: attr(data-label) / ""; text-align: start; color: var(--muted); }
+      }
       .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
       #wifi-survey { display: grid; gap: 8px; }
@@ -1019,7 +1032,7 @@
         .next-step > button { grid-column: 2; justify-self: start; }
       }
       @container (max-width: 40rem) {
-        #paths-table, #radio-table, #wifi-link-table { max-height: 60vh; }
+        #paths-table, #radio-table, #wifi-link-table, #wifi-table { max-height: 60vh; }
         :is(#radio-table, #wifi-link-table) :is(table, tbody, tr, td) { display: block; }
         :is(#radio-rows, #wifi-link-rows) tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
         #wifi-link-rows .link-state::before { display: none; }
@@ -1269,9 +1282,9 @@
             <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Access point counts don’t tell you how busy a channel is or how strong the signals are.</p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
-          <p id="wifi-scale" class="muted" hidden>Scores out of 100 vary by adapter. Compare scores from the same adapter only. The number in parentheses counts reports on each scale.</p>
-          <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
-            <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median signal</th><th scope="col">Peak signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
+          <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores out of 100 only on the same adapter.</p>
+          <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
+            <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Access points</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
@@ -1777,17 +1790,35 @@
       Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
   }
 
-  function wifiSignalCell(fmt, row, metric) {
+  function wifiChannelRow(fmt, row) {
+    const tr = element('tr', '');
+    const channel = row.channel == null ? fmt.fine(row.frequency_mhz) + ' MHz' : 'Channel ' + row.channel;
+    const heading = element('th', row.band + ' · ' + channel);
+    heading.scope = 'row';
+    tr.append(heading);
+    const cell = (label, text) => {
+      const td = element('td', '');
+      td.dataset.label = label;
+      const value = element('div', text);
+      td.append(value);
+      tr.append(td);
+      return value;
+    };
     const relative = relativeSignal(row);
-    const absolute = row[metric + '_dbm'];
-    if (!relative) return element('td', fmt.dbm(absolute));
-    const cell = element('td', '');
-    if (Number.isFinite(absolute)) {
-      cell.append(element('div', fmt.dbm(absolute) + ' (' + fmt.num(row.count - relative.count) + ')'));
+    const total = cell('Access points', fmt.num(row.count));
+    if (relative && relative.count < row.count) {
+      const split = element('div', fmt.num(row.count - relative.count) + ' in dBm · ' + fmt.num(relative.count) + ' scored');
+      split.className = 'muted';
+      total.append(split);
     }
-    const label = fmt.num(relative[metric]) + '/100';
-    cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + fmt.num(relative.count) + ')' : label));
-    return cell;
+    const signal = (label, metric) => {
+      const absolute = row[metric + '_dbm'];
+      const value = cell(label, Number.isFinite(absolute) ? fmt.metricNumber(absolute) + ' dBm' : relative ? '' : '—');
+      if (relative) value.append(element('div', fmt.num(relative[metric]) + '/100'));
+    };
+    signal('Median', 'median');
+    signal('Strongest', 'strongest');
+    return tr;
   }
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
@@ -3722,20 +3753,7 @@
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? 'The chart shows the 12 channels with the most access points in the saved scan. The table lists them all.' : 'Access point counts don’t tell you how busy a channel is or how strong the signals are.');
       this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(this.#fmt, row, top[0].count)));
-      const max = Math.max(1, ...rows.map(row => row.count));
-      this.$('wifi-rows').replaceChildren(...rows.map(row => {
-        const tr = element('tr', '');
-        const count = element('td', this.#fmt.num(row.count));
-        const meter = element('div', '');
-        meter.className = 'ap-meter';
-        meter.setAttribute('aria-hidden', 'true');
-        const fill = element('span', '');
-        fill.style.width = `${100 * row.count / max}%`;
-        meter.append(fill);
-        count.append(meter);
-        tr.append(element('td', `${row.band} · ${row.channel ?? `${this.#fmt.fine(row.frequency_mhz)} MHz`}`), count, wifiSignalCell(this.#fmt, row, 'median'), wifiSignalCell(this.#fmt, row, 'strongest'));
-        return tr;
-      }));
+      this.$('wifi-rows').replaceChildren(...rows.map(row => wifiChannelRow(this.#fmt, row)));
     }
 
     #noisePreview(adapters) {

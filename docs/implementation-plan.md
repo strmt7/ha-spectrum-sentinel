@@ -1019,6 +1019,12 @@ An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes
 the exact durations when available ([WAI meter guidance](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)).
 
+The channel table separates [Linux signal scales](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.cfg80211_signal_type).
+For channels with both dBm and scores out of 100, the access point count
+shows how many contributed to each scale. Each channel has a
+[row header](https://www.w3.org/WAI/tutorials/tables/two-headers/).
+On narrow screens the statistics stack under the channel name.
+
 Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
 as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).
 The last packet, beacon average, acknowledgements and receive chains stay

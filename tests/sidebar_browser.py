@@ -135,6 +135,13 @@ function verify() {
     const first = root.querySelector('#wifi-rows tr');
     if (mode === 'empty' ? !scale.hidden : !visible(scale) || !first?.textContent.includes('55/100') ||
         !first.textContent.includes('83/100') || first.textContent.includes('dBm')) return fail('Wrong adapter signal scale');
+    if (mode !== 'empty') {
+      const row = first.nextElementSibling;
+      const split = row.querySelector('td .muted');
+      if (!row.querySelector('th[scope="row"]') || !split || split.textContent !== '9 in dBm · 2 scored' ||
+          !/-68[.,]25 dBm/.test(row.textContent) || !/59[.,]5\\/100/.test(row.textContent) ||
+          getComputedStyle(row.cells[1]).textAlign !== 'end') return fail('Wrong mixed channel readings');
+    }
     if (mode === 'activity' && !root.querySelector('#wifi-rows').textContent.includes('915.005 MHz'))
       return fail('Wi-Fi frequency offset lost');
     const busy = root.querySelector('#wifi-busy-viz');
@@ -1504,6 +1511,29 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+WIFI_SIGNALS = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const table = root.getElementById('wifi-table');
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  table.focus();
+  table.scrollIntoView({block: 'center', behavior: 'instant'});
+  await frame();
+  const rows = [...root.querySelectorAll('#wifi-rows tr')];
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (root.activeElement !== table || rows.length !== 6 || !fits(table) || !fits(document.documentElement) ||
+      !rows.every(row => [...row.cells].every(fits)) ||
+      getComputedStyle(rows[1].cells[2], '::before').content.indexOf('Median') === -1 ||
+      rows[1].cells[3].getBoundingClientRect().bottom > table.getBoundingClientRect().bottom + 1)
+    return next('Missing or clipped channel measurements');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -2561,6 +2591,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "Keyboard selection failed after the secondary observer disappeared"
         )
     print("PASS: missing Wi-Fi observer and keyboard recovery on a narrow screen")
+    result = post("/execute/async", {"script": WIFI_SIGNALS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-signals-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: mixed Wi-Fi signal scales at 320 CSS pixels and 125% root text")
     for scan, name in ((False, "wifi-airtime"), (True, "wifi-channel-scan")):
         result = post("/execute/async", {"script": WIFI_AIRTIME, "args": [scan]})
         if result != "ok":
