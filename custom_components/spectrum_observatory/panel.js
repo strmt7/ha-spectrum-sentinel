@@ -1971,10 +1971,37 @@
     return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
   }
 
+  const accessPointCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' access-point report' : ' access-point reports');
+  const advertiserCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' advertiser' : ' advertisers');
+
+  function nearbySummary(fmt, data, model) {
+    const wifi = model.wifi.length > 0;
+    const bluetooth = Number.isFinite(model.bleCount);
+    const idle = bluetooth && model.scanners.idle;
+    const period = rebuildingBluetooth(data.ble) ? 'since the last reset' : 'in the last minute';
+    if (!wifi && idle) {
+      if (model.bleCount === 0) return ['Bluetooth scanners idle at last check', 'No advertisers reported ' + period + '.', 'quiet'];
+      return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Saved reports stay visible until they expire.', 'quiet'];
+    }
+    const title = wifi && bluetooth && !idle ? 'Wi-Fi and Bluetooth' : wifi ? 'Wi-Fi' : 'Bluetooth';
+    if ((wifi && model.wifiCount === 0) || (bluetooth && !idle && model.bleCount === 0)) {
+      const counts = [];
+      if (wifi) counts.push(accessPointCount(fmt, model.wifiCount));
+      if (idle) counts.push('Bluetooth scanners idle at last check');
+      else if (bluetooth) counts.push(advertiserCount(fmt, model.bleCount) + ' ' + period);
+      return [title + ' counts', counts.join(' · '), 'quiet'];
+    }
+    const notes = [];
+    if (wifi) notes.push(model.wifi.length > 1
+      ? 'More than one Wi-Fi source can report the same access point.'
+      : 'Wi-Fi counts access points in saved results.');
+    if (idle) notes.push('Bluetooth scanners were idle at the last check.');
+    else if (bluetooth) notes.push('Bluetooth shows advertisers seen ' + period + '.');
+    return [title + ' activity', notes.join(' '), 'quiet'];
+  }
+
   function signalSummary(fmt, data, model) {
     const { hasPower, sensors, mesh, setup } = model;
-    const wifi = model.wifi.length > 0;
-    const ble = Number.isFinite(model.bleCount);
     const sensorCount = sensors.length;
     if (data.alarm === true) {
       const elevated = data.power_sources.filter(row => row.state === 'elevated');
@@ -1992,17 +2019,11 @@
       return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     }
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
-    if (!wifi && ble && model.scanners.idle) {
-      return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Cached records remain visible until they expire.', 'quiet'];
-    }
-    if (wifi || ble) {
-      const title = wifi && ble && !model.scanners.idle ? 'Wi-Fi and Bluetooth activity' : wifi ? 'Wi-Fi activity' : 'Bluetooth activity';
-      return [title, 'You need a separate receiver for live spectrum.', 'quiet'];
-    }
+    if (model.wifi.length || Number.isFinite(model.bleCount)) return nearbySummary(fmt, data, model);
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
-      return [summary, 'These sensors measure signal strength. Live spectrum needs a separate receiver.', 'quiet'];
+      return [summary, 'Higher dBm values mean stronger signals. For example, −60 dBm is stronger than −80 dBm.', 'quiet'];
     }
     if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'These times cover the whole radio, including scans started by other apps.', 'quiet'];
     if (model.surveySource) {
@@ -2014,13 +2035,24 @@
     }
     if (model.linkSignal?.relay) return ['Wi-Fi signal from a relay', 'The relay shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
     if (model.linkSignal) return ['Local Wi-Fi signal', 'Home Assistant shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
-    if (model.radio.length) return ['External radio readings', 'These readings describe the radio link. Live spectrum needs a separate receiver.', 'quiet'];
-    if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
-    if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
+    if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
+    if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
+    if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found', 'The band list shows which frequencies your adapter supports. Live spectrum needs a separate receiver.', 'quiet'];
-    return ['No live spectrum data', 'You only need a separate receiver for live spectrum.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found', 'The band list shows which frequencies your adapter supports. It doesn’t tell you which ones are busy.', 'quiet'];
+    if (data.receiver_health?.state === 'disabled') {
+      return ['Receiver reports paused', 'External reports are off. Your sender may still be running.', 'quiet'];
+    }
+    if (data.feed_enabled || model.receivers.length) {
+      const recovery = powerRecovery(model.receivers, '', data.feed_enabled, fmt);
+      return [recovery.title, recovery.message, 'quiet'];
+    }
+    if (data.ble.state === 'disabled' && model.paths?.some(row =>
+        row.kind === 'wifi_cache' && row.scope === 'core' && row.state === 'disabled')) {
+      return ['Nearby monitoring is off', 'You can turn on Wi-Fi or Bluetooth in Settings.', 'quiet'];
+    }
+    return ['No recent radio readings', 'Check Radio sources to see what Home Assistant can read.', 'quiet'];
   }
   // Compare with the snapshot, never the browser clock. Check ages can also
   // come directly from Home Assistant's monotonic clock.
@@ -3614,7 +3646,7 @@
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
       const cache = paths?.find(row => row.kind === 'wifi_cache' && row.scope === 'core')?.state;
-      const wifiMessage = wifi.length ? `${this.#fmt.num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
+      const wifiMessage = wifi.length ? accessPointCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
@@ -3624,7 +3656,7 @@
         : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
-        ? `${this.#fmt.num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
+        ? advertiserCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in 60 s')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);

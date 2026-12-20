@@ -104,7 +104,13 @@ function verify() {
     const preview = root.querySelector('#overview-wifi-plot');
     if (preview.dataset.kind !== (mode === 'empty' ? 'inventory' : 'channels') ||
         preview.querySelector('meter')?.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong overview Wi-Fi evidence');
-    if (mode === 'activity' && !root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth activity')) return fail('Misleading passive status');
+    if (mode === 'activity') {
+      const detail = root.querySelector('#signal-detail');
+      if (!root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth activity') ||
+          !detail.textContent.includes('saved results') || !detail.textContent.includes('last minute') ||
+          detail.textContent.includes('receiver') || detail.scrollWidth > detail.clientWidth + 1)
+        return fail('Misleading or clipped nearby activity status');
+    }
   }
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');

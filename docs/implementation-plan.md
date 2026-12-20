@@ -1005,6 +1005,13 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+The Overview status explains the readings a user has. A zero count,
+a Bluetooth reset, idle scanners and disabled monitoring get distinct
+messages. The receiver setup card and Live spectrum still explain the
+hardware requirement. Power alerts take priority over nearby activity.
+This follows [Home Assistant’s writing guidance](https://contributors.home-assistant.io/writing/reference/style/)
+and [Microsoft’s advice on relevant UI content](https://learn.microsoft.com/en-us/power-platform/well-architected/experience-optimization/user-interface-content).
+
 The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects.
 Following [IBM’s empty state guidance](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states),
