@@ -1032,7 +1032,7 @@
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in a narrow slice of the band called a bin.</p></div>
+          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in a narrow frequency range called a bin. Select a point to inspect it.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
@@ -1057,7 +1057,7 @@
           <figure class="water">
             <h3>Power over time</h3>
             <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Use the frequency cursor and waterfall report selector to inspect individual bins."></svg>
-            <figcaption><span class="chart-instructions">Newest readings appear at the top. Each column shows its strongest bin. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
+            <figcaption><span class="chart-instructions">Newest at the top. Select a color to pin the report and find the strongest bin in that column. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
           <div id="heat-inspector">
             <label class="control">Waterfall report<select id="heat-report" aria-describedby="heat-reading"></select></label>
@@ -1788,10 +1788,16 @@
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
   const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
   const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
-  function columnPower(values, column, columns) {
+  function columnPeak(values, column, columns) {
     const start = Math.floor(column * values.length / columns);
     const end = Math.floor((column + 1) * values.length / columns);
-    return Math.max(...values.slice(start, end));
+    let peak = start;
+    for (let i = start + 1; i < end; i++) if (values[i] > values[peak]) peak = i;
+    return peak;
+  }
+
+  function columnPower(values, column, columns) {
+    return values[columnPeak(values, column, columns)];
   }
   const geometry = (chart, h, left = 44) => {
     const w = Math.max(280, Math.round(chart.clientWidth || 760));
@@ -1799,6 +1805,30 @@
     chart.setAttribute('height', h);
     return { l: left, r: w - 13, t: 12, b: h - 25, w };
   };
+  // Keep the hit area with the drawn marks so a cleared plot cannot be picked.
+  function plotTarget(chart, g) {
+    chart.append(svg('rect', {
+      class: 'plot-target', x: g.l, y: g.t, width: g.r - g.l, height: g.b - g.t,
+      fill: 'transparent', cursor: 'crosshair',
+    }));
+  }
+
+  function plotPoint(event) {
+    const chart = event.currentTarget;
+    if (event.button !== 0 || chart.closest('[hidden]')) return;
+    const target = chart.querySelector('.plot-target');
+    if (!target) return;
+    const matrix = chart.getScreenCTM();
+    if (!matrix) return;
+    const screen = chart.createSVGPoint();
+    screen.x = event.clientX;
+    screen.y = event.clientY;
+    const point = screen.matrixTransform(matrix.inverse());
+    const x = (point.x - Number(target.getAttribute('x'))) / Number(target.getAttribute('width'));
+    const y = (point.y - Number(target.getAttribute('y'))) / Number(target.getAttribute('height'));
+    if (x >= 0 && x <= 1 && y >= 0 && y <= 1) return { x, y };
+  }
+
   const xAt = (g, proportion) => g.l + (g.r - g.l) * proportion;
   const yAt = (g, proportion) => g.b - (g.b - g.t) * proportion;
 
@@ -2068,6 +2098,7 @@
     if (hold) chart.append(svg('path', { class: 'peak-hold', d: pathFor(hold, x, y) }));
     chart.append(svg('path', { class: 'current', d: pathFor(frame.values_db, x, y) }));
     chart.append(svg('line', { class: 'cursor', y1: g.t, y2: g.b, 'data-axis': `${g.l},${g.r}` }));
+    return g;
   }
 
   // A review is tied to one saved decision. Never fill gaps from current receiver data.
@@ -2172,21 +2203,17 @@
     }
 
     #pick(event) {
-      const { chart, control } = this;
-      if (!this.#plot || control.disabled || event.button !== 0 || chart.closest('[hidden]')) return;
-      const matrix = chart.getScreenCTM();
-      if (!matrix) return;
-      const screen = chart.createSVGPoint();
-      screen.x = event.clientX;
-      screen.y = event.clientY;
-      const point = screen.matrixTransform(matrix.inverse());
+      const { control } = this;
+      if (!this.#plot || control.disabled) return;
+      const point = plotPoint(event);
+      if (!point) return;
       const { rows, x, g } = this.#plot;
-      if (!(point.x >= g.l && point.x <= g.r && point.y >= g.t && point.y <= g.b)) return;
+      const selectedX = xAt(g, point.x);
       // Checks can be unevenly spaced. Snap to a recorded time, including
       // checks without a value. A tie goes to the more recent check.
       let nearest = 0;
       for (let i = 1; i < rows.length; i++) {
-        if (Math.abs(x(i) - point.x) <= Math.abs(x(nearest) - point.x)) nearest = i;
+        if (Math.abs(x(i) - selectedX) <= Math.abs(x(nearest) - selectedX)) nearest = i;
       }
       control.value = String(nearest);
       control.focus({ preventScroll: true });
@@ -2241,9 +2268,7 @@
       }
       const cursor = svg('g');
       chart.append(cursor);
-      if (rows.length > 1) chart.append(svg('rect', {
-        x: g.l, y: g.t, width: g.r - g.l, height: g.b - g.t, fill: 'transparent', cursor: 'crosshair',
-      }));
+      if (rows.length > 1) plotTarget(chart, g);
       this.#plot = { rows, x, y, g, cursor };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
@@ -2556,6 +2581,9 @@
         this.#wifiBands(this.#data.wifi_hardware);
       });
       this.#meshHistory = new MeshHistory(this.$('mesh-history'));
+      for (const id of ['trace', 'waterfall']) {
+        this.$(id).addEventListener('click', event => this.#pickPower(event));
+      }
       this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('review-close').addEventListener('click', () => {
@@ -4235,7 +4263,8 @@
       const baseline = traceBaseline(frame);
       this.#traceReference = baseline;
       this.$('trace-baseline').hidden = !baseline;
-      drawPowerTrace(chart, frame, baseline, hold);
+      const g = drawPowerTrace(chart, frame, baseline, hold);
+      plotTarget(chart, g);
     }
 
     #heat(frame) {
@@ -4261,6 +4290,7 @@
         }
       }
       chart.replaceChildren(...paths.map((segments, i) => svg('path', { class: 'heat', fill: palette[i], d: segments.join('') })));
+      plotTarget(chart, g);
       for (const [j, row] of rows.entries()) {
         if (!row.missing_before) continue;
         const y = g.t + (j + 1) * dy;
@@ -4285,6 +4315,29 @@
       key.setAttribute('aria-hidden', 'true');
       for (const color of palette) { const block = element('i', ''); block.style.backgroundColor = color; key.append(block); }
       this.$('heat-scale').replaceChildren(element('span', num(lo)), key, element('span', `${num(hi)} ${frame.unit}`));
+    }
+
+    #pickPower(event) {
+      const frame = this.#data?.power;
+      const point = plotPoint(event);
+      if (!frame || !point) return;
+      const bin = this.$('bin');
+      const report = this.$('heat-report');
+      const waterfall = event.currentTarget === this.$('waterfall');
+      if (waterfall) {
+        const rows = frame.waterfall;
+        const columns = Math.min(frame.values_db.length, MAX_HEAT_COLUMNS);
+        const column = Math.min(columns - 1, Math.floor(point.x * columns));
+        const fromTop = Math.min(rows.length - 1, Math.floor(point.y * rows.length));
+        const row = rows[rows.length - 1 - fromTop];
+        if (!row) return;
+        report.value = String(row.at);
+        bin.value = String(columnPeak(row.values_db, column, columns));
+      } else {
+        bin.value = String(Math.round(point.x * (frame.values_db.length - 1)));
+      }
+      this.#cursor();
+      (waterfall ? report : bin).focus({ preventScroll: true });
     }
 
     #cursor() {

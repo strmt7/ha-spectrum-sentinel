@@ -675,20 +675,26 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
-def pick_history_time(post, width, chart, fraction, expected):
-    """Tap a plotted time directly, then use its focused slider with the keyboard."""
+def pick_chart(post, width, chart, fraction, vertical=0.5):
+    """Use a native pointer action inside the chart's plotted area."""
     position = post(
         "/execute/async",
         {
             "script": """
-const [id, fraction, done] = arguments;
+const [id, fraction, vertical, done] = arguments;
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const plot = root.getElementById(id);
 plot.scrollIntoView({block: 'center', behavior: 'instant'});
 requestAnimationFrame(() => {
   const grid = plot.querySelectorAll('.gridline');
-  const box = grid[2].getBoundingClientRect();
-  const x = Math.round(box.left + box.width * fraction), y = Math.round(box.top);
+  const box = plot.querySelector('.plot-target').getBoundingClientRect();
+  if (grid.length) {
+    const mid = grid[2].getBoundingClientRect();
+    if (Math.abs(mid.left - box.left) > 1 || Math.abs(mid.width - box.width) > 1 ||
+        Math.abs(mid.top - (box.top + box.height / 2)) > 1) return done({id, mid, box});
+  }
+  const x = Math.round(box.left + box.width * fraction), y = Math.round(box.top + box.height * vertical);
+  delete plot.dataset.hit;
   const target = root.elementFromPoint(x, y);
   if (!plot.contains(target)) return done({x, y, box, target: target?.localName});
   plot.addEventListener('click', event => {
@@ -697,7 +703,7 @@ requestAnimationFrame(() => {
   done([x, y]);
 });
 """,
-            "args": [chart, fraction],
+            "args": [chart, fraction, vertical],
         },
     )
     if not isinstance(position, list):
@@ -721,6 +727,12 @@ requestAnimationFrame(() => {
             ]
         },
     )
+    return pointer
+
+
+def pick_history_time(post, width, chart, fraction, expected):
+    """Tap a plotted time directly, then use its focused slider with the keyboard."""
+    pointer = pick_chart(post, width, chart, fraction)
     result = post(
         "/execute/sync",
         {
@@ -744,6 +756,35 @@ return [root.activeElement === slider, slider.value, slider.getAttribute('aria-v
         )
     print(f"PASS: {pointer} selected {chart} at {width} CSS pixels")
     return result[2]
+
+
+def check_spectrum_picks(post, width):
+    """Column 45 contains bins 67 and 68. In report 15, bin 68 is stronger."""
+    pointer = pick_chart(post, width, "waterfall", 45.5 / 128, 14.5 / 28)
+    for expected in ("waterfall", "trace"):
+        if expected == "trace":
+            pick_chart(post, width, "trace", 0.5)
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return [root.activeElement?.id, get('heat-report').selectedIndex, Number(get('bin').value),
+        get('heat-reading').textContent, get(arguments[0]).dataset.hit];
+""",
+                "args": [expected],
+            },
+        )
+        focus, index, bin_index, text, hit = result
+        correct = (
+            focus == "heat-report" and bin_index == 68 and "mean -74.7 dBFS" in text
+            if expected == "waterfall"
+            else focus == "bin" and bin_index in (95, 96)
+        )
+        if not hit or not correct or index != 15 or "28 s ago" not in text:
+            raise AssertionError(f"{pointer} missed {expected} at {width}px: {result}")
+    print(f"PASS: {pointer} selected waterfall peak and retained report at {width}px")
 
 
 def check_activity_cursor(post, width):
@@ -2101,6 +2142,8 @@ def exercise(root, session, output):
         else:
             (output / f"{name}.png").write_bytes(raw)
             print(f"PASS: {name} at {width}×{height}", flush=True)
+        if name == "spectrum-desktop":
+            check_spectrum_picks(post, width)
         if mode == "sensors":
             result = post(
                 "/execute/sync",
@@ -2708,6 +2751,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "Peak shortcut changed the report or lost the live comparison"
         )
     print("PASS: keyboard peak jump and baseline comparison with pinned history")
+    check_spectrum_picks(post, 320)
     if not post(
         "/execute/async",
         {

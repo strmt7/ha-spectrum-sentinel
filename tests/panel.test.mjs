@@ -2716,6 +2716,54 @@ test('waterfall selection follows report time through new frames and shows expir
   assert.match(get('heat-reading').textContent, /mean -42 dB relative/);
 });
 
+test('waterfall picks the displayed peak, pins its time and keeps it across live frequency changes', async t => {
+  const timers = controlTimers(t);
+  const old = Array(257).fill(-85);
+  old[1] = -40;
+  old[255] = old[256] = -60;
+  const current = Array(257).fill(-90);
+  current[0] = -51;
+  const power = { ...frame, values_db: current, baseline_db: null, waterfall: [
+    { at: frame.measured_at - 7, values_db: old, missing_before: 2 },
+    { at: frame.measured_at, values_db: current },
+  ] };
+  const { root, requests } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const bin = get('bin'), report = get('heat-report');
+  const pick = (chart, clientX, clientY) => {
+    chart.getScreenCTM = () => ({ inverse: () => ({}) });
+    chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
+    chart.dispatchEvent(new dom.window.MouseEvent('click', { clientX, clientY }));
+  };
+  pick(get('waterfall'), 73, 100);
+  assert.equal(report.value, '');
+  pick(get('waterfall'), 75, 100);
+  assert.equal(report.value, String(frame.measured_at - 7));
+  assert.equal(root.activeElement, report);
+  assert.equal(bin.value, '1');
+  assert.match(get('heat-reading').textContent, /7 s ago.*mean -40 dBFS.*column max -40 dBFS.*2 missing windows/);
+  assert.match(get('cursor-value').textContent, /mean -90 dBFS/);
+  pick(get('trace'), 747, 80);
+  assert.equal(root.activeElement, bin);
+  assert.equal(bin.value, '256');
+  assert.equal(report.selectedIndex, 2);
+  assert.match(get('heat-reading').textContent, /mean -60 dBFS/);
+  pick(get('waterfall'), 747, 131);
+  assert.equal(bin.value, '255', 'the lower frequency wins a tie in the final column');
+  pick(get('waterfall'), 74, 12);
+  assert.equal(bin.value, '0');
+  assert.equal(report.value, String(frame.measured_at), 'even the newest row is explicitly pinned');
+  assert.equal(requests.length, 1);
+  power.waterfall.push({ at: frame.measured_at + 1, values_db: old });
+  await timers.advance(1);
+  assert.equal(report.selectedIndex, 2);
+  assert.match(get('heat-reading').textContent, /mean -51 dBFS/);
+  root.getElementById('tab-overview').click();
+  pick(get('trace'), 747, 80);
+  assert.equal(bin.value, '0');
+});
+
 test('waterfall cursor stays in the heat column containing the chosen FFT bin', async t => {
   const n = 512;
   const values = Array.from({ length: n }, (_, i) => -80 + i % 5);

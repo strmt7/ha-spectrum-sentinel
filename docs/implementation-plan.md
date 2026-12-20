@@ -1178,6 +1178,11 @@ use separate options. A malformed watch edit cannot veto disabling active input.
 older forms after another change, including while reload is pending.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
+Tap a color to pin the report and select the frequency that produced it.
+When bins tie, the lower frequency wins. Selecting a frequency on the live
+trace keeps that report pinned. **Follow newest** resumes live updates.
+The [browser test](../tests/sidebar_browser.py) checks a two-bin column with
+touch and mouse input. See [Keysight’s trace time markers](https://helpfiles.keysight.com/csg/89600B/Webhelp/Subsystems/gui/content/markers_position_tracetime.htm).
 [Power references and bin widths](evidence/ux-1/README.md#power-references-and-bin-widths)
 now distinguish narrow live spacing and mixed survey grids.
 [Survey segment isolation](evidence/ux-1/README.md#overlapping-survey-segments)
