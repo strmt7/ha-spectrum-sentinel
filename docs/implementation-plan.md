@@ -1112,6 +1112,11 @@ It shows three reports initially and up to eight on request. The keyboard
 test checks both Enter and Space, focus and a common scale. At 320 CSS
 pixels each bar sits below its label so the sensor number stays with its name. The chart and
 Receiver reports apply the same checks to aliases, dBm values and report times.
+Each sensor number opens its own report in the existing snapshot. A
+[button moves focus](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+to that row. **Back to sensors** and Escape return by alias even if the
+rows changed order. Duplicate aliases cannot identify a report. The
+phone and desktop checks follow the fourth sensor and return to it.
 
 [Receiver reports](mesh-diagnostics.md#checking-setup) separate saved readings
 from the [Home Assistant entry state](https://contributors.home-assistant.io/core/integrations/config-entries/).

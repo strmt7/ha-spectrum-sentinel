@@ -6,6 +6,13 @@ the same scale. The numbers in labels such as **HA signal 1** match those
 in **Radio sources** while the observer is running. They are temporary
 labels that keep your entity names private.
 
+Select a sensor number to open its row in **Receiver reports**. The row
+shows the current value and when Home Assistant received it. A sensor can
+send the same value again. The time can't tell you when the sensor took
+the measurement. Choose **Back to sensors** or press Escape in the row to
+return to that sensor. An existing search stays in place if it includes
+the report. Otherwise, the panel clears the filter to show the row.
+
 **Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read
 existing Home Assistant signal-strength sensors** in the integration options.

@@ -912,6 +912,77 @@ test('sensor preview and details reject the same invalid reports and private lab
   }
 });
 
+test('sensor bars open the matching report and return by alias across polling and filtering', async t => {
+  const timers = controlTimers(t);
+  const rows = [1, 2, 3, 10].map(i => ({ kind:'ha_signal', scope:'ha_entity', state:'reported',
+    basis:'ha_report', source:'HA signal ' + i, at:empty.at - i, signal_dbm:-50 - i }));
+  let paths = pathView(...rows);
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths:paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const button = () => get('sensor-readings').querySelector('[data-sensor="HA signal 10"]');
+  const current = () => get('coverage-rows').querySelector('tr[aria-current]');
+  const filter = get('path-filter');
+  const search = term => {
+    filter.value = term;
+    filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
+  };
+  search('signal 2');
+  get('sensor-toggle').click();
+  assert.match(button().getAttribute('aria-label'), /HA signal 10, -60 dBm/);
+  button().focus();
+  button().click();
+  assert.equal(requests.length, 1);
+  assert.equal(filter.value, '');
+  assert.equal(current(), get('coverage-rows').lastElementChild);
+  assert.equal(root.activeElement, current());
+  assert.match(current().textContent, /HA signal 10.*-60 dBm.*Received by Home Assistant 10 s ago/);
+  assert.match(current().querySelector('.sensor-at').textContent, /GMT|UTC/);
+  current().querySelector('.sensor-back').focus();
+  paths = pathView({...rows[3],signal_dbm:-72}, ...rows.slice(0,3));
+  await timers.advance(1);
+  assert.equal(current(), get('coverage-rows').firstElementChild);
+  assert.equal(root.activeElement, current().querySelector('.sensor-back'));
+  assert.match(current().textContent, /-72 dBm/);
+  root.activeElement.click();
+  assert.equal(root.activeElement, button());
+  assert.equal(current(), null);
+  assert.equal(get('sensor-toggle').getAttribute('aria-expanded'), 'true');
+  await timers.advance(1);
+  assert.equal(root.activeElement, button());
+  search('signal 1');
+  button().click();
+  assert.equal(filter.value, 'signal 1');
+  assert.equal(current().dataset.currentSignal, 'HA signal 10');
+  current().dispatchEvent(new filter.ownerDocument.defaultView.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal(root.activeElement, button());
+  button().click();
+  paths = pathView(...rows.slice(0,3));
+  await timers.advance(1);
+  assert.equal(current(), null);
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(get('coverage-rows').querySelector('.sensor-back'), null);
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(get('coverage-rows').childElementCount, 0);
+  assert.equal(get('sensor-readings').childElementCount, 0);
+});
+
+test('duplicate signal aliases cannot link to another reading or inherit keyboard focus', async t => {
+  const timers = controlTimers(t);
+  const row = {kind:'ha_signal', scope:'ha_entity', state:'reported', source:'HA signal 1',
+    at:empty.at, basis:'ha_report', signal_dbm:-68};
+  let paths = pathView(row);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  root.querySelector('#sensor-readings button').focus();
+  paths = pathView(row, {...row,signal_dbm:-76});
+  await timers.advance(1);
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.equal(root.querySelector('#sensor-readings button'), null);
+  assert.equal(root.querySelector('[data-current-signal]'), null);
+  assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /dBm/);
+});
+
 test('sensor-only overview shows reported dBm and jumps to evidence without another request', async t => {
   const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
   let snapshot = { ...empty, receiver_paths: pathView(report, { ...report, source: 'HA signal 2', signal_dbm: -92 }) };

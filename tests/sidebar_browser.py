@@ -1573,6 +1573,51 @@ return root.activeElement === toggle && toggle.getAttribute('aria-expanded') ===
     print(f"PASS: keyboard sensor comparison at {width} CSS pixels")
 
 
+def check_sensor_report(post, width, capture=None):
+    """Follow a non-leading bar, then return to the expanded comparison."""
+    for _ in range(4):
+        press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const row = root.querySelector('#coverage-rows [aria-current]');
+        const table = root.getElementById('paths-table');
+        if (!row || row !== root.activeElement || row.dataset.currentSignal !== 'HA signal 4') return false;
+        const box = row.getBoundingClientRect();
+        const bounds = table.getBoundingClientRect();
+        return row.textContent.includes('-105 dBm') && row.textContent.includes('28 s ago') &&
+          row.querySelector('.sensor-at')?.textContent.length > 10 &&
+          box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
+          row.querySelector('.sensor-back').offsetHeight >= 44 &&
+          table.scrollWidth <= table.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Signal shortcut missed the fourth sensor at {width}px")
+    if capture:
+        capture()
+    press_key(post, "\ue004")
+    press_key(post, "\ue00c" if width == 320 else "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        return root.activeElement?.dataset.sensor === 'HA signal 4' &&
+          root.getElementById('sensor-toggle').getAttribute('aria-expanded') === 'true' &&
+          !root.querySelector('#coverage-rows [aria-current]') && !root.getElementById('page-overview').hidden;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Sensor comparison lost keyboard focus at {width}px")
+    print(f"PASS: keyboard sensor report and return at {width} CSS pixels")
+
+
 def check_reconnect(post, width):
     result = post(
         "/execute/async",
@@ -2670,6 +2715,7 @@ def exercise(root, session, output):
             check_midnight_history(post, width)
             check_receiver_warning(post, width)
             check_sensor_list(post, width)
+            check_sensor_report(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
             check_account_change(post, width)
@@ -3065,6 +3111,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     )
     (output / "sensor-list-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    check_sensor_report(
+        post,
+        320,
+        lambda: (output / "sensor-report-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        ),
+    )
     check_reconnect(post, 320)
     (output / "disconnected-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)

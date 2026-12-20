@@ -224,7 +224,7 @@
     ['ble_cache', 'See Bluetooth history for recent signal readings.'],
     ['ble_scanner', 'The selected report can be older than the scanner check.'],
     ['mesh_cache', 'Home Assistant checked for updates. Device readings can be older.'],
-    ['ha_signal', 'The source sensor can send the same value again.'],
+    ['ha_signal', 'A sensor can repeat a reading. Its report time can be later than the measurement. It doesn’t show which frequencies were in use.'],
     ['radio_metrics', 'No matching readings are available for this report.'],
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
@@ -235,6 +235,7 @@
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
     if (row.state === 'waiting') return 'The first update will appear here.';
+    if (row.kind === 'ha_signal' && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
     if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
     if (row.state === 'no_scanner') return 'Check Settings → Connectivity → Bluetooth → Adapters.';
     if (row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
@@ -897,7 +898,17 @@
       #sensor-preview { overflow-wrap: anywhere; }
       .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
+      #sensor-readings li { position: relative; min-height: 44px; }
       #sensor-readings li > span:first-child > span { display: block; }
+      #sensor-readings button, .sensor-back {
+        border: 0; padding: 0; background: transparent; color: var(--wave); text-align: start;
+        text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
+      }
+      #sensor-readings button { min-height: 0; display: block; }
+      #sensor-readings button::after { content: ""; position: absolute; inset: 0; }
+      #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
+      .sensor-back { display: block; }
+      .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; }
       #sensor-toggle, #radio-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
       #sensor-toggle:hover, #radio-toggle:hover { text-decoration: underline; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
@@ -1211,8 +1222,8 @@
         color: var(--wave); text-align: start; border: 0; padding: 0; overflow-wrap: anywhere;
         text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
       }
-      #radio-rows tr[aria-current] { background: var(--wash); box-shadow: inset 3px 0 var(--wave); }
-      #radio-rows tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; box-shadow: none; }
+      :is(#radio-rows, #coverage-rows) tr[aria-current] { background: var(--wash); box-shadow: inset 3px 0 var(--wave); }
+      :is(#radio-rows, #coverage-rows) tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; box-shadow: none; }
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
@@ -1479,7 +1490,7 @@
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
-                  <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
+                  <p class="muted">Select a sensor to see when Home Assistant received its report. The reading itself may be older.</p>
                   <p class="muted" id="sensor-note"></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
@@ -2423,7 +2434,13 @@
   function receiverRows(report) {
     if (report?.version !== 1 || !Array.isArray(report.rows)) return null;
     const rows = report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope));
-    return report.rows.length && !rows.length ? null : rows;
+    if (report.rows.length && !rows.length) return null;
+    // An ambiguous alias cannot identify a bar or its report, even across a refresh.
+    const counts = new Map();
+    for (const row of rows) {
+      if (currentSignal(row)) counts.set(row.source, (counts.get(row.source) ?? 0) + 1);
+    }
+    return rows.map(row => currentSignal(row) && counts.get(row.source) > 1 ? { ...row, signal_dbm: null } : row);
   }
 
   function observationModel(fmt, data, evidenceViewer) {
@@ -3457,6 +3474,20 @@
         event.stopPropagation();
         this.#returnFromRadio();
       });
+      this.$('sensor-readings').addEventListener('click', event => {
+        const button = event.target.closest('button[data-sensor]');
+        if (!button || button.closest('[hidden]')) return;
+        const row = this.#signalRow(button.dataset.sensor);
+        if (row) this.#inspectSource('paths-table', 'sensor-readings', row);
+      });
+      this.$('coverage-rows').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        const row = event.target.closest('tr[data-current-signal][aria-current]');
+        if (!row) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#returnToSensor(row.dataset.currentSignal);
+      });
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -3688,6 +3719,7 @@
     }
     #showPage(name, focus = false) {
       this.#clearRadioOrigin();
+      this.#clearSignalRow();
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
         const selected = tab.dataset.page === name;
         tab.tabIndex = selected ? 0 : -1;
@@ -4363,12 +4395,46 @@
       target.scrollIntoView?.({ block: 'center' });
     }
 
-    #inspectSource(id, origin = 'go-sources') {
+    #signalRow(alias) {
+      return Array.from(this.$('coverage-rows').children).find(row => row.dataset.currentSignal === alias);
+    }
+
+    #clearSignalRow() {
+      const row = this.$('coverage-rows').querySelector('[data-current-signal][aria-current]');
+      if (!row) return;
+      row.removeAttribute('aria-current');
+      row.removeAttribute('tabindex');
+      row.querySelector('.sensor-back').remove();
+      row.querySelector('.sensor-at')?.remove();
+    }
+
+    #markSignalRow(row) {
+      row.tabIndex = -1;
+      row.setAttribute('aria-current', 'true');
+      const back = element('button', 'Back to sensors');
+      back.type = 'button';
+      back.className = 'sensor-back';
+      back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
+      row.querySelector('.path-guide').append(back);
+      const stamp = this.#fmt.stamp(Number(row.dataset.reportAt), this.#fmt.dated, '');
+      if (stamp) row.cells[3].append(Object.assign(element('div', stamp), { className: 'sensor-at' }));
+      return back;
+    }
+
+    #returnToSensor(alias) {
+      this.#showPage('overview');
+      if (!this.#sensorButton(alias)) this.#showSensors(true);
+      const target = this.#sensorButton(alias) ?? this.$('go-sources');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'center' });
+    }
+
+    #inspectSource(id, origin = 'go-sources', signalRow) {
       this.#showPage('sources');
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
-      const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
+      const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-stopped' ? target.querySelector('[data-scanner-stopped]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
@@ -4377,9 +4443,10 @@
         : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
         : id === 'mesh-setup' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-setup]')
         : mesh ? target.querySelector('[data-current-mesh]')
-        : id === 'paths-table' && target.querySelector('[data-current-signal]');
+        : id === 'paths-table' && target.querySelector('[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter();
-      target.focus();
+      if (signalRow) this.#markSignalRow(signalRow);
+      (signalRow ?? target).focus();
       if (row) {
         row.scrollIntoView?.({ block: 'center' });
         // A report may be taller than its scroll region. Keep its source below the sticky header.
@@ -4596,7 +4663,13 @@
         : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
     }
 
+    #sensorButton(alias) {
+      return Array.from(this.$('sensor-readings').querySelectorAll('button'))
+        .find(button => button.dataset.sensor === alias && !button.closest('[hidden]'));
+    }
+
     #sensorPreview(rows, now) {
+      const focused = this.shadowRoot.activeElement?.dataset.sensor;
       this.$('overview-sensor-row').hidden = !rows.length;
       this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       // Keep every bar on the same scale when the list opens or closes.
@@ -4608,11 +4681,16 @@
         const mark = meterRow(row.source, row.signal_dbm, high, this.#fmt.dbm(row.signal_dbm), low);
         const stamp = element('span', age(row.at, now));
         stamp.className = 'muted';
-        mark.firstElementChild.replaceChildren(element('span', row.source), stamp);
+        const button = element('button', row.source);
+        button.type = 'button';
+        button.dataset.sensor = row.source;
+        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + this.#fmt.dbm(row.signal_dbm));
+        mark.firstElementChild.replaceChildren(button, stamp);
         mark.querySelector('meter').setAttribute('aria-valuetext', this.#fmt.dbm(row.signal_dbm));
         return mark;
       }));
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
+      if (focused) (this.#sensorButton(focused) ?? this.$('go-sources')).focus({ preventScroll: true });
     }
 
     #showSensors(expanded) {
@@ -5500,6 +5578,7 @@
     }
 
     #filterPaths(resetScroll = false) {
+      if (resetScroll) this.#clearSignalRow();
       if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
       const table = this.$('paths-table');
       const filter = this.$('path-filter');
@@ -5571,6 +5650,8 @@
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
       const radioKey = table.contains(active) && active.dataset.radioKey;
+      const selected = table.querySelector('[data-current-signal][aria-current]');
+      const restoreSignal = selected?.contains(active);
       const rows = paths ?? [];
       const emptyText = !this.#evidenceViewer ? 'Only administrators can view receiver reports.'
         : !online ? 'Receiver reports are unavailable.'
@@ -5616,7 +5697,10 @@
           }
         }
         const validSignal = currentSignal(row);
-        if (validSignal) tr.dataset.currentSignal = '';
+        if (validSignal) {
+          tr.dataset.currentSignal = row.source;
+          tr.dataset.reportAt = String(row.at);
+        }
         if (row.kind === 'ha_signal') detail = validSignal ? this.#fmt.dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
@@ -5691,6 +5775,17 @@
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
+      if (selected) {
+        const same = this.#signalRow(selected.dataset.currentSignal);
+        const back = same && !same.hidden ? this.#markSignalRow(same) : null;
+        if (restoreSignal) {
+          const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
+          const target = back ? (active === selected ? same : back) : fallback;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView?.({ block: 'nearest' });
+          return;
+        }
+      }
       if (radioKey) {
         const same = visibleRadioButton(table, radioKey);
         const target = same ?? (!rows.length ? empty : table.hidden ? this.$('path-filter') : table);
@@ -6137,7 +6232,7 @@
         : noiseOnly ? this.$('noise-title').textContent
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+      this.#text('trend-note', sensorOnly ? 'Sensor numbers keep your device names private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
