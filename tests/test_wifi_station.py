@@ -80,6 +80,47 @@ class Kernel:
 
 
 class StationTests(unittest.TestCase):
+    def test_deadline_stops_station_and_recheck_after_queue_delay(self):
+        for stop_at, expected in ((32, [3, 5, 32]), (17, [3, 5, 32, 17])):
+            kernel = Kernel()
+            with self.subTest(stop_at=stop_at), patch.object(nl80211, "time") as clock:
+                clock.monotonic.return_value = 39.9
+
+                def query(
+                    family,
+                    cmd,
+                    index,
+                    deadline,
+                    *,
+                    stop_at=stop_at,
+                    kernel=kernel,
+                    **kwargs,
+                ):
+                    self.assertEqual(deadline, 40)
+                    if cmd == stop_at:
+                        clock.monotonic.return_value = 40
+                    return kernel.query(family, cmd, index, deadline, **kwargs)
+
+                [row] = nl80211.read_station_links(dump=query, deadline=40)
+                self.assertEqual([cmd for _, cmd, _, _ in kernel.calls], expected)
+                self.assertEqual(row.state, "unavailable")
+                self.assertIsNone(row.tx_retries)
+                self.assertIsNone(row.signal_dbm)
+
+    def test_expired_inventory_skips_split_dump(self):
+        kernel = Kernel()
+        with patch.object(nl80211, "time") as clock:
+            clock.monotonic.return_value = 59.9
+
+            def query(family, cmd, index, deadline):
+                self.assertEqual(deadline, 60)
+                clock.monotonic.return_value = 60
+                return kernel.query(family, cmd, index, deadline)
+
+            with self.assertRaises(TimeoutError):
+                nl80211.read_phy_inventory(dump=query, deadline=60)
+        self.assertEqual([cmd for _, cmd, _, _ in kernel.calls], [3])
+
     def test_optional_station_identity_must_match_the_selected_device(self):
         for identity, expected in (
             (n(153, WDEV, "Q"), "reported"),

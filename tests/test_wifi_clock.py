@@ -203,6 +203,25 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await source.async_refresh())["links"], [])
             self.assertEqual(reader.call_count, 2)
 
+    async def test_relay_deadline_precedes_station_cooldown_and_excludes_late_baselines(
+        self,
+    ):
+        source = wifi_link.WifiLinks()
+        with (
+            patch.object(wifi_link, "monotonic", side_effect=[5, 39, 40, 59, 59, 60]),
+            patch.object(
+                wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+            ) as read,
+        ):
+            first = await source.async_refresh(deadline=40)
+            read.assert_called_once_with(deadline=40)
+            self.assertEqual(source.next_due, 59)
+            self.assertEqual(first["links"], [])
+            second = await source.async_refresh(deadline=120)
+            read.assert_called_with(deadline=99)
+            self.assertIsNone(second["links"][0]["retry_delta"])
+            self.assertEqual(second["links"][0]["interval_reason"], "baseline")
+
     async def test_resume_invalidates_link_and_restarts_interval(self):
         with (
             patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch,

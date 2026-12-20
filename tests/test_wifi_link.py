@@ -52,7 +52,7 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
             [initial] = source.snapshot(11)["links"]
             self.assertIsNone(initial["window_s"])
             await source.async_refresh()
-            query.assert_called_once_with()
+            query.assert_called_once_with(deadline=50)
             await source.async_refresh()
         self.assertEqual(
             source.snapshot(31),

@@ -120,6 +120,8 @@ Do not use the private Node test package's version as the release number.
    associated-link counters separately. The hardware and link cadences
    are at least 60 and 20 seconds, respectively. [Inventory after suspend](observation-continuity.md#wi-fi-inventory-after-suspend)
    covers worker delays and expiry of both driver and interface data.
+   Native requests and interface reads share the 60-second inventory limit.
+   Station checks honor the earlier of the local and relay deadlines.
    [Wi-Fi adapter changes](observation-continuity.md#wi-fi-adapter-changes)
    covers generation changes during split reads and independent scanner removal.
    The [Linux source review](evidence/device-compatibility/linux-wireless.md)

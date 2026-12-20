@@ -77,7 +77,9 @@ check time shown is completion time, while expiry starts at request.
 
 Cache checks have a 40-second deadline from the initial request. A relay
 shares that budget with its optional station check. Time in the executor
-queue counts against it. Each native dump uses the earliest of its own
+queue counts against it. Station queries and the association recheck use
+whichever deadline comes first, the station limit or the relay deadline.
+Each native dump uses the earliest of its own
 timeout, the native batch limit and the cache deadline. The text fallback
 checks before starting each command. A command already running can finish
 after the deadline. Its result cannot establish an interval.

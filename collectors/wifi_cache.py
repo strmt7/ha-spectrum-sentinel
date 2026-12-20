@@ -41,7 +41,7 @@ async def collect(args, output):
         extra = {}
         if station is not None:
             # Never stamp an earlier, rate-limited check with a new frame time.
-            report = await station.async_refresh()
+            report = await station.async_refresh(deadline=deadline)
             if report is not None:
                 extra["station"] = {key: report[key] for key in ("state", "links")}
         data = None

@@ -27,6 +27,60 @@ class WifiInterfaceFlagsTests(unittest.TestCase):
             (device / "flags").write_bytes(flags)
         return device
 
+    def test_expired_request_never_opens_the_interface_directory(self):
+        with (
+            patch.object(wifi_interface_flags, "monotonic", return_value=60),
+            patch.object(wifi_interface_flags.os, "scandir") as scan,
+        ):
+            report = wifi_interface_flags.read_flags(self.net, deadline=60)
+        scan.assert_not_called()
+        self.assertEqual(report, {"state": "stale", "counts": None})
+
+    def test_expiry_while_opening_flags_skips_read(self):
+        self._interface("one", b"0x1\n")
+        original = wifi_interface_flags.os.open
+
+        def open_file(path, *args, **kwargs):
+            fd = original(path, *args, **kwargs)
+            if path == "flags":
+                clock.return_value = 60
+            return fd
+
+        with (
+            patch.object(wifi_interface_flags, "monotonic", return_value=59) as clock,
+            patch.object(wifi_interface_flags.os, "open", side_effect=open_file),
+            patch.object(wifi_interface_flags.os, "read") as read,
+        ):
+            report = wifi_interface_flags.read_flags(self.net, deadline=60)
+        read.assert_not_called()
+        self.assertEqual(report, {"state": "stale", "counts": None})
+
+    def test_expiry_after_first_interface_discards_counts_and_closes_descriptors(self):
+        self._interface("one", b"0x1\n")
+        self._interface("two", b"0x1\n")
+        original = wifi_interface_flags.os.read
+
+        def read(fd, limit):
+            raw = original(fd, limit)
+            clock.return_value = 60
+            return raw
+
+        with (
+            patch.object(wifi_interface_flags, "monotonic", return_value=59) as clock,
+            patch.object(wifi_interface_flags.os, "read", side_effect=read) as reads,
+            patch.object(
+                wifi_interface_flags.os, "close", wraps=wifi_interface_flags.os.close
+            ) as closes,
+            patch.object(
+                wifi_interface_flags.os, "open", wraps=wifi_interface_flags.os.open
+            ) as opens,
+        ):
+            report = wifi_interface_flags.read_flags(self.net, deadline=60)
+        self.assertEqual(report, {"state": "stale", "counts": None})
+        self.assertEqual(reads.call_count, 1)
+        self.assertEqual(opens.call_count, 2)
+        self.assertEqual(closes.call_count, 2)
+
     def test_reads_only_wireless_flags_and_only_the_administrative_bit(self):
         self._interface("fixture-up", b"0x1\n")
         down = self._interface("fixture-down", b"0x10040\n")

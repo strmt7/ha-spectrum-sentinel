@@ -70,13 +70,13 @@ def _station_details(link: nl80211.StationLink) -> dict:
     return details
 
 
-def _read_station(requested):
+def _read_station(requested, deadline):
     """Measure worker dispatch separately from the event loop request."""
     started = monotonic()
-    if started - requested >= LINK_STALE_S:
+    if not requested <= started < deadline:
         return started, None
     try:
-        return started, nl80211.read_station_links()
+        return started, nl80211.read_station_links(deadline=deadline)
     except OSError:
         return started, None
 
@@ -113,8 +113,12 @@ class WifiLinks:
             }
         return self.report
 
-    async def async_refresh(self):
+    async def async_refresh(self, *, deadline=None):
+        """Share a relay frame deadline without extending the local freshness limit."""
         now = monotonic()
+        limit = now + LINK_STALE_S
+        if deadline is not None:
+            limit = min(limit, deadline)
         if self._next_due is not None and now < self._next_due:
             return
         self._next_due = now + LINK_REFRESH_S
@@ -123,7 +127,7 @@ class WifiLinks:
         if sys.platform != "linux":
             state = "unsupported"
         else:
-            started, result = await asyncio.to_thread(_read_station, now)
+            started, result = await asyncio.to_thread(_read_station, now, limit)
             self._next_due = started + LINK_REFRESH_S
             if result is None:
                 state = "unavailable"
@@ -131,7 +135,7 @@ class WifiLinks:
                 links = result
                 state = "checked" if links else "no_interface"
         checked = monotonic()
-        if epoch != observation_clock.suspend_epoch() or checked - now >= LINK_STALE_S:
+        if epoch != observation_clock.suspend_epoch() or not now <= checked < limit:
             # A stalled worker cannot establish a fresh comparison point.
             state, links = "unavailable", ()
         elapsed = (

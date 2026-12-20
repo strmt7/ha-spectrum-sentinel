@@ -143,7 +143,7 @@ def _read_before_deadline(read, requested):
     if not 0 <= started - requested < PHY_REFRESH_S:
         return started, None
     try:
-        return started, read()
+        return started, read(deadline=requested + PHY_REFRESH_S)
     except OSError:
         return started, None
 

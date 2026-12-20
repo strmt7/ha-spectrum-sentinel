@@ -567,8 +567,10 @@ the interface check discards both results. A denied Netlink query alone
 still permits an independent interface check.
 
 - A worker delayed by at least 60 monotonic seconds skips its kernel read.
-  A result delivered at or beyond that deadline is discarded. This bounds
-  acceptance and does not forcibly interrupt a running system call.
+  The same deadline applies across split Netlink dumps and interface
+  reads. Expiry stops further requests and discards partial counts. An
+  in-flight system call can finish late. Its result is discarded and
+  open descriptors are closed.
 - The next scheduled check may start at least 60 monotonic seconds after
   the last worker started. There are no catch-up passes on wake.
 - A completed snapshot ages out after 120 monotonic seconds. A detected

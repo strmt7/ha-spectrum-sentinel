@@ -1861,7 +1861,9 @@ async def run(config_dir):
                         # Exercise the link reader without scheduling a cache refresh
                         # that could still be pending in the independent-task test.
                         await link_reader.async_refresh()
-                        read_links.assert_called_once_with()
+                        read_links.assert_called_once_with(
+                            deadline=link_reader._requested + 40
+                        )
                     own_link = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
@@ -1939,13 +1941,17 @@ async def run(config_dir):
                         patch.object(
                             flags_reader,
                             "read_flags",
-                            side_effect=lambda: read_flags(net),
+                            side_effect=lambda *, deadline: read_flags(
+                                net, deadline=deadline
+                            ),
                         ) as flag_check,
                     ):
                         await inventory.async_refresh()
                         await inventory.async_refresh()
-                        query.assert_called_once_with()
-                        flag_check.assert_called_once_with()
+                        query.assert_called_once()
+                        deadline = query.call_args.kwargs["deadline"]
+                        assert time.monotonic() < deadline <= time.monotonic() + 60
+                        flag_check.assert_called_once_with(deadline=deadline)
                     snapshot = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )

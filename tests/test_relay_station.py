@@ -115,8 +115,14 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             await self.run_once(False, frames)
             reader.assert_not_called()
             self.assertNotIn("station", frames[0])
-            await self.run_once(True, frames)
-            reader.assert_called_once_with()
+            with (
+                patch.object(wifi_cache, "time") as clock,
+                patch.object(wifi_link, "monotonic", return_value=12),
+            ):
+                clock.time.return_value = 100
+                clock.monotonic.return_value = 10
+                await self.run_once(True, frames)
+            reader.assert_called_once_with(deadline=50)
         feed = RemoteWifiFeed()
         feed.accept(frames[1], frames[1]["measured_at"])
         [row] = feed.summary(frames[1]["measured_at"])

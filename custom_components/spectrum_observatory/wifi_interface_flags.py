@@ -2,6 +2,8 @@
 
 import os
 import re
+from math import inf
+from time import monotonic
 from typing import Literal, TypedDict
 
 NET_CLASS = "/sys/class/net"
@@ -29,10 +31,12 @@ class FlagReport(TypedDict):
     counts: FlagCounts | None
 
 
-def _administrative_up(directory: int, open_flags: int) -> bool | None:
+def _administrative_up(directory: int, open_flags: int, deadline: float) -> bool | None:
     try:
         fd = os.open("flags", open_flags, dir_fd=directory)
         try:
+            if monotonic() >= deadline:
+                return None
             raw = os.read(fd, 16)
         finally:
             os.close(fd)
@@ -41,8 +45,11 @@ def _administrative_up(directory: int, open_flags: int) -> bool | None:
     return bool(int(raw, 16) & IFF_UP) if _FLAGS.fullmatch(raw) else None
 
 
-def read_flags(root=NET_CLASS) -> FlagReport:
+def read_flags(root=NET_CLASS, *, deadline: float = inf) -> FlagReport:
     """Summarize cfg80211 network interfaces visible through this sysfs mount."""
+    stale: FlagReport = {"state": "stale", "counts": None}
+    if monotonic() >= deadline:
+        return stale
     directory_flag = getattr(os, "O_DIRECTORY", None)
     no_follow = getattr(os, "O_NOFOLLOW", None)
     nonblock = getattr(os, "O_NONBLOCK", None)
@@ -54,6 +61,8 @@ def read_flags(root=NET_CLASS) -> FlagReport:
     try:
         with os.scandir(root) as entries:
             for index, entry in enumerate(entries):
+                if monotonic() >= deadline:
+                    return stale
                 if index == MAX_NETDEVS:
                     partial = True
                     break
@@ -62,11 +71,15 @@ def read_flags(root=NET_CLASS) -> FlagReport:
                     try:
                         # cfg80211 marks wireless netdevs with this link. Do not
                         # follow it or let a rename mix two device directories.
+                        if monotonic() >= deadline:
+                            return stale
                         try:
                             os.readlink("phy80211", dir_fd=directory)
                         except FileNotFoundError:
                             continue
-                        up = _administrative_up(directory, open_flags)
+                        if monotonic() >= deadline:
+                            return stale
+                        up = _administrative_up(directory, open_flags, deadline)
                     finally:
                         os.close(directory)
                 except OSError:
@@ -75,6 +88,8 @@ def read_flags(root=NET_CLASS) -> FlagReport:
                 counts["unknown" if up is None else "up" if up else "down"] += 1
     except OSError:
         return {"state": "unavailable", "counts": None}
+    if monotonic() >= deadline:
+        return stale
     known = counts if any(counts.values()) else None
     if partial or counts["unknown"]:
         return {"state": "partial", "counts": known}

@@ -161,8 +161,8 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assert_stale(1000)
         await self.inventory.async_refresh()
         self.assert_stale(1000)
-        self.phy.assert_called_once_with()
-        self.sysfs.assert_called_once_with()
+        self.phy.assert_called_once_with(deadline=70)
+        self.sysfs.assert_called_once_with(deadline=70)
         self.now = 70
         self.phy.return_value = PhyInventory((PhyChannel(1, 1, 5200000, True),))
         self.sysfs.return_value = {"state": "no_interface", "counts": None}
@@ -175,7 +175,8 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(current["bands"][0]["tx_limits"])
 
     async def test_suspend_between_reads_skips_sysfs(self):
-        def read():
+        def read(*, deadline):
+            self.assertEqual(deadline, self.now + 60)
             self.epoch += 1
             return PhyInventory(self.channels)
 
@@ -189,7 +190,8 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         await self.inventory.async_refresh()
         self.now = 70
 
-        def read():
+        def read(*, deadline):
+            self.assertEqual(deadline, self.now + 60)
             self.epoch += 1
             return self.flags
 
@@ -213,7 +215,7 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(wifi_hardware, "monotonic", side_effect=[10, 10, 11, 70, 70]):
             await self.inventory.async_refresh()
         self.assert_stale()
-        self.phy.assert_called_once_with()
+        self.phy.assert_called_once_with(deadline=70)
         self.sysfs.assert_not_called()
 
     async def test_late_result_is_not_redated_or_retried_in_a_burst(self):
@@ -223,8 +225,8 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.wall.assert_not_called()
         self.now = 109
         await self.inventory.async_refresh()
-        self.phy.assert_called_once_with()
-        self.sysfs.assert_called_once_with()
+        self.phy.assert_called_once_with(deadline=70)
+        self.sysfs.assert_called_once_with(deadline=70)
         self.now = 110
         await self.inventory.async_refresh()
         self.assertEqual(self.phy.call_count, 2)
@@ -455,7 +457,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             first = inventory.report
             await inventory.async_refresh()
             self.assertIs(inventory.report, first)
-            probe.assert_called_once_with()
+            probe.assert_called_once_with(deadline=70)
             await inventory.async_refresh()
         self.assertEqual(probe.call_count, 2)
         self.assertEqual(inventory.report["state"], "unavailable")
@@ -513,7 +515,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         ):
             await inventory.async_refresh()
             await inventory.async_refresh()
-            probe.assert_called_once_with()
+            probe.assert_called_once_with(deadline=70)
         report = inventory.snapshot(11)
         self.assertEqual(report["state"], "reported")
         self.assertEqual(report["bands"], [])
@@ -574,7 +576,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         ):
             await inventory.async_refresh()
             await inventory.async_refresh()
-            probe.assert_called_once_with()
+            probe.assert_called_once_with(deadline=70)
         self.assertEqual(inventory.snapshot(134)["state"], "unavailable")
         self.assertEqual(inventory.snapshot(134)["interfaces"], report)
         self.assertEqual(

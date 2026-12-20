@@ -744,9 +744,9 @@ def _phy_inventory(messages):
     return PhyInventory(tuple(channels[key] for key in sorted(channels)), antennas)
 
 
-def read_phy_inventory(*, dump=_kernel_dump) -> PhyInventory:
+def read_phy_inventory(*, dump=_kernel_dump, deadline=None) -> PhyInventory:
     """Collect both kinds of driver metadata from one split dump."""
-    request = _requester(dump, 2 * DUMP_TIMEOUT)
+    request = _requester(dump, 2 * DUMP_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     return (
         PhyInventory() if family is None else _phy_inventory(request(family, GET_WIPHY))
@@ -896,9 +896,9 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
     )
 
 
-def read_station_links(*, dump=_kernel_dump) -> tuple[StationLink, ...]:
+def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink, ...]:
     """Query only the single cached associated AP of managed interfaces."""
-    request = _requester(dump, TOTAL_TIMEOUT)
+    request = _requester(dump, TOTAL_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     if family is None:
         return ()
