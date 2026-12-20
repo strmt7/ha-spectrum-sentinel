@@ -499,7 +499,7 @@ to each count, even across split replies or different driver band IDs.
 
 Zero means the flag was absent on all listed centers. A dash means the
 count itself is missing or invalid. Stale reports clear the counts.
-The first twelve groups have bars. The table covers all reported groups.
+The first twelve groups have bars. The list below covers all reported groups.
 This adds no driver requests, scans, or changes to radio settings. No
 combination of counts establishes transmission permission or RF coverage.
 

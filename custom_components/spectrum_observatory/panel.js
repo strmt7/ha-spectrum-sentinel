@@ -961,7 +961,6 @@
         grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere;
       }
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
-      #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--muted); }
       #wifi-channel-bars li { padding: 0; }
       #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
       #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
@@ -1036,12 +1035,17 @@
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas th:first-child { width: 23%; }
-      #wifi-hardware-table caption, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
+      #wifi-band-guide, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
-      #wifi-hardware-table table { table-layout: fixed; overflow-wrap: anywhere; }
-      #wifi-hardware-table th:first-child { width: 31%; }
-      #wifi-hardware-rows td { vertical-align: top; }
-      #wifi-hardware-rows td > div + div { margin-block-start: 4px; color: var(--muted); }
+      #wifi-hardware-table { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
+      #wifi-hardware-rows { list-style: none; padding: 0; margin: 0; }
+      #wifi-hardware-rows li { padding: 12px 0; border-top: 1px solid var(--line); }
+      #wifi-hardware-rows h4 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: inherit; margin: 0 0 4px; }
+      #wifi-hardware-rows h4 span, #wifi-hardware-rows dt, #wifi-hardware-rows small { font-weight: 400; color: var(--muted); }
+      #wifi-hardware-rows dl { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+      #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
+      #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
+      #wifi-hardware-rows small { display: block; font-size: .84rem; }
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
       #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
@@ -1474,16 +1478,16 @@
             <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
-                <span id="wifi-band-key"></span> Restrictions can overlap. A dash means the count is unknown.</figcaption>
+                <span id="wifi-band-key"></span></figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table>
-                <caption id="wifi-band-guide" hidden>
-                  <span id="wifi-comparison" hidden>A shared frequency is listed on two or more radios where it is not disabled.</span>
-                  <span id="wifi-limit-guide" hidden>Power limit counts exclude disabled frequencies.</span>
-                </caption>
-                <thead><tr><th scope="col">Band</th><th scope="col">Frequencies and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+              <p class="muted">A frequency can have more than one restriction.<span id="wifi-count-missing" hidden> A dash means the count is unknown.</span></p>
+              <p id="wifi-band-guide" hidden>
+                <span id="wifi-comparison" hidden>A frequency counts as shared if at least two radios list it without disabling it.</span>
+                <span id="wifi-limit-guide" hidden>Each power limit shows how many frequencies the driver reported it for. Disabled frequencies don’t count.</span>
+              </p>
+              <ul id="wifi-hardware-rows" role="list"></ul>
             </div>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
               <table><caption>Antennas on all local radios. Counts show how many the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
@@ -1701,18 +1705,21 @@
   function driverPowerLimit(fmt, row, density = false) {
     const { count, low_mbm, high_mbm, low_dbm, high_dbm } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
-      ? [low_dbm, high_dbm, -128, 127, 1, 'Regulatory power spectral density limit']
-      : [low_mbm, high_mbm, -10000, 10000, 100, 'Transmit limit'];
+      ? [low_dbm, high_dbm, -128, 127, 1, 'Power spectral density limit']
+      : [low_mbm, high_mbm, -10000, 10000, 100, 'Transmit power limit'];
     const total = row.reported - row.disabled;
     if (!boundedInt(count, 1, total) || !boundedInt(low, floor, ceiling) ||
         !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
     const min = fmt.limit(low / scale);
     const range = low === high ? min : min + ' to ' + fmt.limit(high / scale);
-    return `${label} · ${range} dBm (${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'})`;
+    return driverMetric(label, range + ' dBm', `${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'}`);
   }
-  function driverLimits(fmt, row) {
-    const count = value => boundedInt(value, 0, row.reported) ? fmt.num(value) : '—';
-    return `Can’t start transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
+  function driverMetric(label, value, coverage) {
+    const pair = element('div', '');
+    const reading = element('dd', value);
+    if (coverage) reading.append(element('small', coverage));
+    pair.append(element('dt', label), reading);
+    return pair;
   }
   const inventoryCounts = (fmt, row) => `${fmt.num(row.reported)} listed · ${fmt.num(row.disabled)} disabled`;
 
@@ -1734,7 +1741,7 @@
   const inventoryKeyText = rows => rows.some(row => row.disabled)
     ? 'Stripes mark disabled frequencies. The count excludes them.'
     : 'None of the frequencies shown are disabled.';
-  function inventoryMeters(fmt, rows, max, { detailed = false, filtered = false } = {}) {
+  function inventoryMeters(fmt, rows, max, { filtered = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
       const radio = `Radio ${row.phy}`;
@@ -1757,7 +1764,6 @@
         disabled.style.width = (100 * row.disabled / max) + '%';
         scale.append(disabled);
       }
-      if (detailed) item.append(element('span', driverLimits(fmt, row)));
       return item;
     });
   }
@@ -4603,7 +4609,7 @@
         return tr;
       }));
       const bands = inventoryRows(hardware);
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
       this.#wifiBands(hardware, bands);
     }
 
@@ -4623,36 +4629,43 @@
       const shown = bands.slice(0, maxBars);
       this.#text('wifi-band-key', shown.length ? inventoryKeyText(shown) : '');
       this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
-        detailed: true, filtered: Boolean(this.#wifiBand),
+        filtered: Boolean(this.#wifiBand),
       }));
       const title = `${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
-      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the table for all rows.` : '';
+      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
       let hasLimits = false;
+      let missingCount = false;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
-        const tr = element('tr', '');
+        const item = element('li', '');
         const low = this.#fmt.mhz(band.low_khz * 1000);
         const high = this.#fmt.mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
-        const radio = element('td', '');
-        radio.append(element('div', band.band), element('div', `Radio ${band.phy}`));
-        const limits = element('td', '');
-        limits.append(element('div', span), element('div', inventoryCounts(this.#fmt, band)), element('div', driverLimits(this.#fmt, band)));
+        const heading = element('h4', `${band.band} · Radio ${band.phy}`);
+        heading.append(element('span', span));
+        item.append(heading, element('div', inventoryCounts(this.#fmt, band)));
         const total = band.reported - band.disabled;
         if (compare && total) {
-          limits.append(element('strong', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this radio`));
+          item.append(element('div', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this radio`));
+        }
+        const limits = element('dl', '');
+        for (const [label, count] of [['Can’t start transmissions', band.no_ir], ['Require radar detection', band.radar_required]]) {
+          const known = boundedInt(count, 0, band.reported);
+          if (!known) missingCount = true;
+          limits.append(driverMetric(label, known ? this.#fmt.num(count) : '—'));
         }
         for (const limit of [driverPowerLimit(this.#fmt, band), driverPowerLimit(this.#fmt, band, true)]) {
           if (!limit) continue;
           hasLimits = true;
-          limits.append(element('div', limit));
+          limits.append(limit);
         }
-        tr.append(radio, limits);
-        return tr;
+        item.append(limits);
+        return item;
       }));
+      this.$('wifi-count-missing').hidden = !missingCount;
       this.$('wifi-limit-guide').hidden = !hasLimits;
       this.$('wifi-band-guide').hidden = !compare && !hasLimits;
     }

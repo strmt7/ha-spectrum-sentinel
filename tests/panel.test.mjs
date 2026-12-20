@@ -2858,24 +2858,29 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
   const inventoryPlot = root.querySelector('#wifi-band-viz');
   assert.equal(inventoryPlot.hidden, false);
-  assert.match(root.querySelector('#wifi-hardware-status').textContent, /settings, not measured activity/);
+  assert.match(root.querySelector('#wifi-hardware-status').textContent, /settings don’t show channel activity/);
   assert.match(inventoryPlot.textContent, /6 of 8/);
   assert.match(inventoryPlot.querySelector('meter').getAttribute('aria-valuetext'), /6 frequencies, 8 listed · 2 disabled/);
   assert.equal(inventoryPlot.querySelector('meter').value, 6);
-  assert.match(inventoryPlot.textContent, /Can’t start transmissions: — · Radar detection required: —/);
   const flags = root.querySelector('#wifi-hardware-rows');
+  const hint = root.querySelector('#wifi-count-missing');
+  const restrictions = () => [...flags.querySelectorAll('dl div')].map(pair =>
+    [pair.querySelector('dt').textContent, pair.querySelector('dd').textContent]);
+  assert.deepEqual(restrictions(), [['Can’t start transmissions', '—'], ['Require radar detection', '—']]);
+  assert.equal(hint.hidden, false);
+  assert.doesNotMatch(inventoryPlot.textContent, /radar detection/);
   for (const [no_ir, radar_required, expected] of [
-    [0, 0, '0 · Radar detection required: 0'],
-    [8, 8, '8 · Radar detection required: 8'],
-    [9, -1, '— · Radar detection required: —'],
-    [true, '0', '— · Radar detection required: —'],
+    [0, 0, ['0', '0']],
+    [8, 8, ['8', '8']],
+    [0, 9, ['0', '—']],
+    [9, -1, ['—', '—']],
+    [true, '0', ['—', '—']],
   ]) {
     Object.assign(inventory[0], { no_ir, radar_required });
     root.querySelector('#refresh').click();
     await tick();
-    for (const target of [inventoryPlot, flags]) {
-      assert.ok(target.textContent.includes('Can’t start transmissions: ' + expected));
-    }
+    assert.deepEqual(restrictions().map(([, count]) => count), expected);
+    assert.equal(hint.hidden, !expected.includes('—'));
   }
   state = 'stale';
   root.querySelector('#refresh').click();
@@ -3036,7 +3041,7 @@ test('short Wi-Fi inventories expand and large inventories retain bounded scroll
     await tick();
     assert.equal(table.hasAttribute('data-compact'), size <= 3);
     assert.equal(table.tabIndex, size <= 3 ? -1 : 0);
-    assert.equal(table.querySelectorAll('tbody tr').length, size);
+    assert.equal(table.querySelectorAll('li dl').length, size);
     assert.equal(root.querySelectorAll('#wifi-band-bars meter').length, Math.min(12, size));
     assert.equal(root.querySelector('#wifi-band-summary').textContent.includes('First 12 of 13'), size > 12);
   }
@@ -3076,6 +3081,13 @@ test('Wi-Fi compares only complete current multi-radio center counts', async t =
   assert.equal(rows.textContent, '');
 });
 
+function reportedLimit(rows, label) {
+  const term = [...rows.querySelectorAll('dt')].find(node => node.textContent === label);
+  if (!term) return undefined;
+  const reading = term.nextElementSibling;
+  return [reading.firstChild.textContent, reading.querySelector('small').textContent];
+}
+
 test('regulatory density uses signed dBm independently of mBm and measured power', async t => {
   const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
     tx_limits: {count: 3, low_mbm: 1700, high_mbm: 1700} };
@@ -3086,17 +3098,16 @@ test('regulatory density uses signed dBm independently of mBm and measured power
   const table = root.querySelector('#wifi-hardware-rows');
   assert.doesNotMatch(table.textContent, /spectral density/);
   for (const [count, low_dbm, high_dbm, expected] of [
-    [1, 0, 0, '0 dBm (1 of 3'], [2, -5, 0, '-5 to 0 dBm (2 of 3'],
-    [3, -128, 127, '-128 to 127 dBm (3 of 3'], [1, -3, 0], [4, -5, 0],
+    [1, 0, 0, ['0 dBm', '1 of 3 frequencies']], [2, -5, 0, ['-5 to 0 dBm', '2 of 3 frequencies']],
+    [3, -128, 127, ['-128 to 127 dBm', '3 of 3 frequencies']], [1, -3, 0], [4, -5, 0],
     [0, 0, 0], [1, 128, 128], [2, -129, 1], [1, true, true], [2, 0.1, 1],
     [1, '0', '0'], [2, 1, 0],
   ]) {
     band.psd_limits = {count, low_dbm, high_dbm};
     root.querySelector('#refresh').click();
     await tick();
-    assert.match(table.textContent, /Transmit limit · 17 dBm/);
-    if (expected) assert.ok(table.textContent.includes('Regulatory power spectral density limit · ' + expected));
-    else assert.doesNotMatch(table.textContent, /spectral density/);
+    assert.deepEqual(reportedLimit(table, 'Transmit power limit'), ['17 dBm', '3 of 3 frequencies']);
+    assert.deepEqual(reportedLimit(table, 'Power spectral density limit'), expected);
   }
   hardware.state = 'stale';
   root.querySelector('#refresh').click();
@@ -3111,13 +3122,13 @@ test('Wi-Fi transmit limits preserve precision, coverage and separation from mea
   await tick();
   root.querySelector('#go-sources').click();
   const table = root.querySelector('#wifi-hardware-rows');
-  assert.doesNotMatch(table.textContent, /Transmit limit/);
+  assert.doesNotMatch(table.textContent, /Transmit power limit/);
   for (const [count, low_mbm, high_mbm, expected] of [
-    [6, 0, 0, '0 dBm (6 of 6'],
-    [2, -125, 1725, '-1.25 to 17.25 dBm (2 of 6'],
+    [6, 0, 0, ['0 dBm', '6 of 6 frequencies']],
+    [2, -125, 1725, ['-1.25 to 17.25 dBm', '2 of 6 frequencies']],
     [1, 0, 20], [7, 0, 0], [0, 0, 0], [2, 1, 0], [2, '0', 0],
     [2, -10001, 0], [2, 0, 10001], [false, 0, 0], [1, 0.01, 0.01],
-    [1, 2000, 2000, '20 dBm (1 of 6'],
+    [1, 2000, 2000, ['20 dBm', '1 of 6 frequencies']],
   ]) {
     band.tx_limits = { count, low_mbm, high_mbm };
     root.querySelector('#refresh').click();
@@ -3125,8 +3136,7 @@ test('Wi-Fi transmit limits preserve precision, coverage and separation from mea
     assert.equal(root.getElementById('wifi-limit-guide').hidden, !expected);
     assert.equal(root.getElementById('wifi-band-guide').hidden, !expected);
     assert.doesNotMatch(table.textContent, /disabled flag/);
-    if (expected) assert.ok(table.textContent.includes('Transmit limit · ' + expected));
-    else assert.doesNotMatch(table.textContent, /Transmit limit/);
+    assert.deepEqual(reportedLimit(table, 'Transmit power limit'), expected);
     assert.doesNotMatch(root.querySelector('#overview-wifi-plot').textContent, /dBm/);
     assert.equal(root.querySelector('#trend').childElementCount, 0);
   }
@@ -3134,7 +3144,7 @@ test('Wi-Fi transmit limits preserve precision, coverage and separation from mea
   band.tx_limits = {count: 1, low_mbm: 0, high_mbm: 0};
   root.querySelector('#refresh').click();
   await tick();
-  assert.match(table.textContent, /0 dBm \(1 of 1 frequency\)/);
+  assert.deepEqual(reportedLimit(table, 'Transmit power limit'), ['0 dBm', '1 of 1 frequency']);
   hardware.state = 'stale';
   root.querySelector('#refresh').click();
   await tick();
@@ -3206,7 +3216,7 @@ test('shows driver frequencies even with an empty cache, without implying RF cov
   await tick();
   assert.equal(root.querySelector('#wifi-hardware').hidden, false);
   const status = root.querySelector('#wifi-hardware-status');
-  assert.match(status.textContent, /checked the adapter 4 s ago.*not measured/i);
+  assert.match(status.textContent, /checked the adapter 4 s ago.*don’t show channel activity/i);
   snapshot.wifi_hardware.checked_at = empty.at + 1;
   root.querySelector('#refresh').click();
   await tick();

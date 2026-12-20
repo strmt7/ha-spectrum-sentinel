@@ -137,13 +137,21 @@ function verify() {
           !visible(root.querySelector('#wifi-limit-guide')) ||
           !table.textContent.includes('11 shared · 2 only on this radio') ||
           !table.textContent.includes('11 shared · 0 only on this radio') ||
-          !table.textContent.includes('0 shared · 18 only on this radio') ||
-          !table.textContent.includes('Regulatory power spectral density limit · -5 to 0 dBm (4 of 18 frequencies') ||
-          !table.textContent.includes('Transmit limit · 17 to 23 dBm (16 of 18 frequencies') ||
-          !table.textContent.includes('Radar detection required: 12')) return fail('Driver table does not fit');
-      const flags = root.querySelector('#wifi-band-bars li:last-child span:last-child');
-      if (!visible(flags) || !flags.textContent.includes('Can’t start transmissions: 8 · Radar detection required: 12') ||
-          flags.scrollWidth > flags.clientWidth + 1) return fail('Missing or clipped driver restrictions');
+          !table.textContent.includes('0 shared · 18 only on this radio')) return fail('Driver details do not fit');
+      const limits = [...table.querySelectorAll('li:last-child dl div')];
+      const expected = [
+        ['Can’t start transmissions', '8', ''],
+        ['Require radar detection', '12', ''],
+        ['Transmit power limit', '17 to 23 dBm', '16 of 18 frequencies'],
+        ['Power spectral density limit', '-5 to 0 dBm', '4 of 18 frequencies'],
+      ];
+      if (limits.length !== expected.length || limits.some((pair, i) => {
+        const [label, value, coverage] = expected[i];
+        const reading = pair.querySelector('dd');
+        return !visible(pair) || pair.scrollWidth > pair.clientWidth + 1 ||
+          pair.querySelector('dt').textContent !== label || reading.firstChild.textContent !== value ||
+          (reading.querySelector('small')?.textContent ?? '') !== coverage;
+      })) return fail('Missing or clipped driver restrictions');
     }
     const scale = root.querySelector('#wifi-scale');
     const first = root.querySelector('#wifi-rows tr');
@@ -2492,7 +2500,7 @@ def check_keyboard_path(post, code):
           A: text.includes('Matter server 1') && text.includes('Cache checked'),
           B: text.includes('HA signal 1') && text.includes('-62 dBm'),
           C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('RSSI'),
-          D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('not measured'),
+          D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('don’t show channel activity'),
           E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('sender runs separately on the device connected to your receiver'),
         };
         done(valid[code] ? 'ok' : 'Missing scenario detail: ' + text.slice(0, 150));
