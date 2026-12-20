@@ -1139,6 +1139,45 @@ test('Bluetooth explains missing coverage and clears both history actions on los
   }
 });
 
+test('Bluetooth combines identical lines and preserves a selected check as the history changes', async t => {
+  const reading = (offset, level, count = 1) => ({
+    at: empty.at + offset, count, median_dbm: level, strongest_dbm: level,
+  });
+  const history = [reading(-30, -73), { at: empty.at - 20 }, reading(-10, -63, 2), reading(0, -57)];
+  const { root, dom } = mount(t, () => ({ ...empty, ble: live.ble, ble_signal_history: history }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  const slider = get('ble-cursor');
+  const output = get('ble-readout');
+  const chart = get('ble-signal');
+  assert.equal(get('ble-line-label').textContent, 'Median and strongest');
+  assert.equal(get('ble-peak-key').hidden, true);
+  assert.equal(chart.querySelector('.ble-strongest'), null);
+  assert.equal(chart.querySelectorAll('.trend-point').length, 1);
+  assert.equal(chart.querySelector('.ble-typical').getAttribute('d').match(/M/g).length, 2);
+  assert.match(output.textContent, /1\u00a0report · -57\u00a0dBm$/);
+  slider.value = '2';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  const selected = output.textContent;
+  assert.match(selected, /2\u00a0reports · Median and strongest -63\u00a0dBm$/);
+  history[3] = { ...reading(0, -57.04, 3), strongest_dbm: -57 };
+  await refresh();
+  assert.equal(get('ble-line-label').textContent, 'Median');
+  assert.equal(get('ble-peak-key').hidden, false);
+  assert.ok(chart.querySelector('.ble-strongest'));
+  assert.equal(slider.getAttribute('aria-valuetext'), selected);
+  get('ble-latest').click();
+  assert.match(output.textContent, /Median -57[.,]04\u00a0dBm · Strongest -57\u00a0dBm/);
+  history[3] = reading(0, -57);
+  history[2] = reading(-10, -63);
+  await refresh();
+  assert.equal(get('ble-line-label').textContent, 'One report per reading');
+  assert.equal(get('ble-peak-key').hidden, true);
+  assert.equal(chart.querySelector('.ble-strongest'), null);
+  assert.equal(chart.querySelectorAll('.trend-point').length, 1);
+});
+
 test('Bluetooth single reading is a point, clears on stale, incomplete and offline states', async t => {
   let snapshot = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -66, strongest_dbm: -66 }] };
   const { root, setViewer } = mount(t, () => snapshot);

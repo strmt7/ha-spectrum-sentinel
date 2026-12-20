@@ -1373,8 +1373,8 @@
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">Signal from new reports (dBm)</h3>
-                <span class="legend"><span class="line-key signal-key"></span>Median</span>
-                <span class="legend"><span class="line-key baseline-key"></span>Strongest</span>
+                <span class="legend"><span class="line-key signal-key"></span><span id="ble-line-label">Median</span></span>
+                <span class="legend" id="ble-peak-key"><span class="line-key baseline-key"></span>Strongest</span>
               </figcaption>
               <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time. Gaps mean no new reading."></svg>
               <div class="history-time">
@@ -2523,12 +2523,29 @@
     };
   }
 
+  const activitySeries = [
+    { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
+    { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
+  ];
+  const medianSignal = { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
+  const strongestSignal = { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
+
+  function bluetoothReading(fmt, row) {
+    if (!row.count) return 'No new reading';
+    const count = fmt.num(row.count) + (row.count === 1 ? '\u00a0report' : '\u00a0reports');
+    const level = value => fmt.metricNumber(value) + '\u00a0dBm';
+    if (row.median_dbm === row.strongest_dbm) {
+      return count + ' · ' + (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm);
+    }
+    return count + ' · Median ' + level(row.median_dbm) + ' · Strongest ' + level(row.strongest_dbm);
+  }
+
   // The selection follows a check timestamp, never an index in a moving window.
   class HistoryPlot {
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading, fmt }) {
+    constructor({ chart, control, output, jump, describe, renderValues, hasReading, fmt }) {
       this.fmt = fmt;
       this.jump = jump;
       this.hasReading = hasReading;
@@ -2542,7 +2559,6 @@
       this.chart = chart;
       this.control = control;
       this.output = output;
-      this.series = series;
       this.describe = describe;
       control.addEventListener('input', () => this.#read(true));
       chart.addEventListener('click', event => this.#pick(event));
@@ -2589,7 +2605,7 @@
       return latest;
     }
 
-    draw(rows, low, high, height) {
+    draw(rows, low, high, height, series) {
       const { chart, control } = this;
       chart.replaceChildren();
       const g = geometry(chart, height);
@@ -2602,7 +2618,7 @@
         if (g.w < 320 && f === .5) return '';
         return this.fmt.time(start + f * span);
       });
-      for (const { key, style, color } of this.series) {
+      for (const { key, style, color } of series) {
         const values = rows.map(row => row[key]);
         chart.append(svg('path', { class: style, d: pathFor(values, x, y) }));
         // A single observation between gaps has no line segment of its own.
@@ -2615,7 +2631,7 @@
       const cursor = svg('g');
       chart.append(cursor);
       if (rows.length > 1) plotTarget(chart, g);
-      this.#plot = { rows, x, y, g, cursor };
+      this.#plot = { rows, x, y, g, cursor, series };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
       control.value = String(previous < 0 ? rows.length - 1 : previous);
@@ -2641,7 +2657,7 @@
       this.output.textContent = this.renderValues ? time : text;
       this.control.setAttribute('aria-valuetext', text);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
-      for (const { key, marker } of this.series) if (Number.isFinite(row[key])) {
+      for (const { key, marker } of this.#plot.series) if (Number.isFinite(row[key])) {
         cursor.append(svg('circle', { class: `trend-point ${marker}`, cx: x(index), cy: y(row[key]), r: 5 }));
       }
     }
@@ -2884,10 +2900,6 @@
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
-        series: [
-          { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
-          { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
-        ],
         describe: row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`,
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
@@ -2897,19 +2909,12 @@
           }
         },
       });
-      const signalLevel = value => this.#fmt.num(value) + '\u00a0dBm';
       this.#signals = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'),
-        series: [
-          { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' },
-          { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' },
-        ],
         hasReading: row => row.count > 0,
-        describe: row => row.count
-          ? `${this.#fmt.num(row.count)}\u00a0${row.count === 1 ? 'report' : 'reports'} · Median ${signalLevel(row.median_dbm)} · Strongest ${signalLevel(row.strongest_dbm)}`
-          : 'No new reading',
+        describe: row => bluetoothReading(this.#fmt, row),
       });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
@@ -4969,7 +4974,7 @@
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
-      this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252);
+      this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252, activitySeries);
     }
 
     #bluetoothStats(ble) {
@@ -5007,7 +5012,11 @@
       const strongest = Math.max(...readings.map(row => row.strongest_dbm));
       const low = Math.floor((weakest - 3) / 10) * 10;
       const step = Math.max(5, Math.ceil((strongest + 3 - low) / 20) * 5);
-      this.#signals.draw(rows, low, low + 4 * step, 190);
+      const separate = readings.some(row => row.median_dbm !== row.strongest_dbm);
+      this.$('ble-peak-key').hidden = !separate;
+      this.#text('ble-line-label', separate ? 'Median'
+        : readings.every(row => row.count === 1) ? 'One report per reading' : 'Median and strongest');
+      this.#signals.draw(rows, low, low + 4 * step, 190, separate ? [strongestSignal, medianSignal] : [medianSignal]);
     }
   }
 

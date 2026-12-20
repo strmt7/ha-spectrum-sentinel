@@ -478,6 +478,15 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !root.querySelector('#coverage-rows').textContent.includes('Advertisements only') ||
       !root.querySelector('#coverage-rows').textContent.includes('Connections Supported'))
     return next('Bluetooth scanner capability summary missing or clipped');
+  const label = root.querySelector('#ble-line-label');
+  const output = root.querySelector('#ble-readout');
+  if (label.textContent !== 'One report per reading' || !root.querySelector('#ble-peak-key').hidden ||
+      root.querySelector('#ble-signal .ble-strongest') || !root.querySelector('#ble-signal .ble-typical') ||
+      root.querySelectorAll('#ble-signal .trend-point').length !== 1 ||
+      !output.textContent.endsWith('1\u00a0report · -78\u00a0dBm') || output.textContent.split('dBm').length !== 2 ||
+      output.textContent !== root.querySelector('#ble-cursor').getAttribute('aria-valuetext') ||
+      label.scrollWidth > label.clientWidth + 1 || output.scrollWidth > output.clientWidth + 1)
+    return next('Duplicate or clipped single-report Bluetooth signal');
   if (!status.textContent.includes('timing changed') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||

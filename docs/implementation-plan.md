@@ -1096,6 +1096,13 @@ records a state write, even if the value stayed the same. For saved Wi-Fi
 results, **Sender checked** gives the time of the external check. On Live
 spectrum, select a waterfall row to read its age to the nearest second.
 
+The Bluetooth chart draws a single line when every measured check has
+the same median and strongest signal. A gap stays empty. The selected
+check keeps its timestamp as the chart switches between one and two lines.
+Distinct series keep their [solid and dashed keys](https://www.w3.org/WAI/WCAG22/Techniques/general/G111).
+The readout follows [ONS chart text guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text)
+and gives a shared value once.
+
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
 **Show latest** resumes live updates. Choosing a gap leaves missing values
