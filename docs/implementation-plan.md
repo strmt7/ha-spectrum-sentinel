@@ -1004,6 +1004,7 @@ An observed first-use session remains open.
 The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
+Receiver paths only shows Wi-Fi and mesh explanations when those rows are present.
 The Bluetooth chart labels the latest check and historical selections.
 **Last reading** visits the most recent valid signal when the latest check
 is empty. **Show latest** resumes live updates without filling the gap.

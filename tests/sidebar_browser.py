@@ -157,8 +157,17 @@ function verify() {
       if (!reading.textContent.includes('No new reading') || reading.textContent.includes('dBm')) return fail('Filled a Bluetooth gap');
       slider.value = slider.max;
       slider.dispatchEvent(new Event('input'));
-      const expected = '6 reports · Median -69 dBm · Strongest -54 dBm';
+      const expected = '6\u00a0reports · Median -69\u00a0dBm · Strongest -54\u00a0dBm';
       if (reading.textContent !== slider.getAttribute('aria-valuetext') || !reading.textContent.endsWith(expected)) return fail('Wrong Bluetooth reading');
+      for (const token of ['6\u00a0reports', '-69\u00a0dBm', '-54\u00a0dBm']) {
+        const start = reading.textContent.indexOf(token);
+        const range = document.createRange();
+        range.setStart(reading.firstChild, start);
+        range.setEnd(reading.firstChild, start + token.length);
+        const box = range.getBoundingClientRect();
+        if (range.getClientRects().length !== 1 || box.width <= 0 || box.left < 0 || box.right > innerWidth)
+          return fail('Split Bluetooth measurement');
+      }
     }
   }
   if (tab === 'events') {

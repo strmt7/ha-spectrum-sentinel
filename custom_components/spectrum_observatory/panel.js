@@ -58,9 +58,9 @@
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
     ['missing', 'Never reported'], ['stale', 'Stale'], ['unavailable', 'Not accessible'], ['unsupported', 'Unsupported here'],
-    ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No HA Bluetooth scanner'],
-    ['not_setup', 'Bluetooth not set up in HA'], ['disabled', 'Disabled'], ['partial', 'Partial check'],
-    ['no_selected', 'No selected cache record'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
+    ['no_interface', 'No visible Wi-Fi interface'], ['no_iw', 'iw unavailable'], ['no_scanner', 'No Bluetooth scanner in Home Assistant'],
+    ['not_setup', 'Bluetooth isn’t set up in Home Assistant'], ['disabled', 'Disabled'], ['partial', 'Partial check'],
+    ['no_selected', 'No report selected'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
   ]);
   const pathLimits = new Map([
     ['wifi_inventory', 'Driver bands can include disabled channels. Check the adapter inventory before assuming reception.'],
@@ -68,8 +68,8 @@
     ['wifi_cache', 'Cached access points can miss nearby traffic. Check record age.'],
     ['wifi_survey', 'Channel noise and timing apply only to the reported channel. Check the Wi-Fi survey.'],
     ['wifi_link', 'Link counters cover an association. Check retries alongside signal strength.'],
-    ['ble_cache', 'Selected advertisements omit some receptions. Check the Bluetooth history.'],
-    ['ble_scanner', 'Registration alone cannot prove reception. Check the last selected record.'],
+    ['ble_cache', 'Check Bluetooth history for new signal readings.'],
+    ['ble_scanner', 'Check when Home Assistant last used a report from this scanner.'],
     ['mesh_cache', 'A cache check does not date a radio sample. Check the companion integration.'],
     ['ha_signal', 'A sensor report can repeat an older reading. Check the source sensor.'],
     ['radio_metrics', 'Link metrics do not identify a cause. Compare the report time with Events.'],
@@ -90,6 +90,7 @@
       const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
         : 'Check again after the next update. One check can’t tell you if the scanner has stopped working.';
       if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
+      if (row.state === 'no_selected') return 'Another scanner may have heard the same device. This scanner could still be working.';
       if (auto) return auto;
     }
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
@@ -669,7 +670,7 @@
       .signal-key { border-color: var(--ble); }
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
       #ble-history input { accent-color: var(--ble); }
-      #ble-history output { display: block; font-size: .86rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em; }
+      #ble-history output { display: block; text-wrap: balance; font-size: .86rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em; }
       #ble-history .activity-cursor { stroke: var(--ble); }
       .trend-point.strongest { fill: var(--ref); }
       #ble-history-note { margin: 12px 0 0; }
@@ -1116,7 +1117,7 @@
         <output id="mesh-readout" for="mesh-cursor"></output>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note">“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal. Home Assistant may use just one Bluetooth report even when several scanners hear the same device. Mesh readings come from saved reports.</p>
+        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note" hidden></p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
@@ -1490,7 +1491,7 @@
   function bluetoothStatus(ble) {
     if (rebuildingBluetooth(ble)) return 'Report timing changed. For one minute, only new reports count.';
     switch (ble.state) {
-      case 'fresh': return 'Home Assistant can use one report even when several scanners hear the same device.';
+      case 'fresh': return 'Home Assistant may use just one report when several scanners hear the same device.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
       case 'disabled': return 'To see Bluetooth readings, turn on Nearby Bluetooth in Settings.';
       case 'not_setup': return 'Set up Bluetooth in Home Assistant to see readings here.';
@@ -1533,8 +1534,8 @@
     if (rows.every(row => typeof row.connectable === 'boolean')) {
       const count = rows.filter(row => row.connectable).length;
       summary.connections = rows.length === 1
-        ? (count ? 'This scanner supports connections. Free slots unknown.' : 'This scanner doesn’t support connections.')
-        : num(count) + ' of ' + total + ' support connections. Free slots unknown.';
+        ? (count ? 'This scanner supports connections. Free slots aren’t shown.' : 'This scanner doesn’t support connections.')
+        : num(count) + ' of ' + total + ' can connect to devices. Free slots aren’t shown.';
     }
     return summary;
   }
@@ -2214,6 +2215,7 @@
           }
         },
       });
+      const signalLevel = value => num(value) + '\u00a0dBm';
       this.#signals = new HistoryPlot({
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'),
@@ -2223,7 +2225,7 @@
         ],
         hasReading: row => row.count > 0,
         describe: row => row.count
-          ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}`
+          ? `${num(row.count)}\u00a0${row.count === 1 ? 'report' : 'reports'} · Median ${signalLevel(row.median_dbm)} · Strongest ${signalLevel(row.strongest_dbm)}`
           : 'No new reading',
       });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
@@ -3648,6 +3650,13 @@
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
+      const notes = [];
+      if (rows.some(row => row.kind === 'wifi_interface')) {
+        notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
+      }
+      if (rows.some(row => row.kind === 'mesh_cache')) notes.push('Mesh readings come from saved reports.');
+      this.#text('paths-note', notes.join(' '));
+      this.$('paths-note').hidden = !notes.length;
       const headers = table.querySelectorAll('th');
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -3671,7 +3680,7 @@
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0
-              ? `HA-selected record ${age(0, row.selected_age_s)}` : '';
+              ? `Selected report received ${age(0, row.selected_age_s)}` : '';
             const signal = scannerSignal(row) ? dbm(row.selected_dbm) : '';
             if (signal) tr.dataset.scannerSignal = '';
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'

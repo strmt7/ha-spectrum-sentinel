@@ -867,7 +867,7 @@ test('Bluetooth signal history shows only new RSSI, retains the cursor and break
   const control = get('ble-cursor'), readout = get('ble-readout');
   assert.equal(get('ble-history').hidden, false);
   assert.equal(control.value, '4');
-  assert.match(readout.textContent, /3 reports.*-58 dBm.*-41 dBm/);
+  assert.match(readout.textContent, /3\u00a0reports.*-58\u00a0dBm.*-41\u00a0dBm/);
   assert.equal(get('ble-median').textContent, '-70 dBm');
   for (const cls of ['ble-typical', 'ble-strongest']) {
     const path = get('ble-signal').querySelector(`.${cls}`).getAttribute('d');
@@ -881,14 +881,14 @@ test('Bluetooth signal history shows only new RSSI, retains the cursor and break
   assert.equal(control.getAttribute('aria-valuetext'), readout.textContent);
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
-  assert.match(readout.textContent, /-73.5 dBm/);
+  assert.match(readout.textContent, /-73.5\u00a0dBm/);
   assert.equal(requests.length, 1);
   signal.shift();
   signal.push({ at: empty.at + 10 });
   get('refresh').click();
   await tick();
   assert.equal(control.value, '0');
-  assert.match(readout.textContent, /-73.5 dBm/);
+  assert.match(readout.textContent, /-73.5\u00a0dBm/);
   assert.equal(get('rf-body').hidden, true);
 });
 
@@ -908,7 +908,7 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   jump.click();
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
-  assert.match(output.textContent, /^Selected .*1 report.*-64 dBm/);
+  assert.match(output.textContent, /^Selected .*1\u00a0report.*-64\u00a0dBm/);
   assert.equal(output.textContent, slider.getAttribute('aria-valuetext'));
   assert.equal(jump.textContent, 'Show latest');
   assert.equal(requests.length, 1);
@@ -916,7 +916,7 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   history.push({ at: empty.at + 10 });
   await advance(1);
   assert.equal(slider.value, '0');
-  assert.match(output.textContent, /^Selected .*1 report.*-64 dBm/);
+  assert.match(output.textContent, /^Selected .*1\u00a0report.*-64\u00a0dBm/);
   jump.click();
   assert.equal(slider.value, slider.max);
   assert.match(output.textContent, /^Latest .*No new reading$/);
@@ -927,7 +927,7 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   history.push(point(20, -59));
   await advance(1);
   assert.equal(root.activeElement, slider);
-  assert.match(output.textContent, /^Latest .*-59 dBm/);
+  assert.match(output.textContent, /^Latest .*-59\u00a0dBm/);
   assert.equal(jump.disabled, true);
   history.splice(0, history.length - 1);
   await advance(1);
@@ -974,7 +974,7 @@ test('Bluetooth single reading is a point, clears on stale, incomplete and offli
   };
   assert.ok(chart.querySelector('circle'));
   assert.equal(root.querySelector('#ble-cursor').disabled, true);
-  assert.match(root.querySelector('#ble-readout').textContent, /1 report ·.*-66 dBm/);
+  assert.match(root.querySelector('#ble-readout').textContent, /1\u00a0report ·.*-66\u00a0dBm/);
   for (const state of ['stale', 'unavailable', 'partial', 'no_scanner', 'disabled']) {
     snapshot.ble = { state };
     await refresh();
@@ -1089,7 +1089,7 @@ test('both cursors return to the newest check after eviction and follow later up
     assert.equal(root.querySelector('#trend-wifi-value').textContent, String(start + 2));
     assert.match(root.querySelector('#trend-readout').textContent, /Latest/);
     assert.equal(root.querySelector('#trend-latest').disabled, true);
-    assert.ok(root.querySelector('#ble-readout').textContent.includes(`Median ${-70 + start + 2} dBm`));
+    assert.ok(root.querySelector('#ble-readout').textContent.includes(`Median ${-70 + start + 2}\u00a0dBm`));
   };
   select(0);
   await advance(1);
@@ -3497,7 +3497,7 @@ test('signal coverage selects the named Bluetooth scanner and clears when its re
   assert.match(link.getAttribute('aria-label'), /Bluetooth scanner signal/);
   link.click();
   assert.equal(root.activeElement.id, 'paths-table');
-  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*HA-selected record 60 s ago.*-65 dBm/);
+  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*Selected report received 60 s ago.*-65 dBm/);
   assert.equal(get('measure-power').textContent, 'No report');
   get('tab-overview').click();
   link.focus();
@@ -3648,7 +3648,7 @@ test('Bluetooth connection support is independent of scanning mode, selection an
   const refresh = async () => { root.getElementById('refresh').click(); await tick(); };
   await tick();
   assert.equal(summary.hidden, false);
-  assert.match(summary.textContent, /1 of 2 scanners.*Free slots unknown/);
+  assert.match(summary.textContent, /1 of 2 scanners.*Free slots aren’t shown/);
   assert.match(rows.children[0].textContent, /Active mode.*Advertisements only/);
   assert.match(rows.children[1].textContent, /Passive mode.*Supports connections/);
   for (const extra of [{connectable: 1}, {connectable: undefined}, {state: 'stale'}, {source: active.source}, {state: 'partial'}]) {
@@ -3674,8 +3674,10 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const rows = root.querySelector('#coverage-rows');
-  assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Active mode.*HA-selected record 9 s ago.*Checked 3 s ago/);
-  assert.match(rows.children[1].textContent, /BLE scanner 2.*Remote scanner.*Passive mode.*No selected cache record/);
+  assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Active mode.*Selected report received 9 s ago.*Checked 3 s ago/);
+  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote scanner.*Passive mode.*No report selected/);
+  assert.ok(root.querySelector('#paths-note').hidden);
+  assert.equal(root.querySelector('#paths-note').textContent, '');
   assert.doesNotMatch(rows.children[1].textContent, /9 s ago|no reception|offline/i);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#signal-status').textContent, /No live spectrum data/);
@@ -3684,7 +3686,7 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   root.querySelector('#refresh').click();
   await tick();
   assert.match(rows.textContent, /Stale.*Checked 49 s ago/);
-  assert.doesNotMatch(rows.textContent, /USB adapter|Active mode|HA-selected record|BLE scanner 2/);
+  assert.doesNotMatch(rows.textContent, /USB adapter|Active mode|Selected report received|BLE scanner 2/);
   setViewer({ id: 'other-viewer', is_admin: false });
   await tick();
   assert.equal(rows.childElementCount, 0);
@@ -4153,7 +4155,7 @@ test('receiver paths clear on connection loss and return keyboard focus after a 
   await tick();
   const table = root.querySelector('#paths-table');
   const status = root.querySelector('#paths-empty');
-  assert.match(table.textContent, /No HA Bluetooth scanner/);
+  assert.match(table.textContent, /No Bluetooth scanner in Home Assistant/);
   table.focus();
   fail = true;
   root.querySelector('#refresh').click();

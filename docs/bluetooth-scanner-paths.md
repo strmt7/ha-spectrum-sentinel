@@ -11,7 +11,7 @@ does not set up Bluetooth or start, stop, connect, or change a scanner.
   scanner with a recent timestamp, even if its signal value is a placeholder.
   The row shows the age of the newest
   matching record checked, not when the cache was read.
-- **No selected cache record:** The scanner is registered, but the eligible
+- **No report selected:** The scanner is registered, but the eligible
   cache records did not include it. Home Assistant selects a record per
   advertiser, so another scanner can have heard the same advertiser without
   owning that record.[2] This is not proof the scanner is quiet or broken.
