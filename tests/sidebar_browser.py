@@ -734,7 +734,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
-    return fits(plot) && bars.length === 3 && plot.textContent.includes('Scanning') &&
+    return fits(plot) && bars.length === 3 && plot.textContent.includes('Time across the radio') &&
+      plot.textContent.includes('10 s between checks') && plot.textContent.includes('4.213 s') &&
+      bars[2].getAttribute('aria-label') === 'Scan time across the radio' &&
       bars.every((bar, i) => bar.max === 10000 && bar.value === [4213, 0, 185][i] &&
         bar.getBoundingClientRect().width > 100) &&
       Array.from(plot.querySelectorAll('li, span')).every(fits);
@@ -749,7 +751,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const plot = root.querySelector('#wifi-radio');
   plot.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
-  if (!check(plot) || !fits(document.documentElement) || root.activeElement?.id !== 'wifi-title' ||
+  if (!root.querySelector('#wifi-method').textContent.includes('didn’t request a scan') ||
+      !check(plot) || !fits(document.documentElement) || root.activeElement?.id !== 'wifi-title' ||
       plot.getBoundingClientRect().top < 40 || plot.getBoundingClientRect().bottom > innerHeight)
     return next('Missing focus or clipped whole-radio chart');
   if (secondary && root.querySelector('#wifi-observer').textContent !== 'Home Assistant / Radio 2')
@@ -1891,10 +1894,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
     return fits(plot) && bars.length === (channelScan ? 5 : 4) &&
-      (!channelScan || (bars[4].value === 185 && plot.textContent.includes('Scanning on channel'))) &&
+      (!channelScan || (bars[4].value === 185 && bars[4].getAttribute('aria-label') === 'Scan time on this channel')) &&
       bars[0].value === 4213 && bars[1].value === 690 &&
       bars[2].value === 1329 && bars[3].value === 0 &&
-      plot.textContent.includes('Local network receive') && plot.textContent.includes('Extension channel busy') &&
+      plot.textContent.includes('Received on this network') && plot.textContent.includes('Extension channel busy') &&
       bars.every(bar => bar.max === 10000 && bar.getBoundingClientRect().width > 100) &&
       Array.from(plot.querySelectorAll('li, span')).every(fits);
   };
@@ -1950,7 +1953,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!fits(document.documentElement) || !fits(detail) || !fits(root.querySelector('#wifi-busy-viz')) ||
       detail.textContent.split('%').length !== 2 || detail.textContent.split('MHz').length !== 2 ||
       meter.getBoundingClientRect().bottom > root.querySelector('#wifi-empty').getBoundingClientRect().top ||
-      !detail.textContent.includes('1 ms busy') || !detail.textContent.includes('ms active') ||
+      !detail.textContent.includes('1 ms busy out of 10 s active') ||
       !/0[.,]01%/.test(root.querySelector('#wifi-busy-value').textContent) ||
       !meter.getAttribute('aria-valuetext')?.includes('1 ms busy') ||
       meter.getBoundingClientRect().width < 200 ||

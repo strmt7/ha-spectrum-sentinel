@@ -1435,11 +1435,11 @@
             <button type="button" id="wifi-current-results" aria-controls="wifi-channel-bars" hidden></button>
           </div>
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
-            <figcaption><div><h3 id="wifi-airtime-title">Adapter airtime</h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
+            <figcaption><div><h3 id="wifi-airtime-title"></h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
             <ul id="wifi-airtime-bars" class="bar-list"></ul>
           </figure>
           <figure id="wifi-radio" class="channel-plot" aria-labelledby="wifi-radio-title" hidden>
-            <figcaption><div><h3 id="wifi-radio-title">Whole-radio timing</h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
+            <figcaption><div><h3 id="wifi-radio-title"></h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
@@ -1790,7 +1790,7 @@
     if ('active_ms' in survey || 'busy_ms' in survey) {
       const { active_ms: active, busy_ms: busy } = survey;
       if (!boundedInt(active, 1, 0xffffffff) || !boundedInt(busy, 0, active) || 100 * busy / active !== rate) return null;
-      interval = fmt.num(busy) + ' ms busy of ' + fmt.num(active) + ' ms active';
+      interval = wifiDuration(fmt, busy) + ' busy out of ' + wifiDuration(fmt, active) + ' active';
     }
     const detail = label + '% busy' + (interval ? ' · ' + interval : '');
     return { label: label + '%', detail, interval, rate };
@@ -1851,8 +1851,8 @@
     let active = survey.active_ms;
     for (const [group, labels] of [
       ['airtime_ms', [['rx', 'Receiving'], ['tx', 'Transmitting']]],
-      ['channel_times_ms', [['bss_rx', 'Local network receive'], ['ext_busy', 'Extension channel busy']]],
-      ['channel_scan_ms', [['scan', 'Scanning on channel']]],
+      ['channel_times_ms', [['bss_rx', 'Received on this network'], ['ext_busy', 'Extension channel busy']]],
+      ['channel_scan_ms', [['scan', 'Scan time']]],
     ]) {
       if (!(group in survey)) continue;
       const times = survey[group];
@@ -1868,33 +1868,44 @@
       }
       if (rows.length === start) return null;
     }
-    return rows.length ? { rows, active, extended: !!(survey.channel_times_ms || survey.channel_scan_ms) } : null;
+    return rows.length ? { rows, active, hasScanTime: survey.channel_scan_ms?.scan > 0 } : null;
   }
   function radioTiming(observer) {
     const times = observer.radio_times_ms;
     if (observer.backend !== 'nl80211' || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
         !boundedInt(times?.elapsed, 1, 39999)) return null;
     const rows = [];
-    for (const [key, label] of [['active', 'Radio on'], ['rx', 'Receiving'], ['tx', 'Transmitting'], ['scan', 'Scanning']]) {
+    for (const [key, label] of [['active', 'Radio on'], ['rx', 'Receiving'], ['tx', 'Transmitting'], ['scan', 'Scan time']]) {
       if (!Object.hasOwn(times, key)) continue;
       if (!boundedInt(times[key], 0, times.elapsed)) return null;
       rows.push({ label, value: times[key] });
     }
-    return rows.length && Object.keys(times).length === rows.length + 1 ? { rows, elapsed: times.elapsed } : null;
+    return rows.length && Object.keys(times).length === rows.length + 1 ? { rows, elapsed: times.elapsed, hasScanTime: times.scan > 0 } : null;
   }
-  function radioMarks(fmt, { rows, elapsed }) {
-    return rows.map(({ label, value }) => {
-      const row = meterRow(label, value, elapsed, fmt.num(value) + ' ms');
-      row.querySelector('meter').setAttribute('aria-valuetext', fmt.num(value) + ' ms in ' + fmt.num(elapsed) + ' ms elapsed');
+  // Preserve every millisecond, including a reported zero.
+  function wifiDuration(fmt, ms) {
+    return ms < 1000 ? fmt.num(ms) + ' ms' : fmt.fine(ms / 1000) + ' s';
+  }
+  function timingChart(fmt, { rows, active, elapsed }) {
+    const channel = active !== undefined;
+    const total = channel ? active : elapsed;
+    const duration = wifiDuration(fmt, total);
+    const scope = channel ? ' on this channel' : ' across the radio';
+    const interval = channel ? ' of ' + duration + ' active' : ' in ' + duration + ' elapsed';
+    const marks = rows.map(({ label, value }) => {
+      const detail = wifiDuration(fmt, value);
+      const row = meterRow(label, value, total, detail);
+      const meter = row.querySelector('meter');
+      meter.setAttribute('aria-label', label + scope);
+      meter.setAttribute('aria-valuetext', detail + interval);
       return row;
     });
-  }
-  function airtimeMarks(fmt, { rows, active }) {
-    return rows.map(({ label, value }) => {
-      const row = meterRow(label, value, active, fmt.num(value) + ' ms');
-      row.querySelector('meter').setAttribute('aria-valuetext', fmt.num(value) + ' ms of ' + fmt.num(active) + ' ms active');
-      return row;
-    });
+    const overlap = rows.length > 1 ? ' Times can overlap.' : '';
+    return {
+      title: channel ? 'Time on this channel' : 'Time across the radio',
+      note: duration + (channel ? ' active on this channel.' : ' between checks.') + overlap,
+      marks,
+    };
   }
   const busyIssues = new Map([
     ['unknown_identity', 'Cannot match readings without a stable interface ID'],
@@ -4241,6 +4252,15 @@
       this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
     }
 
+    #wifiTiming(id, reading) {
+      const chart = reading && timingChart(this.#fmt, reading);
+      this.$(id).hidden = !chart;
+      this.#text(id + '-title', chart?.title ?? '');
+      const shared = reading?.elapsed ? ' Several interfaces can share this radio.' : '';
+      this.#text(id + '-note', chart ? chart.note + shared : '');
+      this.$(id + '-bars').replaceChildren(...(chart?.marks ?? []));
+    }
+
     #wifiSurvey(observed) {
       const survey = observed?.surveyReading;
       const busy = observed?.measuredBusy;
@@ -4295,19 +4315,14 @@
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
       const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
-      const method = backend ? 'Read from ' + backend + '. No scan requested.'
-        : observed?.radioTiming ? 'No scan requested.' : '';
+      const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime;
+      const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
+        : backend ? 'Read from ' + backend + ' without requesting a scan.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
       this.#wifiSurvey(observed);
-      const airtime = observed?.airtime;
-      this.$('wifi-airtime').hidden = !airtime;
-      this.#text('wifi-airtime-note', airtime ? this.#fmt.num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
-      this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(this.#fmt, airtime) : []));
-      const timing = observed?.radioTiming;
-      this.$('wifi-radio').hidden = !timing;
-      this.#text('wifi-radio-note', timing ? this.#fmt.num(timing.elapsed) + ' ms between checks. Times can overlap and include other interfaces on this radio.' : '');
-      this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(this.#fmt, timing) : []));
+      this.#wifiTiming('wifi-airtime', observed?.airtime);
+      this.#wifiTiming('wifi-radio', observed?.radioTiming);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
@@ -4484,16 +4499,12 @@
         const row = meterRow(`${this.#fmt.fine(survey.frequency_mhz)} MHz`, busy.rate, 100, busy.label);
         row.querySelector('meter').setAttribute('aria-valuetext', busy.detail);
         marks = [row];
-      } else if (observer?.airtime) {
+      } else if (observer?.airtime || observer?.radioTiming) {
         kind = 'airtime';
-        title = 'Adapter airtime';
-        note = observer.label + ' · ' + this.#fmt.num(observer.airtime.active) + ' ms active';
-        marks = airtimeMarks(this.#fmt, observer.airtime);
-      } else if (observer?.radioTiming) {
-        kind = 'airtime';
-        title = 'Whole-radio timing';
-        note = observer.label + ' · ' + this.#fmt.num(observer.radioTiming.elapsed) + ' ms between checks. Times can overlap.';
-        marks = radioMarks(this.#fmt, observer.radioTiming);
+        const chart = timingChart(this.#fmt, observer.airtime ?? observer.radioTiming);
+        title = chart.title;
+        note = observer.label + ' · ' + chart.note;
+        marks = chart.marks;
       } else if (inventory.length) {
         kind = 'inventory';
         const max = inventoryScale(inventory);

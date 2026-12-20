@@ -2091,10 +2091,12 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
     assert.equal(root.querySelector('#wifi-busy-value').textContent.replace(',', '.'), label);
     assert.equal(root.querySelector('#overview-wifi-plot meter').value, busy_pct);
     assert.ok(root.querySelector('#overview-wifi-plot').textContent.replace(',', '.').includes(label));
+    const amount = busy_ms < 1000 ? busy_ms + ' ms' : busy_ms / 1000 + ' s';
+    const interval = amount + ' busy out of 10 s active';
     for (const item of [meter, root.querySelector('#overview-wifi-plot meter')]) {
-      assert.match(item.getAttribute('aria-valuetext'), /ms busy.*ms active/);
+      assert.ok(item.getAttribute('aria-valuetext').replaceAll(',', '.').includes(interval));
     }
-    assert.match(root.querySelector('#wifi-survey').textContent, /ms busy.*ms active/);
+    assert.equal(root.querySelector('#wifi-interval').textContent.replace(',', '.'), interval);
   }
   for (const [busy_pct, label] of [[1e-8, '<0.001%'], [99.999999, '>99.999%'], [100/3, '33.333%']]) {
     await show({ busy_pct });
@@ -2318,7 +2320,7 @@ test('whole-radio intervals stay independent of frequency, busy time and power',
   assert.equal(root.activeElement.id, 'wifi-title');
   const bars = () => [...get('wifi-radio-bars').querySelectorAll('meter')];
   assert.deepEqual(bars().map(bar => [bar.value, bar.max]), [[123, 1000], [0, 1000], [45, 1000]]);
-  assert.match(get('wifi-method').textContent, /No scan requested/);
+  assert.match(get('wifi-method').textContent, /driver recorded time spent scanning.*didn’t request a scan/);
   assert.doesNotMatch(get('wifi-radio-note').textContent + get('wifi-empty').textContent, /scan/i);
   for (const change of [{ elapsed: 40000 }, { rx: true }, { scan: -1 }, { tx: 1001 }, { busy: 1 }]) {
     iface.radio_times_ms = { ...times, ...change };
@@ -2343,14 +2345,14 @@ test('channel scanning and whole-radio scanning use independent intervals and ex
   await tick();
   const get = id => root.getElementById(id);
   const bar = id => get(id).querySelector('meter');
-  assert.match(get('overview-wifi-plot').textContent, /Scanning on channel/);
+  assert.match(get('overview-wifi-plot').textContent, /Time on this channel.*Scan time/s);
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(get('measure-power').textContent, 'No report');
   get('go-sources').click();
   assert.equal(bar('wifi-airtime').getAttribute('aria-valuetext'), '0 ms of 500 ms active');
   assert.equal(bar('wifi-radio').value, 45);
   assert.equal(bar('wifi-radio').max, 1000);
-  assert.match(get('wifi-method').textContent, /no scan requested/i);
+  assert.match(get('wifi-method').textContent, /driver recorded time spent scanning.*didn’t request a scan/i);
   for (const change of [{ scan: 501 }, { scan: true }, { scan: -1 }, { active: 0 }, { tx: 5 }]) {
     survey.channel_scan_ms = { active: 500, scan: 25, ...change };
     poll();
@@ -2372,6 +2374,46 @@ test('channel scanning and whole-radio scanning use independent intervals and ex
   await tick();
   assert.equal(bar('wifi-airtime'), null);
   assert.equal(bar('wifi-radio'), null);
+});
+
+test('Wi-Fi time labels keep millisecond precision and distinguish a past scan from a request', async t => {
+  const { poll } = controlTimers(t);
+  const survey = { frequency_mhz: 5180, channel_scan_ms: { active: 10001, scan: 4213 } };
+  const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [survey],
+    radio_times_ms: { elapsed: 39999, scan: 0 } };
+  const source = { id: 'relay', state: 'waiting', backend: 'nl80211', interfaces: [iface] };
+  const { root, setViewer } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const meter = id => get(id).querySelector('meter');
+  assert.equal(meter('overview-wifi-plot').getAttribute('aria-valuetext'), '4.213 s of 10.001 s active');
+  assert.equal(meter('wifi-airtime').getAttribute('aria-label'), 'Scan time on this channel');
+  assert.equal(meter('wifi-radio').getAttribute('aria-label'), 'Scan time across the radio');
+  assert.equal(meter('wifi-radio').getAttribute('aria-valuetext'), '0 ms in 39.999 s elapsed');
+  assert.match(get('wifi-method').textContent, /driver recorded time spent scanning/);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  await tick();
+  for (const id of ['overview-wifi-plot', 'wifi-airtime']) {
+    assert.equal(meter(id).value, 4213);
+    assert.equal(meter(id).max, 10001);
+    assert.equal(meter(id).getAttribute('aria-valuetext'), '4,213 s of 10,001 s active');
+    assert.equal(get(id).querySelector('.bar-detail').textContent, '4,213 s');
+  }
+  for (const scan of [0, -1, 10002, '1']) {
+    survey.channel_scan_ms.scan = scan;
+    poll();
+    await tick();
+    assert.equal(get('wifi-airtime').hidden, scan !== 0);
+    assert.doesNotMatch(get('wifi-method').textContent, /recorded time spent scanning/);
+    assert.match(get('wifi-method').textContent, /without requesting a scan/);
+  }
+  source.state = 'stale';
+  poll();
+  await tick();
+  for (const id of ['wifi-airtime', 'wifi-radio']) {
+    assert.equal(get(id).hidden, true);
+    assert.equal(get(id).textContent.trim(), '');
+  }
 });
 
 test('channel counters do not imply primary busy time or signal power', async t => {
@@ -3285,7 +3327,7 @@ test('labels direct kernel collection without presenting missing cache as a clea
   const snapshot = { ...empty, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'radio-3', state: 'waiting', channels: [] }] }] };
   const { root } = mount(t, () => snapshot);
   await tick();
-  assert.match(root.querySelector('#wifi-method').textContent, /Linux Wi-Fi driver.*no scan/i);
+  assert.match(root.querySelector('#wifi-method').textContent, /Linux Wi-Fi driver.*without requesting a scan/i);
   assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent results by channel.');
   assert.equal(root.querySelector('#wifi-table').hidden, true);
 });

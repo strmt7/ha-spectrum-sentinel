@@ -362,7 +362,7 @@ counters on a physical radio.
 
 Linux defines `NL80211_SURVEY_INFO_TIME_SCAN` (attribute 9) for either
 a channel or a whole radio. Only the single in-use frequency contributes
-to **Scanning on channel**. The native reader compares unsigned 64-bit
+to **Scan time** under **Time on this channel**. The native reader compares unsigned 64-bit
 millisecond counts under the same identity, frequency and freshness rules
 as the other channel timers. It does not initiate a scan. A missing, reset
 or implausible scan delta leaves independent receive and transmit times
@@ -410,6 +410,13 @@ A missing channel reading can coexist with these times. Each bar uses the
 elapsed interval. Times may overlap and shared radios can appear under
 multiple interfaces. Do not sum them or infer channel occupancy, interference,
 power or who initiated a scan.
+
+Overview and Radio sources use the same [chart labels](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text).
+Durations of at least one second use [seconds](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/date-time-terms)
+with millisecond precision. For example, 4,213 ms appears as 4.213 s in
+English. A positive scan duration means the driver recorded time spent
+scanning during the interval. It says nothing about whether a scan is
+running now.
 
 ## Wi-Fi reader selection
 
