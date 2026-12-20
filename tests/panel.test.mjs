@@ -5899,34 +5899,70 @@ test('station inactivity is separate from beacon and acknowledgement signal and 
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   const rows = get('wifi-link-rows');
-  assert.match(rows.textContent, /Inactive at check: 0 ms/);
+  assert.match(rows.textContent, /Idle at check: 0 ms/);
   assert.match(get('wifi-link-help').textContent, /since sending or receiving/);
   assert.doesNotMatch(get('wifi-link-help').textContent, /ACK|Chain|Signal/);
   assert.equal(get('measure-signal').textContent, 'No report');
-  for (const [field, expected] of [['beacon_avg_dbm', 'Beacon avg'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'ACK avg']]) {
+  for (const [field, expected] of [['beacon_avg_dbm', 'Beacon average'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'Average ACK']]) {
     local[field] = -71;
     local.inactive_ms = 824;
     await refresh();
     assert.equal(get('measure-signal').textContent, 'View signal');
     assert.equal(get('measure-power').textContent, 'No report');
-    assert.equal(rows.querySelector('[data-link-signal]').cells[1].textContent, expected + ' -71 dBm');
-    assert.match(rows.textContent, /Inactive at check: 824 ms/);
+    const reading = rows.querySelector('[data-link-signal] .link-readings');
+    assert.equal(reading.querySelector('dt').textContent, expected);
+    assert.equal(reading.querySelector('dd').textContent, '-71 dBm');
+    assert.match(rows.textContent, /Idle at check: 824 ms/);
     assert.match(get('wifi-link-help').textContent, /Signal sample times are unknown/);
     assert.equal(get('wifi-link-help').textContent.includes('ACK'), field.startsWith('ack'));
     delete local[field];
   }
   Object.assign(local, { inactive_ms: 2 ** 32, ack_dbm: -129, ack_avg_dbm: false, beacon_avg_dbm: 0.1 });
   await refresh();
-  assert.doesNotMatch(rows.textContent, /Inactive|dBm/);
+  assert.doesNotMatch(rows.textContent, /Idle at check|dBm/);
   assert.equal(get('measure-signal').textContent, 'No report');
   Object.assign(local, { inactive_ms: 201, ack_dbm: -79, state: 'unavailable' });
   await refresh();
-  assert.doesNotMatch(rows.textContent, /Inactive|dBm/);
+  assert.doesNotMatch(rows.textContent, /Idle at check|dBm/);
   report.state = 'stale';
   await refresh();
   assert.equal(rows.childElementCount, 0);
   assert.equal(get('wifi-link-help').textContent, '');
   assert.equal(get('wifi-link-help').hidden, true);
+});
+
+test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusable intervals', async t => {
+  const local = { id: 'radio-1', state: 'reported', tx_retries: 1, tx_failed: 1, retry_delta: 0, failed_delta: 1, window_s: 20 };
+  const report = { state: 'checked', checked_at: empty.at, links: [local] };
+  const { root } = mount(t, () => ({ ...empty, wifi_link: report }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const cells = () => get('wifi-link-rows').firstElementChild.cells;
+  const refresh = async changes => {
+    Object.assign(local, changes);
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.equal(cells()[1].textContent, 'Not reported');
+  assert.match(cells()[2].textContent, /Total: 1 retry · 1 failure.*0 retries · 1 failure in 20 s/);
+  await refresh({ signal_dbm: -127, signal_avg_dbm: 0, tx_retries: 0, tx_failed: 0, failed_delta: 0 });
+  assert.match(cells()[1].textContent, /Last packet -127 dBm.*Average 0 dBm/);
+  assert.match(cells()[2].textContent, /Total: 0 retries · 0 failures.*0 retries · 0 failures in 20 s/);
+  for (const invalid of [-1, 0.5, 1, 2 ** 32, true]) {
+    await refresh({ retry_delta: invalid });
+    assert.doesNotMatch(cells()[2].textContent, /in 20 s/);
+  }
+  await refresh({ retry_delta: 0, interval_reason: 'reset' });
+  assert.match(cells()[2].textContent, /Counter reset/);
+  assert.doesNotMatch(cells()[2].textContent, /in 20 s/);
+  for (const state of ['no_metrics', 'unavailable', 'ambiguous', 'no_association']) {
+    await refresh({ state });
+    assert.equal(cells()[1].textContent, 'Unavailable');
+    assert.equal(cells()[2].textContent, 'Unavailable');
+    assert.equal(get('measure-signal').textContent, 'No report');
+  }
+  await refresh({ state: 'reported', tx_retries: undefined, tx_failed: null, interval_reason: 'no_counters' });
+  assert.equal(cells()[2].textContent, 'Not reported');
 });
 
 test('sparse chain signals link to the right local driver row and disappear on expiry', async t => {
@@ -5947,8 +5983,8 @@ test('sparse chain signals link to the right local driver row and disappear on e
   const selected = root.querySelector('[data-link-signal]');
   assert.equal(selected.cells[1].headers, 'link-signal');
   assert.equal(selected.cells[1].dataset.label, 'Received signal');
-  assert.deepEqual([...selected.cells[1].children].map(el => el.textContent),
-    ['Chain 0 · Last -64 dBm · Avg -68 dBm', 'Chain 3 · Avg -75 dBm']);
+  assert.deepEqual([...selected.cells[1].querySelectorAll('dl > div')].map(el => el.textContent),
+    ['Chain 0 latest -64 dBm', 'Chain 0 average -68 dBm', 'Chain 3 average -75 dBm']);
   const chain = local.chains[0];
   for (const invalid of [[chain, chain], [{ index: 4, signal_dbm: -1 }], [{ index: 1, signal_dbm: 128 }], Array(5).fill(chain)]) {
     local.chains = invalid;
@@ -5989,7 +6025,7 @@ test('shows passive driver link counts and hides stale readings without assignin
   assert.doesNotMatch(table.textContent, /MHz|Primary frequency/);
   assert.match(table.textContent, /-64 dBm.*-69 dBm/);
   assert.match(table.textContent, /7 retries.*0 failures.*20 s/);
-  assert.match(table.textContent, /no cached association/i);
+  assert.match(table.textContent, /no connection in the driver cache/i);
   assert.match(table.textContent, /Counter reset or wrapped/);
   assert.doesNotMatch(table.textContent, /private/);
   assert.equal(table.querySelector('img'), null);

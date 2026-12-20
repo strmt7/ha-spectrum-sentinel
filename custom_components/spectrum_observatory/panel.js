@@ -254,13 +254,12 @@
   const scanStates = new Map([['scanning', 'Scanning'], ['not_scanning', 'Not scanning'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);
 
-  function scannerDetails(fmt, row) {
+  function measurementList(className) {
     const list = element('dl', '');
-    list.className = 'scanner-details';
-    if (!row.source) return list;
+    list.className = className;
 
     function field(name, value) {
-      if (!value) return;
+      if (value == null || value === '') return;
       const pair = element('div', '');
       const reading = element('dd', '');
       reading.append(value);
@@ -269,6 +268,12 @@
       return pair;
     }
 
+    return { list, field };
+  }
+
+  function scannerDetails(fmt, row) {
+    const { list, field } = measurementList('scanner-details');
+    if (!row.source) return list;
     field('Requested mode', bleModes.get(row.requested_mode));
     field('Mode at check', bleModes.get(row.mode));
     field('Activity', scanStates.get(row.scan_state));
@@ -952,9 +957,12 @@
       #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
       #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
       .scanner-details { margin: .4rem 0 0; font-size: .92rem; font-variant-numeric: tabular-nums; }
-      .scanner-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; padding-block: .16rem; }
-      .scanner-details dt { color: var(--muted); }
-      .scanner-details dd { margin: 0; }
+      :is(.scanner-details, .link-readings) > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; padding-block: .16rem; }
+      :is(.scanner-details, .link-readings) dt { color: var(--muted); }
+      :is(.scanner-details, .link-readings) dd { margin: 0; }
+      .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
+      .link-readings dd { font-weight: 600; }
+      .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
@@ -1257,14 +1265,14 @@
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
-            <p class="muted subtle">The driver counts events on each connection. You can’t use these counts to measure packet loss or signal power.</p>
+            <p class="muted subtle">The driver counts retries and failed transmissions. You can’t use these counts to measure packet loss or signal power.</p>
             <p id="wifi-link-help" class="muted capture-note" hidden></p>
             <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
             <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
               <table role="table"><thead role="rowgroup"><tr role="row">
                 <th id="link-radio" scope="col" role="columnheader">Radio</th>
                 <th id="link-signal" scope="col" role="columnheader">Received signal</th>
-                <th id="link-counters" scope="col" role="columnheader">TX counters</th>
+                <th id="link-counters" scope="col" role="columnheader">Transmit counts</th>
               </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
             </div>
           </section>
@@ -1559,28 +1567,45 @@
     }
     return reports;
   }
-  function linkSignals(fmt, row) {
+  function linkSignals(row) {
     if (row?.state !== 'reported') return [];
-    const levels = item => [
-      boundedInt(item.signal_dbm, -128, 127) ? 'Last ' + fmt.dbm(item.signal_dbm) : '',
-      boundedInt(item.signal_avg_dbm, -128, 127) ? 'Avg ' + fmt.dbm(item.signal_avg_dbm) : '',
-    ].filter(Boolean).join(' · ');
-    const overall = levels(row);
-    const lines = overall ? [overall] : [];
-    for (const [key, label] of [['beacon_avg_dbm', 'Beacon avg'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'ACK avg']]) {
-      if (boundedInt(row[key], -128, 127)) lines.push(label + ' ' + fmt.dbm(row[key]));
-    }
-    if (!Array.isArray(row.chains) || row.chains.length > 4) return lines;
+    const readings = [];
+    const add = (name, value) => {
+      if (boundedInt(value, -128, 127)) readings.push([name, value]);
+    };
+    add('Last packet', row.signal_dbm);
+    add('Average', row.signal_avg_dbm);
+    add('Beacon average', row.beacon_avg_dbm);
+    add('Last ACK', row.ack_dbm);
+    add('Average ACK', row.ack_avg_dbm);
+    if (!Array.isArray(row.chains) || row.chains.length > 4) return readings;
     const chains = new Map();
     for (const chain of row.chains) {
-      if (!boundedInt(chain?.index, 0, 3) || chains.has(chain.index)) return lines;
-      chains.set(chain.index, levels(chain));
+      if (!boundedInt(chain?.index, 0, 3) || chains.has(chain.index)) return readings;
+      chains.set(chain.index, chain);
     }
-    for (const [index, reading] of [...chains].sort(([a], [b]) => a - b)) {
-      if (reading) lines.push('Chain ' + index + ' · ' + reading);
+    for (const [index, chain] of [...chains].sort(([a], [b]) => a - b)) {
+      add('Chain ' + index + ' latest', chain.signal_dbm);
+      add('Chain ' + index + ' average', chain.signal_avg_dbm);
     }
-    return lines;
+    return readings;
   }
+
+  function transmitCounts(fmt, retries, failures) {
+    const parts = [];
+    if (boundedInt(retries, 0, 0xffffffff)) parts.push(fmt.num(retries) + (retries === 1 ? ' retry' : ' retries'));
+    if (boundedInt(failures, 0, 0xffffffff)) parts.push(fmt.num(failures) + (failures === 1 ? ' failure' : ' failures'));
+    return parts.join(' · ');
+  }
+  function transmitInterval(fmt, row) {
+    if (row.interval_reason || !Number.isFinite(row.window_s) || row.window_s <= 0) return '';
+    for (const [delta, total] of [[row.retry_delta, row.tx_retries], [row.failed_delta, row.tx_failed]]) {
+      if (delta != null && (!boundedInt(total, 0, 0xffffffff) || !boundedInt(delta, 0, total))) return '';
+    }
+    const change = transmitCounts(fmt, row.retry_delta, row.failed_delta);
+    return change ? change + ' in ' + fmt.duration(row.window_s) : '';
+  }
+
   function wifiAirtime(survey, backend) {
     if (!survey || typeof survey !== 'object') return null;
     if ('channel_scan_ms' in survey && backend !== 'nl80211') return null;
@@ -1815,7 +1840,7 @@
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
     const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
-    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(fmt, row).length));
+    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
     const measurements = {
       busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
@@ -3782,26 +3807,24 @@
       this.#text('wifi-link-status', notices.join(' '));
       const reported = rows.filter(row => row.state === 'reported');
       const help = [
-        reported.some(row => linkSignals(this.#fmt, row).length) ? 'Signal sample times are unknown.' : '',
-        reported.some(row => boundedInt(row.inactive_ms, 0, 0xffffffff)) ? 'Inactivity counts time since sending or receiving.' : '',
-        reported.some(row => boundedInt(row.ack_dbm, -128, 127) || boundedInt(row.ack_avg_dbm, -128, 127)) ? 'ACK means acknowledgement.' : '',
-        reported.some(row => Array.isArray(row.chains) && row.chains.length) ? 'Chain numbers identify receive paths on one adapter.' : '',
+        reported.some(row => linkSignals(row).length) ? 'Signal sample times are unknown. Readings may predate the check.' : '',
+        reported.some(row => boundedInt(row.inactive_ms, 0, 0xffffffff)) ? 'Idle time counts milliseconds since sending or receiving data.' : '',
+        reported.some(row => boundedInt(row.ack_dbm, -128, 127) || boundedInt(row.ack_avg_dbm, -128, 127)) ? 'An ACK confirms receipt of a transmission.' : '',
+        reported.some(row => Array.isArray(row.chains) && row.chains.length) ? 'Each chain is a separate receive path on the same adapter.' : '',
       ].filter(Boolean);
       this.$('wifi-link-help').hidden = !help.length;
       this.#text('wifi-link-help', help.join(' '));
       const linkStates = {
-        reported: 'Reported', no_metrics: 'No metrics reported', no_association: 'No cached association',
-        ambiguous: 'Ambiguous or multi-link association', unavailable: 'Not accessible',
+        no_metrics: 'The driver returned no readings.', no_association: 'No connection in the driver cache.',
+        ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
       const intervalReasons = new Map([
         ['baseline', 'Waiting for a comparable reading.'],
-        ['no_counters', 'Driver supplied no transmit counters.'],
         ['unknown_identity', 'Association or channel unconfirmed.'],
         ['gap', 'Previous reading expired.'],
         ['changed', 'Association or channel changed.'],
         ['reset', 'Counter reset or wrapped.'],
       ]);
-      const txSummary = (retries, failures) => [Number.isFinite(retries) ? `${this.#fmt.num(retries)} retries` : '', Number.isFinite(failures) ? `${this.#fmt.num(failures)} failures` : ''].filter(Boolean).join(' · ');
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const radio = element('td', row.id);
@@ -3809,25 +3832,28 @@
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
           if (row.relay) radio.append(element('div', 'Check started ' + this.#fmt.time(row.at)));
         }
-        const note = element('div', linkStates[row.state] ?? 'Unknown');
-        note.className = 'muted';
-        radio.append(note);
-        if (row.state === 'reported' && boundedInt(row.inactive_ms, 0, 0xffffffff)) {
-          radio.append(element('div', 'Inactive at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
+        const valid = row.state === 'reported';
+        if (!valid) {
+          const note = element('div', linkStates[row.state] ?? 'Connection status unknown.');
+          note.className = 'muted';
+          radio.append(note);
+        } else if (boundedInt(row.inactive_ms, 0, 0xffffffff)) {
+          radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
-        const signals = linkSignals(this.#fmt, row);
-        const signal = element('td', signals.length ? '' : '—');
-        if (signals.length) tr.dataset.linkSignal = '';
-        signal.append(...signals.map(line => element('div', line)));
-        const totals = txSummary(row.tx_retries, row.tx_failed);
-        const counters = element('td', totals ? `Total: ${totals}` : '—');
-        const delta = txSummary(row.retry_delta, row.failed_delta);
-        if (delta && Number.isFinite(row.window_s)) {
-          const interval = element('div', `${delta} in ${this.#fmt.duration(row.window_s)}`);
-          interval.className = 'muted';
-          counters.append(interval);
-        } else if (intervalReasons.has(row.interval_reason)) {
-          const explanation = element('div', intervalReasons.get(row.interval_reason));
+        const signals = linkSignals(row);
+        const missing = valid ? 'Not reported' : 'Unavailable';
+        const signal = element('td', signals.length ? '' : missing);
+        if (signals.length) {
+          tr.dataset.linkSignal = '';
+          const { list, field } = measurementList('link-readings');
+          for (const [name, level] of signals) field(name, this.#fmt.dbm(level));
+          signal.append(list);
+        }
+        const totals = valid ? transmitCounts(this.#fmt, row.tx_retries, row.tx_failed) : '';
+        const counters = element('td', totals ? 'Total: ' + totals : missing);
+        const detail = totals && (transmitInterval(this.#fmt, row) || intervalReasons.get(row.interval_reason));
+        if (detail) {
+          const explanation = element('div', detail);
           explanation.className = 'muted';
           counters.append(explanation);
         }

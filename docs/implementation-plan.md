@@ -1013,6 +1013,13 @@ missing saved results and a current count without chart history.
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.
 
+Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).
+The last packet, beacon average, acknowledgements and receive chains stay
+separate. Idle time describes traffic at the check and cannot date a signal
+sample. A missing counter stays distinct from a reported zero. A change
+requires a positive interval and a matching total for each counter.
+
 If an account loses administrator access, the panel replaces all five
 tabs with a single sign-in message. Following the [W3C guidance on keyboard
 focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/),

@@ -488,7 +488,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const row = region.querySelector('[data-link-signal]');
   const box = row.getBoundingClientRect();
   if (root.activeElement !== region || !row.textContent.includes('Relay studio-upstairs') ||
-      !row.textContent.includes('Check started') || !row.textContent.includes('ACK avg -71 dBm') ||
+      !row.textContent.includes('Check started') || !row.textContent.includes('Average ACK -71 dBm') ||
       !row.textContent.includes('2 retries') || !region.textContent.includes('Home Assistant') ||
       box.top < 40 || box.bottom > innerHeight + 1 || region.scrollWidth > region.clientWidth + 1 ||
       [...row.cells].some(cell => cell.scrollWidth > cell.clientWidth + 1))
@@ -512,11 +512,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const row = region.querySelector('[data-link-signal]');
   const box = row.getBoundingClientRect();
   const bounds = region.getBoundingClientRect();
-  if (root.activeElement !== region || !row.textContent.includes('Chain 3 · Avg -75 dBm') ||
-      !row.textContent.includes('Chain 0 · Last -64 dBm') ||
-      !row.textContent.includes('Inactive at check: 824 ms') || !row.textContent.includes('Beacon avg -70 dBm') ||
-      !row.textContent.includes('Last ACK -63 dBm') || !row.textContent.includes('ACK avg -66 dBm') ||
+  if (root.activeElement !== region || !row.textContent.includes('Chain 3 average -75 dBm') ||
+      !row.textContent.includes('Chain 0 latest -64 dBm') ||
+      !row.textContent.includes('Idle at check: 824 ms') || !row.textContent.includes('Beacon average -70 dBm') ||
+      !row.textContent.includes('Last ACK -63 dBm') || !row.textContent.includes('Average ACK -66 dBm') ||
       !root.querySelector('#wifi-link-help').textContent.includes('Signal sample times are unknown') ||
+      row.cells[2].textContent !== 'Not reported' || row.querySelectorAll('.link-readings dd').length !== 6 ||
+      [...row.querySelectorAll('.link-readings dd')].some(value => value.scrollWidth > value.clientWidth + 1) ||
       document.documentElement.scrollWidth > innerWidth + 1 || region.scrollWidth > region.clientWidth + 1 ||
       box.top < Math.max(40, bounds.top) - 1 || box.bottom > Math.min(innerHeight, bounds.bottom) + 1)
     return next('Local link row clipped or shortcut missed');
