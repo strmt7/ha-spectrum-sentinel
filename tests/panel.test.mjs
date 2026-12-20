@@ -927,6 +927,8 @@ test('sensor bars open the matching report and return by alias across polling an
     filter.value = term;
     filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
   };
+  search('unknown');
+  assert.ok(get('paths-note').hidden);
   search('signal 2');
   get('sensor-toggle').click();
   assert.match(button().getAttribute('aria-label'), /HA signal 10, -60 dBm/);
@@ -938,6 +940,10 @@ test('sensor bars open the matching report and return by alias across polling an
   assert.equal(root.activeElement, current());
   assert.match(current().textContent, /HA signal 10.*-60 dBm.*Received by Home Assistant 10 s ago/);
   assert.match(current().querySelector('.sensor-at').textContent, /GMT|UTC/);
+  assert.equal(current().querySelector('.path-guide'), null);
+  assert.match(get('paths-note').textContent, /Sensors can repeat.*frequency/);
+  assert.equal(current().getAttribute('aria-describedby'), 'paths-note');
+  assert.equal(current().cells[3].lastElementChild.className, 'sensor-back');
   current().querySelector('.sensor-back').focus();
   paths = pathView({...rows[3],signal_dbm:-72}, ...rows.slice(0,3));
   await timers.advance(1);
@@ -948,8 +954,13 @@ test('sensor bars open the matching report and return by alias across polling an
   assert.equal(root.activeElement, button());
   assert.equal(current(), null);
   assert.equal(get('sensor-toggle').getAttribute('aria-expanded'), 'true');
+  get('sensor-toggle').click();
+  assert.equal(button().closest('li').hidden, false);
+  paths = pathView(...rows);
   await timers.advance(1);
   assert.equal(root.activeElement, button());
+  assert.equal(get('sensor-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(button().closest('li').hidden, false);
   search('signal 1');
   button().click();
   assert.equal(filter.value, 'signal 1');
@@ -6581,7 +6592,7 @@ test('receiver paths show only reported finite HA signal strength without implyi
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(root.querySelector('#trace path.current'), null);
   assert.equal(root.querySelector('#signal-status').textContent, '1 signal sensor is reporting');
-  assert.match(root.querySelector('#signal-detail').textContent, /Higher dBm values mean stronger signals/);
+  assert.match(root.querySelector('#signal-detail').textContent, /same sensor.*−60\s*dBm is stronger than −80\s*dBm/);
 
   paths = pathView(
     { ...report, state: 'stale', method: 'iw' },

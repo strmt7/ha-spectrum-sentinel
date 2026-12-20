@@ -1116,7 +1116,8 @@ Each sensor number opens its own report in the existing snapshot. A
 [button moves focus](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 to that row. **Back to sensors** and Escape return by alias even if the
 rows changed order. Duplicate aliases cannot identify a report. The
-phone and desktop checks follow the fourth sensor and return to it.
+phone and desktop checks follow the fourth sensor and return to it. They
+also select a different sensor directly on its bar by touch or mouse.
 
 [Receiver reports](mesh-diagnostics.md#checking-setup) separate saved readings
 from the [Home Assistant entry state](https://contributors.home-assistant.io/core/integrations/config-entries/).

@@ -224,7 +224,6 @@
     ['ble_cache', 'See Bluetooth history for recent signal readings.'],
     ['ble_scanner', 'The selected report can be older than the scanner check.'],
     ['mesh_cache', 'Home Assistant checked for updates. Device readings can be older.'],
-    ['ha_signal', 'A sensor can repeat a reading. Its report time can be later than the measurement. It doesn’t show which frequencies were in use.'],
     ['radio_metrics', 'No matching readings are available for this report.'],
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
@@ -905,10 +904,14 @@
         text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
       }
       #sensor-readings button { min-height: 0; display: block; }
-      #sensor-readings button::after { content: ""; position: absolute; inset: 0; }
+      #sensor-readings button:active { translate: none; }
+      #sensor-readings button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
       .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; }
+      #coverage-rows [data-current-signal] td[headers="path-evidence"] .muted {
+        color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;
+      }
       #sensor-toggle, #radio-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
       #sensor-toggle:hover, #radio-toggle:hover { text-decoration: underline; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
@@ -1374,6 +1377,9 @@
         #coverage-rows :is(td:first-child, td.mesh-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
+        #coverage-rows [data-current-signal] .sensor-at,
+        #coverage-rows [data-current-signal] .sensor-back { margin-inline-start: calc(-1 * var(--label-width)); }
+        #coverage-rows [data-current-signal] .sensor-at { font-size: .85rem; }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
         #coverage-rows .scanner-row td:nth-child(2)::before { position: static; display: block; }
       }
@@ -1490,7 +1496,7 @@
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
-                  <p class="muted">Select a sensor to see when Home Assistant received its report. The reading itself may be older.</p>
+                  <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
                   <p class="muted" id="sensor-note"></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
@@ -2555,7 +2561,7 @@
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
-      return [summary, 'Higher dBm values mean stronger signals. For example, −60 dBm is stronger than −80 dBm.', 'quiet'];
+      return [summary, 'On the same sensor, −60 dBm is stronger than −80 dBm.', 'quiet'];
     }
     if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'These times cover the whole radio, including scans started by other apps.', 'quiet'];
     if (model.surveySource) {
@@ -4415,16 +4421,15 @@
       back.type = 'button';
       back.className = 'sensor-back';
       back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
-      row.querySelector('.path-guide').append(back);
       const stamp = this.#fmt.stamp(Number(row.dataset.reportAt), this.#fmt.dated, '');
       if (stamp) row.cells[3].append(Object.assign(element('div', stamp), { className: 'sensor-at' }));
+      row.cells[3].append(back);
       return back;
     }
 
     #returnToSensor(alias) {
       this.#showPage('overview');
-      if (!this.#sensorButton(alias)) this.#showSensors(true);
-      const target = this.#sensorButton(alias) ?? this.$('go-sources');
+      const target = this.#sensorTarget(alias);
       target.focus({ preventScroll: true });
       target.scrollIntoView?.({ block: 'center' });
     }
@@ -4663,9 +4668,11 @@
         : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
     }
 
-    #sensorButton(alias) {
-      return Array.from(this.$('sensor-readings').querySelectorAll('button'))
-        .find(button => button.dataset.sensor === alias && !button.closest('[hidden]'));
+    #sensorTarget(alias) {
+      const button = Array.from(this.$('sensor-readings').querySelectorAll('button'))
+        .find(item => item.dataset.sensor === alias);
+      if (button?.closest('li').hidden) this.#showSensors(true);
+      return button ?? this.$('go-sources');
     }
 
     #sensorPreview(rows, now) {
@@ -4690,7 +4697,7 @@
         return mark;
       }));
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
-      if (focused) (this.#sensorButton(focused) ?? this.$('go-sources')).focus({ preventScroll: true });
+      if (focused) this.#sensorTarget(focused).focus({ preventScroll: true });
     }
 
     #showSensors(expanded) {
@@ -5638,6 +5645,9 @@
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
       if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
+      if (table.querySelector('[data-current-signal]:not([hidden])')) {
+        notes.push('Sensors can repeat an older reading. Signal strength alone can’t tell you the frequency.');
+      }
       this.#text('paths-note', notes.join(' '));
       this.$('paths-note').hidden = !notes.length;
       this.#meshActions(table);
@@ -5664,6 +5674,7 @@
         const tr = element('tr', '');
         tr.dataset.pathKind = row.kind;
         const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
+        const validSignal = currentSignal(row);
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         const source = element('td', label ?? pathScope.get(row.scope));
         // A shared alias alone cannot identify a radio sample in this snapshot.
@@ -5681,7 +5692,7 @@
             facts.append(element('span', text), ' ');
           }
           source.append(facts);
-        } else {
+        } else if (!validSignal) {
           const guide = element('div', pathGuide(this.#fmt, row, controller));
           guide.className = 'muted path-guide';
           if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row);
@@ -5696,9 +5707,9 @@
             detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
           }
         }
-        const validSignal = currentSignal(row);
         if (validSignal) {
           tr.dataset.currentSignal = row.source;
+          tr.setAttribute('aria-describedby', 'paths-note');
           tr.dataset.reportAt = String(row.at);
         }
         if (row.kind === 'ha_signal') detail = validSignal ? this.#fmt.dbm(row.signal_dbm) : '';
@@ -6232,7 +6243,7 @@
         : noiseOnly ? this.$('noise-title').textContent
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Sensor numbers keep your device names private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+      this.#text('trend-note', sensorOnly ? 'Choose a sensor number to open its report. Device names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();

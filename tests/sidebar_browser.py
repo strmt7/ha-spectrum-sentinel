@@ -861,7 +861,11 @@ requestAnimationFrame(() => {
     )
     if not isinstance(position, list):
         raise AssertionError(f"{chart} target obscured at {width}px: {position}")
-    x, y = position
+    return select_at(post, width, *position)
+
+
+def select_at(post, width, x, y):
+    """Press and release at a measured viewport position."""
     pointer = "touch" if width < 700 else "mouse"
     post(
         "/actions",
@@ -1616,6 +1620,33 @@ def check_sensor_report(post, width, capture=None):
     ):
         raise AssertionError(f"Sensor comparison lost keyboard focus at {width}px")
     print(f"PASS: keyboard sensor report and return at {width} CSS pixels")
+    position = post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const meter = root.querySelector('#sensor-readings li:nth-child(6) meter');
+        meter.scrollIntoView({block:'center', behavior:'instant'});
+        const box = meter.getBoundingClientRect();
+        return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
+    """,
+            "args": [],
+        },
+    )
+    pointer = select_at(post, width, *position)
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        return root.activeElement?.dataset.currentSignal === 'HA signal 6' &&
+          root.activeElement.textContent.includes('-55 dBm');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"{pointer} missed the sixth sensor bar at {width}px")
+    print(f"PASS: sensor bar by {pointer} at {width} CSS pixels")
 
 
 def check_reconnect(post, width):
