@@ -187,8 +187,8 @@ function verify() {
       !Array.from(root.querySelectorAll('#waterfall path.heat')).some(path => pathDrawn(path, 'fill')))) return fail('Missing live traces');
   if (tab === 'spectrum') {
     const waterfall = root.querySelector('#waterfall');
-    const ages = [...waterfall.querySelectorAll('text')].filter(el => el.textContent.endsWith('s ago'));
-    if (ages.map(el => el.textContent).join('/') !== '0 s ago/54 s ago' ||
+    const ages = [...waterfall.querySelectorAll('text[data-age]')];
+    if (ages.map(el => el.textContent).join('/') !== 'just now/54 s ago' ||
         ages.some(el => el.getBBox().x < 0)) return fail('Waterfall age missing or clipped');
     const trace = root.querySelector('#trace path.current');
     const points = trace.getAttribute('d').slice(1).split('L').map(pair => pair.split(',').map(Number));

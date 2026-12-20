@@ -1045,6 +1045,12 @@ The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
 
+Compare the [check and report times](receiver-paths.md) on Radio sources.
+A new check can still show an older reading. Home Assistant's
+[last reported time](https://www.home-assistant.io/docs/configuration/state_object/)
+records a state write, even if the value stayed the same. On Spectrum, select
+a waterfall row to read its age to the nearest second.
+
 On Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh below the filter
 only when the corresponding rows are visible.

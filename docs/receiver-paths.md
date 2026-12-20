@@ -73,6 +73,11 @@ transport rows. Stale rows drop counts and measurements.
 
 **As of** distinguishes a local cache/driver check, a reported relay check,
 measurement time, and the end of a survey. These times are not interchangeable.
+For example, **Checked just now** and **Selected report received 47 s ago**
+can both be true. Home Assistant just checked the cache. The Bluetooth report
+was already there. Times are relative to the last panel update. If a timestamp
+is ahead of Home Assistant, check the clocks before comparing readings.
+
 An unavailable, disabled, stale, or unlisted path does not mean the airwaves
 are clear. The separate receiver watch and sustained-power alert are unchanged.
 

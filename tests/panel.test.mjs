@@ -2515,7 +2515,16 @@ test('shows driver frequencies even with an empty cache, without implying RF cov
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.equal(root.querySelector('#wifi-hardware').hidden, false);
-  assert.match(root.querySelector('#wifi-hardware-status').textContent, /not measured/i);
+  const status = root.querySelector('#wifi-hardware-status');
+  assert.match(status.textContent, /checked the adapter 4 s ago.*not measured/i);
+  snapshot.wifi_hardware.checked_at = empty.at + 1;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(status.textContent, /^Timestamp is ahead of Home Assistant\./);
+  snapshot.wifi_hardware.checked_at = null;
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(status.textContent, /^Time unknown\./);
   assert.match(root.querySelector('#wifi-hardware-rows').textContent, /6 GHz.*9.*9/);
   assert.match(root.querySelector('#wifi-empty').textContent, /No recent Wi-Fi results/i);
   assert.equal(root.querySelector('#wifi-table').hidden, true);
@@ -2556,8 +2565,9 @@ test('waterfall ages include delay since the last frame and reserve space for th
   const waterfall = [1200, 900, 600, 0].map(seconds => ({ at: frame.measured_at - seconds, values_db }));
   const { root } = mount(t, () => ({ ...live, at: frame.measured_at + 7, power: { ...frame, waterfall } }), {}, false, 'spectrum');
   await tick();
-  const ages = Array.from(root.querySelectorAll('#waterfall text')).filter(el => el.textContent.endsWith('s ago'));
-  assert.deepEqual(ages.map(el => el.textContent), ['7 s ago', '1207 s ago']);
+  const ages = Array.from(root.querySelectorAll('#waterfall text[data-age]'));
+  assert.deepEqual(ages.map(el => el.textContent), ['7 s ago', '20 min ago']);
+  assert.equal(ages[1].getAttribute('aria-label'), '20 min 7 s ago');
   assert.ok(ages.every(el => Number(el.getAttribute('x')) >= 65));
   const trace = root.querySelector('#trace .cursor');
   assert.equal(Number(trace.dataset.axis.split(',')[0]), Number(ages[0].getAttribute('x')) + 5);
@@ -2626,7 +2636,7 @@ test('waterfall selection follows report time through new frames and shows expir
     report.value = String(at);
     report.dispatchEvent(new dom.window.Event('change'));
   };
-  assert.match(get('heat-reading').textContent, /0 s ago.*mean -42 dBFS/);
+  assert.match(get('heat-reading').textContent, /just now.*mean -42 dBFS/);
   const top = Number(get('heat-point').getAttribute('cy'));
   select(old.at);
   assert.ok(Number(get('heat-point').getAttribute('cy')) > top);
@@ -3793,7 +3803,7 @@ test('signal coverage selects the named Bluetooth scanner and clears when its re
   assert.match(link.getAttribute('aria-label'), /Bluetooth scanner signal/);
   link.click();
   assert.equal(root.activeElement.id, 'paths-table');
-  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*Selected report received 60 s ago.*-65 dBm/);
+  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*Selected report received 1 min ago.*-65 dBm/);
   assert.equal(get('measure-power').textContent, 'No report');
   get('tab-overview').click();
   link.focus();
@@ -4529,6 +4539,27 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   setViewer({ id: 'other-viewer', is_admin: false });
   await tick();
   assert.equal(rows.childElementCount, 0);
+});
+
+test('receiver times distinguish the Home Assistant update, check and reading', async t => {
+  const report = { kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report', signal_dbm: -67 };
+  const scanner = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', at: empty.at };
+  const paths = pathView(
+    { ...report, source: 'HA signal 1', at: empty.at + 0.1 },
+    { ...report, source: 'HA signal 2', at: empty.at - 90061 },
+    { ...scanner, source: 'BLE scanner 1', check_age_s: 0, selected_age_s: 47 },
+    { ...scanner, source: 'BLE scanner 2', check_age_s: -1, selected_age_s: 60.01 },
+    { kind: 'mesh_cache', scope: 'ha_mesh', basis: 'cache_check', state: 'reported', at: empty.at, check_age_s: null },
+  );
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const rows = [...root.querySelector('#coverage-rows').children];
+  assert.deepEqual(rows.map(row => row.cells[3].textContent), [
+    'Timestamp is ahead of Home Assistant', 'Received by Home Assistant 1 d 1 h 1 min 1 s ago',
+    'Checked just now', 'Time unknown', 'Time unknown',
+  ]);
+  assert.match(rows[2].textContent, /Selected report received 47 s ago/);
+  assert.doesNotMatch(rows[3].textContent, /Selected report received/);
 });
 
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {

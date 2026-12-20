@@ -417,7 +417,7 @@
       const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
       const readings = fresh ? metricLabels(row.metrics, hasWindow) : [];
       if (fresh && !readings.length) continue;
-      const timing = [row.measured_at > data.at ? 'Source clock ahead' : age(row.measured_at, data.at)];
+      const timing = [age(row.measured_at, data.at)];
       if (hasWindow) timing.push((seconds < 1 ? fformat.format(seconds * 1000) + ' ms' : fformat.format(seconds) + ' s') + ' window');
       reports.push({ id: row.id, medium: row.medium, fresh, channel, readings, timing });
     }
@@ -1730,7 +1730,26 @@
     return ['No live spectrum data', 'You only need a separate receiver for live spectrum.', 'quiet'];
   }
   const shortFreq = hz => fformat.format(hz / 1e6);
-  const age = (at, now) => Number.isFinite(at) ? `${Math.round(Math.max(0, now - at))} s ago` : '—';
+  // Compare with the snapshot, never the browser clock. Check ages can also
+  // come directly from Home Assistant's monotonic clock.
+  const ageUnits = [[86400, 'd'], [3600, 'h'], [60, 'min'], [1, 's']];
+  function age(at, now, label = '', { axis = false } = {}) {
+    if (!Number.isFinite(at) || !Number.isFinite(now)) return axis ? '—' : 'Time unknown';
+    if (at > now) return axis ? 'Later' : 'Timestamp is ahead of Home Assistant';
+    const seconds = Math.round(now - at);
+    if (!Number.isSafeInteger(seconds)) return axis ? '—' : 'Time unknown';
+    const prefix = label ? label + ' ' : '';
+    if (!seconds) return prefix + 'just now';
+    const parts = [];
+    let left = seconds;
+    for (const [size, unit] of ageUnits) {
+      const count = Math.floor(left / size);
+      if (count) parts.push(count + ' ' + unit);
+      if (axis && count) break;
+      left %= size;
+    }
+    return prefix + parts.join(' ') + ' ago';
+  }
   const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
   const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
   const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
@@ -2860,7 +2879,7 @@
         this.$('peak-control').hidden = !frame.peak_hold_db;
         const capture = frame.capture_mode === 'continuous' ? 'Continuous capture' : frame.capture_mode === 'burst' ? 'Short capture' : '';
         const window = capture ? `${capture} · ${duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
-        const timing = `${frame.id} · measured ${age(frame.measured_at, data.at)} · ${window}`;
+        const timing = `${frame.id} · ${age(frame.measured_at, data.at, 'Measured')} · ${window}`;
         this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${timing} · ${gapText(frame.missing_windows)} since first report` : timing);
         const bin = this.$('bin');
         bin.max = String(frame.values_db.length - 1);
@@ -3537,7 +3556,7 @@
         return tr;
       }));
       const bands = inventoryRows(hardware);
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant checked the adapter ${age(hardware.checked_at, now)}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
       this.#wifiBands(hardware, bands);
     }
 
@@ -3933,8 +3952,8 @@
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
-            const selected = row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0
-              ? `Selected report received ${age(0, row.selected_age_s)}` : '';
+            const selected = selectedScanner(row)
+              ? age(0, row.selected_age_s, 'Selected report received') : '';
             const signal = scannerSignal(row) ? dbm(row.selected_dbm) : '';
             if (signal) tr.dataset.scannerSignal = '';
             const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
@@ -3977,9 +3996,9 @@
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
         const basis = invalidSignal ? null : pathTime.get(row.basis);
-        const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && Number.isFinite(row.check_age_s) && row.check_age_s >= 0;
-        const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
-          : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
+        const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
+        const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
+          : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
         const status = element('td', invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown');
         if (row.kind === 'mesh_cache') {
           if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
@@ -4054,7 +4073,7 @@
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
       const period = first === last ? fmtTime(last) : `${fmtTime(first)} to ${fmtTime(last)}`;
-      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · newest ${age(last, this.#data.at)}`);
+      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
       if (anchor) {
@@ -4211,7 +4230,8 @@
       for (const f of [0, .5, 1]) chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, shortFreq(frame.start_hz + frame.step_hz * n * f)));
       for (const [i, row] of rows.entries()) {
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
-        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end' }, age(row.at, this.#data.at)));
+        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end',
+          'data-age': '', 'aria-label': age(row.at, this.#data.at) }, age(row.at, this.#data.at, '', { axis: true })));
       }
       chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));
       chart.append(svg('circle', { id: 'heat-point', r: 4, stroke: '#132544', 'stroke-width': 2, fill: '#fff',
