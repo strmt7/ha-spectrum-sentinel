@@ -5,6 +5,30 @@ OBS-1 development record for 17 December 2026. Compare
 The observation maintainer can reproduce this with the [repository checks](../AGENTS.md).
 The fixtures use synthetic local records and an in-memory relay.
 
+## Wi-Fi count expiry
+
+The Wi-Fi cache observations sensor counts observations across the local
+cache and all current relays. A local reading expires 40 seconds after its
+request. A relay has up to 45 seconds from measurement, including time
+spent in transit. A source with no channel counts contributes nothing.
+When the last count expires, Home Assistant shows **unavailable**. An
+expired cache cannot establish that the area is empty.
+
+The entity schedules one callback for the earliest contributing expiry.
+A new report can move that deadline even if its count stays the same.
+The callback checks the clock again, so an [early timer](https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.call_later)
+cannot remove a fresh reading. If Core is busy, the callback recalculates
+all contributions when the event loop resumes. It writes only a changed
+count or availability. It never requests another scan or advances history.
+The timer follows the [entity lifecycle](https://contributors.home-assistant.io/core/entities/lifecycle/)
+and is cancelled on removal.
+
+In `tests/ha_smoke.py`, three local observations expire before two relayed
+observations. With routine broadcasts paused, the sensor goes from five
+to two to unavailable. The test checks timer replacement, reuse and unload.
+`tests/test_wifi_clock.py` checks multiple relays, a refresh with unchanged
+count, a noncontributing source, deadline equality and suspend.
+
 ## What changed
 
 The Core harness held one Wi-Fi read open. Before the fix only the first of

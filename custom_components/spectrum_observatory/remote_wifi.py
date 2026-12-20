@@ -424,6 +424,21 @@ class RemoteWifiFeed:
             epoch,
         )
 
+    def count_update(
+        self, steady: float, epoch: int
+    ) -> tuple[int | None, float | None]:
+        """Aggregate live channel counts and the first expiry that can change them."""
+        total = 0
+        deadline = None
+        for record in self._nodes.values():
+            count = record.reading["count"]
+            if count is None or record.expired(steady, epoch):
+                continue
+            total += count
+            if deadline is None or record.deadline < deadline:
+                deadline = record.deadline
+        return (total if deadline is not None else None), deadline
+
     def summary(self, steady):
         epoch = observation_clock.suspend_epoch()
         return [

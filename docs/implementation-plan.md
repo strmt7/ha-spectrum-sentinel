@@ -630,6 +630,8 @@ prior request's expiry. Failed delivery resets station and survey
 comparisons without resetting the worker cooldown. The native reader checks the
 remaining time before each dump. Reproduce with `tests/test_wifi_clock.py`
 and the isolated Core checks.
+The [Wi-Fi count sensor](observation-continuity.md#wi-fi-count-expiry) now
+expires local and relay contributions independently between polls.
 
 **Relay station diagnostics.** [Linux relays](local-wifi-links.md#linux-relays)
 can opt into the same bounded managed-link checks as Core. Synthetic

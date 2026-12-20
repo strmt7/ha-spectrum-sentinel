@@ -39,6 +39,48 @@ class ClockTests(unittest.TestCase):
             self.assertIsNone(observation_clock._suspend_offset())
             self.assertIsNone(observation_clock._suspend_offset())
 
+    def test_only_contributing_relays_schedule_wifi_count_updates(self):
+        feed = RemoteWifiFeed()
+
+        def report(source, at, count):
+            feed.accept(
+                {
+                    "source": source,
+                    "measured_at": at,
+                    "state": "fresh",
+                    "interfaces": [
+                        {
+                            "name": "radio-1",
+                            "state": "fresh",
+                            "channels": [
+                                {
+                                    "frequency_mhz": 5180,
+                                    "count": count,
+                                    "median_dbm": -70,
+                                    "strongest_dbm": -65,
+                                }
+                            ],
+                        }
+                    ],
+                },
+                100,
+                steady_now=10,
+            )
+
+        with patch.object(observation_clock, "suspend_epoch", return_value=7):
+            feed.accept(
+                {**CACHE, "source": "empty", "measured_at": 56}, 100, steady_now=10
+            )
+            self.assertEqual(feed.count_update(10, 7), (None, None))
+            report("first", 60, 2)
+            report("second", 70, 5)
+            self.assertEqual(feed.count_update(10, 7), (7, 15))
+            report("first", 80, 2)
+            self.assertEqual(feed.count_update(15, 7), (7, 25))
+            self.assertEqual(feed.count_update(25, 7), (2, 35))
+            self.assertEqual(feed.count_update(26, 8), (None, None))
+            self.assertEqual(feed.count_update(35, 7), (None, None))
+
     def test_resume_expires_every_relay_without_erasing_replay_cutoff(self):
         feed = RemoteWifiFeed()
         frame = {

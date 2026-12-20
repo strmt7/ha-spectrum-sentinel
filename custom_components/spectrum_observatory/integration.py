@@ -363,24 +363,34 @@ class Runtime:
             # and RF monitoring independent of a successful Bluetooth check.
             self.ble.unavailable(time.time(), time.monotonic())
 
+    def _wifi_deadline(self, epoch):
+        if self.wifi_checked is None or self.wifi_epoch != epoch:
+            return None
+        return self.wifi_checked + WIFI_STALE_S
+
     def _local_wifi(self, steady):
-        if (
-            self.wifi is not None
-            and self.wifi_checked is not None
-            and (
-                steady - self.wifi_checked >= WIFI_STALE_S
-                or self.wifi_epoch != observation_clock.suspend_epoch()
-            )
-        ):
+        deadline = self._wifi_deadline(observation_clock.suspend_epoch())
+        if self.wifi is not None and (deadline is None or steady >= deadline):
             return {**self.wifi, "state": "stale", "interfaces": [], "count": None}
         return self.wifi
 
+    def wifi_count_update(self, steady: float) -> tuple[int | None, float | None]:
+        """Use one suspend epoch for the local cache and every relay."""
+        epoch = observation_clock.suspend_epoch()
+        count, deadline = self.remote_wifi.count_update(steady, epoch)
+        local = self._wifi_deadline(epoch)
+        if (
+            local is not None
+            and steady < local
+            and self.wifi is not None
+            and self.wifi["count"] is not None
+        ):
+            count = (count or 0) + self.wifi["count"]
+            deadline = min(local, deadline) if deadline is not None else local
+        return count, deadline
+
     def wifi_count(self, steady):
-        rows = (self._local_wifi(steady), *self.remote_wifi.summary(steady))
-        counts = [
-            row["count"] for row in rows if row is not None and row["count"] is not None
-        ]
-        return sum(counts) if counts else None
+        return self.wifi_count_update(steady)[0]
 
     @property
     def active(self):

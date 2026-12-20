@@ -1339,6 +1339,97 @@ async def check_rf_suspend(
     )
 
 
+def wifi_count_entity(entry):
+    """Locate the registered Wi-Fi listener without assuming listener order."""
+    [entity] = [
+        owner
+        for listener in entry.runtime_data.listeners
+        if (owner := getattr(listener, "__self__", None)) is not None
+        and getattr(owner, "unique_id", None) == f"{entry.entry_id}_wifi_observations"
+    ]
+    return entity
+
+
+async def check_wifi_entity_expiry(hass, entry, integration):
+    """Expire a local contribution, then the last relay, between Core ticks."""
+    runtime = entry.runtime_data
+    sensor = entity_registry.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_wifi_observations"
+    )
+    assert sensor is not None
+    relay = integration.RemoteWifiFeed()
+    changes = asyncio.Queue()
+
+    @callback
+    def changed(event):
+        state = event.data.get("new_state")
+        if event.data["entity_id"] == sensor and state:
+            changes.put_nowait(state.state)
+
+    now = time.monotonic()
+    relay.accept(
+        {
+            "source": "fixture",
+            "measured_at": 56,
+            "state": "fresh",
+            "interfaces": [
+                {
+                    "name": "radio-1",
+                    "state": "fresh",
+                    "channels": [
+                        {
+                            "frequency_mhz": 2412,
+                            "count": 2,
+                            "strongest_dbm": -42,
+                            "median_dbm": -60,
+                        }
+                    ],
+                }
+            ],
+        },
+        100,
+        steady_now=now,
+    )
+    with (
+        patch.object(runtime, "remote_wifi", relay),
+        patch.object(runtime, "wifi_checked", now - 39.8),
+        patch.object(
+            runtime, "wifi_epoch", integration.observation_clock.suspend_epoch()
+        ),
+        patch.object(runtime, "wifi", {**runtime.wifi, "count": 3, "state": "fresh"}),
+        patch.object(runtime, "async_refresh"),
+        patch.object(integration, "read_wifi_cache") as read,
+    ):
+        runtime.async_publish()
+        assert hass.states.get(sensor).state == "5"
+        entity = wifi_count_entity(entry)
+        first = entity._timer
+        assert first is not None
+        # A refreshed observation with the same count moves the expiry only.
+        runtime.wifi_checked = now - 39.6
+        runtime.async_publish()
+        assert first.cancelled() and entity._timer is not None
+        assert entity._deadline == runtime.wifi_checked + 40
+        timer = entity._timer
+        runtime.async_publish()
+        assert entity._timer is timer
+        unsubscribe = hass.bus.async_listen(EVENT_STATE_CHANGED, changed)
+        try:
+            with patch.object(runtime, "async_publish"):
+                for expected in ("2", "unavailable"):
+                    assert await asyncio.wait_for(changes.get(), 3) == expected
+                    assert hass.states.get(sensor).state == expected
+                    assert runtime.wifi_count(time.monotonic()) == (
+                        2 if expected == "2" else None
+                    )
+        finally:
+            unsubscribe()
+        read.assert_not_awaited()
+        assert entity._timer is None
+    runtime.async_publish()
+    print("PASS: Wi-Fi entity expired local and relay counts without polling")
+
+
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     """Run Core's own observer without an uploader, host command or radio."""
     observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
@@ -2075,6 +2166,7 @@ async def run(config_dir):
                     await check_local_channel_times(
                         runtime, admin, admin_ids, integration, kernel
                     )
+                    await check_wifi_entity_expiry(hass, entry, integration)
                     prior_wifi = runtime.wifi
                     started, release = asyncio.Event(), asyncio.Event()
                     link_started, link_release = asyncio.Event(), asyncio.Event()
@@ -3210,10 +3302,19 @@ async def run(config_dir):
                         ]
                         timer = entity._timer
                         assert timer is not None
+                        runtime.wifi_checked = now
+                        runtime.wifi_epoch = (
+                            integration.observation_clock.suspend_epoch()
+                        )
+                        runtime.wifi = {**runtime.wifi, "state": "fresh", "count": 3}
                         runtime.async_publish()
+                        wifi_entity = wifi_count_entity(entry)
+                        wifi_timer = wifi_entity._timer
+                        assert wifi_timer is not None
                         assert entity._timer is timer
                         assert await hass.config_entries.async_unload(entry.entry_id)
                         assert timer.cancelled() and entity._timer is None
+                        assert wifi_timer.cancelled() and wifi_entity._timer is None
                     assert not runtime.ble.signal_history(time.monotonic())
                     assert pending_inventory.cancelled()
                     assert pending_links.cancelled()

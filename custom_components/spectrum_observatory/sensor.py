@@ -44,24 +44,24 @@ class CountSensor(ObservatoryEntity, SensorEntity):
         return self.native_value is not None
 
 
-class BluetoothCountSensor(ObservatoryEntity, SensorEntity):
+class TimedCountSensor(ObservatoryEntity, SensorEntity):
     """Publish count transitions without reading devices or waking other entities."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_available = False
     _attr_native_value = None
 
-    def __init__(self, entry):
-        super().__init__(
-            entry, "ble_advertisers", "Recent Bluetooth advertisers", "mdi:bluetooth"
-        )
+    def __init__(self, entry, key, name, icon, get_update, *, bluetooth=False):
+        super().__init__(entry, key, name, icon)
+        self._get_update = get_update
+        self._bluetooth = bluetooth
         self._timer = None
         self._deadline = None
 
     async def async_added_to_hass(self):
         self.async_on_remove(self._cancel)
         self.async_on_remove(
-            self.runtime.async_listen(self._update_count, bluetooth=True)
+            self.runtime.async_listen(self._update_count, bluetooth=self._bluetooth)
         )
         # Core writes the initial state immediately after this hook.
         self._update_count(publish=False)
@@ -84,7 +84,7 @@ class BluetoothCountSensor(ObservatoryEntity, SensorEntity):
         if not self.runtime.active:
             self._cancel()
             return
-        count, deadline = self.runtime.ble.count_update(time.monotonic())
+        count, deadline = self._get_update(time.monotonic())
         if deadline != self._deadline:
             self._cancel()
             if deadline is not None:
@@ -102,14 +102,21 @@ class BluetoothCountSensor(ObservatoryEntity, SensorEntity):
 async def async_setup_entry(_hass, entry, async_add_entities):
     async_add_entities(
         [
-            CountSensor(
+            TimedCountSensor(
                 entry,
                 "wifi_observations",
                 "Wi-Fi cache observations",
                 "mdi:wifi",
-                lambda r: r.wifi_count(time.monotonic()),
+                entry.runtime_data.wifi_count_update,
             ),
-            BluetoothCountSensor(entry),
+            TimedCountSensor(
+                entry,
+                "ble_advertisers",
+                "Recent Bluetooth advertisers",
+                "mdi:bluetooth",
+                entry.runtime_data.ble.count_update,
+                bluetooth=True,
+            ),
             CountSensor(
                 entry,
                 "power_receivers",
