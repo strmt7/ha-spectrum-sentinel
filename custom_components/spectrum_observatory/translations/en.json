@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Choose what to observe",
-        "description": "Start with the reports Home Assistant already receives. After setup, open Spectrum Observatory and choose Overview to inspect a source. No new radio scans are started.",
+        "title": "Choose your data sources",
+        "description": "Choose what to show in Spectrum Observatory. You can start with the devices you already use in Home Assistant. This won’t start any scans.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
@@ -11,22 +11,22 @@
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "Read reports from scanners already managed by Home Assistant.",
-          "use_local_wifi": "Read existing results from Wi-Fi adapters visible to Home Assistant on Linux. Does not start a scan.",
-          "use_ha_signal_strength": "Use existing sensor reports. No devices are polled.",
-          "use_mesh_diagnostics": "Use existing Zigbee, Z-Wave, Thread and Matter reports when available."
+          "use_bluetooth": "Show nearby Bluetooth activity from your Home Assistant scanners.",
+          "use_local_wifi": "Show saved results from Wi-Fi adapters that Home Assistant can access on Linux. This won’t start a scan.",
+          "use_ha_signal_strength": "Show signal strength when sensors send updates. Home Assistant won’t request extra readings.",
+          "use_mesh_diagnostics": "Show available details from Zigbee, Z-Wave, Thread and Matter."
         },
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Only enable this for a sender you configure separately on the receiver host. This form does not install a service or start a receiver.",
+            "description": "Skip this section unless you’ve set up a sender on a separate receiver host. These settings won’t install or start anything there.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "Receiver access key",
-              "expected_receivers": "Receivers to watch for missing reports"
+              "expected_receivers": "Receiver IDs to watch"
             },
             "data_description": {
-              "collector_enabled": "Keep this off unless you have set up a separate sender.",
+              "collector_enabled": "Turn this on to let your sender share readings with Home Assistant.",
               "collector_key": "Required when allowing reports for the first time. Use a random key shared only with your senders.",
               "expected_receivers": "Optional. Enter up to eight source IDs separated by commas, for example attic, Studio_2. Match capitalization exactly."
             }
@@ -35,7 +35,7 @@
       }
     },
     "error": {
-      "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
+      "input_disabled": "Turn on external reports to use this key, or clear the key to continue without a sender.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
       "invalid_receivers": "Shorten the receiver list to at most 320 characters, including spaces and commas.",
       "too_many_receivers": "Enter up to eight receiver IDs.",
@@ -48,8 +48,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Choose what to observe",
-        "description": "Use the sources Home Assistant already knows. Missing sources are shown as unavailable, not as zero activity.",
+        "title": "Choose your data sources",
+        "description": "Choose what appears in Spectrum Observatory. If a source stops sending data, its readings will show as unavailable.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
@@ -57,20 +57,20 @@
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "Read reports from scanners already managed by Home Assistant.",
-          "use_local_wifi": "Read existing results from Wi-Fi adapters visible to Home Assistant on Linux. Does not start a scan.",
-          "use_ha_signal_strength": "Use existing sensor reports. No devices are polled.",
-          "use_mesh_diagnostics": "Use existing Zigbee, Z-Wave, Thread and Matter reports when available."
+          "use_bluetooth": "Show nearby Bluetooth activity from your Home Assistant scanners.",
+          "use_local_wifi": "Show saved results from Wi-Fi adapters that Home Assistant can access on Linux. This won’t start a scan.",
+          "use_ha_signal_strength": "Show signal strength when sensors send updates. Home Assistant won’t request extra readings.",
+          "use_mesh_diagnostics": "Show available details from Zigbee, Z-Wave, Thread and Matter."
         },
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Turning off reports revokes the key for all senders. Their services continue running on their own hosts until you stop them there.",
+            "description": "Turning off reports revokes the key for all senders. To stop the senders themselves, turn them off on their own hosts.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "New receiver access key",
-              "expected_receivers": "Receivers to watch for missing reports",
-              "clear_receiver_watch": "Clear the receiver watch on save"
+              "expected_receivers": "Receiver IDs to watch",
+              "clear_receiver_watch": "Stop watching all receiver IDs"
             },
             "data_description": {
               "collector_enabled": "If you turn off reports with an invalid receiver list, the key is revoked and the previous list is kept.",
@@ -83,7 +83,7 @@
       }
     },
     "error": {
-      "input_disabled": "Enable external reports to use this key, or clear the key to continue with passive observations.",
+      "input_disabled": "Turn on external reports to use this key, or clear the key to continue without a sender.",
       "invalid_key": "Use a randomly generated key with 32–128 letters, digits, underscores, or hyphens.",
       "invalid_receivers": "Shorten the receiver list to at most 320 characters, including spaces and commas.",
       "too_many_receivers": "Enter up to eight receiver IDs.",

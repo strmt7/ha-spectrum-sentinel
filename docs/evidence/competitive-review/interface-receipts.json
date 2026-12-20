@@ -1,0 +1,402 @@
+[
+  {
+    "url": "https://www.netspotapp.com/help/netspot-android-manual/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "64fd9f56897a5585871a96c3ed634bf9dbad0abad3ac214b60a6678cd2a6d468",
+    "chars": 31524,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/agittins/bermuda/wiki/Settings",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "40beccfc658e47e48a963b23c84aa9b11af89e56cedb36110ea14fbe699dba20",
+    "chars": 18778,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/8408323/ha-sdr",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7fa2557410f9609fa0ac2f2bb536738fe84261e5fe49b1e1bc7d75b235b920c9",
+    "chars": 19307,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/gigabytegrove/hasdr",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2d20ee7e8f367f7c933e6a7b54c113c6c612474c6ee803e321c9b1a45181af2d",
+    "chars": 31628,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/f4exb/sdrangel",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b392b584508dd759fcd010ecc0ebd5da5f11c4517aabeb9b294eda480b9c9f2d",
+    "chars": 25420,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/SigRift/SigRift",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0b0b2b12da2fc94ea6bd406e406d756f657119e1fc6b25144490660758e4c306",
+    "chars": 41430,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/Koenkk/zigbee2mqtt",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0792863207c0041c8c0a1c13782056e4f1baaf218c9c163d1998797a244eed80",
+    "chars": 24118,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/nurikk/zigbee2mqtt-frontend",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9ceaf36e8d5e378a8489f52aee2f95c6359a5f84991a03d67c9121be20873c38",
+    "chars": 19342,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/zwave-js/zwave-js-ui",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "473ed4b1f04d9d183e001514bc318af772df5f0729e9943f1ced4874743d8922",
+    "chars": 29606,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/zigpy/zha",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b1839219bb4a3040c0c4f8fb6470d4a03fdc40bc812c1fd28620d34a2b1a147d",
+    "chars": 16818,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/kalkih/mini-graph-card",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b89c8f95efc79ce283c71a10f403ccc80742a3e5d30294722f072a41c51c8fc0",
+    "chars": 46484,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/RomRider/apexcharts-card",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "875b28fdd024217ce7a37b21fe417e3abc3d4715e1b47b868a2a72cfa2155055",
+    "chars": 20102,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/piitaya/lovelace-mushroom",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5ae4031c12d365c65c035baa5e13d61ca316b285323235822e0a6cfbc3ee5b03",
+    "chars": 24683,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/custom-cards/bar-card",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "908d9d0ad8c15a34b41e48f195a6cb1270061afeefdc2a4b703a49c362c0b561",
+    "chars": 24589,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/brandontict/rtl-pulse",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3db3129ce25b0554561c260f5a97b15ac8df9e18c9be51218e949ca859e52390",
+    "chars": 18885,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/custom-cards/button-card",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "acaa3e176e869a66e25f66fc121c60d7288a0d26d7b3c23d76da5395e0eeb53e",
+    "chars": 20122,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/grafana/grafana",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d61659020f8fde535e4c06a4ffd6ee16b31af45f0aa635de0a06ec6853e4dce8",
+    "chars": 32140,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/netdata/netdata",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "30f393124795a51daf3d5fee7e9298c126c46fc2e4174792c2b6be03dbb28b8e",
+    "chars": 51860,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/louislam/uptime-kuma",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "77c14ec70fe5237d87697018450951fd28f2a08b39ebfa6e0e3999393322805d",
+    "chars": 31974,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/ntop/ntopng",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9023dd7adff45260ec6de44d3a4d683413f81c2c288998014e6fbd39b2d9a585",
+    "chars": 21341,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/openwrt/luci",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "25bf1dc161a418fe24d7e612c2e7da1c13067057a6fd11f38281367807d03f33",
+    "chars": 15731,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/welle-io/welle.io",
+    "status": null,
+    "success": false,
+    "error": "HTTP 404",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "67b765042596a28a5b80ab7af40173104b78b95455eb6ad119484807b78da129",
+    "chars": 0,
+    "reviewable": false
+  },
+  {
+    "url": "https://github.com/csete/gpredict",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0a5b732b17774dda534a226db141385c59a463c2b0c017ec9c15c619e6981cdc",
+    "chars": 19236,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/flightaware/dump1090",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "38ee69d724fd8b630ad24c58ee16e137b58c9378f37f2148ae89e6085096ddd5",
+    "chars": 30622,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/wiedehopf/tar1090",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "8f94572f0f20ced9f781f4ad31fec199a7548fdba3aecc25a7c6addf5cf52d2e",
+    "chars": 38810,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/agittins/bermuda",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "de0130f00686e18c85c64f12218ce01a915a990412361dbd74bd59afb0e9f3de",
+    "chars": 32372,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/wiedehopf/graphs1090",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7743da205349cbe9ba5213b96e7d72371f7d6f3d7ea57fca1c07a22f5a1c0188",
+    "chars": 34824,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/wmbusmeters/wmbusmeters",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9f27d11628cad63a0ab0da708727a901e4fd51cbe6aea15cadd95f7e3d2a31ea",
+    "chars": 69167,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/rtl-433-hass/rtl_433",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d71b310bf5f60fee73f9ace05053503e8a1a31343157fe8f3a73db2e669aaa13",
+    "chars": 23701,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/custom-components/ble_monitor",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "db944a0de399ce6f60b08ee38b4890ef26c98017f55726dfd65d396a324d73c3",
+    "chars": 20261,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/ESPresense/ESPresense-companion",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "7c85f427d0b4c615e7dd571e4a8d12e4db78b565741f2fd27f97e1883b3c984f",
+    "chars": 22147,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/VREMSoftwareDevelopment/WiFiAnalyzer",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "a34617b3bc5d777bb19976124eec052cf02562fbc88f91ffdf20c09a164672c6",
+    "chars": 31935,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/AlexandreRouma/SDRPlusPlus",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "609f750d0df6f074494eef63ea79ddd9417a7678fc93812677b6d62c6bf200a3",
+    "chars": 40671,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/gqrx-sdr/gqrx",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0d2fe79bd0667d046d7be3ce56c646d70029a073c6bef063612d668240869021",
+    "chars": 21515,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/jketterl/openwebrx",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "157fdbe0c2e4fbbe1bfb708e21e3a12751df9b405da3140905b1c4a436b37317",
+    "chars": 17780,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.netspotapp.com/help/what-is-inspector-mode/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "feed6c8672e738023df8ea8d80667bc0a53913ee986c0c8054554b5392ca734c",
+    "chars": 19004,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.gov.uk/service-manual/design/writing-for-user-interfaces",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "99bd4895bbcce08132ef8e6c052eb9c34f894ed705b334c9a21890cd5fb799ea",
+    "chars": 15441,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/writing/reference/style/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "a454e1b0176bc91c5d88c7f86af5f979b877be5e5aa836edb3c5d95385699783",
+    "chars": 28198,
+    "reviewable": true
+  },
+  {
+    "url": "https://learn.microsoft.com/en-us/windows/apps/design/style/writing-style",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e818fa45e25df277465ffd592f741e0e411887cb3210f2624a41cb12c954bbe6",
+    "chars": 16733,
+    "reviewable": true
+  },
+  {
+    "url": "https://github.com/AlbrechtL/welle.io",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "753fff4b6585dea3d0915dd43fc632b0c0730cc6844036c7c2ae9191d2b82dc6",
+    "chars": 22509,
+    "reviewable": true
+  }
+]

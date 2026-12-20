@@ -566,7 +566,7 @@
       #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; align-items: center; min-height: 44px; }
       #measurements dd { margin: 0; color: var(--muted); font-weight: 620; }
       #measurements dd[data-present="true"] { color: var(--positive); }
-      #measurements button { color: inherit; border: 0; padding: 0 5px; text-decoration: underline; text-underline-offset: 3px; }
+      #measurements button { font-variant-numeric: tabular-nums; color: inherit; border: 0; padding: 0 5px; text-decoration: underline; text-underline-offset: 3px; }
       .roster { margin: 11px 0 15px; }
       .roster > div { padding: 11px 0; border-bottom: 1px solid var(--line); }
       .roster dt { display: flex; align-items: center; font-weight: 680; }
@@ -590,6 +590,19 @@
       #receiver { text-overflow: ellipsis; }
       .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
+      #trend-body { margin-top: 12px; padding: 0; border: 0; background: transparent; }
+      #trend-body figcaption { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 8px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+      .trend-series { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+      .trend-series strong { font-size: 1.65rem; line-height: 1.2; color: var(--wave); }
+      .trend-series strong[data-missing] { font-size: 1rem; line-height: 1.98; color: var(--muted); }
+      #trend-ble-value:not([data-missing]) { color: var(--ble); }
+      .trend-series .line-key { flex: 0 0 18px; border-width: 3px; }
+      #trend-readout { grid-column: 1 / -1; color: var(--ink); font-weight: 620; overflow-wrap: anywhere; }
+      #trend-time { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); font-size: .88rem; }
+      #trend-latest { color: var(--wave); border: none; background: transparent; padding-inline: 5px; font-size: inherit; }
+      #trend-latest:disabled { color: var(--muted); cursor: default; opacity: 1; }
+      #trend-latest:enabled:hover { background: var(--wash); }
+      #trend-cursor { flex: 1 1 7rem; min-width: 0; margin: 0; min-height: 44px; }
       .empty { padding: 17px; margin-top: 14px; border: 1px solid var(--line); background: var(--neutral-wash); border-radius: 9px; font-size: .94rem; }
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
@@ -824,25 +837,32 @@
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
           <h1>Radio overview</h1>
-          <button id="go-sources" class="secondary" type="button" data-target="coverage-title">Check available sources</button>
+          <button id="go-sources" class="secondary" type="button" data-target="coverage-title">View data sources</button>
         </div>
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
-            <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Wi-Fi and Bluetooth observations over the last 20 minutes.</p>
+            <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note">Last 20 minutes. Gaps mean there was no reading.</p>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <strong id="trend-empty-title">Waiting for observations</strong><p id="trend-empty-detail" class="muted">The chart fills in automatically as Home Assistant receives reports.</p>
+              <strong id="trend-empty-title">Waiting for observations</strong><p id="trend-empty-detail" class="muted">The chart will fill in as readings arrive.</p>
             </div>
             <figure id="trend-body" class="chart-module" hidden>
-              <figcaption class="chart-legend"><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></figcaption>
+              <figcaption>
+                <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
+                <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Wi-Fi access-point reports</span></span>
+                <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth advertisers</span></span>
+              </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
-              <div class="reading chart-reading"><label for="trend-cursor">Time in activity chart<input id="trend-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="trend-readout" for="trend-cursor" aria-live="off"></output></div>
+              <div id="trend-time">
+                <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
+                <button id="trend-latest" type="button" disabled>Show latest</button>
+              </div>
             </figure>
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
-              <figcaption><div><h3 id="sensor-title">Signal strength from HA sensors</h3><p class="muted" id="sensor-note"></p></div></figcaption>
+              <figcaption><div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3><p class="muted" id="sensor-note"></p></div></figcaption>
               <ul class="bar-list" id="sensor-readings"></ul>
             </figure>
             <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
@@ -856,27 +876,27 @@
             </figure>
           </section>
           <aside class="sheet source-roster" aria-labelledby="roster-title">
-            <h2 id="roster-title">What’s reporting</h2>
+            <h2 id="roster-title">Sources</h2>
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>Inspect radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>Inspect scanner activity</button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button><button id="mesh-entry-link" type="button" hidden>Inspect unloaded entries</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button></dd></div>
             </dl>
-            <h2>Measurement coverage</h2>
+            <h2>Measurements</h2>
             <dl id="measurements">
               <div><dt>Wi-Fi busy time</dt><dd id="measure-busy"></dd></div>
               <div><dt>Wi-Fi noise</dt><dd id="measure-noise"></dd></div>
-              <div><dt>Access point or sensor signal</dt><dd id="measure-signal"></dd></div>
+              <div><dt>Signal strength</dt><dd id="measure-signal"></dd></div>
               <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
             </dl>
-            <p class="muted">Based on current reports visible to you. Hardware may support more.</p>
+            <p class="muted">A missing value means there’s no current reading. Your adapter may still support it.</p>
           </aside>
         </div>
         <section class="sheet next-step" aria-labelledby="next-step-title">
           <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M4 22h20M6 19v-5m4 5V9m4 10V4m4 15V7m4 12v-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-          <div><h2 id="next-step-title">Live spectrum is separate</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
+          <div><h2 id="next-step-title">Want to see the spectrum?</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
           <button id="go-spectrum" type="button">Explore live spectrum</button>
           <ul id="power-coverage" aria-label="Inspect receiver coverage" hidden></ul>
         </section>
@@ -884,7 +904,7 @@
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Measured spectrum</h1><p class="muted">Received RF power per frequency bin. Not Wi-Fi or Bluetooth traffic.</p></div>
+          <div><h1 id="rf-title">Measured spectrum</h1><p class="muted">Each point shows the power a receiver measured in one frequency bin.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
@@ -1013,7 +1033,7 @@
                 <span class="legend"><span class="line-key baseline-key"></span>Strongest</span>
               </figcaption>
               <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time. Gaps mean no new reading."></svg>
-              <div class="reading chart-reading"><label for="ble-cursor">Inspect Bluetooth signal<input id="ble-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="ble-readout" for="ble-cursor" aria-live="off"></output></div>
+              <div class="reading chart-reading"><label for="ble-cursor">Signal at selected time<input id="ble-cursor" type="range" min="0" max="0" value="0" step="1"></label><output id="ble-readout" for="ble-cursor" aria-live="off"></output></div>
             </figure>
             <p class="muted capture-note" id="ble-history-note" hidden></p>
           </section>
@@ -1035,7 +1055,7 @@
         <h2 id="mesh-title">Mesh availability</h2>
         <p class="muted subtle">Each mark is one cache check, oldest first. Tall marks show data or a loaded router entry. Short marks show partial coverage. Dashes show no reading.</p>
         <div id="mesh-tracks"></div>
-        <label for="mesh-cursor">Inspect a cache check</label>
+        <label for="mesh-cursor">Time of check</label>
         <input id="mesh-cursor" type="range" min="0" max="0" step="1" value="0">
         <output id="mesh-readout" for="mesh-cursor"></output>
       </section>
@@ -1391,7 +1411,7 @@
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: ' · Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;
     const total = num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
-    const selection = ' · HA selected records from ' + num(selected) + ' of ' + total;
+    const selection = ' · Home Assistant used data from ' + num(selected) + ' of ' + total;
     const summary = { selection };
     // Report each total only when all registrations supply that field.
     if (rows.every(row => scanStates.has(row.scan_state))) {
@@ -1452,7 +1472,7 @@
       const source = elevated.length === 1 ? elevated[0].id : elevated.length ? `${elevated.length} receivers` : 'A receiver';
       return ['Sustained power rise', `${source} measured a sustained increase. Its cause is unknown.`, 'warning'];
     }
-    const limits = 'Live monitoring applies only to frequencies your receivers measure.';
+    const limits = 'Alerts cover only the frequencies your receivers measure.';
     if (data.alarm === false) {
       const monitored = data.power_sources.filter(row => row.state === 'observing' || row.state === 'candidate').length;
       const total = model.receivers.length;
@@ -1467,25 +1487,25 @@
       return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Cached records remain visible until they expire.', 'quiet'];
     }
     if (wifi || ble) {
-      const title = wifi && ble && !model.scanners.idle ? 'Wi-Fi and Bluetooth are reporting' : wifi ? 'Wi-Fi is reporting' : 'Bluetooth is reporting';
-      return [title, 'These are nearby activity reports, not live spectrum measurements.', 'quiet'];
+      const title = wifi && ble && !model.scanners.idle ? 'Wi-Fi and Bluetooth activity' : wifi ? 'Wi-Fi activity' : 'Bluetooth activity';
+      return [title, 'These counts show nearby activity. You need a separate receiver for live spectrum.', 'quiet'];
     }
-    if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Not monitoring live power · survey only', 'Recorded measurements do not trigger live alerts.', 'quiet'];
+    if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
-      return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
+      return [summary, 'These sensors measure signal strength. Live spectrum needs a separate receiver.', 'quiet'];
     }
     if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'The driver reports time across the radio. Scanning time can include other software’s scans.', 'quiet'];
-    if (model.surveySource) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
-    if (model.linkSignal?.relay) return ['Relayed Wi-Fi signal reported · No measured spectrum', 'The time marks the start of the relay check. The signal may be older.', 'quiet'];
-    if (model.linkSignal) return ['Local Wi-Fi signal reported · No measured spectrum', 'The check time tells you when Home Assistant read the driver. The signal may be older.', 'quiet'];
-    if (model.radio.length) return ['Radio telemetry available · RF monitoring unavailable', 'These receivers report link metrics. Live power requires a spectrum receiver.', 'quiet'];
+    if (model.surveySource) return ['Wi-Fi channel readings', 'Your adapter measured its current channel. Open Wi-Fi to see the details.', 'quiet'];
+    if (model.linkSignal?.relay) return ['Wi-Fi signal from a relay', 'The relay shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
+    if (model.linkSignal) return ['Local Wi-Fi signal', 'Home Assistant shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
+    if (model.radio.length) return ['External radio readings', 'These readings describe the radio link. Live spectrum needs a separate receiver.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Live spectrum requires a separate receiver.', 'quiet'];
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
-    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Inspect Bluetooth for scanner status. A pause can be temporary.', 'quiet'];
-    if (model.antennaOnly) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Antenna configuration is available. The driver supplied no frequency list.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found · RF monitoring unavailable', 'Adapter bands describe configuration, not measured activity.', 'quiet'];
-    return ['No measured spectrum · RF monitoring unavailable', 'Wi-Fi and Bluetooth observations work independently of live spectrum.', 'quiet'];
+    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Open Bluetooth to check your scanners. They may be paused temporarily.', 'quiet'];
+    if (model.antennaOnly) return ['Wi-Fi adapter found', 'You can see the antenna settings. The driver returned no frequency list.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found', 'These bands come from your adapter settings. You need a separate receiver for live spectrum.', 'quiet'];
+    return ['No live spectrum data', 'Start with Wi-Fi or Bluetooth in Settings. You only need a separate receiver for live spectrum.', 'quiet'];
   }
   const shortFreq = hz => fformat.format(hz / 1e6);
   const age = (at, now) => Number.isFinite(at) ? `${Math.round(Math.max(0, now - at))} s ago` : '—';
@@ -1713,7 +1733,8 @@
     #at;
     #plot;
 
-    constructor(chart, control, output, series, describe) {
+    constructor(chart, control, output, series, describe, selection) {
+      this.selection = selection;
       this.chart = chart;
       this.control = control;
       this.output = output;
@@ -1726,9 +1747,17 @@
       this.#plot = this.#at = undefined;
       this.chart.replaceChildren();
       this.output.textContent = '';
+      this.selection?.();
       this.control.disabled = true;
       this.control.max = this.control.value = '0';
       this.control.removeAttribute('aria-valuetext');
+    }
+
+    latest() {
+      if (!this.#plot) return;
+      this.control.value = this.control.max;
+      this.control.focus({ preventScroll: true });
+      this.#read(true);
     }
 
     draw(rows, low, high, height) {
@@ -1773,7 +1802,7 @@
       if (!row) return;
       if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
       const text = `${fmtTime(row.at)} · ${this.describe(row)}`;
-      this.output.textContent = text;
+      this.output.textContent = this.selection ? this.selection(row, index === rows.length - 1) : text;
       this.control.setAttribute('aria-valuetext', text);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
       for (const { key, marker } of this.series) if (Number.isFinite(row[key])) {
@@ -1898,7 +1927,16 @@
       this.#activity = new HistoryPlot(this.$('trend'), this.$('trend-cursor'), this.$('trend-readout'), [
         { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
         { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
-      ], row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`);
+      ], row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`, (row, latest) => {
+        for (const key of ['wifi', 'ble']) {
+          const value = this.$('trend-' + key + '-value');
+          value.textContent = row ? count(row[key]) : '';
+          value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
+        }
+        this.$('trend-latest').disabled = !row || latest;
+        return row ? (latest ? 'Latest' : 'Selected') + ' · ' + fmtTime(row.at) : '';
+      });
+      this.$('trend-latest').addEventListener('click', () => this.#activity.latest());
       this.#signals = new HistoryPlot(this.$('ble-signal'), this.$('ble-cursor'), this.$('ble-readout'), [
         { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' },
         { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' },
@@ -2389,7 +2427,8 @@
       for (const [key, source] of Object.entries(model.measurements)) {
         const value = this.$('measure-' + key);
         if (key === 'signal') value.previousElementSibling.textContent = source && scannerSignal(source)
-          ? 'Bluetooth scanner signal' : 'Access point or sensor signal';
+          ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
+          : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength';
         value.dataset.present = String(Boolean(online && source));
         if (!online || !source) {
           if (value.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
@@ -2401,10 +2440,13 @@
         const button = value.querySelector('button') ?? document.createElement('button');
         if (!button.parentNode) {
           button.type = 'button';
-          button.textContent = 'Reported';
           value.replaceChildren(button);
         }
-        button.setAttribute('aria-label', 'Inspect ' + value.previousElementSibling.textContent);
+        const reading = key === 'busy' ? source.measuredBusy.label : key === 'noise' ? source.noiseLabel
+          : key === 'power' ? 'View spectrum' : 'View signal';
+        if (button.textContent !== reading) button.textContent = reading;
+        button.setAttribute('aria-label', [value.previousElementSibling.textContent, reading,
+          key === 'busy' || key === 'noise' ? source.label : ''].filter(Boolean).join(', '));
         button.onclick = () => {
           if (key === 'power') {
             this.#inspectPower(source.id);
@@ -2533,17 +2575,17 @@
       const [title, detail, tone] = signalSummary(data, model);
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
-      const [label, target] = wifi.length || hasSurvey ? ['Inspect Wi-Fi', 'wifi-title']
-        : Number.isFinite(bleCount) ? ['Inspect Bluetooth', 'ble-title']
-        : sensors.length ? ['Inspect sensor reports', 'paths-table']
-        : model.linkSignal ? [model.linkSignal.relay ? 'Inspect relayed link' : 'Inspect local link', 'wifi-link-table']
-        : model.radio.length ? ['Inspect telemetry', 'radio-table']
-        : mesh.length ? ['Inspect diagnostics', 'mesh-report']
-        : setup.length ? ['Inspect setup', 'mesh-setup']
-        : model.scanners.idle ? ['Inspect Bluetooth', 'ble-title']
-        : model.antennaOnly ? ['Inspect Wi-Fi antennas', 'wifi-hardware-title']
-        : model.hasInventory ? ['Inspect Wi-Fi bands', 'wifi-hardware-title']
-        : ['Check available sources', 'coverage-title'];
+      const [label, target] = wifi.length || hasSurvey ? ['View Wi-Fi', 'wifi-title']
+        : Number.isFinite(bleCount) ? ['View Bluetooth', 'ble-title']
+        : sensors.length ? ['View signal sensors', 'paths-table']
+        : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
+        : model.radio.length ? ['View radio details', 'radio-table']
+        : mesh.length ? ['View diagnostics', 'mesh-report']
+        : setup.length ? ['Check setup', 'mesh-setup']
+        : model.scanners.idle ? ['View Bluetooth', 'ble-title']
+        : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
+        : model.hasInventory ? ['View Wi-Fi bands', 'wifi-hardware-title']
+        : ['View data sources', 'coverage-title'];
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
@@ -2562,10 +2604,10 @@
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
-      this.#text('wifi-cache-link', missing.length ? `Inspect ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
+      this.#text('wifi-cache-link', missing.length ? `Check ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
       const staleCount = online ? model.observers.staleCount : 0;
       this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
-      this.#text('wifi-stale-link', staleCount ? 'Inspect ' + num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
+      this.#text('wifi-stale-link', staleCount ? 'Check ' + num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
@@ -2574,7 +2616,7 @@
       this.$('ble-connections').hidden = !scanners.connections;
       this.#text('ble-connections', scanners.connections ?? '');
       const status = meshStatus(online && paths ? paths : [], mesh.length);
-      this.#text('mesh-entry-link', status.failed ? 'Inspect failed setup' : 'Inspect unloaded entries');
+      this.#text('mesh-entry-link', status.failed ? 'Check setup errors' : 'Check inactive integrations');
       for (const [id, visible] of [
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
@@ -2592,24 +2634,24 @@
         !online || !paths ? 'Unavailable' : status.message);
       this.#text('trend-empty-title', !online ? 'Reconnect to see observations'
         : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'Waiting for observations');
-      this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
+      this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'Your first reading will appear here after the next update.'
         : model.observers.radioSource ? 'Radio timers do not supply access-point or Bluetooth counts.'
         : hasSurvey || model.linkSignal ? 'Link readings and channel surveys do not supply access-point or Bluetooth counts.'
-        : model.hasInventory ? 'Channel activity is unknown. Check enabled sources in Settings for Wi-Fi cache data or a Bluetooth scanner.'
-        : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
+        : model.hasInventory ? 'Channel activity is unknown. Check Nearby Wi-Fi and Nearby Bluetooth in Settings.'
+        : 'In Settings, turn on a source you already use. Wi-Fi needs saved scan results. Bluetooth needs a scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#powerCoverage(online ? model.receivers : []);
       const multiple = online && model.receivers.length > 1;
       const pending = pendingReceiver(model.receivers);
-      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : 'Live spectrum is separate');
+      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Want to see the spectrum?');
       this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
-        : multiple && hasPower ? 'Choose a receiver to inspect its readings. Ranges show the first and last measured bin centers.'
-        : hasPower ? 'The collector runs on the receiver host. Open the spectrum to inspect power by frequency over time.'
+        : multiple && hasPower ? 'Choose a receiver. Each range runs from the center of the first frequency bin to the center of the last.'
+        : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs on the receiver host.'
         : pending ? receiverAdvice(pending)
         : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
-        : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check the sender on its receiver host.'
-        : data.feed_enabled ? 'Input is enabled. Check the sender’s access key and destination on its receiver host.'
-        : 'A separate spectrum receiver can measure power by frequency. Preview a simulated trace before setting one up.');
+        : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check that the sender is running on the receiver host.'
+        : data.feed_enabled ? 'Check the Home Assistant address and access key on the receiver host.'
+        : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
       this.$('settings-link').hidden = !this.#evidenceViewer;
     }
 
@@ -2654,7 +2696,7 @@
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
-      const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
+      const method = observed?.backend === 'nl80211' ? 'Saved results from the Linux Wi-Fi driver. No scan requested.' : observed?.backend === 'iw' ? 'Saved Wi-Fi results from iw. No scan requested.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
       const survey = observed?.surveyReading;
@@ -2675,15 +2717,15 @@
       this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
       const stamp = stale ? utcStamp(observed.measuredAt, '') : '';
-      const cacheMessage = stale ? 'Stale Wi-Fi data. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
+      const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another observer or wait for the selected one to return.'
-        : observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
+        : observed?.state === 'waiting' ? 'No recent Wi-Fi results yet. Home Assistant waits for the next update without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'Access-point cache unavailable for this observer.' + (survey ? ' Channel measurements are reported separately.' : '')
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
-        : 'No source reported access-point data. Check Nearby Wi-Fi in Settings. Home Assistant needs access to a compatible adapter.';
+        : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-busy-viz').hidden = !measuredBusy;
       const meter = this.$('wifi-busy-meter');
@@ -2731,7 +2773,7 @@
         const name = element('span', adapter.label);
         name.append(element('small', frequency));
         button.replaceChildren(name, element('strong', adapter.noiseLabel));
-        button.setAttribute('aria-label', ['Inspect Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
+        button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
         return button;
       });
       if (old.length !== buttons.length || buttons.some((button, i) => button !== old[i])) {
@@ -2905,7 +2947,7 @@
       const plotted = bands.slice(0, 12);
       this.$('wifi-band-viz').hidden = !plotted.length;
       this.$('wifi-band-bars').replaceChildren(...plotted.map(detailedInventoryMeter));
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant runtime · driver metadata, not measured activity · checked ${age(hardware.checked_at, now)}` : status[hardware?.state] ?? 'Driver inventory unavailable.');
+      this.#text('wifi-hardware-status', bands.length || antennas.length ? `Home Assistant checked the adapter ${age(hardware.checked_at, now)}. These are settings, not measured activity.` : status[hardware?.state] ?? 'Driver inventory unavailable.');
       const compare = bands.length === hardware?.bands?.length && comparableRadios(bands)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
@@ -2940,7 +2982,7 @@
           button.onclick = () => this.#inspectSource('radio-table');
           status.replaceChildren(button);
         }
-        button.textContent = 'Inspect ' + num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
+        button.textContent = 'View ' + num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
       } else {
         if (status.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
         status.textContent = reports.length ? 'Stale · waiting for a new report' : '';
@@ -3596,7 +3638,7 @@
       this.$('sensor-title').hidden = sensorOnly;
       this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
       if (!radio.hidden) {
-        this.#text('trend-title', 'Radio telemetry');
+        this.#text('trend-title', 'Radio details');
         const total = Number(radio.dataset.total);
         const limit = total > radio.childElementCount ? 'Showing ' + num(radio.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
         this.#text('trend-note', limit + 'Each radio reports its own channel and units. Link metrics do not establish spectrum coverage.');
@@ -3610,13 +3652,13 @@
         this.#text('trend-note', limit + (setup
           ? (this.$('setup-preview').dataset.limited === 'true'
             ? 'Some diagnostics were skipped. Radio reception is unknown.'
-            : 'Home Assistant reports setup status. Radio reception is unknown.')
-          : 'Home Assistant checked the cache. The sample time is unknown.'));
+            : 'Check the integrations below. Radio reception is still unknown.')
+          : 'Home Assistant has these readings, but the sample time is unknown.'));
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }
       this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Times show when Home Assistant received each report. A sensor can repeat an older reading.' : 'Wi-Fi and Bluetooth observations over the last 20 minutes.');
+      this.#text('trend-note', sensorOnly ? 'Times show when Home Assistant received each report. A sensor can repeat an older reading.' : 'Last 20 minutes. Gaps mean there was no reading.');
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
@@ -3630,7 +3672,7 @@
       this.$('ble-history').hidden = !readings.length;
       note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
       note.textContent = note.hidden ? '' : readings.length
-        ? 'Up to 20 minutes of new reports. Gaps mean no new reading. Higher values mean stronger signals.'
+        ? 'Higher values mean stronger signals. Gaps mark periods without a new reading.'
         : 'Waiting for a new signal reading. Reports already counted won’t be plotted again.';
       if (!readings.length) return this.#signals.clear();
       const weakest = Math.min(...readings.map(row => row.median_dbm));

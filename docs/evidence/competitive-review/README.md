@@ -13,6 +13,9 @@ contributing adapter. A missing measurement stays missing. The panel
 does not take control of either radio. A separate live receiver is still
 needed for RF power alerts.
 
+See the [interface review](interface-review.md) for specific menus,
+settings and decisions about the wording on Overview.
+
 ## Which projects to consider
 
 | If the priority is… | Documented capabilities | Implication for Spectrum Observatory |

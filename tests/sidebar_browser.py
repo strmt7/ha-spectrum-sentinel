@@ -75,7 +75,7 @@ function verify() {
     const meters = [...root.querySelectorAll('#sensor-preview meter')];
     if (visible(root.querySelector('#trend-empty')) || !meters.every(visible) ||
         meters.map(m => m.value).join() !== '-62,-84,-51' ||
-        root.querySelector('#go-sources').textContent !== 'Inspect sensor reports') return fail('Missing sensor preview');
+        root.querySelector('#go-sources').textContent !== 'View signal sensors') return fail('Missing sensor preview');
   } else if (tab === 'overview') {
     const marks = ['#trend .trend-wifi', '#trend .trend-ble'];
     const grid = root.querySelector('.overview-layout');
@@ -86,7 +86,7 @@ function verify() {
     const preview = root.querySelector('#overview-wifi-plot');
     if (preview.dataset.kind !== (mode === 'empty' ? 'inventory' : 'channels') ||
         preview.querySelector('meter')?.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong overview Wi-Fi evidence');
-    if (mode === 'activity' && !root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth are reporting')) return fail('Misleading passive status');
+    if (mode === 'activity' && !root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth activity')) return fail('Misleading passive status');
   }
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
@@ -528,7 +528,7 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   link.focus();
   link.scrollIntoView({block:'center', behavior:'instant'});
   await new Promise(resolve => requestAnimationFrame(resolve));
-  if (root.activeElement !== link || link.textContent !== 'Inspect 1 unavailable cache' ||
+  if (root.activeElement !== link || link.textContent !== 'Check 1 unavailable cache' ||
       !root.querySelector('#overview-wifi').textContent.includes('access-point') ||
       !root.querySelector('#overview-wifi-plot').textContent.includes('Radio 1') ||
       ![document.documentElement, link, link.parentElement].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1))
@@ -602,7 +602,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   }
   focus('wifi-table');
   await check('stale', 'wifi-empty');
-  if (!get('wifi-empty').textContent.includes('Stale')) throw Error('Missing expiry reason');
+  if (!get('wifi-empty').textContent.includes('out of date')) throw Error('Missing expiry reason');
   await check('restored', 'wifi-table');
   focus('wifi-select');
   await check('removed', 'wifi-empty');
@@ -615,6 +615,62 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   next('ok');
 })().catch(err => next(String(err)));
 """
+
+
+def check_activity_cursor(post, width):
+    """Read an actual gap and resume the newest sample using the keyboard."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('activity', true).shadowRoot;
+          const get = id => root.getElementById(id);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const slider = get('trend-cursor');
+            if (get('trend-wifi-value').textContent !== '31' || get('trend-ble-value').textContent !== '14' ||
+                !get('trend-latest').disabled || get('measure-busy').textContent !== '18.2%' ||
+                get('measure-noise').textContent !== '-94 dBm') return done(false);
+            slider.focus();
+            slider.value = '46';
+            slider.dispatchEvent(new Event('input'));
+            const fits = el => el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
+            done(root.activeElement === slider && !get('trend-latest').disabled &&
+              get('trend-wifi-value').textContent === 'no reading' &&
+              get('trend-readout').textContent.startsWith('Selected') &&
+              slider.getAttribute('aria-valuetext').includes('Wi-Fi: no reading') &&
+              ['trend-time','trend-body','measurements'].every(id => fits(get(id))) &&
+              fits(document.documentElement));
+          }));
+        """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError(f"Activity selection or measurement mismatch at {width}px")
+    press_key(post, "\ue004")  # Tab
+    press_key(post, "\ue007")  # Enter
+    if (
+        post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const slider = get('trend-cursor');
+          return root.activeElement === slider && slider.value === slider.max &&
+            get('trend-readout').textContent.startsWith('Latest') &&
+            get('trend-wifi-value').textContent === '31' && get('trend-latest').disabled;
+        """,
+                "args": [],
+            },
+        )
+        is not True
+    ):
+        raise AssertionError(
+            "Show latest did not restore the cursor and keyboard focus"
+        )
+    print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
 def check_wifi_focus(post, width):
@@ -813,7 +869,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const box = preview.getBoundingClientRect();
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
-      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Inspect telemetry' ||
+      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'View radio details' ||
       preview.childElementCount !== 2 || preview.textContent.includes('expired') ||
       !preview.textContent.includes('125 kHz') || !/Loss 0[.,]02%/.test(preview.textContent) ||
       !preview.textContent.includes('Busy 0%') || root.querySelector('#measure-power').textContent !== 'No report')
@@ -874,7 +930,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const box = preview.getBoundingClientRect();
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
-      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Inspect setup' ||
+      action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Check setup' ||
       !root.querySelector('#mesh-preview').hidden || !root.querySelector('#trend-empty').hidden ||
       !preview.textContent.includes('1 of 3 entries loaded') || !preview.textContent.includes('Retry scheduled (1)') ||
       !preview.textContent.includes('Setup failed (1)') || !preview.textContent.includes('Starting (1)') ||
@@ -1332,6 +1388,7 @@ def exercise(root, session, output):
         )
         if name == "wifi-desktop":
             check_wifi_focus(post, width)
+            check_activity_cursor(post, width)
         result = post(
             "/execute/async",
             {"script": CHECK, "args": [mode, dark, page, width, height, width < 700]},
@@ -1572,6 +1629,7 @@ def exercise(root, session, output):
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
     check_wifi_focus(post, 320)
+    check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
         raise AssertionError(result)

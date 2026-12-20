@@ -669,7 +669,7 @@ of the three antennas it lists for receive configuration. **2 listed**
 means only the available count is reliable. A dash means that direction
 has no usable availability count. Receive and transmit can differ.
 A driver can supply this information even when it omits its frequency
-list. In that case the overview offers **Inspect Wi-Fi antennas**.
+list. In that case the overview offers **View antennas**.
 
 An antenna can be available for configuration without being physically
 attached. Antenna diversity can associate multiple antennas with one

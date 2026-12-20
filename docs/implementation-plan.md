@@ -992,6 +992,12 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+The [interface review](evidence/competitive-review/interface-review.md) links
+the setup and Overview changes to specific menus in 20 projects. On
+Overview, use the activity slider and **Show latest** to compare samples.
+Wi-Fi busy time and noise link directly to their contributing adapters.
+Check the DOM tests and the hosted activity cursor exercise at both widths.
+
 **Development status, 18 December 2026.** The [initial dashboard run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50244596565)
 and [coverage redesign](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50246977144)
 exercise synthetic reports. The overview now routes individual measurements

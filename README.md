@@ -1,17 +1,19 @@
 # Spectrum Sentinel for Home Assistant
 
 Spectrum Observatory is the Home Assistant integration in this repository.
-Start on **Overview**. Choose **Inspect Wi-Fi**, **Inspect Bluetooth** or
-**Inspect sensor reports** to jump to the available observations in
-**Radio sources**. If nothing is reporting, **Check available sources**
-shows which paths Home Assistant can use. Open **Settings** to choose
-passive sources. Leave External receivers closed unless you already run a
-sender on another host.
+Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
+**View Bluetooth** or **View signal sensors** for details. If the chart is
+empty, choose **View data sources** and check **Settings**. You can leave
+**External receivers** closed unless you run a separate sender.
 
-Under **Measurement coverage**, choose **Reported** to inspect the source
-of a reading. Different adapters can supply different fields. **No report**
-means that no current value is visible to you. See the [comparison and
-hardware guide](docs/evidence/competitive-review/README.md).
+Move the slider under **Nearby activity** to check an earlier reading.
+**Show latest** returns to the newest sample. A gap means there was no
+reading at that time. A zero is a reading.
+
+Under **Measurements**, select a busy percentage or noise level to see
+which Wi-Fi adapter measured it. Different adapters can supply those two
+values. **No report** means there’s no current reading available to you.
+See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, the overview shows up to
 three anonymized readings in dBm. The time beside each bar is the age of

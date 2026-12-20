@@ -1,6 +1,6 @@
 # Companion integration status
 
-**Inspect setup** leads to the first relevant Receiver paths entry when
+**Check setup** leads to the first relevant Receiver paths entry when
 no Wi-Fi, Bluetooth, signal sensor or mesh report takes priority. The
 overview can show up to four integration status rows when there is no
 activity chart, sensor preview or mesh reading. The separate diagnostics

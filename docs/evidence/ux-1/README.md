@@ -100,7 +100,7 @@ confirmed setup error, ahead of any pending entry. Where only the missing
 entry is known, **Inspect unloaded entries** avoids guessing why.
 
 D previously offered a primary action that opened an empty Receiver paths
-table. **Inspect Wi-Fi bands** now leads to the driver inventory when
+table. **View Wi-Fi bands** now leads to the driver inventory when
 there is no stronger observation to inspect. The driver reports configuration.
 Channel activity remains unknown. E identifies the receiver host as the
 place where the collector runs.
@@ -153,7 +153,7 @@ then falls back to busy time, RX or TX airtime, and finally noise. The first
 three choices support a chart. Noise alone remains a numerical reading.
 The overview count can cover several sources. Each chart names one adapter.
 
-Opening **Inspect Wi-Fi** selects that adapter and focuses the Wi-Fi
+Opening **View Wi-Fi** selects that adapter and focuses the Wi-Fi
 heading. The individual measurement links still open their own sources.
 A refresh preserves a manual selection while that interface remains
 listed, even if it becomes stale. Stale values disappear from the chart.
