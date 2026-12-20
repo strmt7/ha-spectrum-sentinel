@@ -1642,15 +1642,17 @@ def check_wifi_focus(post, width):
         for (const [index, meter] of bars.entries()) {
           const disabled = [1, 0, 6][index];
           const stripe = meter.nextElementSibling;
-          const fill = getComputedStyle(meter.parentElement, '::before');
+          const fill = getComputedStyle(meter);
           const box = meter.getBoundingClientRect();
-          if (!fill.content || fill.content === 'none' ||
-              !(Math.abs(parseFloat(fill.width) - box.width * meter.value / 24) <= 1))
+          const [width, height] = fill.backgroundSize.split(' ');
+          if (!fill.backgroundImage.includes('linear-gradient') || fill.backgroundRepeat !== 'no-repeat' ||
+              height !== '100%' || !width.endsWith('%') ||
+              !(Math.abs(parseFloat(width) - 100 * meter.value / 24) < .001))
             return next('Incorrect frequency count width');
           if (!disabled && !stripe) continue;
           if (!stripe || !disabled) return next('Incorrect disabled segment');
           const rect = stripe.getBoundingClientRect();
-          if (!(Math.abs(parseFloat(fill.height) - rect.height) <= 1))
+          if (Math.abs(box.height - rect.height) > 1 || Math.abs(box.top - rect.top) > 1)
             return next('Mismatched frequency count heights');
           if (Math.abs(rect.left - box.left - box.width * meter.value / 24) > 1 ||
               Math.abs(rect.width - box.width * disabled / 24) > 1 ||

@@ -996,7 +996,12 @@
       meter::-webkit-meter-optimum-value { background: var(--wave); border-radius: 4px; }
       meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
       .band-scale { position: relative; display: block; min-width: 0; }
-      .band-scale meter { display: block; appearance: none; height: .65rem; border: 0; background: transparent; }
+      /* Size both segments against the same box, independent of the browser's native fill height. */
+      .band-scale meter {
+        display: block; appearance: none; height: .65rem; border: 0; border-radius: 2px;
+        background: linear-gradient(var(--positive), var(--positive)) left center / var(--count-width) 100% no-repeat;
+      }
+      .band-scale meter:dir(rtl) { background-position: right center; }
       .band-scale meter::-webkit-meter-bar { background: transparent; }
       #overview-wifi-bars button {
         justify-content: start; padding: 0; border: 0; text-align: start; color: var(--wave);
@@ -1010,19 +1015,12 @@
       }
       .band-scale meter::-webkit-meter-optimum-value { background: var(--positive); border-radius: 2px; }
       .band-scale meter::-moz-meter-bar { background: var(--positive); border-radius: 2px; }
-      /* Browser meter fills vary in height. Size both segments against the same box. */
-      .band-scale::before, .band-scale i {
-        position: absolute; inset-block: 0; border-radius: 2px; pointer-events: none;
-      }
-      .band-scale::before {
-        content: ''; inset-inline-start: 0; width: var(--count-width); background: var(--positive);
-      }
       .band-scale i {
+        position: absolute; inset-block: 0; border-radius: 2px; pointer-events: none;
         inset-inline-start: var(--count-width);
         background: repeating-linear-gradient(120deg, var(--muted) 0 2px, transparent 2px 4px);
       }
       @media (forced-colors: active) {
-        .band-scale::before { content: none; }
         .band-scale i { background: none; border: 1px dashed CanvasText; }
       }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
