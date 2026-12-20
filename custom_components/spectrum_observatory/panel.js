@@ -955,6 +955,13 @@
       :is(#wifi-band-viz, #overview-wifi-plot[data-kind="inventory"]) meter::-moz-meter-bar { background: var(--positive); }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
+      #scanner-summary { margin: 12px 0 0; font-size: .86rem; }
+      #scanner-summary > div {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
+        border-top: 1px solid var(--line); padding-block: 7px;
+      }
+      #scanner-summary dd { margin: 0; font-weight: 650; }
+      #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
       .coverage { margin-top: 16px; }
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
@@ -1362,13 +1369,15 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
-            <p id="ble-activity" class="muted" hidden></p>
-            <p id="ble-connections" class="muted" hidden></p>
             <dl id="ble-stats" class="ble-stats numeric" hidden>
               <div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div>
               <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
               <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
               <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
+            </dl>
+            <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
+              <div id="ble-activity" hidden></div>
+              <div id="ble-connections" hidden></div>
             </dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
@@ -1909,15 +1918,18 @@
       if (scanning < rows.length) {
         summary.stopped = scanning ? fmt.num(scanning) + ' of ' + fmt.num(rows.length) + ' scanning at last check' : 'None scanning at last check';
       }
-      summary.activity = 'Scanning at last check · ' + fmt.num(scanning) + ' of ' + total;
       const paused = rows.filter(row => row.scan_state === 'connecting').length;
-      if (paused) summary.activity += ' · ' + fmt.num(paused) + ' paused while connecting';
+      summary.activity = {
+        value: fmt.num(scanning) + ' of ' + fmt.num(rows.length),
+        note: paused ? fmt.num(paused) + ' paused while connecting' : '',
+      };
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
       const count = rows.filter(row => row.connectable).length;
-      summary.connections = rows.length === 1
-        ? (count ? 'This scanner supports connections. Free slots aren’t shown.' : 'This scanner doesn’t support connections.')
-        : fmt.num(count) + ' of ' + total + ' can connect to devices. Free slots aren’t shown.';
+      summary.connections = {
+        value: fmt.num(count) + ' of ' + fmt.num(rows.length),
+        note: count ? 'Free slots aren’t shown.' : '',
+      };
     }
     return summary;
   }
@@ -3684,10 +3696,18 @@
       const scanners = online ? model.scanners : {};
       const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
-      this.$('ble-activity').hidden = !scanners.activity;
-      this.#text('ble-activity', scanners.activity ?? '');
-      this.$('ble-connections').hidden = !scanners.connections;
-      this.#text('ble-connections', scanners.connections ?? '');
+      this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
+      for (const [id, label, reading] of [
+        ['ble-activity', 'Scanning at last check', scanners.activity],
+        ['ble-connections', 'Connection support', scanners.connections],
+      ]) {
+        const row = this.$(id);
+        row.hidden = !reading;
+        row.replaceChildren();
+        if (!reading) continue;
+        row.append(element('dt', label), element('dd', reading.value));
+        if (reading.note) row.append(element('dd', reading.note));
+      }
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [

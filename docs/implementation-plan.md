@@ -1096,6 +1096,10 @@ records a state write, even if the value stayed the same. For saved Wi-Fi
 results, **Sender checked** gives the time of the external check. On Live
 spectrum, select a waterfall row to read its age to the nearest second.
 
+The Bluetooth summary separates the number scanning at the last check
+from the number that support connections. Each count requires complete
+data for that field. Connection support says nothing about free slots.
+
 The Bluetooth chart draws a single line when every measured check has
 the same median and strongest signal. A gap stays empty. The selected
 check keeps its timestamp as the chart switches between one and two lines.

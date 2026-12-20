@@ -467,13 +467,17 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       root.querySelector('#ble-history').getBoundingClientRect().bottom > innerHeight)
     return next('Bluetooth heading or chart obscured');
   const activity = root.querySelector('#ble-activity');
-  if (activity.hidden || !activity.textContent.includes('1 of 2 scanners') ||
+  if (activity.hidden || activity.querySelector('dd')?.textContent !== '1 of 2' ||
+      activity.querySelector('dt')?.textContent !== 'Scanning at last check' ||
       !activity.textContent.includes('1 paused while connecting') ||
       activity.scrollWidth > activity.clientWidth + 1 || activity.getBoundingClientRect().top < 40 ||
       !root.querySelector('#coverage-rows').textContent.includes('Paused while connecting'))
     return next('Bluetooth scanner activity missing or clipped');
   const support = root.querySelector('#ble-connections');
-  if (support.hidden || !support.textContent.includes('1 of 2 scanners') ||
+  if (support.hidden || support.querySelector('dd')?.textContent !== '1 of 2' ||
+      support.querySelector('dt')?.textContent !== 'Connection support' ||
+      !support.textContent.includes('Free slots') ||
+      [...root.querySelectorAll('#scanner-summary dd')].some(cell => cell.scrollWidth > cell.clientWidth + 1) ||
       support.scrollWidth > support.clientWidth + 1 || support.getBoundingClientRect().top < 40 ||
       !root.querySelector('#coverage-rows').textContent.includes('Advertisements only') ||
       !root.querySelector('#coverage-rows').textContent.includes('Connections Supported'))

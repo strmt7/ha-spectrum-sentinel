@@ -4347,16 +4347,19 @@ test('Bluetooth scanner activity stays independent of cached records, mode and c
   await tick();
   assert.match(get('overview-ble').textContent, /1 advertiser.*1 of 2 scanners.*None scanning/);
   assert.match(get('signal-status').textContent, /Recent Bluetooth reports/);
-  assert.match(get('ble-activity').textContent, /0 of 2 scanners.*1 paused while connecting/);
+  assert.equal(get('scanner-summary').hidden, false);
+  assert.deepEqual([...get('ble-activity').children].map(el => el.textContent),
+    ['Scanning at last check', '0 of 2', '1 paused while connecting']);
   assert.ok(get('ble-connections').hidden);
   assert.match(get('coverage-rows').textContent, /Mode at check Active.*Activity Not scanning.*Mode at check Passive.*Activity Paused while connecting/);
   await refresh({scan_state: 'scanning'});
   assert.match(get('signal-status').textContent, /Bluetooth activity/);
-  assert.match(get('ble-activity').textContent, /1 of 2 scanners/);
+  assert.equal(get('ble-activity').querySelector('dd').textContent, '1 of 2');
   assert.doesNotMatch(get('ble-activity').textContent, /paused/);
   for (const extra of [{scan_state: 'private'}, {scan_state: undefined}, {state: 'stale'}, {state: 'partial'}]) {
     await refresh(extra);
     assert.ok(get('ble-activity').hidden);
+    assert.ok(get('scanner-summary').hidden);
     assert.equal(get('ble-activity').textContent, '');
     assert.doesNotMatch(get('coverage-rows').textContent, /private/);
     if (extra.state === 'partial') {
@@ -4467,7 +4470,8 @@ test('Bluetooth connection support is independent of scanning mode, selection an
   const refresh = async () => { root.getElementById('refresh').click(); await tick(); };
   await tick();
   assert.equal(summary.hidden, false);
-  assert.match(summary.textContent, /1 of 2 scanners.*Free slots aren’t shown/);
+  assert.deepEqual([...summary.children].map(el => el.textContent),
+    ['Connection support', '1 of 2', 'Free slots aren’t shown.']);
   assert.match(rows.children[0].textContent, /Mode at check Active.*Connections Advertisements only/);
   assert.match(rows.children[1].textContent, /Mode at check Passive.*Connections Supported/);
   for (const extra of [{connectable: 1}, {connectable: undefined}, {state: 'stale'}, {source: active.source}, {state: 'partial'}]) {
@@ -4479,7 +4483,8 @@ test('Bluetooth connection support is independent of scanning mode, selection an
   }
   snapshot.receiver_paths = pathView(active, {...passive, connectable: false});
   await refresh();
-  assert.match(summary.textContent, /0 of 2 scanners/);
+  assert.equal(summary.querySelector('dd').textContent, '0 of 2');
+  assert.equal(summary.querySelectorAll('dd').length, 1);
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.equal(summary.textContent, '');
