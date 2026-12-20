@@ -49,7 +49,7 @@
     ['ath9k_fft', 'ath9k FFT recording'], ['ath10k_fft', 'ath10k FFT recording'],
   ]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
-  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'Home Assistant sensor'], ['ha_mesh', 'HA integration']]);
+  const pathScope = new Map([['core', 'Home Assistant'], ['ha', 'Home Assistant Bluetooth'], ['relay', 'External sender'], ['ha_entity', 'Home Assistant sensor'], ['ha_mesh', 'Home Assistant integration']]);
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
@@ -65,12 +65,12 @@
   const pathLimits = new Map([
     ['wifi_inventory', 'Driver bands can include disabled channels. Check the adapter inventory before assuming reception.'],
     ['wifi_interface', 'Flags describe configuration. Check link counters for activity.'],
-    ['wifi_cache', 'Cached access points can miss nearby traffic. Check record age.'],
+    ['wifi_cache', 'Check the age of saved Wi-Fi results. They can miss nearby traffic.'],
     ['wifi_survey', 'Channel noise and timing apply only to the reported channel. Check the Wi-Fi survey.'],
     ['wifi_link', 'Link counters cover an association. Check retries alongside signal strength.'],
     ['ble_cache', 'Check Bluetooth history for new signal readings.'],
     ['ble_scanner', 'Check when Home Assistant last used a report from this scanner.'],
-    ['mesh_cache', 'A cache check does not date a radio sample. Check the companion integration.'],
+    ['mesh_cache', 'Home Assistant checked for saved reports at the time shown. The readings may be older.'],
     ['ha_signal', 'A sensor report can repeat an older reading. Check the source sensor.'],
     ['radio_metrics', 'Link metrics do not identify a cause. Compare the report time with Events.'],
     ['rf_power', 'Only the measured band is covered. Check Live spectrum for gaps.'],
@@ -96,9 +96,11 @@
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
     if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Whole-radio timing is available under Wi-Fi. Interfaces can share the same radio.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
-    if (row.kind === 'mesh_cache' && entrySummary(row)) {
-      const has = key => row.entry_states.some(([name]) => name === key);
-      if (has('setup_error') || has('migration_error') || has('failed_unload')) return 'Review the failed entry in Settings → Devices & services.';
+    if (meshEntryGap(row)) {
+      const states = entryStates(row);
+      const has = key => states.some(([name]) => name === key);
+      if (has('failed_unload')) return 'Home Assistant couldn’t unload an entry. Check Settings → Devices & services.';
+      if (has('setup_error') || has('migration_error')) return 'Review the failed entry in Settings → Devices & services.';
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
       if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
     }
@@ -144,25 +146,29 @@
     ['setup_in_progress', 'Starting'], ['unload_in_progress', 'Unloading'],
     ['not_loaded', 'Not loaded'], ['unknown', 'Unknown state'],
   ]);
-  function entrySummary(row) {
+  const meshEntryGap = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
+    (row.state === 'not_loaded' || partialMesh(row));
+  const entryErrors = new Map([
+    ['setup_error', 'setup failed'], ['migration_error', 'migration failed'],
+    ['failed_unload', 'Home Assistant couldn’t unload an entry'],
+  ]);
+  function entryStates(row) {
     const pairs = row.entry_states;
-    if ((row.state !== 'not_loaded' && !partialMesh(row)) ||
-        !Array.isArray(pairs) || !boundedInt(pairs.length, 1, 4)) return '';
-    const counts = new Map();
+    if (!meshEntryGap(row) || !Array.isArray(pairs) || !boundedInt(pairs.length, 1, 4)) return [];
+    const seen = new Set();
     let total = 0;
     for (const pair of pairs) {
       if (!Array.isArray(pair) || pair.length !== 2 || !entryLabels.has(pair[0]) ||
-          counts.has(pair[0]) || !boundedInt(pair[1], 1, 4)) return '';
-      counts.set(pair[0], pair[1]);
+          seen.has(pair[0]) || !boundedInt(pair[1], 1, 4)) return [];
+      seen.add(pair[0]);
       total += pair[1];
     }
-    if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return '';
-    return [...counts].map(([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')').join(' · ');
+    if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return [];
+    return pairs;
   }
-  const meshEntryGap = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
-    (row.state === 'not_loaded' || partialMesh(row));
-  const setupFailed = row => meshEntryGap(row) && Boolean(entrySummary(row)) &&
-    row.entry_states.some(([name]) => name === 'setup_error');
+  const entryLabel = ([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')';
+  const entrySummary = row => entryStates(row).map(entryLabel).join(' · ');
+  const entryFailures = row => entryStates(row).map(([name]) => entryErrors.get(name)).filter(Boolean);
   const meshUnavailable = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'unavailable' && ['matter', 'zwave', 'zigbee', 'thread_router'].includes(row.family);
   function serverClosed(row) {
@@ -346,10 +352,11 @@
     nodes ? text + ' · ' + nodes : text);
   const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && meshMeasurements(row).length > 0;
+  const entryProgress = row => num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded';
   const meshCoverage = row => [
     serverClosed(row) ? 'No server connection' : '',
     meshLimit(row),
-    partialMesh(row) ? `Partial coverage · ${row.loaded} of ${row.eligible} entries loaded` : '',
+    partialMesh(row) ? 'Partial coverage · ' + entryProgress(row) : '',
     entrySummary(row),
   ].filter(Boolean).join(' · ');
   function meshStatus(paths, count) {
@@ -361,8 +368,10 @@
     if (closed < unavailable.length) gaps.push('cache unavailable');
     if (limited) gaps.push('cache limit exceeded');
     const pending = paths.some(meshEntryGap);
-    const failed = paths.some(setupFailed);
-    if (pending) gaps.push(failed ? 'setup failed for at least one entry' : 'some entries have not loaded');
+    const failures = new Set(paths.flatMap(entryFailures));
+    const failed = failures.size > 0;
+    if (failed) gaps.push(...failures);
+    else if (pending) gaps.push('some entries have not loaded');
     const reports = count ? num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
     let message = reports || 'No readings reported';
     if (gaps.length) {
@@ -776,6 +785,8 @@
       #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
+      #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
+      #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
@@ -3010,7 +3021,8 @@
         : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
         : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
         : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
-        : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
+        : id === 'mesh-setup' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-setup]')
+        : mesh ? target.querySelector('[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
@@ -3028,7 +3040,7 @@
         if (serverClosed(row) || controller.length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
-        const status = partialMesh(row) ? num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded'
+        const status = partialMesh(row) ? entryProgress(row)
           : meshReadings(row)[0] || pathState.get(row.state);
         item.append(element('span', status));
         for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
@@ -3150,7 +3162,7 @@
       this.$('ble-connections').hidden = !scanners.connections;
       this.#text('ble-connections', scanners.connections ?? '');
       const status = meshStatus(online && paths ? paths : [], mesh.length);
-      this.#text('mesh-entry-link', status.failed ? 'Check setup errors' : 'Check inactive integrations');
+      this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
@@ -3879,8 +3891,7 @@
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          if (setupFailed(row)) tr.dataset.meshFailed = '';
-          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' ')), meshCoverage(row)].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
@@ -3895,8 +3906,22 @@
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && Number.isFinite(row.check_age_s) && row.check_age_s >= 0;
         const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
           : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
-        const status = invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown';
-        tr.append(source, evidence, element('td', status), element('td', when));
+        const status = element('td', invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown');
+        if (row.kind === 'mesh_cache') {
+          if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
+          if (serverClosed(row)) status.append(element('div', 'No server connection'));
+          if (meshLimit(row)) status.append(element('div', meshLimit(row)));
+          if (partialMesh(row)) status.append(element('div', entryProgress(row)));
+          for (const pair of entryStates(row)) {
+            const line = element('div', entryLabel(pair));
+            if (entryErrors.has(pair[0])) {
+              tr.dataset.meshFailed = '';
+              line.className = 'entry-error';
+            }
+            status.append(line);
+          }
+        }
+        tr.append(source, evidence, status, element('td', when));
         labelTableRow(tr, headers);
         return tr;
       }));

@@ -4012,7 +4012,7 @@ test('entry shortcut prioritizes a confirmed failure over pending setup and clea
   const get = id => root.getElementById(id);
   const link = get('mesh-entry-link');
   assert.equal(link.hidden, false);
-  assert.equal(link.textContent, 'Check setup errors');
+  assert.equal(link.textContent, 'Check integration errors');
   assert.equal(get('go-sources').textContent, 'View Wi-Fi');
   assert.match(get('overview-mesh').textContent, /1 diagnostic report.*setup failed/i);
   const before = requests.length;
@@ -4038,6 +4038,46 @@ test('entry shortcut prioritizes a confirmed failure over pending setup and clea
   await tick();
   assert.equal(link.hidden, true);
   assert.doesNotMatch(get('overview-mesh').textContent, /failed/i);
+});
+
+test('mesh shortcuts distinguish migration and unload problems from automatic retries', async t => {
+  const timers = controlTimers(t);
+  const retry = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter',
+    state: 'not_loaded', entry_states: [['setup_retry', 1]] };
+  const failed = { ...retry, family: 'thread_router', state: 'loaded', coverage: 'partial',
+    routers: 1, loaded: 1, eligible: 4, entry_states: [['migration_error', 1], ['failed_unload', 1], ['setup_retry', 1]] };
+  let paths = pathView(retry, failed);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const row = get('coverage-rows').children[1];
+  assert.equal(get('mesh-entry-link').textContent, 'Check integration errors');
+  assert.match(get('overview-mesh').textContent, /migration failed.*couldn’t unload/);
+  assert.doesNotMatch(get('overview-mesh').textContent, /setup failed/i);
+  assert.doesNotMatch(row.cells[1].textContent, /failed|scheduled|Partial coverage/);
+  assert.match(row.cells[2].textContent, /Partial coverage.*1 of 4 entries loaded/);
+  assert.deepEqual([...row.querySelectorAll('.entry-error')].map(e => e.textContent),
+    ['Migration failed (1)', 'Unload failed (1)']);
+  assert.match(row.cells[2].textContent, /Retry scheduled/);
+  const destinations = [];
+  for (const item of get('coverage-rows').children) item.scrollIntoView = () => destinations.push(item);
+  for (const id of ['go-sources', 'mesh-entry-link']) {
+    get(id).click();
+    assert.equal(root.activeElement, get('paths-table'));
+    assert.equal(destinations.at(-1), row);
+    get('tab-overview').click();
+  }
+  assert.equal(destinations.length, 2);
+  assert.equal(requests.length, 1);
+  paths = pathView(retry, { ...failed, eligible: 2 });
+  await timers.advance(1);
+  assert.equal(get('mesh-entry-link').textContent, 'Check inactive integrations');
+  assert.equal(root.querySelector('[data-mesh-failed]'), null);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Migration failed|Unload failed/);
+  paths = pathView({ ...failed, state: 'stale' });
+  await timers.advance(1);
+  assert.ok(get('mesh-entry-link').hidden);
+  assert.equal(root.querySelector('.entry-error'), null);
 });
 
 test('partial mesh coverage keeps loaded values and explains missing entries', async t => {

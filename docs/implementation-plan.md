@@ -1030,6 +1030,15 @@ test checks both Enter and Space, focus and a common scale. At 320 CSS
 pixels each bar sits below its label so the sensor number stays with its name. The chart and
 Receiver paths apply the same checks to aliases, dBm values and report times.
 
+[Receiver paths](mesh-diagnostics.md#checking-setup) separates saved readings
+from the [Home Assistant entry state](https://contributors.home-assistant.io/core/integrations/config-entries/).
+Both setup shortcuts lead to confirmed errors before pending retries.
+Following the GOV.UK guidance on [tables](https://design-system.service.gov.uk/components/table/)
+and [status labels](https://design-system.service.gov.uk/components/tag/),
+the table names each failure and marks only its line when other entries
+are retrying. Exercise C checks that the failure and the available signal
+stay in their respective columns at 125% text size.
+
 On Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
 **View mesh history** opens the time slider from Overview when history is available.

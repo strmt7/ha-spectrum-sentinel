@@ -329,12 +329,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   for (const cell of row.cells) {
     if (!getComputedStyle(cell, '::before').content.includes(cell.dataset.label)) return fail('Missing field label');
   }
+  if (!row.cells[1].textContent.includes('RSSI') || row.cells[1].textContent.includes('Setup failed') ||
+      !row.cells[2].textContent.includes('Partial coverage') || !row.cells[2].textContent.includes('Setup failed (1)'))
+    return fail('Reading and setup status mixed');
   for (const cell of [row.cells[2], row.cells[3]]) {
     const range = document.createRange();
-    for (const match of cell.textContent.matchAll(/[^ ]+/g)) {
-      range.setStart(cell.firstChild, match.index);
-      range.setEnd(cell.firstChild, match.index + match[0].length);
-      if (range.getClientRects().length !== 1) return fail('Split word ' + match[0]);
+    const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const node = words.currentNode;
+      for (const match of node.data.matchAll(/[^ ]+/g)) {
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        if (range.getClientRects().length !== 1) return fail('Split word ' + match[0]);
+      }
     }
   }
   const rect = region.getBoundingClientRect();

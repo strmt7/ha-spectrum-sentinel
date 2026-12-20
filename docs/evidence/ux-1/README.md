@@ -95,9 +95,11 @@ session can reveal problems but cannot establish population-wide reliability.
 Earlier versions of C described a failure in the prompt but displayed
 only the number of loaded entries. C now shows one explicit setup failure
 and a usable reading together. Wi-Fi still provides an independent
-reading. **Inspect failed setup** under Mesh networks goes to the first
-confirmed setup error, ahead of any pending entry. Where only the missing
-entry is known, **Inspect unloaded entries** avoids guessing why.
+reading. **Check integration errors** under Mesh networks goes to the first
+confirmed error, ahead of any pending entry. The **Evidence** column keeps
+the signal reading. **State** shows the loaded count and the failure. Where
+only the missing entry is known, **Check inactive integrations** avoids
+guessing why.
 
 D previously offered a primary action that opened an empty Receiver paths
 table. **View Wi-Fi bands** now leads to the driver inventory when

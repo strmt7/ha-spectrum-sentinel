@@ -49,8 +49,17 @@ who transmitted anything.
 
 If no device readings are available, **Integration status** can show
 what Home Assistant has loaded. **Check setup** opens the corresponding
-Receiver paths row. A retry is automatic. Check failed entries under
-Settings → Devices & services. When several transports share the same
+Receiver paths row. If you see **Check integration errors** under Mesh
+networks, use it to jump to the first error. Both shortcuts prioritize a
+setup, migration or unload problem over a scheduled retry.
+
+**Evidence** shows the readings that are still available. **State** tells
+you how many entries loaded and what happened to the rest. Home Assistant
+handles a scheduled retry automatically. An unload failure means the
+integration may still be running. Review errors under **Settings → Devices
+& services**.
+
+When several transports share the same
 integration, their setup counts describe the same entries. Do not sum
 them. See [entry states and guidance](evidence/mesh-setup/README.md).
 
