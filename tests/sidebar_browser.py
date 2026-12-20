@@ -563,7 +563,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   if (innerWidth !== 320 || !fits(document.documentElement) || !fits(preview) ||
       buttons.length !== 3 || !buttons.every(fits) || preview.querySelector('meter') ||
-      !buttons[1].getAttribute('aria-label')?.includes('radio-2') ||
+      root.getElementById('noise-source').textContent !== 'Source · studio-upstairs' ||
+      buttons.some(button => button.textContent.includes('studio-upstairs')) ||
+      !buttons[1].getAttribute('aria-label')?.includes('studio-upstairs / radio-2') ||
       !/915[.,]005 MHz/.test(buttons[1].textContent) || !/-88[.,]25 dBm/.test(buttons[1].textContent))
     return next('Missing or clipped noise measurements');
   buttons[1].focus();

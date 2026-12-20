@@ -800,7 +800,8 @@
       .channel-plot[data-primary="true"] ~ .plot-empty strong { font-size: .94rem; }
       .channel-plot[data-primary="true"] ~ .plot-empty svg { display: none; }
       #noise-preview { overflow-wrap: anywhere; }
-      #noise-list { display: grid; gap: 8px; margin-top: 10px; }
+      #noise-source { margin-top: 10px; font-size: .88rem; font-weight: 600; }
+      #noise-list { display: grid; gap: 8px; margin-top: 8px; }
       #noise-list button { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; text-align: start; }
       #noise-list span { min-width: 0; }
       #noise-list small { display: block; color: var(--muted); font-weight: 400; }
@@ -1179,6 +1180,7 @@
             <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
               <h3 id="noise-title">Operating channel noise</h3>
               <p class="muted" id="noise-note"></p>
+              <p id="noise-source" hidden></p>
               <div id="noise-list"></div>
             </section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
@@ -1951,9 +1953,8 @@
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
-    if (model.observers.radioSource) return ['No recent counts', 'The radio reports elapsed time. This chart needs a count of nearby devices.'];
-    if (model.surveySource || model.linkSignal) {
-      return ['Waiting for activity history', 'This chart needs counts of nearby Wi-Fi access points or Bluetooth devices.'];
+    if (model.observers.radioSource || model.surveySource || model.linkSignal) {
+      return ['No activity history yet', 'History starts when Home Assistant has a count of Wi-Fi access points or Bluetooth advertisers.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
     if (cache === 'no_recent') {
@@ -3881,6 +3882,9 @@
       const active = this.shadowRoot.activeElement;
       const focused = list.contains(active) ? active.dataset.observer : null;
       const shown = adapters.slice(0, 3);
+      const sharedSource = shown.length > 1 && shown.every(row => row.name && row.sourceId === shown[0].sourceId);
+      this.$('noise-source').hidden = !sharedSource;
+      this.#text('noise-source', sharedSource ? 'Source · ' + shown[0].sourceId : '');
       const old = Array.from(list.children);
       const buttons = shown.map((adapter, index) => {
         let button = old[index];
@@ -3891,7 +3895,7 @@
           button.onclick = () => this.#inspectWifi(button.dataset.observer);
         }
         const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
-        const name = element('span', adapter.label);
+        const name = element('span', sharedSource ? adapter.name : adapter.label);
         name.append(element('small', frequency));
         button.replaceChildren(name, element('strong', adapter.noiseLabel));
         button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
@@ -3903,7 +3907,7 @@
       }
       section.hidden = !shown.length;
       const limit = adapters.length > shown.length ? 'Showing 3 of ' + this.#fmt.num(adapters.length) + ' adapters. ' : '';
-      this.#text('noise-note', shown.length ? limit + 'Select a radio to inspect its reading. Noise alone cannot identify interference.' : '');
+      this.#text('noise-note', shown.length ? limit + 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
     }
 
     #wifiPreview(observer) {

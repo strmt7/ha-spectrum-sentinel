@@ -1667,6 +1667,26 @@ test('Overview follows the reporting adapter independently of the Sources select
   assert.equal(select.value, 'relay:noise');
 });
 
+test('Noise rows with matching radio names retain their source as adapters change', async t => {
+  const sources = ['studio', 'kitchen'].map(id => ({
+    id, state: 'waiting', interfaces: [{ name: 'radio-1', state: 'waiting', channels: [],
+      survey: [{ frequency_mhz: 2412, noise_dbm: -89 }] }],
+  }));
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: sources }));
+  await tick();
+  const label = root.getElementById('noise-source');
+  const list = root.getElementById('noise-list');
+  assert.equal(label.hidden, true);
+  assert.equal(label.textContent, '');
+  assert.match(list.textContent, /studio \/ radio-1.*kitchen \/ radio-1/);
+  sources.pop();
+  root.getElementById('refresh').click();
+  await tick();
+  assert.equal(label.hidden, true);
+  assert.match(list.textContent, /studio \/ radio-1/);
+  assert.doesNotMatch(list.textContent, /kitchen/);
+});
+
 test('noise-only preview keeps measured values, adapter identity and focus through changes', async t => {
   const iface = (name, noise_dbm, frequency_mhz = 915.005) => ({
     name, state: 'waiting', channels: [], survey: [{ frequency_mhz, noise_dbm }],
@@ -1687,6 +1707,10 @@ test('noise-only preview keeps measured values, adapter identity and focus throu
   assert.equal(buttons().length, 3);
   assert.equal(preview.querySelector('meter, b'), null);
   assert.match(preview.textContent, /3 of 4/);
+  assert.equal(get('noise-source').textContent, 'Source · relay');
+  assert.equal(get('noise-source').hidden, false);
+  assert.doesNotMatch(buttons()[0].textContent, /relay/);
+  assert.match(buttons()[0].getAttribute('aria-label'), /relay \/ first/);
   assert.match(buttons()[0].textContent, /first.*915[.,]005 MHz.*-127 dBm/);
   assert.match(buttons()[1].textContent, /second.*0 dBm/);
   assert.equal(get('measure-power').textContent, 'No report');
