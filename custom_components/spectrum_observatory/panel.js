@@ -733,7 +733,7 @@
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
-      #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
+      .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
       #sensor-readings li > span:first-child > span { display: block; }
       #sensor-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
@@ -794,8 +794,11 @@
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
       .plot-empty strong { font-size: 1.07rem; }
-      .activity-sheet:has(:is(#overview-wifi-plot, #noise-preview):not([hidden])) .plot-empty { min-height: 0; padding: 12px; }
-      .activity-sheet:has(:is(#overview-wifi-plot, #noise-preview):not([hidden])) .plot-empty svg { display: none; }
+      .channel-plot[data-primary="true"] ~ .plot-empty {
+        min-height: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none;
+      }
+      .channel-plot[data-primary="true"] ~ .plot-empty strong { font-size: .94rem; }
+      .channel-plot[data-primary="true"] ~ .plot-empty svg { display: none; }
       #noise-preview { overflow-wrap: anywhere; }
       #noise-list { display: grid; gap: 8px; margin-top: 10px; }
       #noise-list button { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; text-align: start; }
@@ -1151,10 +1154,6 @@
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
-            <div id="trend-empty" class="empty plot-empty">
-              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <strong id="trend-empty-title">No recent readings</strong><p id="trend-empty-detail" class="muted">The chart will fill in as readings arrive.</p>
-            </div>
             <figure id="trend-body" class="chart-module" hidden>
               <figcaption>
                 <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
@@ -1186,6 +1185,10 @@
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
               <ul id="overview-wifi-bars" class="bar-list"></ul>
             </figure>
+            <div id="trend-empty" class="empty plot-empty">
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <strong id="trend-empty-title">No recent readings</strong><p id="trend-empty-detail" class="muted">The chart will fill in as readings arrive.</p>
+            </div>
           </section>
           <aside class="sheet source-roster" aria-labelledby="roster-title">
             <h2 id="roster-title">Sources</h2>
@@ -1954,7 +1957,7 @@
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
     if (cache === 'no_recent') {
-      return ['Waiting for Wi-Fi results', 'This panel uses saved Wi-Fi results without starting a scan. None are recent enough to show.'];
+      return ['Waiting for Wi-Fi results', 'Home Assistant checks saved results without starting a scan. None are recent enough to show.'];
     }
     if (cache === 'disabled' && ble.state === 'disabled') {
       return ['Nearby activity is off', 'In Settings, turn on Nearby Wi-Fi or Nearby Bluetooth.'];
@@ -3935,8 +3938,8 @@
       } else if (inventory.length) {
         kind = 'inventory';
         const max = inventoryScale(inventory);
-        title = 'Wi-Fi bands · 0–' + this.#fmt.num(max) + ' frequencies';
-        note = 'These counts exclude disabled frequencies. They don’t show channel activity or permission to transmit.';
+        title = 'Wi-Fi bands';
+        note = 'Bars exclude disabled frequencies and share a scale from 0 to ' + this.#fmt.num(max) + '. They don’t show channel activity or permission to transmit.';
         marks = inventoryMeters(this.#fmt, inventory.slice(0, 3), max);
         if (inventory.length > 3) note += ' First three groups shown.';
       }
@@ -4916,9 +4919,20 @@
       const radio = this.$('radio-preview');
       this.$('trend-empty').hidden = valid || sensorOnly || !mesh.hidden || setup || !radio.hidden;
       this.$('trend-note').hidden = !this.$('trend-empty').hidden;
-      this.$('sensor-preview').dataset.primary = String(sensorOnly);
-      this.$('sensor-title').hidden = sensorOnly;
-      this.$('sensor-preview').setAttribute('aria-labelledby', sensorOnly ? 'trend-title' : 'sensor-title');
+      // When there's no history, lead with a current reading before explaining the gap.
+      const showPreview = !this.$('trend-empty').hidden;
+      const noiseOnly = showPreview && !this.$('noise-preview').hidden;
+      const wifiOnly = showPreview && !noiseOnly && !this.$('overview-wifi-plot').hidden;
+      for (const [id, label, primary] of [
+        ['sensor-preview', 'sensor-title', sensorOnly],
+        ['noise-preview', 'noise-title', noiseOnly],
+        ['overview-wifi-plot', 'overview-wifi-title', wifiOnly],
+      ]) {
+        const preview = this.$(id);
+        preview.dataset.primary = String(primary);
+        this.$(label).hidden = primary;
+        preview.setAttribute('aria-labelledby', primary ? 'trend-title' : label);
+      }
       if (!radio.hidden) {
         this.#text('trend-title', 'Radio details');
         const total = Number(radio.dataset.total);
@@ -4939,7 +4953,9 @@
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }
-      this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
+      this.#text('trend-title', sensorOnly ? 'Signal strength'
+        : noiseOnly ? this.$('noise-title').textContent
+        : wifiOnly ? this.$('overview-wifi-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;

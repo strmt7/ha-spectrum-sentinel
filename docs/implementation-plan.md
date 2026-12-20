@@ -1017,6 +1017,8 @@ the setup and Overview changes to specific menus in 20 projects.
 Following [IBM’s empty state guidance](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states),
 Nearby activity distinguishes disabled sources, the first Wi-Fi check,
 missing saved results and a current count without chart history.
+If history is missing, a current Wi-Fi measurement or band list appears
+above the explanation. The activity chart takes its place once readings arrive.
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.
 

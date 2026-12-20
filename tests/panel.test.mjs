@@ -2411,6 +2411,37 @@ test('inventory-only overview leads to the local driver and yields to readings',
   }
 });
 
+test('Overview leads with available Wi-Fi readings until activity history arrives', async t => {
+  const snapshot = { ...empty, wifi_sources: structuredClone(live.wifi_sources) };
+  const { root } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const update = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const plot = get('overview-wifi-plot');
+  assert.equal(get('trend-title').textContent, 'Access points by channel');
+  assert.equal(plot.getAttribute('aria-labelledby'), 'trend-title');
+  assert.equal(get('overview-wifi-title').hidden, true);
+  assert.equal(get('trend-empty').hidden, false);
+  snapshot.trends = live.trends;
+  await update();
+  assert.equal(get('trend-title').textContent, 'Nearby activity');
+  assert.equal(get('trend-empty').hidden, true);
+  assert.equal(plot.getAttribute('aria-labelledby'), 'overview-wifi-title');
+  assert.equal(get('overview-wifi-title').hidden, false);
+  snapshot.trends = [];
+  const iface = snapshot.wifi_sources[0].interfaces[0];
+  iface.channels = [];
+  delete iface.survey[0].busy_pct;
+  await update();
+  assert.equal(get('trend-title').textContent, 'Operating channel noise');
+  assert.equal(get('noise-preview').getAttribute('aria-labelledby'), 'trend-title');
+  snapshot.wifi_sources = [];
+  await update();
+  assert.equal(get('trend-title').textContent, 'Nearby activity');
+  assert.equal(get('noise-preview').hidden, true);
+  assert.equal(get('noise-title').hidden, false);
+});
+
 test('Wi-Fi plots driver inventory even when the cache is empty and removes it when stale', async t => {
   let state = 'reported';
   const wifi = { id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interfaces: [] };
