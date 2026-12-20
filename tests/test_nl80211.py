@@ -226,6 +226,49 @@ class NetlinkTests(unittest.TestCase):
                 nl80211.SurveyCounters(2412, None, 250, 120),
             )
 
+    def test_channel_scan_time_is_distinct_from_radio_scan_time(self):
+        previous = None
+        base = 2**40
+        for now, freq, scanned, expected in (
+            (1, 5180, 5, None),
+            (2, 5180, 5, 0),
+            (3, 5180, 35, 30),
+            (4, 5180, 15, None),
+            (5, 5180, 116, None),
+            (6, 5200, 120, None),
+            (7, 5200, None, None),
+            (8, 5200, 122, None),
+            (48, 5200, 123, None),
+            (49, 5200, 124, 1),
+        ):
+            fields = (
+                number(1, freq)
+                + attr(3)
+                + number(4, base + now * 100, "Q")
+                + number(7, base + now, "Q")
+            )
+            if scanned is not None:
+                fields += number(9, base + scanned, "Q")
+            messages = [
+                genl(51, number(3, 8), attr(84, fields)),
+                genl(51, number(3, 8), attr(84, number(9, 9000 + now, "Q"))),
+            ]
+            with (
+                self.subTest(now=now),
+                patch.object(observations, "monotonic", return_value=now),
+            ):
+                channel, radio = nl80211._surveys(messages, 8, 70)
+                self.assertEqual(radio, {"scan": 9000 + now})
+                rows, previous = observations._survey_reading(channel, previous)
+                [row] = rows
+                self.assertIsNone(row["busy_pct"])
+                self.assertEqual(
+                    row.get("channel_scan_ms"),
+                    None if expected is None else {"active": 100, "scan": expected},
+                )
+                if now in (4, 5, 7, 8):
+                    self.assertEqual(row["airtime_ms"], {"active": 100, "rx": 1})
+
     def test_extension_and_local_network_counters_are_independent(self):
         from custom_components.spectrum_observatory import observations
         from custom_components.spectrum_observatory.remote_wifi import _survey as relay

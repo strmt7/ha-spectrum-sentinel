@@ -77,6 +77,11 @@ class CollectorContractTests(unittest.TestCase):
             {"airtime_ms": {"active": 99, "rx": 1}},
             {"active_ms": 99, "busy_ms": 5},
             {"busy_issue": "gap"},
+            {"channel_scan_ms": {"active": 99, "scan": 0}},
+            {"channel_scan_ms": {"active": 100, "scan": False}},
+            {"channel_scan_ms": {"active": 100, "scan": 101}},
+            {"channel_scan_ms": {"active": 100, "scan": -1}},
+            {"channel_scan_ms": {"active": 100, "rx": 0}},
             {"channel_times_ms": {"active": 100, "bss_rx": False}},
             {"channel_times_ms": {"active": 100, "ext_busy": 101}},
             {"channel_times_ms": {"active": 100, "rx": 1}},
@@ -88,7 +93,21 @@ class CollectorContractTests(unittest.TestCase):
             },
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                _survey([{**row, **invalid}])
+                _survey([{**row, **invalid}], backend="nl80211")
+
+    def test_native_scan_duration_needs_an_independent_valid_channel_interval(self):
+        from custom_components.spectrum_observatory.remote_wifi import _survey
+
+        row = {"frequency_mhz": 2412, "channel_scan_ms": {"active": 100, "scan": 0}}
+        [clean] = _survey([row], backend="nl80211")
+        self.assertEqual(clean["channel_scan_ms"], row["channel_scan_ms"])
+        self.assertIsNot(clean["channel_scan_ms"], row["channel_scan_ms"])
+        for backend in (None, "iw"):
+            with self.assertRaises(ValueError):
+                _survey([row], backend=backend)
+        for issue in ("gap", "channel_changed", "unknown_identity", "no_active_time"):
+            with self.assertRaises(ValueError):
+                _survey([{**row, "busy_issue": issue}], backend="nl80211")
 
     def test_wifi_airtime_is_independent_and_bounded(self):
         from custom_components.spectrum_observatory.remote_wifi import _survey

@@ -1578,6 +1578,47 @@ test('whole-radio intervals stay independent of frequency, busy time and power',
   assert.ok(get('wifi-radio').hidden);
 });
 
+test('channel scanning and whole-radio scanning use independent intervals and expire together', async t => {
+  const { poll } = controlTimers(t);
+  const survey = { frequency_mhz: 5180, channel_scan_ms: { active: 500, scan: 0 } };
+  const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [survey],
+    radio_times_ms: { elapsed: 1000, scan: 45 } };
+  const source = { id: 'relay', state: 'waiting', backend: 'nl80211', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const bar = id => get(id).querySelector('meter');
+  assert.match(get('overview-wifi-plot').textContent, /Scanning on channel/);
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-power').textContent, 'No report');
+  get('go-sources').click();
+  assert.equal(bar('wifi-airtime').getAttribute('aria-valuetext'), '0 ms of 500 ms active');
+  assert.equal(bar('wifi-radio').value, 45);
+  assert.equal(bar('wifi-radio').max, 1000);
+  assert.match(get('wifi-method').textContent, /no scan requested/);
+  for (const change of [{ scan: 501 }, { scan: true }, { scan: -1 }, { active: 0 }, { tx: 5 }]) {
+    survey.channel_scan_ms = { active: 500, scan: 25, ...change };
+    poll();
+    await tick();
+    assert.ok(get('wifi-airtime').hidden);
+    assert.equal(bar('wifi-radio').value, 45);
+  }
+  survey.channel_scan_ms = { active: 500, scan: 25 };
+  source.backend = 'iw';
+  poll();
+  await tick();
+  assert.ok(get('wifi-airtime').hidden && get('wifi-radio').hidden);
+  source.backend = 'nl80211';
+  poll();
+  await tick();
+  assert.equal(bar('wifi-airtime').value, 25);
+  source.state = 'stale';
+  poll();
+  await tick();
+  assert.equal(bar('wifi-airtime'), null);
+  assert.equal(bar('wifi-radio'), null);
+});
+
 test('channel counters do not imply primary busy time or signal power', async t => {
   const survey = { frequency_mhz: 5180, channel_times_ms: {active: 200, ext_busy: 0, bss_rx: 14} };
   const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [survey] };

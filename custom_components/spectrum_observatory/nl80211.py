@@ -92,6 +92,7 @@ class SurveyCounters(NamedTuple):
     transmit: int | None = None
     bss_rx: int | None = None
     ext_busy: int | None = None
+    scan: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,6 +487,7 @@ def _surveys(messages, index, wdev):
                 _scalar(info, SURVEY_TX, _U64),
                 _scalar(info, SURVEY_BSS_RX, _U64),
                 _scalar(info, SURVEY_EXT_BUSY, _U64),
+                _scalar(info, SURVEY_TIME_SCAN, _U64),
             )
     return (
         channel if channel_count == 1 else None,

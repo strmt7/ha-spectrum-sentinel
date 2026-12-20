@@ -108,7 +108,14 @@ def _channels(raw):
     return sorted(rows, key=lambda row: row["frequency_mhz"])
 
 
-def _survey(raw):
+_CHANNEL_INTERVALS = {
+    "airtime_ms": {"rx", "tx"},
+    "channel_times_ms": {"bss_rx", "ext_busy"},
+    "channel_scan_ms": {"scan"},
+}
+
+
+def _survey(raw, *, backend=None):
     if not isinstance(raw, list) or len(raw) > 1:
         raise ValueError("Invalid operating-channel survey")
     if not raw:
@@ -116,6 +123,8 @@ def _survey(raw):
     row = raw[0]
     if not isinstance(row, dict):
         raise ValueError("Invalid operating-channel frequency")
+    if "channel_scan_ms" in row and backend != "nl80211":
+        raise ValueError("Channel scan time requires native survey data")
     frequency = _frequency(row)
     busy, noise = row.get("busy_pct"), row.get("noise_dbm")
     rate = None if busy is None else _number(busy, 0, 100, "busy_pct")
@@ -136,7 +145,7 @@ def _survey(raw):
             or not isinstance(issue, str)
             or issue not in BUSY_ISSUES
             or (
-                ("airtime_ms" in row or "channel_times_ms" in row)
+                any(group in row for group in _CHANNEL_INTERVALS)
                 and issue
                 in {"unknown_identity", "channel_changed", "gap", "no_active_time"}
             )
@@ -144,10 +153,7 @@ def _survey(raw):
             raise ValueError("Invalid Wi-Fi busy time explanation")
         clean["busy_issue"] = issue
     active = clean.get("active_ms")
-    for group, fields in (
-        ("airtime_ms", {"rx", "tx"}),
-        ("channel_times_ms", {"bss_rx", "ext_busy"}),
-    ):
+    for group, fields in _CHANNEL_INTERVALS.items():
         if group not in row:
             continue
         times = row[group]
@@ -354,7 +360,7 @@ class RemoteWifiFeed:
             if bool(channels) != (status == "fresh"):
                 raise ValueError("Wi-Fi status does not match the channel list")
             names.add(name)
-            survey = _survey(item.get("survey", []))
+            survey = _survey(item.get("survey", []), backend=backend)
             interface = {
                 "name": name,
                 "state": status,

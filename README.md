@@ -795,6 +795,11 @@ busy or noise measurements. Use interval differences in milliseconds.
 Omit missing directions. Do not add these times to the busy counter.
 See [driver support and validation](docs/observation-continuity.md#adapter-airtime).
 
+**Scanning on channel** shows the time the driver spent scanning on the
+operating channel during the measured active interval. The integration
+only reads the counter. This duration can overlap other bars and does
+not tell you which application requested a scan. See [channel timing](docs/observation-continuity.md#operating-channel-scan-time).
+
 **Whole-radio timing** shows how long a Wi-Fi radio was on, receiving,
 transmitting or scanning between checks, where Linux supplies those counters.
 It can work even when no operating channel is reported. Times may overlap

@@ -1396,7 +1396,12 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             if active is None:
                 raise OSError("device removed during survey")
             info = attr(1, struct.pack("=I", 5180)) + attr(3, b"")
-            for key, value in ((4, active), (11, local), (6, extension)):
+            for key, value in (
+                (4, active),
+                (11, local),
+                (6, extension),
+                (9, active // 10),
+            ):
                 info += attr(key, struct.pack("=Q", value))
             global_info = attr(7, struct.pack("=Q", active // 2)) + attr(
                 9, struct.pack("=Q", 0)
@@ -1454,6 +1459,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             [survey] = interface["survey"]
             assert survey["busy_pct"] is None and survey["noise_dbm"] is None
             if index == 1:
+                assert survey["channel_scan_ms"] == {"active": 100, "scan": 10}
                 assert survey["channel_times_ms"] == {
                     "active": 100,
                     "bss_rx": 15,
@@ -1461,6 +1467,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 }
                 assert len(paths) == 1 and paths[0]["state"] == "reported"
             else:
+                assert "channel_scan_ms" not in survey
                 assert "channel_times_ms" not in survey and not paths
     print(
         "PASS: built-in Core Wi-Fi survey isolated a malformed neighbor and reset after adapter replacement"
@@ -3028,6 +3035,10 @@ async def run(config_dir):
                                         "frequency_mhz": 2412,
                                         "active_ms": 10000,
                                         "busy_ms": 1,
+                                        "channel_scan_ms": {
+                                            "active": 10000,
+                                            "scan": 16,
+                                        },
                                         "channel_times_ms": {
                                             "active": 10000,
                                             "bss_rx": 0,
@@ -3095,6 +3106,7 @@ async def run(config_dir):
                             "frequency_mhz": 2412,
                             "active_ms": 10000,
                             "busy_ms": 1,
+                            "channel_scan_ms": {"active": 10000, "scan": 16},
                             "channel_times_ms": {
                                 "active": 10000,
                                 "bss_rx": 0,

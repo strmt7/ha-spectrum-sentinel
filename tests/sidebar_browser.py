@@ -634,7 +634,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
-const root = loadFixture('airtime', true).shadowRoot;
+const channelScan = arguments[0];
+const root = loadFixture('airtime', true, {channelScan}).shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   await document.fonts.ready;
@@ -642,7 +643,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
-    return fits(plot) && bars.length === 4 && bars[0].value === 4213 && bars[1].value === 690 &&
+    return fits(plot) && bars.length === (channelScan ? 5 : 4) &&
+      (!channelScan || (bars[4].value === 185 && plot.textContent.includes('Scanning on channel'))) &&
+      bars[0].value === 4213 && bars[1].value === 690 &&
       bars[2].value === 1329 && bars[3].value === 0 &&
       plot.textContent.includes('Local network receive') && plot.textContent.includes('Extension channel busy') &&
       bars.every(bar => bar.max === 10000 && bar.getBoundingClientRect().width > 100) &&
@@ -1548,12 +1551,11 @@ def exercise(root, session, output):
             "Keyboard selection failed after the secondary observer disappeared"
         )
     print("PASS: missing Wi-Fi observer and keyboard recovery on a narrow screen")
-    result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
-    if result != "ok":
-        raise AssertionError(result)
-    (output / "wifi-airtime-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
-    )
+    for scan, name in ((False, "wifi-airtime"), (True, "wifi-channel-scan")):
+        result = post("/execute/async", {"script": WIFI_AIRTIME, "args": [scan]})
+        if result != "ok":
+            raise AssertionError(f"{name}: {result}")
+        (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: independent Wi-Fi RX and TX at 320 CSS pixels and 125% root text")
     print("PASS: noise and airtime shortcuts preserved distinct adapters and focus")
     result = post("/execute/async", {"script": WIFI_BUSY, "args": []})

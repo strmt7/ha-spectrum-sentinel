@@ -262,6 +262,7 @@ def _survey_reading(reading: nl80211.SurveyCounters, previous, *, identity_known
             ("tx", reading.transmit),
             ("bss_rx", reading.bss_rx),
             ("ext_busy", reading.ext_busy),
+            ("scan", reading.scan),
         ):
             if value is not None and 0 <= value <= active_time:
                 counters[key] = value
@@ -296,7 +297,10 @@ def _survey_reading(reading: nl80211.SurveyCounters, previous, *, identity_known
                 else:
                     row["busy_issue"] = "invalid_interval"
             elif valid_duration(active, delta):
-                if key in ("rx", "tx"):
+                if key == "scan":
+                    # Older relays validate the exact keys in channel_times_ms.
+                    row["channel_scan_ms"] = {"active": active, "scan": delta}
+                elif key in ("rx", "tx"):
                     airtime[key] = delta
                 else:
                     channel_times[key] = delta

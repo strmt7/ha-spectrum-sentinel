@@ -334,6 +334,33 @@ time. See the [source checks](evidence/wifi-airtime/channel-times.json).
 Source and synthetic tests cannot establish the accuracy of firmware
 counters on a physical radio.
 
+## Operating-channel scan time
+
+Linux defines `NL80211_SURVEY_INFO_TIME_SCAN` (attribute 9) for either
+a channel or a whole radio. Only the single in-use frequency contributes
+to **Scanning on channel**. The native reader compares unsigned 64-bit
+millisecond counts under the same identity, frequency and freshness rules
+as the other channel timers. It does not initiate a scan. A missing, reset
+or implausible scan delta leaves independent receive and transmit times
+intact. A scan duration of zero is a reading.
+
+The optional native survey field `"channel_scan_ms": {"active": 10000,
+"scan": 185}` uses channel active time as its denominator. Both values
+are integers. Active time must be positive, below 2³² ms and match every
+other channel interval. Scan time must be between zero and active time.
+The separate field preserves the existing relay groups and lets older
+readers ignore it. A frequency-free scan counter stays in
+`radio_times_ms` and uses elapsed time between checks. Never combine
+the two or infer a busy percentage from either.
+
+The [Linux sources](evidence/wifi-airtime/device-selection.json) encode
+both scopes in the same survey response. In Linux 7.3.9,
+`drivers/net/wireless/quantenna/qtnfmac/cfg80211.c` marks the operating
+channel and `commands.c` copies scan time only when the firmware supplies
+it. This is a source example, not physical qualification. The three
+[reviewed iw versions](evidence/wifi-airtime/channel-times.json) omit
+scan time in `survey.c`. The text reader does not estimate it.
+
 ## Whole-radio timing
 
 Core adds `NL80211_ATTR_SURVEY_RADIO_STATS` to the existing native

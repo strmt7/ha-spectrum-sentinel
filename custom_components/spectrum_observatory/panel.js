@@ -1210,13 +1210,15 @@
     }
     return lines;
   }
-  function wifiAirtime(survey) {
+  function wifiAirtime(survey, backend) {
     if (!survey || typeof survey !== 'object') return null;
+    if ('channel_scan_ms' in survey && backend !== 'nl80211') return null;
     const rows = [];
     let active = survey.active_ms;
     for (const [group, labels] of [
       ['airtime_ms', [['rx', 'Receiving'], ['tx', 'Transmitting']]],
       ['channel_times_ms', [['bss_rx', 'Local network receive'], ['ext_busy', 'Extension channel busy']]],
+      ['channel_scan_ms', [['scan', 'Scanning on channel']]],
     ]) {
       if (!(group in survey)) continue;
       const times = survey[group];
@@ -1232,7 +1234,7 @@
       }
       if (rows.length === start) return null;
     }
-    return rows.length ? { rows, active, extended: !!survey.channel_times_ms } : null;
+    return rows.length ? { rows, active, extended: !!(survey.channel_times_ms || survey.channel_scan_ms) } : null;
   }
   function radioTiming(observer) {
     const times = observer.radio_times_ms;
@@ -1307,7 +1309,7 @@
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey),
+        ...observed, channels, radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)

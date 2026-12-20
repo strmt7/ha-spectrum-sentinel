@@ -716,6 +716,12 @@ class ReceiverPathTests(unittest.TestCase):
                     "reported",
                 )
                 del point["channel_times_ms"]
+                point["channel_scan_ms"] = {"active": 100, "scan": 0}
+                self.assertEqual(
+                    index(result(local=reading))["wifi_survey", "core", None]["state"],
+                    "reported",
+                )
+                del point["channel_scan_ms"]
                 point["airtime_ms"] = {"active": 100, "tx": 0}
                 self.assertEqual(
                     index(result(local=reading))["wifi_survey", "core", None]["state"],
