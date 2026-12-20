@@ -115,6 +115,11 @@
         const clock = new Intl.DateTimeFormat(lang, { ...time, timeZoneName: 'shortOffset', ...options });
         return instant => date(instant) + ', ' + clock.format(instant);
       };
+      // Compare days and offsets independently of custom display formats.
+      this.dayAndOffset = new Intl.DateTimeFormat('en-CA', {
+        timeZone: time.timeZone, year: 'numeric', month: '2-digit', day: '2-digit', timeZoneName: 'shortOffset',
+      }).format;
+      this.shortMillis = new Intl.DateTimeFormat(lang, { ...time, fractionalSecondDigits: 3 }).format;
       this.dated = dated();
       this.precise = dated({ fractionalSecondDigits: 3 });
       return true;
@@ -161,6 +166,13 @@
     stamp(at, formatter = this.dated, fallback = '—') {
       if (!Number.isFinite(at) || Math.abs(at) > 8640000000000) return fallback;
       return formatter(new Date(at * 1000));
+    }
+
+    surveyClock(first, last, now) {
+      const current = this.stamp(now, this.dayAndOffset);
+      const dated = this.stamp(first, this.dayAndOffset) !== current || this.stamp(last, this.dayAndOffset) !== current;
+      if (dated) return at => this.stamp(at, Number.isInteger(at) ? this.dated : this.precise);
+      return at => this.stamp(at, Number.isInteger(at) ? this.short.format : this.shortMillis);
     }
 
     time = at => this.stamp(at, this.short.format);
@@ -881,7 +893,7 @@
       .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
       .sweep-pickers select { width: 100%; max-width: 23ch; }
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: .88rem; margin-bottom: 8px; overflow-wrap: anywhere; }
-      #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
+      #sweep-time span, #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: .86rem; }
       #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
@@ -4735,8 +4747,9 @@
       this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
-      const period = first === last ? this.#fmt.time(last) : `${this.#fmt.time(first)} to ${this.#fmt.time(last)}`;
-      this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
+      const clock = this.#fmt.surveyClock(first, last, this.#data.at);
+      const period = first === last ? clock(last) : `${clock(first)} to ${clock(last)}`;
+      measurementText(this.$('sweep-time'), `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
       if (anchor) {
@@ -4831,7 +4844,7 @@
         const part = scope.overlap ? ` · Segment ${segment + 1} of ${scope.available.length}` : '';
         const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
         this.#text('sweep-segment', scope.overlap ? `${context} · ${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}` : '');
-        const description = `${index + 1} of ${bins.length} · ${this.#fmt.mhz(hz)} · ${this.#fmt.num(db)} ${view.unit} · ${widthLabel} wide · ${this.#fmt.time(at)}${part}`;
+        const description = `${index + 1} of ${bins.length} · ${this.#fmt.mhz(hz)} · ${this.#fmt.num(db)} ${view.unit} · ${widthLabel} wide · ${clock(at)}${part}`;
         slider.setAttribute('aria-valuetext', description);
         measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));

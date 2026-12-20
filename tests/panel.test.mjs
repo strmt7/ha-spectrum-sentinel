@@ -3969,6 +3969,45 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('survey timestamps disambiguate midnight and offset changes in the chart and cursor', async t => {
+  const timers = controlTimers(t);
+  let start = Date.parse('2026-11-01T05:59:59.125Z') / 1000;
+  const { root, setViewer, requests } = mount(t, () => {
+    const sweep = { id: 'desk', state: 'fresh', backend: 'rtl_power', unit: 'dB relative',
+      first_at: start, measured_at: start + 2, low_hz: 90e6, high_hz: 92e6, covered_hz: 2e6,
+      bands_hz: [[90e6, 92e6]], segments: [[90e6, 91e6, start, [-52]], [91e6, 92e6, start + 2, [-72]]] };
+    return { ...empty, at: start + 6, sweep_sources: [sweep], sweep };
+  }, {}, false, 'surveys');
+  const zone = time_zone => setViewer(adminViewer, true, {
+    locale: { time_zone: 'server', time_format: '24', language: 'en-US' }, config: { time_zone },
+  });
+  const get = id => root.getElementById('sweep-' + id);
+  zone('America/New_York');
+  await tick();
+  const bin = get('bin');
+  assert.match(get('time').textContent, /01:59:59\.125 GMT-4 to .*01:00:01\.125 GMT-5/);
+  assert.match(bin.getAttribute('aria-valuetext'), /01:59:59\.125 GMT-4/);
+  bin.focus();
+  bin.value = '1';
+  bin.dispatchEvent(new dom.window.Event('input'));
+  assert.match(get('reading').textContent, /01:00:01\.125 GMT-5/);
+  assert.equal(bin.getAttribute('aria-valuetext'), get('reading').textContent);
+  zone('UTC');
+  assert.equal(requests.length, 1);
+  assert.equal(root.activeElement, bin);
+  assert.equal(bin.value, '1');
+  assert.match(get('time').textContent, /05:59:59\.125 to 06:00:01\.125/);
+  assert.doesNotMatch(get('reading').textContent, /GMT/);
+  start = Date.parse('2026-12-31T23:59:59Z') / 1000;
+  await timers.advance(1);
+  assert.match(get('time').textContent, /2026.*23:59:59 GMT(?:\+0)? to .*2027.*00:00:01 GMT/);
+  assert.match(get('reading').textContent, /2027.*00:00:01 GMT/);
+  assert.equal(get('time').lastElementChild.textContent, 'Newest sample 4 s ago');
+  start -= 4;
+  await timers.advance(1);
+  assert.match(get('reading').textContent, /2026.*23:59:57 GMT/);
+});
+
 test('survey shortcuts follow measurement time and ID until the user pins a receiver', async t => {
   const timers = controlTimers(t);
   const survey = { state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 5,

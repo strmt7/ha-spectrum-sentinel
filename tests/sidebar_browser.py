@@ -1952,6 +1952,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (label.textContent !== 'Newest survey' || labelWidth + 40 > source.clientWidth)
     throw Error('Survey receiver label clipped');
   const gap = get('chart').querySelector('.sweep-gap');
+  const newest = get('time').lastElementChild;
+  const ageRange = document.createRange();
+  if (newest?.textContent !== 'Newest sample 4 s ago') throw Error('Survey age missing');
+  ageRange.selectNodeContents(newest);
+  if (ageRange.getClientRects().length !== 1) throw Error('Survey sample age split across lines');
   for (const id of ['peak', 'reading', 'range']) {
     const units = get(id).querySelectorAll('span');
     if (units.length < 2 || [...units].some(unit => {

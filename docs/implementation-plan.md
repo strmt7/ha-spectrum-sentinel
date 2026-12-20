@@ -1248,7 +1248,11 @@ a returning source, keyboard switching and viewer isolation.
 the receiver to change. The shortcut uses the same measurement time and
 case-sensitive ID ordering as `SweepFeed.detail`. The two recovery views
 share [focus handling](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
-when a report replaces a shortcut.
+when a report replaces a shortcut. Survey times include dates and
+[UTC offsets](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#timezonename)
+when the visible measurements cross a local day or offset boundary, or
+when the current check is on the other side of one. The cursor and
+keyboard readout use the same clock as the selected range.
 [Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.
