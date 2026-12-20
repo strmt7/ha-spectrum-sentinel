@@ -355,9 +355,13 @@ later export of the same rise, and aged or evicted context can disappear.
 This is observational evidence for analysis, not a labeled interference event
 or proof that a nearby transmitter caused a link problem.
 
-**Prepared evidence** shows the review for the file you just prepared.
-**At detection** counts the reasons recorded when Home Assistant accepted
-the rise. **At export** evaluates the currently retained reports. For each
+The review starts with the receiver and the size of the increase. **Close
+review** clears the download link and returns you to the event. Any copy
+you already saved stays on your device.
+
+**When the increase was detected** counts the reasons recorded when Home
+Assistant accepted the rise. **When you prepared the file** shows the
+results for reports still in memory at that point. For each
 route it shows the chosen match, or the first failed check for the latest
 report when nothing matched. A later receipt can still describe an earlier
 measurement. A report already present may also become eligible once its

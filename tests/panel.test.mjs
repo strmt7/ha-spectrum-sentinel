@@ -4257,7 +4257,7 @@ test('puts reported overlap behind a stable disclosure without changing RF state
   reports = [];
   root.querySelector('#refresh').click();
   await tick();
-  assert.match(rows.textContent, /no retained overlap/i);
+  assert.match(rows.textContent, /no matching reports saved/i);
   assert.doesNotMatch(rows.textContent, /Loss/);
   assert.equal(root.activeElement, root.querySelector('#rises-table'));
 
@@ -4323,6 +4323,55 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('closing a prepared review revokes the file and returns to the same event after a reorder', async t => {
+  const timers = controlTimers(t);
+  const next = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'other' };
+  let rows = [exportRise];
+  const { dom, root, requests } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: rows } : { ...exportFile, context_review: { at_detection: [], at_export: [] } }, {}, false, 'events');
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:event';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  const get = id => root.getElementById(id);
+  await tick();
+  const close = get('review-close');
+  assert.ok(close.hidden);
+  const row = get('rises-rows').firstElementChild;
+  assert.equal(row.getAttribute('role'), 'row');
+  assert.equal(row.cells.length, 7);
+  for (const cell of row.cells) {
+    const header = get(cell.headers);
+    assert.equal(header.getAttribute('role'), 'columnheader');
+    assert.equal(cell.dataset.label, header.textContent);
+    assert.equal(cell.getAttribute('role'), 'cell');
+  }
+  row.querySelector('button').click();
+  await tick();
+  assert.equal(close.hidden, false);
+  assert.match(get('context-review').textContent, /receiver-1.*\+24 dB.*No saved radio reports/);
+  close.focus();
+  rows = [next, exportRise];
+  await timers.advance(1);
+  assert.equal(root.activeElement, close);
+  const count = requests.length;
+  close.click();
+  assert.equal(requests.length, count);
+  assert.equal(root.activeElement, get('rises-rows').lastElementChild.querySelector('button'));
+  assert.ok(close.hidden);
+  assert.equal(get('context-review').textContent, '');
+  assert.equal(get('evidence-status').textContent, '');
+  assert.equal(get('evidence-save').hasAttribute('href'), false);
+  assert.deepEqual(revoked, ['blob:event']);
+  root.activeElement.click();
+  await tick();
+  close.focus();
+  rows = [next];
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('rises-table'));
+  assert.ok(close.hidden);
+  assert.deepEqual(revoked, ['blob:event', 'blob:event']);
+});
+
 test('prepared review separates late telemetry, refuses unknown labels and clears with its export', async t => {
   const match = { id: '<img src=x>', metrics: { busy_pct: 0 } };
   const report = { measured_at: empty.at + 1, window_s: 2, center_hz: 2440000000, bandwidth_hz: 1 };
@@ -4345,9 +4394,9 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   await tick();
   assert.equal(requests.length, 2);
   assert.equal(review.hidden, false);
-  assert.match(review.textContent, /-41 dBFS.*0 missing windows.*At detection.*No complete frequency range.*At export/);
+  assert.match(review.textContent, /-41 dBFS.*0 missing windows.*When the increase was detected.*Frequency range incomplete.*When you prepared the file/);
   assert.match(review.textContent, /Received after detection.*UTC.*999[.,]5.*Busy 0%/);
-  assert.match(review.textContent, /Band unknown.*Retention expired/);
+  assert.match(review.textContent, /Band unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);
   assert.equal(review.querySelector('img'), null);
   assert.doesNotMatch(review.textContent, /private-label/);

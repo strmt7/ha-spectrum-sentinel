@@ -1153,6 +1153,46 @@ SCENARIOS = dict(
 )
 
 
+def check_event_list(post, width, font):
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const [width, font, next] = arguments;
+      document.documentElement.style.fontSize = font;
+      const root = loadFixture('review', true).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        root.querySelector('#tab-events').click();
+        await frame();
+        const table = root.querySelector('#rises-table');
+        const row = table.querySelector('tbody tr');
+        row.querySelector('summary').click();
+        row.scrollIntoView({block:'center', behavior:'instant'});
+        await frame();
+        const cells = [...row.cells];
+        const action = row.querySelector('button').getBoundingClientRect();
+        next(innerWidth === width && cells.length === 7 &&
+          row.querySelector('details').open && row.textContent.includes('Bridge 1') &&
+          action.height >= 44 && action.left >= 0 && action.right <= width &&
+          cells.every(cell => {
+            const rect = cell.getBoundingClientRect();
+            const label = getComputedStyle(cell, '::before').content;
+            return rect.width > 0 && rect.left >= 0 && rect.right <= width &&
+              cell.scrollWidth <= cell.clientWidth + 1 &&
+              (cell === cells[6] || label.includes(cell.dataset.label));
+          }) && table.scrollWidth <= table.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= width + 1);
+      })().catch(err => next(String(err)));
+    """,
+            "args": [width, font],
+        },
+    )
+    if result is not True:
+        raise AssertionError(f"Clipped event or missing label at {width}px: {result}")
+
+
 def build_sessions(output, revision):
     """Make independent, self-contained files without participant answers."""
     if not re.fullmatch("[0-9a-f]{40}", revision):
@@ -2175,6 +2215,10 @@ def exercise(root, session, output):
         raise AssertionError("Case-sensitive receiver selection was lost")
     (output / "receiver-id-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: case-only spelling difference preserves the selected ID and fault")
+    check_event_list(post, 320, "125%")
+    (output / "events-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
 
     post(
         "/goog/cdp/execute",
@@ -2188,11 +2232,29 @@ def exercise(root, session, output):
             },
         },
     )
+    check_event_list(post, width, "100%")
+    (output / "events-phone.png").write_bytes(screenshot(root, session, width, height))
     result = post("/execute/async", {"script": REVIEW, "args": []})
     if result != "ok":
         raise AssertionError(result)
     (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
     print("PASS: prepared evidence and late telemetry on phone")
+    press_key(post, "\ue004")  # Tab from Save JSON to Close review.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.querySelector('.prepare-evidence') &&
+        root.querySelector('#review-close').hidden && root.querySelector('#context-review').hidden &&
+        !root.querySelector('#evidence-save').hasAttribute('href');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Closing a review lost the event or retained its download")
+    print("PASS: mobile event labels and keyboard return from review")
     check_sessions(post, output / "exercises")
     logs = post("/se/log", {"type": "browser"})
     if logs:

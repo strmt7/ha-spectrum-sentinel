@@ -418,13 +418,13 @@
     return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
   };
   const contextReasons = new Map([
-    ['matched', 'Time and bin center overlap'],
-    ['expired', 'Retention expired'],
-    ['future_end', 'Report ends after the review clock'],
+    ['matched', 'Time and frequency match'],
+    ['expired', 'Report expired'],
+    ['future_end', 'Report ends after the review time'],
     ['unknown_window', 'No reported time window'],
-    ['unknown_band', 'No complete frequency range'],
+    ['unknown_band', 'Frequency range incomplete'],
     ['outside_window', 'Rise outside the time window'],
-    ['outside_band', 'Bin center outside the channel'],
+    ['outside_band', 'Event frequency outside the channel'],
   ]);
   const utcStamp = (at, fallback = 'Time unknown') => Number.isFinite(at) && Math.abs(at) <= 8640000000000
     ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : fallback;
@@ -753,7 +753,7 @@
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
-      #rises-rows summary { cursor: pointer; font-weight: 650; }
+      #rises-rows summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
       #rises-rows li+li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
       .evidence-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 10px; }
@@ -765,7 +765,29 @@
       #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
       .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
-      .prepare-evidence { white-space: nowrap; }
+      #rises-table td { overflow-wrap: anywhere; }
+      #review-close { margin-top: 12px; }
+      @container (max-width: 56rem) {
+        #rises-table thead {
+          position: absolute; width: 1px; height: 1px; overflow: hidden;
+          clip-path: inset(50%); white-space: nowrap;
+        }
+        #rises-table { max-height: none; overflow: visible; }
+        #rises-table :is(table, tbody, tr, td) { display: block; }
+        #rises-rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 3px; }
+        #rises-rows tr + tr { border-top: 1px solid var(--line); }
+        #rises-rows td { border: 0; padding: 0; }
+        #rises-rows td:nth-child(n+5) { grid-column: 1 / -1; }
+        #rises-rows td:nth-child(-n+6)::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-size: .82rem; }
+        #rises-rows td:nth-child(3) { font-size: 1.15rem; font-weight: 650; }
+        #rises-rows details { min-width: 0; }
+        #rises-rows summary { color: var(--wave); }
+        #rises-rows td:empty { display: none; }
+        .prepare-evidence { width: 100%; }
+      }
+      @container (max-width: 19rem) {
+        #rises-rows tr { grid-template-columns: minmax(0, 1fr); }
+      }
       @container (max-width: 760px) {
         .overview-layout, .paired { grid-template-columns: minmax(0,1fr); }
         .next-step { grid-template-columns: auto minmax(0,1fr); }
@@ -1088,16 +1110,28 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">These events cover the time since startup. Other radio reports show what happened around the same time. They can’t tell you what caused the increase.</p>
+        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Reloading the integration clears this list. Related reports overlap in time and frequency. They can’t tell you what caused the increase.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Choose an event to review before saving it. Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Choose Prepare JSON to review an event. Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
         <section id="context-review" aria-label="Prepared evidence review" hidden></section>
+        <button id="review-close" type="button" hidden>Close review</button>
         <p id="rises-empty" class="empty muted" tabindex="-1">No sustained increases recorded since startup.</p>
-        <div class="scroller" id="rises-table" tabindex="0" aria-label="Recent sustained RF rises" hidden>
-          <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th><th id="evidence-column" scope="col" hidden>Evidence</th></tr></thead><tbody id="rises-rows"></tbody></table>
+        <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
+          <table role="table">
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader" scope="col" id="rise-when">Measured</th>
+              <th role="columnheader" scope="col" id="rise-source">Receiver</th>
+              <th role="columnheader" scope="col" id="rise-delta">Largest rise</th>
+              <th role="columnheader" scope="col" id="rise-frequency">Frequency</th>
+              <th role="columnheader" scope="col" id="rise-coverage">Receiver status at the time</th>
+              <th role="columnheader" scope="col" id="rise-context">Related reports</th>
+              <th role="columnheader" scope="col" id="evidence-column" hidden>Evidence</th>
+            </tr></thead>
+            <tbody id="rises-rows" role="rowgroup"></tbody>
+          </table>
         </div>
       </section>
       <p class="foot">Everyday devices can raise the power a receiver measures. A rise alone can’t identify an intruder or tell you anyone’s intent.</p>
@@ -1111,6 +1145,15 @@
     return node;
   }
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  function labelTableRow(row, headers) {
+    row.setAttribute('role', 'row');
+    [...row.cells].forEach((cell, index) => {
+      cell.setAttribute('role', 'cell');
+      cell.headers = headers[index].id;
+      cell.dataset.label = headers[index].textContent;
+    });
+  }
+
   function meterRow(label, value, max, detail, min = 0) {
     const item = element('li', '');
     const name = element('span', label);
@@ -2016,6 +2059,13 @@
       });
       this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
+      this.$('review-close').addEventListener('click', () => {
+        const id = this.#exportState?.id;
+        const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
+        const origin = [...buttons].find(button => button.dataset.evidenceId === id);
+        this.#clearExport();
+        (origin ?? this.$('rises-table')).focus();
+      });
       this.$('peak-jump').addEventListener('click', () => {
         const frame = this.#data?.power;
         if (!frame || this.$('rf-body').hidden) return;
@@ -2968,13 +3018,8 @@
           explanation.className = 'muted';
           counters.append(explanation);
         }
-        tr.setAttribute('role', 'row');
-        [radio, signal, counters].forEach((cell, index) => {
-          cell.setAttribute('role', 'cell');
-          cell.headers = headers[index].id;
-          cell.dataset.label = headers[index].textContent;
-          tr.append(cell);
-        });
+        tr.append(radio, signal, counters);
+        labelTableRow(tr, headers);
         return tr;
       }));
     }
@@ -3063,18 +3108,15 @@
       const headers = this.$('radio-table').querySelectorAll('th');
       this.$('radio-rows').replaceChildren(...reports.map(report => {
         const tr = element('tr', '');
-        tr.setAttribute('role', 'row');
         if (report.fresh) tr.dataset.currentRadio = '';
         const cells = [[report.id], [report.medium], report.channel, report.readings,
           [report.fresh ? 'Reporting' : 'Stale', ...report.timing]];
-        cells.forEach((lines, index) => {
+        for (const lines of cells) {
           const cell = element('td', lines.length ? '' : '—');
-          cell.setAttribute('role', 'cell');
-          cell.headers = headers[index].id;
-          cell.dataset.label = headers[index].textContent;
           cell.append(...lines.map(text => element('div', text)));
           tr.append(cell);
-        });
+        }
+        labelTableRow(tr, headers);
         return tr;
       }));
     }
@@ -3114,7 +3156,7 @@
       }
       const detected = [...counts].map(([name, count]) => num(count) + ' × ' + name).join(' · ');
       const gap = boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
-        ? num(rise.missing_windows) + ' missing windows' : 'Window gaps unknown';
+        ? gapText(rise.missing_windows) : 'Gap count unknown';
       const power = Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
         ? num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
       const list = element('ul', '');
@@ -3125,7 +3167,7 @@
           ? file.radio_context?.[check.context_index] : null;
         const label = report ? report.id + ' · ' : '';
         item.append(element('strong', label + contextReasons.get(check.reason)));
-        const timing = check.received_later ? 'Received after detection' : 'Received by detection';
+        const timing = check.received_later ? 'Received after detection' : 'Already available at detection';
         item.append(element('div', timing));
         if (check.reason !== 'expired') {
           const windowText = Number.isFinite(check.window_s) ? fformat.format(check.window_s) + ' s' : 'Unknown duration';
@@ -3137,13 +3179,14 @@
         if (report) item.append(element('div', metricText(report.metrics)));
         list.append(item);
       }
-      section.append(element('h3', 'Prepared evidence · ' + rise.source),
-        element('p', 'Measured ' + utcStamp(rise.measured_at) + ' · ' + fformat.format(rise.frequency_hz) + ' Hz · ' + power),
+      section.append(element('h3', rise.source + ' · +' + num(rise.rise_db) + ' dB'),
+        element('p', mhz(rise.frequency_hz) + ' · ' + power),
+        element('p', 'Measured ' + utcStamp(rise.measured_at)),
         element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap),
-        element('h4', 'At detection'), element('p', detected || 'No telemetry routes retained.'),
-        element('h4', 'At export · ' + utcStamp(file.exported_at)),
-        element('p', 'One result per route. Without a match, the latest report explains the exclusion. Routes can share hardware. Overlap cannot establish cause.'),
-        list.childElementCount ? list : element('p', 'No telemetry routes retained.'));
+        element('h4', 'When the increase was detected'), element('p', detected || 'No saved radio reports.'),
+        element('h4', 'When you prepared the file'), element('p', utcStamp(file.exported_at)),
+        element('p', 'Each source shows a match or why its latest report didn’t match. Sources can share a radio. A match doesn’t explain the cause.'),
+        list.childElementCount ? list : element('p', 'No saved radio reports.'));
       section.hidden = false;
     }
 
@@ -3156,6 +3199,7 @@
       }
       const save = this.$('evidence-save');
       save.hidden = true;
+      this.$('review-close').hidden = true;
       save.removeAttribute('href');
       save.removeAttribute('download');
       this.#text('evidence-status', '');
@@ -3193,13 +3237,14 @@
         save.href = state.url;
         save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
         save.hidden = false;
+        this.$('review-close').hidden = false;
         this.#text('evidence-status', `Ready to save: ${label}`);
         if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
       } catch (error) {
         if (!current()) return;
         this.#contextReview();
         this.#text('evidence-status', error?.code === 'not_found'
-          ? 'This rise is no longer retained. Refresh history.'
+          ? 'This event is no longer available. Select Refresh to update the list.'
           : 'Could not prepare JSON. Check the connection and try again.');
       } finally {
         if (this.#exportState === state && state.pending) {
@@ -3218,6 +3263,7 @@
       const table = this.$('rises-table');
       const empty = this.$('rises-empty');
       const body = this.$('rises-rows');
+      const headers = table.querySelectorAll('th');
       const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
@@ -3225,7 +3271,7 @@
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
       const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
-      const lostSave = clearExport && active === this.$('evidence-save');
+      const lostSave = clearExport && (active === this.$('evidence-save') || active === this.$('review-close'));
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
@@ -3239,7 +3285,7 @@
         const coverage = { fault: 'Receiver missing', reporting: 'Expected receivers reporting', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
         tr.append(...[eventTime(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
-        const cell = element('td', reports.length ? '' : 'No retained overlap');
+        const cell = element('td', reports.length ? '' : 'No matching reports saved');
         if (reports.length) {
           const details = element('details', '');
           details.dataset.riseKey = eventId;
@@ -3272,6 +3318,7 @@
           }
           tr.append(action);
         }
+        labelTableRow(tr, headers);
         return tr;
       }));
       if (!rows.length && (fromTable || lostSave)) empty.focus({ preventScroll: true });
@@ -3401,13 +3448,7 @@
         const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
           : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
         tr.append(source, evidence, element('td', pathState.get(row.state) ?? 'Unknown'), element('td', when));
-        tr.setAttribute('role', 'row');
-        headers.forEach((header, i) => {
-          const cell = tr.cells[i];
-          cell.setAttribute('role', 'cell');
-          cell.headers = header.id;
-          cell.dataset.label = header.textContent;
-        });
+        labelTableRow(tr, headers);
         return tr;
       }));
       if (!rows.length && table.contains(active)) empty.focus({ preventScroll: true });

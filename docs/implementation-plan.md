@@ -1002,6 +1002,8 @@ The hosted keyboard exercise returns to the peak frequency while keeping
 the historical report pinned. No comparison is applied to an older report.
 The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
+Events stacks the fields for each reading on small screens. **Close review**
+revokes the local download link and returns to the same event after a refresh.
 The phone capture also checks that the time controls fit on the first screen.
 When external reports are off, Surveys names the switch for administrators
 and clears setup instructions if the viewer loses admin access. Losing a selected receiver keeps
