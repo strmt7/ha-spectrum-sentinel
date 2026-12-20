@@ -1584,6 +1584,34 @@
     return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
+  function activityMessage(online, model, ble, cache) {
+    if (!online) return ['Reconnect to see recent readings', 'Select Refresh after Home Assistant reconnects.'];
+    if (model.wifi.length || Number.isFinite(model.bleCount)) {
+      return ['Waiting for activity history', 'See Sources for the latest count. The chart fills in as readings arrive.'];
+    }
+    if (model.observers.radioSource) return ['No recent counts', 'The radio reports elapsed time. This chart needs a count of nearby devices.'];
+    if (model.surveySource || model.linkSignal) {
+      return ['Waiting for activity history', 'This chart needs counts of nearby Wi-Fi access points or Bluetooth devices.'];
+    }
+    if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
+    if (cache === 'no_recent') {
+      return ['Waiting for Wi-Fi results', 'This panel uses saved Wi-Fi results without starting a scan. None are recent enough to show.'];
+    }
+    if (cache === 'disabled' && ble.state === 'disabled') {
+      return ['Nearby activity is off', 'In Settings, turn on Nearby Wi-Fi or Nearby Bluetooth.'];
+    }
+    if (cache === 'no_interface') return ['Wi-Fi adapter unavailable', 'Check that Home Assistant can see your Wi-Fi adapter.'];
+    if (cache === 'stale' || cache === 'unavailable') {
+      return ['No recent Wi-Fi count', 'Open Radio sources to check when Home Assistant last read the Wi-Fi results.'];
+    }
+    if (model.hasInventory && !cache) {
+      return ['No recent counts', 'The driver reports what your adapter supports. Counting nearby networks requires recent Wi-Fi results.'];
+    }
+    if (ble.state === 'no_scanner') return ['No Bluetooth scanner', 'Check your Bluetooth adapters or proxies in Home Assistant Settings.'];
+    if (ble.state !== 'disabled') return ['No recent counts', bluetoothStatus(ble)];
+    return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
+  }
+
   function signalSummary(data, model) {
     const { hasPower, sensors, mesh, setup } = model;
     const wifi = model.wifi.length > 0;
@@ -1626,8 +1654,8 @@
     if (setup.length) return ['Integration status available', 'No mesh readings reported. Live spectrum requires a separate receiver.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Open Bluetooth to check your scanners. They may be paused temporarily.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'You can see the antenna settings. The driver returned no frequency list.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found', 'These bands come from your adapter settings. You need a separate receiver for live spectrum.', 'quiet'];
-    return ['No live spectrum data', 'Start with Wi-Fi or Bluetooth in Settings. You only need a separate receiver for live spectrum.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found', 'You can view the bands your adapter supports. Live spectrum needs a separate receiver.', 'quiet'];
+    return ['No live spectrum data', 'You only need a separate receiver for live spectrum.', 'quiet'];
   }
   const shortFreq = hz => fformat.format(hz / 1e6);
   const age = (at, now) => Number.isFinite(at) ? `${Math.round(Math.max(0, now - at))} s ago` : '—';
@@ -2655,6 +2683,8 @@
       this.#text('rf-empty-title', 'Live spectrum unavailable');
       if (this.#hass?.user?.is_admin === false) {
         this.#text('signal-status', 'Administrator access required');
+        this.#text('trend-empty-title', 'Activity is hidden');
+        this.#text('trend-empty-detail', 'Only Home Assistant administrators can view these readings.');
         this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view radio readings.');
         for (const id of ['rf-empty', 'sweep-empty', 'rises-empty']) this.#text(id, 'Administrator access required');
         return;
@@ -3035,11 +3065,15 @@
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
+      const cache = paths?.find(row => row.kind === 'wifi_cache' && row.scope === 'core')?.state;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
-        : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
+        : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports'
+        : cache === 'no_recent' ? 'No recent saved results'
+        : cache === 'waiting' ? 'Waiting for first check'
+        : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
         ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
@@ -3078,13 +3112,9 @@
       }
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
-      this.#text('trend-empty-title', !online ? 'Reconnect to see recent readings'
-        : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'No recent readings');
-      this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'The chart will appear after the next update.'
-        : model.observers.radioSource ? 'Radio timers do not supply access-point or Bluetooth counts.'
-        : hasSurvey || model.linkSignal ? 'Link readings and channel surveys do not supply access-point or Bluetooth counts.'
-        : model.hasInventory ? 'In Settings, check that Nearby Wi-Fi or Nearby Bluetooth is on.'
-        : 'In Settings, turn on a source you already use. Wi-Fi needs saved scan results. Bluetooth needs a scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
+      const [activityTitle, activityDetail] = activityMessage(online, model, data.ble, cache);
+      this.#text('trend-empty-title', activityTitle);
+      this.#text('trend-empty-detail', activityDetail);
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#powerCoverage(online ? model.receivers : []);
       const multiple = online && model.receivers.length > 1;

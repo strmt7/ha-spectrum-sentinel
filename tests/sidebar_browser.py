@@ -97,6 +97,9 @@ function verify() {
     if (getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length !== expectedColumns) return fail('Unexpected overview layout');
     if (mode === 'empty' ? !visible(root.querySelector('#trend-empty')) || root.querySelector('#trend path') !== null :
         !marks.every(sel => pathDrawn(root.querySelector(sel), 'stroke'))) return fail('Wrong activity state');
+    if (mode === 'empty' && (root.querySelector('#trend-empty-title').textContent !== 'Waiting for Wi-Fi results' ||
+        !root.querySelector('#trend-empty-detail').textContent.includes('without starting a scan') ||
+        root.querySelector('#overview-wifi').textContent !== 'No recent saved results')) return fail('Wrong Wi-Fi guidance');
     if (mode === 'activity' && !root.querySelector('#overview-ble').textContent.includes('1 of 2 scanners')) return fail('Missing scanner selection summary');
     const preview = root.querySelector('#overview-wifi-plot');
     if (preview.dataset.kind !== (mode === 'empty' ? 'inventory' : 'channels') ||

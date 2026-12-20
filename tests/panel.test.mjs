@@ -838,6 +838,55 @@ test('passive shortcut follows Bluetooth, then Wi-Fi, then setup when reports st
   assert.match(get('next-step-detail').textContent,/separate/);
 });
 
+test('empty activity follows local checks and gives current counts priority over setup', async t => {
+  const local = state => ({ kind: 'wifi_cache', scope: 'core', state });
+  const relay = { ...local('no_recent'), scope: 'relay' };
+  const off = { ...empty, ble: { state: 'disabled', count: null } };
+  let snapshot = { ...off, receiver_paths: pathView(relay, local('disabled')) };
+  const { root } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('trend-empty-detail').textContent, /turn on Nearby Wi-Fi or Nearby Bluetooth/);
+  for (const [state, expected] of [
+    ['waiting', /checked for saved Wi-Fi results/], ['no_recent', /without starting a scan/],
+    ['no_interface', /can see your Wi-Fi adapter/], ['stale', /Radio sources/],
+    ['unavailable', /Radio sources/],
+  ]) {
+    snapshot = { ...empty, receiver_paths: pathView(relay, local(state)) };
+    get('refresh').click();
+    await tick();
+    assert.match(get('trend-empty-detail').textContent, expected);
+    assert.doesNotMatch(get('trend-empty-detail').textContent, /turn on/);
+  }
+  snapshot = { ...off, receiver_paths: pathView(local('disabled')),
+    wifi_sources: [{ id: 'relay', state: 'fresh', count: 0, interfaces: [] }] };
+  get('refresh').click();
+  await tick();
+  assert.equal(get('overview-wifi').textContent, '0 access-point reports');
+  assert.equal(get('trend-empty-title').textContent, 'Waiting for activity history');
+  snapshot = live;
+  get('refresh').click();
+  await tick();
+  assert.equal(get('trend-empty').hidden, true);
+});
+
+test('switching to a viewer removes local setup advice with the admin controls', async t => {
+  const snapshot = { ...empty, ble: { state: 'disabled', count: null },
+    receiver_paths: pathView({ kind: 'wifi_cache', scope: 'core', state: 'disabled' }) };
+  const { root, setViewer } = mount(t, () => snapshot);
+  await tick();
+  const detail = root.getElementById('trend-empty-detail');
+  assert.match(detail.textContent, /turn on Nearby/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(root.getElementById('settings-link').hidden, true);
+  assert.match(detail.textContent, /administrator/);
+  assert.doesNotMatch(detail.textContent, /turn on Nearby|Refresh|reconnect/);
+  setViewer(adminViewer);
+  await tick();
+  assert.match(detail.textContent, /turn on Nearby/);
+});
+
 test('overview distinguishes a fresh zero from unavailable and points to setup', async t => {
   const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 } };
   const { root } = mount(t, () => snapshot);
@@ -845,7 +894,8 @@ test('overview distinguishes a fresh zero from unavailable and points to setup',
   assert.match(root.querySelector('#overview-wifi').textContent, /Not reporting/);
   assert.match(root.querySelector('#overview-ble').textContent, /0 advertisers/);
   assert.equal(root.querySelector('#signal-status').textContent, 'Bluetooth activity');
-  assert.match(root.querySelector('#trend-empty').textContent, /No recent readings/);
+  assert.equal(root.querySelector('#trend-empty-title').textContent, 'Waiting for activity history');
+  assert.match(root.querySelector('#trend-empty-detail').textContent, /latest count/);
   assert.equal(root.querySelector('#trend-body').hidden, true);
   assert.equal(root.querySelector('#trend-note').hidden, true);
   assert.equal(root.querySelector('#settings-link').getAttribute('aria-label'), 'Settings');
@@ -1987,7 +2037,8 @@ test('inventory-only overview leads to the local driver and yields to readings',
   const action = get('go-sources');
   const before = requests.length;
   assert.equal(action.textContent, 'View Wi-Fi bands');
-  assert.match(get('trend-empty-detail').textContent, /Nearby Wi-Fi or Nearby Bluetooth is on/i);
+  assert.match(get('trend-empty-detail').textContent, /adapter supports/);
+  assert.doesNotMatch(get('trend-empty-detail').textContent, /Settings/);
   assert.equal(get('measure-power').textContent, 'No report');
   action.click();
   assert.equal(requests.length, before);

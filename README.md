@@ -2,8 +2,9 @@
 
 Spectrum Observatory is the Home Assistant integration in this repository.
 Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
-**View Bluetooth** or **View signal sensors** for details. If the chart is
-empty, choose **View data sources** and check **Settings**. You can leave
+**View Bluetooth** or **View signal sensors** for details. If you see
+**Waiting for Wi-Fi results**, Home Assistant has no recent saved results.
+Refreshing the panel won’t start a scan. You can leave
 **External receivers** closed unless you run a separate sender.
 
 Move the slider under **Nearby activity** to check an earlier reading.
