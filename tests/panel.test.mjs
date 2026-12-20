@@ -7547,7 +7547,7 @@ test('station inactivity is separate from beacon and acknowledgement signal and 
   await tick();
   const rows = get('wifi-link-rows');
   assert.match(rows.textContent, /Idle at check: 0 ms/);
-  assert.match(get('wifi-link-help').textContent, /since sending or receiving/);
+  assert.match(get('wifi-link-help').textContent, /since the radio last sent or received/);
   assert.doesNotMatch(get('wifi-link-help').textContent, /ACK|Chain|Signal/);
   assert.equal(get('measure-signal').textContent, 'No report');
   for (const [field, expected] of [['beacon_avg_dbm', 'Beacon average'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'Average ACK']]) {
@@ -7560,7 +7560,7 @@ test('station inactivity is separate from beacon and acknowledgement signal and 
     assert.equal(reading.querySelector('dt').textContent, expected);
     assert.equal(reading.querySelector('dd').textContent, '-71 dBm');
     assert.match(rows.textContent, /Idle at check: 824 ms/);
-    assert.match(get('wifi-link-help').textContent, /Signal sample times are unknown/);
+    assert.match(get('wifi-link-help').textContent, /driver doesn’t say when it measured the signal/);
     assert.equal(get('wifi-link-help').textContent.includes('ACK'), field.startsWith('ack'));
     delete local[field];
   }
@@ -7575,7 +7575,8 @@ test('station inactivity is separate from beacon and acknowledgement signal and 
   await refresh();
   assert.equal(rows.childElementCount, 0);
   assert.equal(get('wifi-link-help').textContent, '');
-  assert.equal(get('wifi-link-help').hidden, true);
+  assert.equal(get('wifi-link-guide').hidden, true);
+  assert.equal(get('wifi-link-note').hidden, true);
 });
 
 test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusable intervals', async t => {
@@ -7591,17 +7592,17 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   };
   await tick();
   assert.equal(cells()[1].textContent, 'Not reported');
-  assert.match(cells()[2].textContent, /Total: 1 retry · 1 failure.*0 retries · 1 failure in 20 s/);
+  assert.match(cells()[2].textContent, /Over 20 s 0 retries · 1 failure.*Driver totals 1 retry · 1 failure/);
   await refresh({ signal_dbm: -127, signal_avg_dbm: 0, tx_retries: 0, tx_failed: 0, failed_delta: 0 });
   assert.match(cells()[1].textContent, /Last packet -127 dBm.*Average 0 dBm/);
-  assert.match(cells()[2].textContent, /Total: 0 retries · 0 failures.*0 retries · 0 failures in 20 s/);
+  assert.match(cells()[2].textContent, /Over 20 s 0 retries · 0 failures.*Driver totals 0 retries · 0 failures/);
   for (const invalid of [-1, 0.5, 1, 2 ** 32, true]) {
     await refresh({ retry_delta: invalid });
-    assert.doesNotMatch(cells()[2].textContent, /in 20 s/);
+    assert.doesNotMatch(cells()[2].textContent, /Over /);
   }
   await refresh({ retry_delta: 0, interval_reason: 'reset' });
-  assert.match(cells()[2].textContent, /Counter reset/);
-  assert.doesNotMatch(cells()[2].textContent, /in 20 s/);
+  assert.match(cells()[2].textContent, /counter restarted/);
+  assert.doesNotMatch(cells()[2].textContent, /Over /);
   for (const state of ['no_metrics', 'unavailable', 'ambiguous', 'no_association']) {
     await refresh({ state });
     assert.equal(cells().length, 2);
@@ -7613,6 +7614,42 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   }
   await refresh({ state: 'reported', tx_retries: undefined, tx_failed: null, interval_reason: 'no_counters' });
   assert.equal(cells()[2].textContent, 'Not reported');
+});
+
+test('link comparisons need a valid time span and only explain fields that survived validation', async t => {
+  const timers = controlTimers(t);
+  const local = { id:'radio-1', state:'reported', tx_retries:7, tx_failed:1, retry_delta:2, window_s:0.25,
+    chains:[{index:4,signal_dbm:-90}], ack_dbm:128 };
+  const report = {state:'checked', checked_at:empty.at, links:[local]};
+  const {root, requests} = mount(t, () => ({...empty, wifi_link:report}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const guide = get('wifi-link-guide');
+  const help = get('wifi-link-help');
+  const counts = () => [...get('wifi-link-rows').querySelectorAll('.link-counts > div')].map(pair => pair.textContent);
+  assert.deepEqual(counts(), ['Over 250 ms 2 retries','Driver totals 7 retries · 1 failure']);
+  assert.ok(get('wifi-link-note').hidden);
+  assert.doesNotMatch(help.textContent, /\bACK\b|chain|signal strength/i);
+  guide.querySelector('summary').focus();
+  guide.querySelector('summary').click();
+  assert.ok(guide.open && !guide.hidden);
+  assert.equal(requests.length, 1);
+  for (const window_s of [null, 0, -1, 40, 40.1, true, '20', Infinity]) {
+    local.window_s = window_s;
+    await timers.advance(1);
+    assert.deepEqual(counts(), ['Driver totals 7 retries · 1 failure']);
+    assert.doesNotMatch(help.textContent, /between checks/);
+  }
+  Object.assign(local, {window_s:39.99, retry_delta:null, failed_delta:0, ack_dbm:-70});
+  await timers.advance(1);
+  assert.deepEqual(counts(), ['Under 40 s 0 failures','Driver totals 7 retries · 1 failure']);
+  assert.match(help.textContent, /ACK.*between checks/);
+  assert.ok(guide.open && !get('wifi-link-note').hidden);
+  local.state = 'no_metrics';
+  await timers.advance(1);
+  assert.ok(guide.hidden && !guide.open && get('wifi-link-note').hidden);
+  assert.equal(help.textContent, '');
+  assert.equal(root.activeElement, get('wifi-link-table'));
 });
 
 test('sparse chain signals link to the right local driver row and disappear on expiry', async t => {
@@ -7671,12 +7708,12 @@ test('shows passive driver link counts and hides stale readings without assignin
   const table = root.querySelector('#wifi-link-table');
   const status = root.querySelector('#wifi-link-status');
   assert.equal(section.hidden, false);
-  assert.match(section.textContent, /driver counts.*can’t use these counts to measure packet loss or signal power/is);
+  assert.match(section.textContent, /Driver totals can reset.*counts don’t measure packet loss or signal power/is);
   assert.doesNotMatch(table.textContent, /MHz|Primary frequency/);
   assert.match(table.textContent, /-64 dBm.*-69 dBm/);
-  assert.match(table.textContent, /7 retries.*0 failures.*20 s/);
-  assert.match(table.textContent, /no connection in the driver cache/i);
-  assert.match(table.textContent, /Counter reset or wrapped/);
+  assert.match(table.textContent, /Over 20 s.*7 retries.*0 failures/);
+  assert.match(table.textContent, /no saved connection for this radio/i);
+  assert.match(table.textContent, /counter restarted or rolled over/);
   assert.doesNotMatch(table.textContent, /private/);
   assert.equal(table.querySelector('img'), null);
   assert.match(root.querySelector('#signal-detail').textContent, /not a spectrum measurement/);

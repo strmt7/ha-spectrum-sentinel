@@ -6,6 +6,13 @@ Assistant Core. When a [Linux relay](#linux-relays) also supplies station
 diagnostics, the table is called **Wi-Fi links**. It lists the source for
 each radio independently of the selected cache adapter.
 
+Under **Transmit counts**, **Over 20 s** means the two checks were 20 seconds
+apart. If you see **2 retries** there and **107 retries** under **Driver totals**,
+the radio retried twice during those 20 seconds. The driver already includes
+those two retries in its total. If only the total appears, there isn’t a
+reliable comparison yet. Open **What do these Wi-Fi readings mean?** for
+help with the measurements your adapters report.
+
 The integration uses the registered `nl80211` family directly. It reads the
 interface list and existing scan cache, then requests station information only
 for the single associated BSS on a managed interface.[1][2] This is not a scan,

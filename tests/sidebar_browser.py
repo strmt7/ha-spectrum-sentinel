@@ -586,7 +586,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const box = row.getBoundingClientRect();
   if (root.activeElement !== region || !row.textContent.includes('Relay studio-upstairs') ||
       !row.textContent.includes('Check started') || !row.textContent.includes('Average ACK -71 dBm') ||
-      !row.textContent.includes('2 retries') || !region.textContent.includes('Home Assistant') ||
+      !row.textContent.includes('Over 20 s 2 retries · 0 failures') || !region.textContent.includes('Home Assistant') ||
+      !row.textContent.includes('Driver totals 107 retries · 5 failures') || row.querySelectorAll('.link-counts dd').length !== 2 ||
       box.top < 40 || box.bottom > innerHeight + 1 || region.scrollWidth > region.clientWidth + 1 ||
       [...row.cells].some(cell => cell.scrollWidth > cell.clientWidth + 1))
     return next('Relay station clipped or shortcut missed');
@@ -617,7 +618,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !row.textContent.includes('Chain 0 latest -64 dBm') ||
       !row.textContent.includes('Idle at check: 824 ms') || !row.textContent.includes('Beacon average -70 dBm') ||
       !row.textContent.includes('Last ACK -63 dBm') || !row.textContent.includes('Average ACK -66 dBm') ||
-      !root.querySelector('#wifi-link-help').textContent.includes('Signal sample times are unknown') ||
+      root.querySelector('#wifi-link-note').hidden ||
+      !root.querySelector('#wifi-link-help').textContent.includes('driver doesn’t say when it measured') ||
       row.cells[2].textContent !== 'Not reported' || row.querySelectorAll('.link-readings dd').length !== 6 ||
       [...row.querySelectorAll('.link-readings dd')].some(value => value.scrollWidth > value.clientWidth + 1) ||
       document.documentElement.scrollWidth > innerWidth + 1 || region.scrollWidth > region.clientWidth + 1 ||
@@ -2874,6 +2876,31 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     if result != "ok":
         raise AssertionError(result)
     (output / "wifi-chains-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const guide = root.getElementById('wifi-link-guide');
+        guide.scrollIntoView({block:'center',behavior:'instant'});
+        return guide.open && root.activeElement === guide.querySelector('summary') &&
+          root.activeElement.offsetHeight >= 44 && guide.scrollWidth <= guide.clientWidth + 1 &&
+          ['ACK','Beacons','chain','Idle time'].every(term => guide.textContent.includes(term)) &&
+          !guide.textContent.includes('Driver totals') && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi guide clipped, unreachable or unrelated to the displayed readings"
+        )
+    (output / "wifi-link-help-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    print("PASS: keyboard Wi-Fi link guide at 320 CSS pixels")
     print(
         "PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text with beacon, ACK and inactivity"
     )

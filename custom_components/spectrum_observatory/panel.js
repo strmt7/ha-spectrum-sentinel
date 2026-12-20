@@ -1134,13 +1134,13 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary, #wifi-band-help summary, #radio-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
       #radio-help[open] summary { margin-bottom: 8px; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
-      #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
+      #wifi-counts p, #wifi-band-help p, #radio-help p, #wifi-link-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
@@ -1182,6 +1182,12 @@
       :is(.scanner-details, .link-readings) dd { margin: 0; }
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
+      .link-counts { margin: 0; font-variant-numeric: tabular-nums; }
+      .link-counts dt { font-weight: 650; }
+      .link-counts dd { margin: 0; }
+      .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
+      #wifi-link-guide { margin-top: 8px; }
+      #wifi-link-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
@@ -1554,8 +1560,7 @@
           <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
-            <p class="muted subtle">The driver counts retries and failed transmissions. You can’t use these counts to measure packet loss or signal power.</p>
-            <p id="wifi-link-help" class="muted capture-note" hidden></p>
+            <p id="wifi-link-note" class="muted subtle" hidden>The driver may have measured the signal before this check.</p>
             <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
             <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
               <table role="table"><thead role="rowgroup"><tr role="row">
@@ -1564,6 +1569,10 @@
                 <th id="link-counters" scope="col" role="columnheader">Transmit counts</th>
               </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
             </div>
+            <details id="wifi-link-guide" class="muted" hidden>
+              <summary>What do these Wi-Fi readings mean?</summary>
+              <div id="wifi-link-help"></div>
+            </details>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
@@ -1917,14 +1926,14 @@
   function linkSignals(row) {
     if (row?.state !== 'reported') return [];
     const readings = [];
-    const add = (name, value) => {
-      if (boundedInt(value, -128, 127)) readings.push([name, value]);
+    const add = (name, value, kind = 'packet') => {
+      if (boundedInt(value, -128, 127)) readings.push([name, value, kind]);
     };
     add('Last packet', row.signal_dbm);
     add('Average', row.signal_avg_dbm);
-    add('Beacon average', row.beacon_avg_dbm);
-    add('Last ACK', row.ack_dbm);
-    add('Average ACK', row.ack_avg_dbm);
+    add('Beacon average', row.beacon_avg_dbm, 'beacon');
+    add('Last ACK', row.ack_dbm, 'ack');
+    add('Average ACK', row.ack_avg_dbm, 'ack');
     if (!Array.isArray(row.chains) || row.chains.length > 4) return readings;
     const chains = new Map();
     for (const chain of row.chains) {
@@ -1932,8 +1941,8 @@
       chains.set(chain.index, chain);
     }
     for (const [index, chain] of [...chains].sort(([a], [b]) => a - b)) {
-      add('Chain ' + index + ' latest', chain.signal_dbm);
-      add('Chain ' + index + ' average', chain.signal_avg_dbm);
+      add('Chain ' + index + ' latest', chain.signal_dbm, 'chain');
+      add('Chain ' + index + ' average', chain.signal_avg_dbm, 'chain');
     }
     return readings;
   }
@@ -1945,12 +1954,12 @@
     return parts.join(' · ');
   }
   function transmitInterval(fmt, row) {
-    if (row.interval_reason || !Number.isFinite(row.window_s) || row.window_s <= 0) return '';
+    // Match the local and relay station contract (LINK_STALE_S).
+    if (row.interval_reason != null || !Number.isFinite(row.window_s) || row.window_s <= 0 || row.window_s >= 40) return '';
     for (const [delta, total] of [[row.retry_delta, row.tx_retries], [row.failed_delta, row.tx_failed]]) {
       if (delta != null && (!boundedInt(total, 0, 0xffffffff) || !boundedInt(delta, 0, total))) return '';
     }
-    const change = transmitCounts(fmt, row.retry_delta, row.failed_delta);
-    return change ? change + ' in ' + fmt.duration(row.window_s) : '';
+    return transmitCounts(fmt, row.retry_delta, row.failed_delta);
   }
 
   function wifiAirtime(survey, backend) {
@@ -4848,25 +4857,17 @@
       }).filter(Boolean);
       status.hidden = !notices.length && rows.length > 0;
       this.#text('wifi-link-status', notices.join(' '));
-      const reported = rows.filter(row => row.state === 'reported');
-      const help = [
-        reported.some(row => linkSignals(row).length) ? 'Signal sample times are unknown. Readings may predate the check.' : '',
-        reported.some(row => boundedInt(row.inactive_ms, 0, 0xffffffff)) ? 'Idle time counts milliseconds since sending or receiving data.' : '',
-        reported.some(row => boundedInt(row.ack_dbm, -128, 127) || boundedInt(row.ack_avg_dbm, -128, 127)) ? 'An ACK confirms receipt of a transmission.' : '',
-        reported.some(row => Array.isArray(row.chains) && row.chains.length) ? 'Each chain is a separate receive path on the same adapter.' : '',
-      ].filter(Boolean);
-      this.$('wifi-link-help').hidden = !help.length;
-      this.#text('wifi-link-help', help.join(' '));
+      const fields = new Set();
       const linkStates = {
-        no_metrics: 'The driver returned no readings.', no_association: 'No connection in the driver cache.',
+        no_metrics: 'The driver returned no readings.', no_association: 'The driver has no saved connection for this radio.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
       const intervalReasons = new Map([
-        ['baseline', 'Waiting for a comparable reading.'],
-        ['unknown_identity', 'Association or channel unconfirmed.'],
-        ['gap', 'Previous reading expired.'],
-        ['changed', 'Association or channel changed.'],
-        ['reset', 'Counter reset or wrapped.'],
+        ['baseline', 'The next check can show what changed.'],
+        ['unknown_identity', 'The driver couldn’t confirm the connection or channel.'],
+        ['gap', 'The previous check was too long ago to compare.'],
+        ['changed', 'The connection or channel changed between checks.'],
+        ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
       ]);
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -4886,6 +4887,7 @@
           return tr;
         }
         if (boundedInt(row.inactive_ms, 0, 0xffffffff)) {
+          fields.add('idle');
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
         const signals = linkSignals(row);
@@ -4893,21 +4895,47 @@
         if (signals.length) {
           tr.dataset.linkSignal = '';
           const { list, field } = measurementList('link-readings');
-          for (const [name, level] of signals) field(name, this.#fmt.dbm(level));
+          fields.add('signal');
+          for (const [name, level, kind] of signals) {
+            fields.add(kind);
+            field(name, this.#fmt.dbm(level));
+          }
           signal.append(list);
         }
         const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
-        const counters = element('td', totals ? 'Total: ' + totals : 'Not reported');
-        const detail = totals && (transmitInterval(this.#fmt, row) || intervalReasons.get(row.interval_reason));
-        if (detail) {
-          const explanation = element('div', detail);
-          explanation.className = 'muted';
-          counters.append(explanation);
+        const counters = element('td', totals ? '' : 'Not reported');
+        if (totals) {
+          fields.add('counts');
+          const change = transmitInterval(this.#fmt, row);
+          const { list, field } = measurementList('link-counts');
+          if (change) {
+            fields.add('change');
+            const span = this.#fmt.duration(row.window_s);
+            field((span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span, change);
+          }
+          field('Driver totals', totals);
+          counters.append(list);
+          const reason = intervalReasons.get(row.interval_reason);
+          if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
         }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
         return tr;
       }));
+      this.$('wifi-link-note').hidden = !fields.has('signal');
+      const guide = this.$('wifi-link-guide');
+      const notes = [
+        ['signal', 'Signal strength is measured in dBm. On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.'],
+        ['beacon', 'Beacons are announcements from your access point. The beacon average shows how strongly this radio received them.'],
+        ['ack', 'An ACK is a reply confirming that a transmission arrived. The reading shows the strength of that reply.'],
+        ['chain', 'Each chain is a separate receive path on the same adapter. The numbers identify the paths.'],
+        ['idle', 'Idle time counts milliseconds since the radio last sent or received data.'],
+        ['change', 'The time span is the gap between checks on the same connection and channel. A change appears only when both checks reported that count.'],
+        ['counts', 'A retry is another attempt to send a frame. A failure means the radio ran out of retries without a reply. Driver totals can reset. These counts don’t measure packet loss or signal power.'],
+      ].filter(([key]) => fields.has(key));
+      guide.hidden = !notes.length;
+      if (guide.hidden) guide.open = false;
+      this.$('wifi-link-help').replaceChildren(...notes.map(([, text]) => element('p', text)));
     }
 
     #wifiHardware(hardware, now) {

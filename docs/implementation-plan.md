@@ -1059,7 +1059,12 @@ as [labelled readings](https://design-system.service.gov.uk/components/summary-l
 The last packet, beacon average, acknowledgements and receive chains stay
 separate. Idle time describes traffic at the check and cannot date a signal
 sample. A missing counter stays distinct from a reported zero. A change
-requires a positive interval and a matching total for each counter.
+requires a matching total for each counter and a gap greater than zero
+and less than 40 seconds. The panel checks the same bounds as both readers
+so a long pause cannot look like a recent burst of retries. Changes appear
+above the driver totals. The [expandable guide](https://design-system.service.gov.uk/components/details/)
+explains only the measurements shown. The phone check opens it with Tab
+and Enter at 125% text size.
 When there is no connection, one status covers both columns. Bluetooth
 shows only available statistics. A reported count of zero stays visible
 while a missing scanner gets a setup message.
