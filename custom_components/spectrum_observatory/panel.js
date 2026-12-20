@@ -826,6 +826,8 @@
       .plot-empty { min-height: 240px; display: grid; align-content: center; justify-items: start; gap: 6px; padding: clamp(16px, 3cqw, 32px); }
       .plot-empty svg { width: 34px; height: 34px; color: var(--wave); margin-bottom: 5px; }
       .plot-empty strong { font-size: 1.07rem; }
+      #trend-empty[data-setup] { min-height: 0; margin-top: 8px; padding: 0; border: 0; background: none; }
+      #trend-empty[data-setup] svg { display: none; }
       .channel-plot[data-primary="true"] ~ .plot-empty {
         min-height: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none;
       }
@@ -2261,7 +2263,7 @@
       return ['Waiting for Wi-Fi results', 'Home Assistant checks saved results without starting a scan. None are recent enough to show.'];
     }
     if (cache === 'disabled' && ble.state === 'disabled') {
-      return ['Choose what to track', 'To start the chart, turn on Nearby Wi-Fi or Nearby Bluetooth. You can also use both.', true];
+      return ['Choose what to track', 'To see activity here, turn on Nearby Wi-Fi or Nearby Bluetooth.', true];
     }
     if (cache === 'disabled') return ['Add Wi-Fi to the chart', 'Turn on Nearby Wi-Fi to include saved results from this host.', true];
     if (cache === 'no_interface') return ['No local Wi-Fi interface', 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
@@ -2356,7 +2358,7 @@
       return [recovery.title, recovery.message, 'quiet'];
     }
     if (data.ble.state === 'disabled' && model.localWifi === 'disabled') {
-      return ['Nearby monitoring is off', 'Local Wi-Fi and Bluetooth checks are turned off in Spectrum Observatory.', 'quiet'];
+      return ['Nearby monitoring is off', 'You can still view reports from receivers and relays.', 'quiet'];
     }
     return ['No recent radio readings', 'Check Radio sources to see what Home Assistant can read.', 'quiet'];
   }
@@ -5704,9 +5706,14 @@
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }
+      const setupOnly = showPreview && !noiseOnly && !wifiOnly &&
+        this.$('trend-empty').contains(this.$('overview-wifi-settings'));
+      this.$('trend-empty').toggleAttribute('data-setup', setupOnly);
+      this.$('trend-empty-title').hidden = setupOnly;
       this.#text('trend-title', sensorOnly ? 'Signal strength'
         : noiseOnly ? this.$('noise-title').textContent
-        : wifiOnly ? this.$('overview-wifi-title').textContent : 'Nearby activity');
+        : wifiOnly ? this.$('overview-wifi-title').textContent
+        : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;

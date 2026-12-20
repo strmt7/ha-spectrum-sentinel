@@ -2899,7 +2899,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             link.focus({preventScroll: true});
             window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();
-            done(root.activeElement === link && box.top >= 40 && box.bottom <= innerHeight &&
+            done(root.activeElement === link && box.top >= 40 && box.bottom <= Math.min(720, innerHeight) &&
+              get('trend-title').textContent === 'Choose what to track' && get('trend-empty-title').hidden &&
               box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
               link.scrollWidth <= link.clientWidth + 1);
           });

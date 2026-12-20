@@ -975,6 +975,8 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   await tick();
   const link = get('overview-wifi-settings');
   assert.equal(link.parentElement, get('trend-empty'));
+  assert.equal(get('trend-title').textContent, 'Choose what to track');
+  assert.equal(get('trend-empty-title').hidden, true);
   assert.equal(get('measurements').hidden, true);
   assert.match(get('measurement-note').textContent, /No current readings/);
   const setup = get('wifi-settings');
@@ -989,6 +991,7 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   await update(pathView(local));
   assert.equal(get('trend-empty').hidden, true);
   assert.equal(link.parentElement, get('overview-wifi').parentElement);
+  assert.equal(get('trend-title').textContent, 'Nearby activity');
   assert.equal(root.activeElement, get('go-sources'));
   snapshot.trends = [];
   await update(pathView(local));
