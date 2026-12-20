@@ -2103,8 +2103,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
       action.scrollWidth > action.clientWidth + 1 || action.textContent !== 'Check setup' ||
       !root.querySelector('#mesh-preview').hidden || !root.querySelector('#trend-empty').hidden ||
-      !preview.textContent.includes('1 of 3 entries loaded') || !preview.textContent.includes('Retry scheduled (1)') ||
-      !preview.textContent.includes('Setup failed (1)') || !preview.textContent.includes('Starting (1)') ||
+      !preview.textContent.includes('1 of 3 entries loaded') || !preview.textContent.includes('Setup failed for 1 entry.') ||
+      !preview.textContent.includes('Home Assistant will retry setup for another entry.') ||
+      !preview.textContent.includes('1 entry is starting.') || preview.textContent.includes('Integration not loaded') ||
       root.querySelector('#measure-power').textContent !== 'No report') return next('Ambiguous or clipped setup status');
   next('ok');
 }));

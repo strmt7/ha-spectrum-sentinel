@@ -577,8 +577,8 @@ test('Thread setup shows entry state without claiming reception and clears after
   const list = get('setup-preview');
   assert.equal(get('mesh-preview').hidden, true);
   assert.equal(get('trend-title').textContent, 'Integration status');
-  assert.match(list.textContent, /Thread border router.*1 of 3 entries loaded.*Retry scheduled.*Setup failed/s);
-  assert.match(get('trend-note').textContent, /reception.*unknown/i);
+  assert.match(list.textContent, /Thread border router.*1 of 3 entries loaded.*Setup failed for 1 entry\. Home Assistant will retry setup for another entry\./s);
+  assert.match(get('trend-note').textContent, /no recent signal reading/i);
   assert.doesNotMatch(get('signal-status').textContent, /reporting|diagnostics available/i);
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('go-sources').textContent, 'Check setup');
@@ -593,10 +593,16 @@ test('Thread setup shows entry state without claiming reception and clears after
   assert.match(list.textContent, /1 loaded OTBR entry/);
   assert.doesNotMatch(list.textContent, /Retry|failed/);
   await update({ ...loaded, state: 'not_loaded', entry_states: [['setup_retry', 2]] });
-  assert.match(list.textContent, /Retry scheduled.*2.*retry setup automatically/);
+  assert.match(list.textContent, /Home Assistant will retry setup for 2 entries\./);
   await update({ ...loaded, state: 'not_loaded', entry_states: [['migration_error', 1], ['setup_retry', 1]] });
-  assert.match(list.textContent, /Migration failed.*Review the failed entry/);
-  assert.doesNotMatch(list.textContent, /retry setup automatically/);
+  assert.match(list.textContent, /couldn’t migrate 1 entry\. Home Assistant will retry setup for another entry\./);
+  await update({ ...loaded, state: 'not_loaded', entry_states: [['setup_in_progress', 1]] });
+  assert.match(list.textContent, /1 entry is starting\./);
+  assert.doesNotMatch(list.textContent, /not loaded|retry|failed/i);
+  await update({ ...loaded, state: 'not_loaded', entry_states: [['failed_unload', 2], ['unload_in_progress', 1]] });
+  assert.match(list.textContent, /couldn’t unload 2 entries\. They may still be running\. Home Assistant is unloading 1 entry\./);
+  await update({ ...loaded, state: 'not_loaded', entry_states: [['not_loaded', 1], ['unknown', 2]] });
+  assert.match(list.textContent, /1 entry hasn’t loaded\. No status for 2 entries\./);
   assert.doesNotMatch(list.textContent, /1 loaded OTBR/);
   await update({ ...base, state: 'stale' });
   assert.equal(list.childElementCount, 0);
@@ -606,7 +612,7 @@ test('Thread setup shows entry state without claiming reception and clears after
   setViewer({ id: 'guest', is_admin: false });
   await tick();
   assert.equal(list.childElementCount, 0);
-  assert.doesNotMatch(get('page-overview').textContent, /OTBR|Retry scheduled|Setup failed/);
+  assert.doesNotMatch(get('page-overview').textContent, /OTBR|retry setup|Setup failed|No status for/);
 });
 
 test('mesh setup rejects inconsistent counts and yields to device evidence', async t => {

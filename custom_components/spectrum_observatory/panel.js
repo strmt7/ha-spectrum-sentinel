@@ -350,6 +350,28 @@
     if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return [];
     return pairs;
   }
+  // Explain failures first, even when Home Assistant lists a pending retry first.
+  const setupMessages = new Map([
+    ['setup_error', entries => 'Setup failed for ' + entries + '.'],
+    ['migration_error', entries => 'Home Assistant couldn’t migrate ' + entries + '.'],
+    ['failed_unload', (entries, n) => 'Home Assistant couldn’t unload ' + entries + '. ' +
+      (n === 1 ? 'It may still be running.' : 'They may still be running.')],
+    ['setup_retry', (entries, n, afterFailure) => 'Home Assistant will retry setup for ' +
+      (afterFailure && n === 1 ? 'another entry' : entries) + '.'],
+    ['setup_in_progress', (entries, n) => entries + (n === 1 ? ' is starting.' : ' are starting.')],
+    ['unload_in_progress', entries => 'Home Assistant is unloading ' + entries + '.'],
+    ['not_loaded', (entries, n) => entries + (n === 1 ? ' hasn’t loaded.' : ' haven’t loaded.')],
+    ['unknown', entries => 'No status for ' + entries + '.'],
+  ]);
+  function setupDescription(fmt, row) {
+    const counts = new Map(entryStates(row));
+    const sentences = [];
+    for (const [key, describe] of setupMessages) {
+      const n = counts.get(key);
+      if (n) sentences.push(describe(fmt.num(n) + (n === 1 ? ' entry' : ' entries'), n, sentences.length > 0));
+    }
+    return sentences.join(' ');
+  }
   const entryLabel = (fmt, [key, count]) => entryLabels.get(key) + ' (' + fmt.num(count) + ')';
   const entrySummary = (fmt, row) => entryStates(row).map(entry => entryLabel(fmt, entry)).join(' · ');
   const entryFailures = row => entryStates(row).map(([name]) => entryErrors.get(name)).filter(Boolean);
@@ -4155,12 +4177,11 @@
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? entryProgress(this.#fmt, row)
           : meshReadings(this.#fmt, row)[0] || pathState.get(row.state);
-        item.append(element('span', status));
+        const description = setupDescription(this.#fmt, row);
+        if (!description || row.state !== 'not_loaded') item.append(element('span', status));
         for (const setting of zigbeeSettings(this.#fmt, row)) item.append(element('span', setting));
         appendControllerSettings(item, controller);
-        const summary = entrySummary(this.#fmt, row);
-        if (summary) item.append(element('span', summary));
-        item.append(element('small', pathGuide(this.#fmt, row)));
+        item.append(element('small', description || pathGuide(this.#fmt, row)));
         this.#appendMeshAction(item, row);
         return item;
       }));
@@ -5740,7 +5761,7 @@
         this.#text('trend-note', limit + (setup
           ? (this.$('setup-preview').dataset.limited === 'true'
             ? 'Some diagnostics were skipped. Radio reception is unknown.'
-            : 'Check the integrations below. Radio reception is still unknown.')
+            : 'There’s no recent signal reading for these integrations.')
           : 'Home Assistant has these readings but doesn’t know when they were taken.'));
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
