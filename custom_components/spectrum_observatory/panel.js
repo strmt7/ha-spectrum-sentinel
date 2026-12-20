@@ -686,6 +686,11 @@
       #view-nav > button[aria-disabled=true] { color: var(--muted); opacity: .45; cursor: default; background: transparent; }
       #view-nav > button svg { margin: 0; }
       #view-scroll { overflow-x: auto; scrollbar-width: none; }
+      #views-back:not([hidden]) + #view-scroll {
+        --edge: 14px;
+        padding-inline: var(--edge);
+        mask-image: linear-gradient(to right, transparent, black var(--edge), black calc(100% - var(--edge)), transparent);
+      }
       .workspaces { display: flex; gap: 7px; width: max-content; }
       .workspaces button {
         border: 0; border-bottom: 2px solid transparent; border-radius: 0;
@@ -2083,9 +2088,9 @@
     const notes = [];
     if (wifi) notes.push(model.wifi.length > 1
       ? 'More than one Wi-Fi source can report the same access point.'
-      : 'Wi-Fi counts access points in saved results.');
+      : 'Wi-Fi uses saved results.');
     if (idle) notes.push('Bluetooth scanners were idle at the last check.');
-    else if (bluetooth) notes.push('Bluetooth shows advertisers seen ' + period + '.');
+    else if (bluetooth) notes.push('Bluetooth counts advertisers seen ' + period + '.');
     return [title + ' activity', notes.join(' '), 'quiet'];
   }
 
@@ -2102,10 +2107,10 @@
       const monitored = data.power_sources.filter(row => row.state === 'observing' || row.state === 'candidate').length;
       const total = model.receivers.length;
       if (monitored && monitored < total) {
-        return [`Monitoring ${monitored} of ${total} receivers · no sustained rise`,
-          'Only receivers with recent readings and a baseline can trigger alerts.', 'active'];
+        return ['No sustained rise in power',
+          `${fmt.num(monitored)} of ${fmt.num(total)} receivers can trigger alerts. Each needs recent readings and a baseline.`, 'active'];
       }
-      return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
+      return ['No sustained rise in power', limits, 'active'];
     }
     if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
     if (model.wifi.length || Number.isFinite(model.bleCount)) return nearbySummary(fmt, data, model);
@@ -2275,14 +2280,14 @@
       if (state === 'reporting') return `${id} is reporting.`;
       return `No status available for ${id}.`;
     }
-    const count = `${fmt.num(health.reporting)} of ${fmt.num(health.expected)} expected receivers reporting.`;
+    const count = `${fmt.num(health.reporting)} of ${fmt.num(health.expected)} expected receivers ${health.reporting === 1 ? 'is' : 'are'} reporting.`;
     return health.state === 'waiting' ? count + ' Waiting for the first reports.' : count;
   }
 
   function receiverAdvice(row) {
     if (row.state === 'waiting') return `Waiting for ${row.id} to send its first report after startup or reload.`;
     if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If it’s the same receiver, match the capitalization.`;
-    if (row.state === 'missing') return `Check that the sender is running and uses the exact ID “${row.id}”.`;
+    if (row.state === 'missing') return `Check that the sender is running. Its ID must match “${row.id}” exactly.`;
     if (row.state === 'disabled') return 'Reports are paused. The sender may still be running.';
   }
 
@@ -3151,9 +3156,14 @@
       this.$('views-back').setAttribute('aria-disabled', String(rail.scrollLeft <= 1));
       this.$('views-next').setAttribute('aria-disabled', String(rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1));
     }
+    #tabWindow(rail) {
+      const { left, right } = rail.getBoundingClientRect();
+      const inset = parseFloat(rail.ownerDocument.defaultView.getComputedStyle(rail).paddingLeft) || 0;
+      return { left: left + inset, right: right - inset };
+    }
     #scrollTabs(direction) {
       const rail = this.$('view-scroll');
-      const bounds = rail.getBoundingClientRect();
+      const bounds = this.#tabWindow(rail);
       const tabs = Array.from(this.$('workspaces').children);
       if (direction < 0) tabs.reverse();
       for (const tab of tabs) {
@@ -3179,7 +3189,8 @@
         button.hidden = fits;
       }
       const rail = this.$('view-scroll');
-      const bounds = rail.getBoundingClientRect();
+      if (fits) return;
+      const bounds = this.#tabWindow(rail);
       const rect = selected.getBoundingClientRect();
       if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
       else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;

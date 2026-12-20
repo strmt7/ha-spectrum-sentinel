@@ -348,7 +348,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     await frame();
     if (root.activeElement !== tab || tab.getAttribute('aria-selected') !== 'true') return fail('Keyboard focus');
     const box = tab.getBoundingClientRect(), viewport = rail.getBoundingClientRect();
-    if (box.left < viewport.left - 1 || box.right > viewport.right + 1 ||
+    const inset = parseFloat(getComputedStyle(rail).paddingLeft);
+    if (!inset || box.left < viewport.left + inset - 1 || box.right > viewport.right - inset + 1 ||
         box.height !== viewport.height) return fail('Keyboard tab clipped ' + tab.id);
     if (document.documentElement.scrollWidth > innerWidth + 1) return fail('Page overflow ' + tab.id);
     for (const control of root.querySelectorAll('button, select, .action')) {
@@ -3305,7 +3306,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         get('next-step-title').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         requestAnimationFrame(() => {
           const buttons = [...get('power-coverage').querySelectorAll('button')];
-          next(get('signal-status').textContent.includes('Monitoring 1 of 3 receivers') &&
+          next(get('signal-detail').textContent.includes('1 of 3 receivers can trigger alerts') &&
             buttons.length === 3 && !buttons[0].textContent.includes('MHz') &&
             buttons[1].textContent.includes('Learning baseline') &&
             buttons[2].textContent.includes('Monitoring') &&
@@ -3354,7 +3355,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         const buttons = get('power-coverage').querySelectorAll('button');
         if (buttons.length !== 2 || !buttons[0].textContent.includes('No report received') ||
             buttons[0].textContent.includes('MHz') ||
-            !get('signal-status').textContent.includes('Monitoring 1 of 2')) return next(false);
+            !get('signal-detail').textContent.includes('1 of 2 receivers can trigger alerts')) return next(false);
         buttons[0].click();
         requestAnimationFrame(() => {
           get('rf-welcome').closest('section').scrollIntoView({block:'center',behavior:'instant'});
@@ -3362,7 +3363,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'attic_receiver_north' && get('rf-body').hidden &&
               get('receiver-other').textContent === 'View studio' &&
-              get('rf-empty').textContent.includes('exact ID “attic_receiver_north”') &&
+              get('rf-empty').textContent.includes('ID must match “attic_receiver_north” exactly') &&
               !get('receiver-auto').hidden && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);
           });
