@@ -57,7 +57,7 @@
       { kind: 'ble_scanner', scope: 'ha', basis: 'check', source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', scanner_type: 'usb', check_age_s: 2, at: now - 2 },
     ] },
   };
-  window.loadFixture = (mode, dark) => {
+  window.loadFixture = (mode, dark, scenario = {}) => {
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] } } : { ...overview };
@@ -321,6 +321,7 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'radio-secondary' && scenario.removeSecondary) scoped.wifi_sources = overview.wifi_sources;
       if (view !== 'power') delete scoped.power;
       else if (source && source !== scoped.power?.id) scoped.power = null;
       else scoped.power ??= null;

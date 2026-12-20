@@ -1384,6 +1384,59 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('a missing Wi-Fi selection never borrows another observer’s readings', async t => {
+  const { poll } = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const relay = { ...local, id: 'relay', backend: 'nl80211', interfaces: [{
+    ...local.interfaces[0], radio_times_ms: { elapsed: 1000, tx: 50 },
+    survey: [{ frequency_mhz: 5180, busy_pct: 12, airtime_ms: { active: 500, rx: 100 } }],
+  }] };
+  let sources = [local, relay];
+  const { root, dom, requests, setViewer } = mount(t, () => ({ ...empty, wifi_sources: sources }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('wifi-select');
+  const choose = value => {
+    select.value = value;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  const refresh = async list => { sources = list; poll(); await tick(); };
+  choose('relay:wifi0');
+  select.focus();
+  assert.equal(get('wifi-radio').hidden, false);
+  await refresh([local]);
+  assert.equal(select.value, '');
+  assert.equal(select.selectedOptions[0].disabled, true);
+  assert.equal(root.activeElement, select);
+  assert.equal(get('wifi-observer').getAttribute('role'), 'status');
+  assert.match(get('wifi-observer').textContent, /unavailable/i);
+  assert.match(get('wifi-empty').textContent, /Choose another observer/);
+  assert.doesNotMatch(select.textContent, /relay/);
+  for (const id of ['wifi-table', 'wifi-channel-viz', 'wifi-busy-viz', 'wifi-method', 'wifi-survey', 'wifi-airtime', 'wifi-radio']) {
+    assert.ok(get(id).hidden, id);
+  }
+  for (const id of ['wifi-rows', 'wifi-airtime-bars', 'wifi-radio-bars', 'wifi-channel-bars']) {
+    assert.equal(get(id).childElementCount, 0, id);
+  }
+  assert.match(get('overview-wifi-plot').textContent, /Home Assistant/);
+  await refresh([relay, local]);
+  assert.equal(select.value, 'relay:wifi0');
+  assert.equal(get('wifi-radio').hidden, false);
+  assert.equal(get('wifi-empty').hidden, true);
+  await refresh([local]);
+  const count = requests.length;
+  choose('Home Assistant:wifi0');
+  assert.equal(requests.length, count);
+  await refresh([relay, local]);
+  assert.equal(select.value, 'Home Assistant:wifi0');
+  assert.equal(get('wifi-radio').hidden, true);
+  await refresh([relay]);
+  setViewer({ id: 'new-viewer', is_admin: true });
+  await tick();
+  assert.equal(select.value, 'relay:wifi0');
+  assert.equal(get('wifi-observer').textContent, 'relay / wifi0');
+});
+
 test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };

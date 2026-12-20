@@ -32,6 +32,10 @@ shows how many caches are unavailable. Select that count to inspect the
 first affected adapter. The **Observer** menu marks the others. A radio
 with an unreadable cache may still report channel noise or busy time.
 
+If your selected Wi-Fi observer disappears, **Radio sources** clears its
+readings. Choose another observer or wait for the same source and interface
+name to return. **Overview** continues to show available readings.
+
 **Live spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded
 measurements. **Events** explains recent changes and offers an evidence export.

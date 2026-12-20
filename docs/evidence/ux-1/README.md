@@ -158,6 +158,20 @@ heading. The individual measurement links still open their own sources.
 A refresh preserves a manual selection while that interface remains
 listed, even if it becomes stale. Stale values disappear from the chart.
 
+If a selected observer disappears, the inspector clears its readings.
+When alternatives remain, a status message explains the missing selection
+and the menu retains focus. The inspector resumes when the same source ID
+and interface name return unless the user has made another choice. These
+labels identify a reporting path and cannot establish physical device
+identity. A different viewer or connection starts with a fresh selection.
+
+The DOM regression uses identical interface names on two sources. The
+hosted phone fixture removes Radio 2 while Radio 1 still reports counts,
+then selects Radio 1 with Arrow Down. See the [status and input guidance
+receipts](live-recovery-receipts.json) and [focus guidance](wifi-route-receipts.json).
+These checks cover keyboard operation and the status element. Screen reader
+announcements and first-use behavior still require observation.
+
 When an interface reports an unavailable access-point cache, the Wi-Fi
 summary links to the first affected observer. The menu marks every
 affected option. A survey from the same interface can still provide

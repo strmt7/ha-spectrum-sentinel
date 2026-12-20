@@ -945,7 +945,7 @@
       <div id="page-sources" class="source-page" role="tabpanel" aria-labelledby="tab-sources" tabindex="0" hidden>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
-          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted capture-note" id="wifi-observer" hidden></p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
+          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channel observations</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Observer<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-survey" class="muted subtle" style="margin-top:12px" hidden></p>
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
@@ -2580,17 +2580,26 @@
     }
 
     #wifi({ adapters: observers, primary } = wifiObservers(this.#data?.wifi_sources ?? [])) {
-      const observed = observers.find(item => item.key === this.#wifiSelection) ?? primary ?? observers[0];
+      // Overview follows coverage. An explicit inspection stays on its source,
+      // including when another observer has an interface with the same name.
+      const observed = this.#wifiSelection
+        ? observers.find(item => item.key === this.#wifiSelection)
+        : primary ?? observers[0];
+      const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = !observers.length;
-      this.$('wifi-observer').hidden = !observed;
-      this.#text('wifi-observer', observed?.label ?? '');
-      this.#select(this.$('wifi-select'), observers.map(item => [
+      this.$('wifi-observer').hidden = !observers.length;
+      this.#text('wifi-observer', missing ? 'Selected observer unavailable' : observed?.label ?? '');
+      const options = observers.map(item => [
         item.key, [
           item.option ?? item.label,
           observers.length > 1 && item.radioTiming && 'Radio timing',
           item.option && item.state === 'unavailable' && 'Cache unavailable',
         ].filter(Boolean).join(' · '),
-      ]), observed?.key ?? '');
+      ]);
+      if (missing) options.unshift(['', 'Choose an observer']);
+      const select = this.$('wifi-select');
+      this.#select(select, options, observed?.key ?? '');
+      if (missing) select.options[0].disabled = true;
       const method = observed?.backend === 'nl80211' ? 'Direct Linux kernel cache · no scan requested' : observed?.backend === 'iw' ? 'Linux iw cache · no scan requested' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
@@ -2611,7 +2620,8 @@
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
-      const cacheMessage = observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
+      const cacheMessage = missing ? 'Choose another observer or wait for the selected one to return.'
+        : observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'Access-point cache unavailable for this observer.' + (survey ? ' Channel measurements are reported separately.' : '')

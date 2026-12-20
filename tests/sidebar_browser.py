@@ -574,6 +574,36 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+WIFI_REMOVAL = """
+const next = arguments[arguments.length - 1];
+const scenario = {};
+const root = loadFixture('radio-secondary', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  get('wifi-radio-link').click();
+  const select = get('wifi-select');
+  if (get('wifi-radio').hidden || select.value !== 'Home Assistant:Radio 2')
+    return next('No initial secondary radio');
+  select.focus();
+  scenario.removeSecondary = true;
+  get('refresh').click();
+  await frame();
+  select.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  const message = get('wifi-empty');
+  if (root.activeElement !== select || select.value || !select.selectedOptions[0]?.disabled ||
+      !get('wifi-radio').hidden || !get('wifi-table').hidden || message.hidden ||
+      !message.textContent.includes('Choose another observer') ||
+      message.getBoundingClientRect().bottom > innerHeight || select.getBoundingClientRect().top < 40 ||
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+    return next('Missing selection lost focus, substituted readings or clipped recovery text');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -1459,6 +1489,33 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    result = post("/execute/async", {"script": WIFI_REMOVAL, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-removal-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue015")  # Arrow down to the remaining observer.
+    if (
+        post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const select = root.getElementById('wifi-select');
+          return root.activeElement === select && select.value === 'Home Assistant:Radio 1' &&
+            !root.getElementById('wifi-table').hidden && root.getElementById('wifi-empty').hidden &&
+            root.getElementById('wifi-observer').textContent === 'Home Assistant / Radio 1';
+        """,
+                "args": [],
+            },
+        )
+        is not True
+    ):
+        raise AssertionError(
+            "Keyboard selection failed after the secondary observer disappeared"
+        )
+    print("PASS: missing Wi-Fi observer and keyboard recovery on a narrow screen")
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":
         raise AssertionError(result)
