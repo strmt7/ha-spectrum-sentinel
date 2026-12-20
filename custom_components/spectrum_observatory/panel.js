@@ -314,8 +314,8 @@
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote Bluetooth scanner']]);
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
-    ['matter_thread', 'Matter Thread cache'], ['matter_wifi', 'Matter Wi-Fi cache'],
-    ['matter_ethernet', 'Matter Ethernet cache'], ['thread_router', 'Thread border router'],
+    ['matter_thread', 'Matter · Thread'], ['matter_wifi', 'Matter · Wi-Fi'],
+    ['matter_ethernet', 'Matter · Ethernet'], ['thread_router', 'Thread border router'],
   ]);
   const boundedInt = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
   const rangeText = (fmt, pair, min, max) => Array.isArray(pair) && pair.length === 2
@@ -516,44 +516,85 @@
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${fmt.num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
-    function add(text, count) {
+    function add(text, count, term) {
       const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + (count === 1 ? ' node' : ' nodes') : '';
-      values.push({ text, nodes });
+      values.push({ text, nodes, term });
     }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
       const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
       const more = wifi && row.channels_truncated === true ? ' and more' : '';
-      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports);
+      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports, 'channel');
     }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(fmt, row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
       const lqi = rangeText(fmt, row.lqi, 0, 255);
-      if (rssi) add(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(fmt, row.rssi_reports) : ''),
-        row.family === 'matter_wifi' ? row.rssi_reports : undefined);
+      if (rssi && row.family === 'zigbee') add(`Cached RSSI ${rssi} dBm` + reportingDevices(fmt, row.rssi_reports));
+      if (rssi && row.family === 'matter_wifi') add(`Signal ${rssi} dBm`, row.rssi_reports, 'signal');
       if (row.family === 'zigbee' && lqi) add(`LQI ${lqi}` + reportingDevices(fmt, row.lqi_reports));
       if (row.family === 'matter_wifi') {
         const lost = rangeText(fmt, row.beacons_lost, 0, 0xfffffffe);
         const received = rangeText(fmt, row.beacons_received, 0, 0xfffffffe);
-        if (lost) add('Beacons lost ' + lost, row.beacons_lost_reports);
-        if (received) add('Beacons received ' + received, row.beacons_received_reports);
-        for (const [code, count] of channelCounts(row)) add('Reported 802.11' + wifiVersionNames[code], count);
+        if (lost) add('Beacons lost ' + lost, row.beacons_lost_reports, 'beacons');
+        if (received) add('Beacons received ' + received, row.beacons_received_reports, 'beacons');
+        for (const [code, count] of channelCounts(row)) add('Wi-Fi 802.11' + wifiVersionNames[code], count, 'standard');
       }
     } else if (row.family === 'zwave') {
       for (const [label, items] of controllerGroups(fmt, row)) add(label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(fmt, row.cca_errors, 0, 0xffffffff);
-      if (errors && boundedInt(row.cca_reports, 1, 256)) add(`Cached CCA errors ${errors}`, row.cca_reports);
+      if (errors && boundedInt(row.cca_reports, 1, 256)) add('Failed channel checks ' + errors, row.cca_reports, 'cca');
       const busy = rangeText(fmt, row.busy_errors, 0, 0xffffffff);
       const fcs = rangeText(fmt, row.fcs_errors, 0, 0xffffffff);
-      if (busy) add('Busy channel errors ' + busy, row.busy_reports);
-      if (fcs) add('FCS errors ' + fcs, row.fcs_reports);
-      for (const [code, count] of channelCounts(row)) add('Role · ' + threadRoleNames[code], count);
+      if (busy) add('Busy channel errors ' + busy, row.busy_reports, 'busy');
+      if (fcs) add('Frame check failures ' + fcs, row.fcs_reports, 'fcs');
+      for (const [code, count] of channelCounts(row)) add('Role · ' + threadRoleNames[code], count, 'role' + code);
     } else if (row.family === 'matter_ethernet' && boundedInt(row.wired_reports, 1, 256)) {
-      add('Ethernet wired counter · no RF data', row.wired_reports);
+      add('Wired traffic counter', row.wired_reports, 'wired');
     }
     return values;
   };
+  function appendMeshReadings(parent, readings, terms) {
+    for (const { text, nodes, term } of readings) {
+      const reading = element(parent.localName === 'ul' ? 'li' : 'span', text);
+      if (term) terms?.add(term);
+      if (nodes) {
+        terms?.add('nodes');
+        reading.className = 'node-reading';
+        reading.append(element('small', ' ' + nodes));
+      }
+      parent.append(reading);
+    }
+  }
+
+  function matterGuide(guide, terms) {
+    const { list, field } = measurementList('link-terms');
+    if (terms.has('nodes')) field('Node counts', 'Each line counts the nodes that supplied that reading. A bridge can report several values and count once. Don’t add the counts together.');
+    if (terms.has('channel')) field('Channel', 'A channel number alone may not identify the frequency band.');
+    if (terms.has('signal')) field('Signal', 'On the same radio, −60 dBm is stronger than −80 dBm.');
+    if (terms.has('beacons')) field('Beacons', 'Wi-Fi access points send regular announcements. Devices count how many they received or missed.');
+    if (terms.has('standard')) field('Wi-Fi standard', 'The 802.11 version a device reported. It may support others too.');
+    if (terms.has('cca')) field('Failed channel checks', 'The radio checked before sending and found the channel busy. This check is called clear channel assessment (CCA).');
+    if (terms.has('busy')) field('Busy channel errors', 'The radio couldn’t send because the channel stayed busy.');
+    if (terms.has('fcs')) field('Frame check failures', 'The receiver dropped frames that failed the frame check sequence (FCS) test.');
+    const roles = [
+      null, 'The device didn’t have a role when it reported.',
+      'This device wakes up to check for messages, then goes back to sleep.',
+      'This device relies on a parent to pass messages along.',
+      'This device can become a router if the network needs one.',
+      'A router passes messages between devices.',
+      'The leader manages the routers in its part of the network.',
+    ];
+    roles.forEach((meaning, code) => {
+      if (terms.has('role' + code)) field(threadRoleNames[code], meaning);
+    });
+    if (terms.has('wired')) field('Ethernet', 'These nodes reported wired traffic counters. Ethernet gives no radio readings.');
+    if (['beacons', 'cca', 'busy', 'fcs'].some(term => terms.has(term))) field('Reading the totals', 'Counters can reset at different times or come from different devices. You can’t use these totals to calculate packet loss.');
+    guide.hidden = !list.childElementCount;
+    if (guide.hidden) guide.open = false;
+    guide.querySelector('div').replaceChildren(list);
+  }
+
   const meshReadings = (fmt, row) => meshMeasurements(fmt, row).map(({ text, nodes }) =>
     nodes ? text + ' · ' + nodes : text);
   const currentMesh = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
@@ -792,8 +833,8 @@
       #mesh-preview > li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
-      #mesh-preview .node-reading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; }
-      #mesh-preview .node-reading small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+      .node-reading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; }
+      .node-reading small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
       #mesh-preview dl { margin: 0; font-variant-numeric: tabular-nums; }
       #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
       #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
@@ -805,6 +846,8 @@
       }
       :is(#setup-preview, #mesh-preview) .controller-settings dt { color: var(--muted); font-size: inherit; }
       :is(#setup-preview, #mesh-preview) .controller-settings dd { margin: 0; font-size: inherit; text-align: end; font-weight: 600; }
+      #matter-guide { scroll-margin-block-start: 3rem; }
+      .matter-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
@@ -1134,7 +1177,7 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, #matter-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
@@ -1190,7 +1233,7 @@
       .link-counts dd { margin: 0; }
       .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
       #wifi-link-guide { margin-top: 8px; }
-      #wifi-link-guide[open] summary { margin-bottom: 8px; }
+      #wifi-link-guide[open] summary, #matter-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
@@ -1368,6 +1411,10 @@
             <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
+            <details id="matter-guide" class="muted" hidden>
+              <summary>How to read Matter reports</summary>
+              <div></div>
+            </details>
             <figure id="trend-body" class="chart-module" hidden>
               <figcaption>
                 <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
@@ -4010,7 +4057,7 @@
     }
 
     #readingFocusTarget(focused) {
-      if (this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
+      if (this.$('matter-guide').contains(focused) || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
@@ -4342,6 +4389,7 @@
       this.#radio(model.reports, model.radio, !hasChart);
       const shown = hasChart || model.radio.length ? [] : mesh.slice(0, 3);
       this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
+      const terms = new Set();
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
@@ -4358,14 +4406,7 @@
           if (settings.length) item.append(element('small', 'Cached controller settings'));
           appendControllerSettings(item, settings);
         } else {
-          for (const { text, nodes } of meshMeasurements(this.#fmt, row)) {
-            const reading = element('span', text);
-            if (nodes) {
-              reading.className = 'node-reading';
-              reading.append(element('small', ' ' + nodes));
-            }
-            item.append(reading);
-          }
+          appendMeshReadings(item, meshMeasurements(this.#fmt, row), terms);
           const roles = zigbeeRoles(this.#fmt, row);
           if (roles) {
             const { heading, groups, total } = roles;
@@ -4390,6 +4431,7 @@
         this.#appendMeshAction(item, row);
         return item;
       }));
+      matterGuide(this.$('matter-guide'), terms);
       preview.dataset.total = String(mesh.length);
       this.#meshActions(this.$('page-overview'));
       const [title, detail, tone] = signalSummary(this.#fmt, data, model);
@@ -5546,7 +5588,16 @@
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row), ...controllerSettings(this.#fmt, row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
+          if (['matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
+            const readings = meshMeasurements(this.#fmt, row);
+            if (readings.length) {
+              const list = element('ul', '');
+              list.className = 'matter-readings';
+              list.setAttribute('role', 'list');
+              appendMeshReadings(list, readings);
+              evidence.append(list);
+            }
+          } else detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row), ...controllerSettings(this.#fmt, row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;

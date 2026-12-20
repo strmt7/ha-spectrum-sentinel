@@ -38,6 +38,16 @@ table reads only integrations that Home Assistant has already loaded:
   not a physical router count or a received signal. No Thread dataset,
   network credentials, or topology is read.[5]
 
+When **Device diagnostics** appears on Overview, open **How to read Matter
+reports** for help with the fields on screen. For example, four nodes might
+report a Wi-Fi channel while only two report signal strength. You can't
+tell which two from the counts alone.
+
+A failed channel check means a Thread radio found the channel busy before
+sending. The radio may try again. A busy channel error means it couldn't
+send. A frame check failure happens at the receiving end when a frame
+fails its error check. See [OpenThread's radio counters](https://openthread.io/reference/struct/ot-mac-counters).
+
 Missing, unloaded, inaccessible, partial, and stale are distinct from an empty
 channel. **Cache checked** is when Spectrum Sentinel read the cache, not when
 an adapter or device made its measurement. The companion integrations may

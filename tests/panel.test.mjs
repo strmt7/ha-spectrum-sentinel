@@ -641,7 +641,7 @@ test('Matter Thread roles require current channel evidence and administrator acc
   const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
   for (const view of views) {
     for (const [i, label] of labels.entries()) {
-      assert.ok(view.textContent.includes('Role · ' + label + (view === views[0] ? ' ' : ' · ') +
+      assert.ok(view.textContent.includes('Role · ' + label + ' ' +
         (i % 2 ? '2 nodes' : '1 node')));
     }
   }
@@ -678,7 +678,7 @@ test('Matter Wi-Fi version counts require current channel context and known code
   const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
   for (const view of views) {
     for (const [i, suffix] of versions.entries()) {
-      assert.ok(view.textContent.includes('Reported 802.11' + suffix + (view === views[0] ? ' ' : ' · ') +
+      assert.ok(view.textContent.includes('Wi-Fi 802.11' + suffix + ' ' +
         (i % 2 ? '2 nodes' : '1 node')));
     }
   }
@@ -711,8 +711,8 @@ test('Matter node counts follow individual fields in previews and paths', async 
   const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
   for (const view of views) {
     for (const pattern of [/Channels 6, 11.*1 node/, /-75 to -52 dBm.*2 nodes/, /Beacons lost 0.*1 node/,
-        /Beacons received 3 to 17.*256 nodes/, /Busy channel errors 0 to 2.*3 nodes/, /FCS errors 0.*1 node/,
-        /CCA errors 0 to 10.*4 nodes/]) assert.match(view.textContent, pattern);
+        /Beacons received 3 to 17.*256 nodes/, /Busy channel errors 0 to 2.*3 nodes/, /Frame check failures 0.*1 node/,
+        /Failed channel checks 0 to 10.*4 nodes/]) assert.match(view.textContent, pattern);
   }
   paths = pathView({...wifi, channel_reports:true, rssi_reports:257, beacons_lost_reports:0,
     beacons_received:null}, {...thread, state:'stale'});
@@ -720,8 +720,47 @@ test('Matter node counts follow individual fields in previews and paths', async 
   await tick();
   for (const view of views) {
     assert.match(view.textContent, /-75 to -52 dBm/);
-    assert.doesNotMatch(view.textContent, /nodes?|FCS|Beacons received/);
+    assert.doesNotMatch(view.textContent, /nodes?|Frame check failures|Beacons received/);
   }
+});
+
+test('Matter help follows visible fields and restores focus when readings expire', async t => {
+  const timers = controlTimers(t);
+  const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',
+    channels:[11], channel_reports:2, thread_roles:[[2,1]], fcs_errors:[0,0], fcs_reports:1,
+    busy_errors:[-1,2], cca_errors:[0,1], cca_reports:true};
+  let paths = pathView(thread);
+  const {root, requests, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const guide = root.getElementById('matter-guide');
+  const terms = () => [...guide.querySelectorAll('dt')].map(term => term.textContent);
+  const summary = guide.querySelector('summary');
+  summary.focus();
+  summary.click();
+  assert.ok(guide.open && !guide.hidden);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(terms(), ['Node counts','Channel','Frame check failures','Sleepy end device','Reading the totals']);
+  assert.match(guide.textContent, /count once.*FCS.*packet loss/);
+  const lines = selector => [...root.querySelectorAll(selector + ' .node-reading')].map(el => el.textContent);
+  assert.equal(root.querySelectorAll('#coverage-rows ul.matter-readings > li').length, 3);
+  assert.deepEqual(lines('#coverage-rows'), lines('#mesh-preview'));
+  assert.deepEqual(lines('#coverage-rows'), ['Channel 11 2 nodes','Frame check failures 0 1 node','Role · Sleepy end device 1 node']);
+  paths = pathView({...thread, family:'matter_wifi', channels:[6], rssi_dbm:[-66,-58]});
+  await timers.advance(1);
+  assert.ok(guide.open);
+  assert.deepEqual(terms(), ['Node counts','Channel','Signal']);
+  paths = pathView({...thread,state:'stale'});
+  await timers.advance(1);
+  assert.ok(guide.hidden && !guide.open);
+  assert.deepEqual(terms(), []);
+  assert.equal(root.activeElement.id, 'go-sources');
+  paths = pathView(thread);
+  await timers.advance(1);
+  assert.ok(!guide.hidden && !guide.open);
+  setViewer({id:'guest',is_admin:false});
+  await tick();
+  assert.ok(guide.hidden);
+  assert.deepEqual(terms(), []);
 });
 
 test('mesh-only overview identifies cached diagnostics and leads to their first usable row', async t => {
@@ -738,13 +777,13 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
   assert.equal(get('overview-wifi').textContent, 'No saved Wi-Fi results');
   assert.deepEqual([...get('mesh-preview').lastElementChild.querySelectorAll('span')].map(el => el.textContent),
-    ['Channel 6', 'Cached RSSI -64 dBm']);
+    ['Channel 6', 'Signal -64 dBm']);
   assert.equal(get('trend-empty').hidden, true);
   assert.match(get('trend-note').textContent, /doesn’t know when they were taken/i);
   const list = get('mesh-preview');
   assert.equal(list.hidden, false);
   assert.equal(list.childElementCount, 2);
-  assert.match(list.textContent, /Matter Thread.*Channel 18.*Matter Wi-Fi.*-64 dBm/s);
+  assert.match(list.textContent, /Matter · Thread.*Channel 18.*Matter · Wi-Fi.*-64 dBm/s);
   assert.doesNotMatch(list.textContent, /22|121/);
   assert.equal(get('go-sources').textContent, 'View diagnostics');
   get('go-sources').click();
@@ -6341,14 +6380,14 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   await tick();
   const rows = root.querySelector('#coverage-rows');
   assert.equal(rows.childElementCount, 6);
-  assert.match(rows.children[2].textContent, /Busy channel errors 0 to 3.*FCS errors 4/);
+  assert.match(rows.children[2].textContent, /Busy channel errors 0 to 3.*Frame check failures 4/);
   assert.match(rows.children[5].textContent, /Channels 6, 11.*more.*Beacons lost 0.*Beacons received 12/);
   assert.doesNotMatch(rows.children[5].textContent, /RSSI|dBm|%/);
   assert.match(rows.children[0].textContent, /Zigbee.*RSSI.*dBm.*LQI.*192.*Cache checked 5 s ago/);
   assert.match(rows.children[1].textContent, /Z-Wave.*0 RX.*ch 0.*96 dBm/);
   assert.doesNotMatch(rows.children[1].textContent, /ch 1|127 dBm/);
-  assert.match(rows.children[2].textContent, /Matter Thread.*Channel 20.*CCA errors.*9/);
-  assert.match(rows.children[3].textContent, /Matter Ethernet.*wired/);
+  assert.match(rows.children[2].textContent, /Matter · Thread.*Channel 20.*Failed channel checks.*9/);
+  assert.match(rows.children[3].textContent, /Matter · Ethernet.*Wired/);
   assert.match(rows.children[4].textContent, /Thread border router.*Integration loaded/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   paths = pathView({ ...observation, family: 'zigbee', state: 'stale', rssi_dbm: [-78, -54] });

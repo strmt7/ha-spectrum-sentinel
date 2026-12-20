@@ -1005,6 +1005,13 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+Overview and Receiver reports keep each Matter reading beside its own
+node count. The [Matter guide](mesh-diagnostics.md) explains the fields
+shown, including [Thread roles](https://openthread.io/guides/thread-primer/node-roles-and-types)
+and the difference between a busy channel and a failed frame check.
+The phone test opens the guide by keyboard at 125% text size. The panel
+test checks focus recovery when readings expire.
+
 The Overview status explains the readings a user has. A zero count,
 a Bluetooth reset, idle scanners and disabled monitoring get distinct
 messages. The receiver setup card and Live spectrum still explain the

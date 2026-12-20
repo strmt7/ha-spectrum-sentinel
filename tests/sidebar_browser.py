@@ -2016,12 +2016,12 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       '4 nodes|2 nodes|1 node|2 nodes|2 nodes|1 node|3 nodes|2 nodes|1 node|2 nodes|1 node' ||
       !preview.textContent.includes('Role · Sleepy end device 2 nodes') ||
       !preview.textContent.includes('Role · Router-eligible end device 1 node') ||
-      !preview.textContent.includes('Reported 802.11n 2 nodes') ||
-      !preview.textContent.includes('Reported 802.11ax 1 node') ||
+      !preview.textContent.includes('Wi-Fi 802.11n 2 nodes') ||
+      !preview.textContent.includes('Wi-Fi 802.11ax 1 node') ||
       counts.some(el => !fits(el.parentElement) || el.getClientRects().length !== 1))
     return next('Incorrect or clipped Matter node counts');
   range.selectNodeContents(rssi.firstChild);
-  if (rssi.firstChild.textContent !== 'Cached RSSI -64 dBm' || range.getClientRects().length !== 1 ||
+  if (rssi.firstChild.textContent !== 'Signal -64 dBm' || range.getClientRects().length !== 1 ||
       range.getBoundingClientRect().right > counts[1].getBoundingClientRect().left ||
       root.querySelector('#overview-wifi').textContent !== 'No saved Wi-Fi results') return next('Ambiguous Wi-Fi reading');
   action.focus();
@@ -2213,7 +2213,9 @@ root.querySelector('#go-sources').click();
 const target = root.querySelector('[data-current-mesh]');
 const box = target.getBoundingClientRect();
 return root.activeElement.id === 'paths-table' && target.textContent.includes('Beacons received 47')
-  && target.textContent.includes('Reported 802.11ax · 1 node')
+  && target.textContent.includes('Wi-Fi 802.11ax 1 node')
+  && target.querySelectorAll('.matter-readings .node-reading').length === 6
+  && [...target.querySelectorAll('.node-reading')].every(el => el.scrollWidth <= el.clientWidth + 1)
   && box.bottom > 0 && box.top < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
 """
 
@@ -3235,8 +3237,36 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "diagnostics-large-text-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const guide = root.getElementById('matter-guide');
+        guide.scrollIntoView({block:'start',behavior:'instant'});
+        return guide.open && root.activeElement === guide.querySelector('summary') &&
+          root.activeElement.offsetHeight >= 44 && guide.scrollWidth <= guide.clientWidth + 1 &&
+          guide.textContent.includes('Frame check failures') && !guide.textContent.includes('Failed channel checks') &&
+          document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Matter guide missed a reading, keyboard input or phone bounds"
+        )
+    (output / "matter-guide-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    print("PASS: keyboard Matter guide at 320 CSS pixels")
     if post("/execute/sync", {"script": DIAGNOSTIC_TARGET, "args": []}) is not True:
         raise AssertionError("Diagnostic shortcut missed the first usable row")
+    (output / "matter-report-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
     )
