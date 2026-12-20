@@ -28,8 +28,9 @@ select **Clear filter** to see everything. An Overview shortcut clears
 the filter if it would hide the requested row. Filtering sends no request
 and the panel does not save the search.
 
-Each row includes a limitation and a next step based on its state and
-evidence type. These notes are rendered locally. They trigger no queries.
+**Type** tells you what the source reports. **Status** tells you whether a
+report is available. The note under the source explains what the reading
+means or where to check next. Showing these notes sends no requests.
 A current Wi-Fi cache row can carry `has_survey` for that same source.
 False means that check contained neither channel noise nor busy time.
 An absent field leaves survey availability unknown. A local interface and
@@ -80,7 +81,7 @@ transport rows. Stale rows drop counts and measurements.
   dBm. Its age is based on the HA report, not a physical sample time. It has
   no inferred frequency or medium. See [HA reports](ha-signal-strength.md).
 
-**As of** distinguishes a local cache/driver check, a reported relay check,
+**Time** distinguishes a local cache/driver check, a reported relay check,
 measurement time, and the end of a survey. These times are not interchangeable.
 For example, **Checked just now** and **Report received 47 s ago**
 can both be true. Home Assistant just checked the cache. The Bluetooth report

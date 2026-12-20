@@ -202,56 +202,56 @@
     ['no_selected', 'No report selected'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
   ]);
   const pathLimits = new Map([
-    ['wifi_inventory', 'The driver can list disabled channels. See Wi-Fi for channel counts.'],
-    ['wifi_interface', 'An interface can be up even when it’s idle.'],
-    ['wifi_cache', 'The time shown is for the cache check. Saved results can be older.'],
-    ['wifi_survey', 'Each reading covers one channel. Wi-Fi shows its frequency in MHz.'],
+    ['wifi_inventory', 'The driver can list disabled channels. Open Wi-Fi for channel counts.'],
+    ['wifi_interface', 'An enabled interface can still be idle.'],
+    ['wifi_cache', 'The time shows the last cache check. Saved results can be older.'],
+    ['wifi_survey', 'Each reading covers one channel. Open Wi-Fi to see its frequency.'],
     ['wifi_link', 'Compare retries with signal strength on the same connection.'],
     ['ble_cache', 'See Bluetooth history for recent signal readings.'],
-    ['ble_scanner', 'The scanner check and the selected report can have different times.'],
-    ['mesh_cache', 'Home Assistant checked its cache at this time. Device readings can be older.'],
-    ['ha_signal', 'The source sensor can report the same reading again.'],
-    ['radio_metrics', 'Look for changes around this time in Events. Timing alone can’t explain a drop.'],
+    ['ble_scanner', 'The selected report can be older than the scanner check.'],
+    ['mesh_cache', 'Home Assistant checked for updates. Device readings can be older.'],
+    ['ha_signal', 'The source sensor can send the same value again.'],
+    ['radio_metrics', 'Check Events for changes around this time. A match won’t tell you the cause.'],
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
   function pathGuide(fmt, row) {
-    if (row.state === 'disabled') return 'You can review this setting in the integration options.';
-    if (row.state === 'missing') return 'No report has arrived. Check the expected receiver and collector.';
-    if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Observation was interrupted. Wait for the next local cache check.';
-    if (row.state === 'stale') return 'This reading expired. Check when the source last reported.';
-    if (row.state === 'waiting') return 'The first check or report will appear here.';
-    if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';
-    if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
+    if (row.state === 'disabled') return 'Open the integration options to review this setting.';
+    if (row.state === 'missing') return 'Check that the receiver and its collector are running.';
+    if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
+    if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
+    if (row.state === 'waiting') return 'The first update will appear here.';
+    if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
+    if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
     if (row.kind === 'ble_scanner') {
       const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
         ? 'Auto can use active scans to get more details.' : '';
-      const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
-        : 'Check again after the next update. One check can’t tell you if the scanner has stopped working.';
+      const advice = row.scan_state === 'connecting' ? 'Scanning can pause during a connection. Check again when it ends.'
+        : 'Scanning may have paused briefly. Check again after the next update.';
       if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
-      if (row.state === 'no_selected') return 'Another scanner may have heard the same device. This scanner could still be working.';
+      if (row.state === 'no_selected') return 'Home Assistant may have used another scanner’s report for the same device.';
       if (auto) return auto;
     }
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'At least one interface is turned off in the host settings.';
-    if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Wi-Fi shows totals for the whole radio, which several interfaces can share.';
-    if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was available at this check.';
+    if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Wi-Fi totals cover the whole radio, even if several interfaces share it.';
+    if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was available.';
     if (meshEntryGap(row)) {
       const states = entryStates(row);
       const has = key => states.some(([name]) => name === key);
       if (has('failed_unload')) return 'Home Assistant couldn’t unload an entry. Check Settings → Devices & services.';
       if (has('setup_error') || has('migration_error')) return 'Review the failed entry in Settings → Devices & services.';
       if (has('setup_retry')) return 'Home Assistant will retry setup automatically.';
-      if (has('setup_in_progress') || has('unload_in_progress')) return 'Wait for the next check while Home Assistant updates the integration.';
+      if (has('setup_in_progress') || has('unload_in_progress')) return 'Home Assistant is updating the integration. Check again shortly.';
     }
-    if (row.kind === 'mesh_cache' && row.family === 'matter_thread' && channelCounts(row).length) return 'Cached roles can change. They do not identify border routers or the active route.';
-    if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'Cached Wi-Fi versions do not establish the active route or maximum radio capability.';
-    if (meshUnavailable(row)) return 'Check the integration in Devices & services. Device reception is unknown.';
-    if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
+    if (row.kind === 'mesh_cache' && row.family === 'matter_thread' && channelCounts(row).length) return 'Thread roles can change. They don’t tell you which border router or route a device uses.';
+    if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'The Wi-Fi version alone can’t tell you the current route or the fastest mode the radio supports.';
+    if (meshUnavailable(row)) return 'Check Devices & services. Signal strength is unknown.';
+    if (meshLimit(row)) return 'This check skipped the cache. Open Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
-    if (controllerSettings(fmt, row).length) return 'Controller settings can change. They do not establish device range or measured power.';
-    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
-    if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
-    if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
+    if (controllerSettings(fmt, row).length) return 'Controller settings can change. They don’t tell you the range or actual transmit power.';
+    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'These are your channel and transmit settings. Open ZHA for device details.';
+    if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'These counts show traffic between the controller and its driver. Open Z-Wave JS for details.';
+    if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'A loaded integration can’t confirm reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
   }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Sender checked'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'Received by Home Assistant'], ['cache_check', 'Cache checked']]);
@@ -1009,6 +1009,7 @@
       #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #overview-ble > span { display: block; }
+      #overview-ble > span + span { margin-top: .35rem; }
       #path-groups { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0; margin: 0 0 6px; border: 0; }
       #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
         padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
@@ -1444,7 +1445,7 @@
         <h2 id="coverage-title" tabindex="-1">Receiver paths</h2>
         <div id="path-tools" hidden>
           <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
-          <label for="path-filter">Search by source, reading or status</label>
+          <label for="path-filter">Search reports</label>
           <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
             spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
           <div>
@@ -1458,9 +1459,9 @@
           <table role="table">
             <thead role="rowgroup"><tr role="row">
               <th role="columnheader" id="path-source" scope="col">Source</th>
-              <th role="columnheader" id="path-evidence" scope="col">Evidence</th>
-              <th role="columnheader" id="path-state" scope="col">State</th>
-              <th role="columnheader" id="path-time" scope="col">As of</th>
+              <th role="columnheader" id="path-evidence" scope="col">Type</th>
+              <th role="columnheader" id="path-state" scope="col">Status</th>
+              <th role="columnheader" id="path-time" scope="col">Time</th>
             </tr></thead>
             <tbody id="coverage-rows" role="rowgroup"></tbody>
           </table>

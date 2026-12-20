@@ -608,7 +608,7 @@ test('Matter Thread roles require current channel evidence and administrator acc
         (i % 2 ? '2 nodes' : '1 node')));
     }
   }
-  assert.match(views[1].textContent, /do not identify border routers/);
+  assert.match(views[1].textContent, /roles can change.*don’t tell you which border router or route/);
   const refresh = async changes => {
     paths = pathView({...thread, ...changes});
     root.querySelector('#refresh').click();
@@ -4198,7 +4198,7 @@ test('compact receiver rows retain header associations and matching field labels
   const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const headers = [...root.querySelectorAll('#paths-table th')];
-  assert.deepEqual(headers.map(th => th.textContent), ['Source', 'Evidence', 'State', 'As of']);
+  assert.deepEqual(headers.map(th => th.textContent), ['Source', 'Type', 'Status', 'Time']);
   for (const row of root.querySelectorAll('#coverage-rows tr')) {
     assert.equal(row.cells.length, headers.length);
     for (const [i, cell] of [...row.cells].entries()) {
@@ -4453,8 +4453,8 @@ test('Bluetooth activity opens the stopped scanner independently of selected rec
   assert.equal(requests.length, before);
   get('tab-overview').click();
   await refresh({...paused, scan_state:'scanning'}, {...active, scan_state:'not_scanning'});
-  assert.match(root.querySelector('[data-scanner-stopped]').textContent, /scanner 1.*One check.*-57 dBm/);
-  assert.doesNotMatch(get('coverage-rows').textContent, /after the connection/);
+  assert.match(root.querySelector('[data-scanner-stopped]').textContent, /scanner 1.*Scanning may have paused briefly.*-57 dBm/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Scanning can pause during a connection/);
   inspect.focus();
   await refresh(active, {...paused, scan_state:'scanning'});
   assert.equal(root.activeElement.id, 'go-sources');
@@ -4546,7 +4546,7 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   await tick();
   const rows = root.querySelector('#coverage-rows');
   assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Mode at check Active.*Report received 9 s ago.*Checked 3 s ago/);
-  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote Bluetooth scanner.*Mode at check Passive.*No report selected/);
+  assert.match(rows.children[1].textContent, /BLE scanner 2.*may have used another scanner’s report.*Remote Bluetooth scanner.*Mode at check Passive.*No report selected/);
   assert.ok(root.querySelector('#paths-note').hidden);
   assert.equal(root.querySelector('#paths-note').textContent, '');
   assert.doesNotMatch(rows.children[1].textContent, /9 s ago|no reception|offline/i);
@@ -4895,7 +4895,7 @@ test('interrupted mesh checks clear the preview and chart together and recover o
   get('refresh').click();
   await tick();
   assert.match(get('mesh-preview').textContent, /-70 dBm/);
-  assert.doesNotMatch(get('coverage-rows').textContent, /-64 dBm|Observation was interrupted/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /-64 dBm|Checks paused/);
 });
 
 test('mesh history rejects invalid transitions and excessive checks without stale marks', async t => {
