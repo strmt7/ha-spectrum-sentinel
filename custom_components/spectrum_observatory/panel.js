@@ -189,6 +189,11 @@
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
     ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'Signal strength'], ['mesh_cache', 'Mesh diagnostics'],
   ]);
+  const pathGroups = new Map([
+    ['Wi-Fi', ['wifi_inventory', 'wifi_interface', 'wifi_cache', 'wifi_survey', 'wifi_link']],
+    ['Bluetooth', ['ble_scanner', 'ble_cache']], ['Mesh', ['mesh_cache']],
+    ['Spectrum', ['rf_power', 'rf_survey']], ['Sensors', ['ha_signal']], ['Radio links', ['radio_metrics']],
+  ]);
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
     ['missing', 'Never reported'], ['stale', 'Stale'], ['unavailable', 'Not accessible'], ['unsupported', 'Unsupported here'],
@@ -1003,6 +1008,13 @@
       #radio-preview span { max-width: 100%; }
       #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
+      #overview-ble > span { display: block; }
+      #path-groups { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0; margin: 0 0 6px; border: 0; }
+      #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+        padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+      #path-groups input { margin: 0; accent-color: var(--wave); }
+      #path-groups label:has(:checked) { border-color: var(--wave); background: color-mix(in srgb, var(--wave) 9%, var(--panel)); }
+      #path-groups label:has(:focus-visible) { outline: 2px solid var(--wave); outline-offset: 2px; }
       #path-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
       #path-tools label { font-size: .88rem; font-weight: 620; text-wrap: balance; }
       #path-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
@@ -1431,7 +1443,8 @@
       <section class="sheet coverage" aria-labelledby="coverage-title">
         <h2 id="coverage-title" tabindex="-1">Receiver paths</h2>
         <div id="path-tools" hidden>
-          <label for="path-filter">Filter by source, reading or status</label>
+          <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
+          <label for="path-filter">Search by source, reading or status</label>
           <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
             spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
           <div>
@@ -1910,10 +1923,10 @@
     if (!rows.length) return {};
     if (ble.state === 'partial' || rows.length !== ble.scanners ||
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
-        new Set(rows.map(row => row.source)).size !== rows.length) return { selection: ' · Scanner check incomplete' };
+        new Set(rows.map(row => row.source)).size !== rows.length) return { selection: 'Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;
     const total = fmt.num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
-    const selection = ' · Home Assistant used data from ' + fmt.num(selected) + ' of ' + total;
+    const selection = 'Home Assistant used reports from ' + fmt.num(selected) + ' of ' + total;
     const summary = { selection };
     // Report each total only when all registrations supply that field.
     if (rows.every(row => scanStates.has(row.scan_state))) {
@@ -2814,6 +2827,7 @@
 
   class SpectrumPanel extends HTMLElement {
     #hass;
+    #pathKinds = new Set();
     #fmt = new PanelFormat();
     #data;
     #active;
@@ -2893,11 +2907,23 @@
       });
       const filter = this.$('path-filter');
       filter.addEventListener('input', () => this.#filterPaths(true));
-      filter.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || !filter.value) return;
+      const groups = this.$('path-groups');
+      for (const value of ['', ...pathGroups.keys()]) {
+        const input = Object.assign(document.createElement('input'), {
+          type: 'radio', name: 'path-kind', value, checked: !value, id: 'path-kind-' + groups.childElementCount,
+        });
+        const label = element('label', value || 'All');
+        label.htmlFor = input.id;
+        label.prepend(input);
+        groups.append(label);
+      }
+      groups.addEventListener('change', () => this.#filterPaths(true));
+      this.$('path-tools').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || this.$('path-clear').hidden) return;
         event.preventDefault();
         event.stopPropagation();
         this.#clearPathFilter();
+        filter.focus();
       });
       this.$('path-clear').addEventListener('click', () => {
         this.#clearPathFilter();
@@ -3569,7 +3595,7 @@
         : id === 'mesh-setup' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-setup]')
         : mesh ? target.querySelector('[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
-      if (row?.hidden && target.id === 'paths-table') this.#clearPathFilter();
+      if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter();
       target.focus();
       if (row) row.scrollIntoView?.({ block: 'center' });
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
@@ -3702,8 +3728,8 @@
       this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
-      const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
-      this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
+      const details = online ? [bleMessage, scanners.selection, scanners.stopped] : ['Unavailable'];
+      this.$('overview-ble').replaceChildren(...details.filter(Boolean).map(text => element('span', text)));
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
         ['ble-activity', 'Scanning at last check', scanners.activity],
@@ -4486,6 +4512,7 @@
     }
 
     #clearPathFilter() {
+      this.$('path-groups').querySelector('input').checked = true;
       this.$('path-filter').value = '';
       this.#filterPaths(true);
     }
@@ -4494,21 +4521,37 @@
       const table = this.$('paths-table');
       const filter = this.$('path-filter');
       const rows = this.$('coverage-rows').children;
-      if (!rows.length) filter.value = '';
+      const groups = this.$('path-groups');
+      if (!rows.length) {
+        filter.value = '';
+        groups.querySelector('input').checked = true;
+      }
+      const kinds = pathGroups.get(groups.querySelector(':checked').value);
+      let choices = 0;
+      for (const input of groups.querySelectorAll('input')) {
+        // Keep the selected type visible if its last report disappears.
+        const group = pathGroups.get(input.value);
+        const hide = !input.checked && !!group && !group.some(kind => this.#pathKinds.has(kind));
+        input.disabled = hide;
+        input.parentElement.hidden = hide;
+        if (!hide && input.value) choices++;
+      }
+      groups.hidden = !kinds && choices < 2;
+      if (groups.hidden && groups.contains(this.shadowRoot.activeElement)) filter.focus();
       const terms = pathSearchText(filter.value).split(/\s+/).filter(Boolean);
       let count = rows.length;
       // Freshly rendered rows are visible already. Skip the walk on unfiltered polls.
-      if (terms.length || resetScroll) {
+      if (kinds || terms.length || resetScroll) {
         for (const row of rows) {
-          const hidden = terms.length > 0 && !pathMatches(row, terms);
+          const hidden = (kinds && !kinds.includes(row.dataset.pathKind)) || (terms.length > 0 && !pathMatches(row, terms));
           if (hidden) count--;
           if (row.hidden !== hidden) row.hidden = hidden;
         }
       }
       this.$('path-tools').hidden = !rows.length;
-      this.$('path-clear').hidden = !filter.value;
+      this.$('path-clear').hidden = !filter.value && !kinds;
       this.#text('path-count', !rows.length ? '' : !count ? 'No matching rows'
-        : terms.length && rows.length > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(rows.length) + ' rows'
+        : (kinds || terms.length) && rows.length > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(rows.length) + ' rows'
         : this.#fmt.num(count) + (count === 1 ? ' row' : ' rows'));
       const notes = [];
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
@@ -4603,6 +4646,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      this.#pathKinds = new Set(rows.map(row => row.kind));
       this.#filterPaths();
       if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();

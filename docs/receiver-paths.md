@@ -8,13 +8,19 @@ not an inventory of the host's Bluetooth hardware.
 
 ## Find a report
 
-In **Radio sources**, scroll to **Receiver paths**. Type a source name,
-reading or status in the filter. For example, `ZHA failed` finds rows that
+In **Radio sources**, scroll to **Receiver paths**. If you have several
+types of sources, choose one to narrow the list. For example, choose
+**Bluetooth** and search for `auto active` to find scanners with both
+words in their settings. Choose **All** to keep your search and see
+matches across all sources.
+
+You can search by name, reading or status. For example, `ZHA failed` finds rows that
 contain both words. `wifi` also matches “Wi-Fi”. The count is for rows,
 so a single receiver can account for several matches.
 
 The filter uses the current table and stays in place as reports change.
-Try `auto active` to find scanners with both terms in their settings.
+If the last report of the selected type disappears, the list stays empty
+until another arrives or you change the filter.
 The filter skips advice and elapsed times, so a report getting a second older
 won’t change the results.
 **No matching rows** means the filter found nothing. Press Escape or

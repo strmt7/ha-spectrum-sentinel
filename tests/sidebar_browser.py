@@ -1217,13 +1217,30 @@ const done = arguments[arguments.length - 1];
 const root = loadFixture('coverage', false).shadowRoot;
 root.getElementById('tab-sources').click();
 requestAnimationFrame(() => {
-  root.getElementById('path-filter').focus();
+  root.querySelector('#path-groups input:checked').focus();
   done(true);
 });
 """,
             "args": [],
         },
     )
+    for _ in range(2):
+        press_key(post, "\ue014")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const rows = [...root.querySelectorAll('#coverage-rows tr:not([hidden])')];
+return root.activeElement === root.querySelector('#path-groups input:checked') &&
+  root.activeElement.value === 'Bluetooth' && rows.length === 2 &&
+  rows.every(row => row.dataset.pathKind === 'ble_scanner');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Arrow keys did not select both Bluetooth scanners")
+    press_key(post, "\ue00c")
     for keys, expected in (("wifi", 2), ("x", 0), ("\ue00c", 5), ("wifi", 2)):
         for key in keys:
             press_key(post, key)

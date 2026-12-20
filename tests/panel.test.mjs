@@ -4127,6 +4127,53 @@ test('receiver filter matches displayed fields across polls and never requests d
   assert.equal(get('coverage-rows').childElementCount, 0);
 });
 
+test('receiver type and search narrow the same rows and keep a missing type selected', async t => {
+  const timers = controlTimers(t);
+  const wifi = { kind: 'wifi_cache', scope: 'core', state: 'reported', method: 'nl80211' };
+  const shed = powerPath('Shed', 1);
+  let paths = pathView(wifi, shed, powerPath('Kitchen', 2));
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('tab-sources').click();
+  const groups = get('path-groups');
+  const spectrum = groups.querySelector('[value="Spectrum"]');
+  assert.deepEqual([...groups.querySelectorAll('input:enabled')].map(input => input.value), ['', 'Wi-Fi', 'Spectrum']);
+  spectrum.click();
+  assert.equal(get('path-count').textContent, '2 of 3 rows');
+  const input = get('path-filter');
+  input.value = 'shed';
+  input.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(get('path-count').textContent, '1 of 3 rows');
+  assert.match(root.querySelector('#coverage-rows tr:not([hidden])').textContent, /Shed/);
+  groups.querySelector('input').click();
+  assert.equal(input.value, 'shed');
+  assert.equal(get('path-count').textContent, '1 of 3 rows');
+  spectrum.click();
+  assert.equal(requests.length, 1);
+  input.value = '';
+  input.dispatchEvent(new dom.window.Event('input'));
+  paths = pathView(wifi);
+  await timers.advance(1);
+  assert.equal(get('path-count').textContent, 'No matching rows');
+  assert.ok(spectrum.checked && !spectrum.closest('[hidden]'));
+  paths = pathView(wifi, shed);
+  await timers.advance(1);
+  assert.equal(get('path-count').textContent, '1 of 2 rows');
+  paths = pathView(wifi);
+  await timers.advance(1);
+  groups.querySelector('input').focus();
+  groups.querySelector('input').click();
+  assert.ok(groups.hidden && spectrum.disabled);
+  assert.equal(root.activeElement, input);
+  assert.equal(get('path-count').textContent, '1 row');
+  paths = pathView(wifi, shed);
+  await timers.advance(1);
+  spectrum.click();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.ok(!spectrum.checked && get('path-tools').hidden);
+});
+
 test('Overview shortcuts reveal their target without discarding a compatible receiver filter', async t => {
   const row = {kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'not_loaded', entry_states: [['setup_error', 1]]};
   const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(powerPath('office', 2), row) }));

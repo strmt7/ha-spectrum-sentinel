@@ -1085,7 +1085,10 @@ stay in their respective columns at 125% text size.
 locally. Its placement follows the [Carbon table guidance](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines).
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
-Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)
+starts with all rows and combines one source type with the search terms.
+Each radio button has a [linked label](https://www.w3.org/WAI/tutorials/forms/labels/).
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 
