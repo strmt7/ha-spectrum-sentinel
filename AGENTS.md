@@ -47,6 +47,15 @@ gh pr view 16607 -R hacs/default --json state,isDraft,reviewDecision,headRefOid,
 gh pr checks 16607 -R hacs/default
 ```
 
+## Keep context small and quality checks complete
+
+Read the required handoff once per revision. On resume, check the branch,
+commit and working tree, then refresh changed sections. Use focused source
+excerpts and link to existing evidence. Keep full verification logs outside
+the checkout, check exit codes, inspect failures and report totals and skips.
+Review the complete change and run every required gate. Never reduce
+implementation, test coverage or documentation quality to save tokens.
+
 ## Working map
 
 - **Spectrum Sentinel** is the repository name. **Spectrum Observatory** is

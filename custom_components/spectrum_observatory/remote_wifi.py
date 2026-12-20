@@ -16,6 +16,7 @@ from .observations import (
     _wifi_reading,
     survey_interval,
     valid_duration,
+    valid_radio_times,
     wifi_channel,
 )
 from .wifi_link import LINK_STALE_S
@@ -360,10 +361,16 @@ class RemoteWifiFeed:
                 "channels": channels,
                 "survey": survey,
             }
+            if "radio_times_ms" in item:
+                times = item["radio_times_ms"]
+                if backend != "nl80211" or not valid_radio_times(times):
+                    raise ValueError("Invalid whole-radio Wi-Fi interval")
+                interface["radio_times_ms"] = dict(times)
             if "survey_issue" in item:
                 issue = item["survey_issue"]
                 if (
                     survey
+                    or ("radio_times_ms" in interface and issue != "no_reading")
                     or not isinstance(issue, str)
                     or issue not in SURVEY_ISSUES.get(backend, ())
                 ):

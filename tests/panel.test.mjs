@@ -1384,6 +1384,34 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('whole-radio intervals stay independent of frequency, busy time and power', async t => {
+  const times = { elapsed: 1000, rx: 123, tx: 0, scan: 45 };
+  const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [], radio_times_ms: times };
+  const source = { id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('overview-wifi-plot').dataset.kind, 'airtime');
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-power').textContent, 'No report');
+  get('go-sources').click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  const bars = () => [...get('wifi-radio-bars').querySelectorAll('meter')];
+  assert.deepEqual(bars().map(bar => [bar.value, bar.max]), [[123, 1000], [0, 1000], [45, 1000]]);
+  assert.match(get('wifi-radio-note').textContent, /No scan requested/);
+  for (const change of [{ elapsed: 40000 }, { rx: true }, { scan: -1 }, { tx: 1001 }, { busy: 1 }]) {
+    iface.radio_times_ms = { ...times, ...change };
+    get('refresh').click();
+    await tick();
+    assert.equal(bars().length, 0);
+  }
+  iface.radio_times_ms = times;
+  source.state = 'stale';
+  get('refresh').click();
+  await tick();
+  assert.ok(get('wifi-radio').hidden);
+});
+
 test('channel counters do not imply primary busy time or signal power', async t => {
   const survey = { frequency_mhz: 5180, channel_times_ms: {active: 200, ext_busy: 0, bss_rx: 14} };
   const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [survey] };

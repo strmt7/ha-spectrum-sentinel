@@ -119,6 +119,11 @@
         receiver_paths: { version: 1, rows: [] },
       });
     }
+    if (mode === 'radio-timing') {
+      const radio = { name: 'Radio 1', state: 'waiting', channels: [], survey: [],
+        radio_times_ms: { elapsed: 10000, rx: 4213, tx: 0, scan: 185 } };
+      data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
+    }
     if (mode === 'partial-cache') {
       const [source] = overview.wifi_sources;
       const missing = { name: 'Radio 2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };

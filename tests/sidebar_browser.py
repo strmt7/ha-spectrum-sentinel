@@ -538,6 +538,36 @@ const root = loadFixture('partial-cache', false).shadowRoot;
 """
 
 
+WIFI_RADIO = """
+const next = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '125%';
+const root = loadFixture('radio-timing', true).shadowRoot;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  const check = plot => {
+    const bars = Array.from(plot.querySelectorAll('meter'));
+    return fits(plot) && bars.length === 3 && plot.textContent.includes('Scanning') &&
+      bars.every((bar, i) => bar.max === 10000 && bar.value === [4213, 0, 185][i] &&
+        bar.getBoundingClientRect().width > 100) &&
+      Array.from(plot.querySelectorAll('li, span')).every(fits);
+  };
+  if (!fits(document.documentElement) || !check(root.querySelector('#overview-wifi-plot')))
+    return next('Missing or clipped whole-radio preview');
+  root.querySelector('#go-sources').click();
+  await frame();
+  const plot = root.querySelector('#wifi-radio');
+  plot.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  if (!check(plot) || !fits(document.documentElement) || root.activeElement?.id !== 'wifi-title' ||
+      plot.getBoundingClientRect().top < 40 || plot.getBoundingClientRect().bottom > innerHeight)
+    return next('Missing focus or clipped whole-radio chart');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
 WIFI_AIRTIME = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -1417,6 +1447,11 @@ def exercise(root, session, output):
     if result is not True:
         raise AssertionError("Cache shortcut lost its observer or separate survey")
     print("PASS: partial Wi-Fi coverage and Enter navigation at 320 CSS pixels")
+    result = post("/execute/async", {"script": WIFI_RADIO, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-radio-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":
         raise AssertionError(result)

@@ -322,6 +322,47 @@ def _interface_reading(interfaces, backend):
     return _wifi_reading(state, interfaces, backend=backend)
 
 
+def valid_radio_times(times):
+    """Check a complete interval without assuming the driver supplies active time."""
+    return (
+        isinstance(times, dict)
+        and len(times) >= 2
+        and times.keys() <= {"elapsed", "active", "rx", "tx", "scan"}
+        and type(elapsed := times.get("elapsed")) is int
+        and 0 < elapsed < WIFI_STALE_S * 1000
+        and all(valid_duration(elapsed, value) for value in times.values())
+    )
+
+
+def _radio_interval(snap, old, previous):
+    if snap.wdev is None or not snap.radio_counters:
+        return None
+    key = ("radio", snap.index, snap.wdev)
+    checked = monotonic()
+    previous[key] = (checked, snap.radio_counters)
+    if key not in old:
+        return None
+    start, baseline = old[key]
+    elapsed = round((checked - start) * 1000)
+    if not 0 < elapsed < WIFI_STALE_S * 1000:
+        return None
+    # An explicit total reset invalidates the interval. Independently
+    # optional counters can disappear or reset without affecting siblings.
+    if (
+        "active" in baseline
+        and "active" in snap.radio_counters
+        and snap.radio_counters["active"] < baseline["active"]
+    ):
+        return None
+    times = {"elapsed": elapsed}
+    for name, value in snap.radio_counters.items():
+        if name in baseline and valid_duration(
+            elapsed, delta := value - baseline[name]
+        ):
+            times[name] = delta
+    return times if valid_radio_times(times) else None
+
+
 async def _read_native_cache(previous):
     old = dict(previous)
     previous.clear()
@@ -350,9 +391,10 @@ async def _read_native_cache(previous):
         )
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
-        interfaces.append(
-            _interface_result(name, state, channels, survey, snap.survey_issue)
-        )
+        interface = _interface_result(name, state, channels, survey, snap.survey_issue)
+        if times := _radio_interval(snap, old, previous):
+            interface["radio_times_ms"] = times
+        interfaces.append(interface)
     return _interface_reading(interfaces, "nl80211")
 
 

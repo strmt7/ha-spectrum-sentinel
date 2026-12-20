@@ -93,6 +93,7 @@
       if (auto) return auto;
     }
     if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
+    if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Whole-radio timing is available under Wi-Fi. Interfaces can share the same radio.';
     if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
     if (row.kind === 'mesh_cache' && entrySummary(row)) {
       const has = key => row.entry_states.some(([name]) => name === key);
@@ -681,10 +682,10 @@
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
       .bar-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 6px; border-top: 1px solid var(--line); }
-      :is(#wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) li {
+      :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) li {
         grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere;
       }
-      :is(#wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
+      :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
       #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--secondary-text-color); }
       .bar-detail { text-align: end; }
       meter { width: 100%; height: .85rem; accent-color: var(--wave); }
@@ -950,6 +951,10 @@
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
             <figcaption><div><h3 id="wifi-airtime-title">Adapter airtime</h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
             <ul id="wifi-airtime-bars" class="bar-list"></ul>
+          </figure>
+          <figure id="wifi-radio" class="channel-plot" aria-labelledby="wifi-radio-title" hidden>
+            <figcaption><div><h3 id="wifi-radio-title">Whole-radio timing</h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
+            <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-empty" class="muted empty">No Wi-Fi observer is reporting.</p>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
@@ -1229,6 +1234,25 @@
     }
     return rows.length ? { rows, active, extended: !!survey.channel_times_ms } : null;
   }
+  function radioTiming(observer) {
+    const times = observer.radio_times_ms;
+    if (observer.backend !== 'nl80211' || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
+        !boundedInt(times?.elapsed, 1, 39999)) return null;
+    const rows = [];
+    for (const [key, label] of [['active', 'Radio on'], ['rx', 'Receiving'], ['tx', 'Transmitting'], ['scan', 'Scanning']]) {
+      if (!Object.hasOwn(times, key)) continue;
+      if (!boundedInt(times[key], 0, times.elapsed)) return null;
+      rows.push({ label, value: times[key] });
+    }
+    return rows.length && Object.keys(times).length === rows.length + 1 ? { rows, elapsed: times.elapsed } : null;
+  }
+  function radioMarks({ rows, elapsed }) {
+    return rows.map(({ label, value }) => {
+      const row = meterRow(label, value, elapsed, num(value) + ' ms');
+      row.querySelector('meter').setAttribute('aria-valuetext', num(value) + ' ms in ' + num(elapsed) + ' ms elapsed');
+      return row;
+    });
+  }
   function airtimeMarks({ rows, active }) {
     return rows.map(({ label, value }) => {
       const row = meterRow(label, value, active, num(value) + ' ms');
@@ -1281,7 +1305,7 @@
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey),
+        ...observed, channels, radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -1296,9 +1320,10 @@
     const noise = adapters.find(item => item.noiseLabel);
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
     // The preview and its shortcut share one choice, independent of the inspector.
-    const primary = adapters.find(item => item.top.length) ?? surveySource
+    const radioSource = adapters.find(item => item.radioTiming);
+    const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource
       ?? adapters.find(item => item.state === 'fresh');
-    return { adapters, primary, surveySource, busy, noise, unavailableCaches };
+    return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches };
   }
 
   function relativeSignal(row) {
@@ -1422,6 +1447,7 @@
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
       return [summary, 'No measured spectrum · RF monitoring unavailable without a separate receiver.', 'quiet'];
     }
+    if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'The driver reports time across the radio. Scanning time can include other software’s scans.', 'quiet'];
     if (model.surveySource) return ['Wi-Fi survey is reporting', 'Only the operating channel is measured. Open Wi-Fi for the reported fields.', 'quiet'];
     if (model.linkSignal?.relay) return ['Relayed Wi-Fi signal reported · No measured spectrum', 'The time marks the start of the relay check. The signal may be older.', 'quiet'];
     if (model.linkSignal) return ['Local Wi-Fi signal reported · No measured spectrum', 'The check time tells you when Home Assistant read the driver. The signal may be older.', 'quiet'];
@@ -2399,7 +2425,7 @@
         ? adapters.filter(item => item.noiseLabel) : []);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
-      const hasSurvey = model.surveySource;
+      const hasSurvey = model.surveySource || model.observers.radioSource;
       this.#sensorPreview(sensors, data.at);
       const preview = this.$('mesh-preview');
       const hasChart = sensors.length || data.trends.some(hasActivity);
@@ -2473,6 +2499,7 @@
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
       const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
+        : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports' : 'Not reporting';
@@ -2509,6 +2536,7 @@
       this.#text('trend-empty-title', !online ? 'Reconnect to see observations'
         : hasSurvey || model.linkSignal ? 'Waiting for activity history' : 'Waiting for observations');
       this.#text('trend-empty-detail', online ? (wifi.length || Number.isFinite(bleCount) ? 'History starts with the next activity update.'
+        : model.observers.radioSource ? 'Radio timers do not supply access-point or Bluetooth counts.'
         : hasSurvey || model.linkSignal ? 'Link readings and channel surveys do not supply access-point or Bluetooth counts.'
         : model.hasInventory ? 'Channel activity is unknown. Check enabled sources in Settings for Wi-Fi cache data or a Bluetooth scanner.'
         : 'Check enabled sources in Settings. Wi-Fi needs cached results and Bluetooth needs an existing scanner.') : 'No current readings are shown. Select Refresh after Home Assistant reconnects.');
@@ -2563,6 +2591,10 @@
       this.$('wifi-airtime').hidden = !airtime;
       this.#text('wifi-airtime-note', airtime ? num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
+      const timing = observed?.radioTiming;
+      this.$('wifi-radio').hidden = !timing;
+      this.#text('wifi-radio-note', timing ? num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio. No scan requested.' : '');
+      this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(timing) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
       this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${observed.noiseLabel ? `${observed.noiseLabel} noise` : 'noise not reported'}` : issue);
@@ -2659,6 +2691,11 @@
         title = 'Adapter airtime';
         note = observer.label + ' · ' + num(observer.airtime.active) + ' ms active';
         marks = airtimeMarks(observer.airtime);
+      } else if (observer?.radioTiming) {
+        kind = 'airtime';
+        title = 'Whole-radio timing';
+        note = observer.label + ' · ' + num(observer.radioTiming.elapsed) + ' ms between checks. Times can overlap.';
+        marks = radioMarks(observer.radioTiming);
       } else if (inventory.length) {
         kind = 'inventory';
         title = 'Wi-Fi adapter inventory';

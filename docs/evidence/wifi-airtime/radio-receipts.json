@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "46a5d15a568ac06289ca982a89e066d2a7a551bfae8ebf9c616eb57371b1c45c",
+    "chars": 203391,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/driver-api/80211/cfg80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "6fcaafef1f296aeca129618890c929a0e73ec09933aaa002c8d87ab29700abef",
+    "chars": 207781,
+    "reviewable": true
+  },
+  {
+    "url": "https://docs.kernel.org/netlink/specs/nl80211.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "330b9796e73c93523e06bbecd886e8cac5c5f7fa2379cc103a30dbc85d79f4b1",
+    "chars": 86502,
+    "reviewable": true
+  }
+]

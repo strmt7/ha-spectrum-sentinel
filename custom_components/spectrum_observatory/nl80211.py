@@ -51,6 +51,7 @@ STA_INACTIVE_TIME, STA_BEACON_SIGNAL_AVG, STA_ACK_SIGNAL, STA_ACK_SIGNAL_AVG = (
 MAX_CHAINS = 4
 SURVEY_EXT_BUSY, SURVEY_RX, SURVEY_TX, SURVEY_BSS_RX = 6, 7, 8, 11
 SURVEY_FREQUENCY_OFFSET = 12
+SURVEY_TIME_SCAN, SURVEY_RADIO_STATS = 9, 218
 SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 3, 4, 5
 NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
 NLM_F_DUMP_INTR = 0x10
@@ -100,6 +101,7 @@ class InterfaceSnapshot:
     survey: SurveyCounters | None
     wdev: int | None = field(default=None, repr=False)
     survey_issue: str | None = None
+    radio_counters: dict[str, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +257,8 @@ def _kernel_dump(family, command, ifindex, deadline, *, peer=None, wdev=None):
         data += _NLA.pack(_NLA.size + _U64.size, WDEV) + _U64.pack(wdev)
     elif ifindex is not None:
         data += _NLA.pack(_NLA.size + _U32.size, IFINDEX) + _U32.pack(ifindex)
+    if command == GET_SURVEY:
+        data += _NLA.pack(_NLA.size, SURVEY_RADIO_STATS)
     if peer is not None:
         size = _NLA.size + len(peer)
         data += _NLA.pack(size, MAC) + peer + bytes(_align4(size) - size)
@@ -348,7 +352,7 @@ def _read_scoped(message, command, index, wdev, attribute):
             observed = _scalar(fields, key, layout)
             if observed is None or (expected is not None and observed != expected):
                 raise OSError(errno.EPROTO, "Wi-Fi reply belongs to another interface")
-    return fields.get(attribute)
+    return fields
 
 
 def center_mhz(mhz: int | None, offset_khz: int | None) -> int | float | None:
@@ -382,7 +386,7 @@ def _unique_fields(fields, keys):
 def _records(messages, index, wdev):
     valid = []
     for msg in messages:
-        fields = _read_scoped(msg, NEW_SCAN_RESULTS, index, wdev, BSS)
+        fields = _read_scoped(msg, NEW_SCAN_RESULTS, index, wdev, BSS).get(BSS)
         if fields is None:
             continue
         info = _unique_fields(
@@ -411,10 +415,13 @@ def _records(messages, index, wdev):
     return tuple(valid)
 
 
-def _survey(messages, index, wdev):
-    reading = None
+def _surveys(messages, index, wdev):
+    """Keep global counters distinct from the operating channel in one dump."""
+    channel = radio = None
+    channel_count = radio_count = 0
     for msg in messages:
-        fields = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
+        reply = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
+        fields = reply.get(SURVEY_INFO)
         if fields is None:
             continue
         info = _unique_fields(
@@ -430,15 +437,47 @@ def _survey(messages, index, wdev):
                 SURVEY_TX,
                 SURVEY_BSS_RX,
                 SURVEY_EXT_BUSY,
+                SURVEY_TIME_SCAN,
             ),
         )
         if info is None:
-            return None
-        if SURVEY_IN_USE in info:
+            # A duplicate in one scope must not erase the other scope.
+            scope = _attrs(fields, (SURVEY_FREQUENCY, SURVEY_IN_USE))
+            if SURVEY_FREQUENCY not in scope:
+                radio_count += 1
+            elif SURVEY_IN_USE in scope:
+                channel_count += 1
+            continue
+        if SURVEY_FREQUENCY not in info:
+            radio_count += 1
+            if IFINDEX not in reply or any(
+                key in info
+                for key in (
+                    SURVEY_IN_USE,
+                    SURVEY_FREQUENCY_OFFSET,
+                    SURVEY_NOISE,
+                    SURVEY_BUSY,
+                    SURVEY_EXT_BUSY,
+                    SURVEY_BSS_RX,
+                )
+            ):
+                continue
+            radio = {
+                name: value
+                for name, key in (
+                    ("active", SURVEY_TIME),
+                    ("rx", SURVEY_RX),
+                    ("tx", SURVEY_TX),
+                    ("scan", SURVEY_TIME_SCAN),
+                )
+                if (value := _scalar(info, key, _U64)) is not None
+            } or None
+        elif SURVEY_IN_USE in info:
+            channel_count += 1
             frequency = _center(info, SURVEY_FREQUENCY, SURVEY_FREQUENCY_OFFSET)
-            if reading is not None or frequency is None or info[SURVEY_IN_USE]:
-                return None
-            reading = SurveyCounters(
+            if frequency is None or info[SURVEY_IN_USE]:
+                continue
+            channel = SurveyCounters(
                 frequency,
                 _scalar(info, SURVEY_NOISE, _S8),
                 _scalar(info, SURVEY_TIME, _U64),
@@ -448,7 +487,10 @@ def _survey(messages, index, wdev):
                 _scalar(info, SURVEY_BSS_RX, _U64),
                 _scalar(info, SURVEY_EXT_BUSY, _U64),
             )
-    return reading
+    return (
+        channel if channel_count == 1 else None,
+        radio if radio_count == 1 else None,
+    )
 
 
 def _requester(dump, budget):
@@ -542,9 +584,11 @@ def read_snapshot(*, dump=_kernel_dump):
             records = None
         issue = None
         try:
-            survey = _survey(request(family, GET_SURVEY, index, wdev=wdev), index, wdev)
+            survey, radio = _surveys(
+                request(family, GET_SURVEY, index, wdev=wdev), index, wdev
+            )
         except OSError as err:
-            survey = None
+            survey = radio = None
             if isinstance(err, TimeoutError):
                 issue = "timeout"
             elif err.errno == errno.EOPNOTSUPP:
@@ -553,7 +597,7 @@ def read_snapshot(*, dump=_kernel_dump):
                 issue = "denied"
             else:
                 issue = "unavailable"
-        snapshots.append(InterfaceSnapshot(index, records, survey, wdev, issue))
+        snapshots.append(InterfaceSnapshot(index, records, survey, wdev, issue, radio))
     return snapshots
 
 

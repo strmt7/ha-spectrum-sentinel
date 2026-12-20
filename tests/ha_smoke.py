@@ -1397,7 +1397,13 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             info = attr(1, struct.pack("=I", 5180)) + attr(3, b"")
             for key, value in ((4, active), (11, local), (6, extension)):
                 info += attr(key, struct.pack("=Q", value))
-            return [message(51, interface, attr(84, info))]
+            global_info = attr(7, struct.pack("=Q", active // 2)) + attr(
+                9, struct.pack("=Q", 0)
+            )
+            return [
+                message(51, interface, attr(84, info)),
+                message(51, interface, attr(84, global_info)),
+            ]
 
         result = read_snapshot(dump=dump)
         assert operations == ([3, 5] if sample is None else [3, 5, 32, 50])
@@ -1413,7 +1419,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         ) as read,
     ):
         for index in range(6):
-            await runtime.async_refresh()
+            with patch.object(observations, "monotonic", return_value=100 + index):
+                await runtime.async_refresh()
             view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert read.call_count == index + 1, "Opening the panel caused another read"
             [observer] = view["wifi_sources"]
@@ -1433,6 +1440,12 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert broken["name"] == "radio-1" and broken["state"] == "unavailable"
             assert not broken["survey"] and not broken["channels"]
             assert interface["name"] == "radio-4" and observer["state"] == "waiting"
+            assert interface.get("radio_times_ms") == (
+                {"elapsed": 1000, "rx": 50, "scan": 0} if index == 1 else None
+            )
+            assert any(
+                r.get("has_radio_times") for r in view["receiver_paths"]["rows"]
+            ) == (index == 1)
             if index == 3:
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths

@@ -334,6 +334,32 @@ time. See the [source checks](evidence/wifi-airtime/channel-times.json).
 Source and synthetic tests cannot establish the accuracy of firmware
 counters on a physical radio.
 
+## Whole-radio timing
+
+Core adds `NL80211_ATTR_SURVEY_RADIO_STATS` to the existing native
+`GET_SURVEY` dump. Linux otherwise skips entries without a channel.
+The [five kernel sources](evidence/wifi-airtime/device-selection.json)
+each implement that filter and encode scan time in `nl80211_send_survey`.
+See [cfg80211](https://docs.kernel.org/driver-api/80211/cfg80211.html),
+[netlink](https://docs.kernel.org/netlink/specs/nl80211.html) and the
+[read receipts](evidence/wifi-airtime/radio-receipts.json). The text
+reader is unchanged. No extra request or active scan runs.
+
+One frequency-free record with matching interface index and no channel
+markers can supply independent millisecond counters. Consecutive readings
+need the same interface index and wireless device identity. A gap, replacement,
+decreasing active counter or invalid elapsed interval breaks continuity.
+Missing, decreasing or oversized individual counters drop out independently.
+
+The optional native interface field `radio_times_ms` can contain
+`{"elapsed":10000,"rx":4213,"tx":0,"scan":185}`. The relay accepts
+`elapsed` (rounded monotonic milliseconds, 1–39999) and at least one of
+`active`, `rx`, `tx` or `scan`, each an integer from zero through elapsed.
+A missing channel reading can coexist with these times. Each bar uses the
+elapsed interval. Times may overlap and shared radios can appear under
+multiple interfaces. Do not sum them or infer channel occupancy, interference,
+power or who initiated a scan.
+
 ## Wi-Fi reader selection
 
 Core checks the [Python socket API](https://docs.python.org/3/library/socket.html)

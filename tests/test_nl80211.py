@@ -218,11 +218,11 @@ class NetlinkTests(unittest.TestCase):
         )
         # Even a plausible center or complete counter pair cannot replace IN_USE.
         for records in ([default], [historical], [default, historical]):
-            self.assertIsNone(nl80211._survey(records, 8, None))
+            self.assertIsNone(nl80211._surveys(records, 8, None)[0])
         current = row(2412, attr(3), number(4, 250, "Q"), number(5, 120, "Q"))
         for records in ([default, current, historical], [current, historical, default]):
             self.assertEqual(
-                nl80211._survey(records, 8, None),
+                nl80211._surveys(records, 8, None)[0],
                 nl80211.SurveyCounters(2412, None, 250, 120),
             )
 
@@ -258,7 +258,7 @@ class NetlinkTests(unittest.TestCase):
                 self.subTest(now=now),
                 patch.object(observations, "monotonic", return_value=now),
             ):
-                raw = nl80211._survey([genl(51, attr(84, fields))], 8, None)
+                raw = nl80211._surveys([genl(51, attr(84, fields))], 8, None)[0]
                 native, previous = observations._survey_reading(raw, previous)
                 iw, fallback = observations._survey(text, fallback)
                 for rows, keys in (
@@ -280,11 +280,11 @@ class NetlinkTests(unittest.TestCase):
         )
         for key in (6, 11):
             self.assertIsNone(
-                nl80211._survey(
+                nl80211._surveys(
                     [genl(51, attr(84, fields + number(key, 0, "Q")))], 8, None
-                )
+                )[0]
             )
-        raw = nl80211._survey(
+        raw = nl80211._surveys(
             [
                 genl(
                     51,
@@ -296,7 +296,7 @@ class NetlinkTests(unittest.TestCase):
             ],
             8,
             None,
-        )
+        )[0]
         self.assertIsNone(raw.bss_rx)
         self.assertEqual(raw.ext_busy, 0)
 
@@ -327,7 +327,7 @@ class NetlinkTests(unittest.TestCase):
                 self.subTest(index=index),
                 patch.object(observations, "monotonic", return_value=index + 1),
             ):
-                raw = nl80211._survey([genl(51, attr(84, fields))], 8, None)
+                raw = nl80211._surveys([genl(51, attr(84, fields))], 8, None)[0]
                 native, raw_previous = observations._survey_reading(raw, raw_previous)
                 iw, text_previous = observations._survey(text, text_previous)
                 self.assertEqual(native, iw)
@@ -339,7 +339,9 @@ class NetlinkTests(unittest.TestCase):
                 else:
                     self.assertFalse(any("airtime_ms" in row for row in iw))
         self.assertIsNone(
-            nl80211._survey([genl(51, attr(84, fields + number(7, 3, "Q")))], 8, None)
+            nl80211._surveys([genl(51, attr(84, fields + number(7, 3, "Q")))], 8, None)[
+                0
+            ]
         )
         self.assertEqual(
             observations._survey(text + "channel transmit time: 0 ms\n", None),
@@ -356,7 +358,7 @@ class NetlinkTests(unittest.TestCase):
                 + number(4, active, "Q")
                 + number(5, active // 2, "Q")
             )
-            return nl80211._survey([genl(51, attr(84, fields + extra))], 8, None)
+            return nl80211._surveys([genl(51, attr(84, fields + extra))], 8, None)[0]
 
         for invalid in [number(12, 1000), number(12, 1, "B"), number(12, 1) * 2]:
             self.assertIsNone(survey(invalid))
@@ -420,7 +422,8 @@ class NetlinkTests(unittest.TestCase):
                             if identity is None
                             else number(153, identity, "Q")
                         )
-                        self.assertEqual(request[16:], genl(cmd, selector))
+                        flags = attr(218) if cmd == 50 else b""
+                        self.assertEqual(request[16:], genl(cmd, selector, flags))
 
     def test_device_selector_cannot_expand_the_command_allowlist(self):
         for command, index, identity in (
@@ -501,6 +504,68 @@ class NetlinkTests(unittest.TestCase):
             [row] = nl80211.read_snapshot(dump=dump)
             self.assertEqual(row.records is None, cmd == 32)
             self.assertEqual(row.survey is None, cmd == 50)
+
+    def test_radio_and_channel_scopes_fail_independently(self):
+        channel = KernelFixture().dump(FAMILY, 50, 8, None, wdev=70)[0]
+
+        def row(extra=b""):
+            return genl(
+                51,
+                number(3, 8),
+                attr(84, number(7, 42, "Q") + number(9, 0, "Q") + extra),
+            )
+
+        unscoped = genl(51, attr(84, number(7, 42, "Q")))
+        self.assertEqual(nl80211._surveys([unscoped], 8, 70), (None, None))
+        expected = {"rx": 42, "scan": 0}
+        self.assertEqual(nl80211._surveys([row()], 8, 70), (None, expected))
+        for rows in (
+            [row(), row()],
+            [row(number(7, 10, "Q"))],
+            [row(attr(3))],
+            [row(number(12, 2))],
+            [row(number(2, -90, "b"))],
+        ):
+            survey, radio = nl80211._surveys([channel, *rows], 8, 70)
+            self.assertIsNotNone(survey)
+            self.assertIsNone(radio)
+        self.assertEqual(
+            nl80211._surveys([channel, row(), channel], 8, 70), (None, expected)
+        )
+
+    def test_radio_intervals_round_trip_only_with_native_provenance(self):
+        feed = RemoteWifiFeed()
+        times = dict(elapsed=1000, rx=25, scan=0)
+        iface = dict(
+            name="radio",
+            state="waiting",
+            channels=[],
+            radio_times_ms=times,
+            survey_issue="no_reading",
+        )
+        data = dict(
+            source="relay",
+            measured_at=100,
+            backend="nl80211",
+            state="waiting",
+            interfaces=[iface],
+        )
+        feed.accept(data, 100)
+        self.assertEqual(feed.summary(0)[0]["interfaces"][0]["radio_times_ms"], times)
+        data["measured_at"] = 101
+        for change in (
+            dict(elapsed=40000),
+            dict(rx=1001),
+            dict(rx=-1),
+            dict(tx=True),
+            dict(busy=0),
+        ):
+            iface["radio_times_ms"] = {**times, **change}
+            with self.assertRaises(ValueError):
+                feed.accept(data, 101)
+        iface["radio_times_ms"] = times
+        with self.assertRaises(ValueError):
+            feed.accept({**data, "backend": "iw"}, 101)
 
     def test_multiple_operating_channels_are_not_one_survey(self):
         kernel = KernelFixture()
@@ -602,6 +667,47 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_radio_only_without_cache_access_tracks_consecutive_samples(self):
+        kernel = KernelFixture()
+        kernel.permitted = False
+        read = nl80211.read_snapshot
+        previous = {}
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] != 50:
+                return rows
+            return [genl(51, number(3, 8), attr(84, fields))]
+
+        with (
+            patch.object(nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)),
+            patch.object(observations, "monotonic") as clock,
+        ):
+            for at, identity, rx, tx, active, expected in [
+                (1, 70, 100, 10, None, None),
+                (2, 70, 123, 10, None, dict(elapsed=1000, rx=23, tx=0, scan=0)),
+                (3, 70, 1, 11, 300, dict(elapsed=1000, tx=1, scan=0)),
+                (4, 70, 2, 12, 10, None),
+                (5, 70, 2000, None, 20, dict(elapsed=1000, active=10, scan=0)),
+                (45, 70, 2001, 13, None, None),
+                (46, 71, 2002, 14, None, None),
+                (47, None, 2003, 15, None, None),
+                (48, None, 2004, 16, None, None),
+            ]:
+                clock.return_value = at
+                kernel.wdev = identity
+                fields = b"".join(
+                    number(key, v, "Q")
+                    for key, v in ((7, rx), (8, tx), (9, 0), (4, active))
+                    if v is not None
+                )
+                result = await observations._read_native_cache(previous)
+                [iface] = result["interfaces"]
+                self.assertEqual(iface.get("radio_times_ms"), expected, at)
+                self.assertFalse(iface["survey"])
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+                kernel.calls.clear()
+
     async def test_resolved_inventory_conflict_starts_a_new_baseline(self):
         kernel = KernelFixture()
         read = nl80211.read_snapshot

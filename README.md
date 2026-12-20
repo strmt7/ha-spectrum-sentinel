@@ -786,6 +786,12 @@ busy or noise measurements. Use interval differences in milliseconds.
 Omit missing directions. Do not add these times to the busy counter.
 See [driver support and validation](docs/observation-continuity.md#adapter-airtime).
 
+**Whole-radio timing** shows how long a Wi-Fi radio was on, receiving,
+transmitting or scanning between checks, where Linux supplies those counters.
+It can work even when no operating channel is reported. Times may overlap
+and multiple interfaces may share the same radio. Spectrum Sentinel requests
+no scan. See [timing limits](docs/observation-continuity.md#whole-radio-timing).
+
 An observer reports `fresh` only with fresh channel rows, `waiting` when its cache
 has no fresh rows, or a diagnostic such as `unsupported`, `no_interface` or
 `unavailable`. HA derives channel labels and totals instead of trusting uploaded

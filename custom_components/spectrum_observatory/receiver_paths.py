@@ -112,6 +112,11 @@ def _wifi_paths(reading, scope, *, source=None):
         "no_recent" if state == "waiting" else _state(state),
         **common,
         **({"has_survey": has_survey} if current else {}),
+        **(
+            {"has_radio_times": True}
+            if current and any(i.get("radio_times_ms") for i in reading["interfaces"])
+            else {}
+        ),
     )
     if has_survey:
         yield _path("wifi_survey", scope, "reported", **common)

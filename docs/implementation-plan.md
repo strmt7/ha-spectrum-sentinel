@@ -650,6 +650,10 @@ Both readers, receiver paths, relay and dashboard support either direction
 without requiring access-point records or a busy counter. The
 [additional channel times](observation-continuity.md#additional-channel-times)
 include local BSS reception and extension-channel occupancy where reported.
+[Whole-radio timing](observation-continuity.md#whole-radio-timing) uses
+the same read for channel-independent counters. Synthetic Core and sidebar
+fixtures cover interval handling and presentation. Physical support remains
+driver-dependent.
 [Core prefers native Linux reads](observation-continuity.md#wi-fi-reader-selection)
 to preserve optional counters even when `iw` is installed.
 [Device selection](observation-continuity.md#interface-replacement-during-a-read)
