@@ -629,6 +629,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!get('wifi-empty').textContent.includes('out of date')) throw Error('Missing expiry reason');
   await check('restored', 'wifi-table');
   focus('wifi-select');
+  await check('single', 'wifi-title');
+  if (!get('wifi-control').hidden || get('wifi-observer').textContent !== 'Home Assistant / Radio 1')
+    throw Error('A single source needs a name without a menu');
+  await check('restored', 'wifi-title');
+  focus('wifi-select');
   await check('removed', 'wifi-empty');
   focus('wifi-antennas');
   await check('bands', 'wifi-hardware-title');
@@ -809,7 +814,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const message = get('wifi-empty');
   if (root.activeElement !== select || select.value || !select.selectedOptions[0]?.disabled ||
       !get('wifi-radio').hidden || !get('wifi-table').hidden || message.hidden ||
-      !message.textContent.includes('Choose another observer') ||
+      !message.textContent.includes('Choose another source') ||
       message.getBoundingClientRect().bottom > innerHeight || select.getBoundingClientRect().top < 40 ||
       document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
     return next('Missing selection lost focus, substituted readings or clipped recovery text');

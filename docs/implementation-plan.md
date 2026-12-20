@@ -996,6 +996,8 @@ The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
 Wi-Fi busy time and noise link directly to their contributing adapters.
+A single Wi-Fi source needs only a name. Keep the **Source** menu if the
+selected radio disappears so the user can choose the remaining radio.
 **Compare by band** keeps one zero-based count scale for Overview and
 Radio sources, including when a filter hides the largest row. The chart
 comes before the antenna table so the Overview shortcut reveals the first

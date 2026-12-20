@@ -332,6 +332,7 @@
       };
       const scoped = { ...data, view };
       if (mode === 'wifi-focus') {
+        if (scenario.step === 'restored') scoped.wifi_sources = [...overview.wifi_sources, { ...overview.wifi_sources[0], id: 'relay' }];
         if (scenario.step === 'stale') scoped.wifi_sources = [{ id: 'Home Assistant', state: 'stale', count: null, interfaces: [] }];
         if (scenario.step === 'removed') scoped.wifi_sources = [];
         if (scenario.step === 'bands') scoped.wifi_hardware = { ...overview.wifi_hardware, antennas: [] };

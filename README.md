@@ -31,12 +31,12 @@ These charts do not require separate receiver software.
 
 If one Wi-Fi adapter cannot read its access-point cache, **Overview**
 shows how many caches are unavailable. Select that count to inspect the
-first affected adapter. The **Observer** menu marks the others. A radio
+first affected adapter. The **Source** menu marks the others. A radio
 with an unreadable cache may still report channel noise or busy time.
 
-If your selected Wi-Fi observer disappears, **Radio sources** clears its
-readings. Choose another observer or wait for the same source and interface
-name to return. **Overview** continues to show available readings.
+With one Wi-Fi source, **Radio sources** shows its name without a menu.
+If the selected source disappears, its readings disappear too. Choose
+another source or wait for the same source and interface to return. **Overview** continues to show available readings.
 
 **Inspect stale sources** opens the first expired Wi-Fi report. The last
 report time appears in UTC when available. If you were already inspecting

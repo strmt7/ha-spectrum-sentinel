@@ -2171,8 +2171,10 @@
         chooseReceiver('');
       });
       this.$('wifi-select').addEventListener('change', event => {
+        const focused = this.shadowRoot.activeElement === event.currentTarget;
         this.#wifiSelection = event.target.value;
         this.#wifi();
+        if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
       this.$('wifi-band-filter').addEventListener('change', event => {
         if (!this.#data?.wifi_hardware) return;
@@ -2606,7 +2608,10 @@
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
       }
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
-      if (focused === this.$('wifi-table') || focused === this.$('wifi-select')) return this.$('wifi-empty');
+      if (focused === this.$('wifi-select')) {
+        return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
+      }
+      if (focused === this.$('wifi-table')) return this.$('wifi-empty');
       return null;
     }
 
@@ -2914,11 +2919,11 @@
       const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
-      this.$('wifi-control').hidden = !observers.length;
+      this.$('wifi-control').hidden = observers.length < 2 && !missing;
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
-        : missing ? 'Selected observer unavailable'
+        : missing ? 'Selected source unavailable'
         : stale ? observed.label + ' · Stale' : observed?.label ?? '');
       const options = observers.map(item => [
         item.key, [
@@ -2928,11 +2933,13 @@
           item.option && item.state === 'unavailable' && 'Cache unavailable',
         ].filter(Boolean).join(' · '),
       ]);
-      if (missing) options.unshift(['', 'Choose an observer']);
+      if (missing) options.unshift(['', 'Choose a source']);
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
-      const method = observed?.backend === 'nl80211' ? 'Saved results from the Linux Wi-Fi driver. No scan requested.' : observed?.backend === 'iw' ? 'Saved Wi-Fi results from iw. No scan requested.' : '';
+      const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
+      const method = backend ? 'Wi-Fi data from ' + backend + '. No scan requested.'
+        : observed?.radioTiming ? 'No scan requested.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
       const survey = observed?.surveyReading;
@@ -2943,7 +2950,7 @@
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
       const timing = observed?.radioTiming;
       this.$('wifi-radio').hidden = !timing;
-      this.#text('wifi-radio-note', timing ? num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio. No scan requested.' : '');
+      this.#text('wifi-radio-note', timing ? num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio.' : '');
       this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(timing) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
@@ -2955,11 +2962,11 @@
       const stamp = stale ? utcStamp(observed.measuredAt, '') : '';
       const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
-        : missing ? 'Choose another observer or wait for the selected one to return.'
-        : observed?.state === 'waiting' ? 'No recent Wi-Fi results. Home Assistant will wait for an update without starting a scan.'
-        : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
+        : missing ? 'Choose another source or wait for this one to return.'
+        : observed?.state === 'waiting' ? 'No recent Wi-Fi results.' + (method ? '' : ' Home Assistant waits for updates without starting a scan.')
+        : observed?.state === 'fresh' ? 'This report doesn’t say how many access points are on each channel.'
         : observed?.name && observed.state === 'unavailable'
-          ? 'Access-point cache unavailable for this observer.' + (survey ? ' Channel measurements are reported separately.' : '')
+          ? 'Access-point cache unavailable for this source.' + (survey ? ' Channel measurements are reported separately.' : '')
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
         : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);

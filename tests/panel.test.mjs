@@ -1514,10 +1514,11 @@ test('a missing Wi-Fi selection never borrows another observer’s readings', as
   await refresh([local]);
   assert.equal(select.value, '');
   assert.equal(select.selectedOptions[0].disabled, true);
+  assert.equal(get('wifi-control').hidden, false);
   assert.equal(root.activeElement, select);
   assert.equal(get('wifi-observer').getAttribute('role'), 'status');
   assert.match(get('wifi-observer').textContent, /unavailable/i);
-  assert.match(get('wifi-empty').textContent, /Choose another observer/);
+  assert.match(get('wifi-empty').textContent, /Choose another source/);
   assert.doesNotMatch(select.textContent, /relay/);
   for (const id of ['wifi-table', 'wifi-channel-viz', 'wifi-busy-viz', 'wifi-method', 'wifi-survey', 'wifi-airtime', 'wifi-radio']) {
     assert.ok(get(id).hidden, id);
@@ -1533,6 +1534,8 @@ test('a missing Wi-Fi selection never borrows another observer’s readings', as
   await refresh([local]);
   const count = requests.length;
   choose('Home Assistant:wifi0');
+  assert.equal(get('wifi-control').hidden, true);
+  assert.equal(root.activeElement, get('wifi-title'));
   assert.equal(requests.length, count);
   await refresh([relay, local]);
   assert.equal(select.value, 'Home Assistant:wifi0');
@@ -1589,7 +1592,8 @@ test('whole-radio intervals stay independent of frequency, busy time and power',
   assert.equal(root.activeElement.id, 'wifi-title');
   const bars = () => [...get('wifi-radio-bars').querySelectorAll('meter')];
   assert.deepEqual(bars().map(bar => [bar.value, bar.max]), [[123, 1000], [0, 1000], [45, 1000]]);
-  assert.match(get('wifi-radio-note').textContent, /No scan requested/);
+  assert.match(get('wifi-method').textContent, /No scan requested/);
+  assert.doesNotMatch(get('wifi-radio-note').textContent + get('wifi-empty').textContent, /scan/i);
   for (const change of [{ elapsed: 40000 }, { rx: true }, { scan: -1 }, { tx: 1001 }, { busy: 1 }]) {
     iface.radio_times_ms = { ...times, ...change };
     get('refresh').click();
@@ -1830,6 +1834,14 @@ test('Wi-Fi focus follows a disappearing reading without taking over visible con
   assert.match(root.activeElement.textContent, /Wi-Fi data is out of date/);
   await refresh([local]);
   assert.equal(root.activeElement, get('wifi-table'));
+  const pair = [local, { ...local, id: 'relay' }];
+  await refresh(pair);
+  assert.equal(get('wifi-control').hidden, false);
+  get('wifi-select').focus();
+  await refresh([local]);
+  assert.ok(get('wifi-control').hidden);
+  assert.equal(root.activeElement, get('wifi-title'));
+  await refresh(pair);
   get('wifi-select').focus();
   await refresh([]);
   assert.equal(root.activeElement, get('wifi-empty'));
@@ -2210,7 +2222,7 @@ test('labels direct kernel collection without presenting missing cache as a clea
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#wifi-method').textContent, /Linux Wi-Fi driver.*no scan/i);
-  assert.match(root.querySelector('#wifi-empty').textContent, /No recent Wi-Fi results/i);
+  assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent Wi-Fi results.');
   assert.equal(root.querySelector('#wifi-table').hidden, true);
 });
 
@@ -2395,7 +2407,7 @@ for (const [page, control, data, target = 'tab-' + page] of [
   ['spectrum', 'peak-jump', live],
   ['spectrum', 'heat-report', live],
   ['surveys', 'sweep-source', { ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }],
-  ['sources', 'wifi-select', live, 'wifi-empty'],
+  ['sources', 'wifi-select', { ...live, wifi_sources: [...live.wifi_sources, { ...live.wifi_sources[0], id: 'relay' }] }, 'wifi-empty'],
 ]) {
   test(`focus moves to ${target} when ${control} disappears`, async t => {
     const { poll } = controlTimers(t);
