@@ -1418,8 +1418,10 @@ return root.activeElement === root.querySelector('#path-groups input:checked') &
                 "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
-const counts = [...get('path-groups').querySelectorAll('input:enabled')].map(input =>
-  input.parentElement.querySelector('span').textContent).join(',');
+const labels = [...get('path-groups').querySelectorAll('label:not([hidden])')];
+if (labels.some(label => label.offsetHeight < 44 || label.scrollWidth > label.clientWidth + 1) ||
+    (innerWidth === 320 && new Set(labels.map(label => label.offsetTop)).size !== 2)) return -2;
+const counts = labels.map(label => label.querySelector('span').textContent).join(',');
 if (counts !== ({5:'5,2,2,1', 2:'2,2,0,0', 0:'0,0,0,0'})[arguments[0]] ||
     root.activeElement !== get('path-filter') ||
     get('path-tools').scrollWidth > get('path-tools').clientWidth + 1 ||

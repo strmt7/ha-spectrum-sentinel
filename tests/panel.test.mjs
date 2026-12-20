@@ -5073,6 +5073,7 @@ test('receiver type and search narrow the same rows and keep a missing type sele
   assert.deepEqual([...groups.querySelectorAll('input:enabled')].map(input => input.value), ['', 'Wi-Fi', 'Spectrum']);
   const totals = () => [...groups.querySelectorAll('input:enabled')].map(input => input.parentElement.querySelector('span').textContent);
   assert.deepEqual(totals(), ['3','1','2']);
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 2 reports');
   spectrum.click();
   assert.equal(get('path-count').textContent, '2 of 3 reports');
   const input = get('path-filter');
@@ -5096,11 +5097,13 @@ test('receiver type and search narrow the same rows and keep a missing type sele
   await timers.advance(1);
   assert.equal(get('path-count').textContent, 'No results for Spectrum. Choose All to see 1 report.');
   assert.deepEqual(totals(), ['1','1','0']);
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
   assert.ok(spectrum.checked && !spectrum.closest('[hidden]'));
   paths = pathView(wifi, shed);
   await timers.advance(1);
   assert.equal(get('path-count').textContent, '1 of 2 reports');
   assert.deepEqual(totals(), ['2','1','1']);
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 1 report');
   paths = pathView(wifi);
   await timers.advance(1);
   groups.querySelector('input').focus();
@@ -5114,6 +5117,7 @@ test('receiver type and search narrow the same rows and keep a missing type sele
   setViewer({ id: 'guest', is_admin: false });
   assert.ok(!spectrum.checked && get('path-tools').hidden);
   assert.ok([...groups.querySelectorAll('span')].every(badge => !badge.textContent));
+  assert.equal(groups.querySelector('input[aria-label]'), null);
 });
 
 test('Overview shortcuts reveal their target without discarding a compatible receiver filter', async t => {

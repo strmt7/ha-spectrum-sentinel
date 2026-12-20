@@ -1118,9 +1118,12 @@
       #overview-ble > span:empty { display: none; }
       #overview-ble > span + span { margin-top: .35rem; }
       #path-groups { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0; margin: 0 0 6px; border: 0; }
-      #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+      #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
         padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-      #path-groups span { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--muted); }
+      #path-groups span { margin-inline-start: auto; min-width: 1.5em; padding-inline: .3em; border-radius: 1em;
+        text-align: center; font-size: .82rem; font-variant-numeric: tabular-nums; font-weight: 550;
+        background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
+      #path-groups :checked ~ span { background: var(--wave); color: var(--panel); }
       #path-groups input { margin: 0; accent-color: var(--wave); }
       #path-groups label:has(:checked) { border-color: var(--wave); background: color-mix(in srgb, var(--wave) 9%, var(--panel)); }
       #path-groups label:has(:focus-visible) { outline: 2px solid var(--wave); outline-offset: 2px; }
@@ -1250,6 +1253,9 @@
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
       @container (max-width: 24rem) {
+        #path-groups { display: grid; grid-template-columns: auto auto; }
+        #path-tools #path-groups label { min-width: 0; gap: 4px; padding-inline: 5px;
+          font-size: .82rem; overflow-wrap: anywhere; }
         #sensor-readings li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
         #sensor-readings li > span:first-child { display: flex; flex-wrap: wrap; column-gap: 8px; }
         #sensor-readings .bar-detail { font-weight: 650; }
@@ -5226,6 +5232,7 @@
           if (row.hidden !== hidden) row.hidden = hidden;
         }
       }
+      const reports = n => this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
       let choices = 0;
       let count = total;
       for (const input of groups.querySelectorAll('input')) {
@@ -5238,14 +5245,17 @@
         input.parentElement.hidden = hide;
         const badge = input.parentElement.lastElementChild;
         const number = hide || !rows.length ? '' : this.#fmt.num(size);
-        if (badge.textContent !== number) badge.textContent = number;
+        if (badge.textContent !== number) {
+          badge.textContent = number;
+          if (number) input.setAttribute('aria-label', (input.value || 'All') + ', ' + reports(size));
+          else input.removeAttribute('aria-label');
+        }
         if (!hide && input.value) choices++;
       }
       groups.hidden = !kinds && choices < 2;
       if (groups.hidden && groups.contains(this.shadowRoot.activeElement)) filter.focus();
       this.$('path-tools').hidden = !rows.length;
       this.$('path-clear').hidden = !filter.value && !kinds;
-      const reports = n => this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
       this.#text('path-count', !rows.length ? '' : !total ? 'No reports match. Try a different search.'
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
