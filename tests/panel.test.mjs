@@ -1156,11 +1156,11 @@ test('Bluetooth combines identical lines and preserves a selected check as the h
   assert.equal(chart.querySelector('.ble-strongest'), null);
   assert.equal(chart.querySelectorAll('.trend-point').length, 1);
   assert.equal(chart.querySelector('.ble-typical').getAttribute('d').match(/M/g).length, 2);
-  assert.match(output.textContent, /1\u00a0report · -57\u00a0dBm$/);
+  assert.match(output.textContent, /1\u00a0report -57\u00a0dBm$/);
   slider.value = '2';
   slider.dispatchEvent(new dom.window.Event('input'));
   const selected = output.textContent;
-  assert.match(selected, /2\u00a0reports · Median and strongest -63\u00a0dBm$/);
+  assert.match(selected, /2\u00a0reports Median and strongest -63\u00a0dBm$/);
   history[3] = { ...reading(0, -57.04, 3), strongest_dbm: -57 };
   await refresh();
   assert.equal(get('ble-line-label').textContent, 'Median');
@@ -1168,7 +1168,7 @@ test('Bluetooth combines identical lines and preserves a selected check as the h
   assert.ok(chart.querySelector('.ble-strongest'));
   assert.equal(slider.getAttribute('aria-valuetext'), selected);
   get('ble-latest').click();
-  assert.match(output.textContent, /Median -57[.,]04\u00a0dBm · Strongest -57\u00a0dBm/);
+  assert.match(output.textContent, /Median -57[.,]04\u00a0dBm Strongest -57\u00a0dBm/);
   history[3] = reading(0, -57);
   history[2] = reading(-10, -63);
   await refresh();
@@ -1193,7 +1193,7 @@ test('Bluetooth single reading is a point, clears on stale, incomplete and offli
   };
   assert.ok(chart.querySelector('circle'));
   assert.equal(root.querySelector('#ble-cursor').disabled, true);
-  assert.match(root.querySelector('#ble-readout').textContent, /1\u00a0report ·.*-66\u00a0dBm/);
+  assert.match(root.querySelector('#ble-readout').textContent, /1\u00a0report -66\u00a0dBm/);
   for (const state of ['stale', 'unavailable', 'partial', 'no_scanner', 'disabled']) {
     snapshot.ble = { state };
     await refresh();

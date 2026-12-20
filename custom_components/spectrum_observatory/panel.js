@@ -855,8 +855,11 @@
       .signal-key { border-color: var(--ble); }
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
       #ble-history input { accent-color: var(--ble); }
-      #ble-history output { display: block; text-wrap: balance; font-size: .86rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em; }
-      #ble-readout span { display: block; color: var(--muted); }
+      #ble-readout {
+        display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .86rem;
+        overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em;
+      }
+      #ble-readout span:first-child { flex-basis: 100%; color: var(--muted); }
       #ble-history .activity-cursor { stroke: var(--ble); }
       .trend-point.strongest { fill: var(--ref); }
       #ble-history-note { margin: 12px 0 0; }
@@ -2544,13 +2547,13 @@
   const strongestSignal = { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
 
   function bluetoothReading(fmt, row) {
-    if (!row.count) return 'No new reading';
+    if (!row.count) return ['No new reading'];
     const count = fmt.num(row.count) + (row.count === 1 ? '\u00a0report' : '\u00a0reports');
     const level = value => fmt.metricNumber(value) + '\u00a0dBm';
     if (row.median_dbm === row.strongest_dbm) {
-      return count + ' · ' + (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm);
+      return [count, (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm)];
     }
-    return count + ' · Median ' + level(row.median_dbm) + ' · Strongest ' + level(row.strongest_dbm);
+    return [count, 'Median ' + level(row.median_dbm), 'Strongest ' + level(row.strongest_dbm)];
   }
 
   // The selection follows a check timestamp, never an index in a moving window.
@@ -2670,9 +2673,9 @@
         this.renderValues(row);
         this.output.textContent = time;
       } else {
-        this.output.replaceChildren(element('span', time + ' '), detail);
+        this.output.replaceChildren(element('span', time), ...detail.map(value => element('span', ' ' + value)));
       }
-      this.control.setAttribute('aria-valuetext', this.renderValues ? time + ' · ' + detail : this.output.textContent);
+      this.control.setAttribute('aria-valuetext', this.renderValues ? time + ' · ' + detail.join(' · ') : this.output.textContent);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
       for (const { key, marker } of this.#plot.series) if (Number.isFinite(row[key])) {
         cursor.append(svg('circle', { class: `trend-point ${marker}`, cx: x(index), cy: y(row[key]), r: 5 }));
@@ -2917,7 +2920,7 @@
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
-        describe: row => `Wi-Fi: ${count(row.wifi)} · Bluetooth: ${count(row.ble)}`,
+        describe: row => [`Wi-Fi: ${count(row.wifi)}`, `Bluetooth: ${count(row.ble)}`],
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
             const value = this.$('trend-' + key + '-value');

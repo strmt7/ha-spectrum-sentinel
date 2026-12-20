@@ -176,10 +176,11 @@ function verify() {
       if (!reading.textContent.includes('No new reading') || reading.textContent.includes('dBm')) return fail('Filled a Bluetooth gap');
       slider.value = slider.max;
       slider.dispatchEvent(new Event('input'));
-      const expected = '6\u00a0reports · Median -69\u00a0dBm · Strongest -54\u00a0dBm';
+      const expected = '6\u00a0reports Median -69\u00a0dBm Strongest -54\u00a0dBm';
       if (reading.textContent !== slider.getAttribute('aria-valuetext') || !reading.textContent.endsWith(expected)) return fail('Wrong Bluetooth reading');
       for (const token of ['6\u00a0reports', '-69\u00a0dBm', '-54\u00a0dBm']) {
-        const value = reading.lastChild;
+        const value = [...reading.children].find(el => el.textContent.includes(token))?.firstChild;
+        if (!value) return fail('Missing Bluetooth measurement');
         const start = value.textContent.indexOf(token);
         const range = document.createRange();
         range.setStart(value, start);
@@ -489,7 +490,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (label.textContent !== 'One report per reading' || !root.querySelector('#ble-peak-key').hidden ||
       root.querySelector('#ble-signal .ble-strongest') || !root.querySelector('#ble-signal .ble-typical') ||
       root.querySelectorAll('#ble-signal .trend-point').length !== 1 ||
-      !output.textContent.endsWith('1\u00a0report · -78\u00a0dBm') || output.textContent.split('dBm').length !== 2 ||
+      !output.textContent.endsWith('1\u00a0report -78\u00a0dBm') || output.textContent.split('dBm').length !== 2 ||
       output.textContent !== root.querySelector('#ble-cursor').getAttribute('aria-valuetext') ||
       label.scrollWidth > label.clientWidth + 1 || output.scrollWidth > output.clientWidth + 1)
     return next('Duplicate or clipped single-report Bluetooth signal');
