@@ -2215,6 +2215,8 @@ test('Wi-Fi compares only complete current multi-radio center counts', async t =
   const caption = root.querySelector('#wifi-comparison');
   const rows = root.querySelector('#wifi-hardware-rows');
   assert.equal(caption.hidden, false);
+  assert.equal(root.getElementById('wifi-band-guide').hidden, false);
+  assert.equal(root.getElementById('wifi-limit-guide').hidden, true);
   assert.match(rows.textContent, /11 shared · 2 only on this radio/);
   assert.match(rows.textContent, /11 shared · 0 only on this radio/);
   for (const change of [{phy: 0}, {shared_centers: undefined}, {shared_centers: 10}, {shared_centers: 12},
@@ -2283,11 +2285,19 @@ test('Wi-Fi transmit limits preserve precision, coverage and separation from mea
     band.tx_limits = { count, low_mbm, high_mbm };
     root.querySelector('#refresh').click();
     await tick();
+    assert.equal(root.getElementById('wifi-limit-guide').hidden, !expected);
+    assert.equal(root.getElementById('wifi-band-guide').hidden, !expected);
+    assert.doesNotMatch(table.textContent, /disabled flag/);
     if (expected) assert.ok(table.textContent.includes('Transmit limit · ' + expected));
     else assert.doesNotMatch(table.textContent, /Transmit limit/);
     assert.doesNotMatch(root.querySelector('#overview-wifi-plot').textContent, /dBm/);
     assert.equal(root.querySelector('#trend').childElementCount, 0);
   }
+  band.disabled = 7;
+  band.tx_limits = {count: 1, low_mbm: 0, high_mbm: 0};
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.match(table.textContent, /0 dBm \(1 of 1 frequency\)/);
   hardware.state = 'stale';
   root.querySelector('#refresh').click();
   await tick();

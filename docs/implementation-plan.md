@@ -1005,7 +1005,9 @@ The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects.
 Following [IBM’s empty state guidance](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states),
 Nearby activity distinguishes disabled sources, the first Wi-Fi check,
-missing saved results and a current count without chart history. On
+missing saved results and a current count without chart history.
+The Wi-Fi table explains shared frequencies and power limits only when
+the visible rows include them. Each limit keeps its own coverage count. On
 Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
 **View mesh history** opens the time slider from Overview when history is available.

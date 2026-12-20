@@ -120,6 +120,7 @@ function verify() {
       const table = root.querySelector('#wifi-hardware-table');
       if (!visible(table) || table.scrollWidth > table.clientWidth + 1 || table.scrollHeight > table.clientHeight + 1 ||
           !visible(root.querySelector('#wifi-comparison')) ||
+          !visible(root.querySelector('#wifi-limit-guide')) ||
           !table.textContent.includes('11 shared · 2 only on this radio') ||
           !table.textContent.includes('11 shared · 0 only on this radio') ||
           !table.textContent.includes('0 shared · 18 only on this radio') ||

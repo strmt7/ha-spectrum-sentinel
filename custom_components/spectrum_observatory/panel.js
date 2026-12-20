@@ -731,7 +731,7 @@
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas th:first-child { width: 23%; }
-      #wifi-comparison, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
+      #wifi-hardware-table caption, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-hardware-table th:first-child { width: 31%; }
@@ -1068,7 +1068,12 @@
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <table><caption id="wifi-comparison" hidden>Shared means another radio lists the same center frequency. Disabled frequencies don’t count.</caption><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+              <table>
+                <caption id="wifi-band-guide" hidden>
+                  <span id="wifi-comparison" hidden>A shared frequency is listed on two or more radios where it is not disabled.</span>
+                  <span id="wifi-limit-guide" hidden>Power limit counts exclude disabled frequencies.</span>
+                </caption>
+                <thead><tr><th scope="col">Band</th><th scope="col">Frequencies and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
             </div>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
               <table><caption>Antennas on all local radios. Counts show how many the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
@@ -1254,7 +1259,7 @@
         !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
     const min = txLimitFormat.format(low / scale);
     const range = low === high ? min : min + ' to ' + txLimitFormat.format(high / scale);
-    return `${label} · ${range} dBm (${num(count)} of ${num(total)} frequencies without a disabled flag)`;
+    return `${label} · ${range} dBm (${num(count)} of ${num(total)} ${total === 1 ? 'frequency' : 'frequencies'})`;
   }
   function driverLimits(row) {
     const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
@@ -3442,6 +3447,7 @@
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
+      let hasLimits = false;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
         const low = mhz(band.low_khz * 1000);
@@ -3456,11 +3462,15 @@
           limits.append(element('strong', `${num(band.shared_centers)} shared · ${num(total - band.shared_centers)} only on this radio`));
         }
         for (const limit of [driverPowerLimit(band), driverPowerLimit(band, true)]) {
-          if (limit) limits.append(element('div', limit));
+          if (!limit) continue;
+          hasLimits = true;
+          limits.append(element('div', limit));
         }
         tr.append(radio, limits);
         return tr;
       }));
+      this.$('wifi-limit-guide').hidden = !hasLimits;
+      this.$('wifi-band-guide').hidden = !compare && !hasLimits;
     }
 
     #radio(reports, fresh, primary) {
