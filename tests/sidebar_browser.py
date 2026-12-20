@@ -125,7 +125,7 @@ function verify() {
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
     if (mode === 'empty') {
       const reason = root.querySelector('#wifi-survey');
-      if (!visible(reason) || !reason.textContent.includes('doesn’t support this channel survey') ||
+      if (!visible(reason) || !reason.textContent.includes('can’t report busy time or noise through a channel survey') ||
           reason.scrollWidth > reason.clientWidth + 1) return fail('Missing or clipped survey outcome');
       const antennas = root.querySelector('#wifi-antennas');
       if (!visible(antennas) || antennas.scrollWidth > antennas.clientWidth + 1 ||
@@ -1732,6 +1732,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   get('wifi-select').scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   const status = get('wifi-empty');
+  const action = get('wifi-alternative');
+  const box = action.getBoundingClientRect();
+  if (action.hidden || action.textContent !== 'View channels from Home Assistant / Radio 1' ||
+      box.height < 44 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth)
+    return next('Wi-Fi recovery action is missing or clipped');
   if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio-upstairs' ||
       !get('wifi-table').hidden || !get('wifi-radio').hidden || !get('wifi-survey').hidden ||
       status.hidden || !status.textContent.includes('GMT') || status.scrollWidth > status.clientWidth + 1 ||
@@ -2931,7 +2936,25 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if result != "ok":
         raise AssertionError(result)
     (output / "wifi-stale-phone.png").write_bytes(screenshot(root, session, 320, 1080))
-    print("PASS: stale Wi-Fi source beside a working adapter at 320 CSS pixels")
+    press_key(post, "\ue004")  # Source picker
+    press_key(post, "\ue004")  # Named alternative
+    press_key(post, "\ue007")  # Enter
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          return root.activeElement === get('wifi-title') && get('wifi-select').value === 'Home Assistant:Radio 1' &&
+            !get('wifi-channel-viz').hidden && get('wifi-empty').hidden && get('wifi-alternative').hidden;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard recovery did not open the named Wi-Fi adapter")
+    print(
+        "PASS: stale Wi-Fi source beside a working adapter and keyboard recovery at 320 CSS pixels"
+    )
     result = post("/execute/async", {"script": WIFI_REMOVAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

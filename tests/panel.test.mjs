@@ -2414,6 +2414,53 @@ test('independent receive and transmit time works without a busy or noise readin
   assert.ok(get('overview-wifi-plot').hidden);
 });
 
+test('Wi-Fi recovery names a reporting adapter and never silently switches the selected source', async t => {
+  const { poll } = controlTimers(t);
+  const local = live.wifi_sources[0];
+  const relay = { ...local, id: 'relay' };
+  const lost = { id: 'upstairs', state: 'stale', interfaces: [] };
+  let sources = [local, lost, relay];
+  const { root, dom, requests } = mount(t, () => ({ ...empty, wifi_sources: sources }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const action = get('wifi-alternative');
+  const select = get('wifi-select');
+  const refresh = async list => { sources = list; poll(); await tick(); };
+  assert.equal(action.hidden, true);
+  select.value = lost.id;
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(action.hidden, false);
+  assert.equal(action.textContent, `View channels from ${local.id} / wifi0`);
+  assert.equal(action.childElementCount, 0);
+  action.focus();
+  await refresh([relay, local, lost]);
+  assert.equal(action.value, `${local.id}:wifi0`);
+  assert.equal(root.activeElement, action);
+  await refresh([relay, lost]);
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(action.value, 'relay:wifi0');
+  assert.equal(select.value, lost.id);
+  action.focus();
+  await refresh([{ ...relay, state: 'stale' }, lost]);
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(action.hidden, true);
+  assert.equal(action.value, '');
+  assert.equal(action.textContent, '');
+  action.click();
+  assert.equal(select.value, lost.id);
+  await refresh([local]);
+  assert.equal(select.value, '');
+  const before = requests.length;
+  action.click();
+  assert.equal(requests.length, before);
+  assert.equal(select.value, `${local.id}:wifi0`);
+  assert.equal(get('wifi-table').hidden, false);
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(action.hidden, true);
+  await refresh([relay, lost, local]);
+  assert.equal(select.value, `${local.id}:wifi0`);
+});
+
 test('channel survey explanations follow the selected adapter and clear on expiry or recovery', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], survey: [], survey_issue: 'denied' };
@@ -2427,14 +2474,14 @@ test('channel survey explanations follow the selected adapter and clear on expir
   const select = root.querySelector('#wifi-select');
   select.value = source.id + ':other';
   select.dispatchEvent(new dom.window.Event('change'));
-  assert.match(status.textContent, /timed out/);
+  assert.match(status.textContent, /took too long/);
   select.value = source.id + ':' + iface.name;
   select.dispatchEvent(new dom.window.Event('change'));
   assert.match(status.textContent, /denied access/);
   for (const [backend, issue, label] of [
-    ['nl80211', 'denied', /denied access/], ['nl80211', 'not_supported', /doesn’t support this channel survey/],
-    ['iw', 'imprecise_frequency', /too imprecise/], ['iw', 'timeout', /timed out/],
-    ['iw', 'no_reading', /No usable/], ['nl80211', 'unavailable', /could not be read/],
+    ['nl80211', 'denied', /denied access/], ['nl80211', 'not_supported', /can’t report busy time or noise through a channel survey/],
+    ['iw', 'imprecise_frequency', /isn’t precise enough/], ['iw', 'timeout', /took too long/],
+    ['iw', 'no_reading', /didn’t provide a usable reading/], ['nl80211', 'unavailable', /couldn’t read the channel survey/],
   ]) {
     source.backend = backend;
     iface.survey_issue = issue;
@@ -3211,7 +3258,7 @@ test('labels direct kernel collection without presenting missing cache as a clea
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#wifi-method').textContent, /Linux Wi-Fi driver.*no scan/i);
-  assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent Wi-Fi results.');
+  assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent results by channel.');
   assert.equal(root.querySelector('#wifi-table').hidden, true);
 });
 
@@ -3236,7 +3283,7 @@ test('shows driver frequencies even with an empty cache, without implying RF cov
   await tick();
   assert.match(status.textContent, /^Time unknown\./);
   assert.match(root.querySelector('#wifi-hardware-rows').textContent, /6 GHz.*9.*9/);
-  assert.match(root.querySelector('#wifi-empty').textContent, /No recent Wi-Fi results/i);
+  assert.match(root.querySelector('#wifi-empty').textContent, /no recent results by channel/i);
   assert.equal(root.querySelector('#wifi-table').hidden, true);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#signal-detail').textContent, /settings don’t show channel activity.*transmit/);

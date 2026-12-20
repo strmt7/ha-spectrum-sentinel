@@ -1273,6 +1273,9 @@ A disappearing Wi-Fi table moves keyboard focus to its status or heading.
 The hosted browser checks recovery at 320 and 1360 CSS pixels. Expired
 Wi-Fi sources remain visible beside healthy adapters. The inspector uses
 the source status while waiting for an explicitly selected interface.
+If another adapter has channel results, the [empty state](https://v10.carbondesignsystem.com/patterns/empty-states-pattern/)
+offers a shortcut naming that adapter. Only choosing it changes the selection.
+The shortcut keeps its destination when reports arrive in a different order.
 The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)

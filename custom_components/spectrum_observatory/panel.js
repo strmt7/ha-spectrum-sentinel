@@ -966,7 +966,8 @@
       #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
       #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
-      #wifi-current-results { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
+      #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -1442,6 +1443,7 @@
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
+          <button type="button" id="wifi-alternative" aria-controls="wifi-select wifi-channel-viz" hidden></button>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
             <figcaption><div><h3 id="wifi-channel-chart-title">Wi-Fi results by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
@@ -1904,12 +1906,12 @@
     ['invalid_interval', 'Inconsistent channel timing'],
   ]);
   const surveyIssues = new Map([
-    ['not_supported', 'The driver doesn’t support this channel survey.'],
+    ['not_supported', 'This driver can’t report busy time or noise through a channel survey.'],
     ['denied', 'Linux denied access to the channel survey.'],
-    ['timeout', 'The channel survey check timed out.'],
-    ['unavailable', 'The channel survey could not be read.'],
-    ['no_reading', 'No usable survey reading for the operating channel.'],
-    ['imprecise_frequency', 'The survey frequency was too imprecise to match this channel.'],
+    ['timeout', 'The driver took too long to report channel activity.'],
+    ['unavailable', 'Home Assistant couldn’t read the channel survey.'],
+    ['no_reading', 'The driver didn’t provide a usable reading for this channel.'],
+    ['imprecise_frequency', 'The reported frequency isn’t precise enough to identify this channel.'],
   ]);
   function surveyIssue(row) {
     if (!['fresh', 'waiting', 'unavailable'].includes(row?.state) ||
@@ -3150,6 +3152,9 @@
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
+      this.$('wifi-alternative').addEventListener('click', ({ currentTarget }) => {
+        if (!currentTarget.hidden && currentTarget.value) this.#inspectWifi(currentTarget.value);
+      });
       this.$('wifi-current-results').addEventListener('click', ({ currentTarget }) => {
         if (currentTarget.hidden) return;
         const row = Array.from(this.$('wifi-channel-bars').children)
@@ -3797,7 +3802,7 @@
         if (!this.$('channel-tools').hidden) return this.$('channel-filter');
         return this.$(this.$('wifi-table').hidden ? 'wifi-empty' : 'wifi-table');
       }
-      if (focused === this.$('wifi-current-results')) return this.$('wifi-title');
+      if (focused === this.$('wifi-alternative') || focused === this.$('wifi-current-results')) return this.$('wifi-title');
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
       if (focused === this.$('wifi-select')) {
         return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
@@ -4219,6 +4224,23 @@
       for (let i = preview; i < items.length; i++) items[i].hidden = !open;
     }
 
+    #offerWifiChannels({ adapters, primary }, rowCount) {
+      const button = this.$('wifi-alternative');
+      // Keep the named destination across reordering. Never change the
+      // action under keyboard focus when that destination goes away.
+      let target;
+      if (!rowCount && primary?.top.length) {
+        const previous = adapters.find(item => item.key === button.value);
+        target = previous?.top.length ? previous : primary;
+      }
+      if (target && target.key !== button.value && this.shadowRoot.activeElement === button) {
+        this.$('wifi-title').focus();
+      }
+      button.hidden = !target;
+      button.value = target?.key ?? '';
+      this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
+    }
+
     #wifiSurvey(observed) {
       const survey = observed?.surveyReading;
       const busy = observed?.measuredBusy;
@@ -4285,16 +4307,17 @@
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
       const stamp = stale ? this.#fmt.stamp(observed.measuredAt, this.#fmt.precise, '') : '';
-      const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
+      const cacheMessage = stale ? 'Wi-Fi data is out of date.' + (stamp ? ' Last report ' + stamp + '.' : ' Waiting for a new report.')
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another source or wait for this one to return.'
-        : observed?.state === 'waiting' ? 'No recent Wi-Fi results.' + (method ? '' : ' Home Assistant waits for updates without starting a scan.')
+        : observed?.state === 'waiting' ? method ? 'No recent results by channel.' : 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.'
         : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'No saved list of nearby access points.'
         : observed ? `${stateName(observed.state)}. No recent Wi-Fi results.`
         : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);
+      this.#offerWifiChannels(model, rows.length);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
       // A frequency offset can distinguish two channels. Match the exact
