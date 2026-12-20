@@ -2726,6 +2726,16 @@ test('Wi-Fi driver tables return focus to visible context on partial or total re
   assert.equal(root.activeElement, get('wifi-antennas'));
   await refresh({ ...hardware, antennas: [] });
   assert.equal(root.activeElement, get('wifi-hardware-title'));
+  const help = get('wifi-band-help');
+  assert.equal(help.hidden, false);
+  help.querySelector('summary').click();
+  await refresh(hardware);
+  assert.equal(help.open, true);
+  help.querySelector('summary').focus();
+  await refresh({ state: 'stale', bands: [] });
+  assert.equal(help.hidden, true);
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  await refresh(hardware);
   get('wifi-hardware-table').focus();
   await refresh({ state: 'stale', bands: [] });
   assert.equal(root.activeElement, get('wifi-hardware-title'));

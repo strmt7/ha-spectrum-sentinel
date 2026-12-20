@@ -1035,7 +1035,7 @@
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas th:first-child { width: 23%; }
-      #wifi-band-guide, #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
+      #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
       #wifi-hardware-rows { list-style: none; padding: 0; margin: 0; }
@@ -1073,8 +1073,8 @@
       #radio-preview span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
-      #wifi-counts p { margin: 0 0 8px; }
+      #wifi-counts summary, #wifi-band-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts p, #wifi-band-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
@@ -1481,12 +1481,16 @@
                 <span id="wifi-band-key"></span></figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
-            <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
-              <p class="muted">A frequency can have more than one restriction.<span id="wifi-count-missing" hidden> A dash means the count is unknown.</span></p>
-              <p id="wifi-band-guide" hidden>
-                <span id="wifi-comparison" hidden>A frequency counts as shared if at least two radios list it without disabling it.</span>
-                <span id="wifi-limit-guide" hidden>Each power limit shows how many frequencies the driver reported it for. Disabled frequencies don’t count.</span>
-              </p>
+            <details id="wifi-band-help" class="muted subtle" hidden>
+              <summary>How to read these counts</summary>
+              <p>One frequency can have several restrictions. The radar count tells you how many frequencies require a radar check. It doesn’t tell you whether the radio detected radar.</p>
+              <div id="wifi-band-guide" hidden>
+                <p id="wifi-comparison" hidden>Shared means at least two radios list the same frequency without marking it disabled.</p>
+                <p id="wifi-limit-guide" hidden>“4 of 18” means the driver gave a power limit for four frequencies. The total excludes disabled frequencies. Actual transmit power can vary.</p>
+              </div>
+            </details>
+            <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Wi-Fi frequencies and limits by radio" hidden>
+              <p id="wifi-count-missing" class="muted" hidden>A dash means the count is unknown.</p>
               <ul id="wifi-hardware-rows" role="list"></ul>
             </div>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
@@ -4621,6 +4625,7 @@
       const bands = this.#wifiBand ? all.filter(row => inventoryKey(row) === this.#wifiBand) : all;
       const table = this.$('wifi-hardware-table');
       table.hidden = !bands.length;
+      this.$('wifi-band-help').hidden = !bands.length;
       table.toggleAttribute('data-compact', bands.length <= 3);
       table.tabIndex = bands.length <= 3 ? -1 : 0;
       const maxBars = 12;
