@@ -1069,7 +1069,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const section = root.querySelector('#mesh-history');
   const cursor = root.querySelector('#mesh-cursor');
   cursor.focus({preventScroll:true});
-  section.scrollIntoView({block:'start',behavior:'instant'});
+  section.scrollIntoView({block:'center',behavior:'instant'});
   await frame();
   const box = section.getBoundingClientRect();
   const marks = [...section.querySelectorAll('i')];
@@ -1149,7 +1149,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   prepare.click();
   await frame();
   const section = root.querySelector('#context-review');
-  section.scrollIntoView({block:'center',behavior:'instant'});
+  section.querySelector('#event-trace').scrollIntoView({block:'center',behavior:'instant'});
   await frame();
   const box = section.getBoundingClientRect();
   if (root.activeElement !== root.querySelector('#evidence-save') ||
