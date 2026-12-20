@@ -1789,6 +1789,52 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('Wi-Fi focus follows a disappearing reading without taking over visible controls', async t => {
+  const { poll } = controlTimers(t);
+  const local = live.wifi_sources[0];
+  const data = { ...empty, wifi_sources: [local] };
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const refresh = async sources => { data.wifi_sources = sources; poll(); await tick(); };
+  await tick();
+  get('wifi-table').focus();
+  await refresh([local]);
+  assert.equal(root.activeElement, get('wifi-table'));
+  await refresh([{ ...local, state: 'stale', count: null, interfaces: [] }]);
+  assert.equal(root.activeElement, get('wifi-empty'));
+  assert.match(root.activeElement.textContent, /Stale Wi-Fi/);
+  await refresh([local]);
+  assert.equal(root.activeElement, get('wifi-table'));
+  get('wifi-select').focus();
+  await refresh([]);
+  assert.equal(root.activeElement, get('wifi-empty'));
+  assert.match(root.activeElement.textContent, /No source/);
+  get('refresh').focus();
+  await refresh([local]);
+  assert.equal(root.activeElement, get('refresh'));
+});
+
+test('Wi-Fi driver tables return focus to visible context on partial or total removal', async t => {
+  const { poll } = controlTimers(t);
+  const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5180000, reported: 1, disabled: 0 };
+  const hardware = { state: 'reported', bands: [band], antennas: [{ phy: 0, available_rx: 2, allowed_rx: 1 }] };
+  const data = { ...empty, wifi_hardware: hardware };
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const refresh = async value => { data.wifi_hardware = value; poll(); await tick(); };
+  await tick();
+  get('wifi-antennas').focus();
+  assert.equal(root.activeElement, get('wifi-antennas'));
+  await refresh({ ...hardware, antennas: [] });
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  get('wifi-hardware-table').focus();
+  await refresh({ state: 'stale', bands: [] });
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  assert.match(get('wifi-hardware-status').textContent, /stale/i);
+  await refresh(null);
+  assert.equal(root.activeElement, get('wifi-title'));
+});
+
 test('antenna-only inventory stays separate from chain signals and expires without leaving counts', async t => {
   const radio = { phy: 7, available_rx: 3, allowed_rx: 2, available_tx: 2, allowed_tx: null };
   const hardware = { state: 'reported', bands: [], checked_at: empty.at, antennas: [radio] };
@@ -1847,7 +1893,9 @@ test('inventory-only overview leads to the local driver and yields to readings',
   snapshot = empty;
   get('refresh').click();
   await tick();
-  assert.equal(root.activeElement, get('tab-sources'));
+  assert.equal(get('wifi-hardware').hidden, true);
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(root.activeElement.closest('[hidden]'), null);
   get('tab-overview').click();
   for (const [view, label] of [
     [{...empty, wifi_hardware:{...hardware,state:'stale'}},'Check available sources'],
@@ -2167,14 +2215,14 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
   assert.match(root.querySelector('#heat-reading').textContent, /mean -80 dBFS · column max -76 dBFS/);
 });
 
-for (const [page, control, data] of [
+for (const [page, control, data, target = 'tab-' + page] of [
   ['spectrum', 'receiver', live],
   ['spectrum', 'bin', live],
   ['spectrum', 'heat-report', live],
   ['surveys', 'sweep-source', { ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }],
-  ['sources', 'wifi-select', live],
+  ['sources', 'wifi-select', live, 'wifi-empty'],
 ]) {
-  test(`focus returns to the active tab when ${control} disappears`, async t => {
+  test(`focus moves to ${target} when ${control} disappears`, async t => {
     const { poll } = controlTimers(t);
     let current = data;
     const { root, requests } = mount(t, () => current, {}, false, page);
@@ -2188,7 +2236,8 @@ for (const [page, control, data] of [
     await tick();
     assert.ok(field.closest('[hidden]'));
     if (control === 'wifi-select') assert.equal(root.querySelector('#wifi-observer').textContent, '');
-    assert.equal(root.activeElement, root.getElementById('tab-' + page));
+    assert.equal(root.activeElement, root.getElementById(target));
+    assert.equal(root.activeElement.closest('[hidden]'), null);
     assert.equal(requests.length, 2);
   });
 }
@@ -4360,6 +4409,7 @@ test('relay station identity, time, shortcut and expiry stay separate from the l
   await refresh();
   assert.equal(get('wifi-link').hidden, true);
   assert.equal(rows.childElementCount, 0);
+  assert.equal(root.activeElement, get('wifi-title'));
 });
 
 test('station inactivity is separate from beacon and acknowledgement signal and sample time', async t => {
@@ -4450,7 +4500,7 @@ test('shows passive driver link counts and hides stale readings without assignin
     { id: 'radio-10', state: 'reported', tx_failed: 3, interval_reason: 'reset' },
     { id: 'radio-11', state: 'reported', interval_reason: '<private>' },
   ] };
-  const { root } = mount(t, () => ({ ...empty, wifi_link: data }));
+  const { root } = mount(t, () => ({ ...empty, wifi_link: data }), {}, false, 'sources');
   await tick();
   const section = root.querySelector('#wifi-link');
   const table = root.querySelector('#wifi-link-table');

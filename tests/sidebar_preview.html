@@ -328,6 +328,13 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'wifi-focus') {
+        if (scenario.step === 'stale') scoped.wifi_sources = [{ id: 'Home Assistant', state: 'stale', count: null, interfaces: [] }];
+        if (scenario.step === 'removed') scoped.wifi_sources = [];
+        if (scenario.step === 'bands') scoped.wifi_hardware = { ...overview.wifi_hardware, antennas: [] };
+        if (scenario.step === 'expired') scoped.wifi_hardware = { state: 'stale', bands: [] };
+        if (scenario.step === 'disabled') scoped.wifi_hardware = null;
+      }
       if (mode === 'radio-secondary' && scenario.removeSecondary) scoped.wifi_sources = overview.wifi_sources;
       if (view !== 'power') delete scoped.power;
       else if (source && source !== scoped.power?.id) scoped.power = null;

@@ -165,6 +165,18 @@ and interface name return unless the user has made another choice. These
 labels identify a reporting path and cannot establish physical device
 identity. A different viewer or connection starts with a fresh selection.
 
+When the focused channel table or the last observer menu disappears,
+focus moves to the explanation in the same Wi-Fi section. If that message
+has focus when channels return, the channel table replaces it. Losing a
+driver table moves focus to the inventory heading and its associated
+status. Removing the entire inventory or link section returns focus to
+the Wi-Fi heading. A control that stays visible keeps focus.
+
+The hosted browser exercises these cache and inventory changes at 320
+and 1360 CSS pixels. It checks which element has focus and whether the
+destination is visible. The regression follows the W3C guidance on
+[persistence of focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#discernibleandpredictablekeyboardfocus).
+
 The DOM regression uses identical interface names on two sources. The
 hosted phone fixture removes Radio 2 while Radio 1 still reports counts,
 then selects Radio 1 with Arrow Down. See the [status and input guidance

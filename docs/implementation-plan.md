@@ -1011,7 +1011,9 @@ links to affected interfaces while preserving the working observer's chart.
 When another adapter supplies whole-radio timing, Overview links directly
 to it. The observer list marks all adapters with current timing data.
 [Observer recovery](evidence/ux-1/README.md#multiple-wi-fi-adapters) keeps a
-missing selection separate from other interfaces during refresh. Expired
+missing selection separate from other interfaces during refresh.
+A disappearing Wi-Fi table moves keyboard focus to its status or heading.
+The hosted browser checks recovery at 320 and 1360 CSS pixels. Expired
 Wi-Fi sources remain visible beside healthy adapters. The inspector uses
 the source status while waiting for an explicitly selected interface.
 The [hosted layout check](verification.md)

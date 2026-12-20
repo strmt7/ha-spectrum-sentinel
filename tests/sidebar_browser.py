@@ -574,6 +574,56 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+WIFI_FOCUS = """
+const next = arguments[arguments.length - 1];
+const scenario = {};
+const root = loadFixture('wifi-focus', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  get('tab-sources').click();
+  await frame();
+  function focus(id) {
+    get(id).focus();
+    if (root.activeElement !== get(id)) throw Error('Cannot focus ' + id);
+  }
+  async function check(step, id) {
+    scenario.step = step;
+    get('refresh').click();
+    await frame();
+    await frame();
+    const target = get(id);
+    const box = target.getBoundingClientRect();
+    if (root.activeElement !== target || !box.width || box.top >= innerHeight || box.bottom <= 40 ||
+        document.documentElement.scrollWidth > innerWidth + 1)
+      throw Error(step + ': expected visible ' + id + ', got ' + root.activeElement?.id);
+  }
+  focus('wifi-table');
+  await check('stale', 'wifi-empty');
+  if (!get('wifi-empty').textContent.includes('Stale')) throw Error('Missing expiry reason');
+  await check('restored', 'wifi-table');
+  focus('wifi-select');
+  await check('removed', 'wifi-empty');
+  focus('wifi-antennas');
+  await check('bands', 'wifi-hardware-title');
+  focus('wifi-hardware-table');
+  await check('expired', 'wifi-hardware-title');
+  if (!get('wifi-hardware-status').textContent.includes('stale')) throw Error('Missing inventory reason');
+  await check('disabled', 'wifi-title');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
+
+def check_wifi_focus(post, width):
+    result = post("/execute/async", {"script": WIFI_FOCUS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    print(f"PASS: Wi-Fi cache and inventory focus recovery at {width} CSS pixels")
+
+
 WIFI_STALE = """
 const next = arguments[arguments.length - 1];
 const root = loadFixture('stale-wifi', true).shadowRoot;
@@ -1280,6 +1330,8 @@ def exercise(root, session, output):
                 },
             },
         )
+        if name == "wifi-desktop":
+            check_wifi_focus(post, width)
         result = post(
             "/execute/async",
             {"script": CHECK, "args": [mode, dark, page, width, height, width < 700]},
@@ -1519,6 +1571,7 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    check_wifi_focus(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
         raise AssertionError(result)

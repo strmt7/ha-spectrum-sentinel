@@ -956,7 +956,7 @@
             <figcaption><div><h3 id="wifi-radio-title">Whole-radio timing</h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
-          <p id="wifi-empty" class="muted empty">No Wi-Fi observer is reporting.</p>
+          <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
             <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Recently seen access points, not channel usage or RF power.</p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
@@ -2312,8 +2312,28 @@
       this.#draw();
       const current = this.shadowRoot.activeElement;
       if (hadVisibleFocus && (!current || current === focused) && focused.closest('[hidden]')) {
-        this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+        const target = this.#wifiFocusTarget(focused);
+        if (target && !target.closest('[hidden]')) {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView?.({ block: 'center' });
+        } else {
+          this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+        }
       }
+    }
+
+    #wifiFocusTarget(focused) {
+      // Keep readers beside the evidence that replaced the hidden control.
+      if (this.$('wifi-hardware').contains(focused)) {
+        return this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
+      }
+      if (this.$('wifi-link').contains(focused)) {
+        if (this.$('wifi-link').hidden) return this.$('wifi-title');
+        return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
+      }
+      if (focused === this.$('wifi-empty')) return this.$('wifi-table');
+      if (focused === this.$('wifi-table') || focused === this.$('wifi-select')) return this.$('wifi-empty');
+      return null;
     }
 
     #inspectPower(id) {
@@ -2770,8 +2790,6 @@
       const section = this.$('wifi-link');
       const table = this.$('wifi-link-table');
       const status = this.$('wifi-link-status');
-      const active = this.shadowRoot.activeElement;
-      const fromTable = table.contains(active);
       const relayed = reports.some(item => item.relay);
       const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
         .filter(row => row && typeof row === 'object')
@@ -2858,9 +2876,6 @@
         });
         return tr;
       }));
-      if (!reports.length && section.contains(active)) this.$('wifi-title').focus({ preventScroll: true });
-      else if (reports.length && !rows.length && fromTable) status.focus({ preventScroll: true });
-      else if (rows.length && active === status) table.focus({ preventScroll: true });
     }
 
     #wifiHardware(hardware, now) {
