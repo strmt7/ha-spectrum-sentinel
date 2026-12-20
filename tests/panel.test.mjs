@@ -1429,7 +1429,7 @@ test('renders independent power, waterfall, channel and BLE statistics safely', 
   assert.ok(root.querySelector('#trace path.current'));
   assert.ok(root.querySelector('#waterfall path.heat'));
   assert.match(root.querySelector('#wifi-rows').textContent, /2\.4 GHz/);
-  assert.match(root.querySelector('#wifi-survey').textContent, /23[.,]2% busy/);
+  assert.match(root.querySelector('#wifi-survey').textContent, /Busy time[\s\S]*23[.,]2%/);
   assert.match(root.querySelector('#ble-count').textContent, /4/);
   assert.equal(root.querySelectorAll('img').length, 0);
   const cursor = root.querySelector('#bin');
@@ -1487,7 +1487,7 @@ test('survey and overview keep a kilohertz offset below the normal display preci
   iface.survey[0].frequency_mhz = 915.005;
   const { root } = mount(t, () => snapshot);
   await tick();
-  for (const id of ['wifi-busy-label', 'wifi-survey', 'overview-wifi-bars']) {
+  for (const id of ['wifi-frequency', 'wifi-survey', 'overview-wifi-bars']) {
     assert.match(root.getElementById(id).textContent, /915[.,]005 MHz/);
   }
 });
@@ -1547,7 +1547,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   assert.equal(root.activeElement.id, 'wifi-title');
   assert.equal(select.value, 'Home Assistant:radio-2');
   assert.equal([...select.options].filter(o => o.text.includes('Cache unavailable')).length, 2);
-  assert.match(get('wifi-empty').textContent, /cache unavailable.*separately/);
+  assert.match(get('wifi-empty').textContent, /No saved list of nearby access points/);
   assert.match(get('wifi-survey').textContent, /-89/);
   get('tab-overview').click();
   get('go-sources').click();
@@ -1714,6 +1714,45 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   assert.deepEqual(values(), Array(4).fill('No report'));
 });
 
+test('Channel details follow partial readings and clear when the frequency cannot be trusted', async t => {
+  const iface = { name: 'adapter', state: 'unavailable', channels: [], survey: [] };
+  const source = { id: 'relay', state: 'unavailable', interfaces: [iface] };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const show = async fields => {
+    iface.survey = [{ frequency_mhz: 2412, ...fields }];
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  const busy = { busy_pct: 25, busy_ms: 1, active_ms: 4 };
+  const meter = get('busy-meter');
+  await show(busy);
+  assert.equal(get('survey').textContent.match(/%/g).length, 1);
+  assert.equal(meter.getAttribute('aria-labelledby'), 'wifi-frequency wifi-busy-label');
+  assert.equal(get('busy-label').textContent, 'Busy time');
+  assert.equal(get('noise').hidden, true);
+  await show({ noise_dbm: -90 });
+  assert.equal(get('noise-value').textContent, '-90 dBm');
+  assert.equal(meter.value, 0);
+  assert.equal(meter.hasAttribute('aria-valuetext'), false);
+  assert.doesNotMatch(get('survey').textContent, /%|ms active/);
+  for (const frequency_mhz of [null, 99, 2412.0001, 100001, '2412']) {
+    await show({ ...busy, frequency_mhz, noise_dbm: -90 });
+    assert.equal(get('survey').hidden, true);
+    assert.equal(get('survey').textContent.trim(), '');
+    assert.equal(get('busy-viz').hidden, true);
+    assert.equal(get('airtime').hidden, true);
+  }
+  await show({ busy_pct: 0 });
+  assert.equal(get('busy-value').textContent, '0%');
+  assert.equal(get('interval').hidden, true);
+  source.state = 'stale';
+  await show(busy);
+  assert.equal(get('survey').textContent.trim(), '');
+  assert.equal(meter.hasAttribute('aria-valuetext'), false);
+});
+
 test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoints', async t => {
   const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [] };
   const source = { id: 'relay', state: 'waiting', interfaces: [iface] };
@@ -1745,7 +1784,7 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   await show({ busy_pct: 0, busy_ms: 1, active_ms: 10000, noise_dbm: -89 });
   assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
   assert.equal(meter.hasAttribute('aria-valuetext'), false);
-  assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
+  assert.match(root.querySelector('#wifi-survey').textContent, /No busy time reported[\s\S]*-89/);
 });
 
 test('expired Wi-Fi sources stay distinct from removed interfaces and healthy caches', async t => {
@@ -2089,7 +2128,7 @@ test('channel survey explanations follow the selected adapter and clear on expir
     iface.survey_issue = issue;
     await update();
     assert.equal(status.hidden, true);
-    assert.equal(status.textContent, '');
+    assert.equal(status.textContent.trim(), '');
   }
   iface.survey_issue = 'denied';
   source.state = 'stale';
@@ -2098,7 +2137,7 @@ test('channel survey explanations follow the selected adapter and clear on expir
   source.state = 'fresh';
   iface.survey = [{frequency_mhz: 2412, busy_pct: 0, noise_dbm: -90}];
   await update();
-  assert.match(status.textContent, /0% busy/);
+  assert.match(status.textContent, /Busy time[\s\S]*0%/);
   assert.doesNotMatch(status.textContent, /denied/);
 });
 
@@ -2108,14 +2147,14 @@ test('a denied AP dump can still supply an operating-channel survey', async t =>
   const source = { ...local, state: 'unavailable', count: null, interfaces: [iface] };
   const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
   await tick();
-  assert.match(root.querySelector('#wifi-survey').textContent, /Operating channel.*23[.,]2% busy/);
+  assert.match(root.querySelector('#wifi-survey').textContent, /Operating channel[\s\S]*Busy time[\s\S]*23[.,]2%/);
   assert.equal(root.querySelector('#wifi-channel-viz').hidden, true);
   assert.equal(root.querySelector('#go-sources').textContent, 'View Wi-Fi');
   iface.survey = [{ frequency_mhz: 2412, noise_dbm: -95, busy_pct: 101 }];
   root.querySelector('#refresh').click();
   await tick();
   assert.equal(root.querySelector('#wifi-busy-viz').hidden, true);
-  assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-95/);
+  assert.match(root.querySelector('#wifi-survey').textContent, /No busy time reported[\s\S]*-95/);
 });
 
 test('busy counter explanations expire and never substitute for a percentage', async t => {
@@ -2129,7 +2168,7 @@ test('busy counter explanations expire and never substitute for a percentage', a
     ['baseline', /second busy time/], ['gap', /comparison window/],
     ['no_active_time', /No new active/], ['channel_changed', /Channel changed/],
     ['counters_decreased', /Counters decreased/], ['invalid_interval', /Inconsistent/],
-    ['unknown_identity', /stable interface ID/], ['__proto__', /busy time not reported/],
+    ['unknown_identity', /stable interface ID/], ['__proto__', /No busy time reported/],
   ]) {
     survey.busy_issue = code;
     root.querySelector('#refresh').click();
@@ -2142,7 +2181,7 @@ test('busy counter explanations expire and never substitute for a percentage', a
   source.state = 'stale';
   root.querySelector('#refresh').click();
   await tick();
-  assert.equal(status.textContent, '');
+  assert.equal(status.textContent.trim(), '');
 });
 
 test('Wi-Fi draws cached channel counts and measured busy time on separate scales', async t => {
@@ -5424,7 +5463,7 @@ test('Home Assistant number preferences stay local to each panel and preserve ra
   ]) {
     panel.setViewer(adminViewer, true, profile(style, language));
     assert.equal(get('peak-freq').textContent, freq + ' MHz');
-    assert.ok(get('wifi-survey').textContent.includes(busy + '% busy'));
+    assert.ok(get('wifi-busy-meter').getAttribute('aria-valuetext').includes(busy + '% busy'));
     assert.equal(path(), original);
     assert.equal(other.root.getElementById('peak-freq').textContent, '2437.02 MHz');
   }

@@ -884,8 +884,10 @@
       td:first-child { overflow-wrap: anywhere; }
       .ap-meter { height: 3px; min-width: 18px; background: var(--wash); margin-top: 3px; }
       .ap-meter span { display: block; height: 3px; background: var(--wave); }
-      .channel-plot, .busy-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
+      .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
+      #wifi-survey { display: grid; gap: 8px; }
+      #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
       .bar-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 6px; border-top: 1px solid var(--line); }
@@ -1243,7 +1245,17 @@
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
-          <p id="wifi-survey" class="muted subtle" style="margin-top:12px" hidden></p>
+          <div id="wifi-survey" class="channel-plot" hidden>
+            <h3 id="wifi-frequency"></h3>
+            <div id="wifi-busy-viz" class="busy-plot" hidden>
+              <label for="wifi-busy-meter" id="wifi-busy-label"></label>
+              <meter id="wifi-busy-meter" aria-labelledby="wifi-frequency wifi-busy-label" min="0" max="100" value="0"></meter>
+              <span id="wifi-busy-value" class="numeric"></span>
+            </div>
+            <p id="wifi-interval" class="muted subtle" hidden></p>
+            <div id="wifi-noise" hidden><span id="wifi-noise-label"></span><span id="wifi-noise-value" class="numeric"></span></div>
+            <p id="wifi-survey-issue" class="muted subtle" hidden></p>
+          </div>
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
             <figcaption><div><h3 id="wifi-airtime-title">Adapter airtime</h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
             <ul id="wifi-airtime-bars" class="bar-list"></ul>
@@ -1257,10 +1269,6 @@
             <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Access point counts don’t tell you how busy a channel is or how strong the signals are.</p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
-          <div id="wifi-busy-viz" class="busy-plot" hidden>
-            <label for="wifi-busy-meter" id="wifi-busy-label">Reported busy time</label>
-            <meter id="wifi-busy-meter" min="0" max="100" value="0"></meter><span id="wifi-busy-value" class="numeric"></span>
-          </div>
           <p id="wifi-scale" class="muted" hidden>Scores out of 100 vary by adapter. Compare scores from the same adapter only. The number in parentheses counts reports on each scale.</p>
           <div class="scroller" id="wifi-table" tabindex="0" aria-label="Wi-Fi cache observations by channel" hidden>
             <table><thead><tr><th scope="col">Band · channel</th><th scope="col">APs</th><th scope="col">Median signal</th><th scope="col">Peak signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
@@ -1556,13 +1564,14 @@
     const label = rate > 0 && rate < .001 ? '<' + fmt.busy(.001)
       : rate > 99.999 && rate < 100 ? '>' + fmt.busy(99.999)
       : fmt.busy(rate);
-    let detail = label + '% busy';
+    let interval = '';
     if ('active_ms' in survey || 'busy_ms' in survey) {
       const { active_ms: active, busy_ms: busy } = survey;
       if (!boundedInt(active, 1, 0xffffffff) || !boundedInt(busy, 0, active) || 100 * busy / active !== rate) return null;
-      detail += ' · ' + fmt.num(busy) + ' ms busy of ' + fmt.num(active) + ' ms active';
+      interval = fmt.num(busy) + ' ms busy of ' + fmt.num(active) + ' ms active';
     }
-    return { label: label + '%', detail, rate };
+    const detail = label + '% busy' + (interval ? ' · ' + interval : '');
+    return { label: label + '%', detail, interval, rate };
   }
   const linkRows = report => report?.state === 'checked' && Array.isArray(report.links) ? report.links.slice(0, 4) : [];
   function stationReports(data) {
@@ -1689,12 +1698,17 @@
     if (row.backend !== 'iw' && row.survey_issue === 'imprecise_frequency') return '';
     return surveyIssues.get(row.survey_issue) ?? '';
   }
+  function operatingSurvey(observed) {
+    if (!['fresh', 'waiting', 'unavailable'].includes(observed.state) || observed.survey?.length !== 1) return;
+    const reading = observed.survey[0];
+    const frequency = reading?.frequency_mhz;
+    if (Number.isFinite(frequency) && frequency >= 100 && frequency <= 100000 &&
+        Math.round(frequency * 1000) / 1000 === frequency) return reading;
+  }
+
   function wifiNoise(fmt, survey) {
-    const frequency = survey?.frequency_mhz;
     const value = survey?.noise_dbm;
-    if (!Number.isFinite(frequency) || frequency < 100 || frequency > 100000 ||
-        Math.round(frequency * 1000) / 1000 !== frequency ||
-        !Number.isFinite(value) || value < -127 || value > 0) return null;
+    if (!Number.isFinite(value) || value < -127 || value > 0) return null;
     return (value < 0 && value > -0.000001 ? '>' + fmt.fine(-0.000001) : fmt.fine(value)) + ' dBm';
   }
 
@@ -1707,7 +1721,7 @@
     })) : [{ key: node.id, sourceId: node.id, label: node.id, state: node.state,
       measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
-      const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
+      const survey = operatingSurvey(observed);
       const measuredBusy = wifiBusy(fmt, survey);
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
@@ -3620,6 +3634,31 @@
       for (let i = preview; i < items.length; i++) items[i].hidden = !open;
     }
 
+    #wifiSurvey(observed) {
+      const survey = observed?.surveyReading;
+      const busy = observed?.measuredBusy;
+      const noise = observed?.noiseLabel;
+      const issue = survey ? '' : surveyIssue(observed);
+      this.$('wifi-survey').hidden = !survey && !issue;
+      this.$('wifi-frequency').hidden = !survey;
+      this.#text('wifi-frequency', survey ? 'Operating channel · ' + this.#fmt.fine(survey.frequency_mhz) + ' MHz' : '');
+      this.$('wifi-busy-viz').hidden = !busy;
+      const meter = this.$('wifi-busy-meter');
+      meter.value = busy?.rate ?? 0;
+      if (busy) meter.setAttribute('aria-valuetext', busy.detail);
+      else meter.removeAttribute('aria-valuetext');
+      this.#text('wifi-busy-label', busy ? 'Busy time' : '');
+      this.#text('wifi-busy-value', busy?.label ?? '');
+      const interval = busy ? busy.interval : survey ? busyIssues.get(survey.busy_issue) ?? 'No busy time reported.' : '';
+      this.$('wifi-interval').hidden = !interval;
+      this.#text('wifi-interval', interval);
+      this.$('wifi-noise').hidden = !noise;
+      this.#text('wifi-noise-label', noise ? 'Noise floor' : '');
+      this.#text('wifi-noise-value', noise ?? '');
+      this.$('wifi-survey-issue').hidden = !issue;
+      this.#text('wifi-survey-issue', issue);
+    }
+
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? [])) {
       const observers = model.adapters;
       const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
@@ -3648,8 +3687,7 @@
         : observed?.radioTiming ? 'No scan requested.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
-      const survey = observed?.surveyReading;
-      const measuredBusy = observed?.measuredBusy;
+      this.#wifiSurvey(observed);
       const airtime = observed?.airtime;
       this.$('wifi-airtime').hidden = !airtime;
       this.#text('wifi-airtime-note', airtime ? this.#fmt.num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
@@ -3658,9 +3696,6 @@
       this.$('wifi-radio').hidden = !timing;
       this.#text('wifi-radio-note', timing ? this.#fmt.num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio.' : '');
       this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(this.#fmt, timing) : []));
-      const issue = surveyIssue(observed);
-      this.$('wifi-survey').hidden = !survey && !issue;
-      this.#text('wifi-survey', survey ? `Operating channel · ${this.#fmt.fine(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${observed.noiseLabel ? `${observed.noiseLabel} noise` : 'noise not reported'}` : issue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
@@ -3672,17 +3707,11 @@
         : observed?.state === 'waiting' ? 'No recent Wi-Fi results.' + (method ? '' : ' Home Assistant waits for updates without starting a scan.')
         : observed?.state === 'fresh' ? 'This report doesn’t say how many access points are on each channel.'
         : observed?.name && observed.state === 'unavailable'
-          ? 'Access-point cache unavailable for this source.' + (survey ? ' Channel measurements are reported separately.' : '')
+          ? 'No saved list of nearby access points.'
         : observed ? `${stateName(observed.state)}. No current cached access-point data.`
         : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);
-      this.$('wifi-busy-viz').hidden = !measuredBusy;
-      const meter = this.$('wifi-busy-meter');
-      meter.value = measuredBusy?.rate ?? 0;
-      if (measuredBusy) meter.setAttribute('aria-valuetext', measuredBusy.detail);
-      else meter.removeAttribute('aria-valuetext');
-      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${this.#fmt.fine(survey.frequency_mhz)} MHz` : 'Adapter busy time');
-      this.#text('wifi-busy-value', measuredBusy?.label ?? '');
+      this.$('wifi-empty').classList.toggle('empty', !observed?.surveyReading);
       const top = observed?.top ?? [];
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? 'The chart shows the 12 channels with the most access points in the saved scan. The table lists them all.' : 'Access point counts don’t tell you how busy a channel is or how strong the signals are.');

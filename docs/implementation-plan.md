@@ -1013,6 +1013,12 @@ missing saved results and a current count without chart history.
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.
 
+The Wi-Fi inspector groups busy time, the measured interval and noise floor
+under one frequency. A missing access-point list leaves those readings visible.
+An invalid frequency clears all channel measurements together. The meter
+uses the visible frequency and label for its accessible name and includes
+the exact durations when available ([WAI meter guidance](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)).
+
 Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
 as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).
 The last packet, beacon average, acknowledgements and receive chains stay

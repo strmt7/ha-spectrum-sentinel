@@ -1574,6 +1574,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   detail.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   if (!fits(document.documentElement) || !fits(detail) || !fits(root.querySelector('#wifi-busy-viz')) ||
+      detail.textContent.split('%').length !== 2 || detail.textContent.split('MHz').length !== 2 ||
+      meter.getBoundingClientRect().bottom > root.querySelector('#wifi-empty').getBoundingClientRect().top ||
       !detail.textContent.includes('1 ms busy') || !detail.textContent.includes('ms active') ||
       !/0[.,]01%/.test(root.querySelector('#wifi-busy-value').textContent) ||
       !meter.getAttribute('aria-valuetext')?.includes('1 ms busy') ||
@@ -2471,7 +2473,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
           return root.activeElement?.id === 'wifi-title' &&
             root.querySelector('#wifi-observer').textContent === 'Home Assistant / Radio 2' &&
-            root.querySelector('#wifi-empty').textContent.includes('cache unavailable') &&
+            root.querySelector('#wifi-empty').textContent.includes('No saved list of nearby access points') &&
             root.querySelector('#wifi-survey').textContent.includes('-89') &&
             document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
         """,
