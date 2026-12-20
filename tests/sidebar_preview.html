@@ -336,7 +336,8 @@
     // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
     panel.hass = { user: { id: 'fixture', is_admin: true },
-      ...(mode === 'review' ? { locale: { language: 'en-US', time_format: '24', time_zone: 'server' },
+      ...(mode === 'review' ? { locale: { language: 'en-US', time_format: '24', time_zone: 'server',
+        date_format: 'custom', date_format_custom: 'YYYY-MM-DD' },
         config: { time_zone: 'Asia/Kathmandu' } } : {}),
       themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
       if (mode === 'review' && type.endsWith('/export_rise')) return {

@@ -24,6 +24,48 @@
   const SVG = 'http://www.w3.org/2000/svg';
   const nformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
   const fformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
+  const dateFields = { D: 'day', M: 'month', Y: 'year' };
+
+  function customDate(pattern, language, timeZone) {
+    if (typeof pattern !== 'string' || pattern.length > 64) return;
+    const tokens = pattern.match(/YYYY|YY|MM?|DD?|[-/. ]+/g);
+    if (!tokens || tokens.join('') !== pattern) return;
+    const fields = tokens.filter(token => dateFields[token[0]]);
+    if (fields.length !== 3 || new Set(fields.map(token => token[0])).size !== 3) return;
+    // A combined date formatter can override the width of individual fields.
+    const parts = tokens.map(token => {
+      const field = dateFields[token[0]];
+      if (!field) return token;
+      const style = token.length === 2 ? '2-digit' : 'numeric';
+      const formatter = new Intl.DateTimeFormat(language, { timeZone, [field]: style });
+      return date => formatter.formatToParts(date).find(part => part.type === field)?.value;
+    });
+    return date => {
+      const values = parts.map(part => typeof part === 'string' ? part : part(date));
+      return values.includes(undefined) ? undefined : values.join('');
+    };
+  }
+
+  function profileDate(order, pattern, language, timeZone) {
+    const numeric = new Intl.DateTimeFormat(order === 'system' ? undefined : language,
+      { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });
+    if (order === 'custom') {
+      const custom = customDate(pattern, language, timeZone);
+      if (custom) return date => custom(date) ?? numeric.format(date);
+    }
+    if (!['DMY', 'MDY', 'YMD'].includes(order)) return numeric.format;
+    const fields = Array.from(order, key => dateFields[key]);
+    return date => {
+      const parts = numeric.formatToParts(date);
+      const values = fields.map(field => parts.find(part => part.type === field)?.value);
+      if (values.includes(undefined)) return numeric.format(date);
+      const separator = parts.find(part => part.type === 'literal')?.value ?? '/';
+      const last = parts.at(-1);
+      const suffix = last.type === 'literal' && !(language === 'bg' && order === 'YMD') ? last.value : '';
+      return values.join(separator) + suffix;
+    };
+  }
+
   // Keep the clock local to this panel. Home Assistant can replace hass on every state change.
   class PanelClock {
     configure(hass) {
@@ -32,15 +74,19 @@
       const local = locale?.time_zone === 'local';
       const language = locale?.language;
       const format = locale?.time_format;
+      const order = locale?.date_format;
+      const pattern = order === 'custom' ? locale.date_format_custom : undefined;
       if (this.short && server === this.server && local === this.local &&
-          language === this.language && format === this.format) return false;
+          language === this.language && format === this.format &&
+          order === this.order && pattern === this.pattern) return false;
+      this.order = order;
+      this.pattern = pattern;
       this.server = server;
       this.local = local;
       this.language = language;
       this.format = format;
       const time = { hour: '2-digit', minute: '2-digit', second: '2-digit',
         hourCycle: format === '24' ? 'h23' : format === '12' ? 'h12' : undefined };
-      const date = { year: 'numeric', month: 'short', day: 'numeric' };
       const system = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions();
       if (format === 'system') time.hourCycle = system.hourCycle;
       // A raw offset from a WebView cannot describe past daylight-saving changes.
@@ -60,18 +106,22 @@
         time.timeZone = 'UTC';
         this.short = new Intl.DateTimeFormat(lang, time);
       }
-      const stamp = { ...time, ...date, timeZoneName: 'shortOffset' };
-      this.dated = new Intl.DateTimeFormat(lang, stamp);
-      this.precise = new Intl.DateTimeFormat(lang, { ...stamp, fractionalSecondDigits: 3 });
+      const date = profileDate(order, pattern, lang, time.timeZone);
+      const dated = options => {
+        const clock = new Intl.DateTimeFormat(lang, { ...time, timeZoneName: 'shortOffset', ...options });
+        return instant => date(instant) + ', ' + clock.format(instant);
+      };
+      this.dated = dated();
+      this.precise = dated({ fractionalSecondDigits: 3 });
       return true;
     }
 
     stamp(at, formatter = this.dated, fallback = '—') {
       if (!Number.isFinite(at) || Math.abs(at) > 8640000000000) return fallback;
-      return formatter.format(new Date(at * 1000));
+      return formatter(new Date(at * 1000));
     }
 
-    time = at => this.stamp(at, this.short);
+    time = at => this.stamp(at, this.short.format);
   }
   const num = value => Number.isFinite(value) ? nformat.format(value) : '—';
   const mhz = hz => Number.isFinite(hz) ? `${fformat.format(hz / 1e6)} MHz` : '—';
@@ -3898,7 +3948,7 @@
 
     #reviewTimes() {
       for (const node of this.$('context-review').querySelectorAll('time[datetime]')) {
-        node.textContent = this.#clock.precise.format(new Date(node.dateTime));
+        node.textContent = this.#clock.precise(new Date(node.dateTime));
       }
       const state = this.#exportState;
       if (state?.url || state?.pending) {

@@ -1896,8 +1896,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const box = section.getBoundingClientRect();
   if (root.activeElement !== root.querySelector('#evidence-save') ||
-      !section.querySelector('time').textContent.includes('13:44:48.000 GMT+5:45') ||
-      !root.querySelector('#evidence-status').textContent.includes('13:44:48 GMT+5:45') ||
+      !section.querySelector('time').textContent.includes('2027-01-15, 13:44:48.000 GMT+5:45') ||
+      !root.querySelector('#evidence-status').textContent.includes('2027-01-15, 13:44:48 GMT+5:45') ||
       !section.textContent.includes('Received after detection') || section.querySelectorAll('li').length !== 2 ||
       box.left < 0 || box.right > innerWidth || section.scrollWidth > section.clientWidth + 1 ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Invalid review layout');

@@ -1113,8 +1113,12 @@ The panel follows the [Home Assistant profile](https://www.home-assistant.io/doc
 for local or server time and 12/24-hour display. As in the
 [frontend time zone resolver](https://github.com/home-assistant/frontend/blob/d9abfed1477585610483fc77f96560705a6c6747/src/common/datetime/resolve-time-zone.ts#L25-L28),
 the server zone is the fallback when the device reports only an offset.
-The panel uses browser internationalization for localized dates. It does
-not interpret custom date patterns. An unsupported server zone falls back to UTC. Event timestamps show
+The panel follows the [profile’s date order](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/common/datetime/format_date.ts#L60-L114).
+Where the frontend supplies a [custom date pattern](https://github.com/home-assistant/frontend/blob/d9abfed1477585610483fc77f96560705a6c6747/src/common/datetime/format_date.ts#L58-L137),
+it accepts one year, month and day with optional spaces, dots, slashes or
+hyphens. Invalid patterns and patterns longer than 64 characters fall back
+to the language’s date format. An unsupported server zone falls back to UTC.
+Event timestamps show
 the offset at the time of each reading so a repeated hour stays distinct.
 Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
 the clock leaves the saved file, selected frequency and snapshot age intact.

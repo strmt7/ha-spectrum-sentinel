@@ -5316,6 +5316,64 @@ test('changing clock preferences cannot extend or revive a stale snapshot', asyn
   assert.match(root.getElementById('rises-rows').textContent, /GMT\+5:45/);
 });
 
+test('date preferences follow the server calendar across midnight without replacing an open review', async t => {
+  const measured = Date.parse('2026-12-31T18:14:59.875Z') / 1000;
+  const rise = { ...exportRise, measured_at: measured, received_at: measured + .25,
+    unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const file = { ...exportFile, rise, exported_at: measured + 1, context_review: { at_detection: [], at_export: [] } };
+  const { dom, root, requests, setViewer } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...live, at: file.exported_at, recent_rises: [rise] } : file, {}, false, 'events');
+  dom.window.URL.createObjectURL = () => 'blob:dates';
+  dom.window.URL.revokeObjectURL = () => {};
+  const profile = (order, pattern, language = 'en-US') => setViewer(adminViewer, true, {
+    locale: { date_format: order, date_format_custom: pattern, time_zone: 'server', time_format: '24', language },
+    config: { time_zone: 'Asia/Kathmandu' },
+  });
+  const get = id => root.getElementById(id);
+  profile('custom', 'YYYY-MM-DD');
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  await tick();
+  const review = get('context-review');
+  const [first, second, opened] = review.querySelectorAll('time');
+  assert.equal(first.textContent, '2026-12-31, 23:59:59.875 GMT+5:45');
+  assert.equal(second.textContent, '2027-01-01, 00:00:00.125 GMT+5:45');
+  const utc = review.querySelector('details').textContent;
+  assert.match(utc, /Received 2026-12-31 18:15:00.125 UTC/);
+  const slider = get('event-bin');
+  slider.focus();
+  for (const [order, pattern, previous, next] of [
+    ['DMY', undefined, '31/12/2026', '1/1/2027'],
+    ['MDY', undefined, '12/31/2026', '1/1/2027'],
+    ['YMD', undefined, '2026/12/31', '2027/1/1'],
+    ['custom', 'D.M.YY', '31.12.26', '1.1.27'],
+    ['custom', 'DD / MM / YYYY', '31 / 12 / 2026', '01 / 01 / 2027'],
+    ['custom', 'YYYYMMDD', '20261231', '20270101'],
+  ]) {
+    profile(order, pattern);
+    assert.ok(first.textContent.startsWith(previous + ', '));
+    assert.ok(second.textContent.startsWith(next + ', '));
+    assert.ok(opened.textContent.startsWith(next + ', '));
+    assert.ok(get('rises-rows').firstElementChild.cells[0].textContent.startsWith(previous + ', '));
+    assert.ok(get('evidence-status').textContent.includes(previous + ', '));
+    assert.ok(root.querySelector('.prepare-evidence').getAttribute('aria-label').includes(previous + ', '));
+  }
+  profile('language', undefined, 'de-DE');
+  assert.match(first.textContent, /^31\.12\.2026, /);
+  profile('system', undefined, 'de-DE');
+  const system = new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Kathmandu' });
+  assert.ok(first.textContent.startsWith(system.format(measured * 1000) + ', '));
+  for (const pattern of [undefined, 7, '', 'DD-MM', 'DD.MM.DD', 'YYYY-M-D-Y', 'YYYY/MM/DD<img>', ' '.repeat(64) + 'YYMMDD']) {
+    profile('custom', pattern);
+    assert.match(first.textContent, /^12\/31\/2026, /);
+  }
+  assert.equal(review.querySelector('img'), null);
+  assert.equal(review.querySelector('details').textContent, utc);
+  assert.equal(root.activeElement, slider);
+  assert.equal(get('evidence-save').getAttribute('href'), 'blob:dates');
+  assert.equal(requests.length, 2);
+});
+
 test('event review distinguishes the repeated hour and keeps the selected bin through clock changes', async t => {
   const measured = Date.parse('2026-11-01T05:30:00.125Z') / 1000;
   const rise = { ...exportRise, measured_at: measured, received_at: measured + 3600,
