@@ -3348,6 +3348,52 @@ test('shows peak hold and known coverage gaps independently of the sustained ale
   assert.doesNotMatch(root.querySelector('#bin').getAttribute('aria-valuetext'), /peak/);
 });
 
+test('survey picks use measured widths, preserve the cursor in gaps and clear on source loss', async t => {
+  const timers = controlTimers(t);
+  let sweep = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 100e6,
+    covered_hz: 7e6, bands_hz: [[90e6, 95e6], [98e6, 100e6]],
+    segments: [[90e6, 94e6, empty.at, [-46]], [94e6, 95e6, empty.at, [-62, -64]],
+      [98e6, 100e6, empty.at, [-73, -55]]] };
+  const { root, requests } = mount(t, () => ({ ...empty, sweep }), {}, false, 'surveys');
+  await tick();
+  const get = id => root.getElementById('sweep-' + id);
+  const chart = get('chart'), slider = get('bin'), hint = get('gap-key');
+  chart.getScreenCTM = () => ({ inverse: () => ({}) });
+  chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
+  const click = x => chart.dispatchEvent(new dom.window.MouseEvent('click', { clientX: x, clientY: 48 }));
+  click(747);
+  assert.equal(slider.value, '4');
+  click(320); // About 93.93 MHz, closer to the next center but still inside the wide bin.
+  assert.match(slider.getAttribute('aria-valuetext'), /92 MHz.*-46 dBFS.*4 MHz wide/);
+  assert.equal(root.activeElement, slider);
+  click(326);
+  assert.match(get('reading').textContent, /94.25 MHz.*-62 dBFS/);
+  const before = get('reading').textContent;
+  click(501);
+  assert.match(hint.textContent, /95 MHz and 98 MHz.*hasn’t moved/);
+  assert.equal(get('reading').textContent, before);
+  assert.equal(requests.length, 1);
+  await timers.advance(1);
+  assert.match(hint.textContent, /95 MHz and 98 MHz/);
+  slider.value = '2';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  assert.match(hint.textContent, /Stripes/);
+  click(501);
+  get('band').value = '0';
+  get('band').dispatchEvent(new dom.window.Event('change'));
+  assert.ok(hint.hidden);
+  assert.equal(hint.textContent, '');
+  click(747);
+  assert.match(get('reading').textContent, /94.75 MHz.*-64 dBFS/);
+  sweep = null;
+  await timers.advance(1);
+  assert.equal(chart.onclick, null);
+  assert.ok(get('guide').hidden);
+  assert.equal(get('guide').textContent, '');
+  assert.equal(chart.childElementCount, 0);
+  assert.equal(get('reading').textContent, '');
+});
+
 test('draws only measured sweep intervals and can zoom to a band', async t => {
   const overview = { id: 'wideband', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 3, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 4e6, band_count: 2, bin_count: 4 };
   const survey = { ...overview, peak_db: -60, peak_hz: 111.5e6, bands_hz: [[90e6, 92e6], [110e6, 112e6]], segments: [[90e6, 92e6, empty.at - 3, [-82, -76]], [110e6, 112e6, empty.at, [-70, -60]]] };
@@ -3400,7 +3446,16 @@ test('overlapping survey segments retain the exact bin through isolation, pollin
     slider.dispatchEvent(new dom.window.Event('input'));
   };
   const button = get('isolate');
+  const chart = get('chart');
+  chart.getScreenCTM = () => ({ inverse: () => ({}) });
+  chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
+  const pick = clientY => chart.dispatchEvent(new dom.window.MouseEvent('click', { clientX: 308, clientY }));
   assert.equal(get('overlap').hidden, false);
+  assert.match(text('guide'), /overlap/);
+  pick(71);
+  assert.match(text('reading'), /91.5 MHz · -51 dBFS.*Segment 1 of 2/);
+  pick(30);
+  assert.match(text('reading'), /91.5 MHz · -40 dBFS.*Segment 2 of 2/);
   assert.match(text('reading'), /91.5 MHz · -40 dBFS.*Segment 2 of 2/);
   move(1);
   assert.match(text('reading'), /91.5 MHz · -51 dBFS.*Segment 1 of 2/);
@@ -3412,6 +3467,10 @@ test('overlapping survey segments retain the exact bin through isolation, pollin
   assert.equal(text('peak'), '-51 dBFS · 91.5 MHz');
   assert.match(text('time'), /5 s ago/);
   assert.equal(text('coverage'), 'Segment 1 of 2');
+  assert.doesNotMatch(text('guide'), /overlap/);
+  pick(30);
+  assert.match(text('reading'), /91.5 MHz · -51 dBFS.*Segment 1 of 2/);
+  button.focus();
   move(2);
   button.click();
   assert.equal(slider.value, '3');

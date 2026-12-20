@@ -758,6 +758,52 @@ return [root.activeElement === slider, slider.value, slider.getAttribute('aria-v
     return result[2]
 
 
+def check_survey_picks(post, width):
+    """Select a wide bin next to a narrow one, then inspect an unmeasured gap."""
+    pointer = pick_chart(post, width, "sweep-chart", 17.25 / 22)
+    for gap in (False, True):
+        if gap:
+            pick_chart(post, width, "sweep-chart", 0.5)
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById('sweep-' + id);
+const hint = get('gap-key');
+return [get('chart').dataset.hit, get('bin').value, get('reading').textContent,
+        hint.textContent, root.activeElement === get('bin'), hint.scrollWidth <= hint.clientWidth + 1];
+""",
+                "args": [],
+            },
+        )
+        hit, index, reading, note, focused, fits = result
+        if not hit or index != "10" or "108 MHz · -68 dB relative" not in reading:
+            raise AssertionError(f"{pointer} missed the 2 MHz survey bin: {result}")
+        if gap:
+            if "98 MHz and 106 MHz" not in note or not fits:
+                raise AssertionError(f"Unmeasured range missing or clipped: {result}")
+        elif not focused or "Stripes" not in note:
+            raise AssertionError(f"Lost survey controls: {result}")
+    pick_chart(post, width, "sweep-chart", 16.25 / 22)
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('sweep-bin') &&
+  root.getElementById('sweep-reading').textContent.includes('106.25 MHz') &&
+  root.getElementById('sweep-gap-key').textContent.includes('Stripes');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Selecting a narrow bin did not restore survey controls")
+    print(
+        f"PASS: {pointer} selected unequal survey bins and preserved a gap at {width}px"
+    )
+
+
 def check_spectrum_picks(post, width):
     """Column 45 contains bins 67 and 68. In report 15, bin 68 is stronger."""
     pointer = pick_chart(post, width, "waterfall", 45.5 / 128, 14.5 / 28)
@@ -1713,6 +1759,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 SURVEY = """
 const next = arguments[arguments.length - 1];
+const desktop = arguments[0] === 1360;
 const panel = loadFixture('survey', true);
 const root = panel.shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -1756,7 +1803,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !get('unit').textContent.includes('source-specific scale') ||
       body.left < 0 || body.right > innerWidth || body.top < 40 || body.bottom > innerHeight ||
       document.documentElement.scrollWidth > innerWidth + 1 ||
-      parseFloat(getComputedStyle(document.documentElement).fontSize) < 20)
+      (!desktop && parseFloat(getComputedStyle(document.documentElement).fontSize) < 20))
     throw Error('Survey coverage, selection or layout: ' + JSON.stringify(body));
   next('ok');
 })().catch(err => next(String(err)));
@@ -2163,6 +2210,10 @@ def exercise(root, session, output):
             print(f"PASS: {name} at {width}×{height}", flush=True)
         if name == "spectrum-desktop":
             check_spectrum_picks(post, width)
+            result = post("/execute/async", {"script": SURVEY, "args": [width]})
+            if result != "ok":
+                raise AssertionError(result)
+            check_survey_picks(post, width)
         if mode == "sensors":
             result = post(
                 "/execute/sync",
@@ -2507,6 +2558,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if result != "ok":
         raise AssertionError(result)
     (output / "survey-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    check_survey_picks(post, 320)
     press_key(post, "\ue011")
     if not post(
         "/execute/sync",
@@ -2614,6 +2666,22 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Missing second segment at the shared frequency")
+    for vertical, power in ((0.4, "-51"), (0.125, "-40")):
+        pick_chart(post, 320, "sweep-chart", 0.375, vertical)
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('sweep-bin') &&
+  root.getElementById('sweep-reading').textContent.includes('91.5 MHz · ' + arguments[0] + ' dBFS');
+""",
+                "args": [power],
+            },
+        ):
+            raise AssertionError(
+                "Touch missed the selected trace at a shared frequency"
+            )
     press_key(post, "\ue012")  # Left selects the other reading at 91.5 MHz.
     press_key(post, "\ue004")
     for step, isolated in enumerate((False, True, False)):

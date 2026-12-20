@@ -1189,6 +1189,14 @@ touch and mouse input. See [Keysight’s trace time markers](https://helpfiles.k
 now distinguish narrow live spacing and mixed survey grids.
 [Survey segment isolation](evidence/ux-1/README.md#overlapping-survey-segments)
 preserves coincident readings through keyboard zoom and return.
+Select a survey trace to inspect a measured frequency. The panel first
+checks which bins cover the frequency, then chooses the closest power
+level where segments overlap. Equal distances favor the current bin.
+Selecting a striped gap names the unmeasured range and leaves the cursor
+in place. The [browser checks](../tests/sidebar_browser.py) cover unequal
+bin widths, gaps and two different readings at 91.5 MHz. See
+[Highcharts on matching overlapping points](https://api.highcharts.com/highcharts/series.line.findNearestPointBy)
+and [ONS guidance on missing data](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart).
 Keep UX-1 open for the
 [first-use observation exercise](evidence/ux-1/README.md) with a new user.
 Use the [hardware review](evidence/competitive-review/README.md) to scope
