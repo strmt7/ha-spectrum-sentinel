@@ -1018,6 +1018,11 @@ Check the DOM tests and the hosted activity cursor exercise at both widths.
 Live spectrum compares the selected mean with the baseline for that bin.
 The hosted keyboard exercise returns to the peak frequency while keeping
 the historical report pinned. No comparison is applied to an older report.
+The receiver warning opens the exact missing or overdue ID from any tab.
+The hosted keyboard check opens **Studio** while **studio** is reporting,
+then switches to an overdue receiver without leaving **Live spectrum**.
+The [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+names unavailable IDs separately from the action buttons.
 The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. **Close review**

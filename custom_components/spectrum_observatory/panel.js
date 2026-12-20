@@ -516,6 +516,12 @@
       .strip[data-tone='warning'] strong::before { background: var(--alert); }
       #signal-detail, #as-of { font-size: .83rem; }
       #signal-detail { margin-top: 2px; overflow-wrap: anywhere; }
+      #receiver-actions, .receiver-watch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+      #receiver-absent { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #receiver-actions:empty { display: none; }
+      #receiver-actions { min-width: 0; }
+      #receiver-actions button { padding: 5px 8px; overflow-wrap: anywhere; color: var(--wave); }
+      #receiver-message { flex: 1 1 15rem; min-width: 0; }
       .receiver-watch { padding: 8px 14px; margin: -5px 0 15px; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
       .receiver-watch[data-fault='true'] { border-color: var(--alert); color: var(--ink); }
       h1, h2, h3, p, figure { margin: 0; }
@@ -874,7 +880,10 @@
         <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
       </div>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
-      <p class="receiver-watch" id="receiver-watch" role="status" hidden></p>
+      <div class="receiver-watch" id="receiver-watch" hidden>
+        <p id="receiver-message" role="status" tabindex="-1"><span id="receiver-summary"></span><span id="receiver-absent"></span></p>
+        <div id="receiver-actions"></div>
+      </div>
       <div id="readings">
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
@@ -1662,6 +1671,21 @@
     return sources.find(row => row.state === 'missing') ?? sources.find(row => pendingReceivers.has(row.state));
   }
 
+  function receiverMessage(health) {
+    if (!health?.expected) return '';
+    if (health.state === 'disabled') return 'Receiver alerts are paused because external reports are off.';
+    if (health.expected === 1 && health.receivers?.length === 1) {
+      const [{ id, state }] = health.receivers;
+      if (state === 'waiting') return `Waiting for the first report from ${id}.`;
+      if (state === 'missing') return `No reports from ${id} yet.`;
+      if (state === 'stale') return `Reports from ${id} are out of date.`;
+      if (state === 'reporting') return `${id} is reporting.`;
+      return `No status available for ${id}.`;
+    }
+    const count = `${num(health.reporting)} of ${num(health.expected)} receivers reporting.`;
+    return health.state === 'waiting' ? count + ' Waiting for the first reports.' : count;
+  }
+
   function receiverAdvice(row) {
     if (row.state === 'waiting') return `Waiting for ${row.id} to send its first report after startup or reload.`;
     if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If they’re the same receiver, use the same capitalization in both IDs.`;
@@ -2154,26 +2178,12 @@
       ], row => row.count ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}` : 'No new reading');
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
-      const chooseReceiver = source => {
-        this.#selectionRevision++;
-        this.#selected = source;
-        this.#clearPower();
-        this.#showExample(false);
-        this.$('receiver-auto').hidden = true;
-        this.$('example-toggle').hidden = true;
-        this.#text('rf-empty-title', 'Updating live spectrum');
-        this.$('rf-body').hidden = true;
-        this.$('rf-welcome').hidden = false;
-        this.$('rf-empty').hidden = false;
-        this.#text('rf-empty', 'Requesting receiver data…');
-        this.#refresh();
-      };
-      this.$('receiver').addEventListener('change', event => chooseReceiver(event.target.value));
+      this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => {
         const select = this.$('receiver');
         select.value = '';
         select.focus({ preventScroll: true });
-        chooseReceiver('');
+        this.#chooseReceiver('');
       });
       this.$('wifi-select').addEventListener('change', event => {
         const focused = this.shadowRoot.activeElement === event.currentTarget;
@@ -2620,7 +2630,29 @@
       return null;
     }
 
+    #chooseReceiver(source) {
+      this.#selectionRevision++;
+      this.#selected = source;
+      this.#clearPower();
+      this.#showExample(false);
+      this.$('receiver-auto').hidden = true;
+      this.$('example-toggle').hidden = true;
+      this.#text('rf-empty-title', 'Updating live spectrum');
+      this.$('rf-body').hidden = true;
+      this.$('rf-welcome').hidden = false;
+      this.$('rf-empty').hidden = false;
+      this.#text('rf-empty', 'Requesting receiver data…');
+      this.#refresh();
+    }
+
     #inspectPower(id) {
+      if (this.#view === 'power') {
+        const select = this.$('receiver');
+        select.value = id;
+        select.focus();
+        if (this.#selected !== id) this.#chooseReceiver(id);
+        return;
+      }
       this.#selected = id;
       this.#selectionRevision++;
       this.#showPage('spectrum', true);
@@ -3280,23 +3312,42 @@
 
     #watch(health) {
       const status = this.$('receiver-watch');
-      status.hidden = !health?.expected;
+      const actions = this.$('receiver-actions');
+      const rows = health?.receivers ?? [];
+      const paused = health?.state === 'disabled';
+      const failures = health?.expected && !paused
+        ? rows.filter(row => row.state === 'missing' || row.state === 'stale') : [];
+      const focused = this.shadowRoot.activeElement;
+      const restoring = status.contains(focused);
+      const single = health?.expected === 1 && rows.length === 1;
+      const message = receiverMessage(health);
+      this.#text('receiver-summary', message);
+      this.#text('receiver-absent', !single && failures.length
+        ? ` No current reports from ${failures.map(row => row.id).join(', ')}.` : '');
+      status.hidden = !message;
       status.dataset.fault = String(health?.fault === true);
-      if (!health?.expected) { this.#text('receiver-watch', ''); return; }
-      if (health.state === 'disabled') {
-        this.#text('receiver-watch', 'Receiver watch paused · collector input disabled');
-        return;
+
+      // Keep focus tied to the same ID even when a different receiver recovers.
+      const existing = new Map(Array.from(actions.children, button => [button.value, button]));
+      for (const [index, { id }] of failures.entries()) {
+        const button = existing.get(id) ?? document.createElement('button');
+        existing.delete(id);
+        if (!button.parentNode) {
+          button.type = 'button';
+          button.value = id;
+          button.onclick = () => this.#inspectPower(id);
+        }
+        const label = single ? 'Check receiver' : `Check ${id}`;
+        if (button.textContent !== label) button.textContent = label;
+        if (single) button.setAttribute('aria-label', `Check receiver ${id}`);
+        else button.removeAttribute('aria-label');
+        if (actions.children[index] !== button) actions.insertBefore(button, actions.children[index] ?? null);
       }
-      if (health.expected === 1 && health.receivers?.length === 1) {
-        const [receiver] = health.receivers;
-        const description = pendingReceivers.get(receiver.state) ?? stateName(receiver.state);
-        this.#text('receiver-watch', `Expected receiver · ${receiver.id} · ${description}`);
-        return;
+      for (const button of existing.values()) button.remove();
+      if (restoring && (status.hidden || this.shadowRoot.activeElement !== focused)) {
+        const fallback = status.hidden ? this.$('workspaces').querySelector('[aria-selected="true"]') : this.$('receiver-message');
+        (actions.contains(focused) ? focused : fallback).focus({ preventScroll: true });
       }
-      const missing = (health.receivers ?? []).filter(r => r.state === 'stale' || r.state === 'missing').map(r => r.id);
-      const coverage = `${num(health.reporting)} of ${num(health.expected)} expected receivers reporting`;
-      const detail = missing.length ? ` · not reporting: ${missing.join(', ')}` : health.state === 'waiting' ? ' · waiting for first reports' : '';
-      this.#text('receiver-watch', `Coverage · ${coverage}${detail}`);
     }
 
     #contextReview(file) {

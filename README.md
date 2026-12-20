@@ -669,6 +669,15 @@ sensor, ideally a wired one. A collector key can submit measurements that
 influence automation; keep it private and do not use RF alone as proof of
 intrusion.
 
+### When a receiver stops reporting
+
+Choose **Check receiver** in the warning above the current view. If you
+watch several receivers, choose **Check** next to the ID you want to inspect.
+**Live spectrum** opens that receiver, even when another device is still
+reporting. Check the last measurement time or compare the sender’s ID
+with the one Home Assistant expects. **Use automatic selection** returns
+to a reporting receiver when one is available.
+
 ### Expected receiver watch
 
 Open **External receivers** during setup or in the integration options.

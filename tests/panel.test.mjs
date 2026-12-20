@@ -2505,7 +2505,7 @@ test('expected receivers remain selectable through startup, outage, first report
   await timers.advance(1);
   assert.equal(root.activeElement, button);
   assert.match(button.textContent, /No report received/);
-  assert.equal(get('receiver-watch').textContent, 'Expected receiver · Probe_A · No report received');
+  assert.equal(get('receiver-message').textContent, 'No reports from Probe_A yet.');
   button.click();
   await tick();
   assert.equal(requests.at(-1).source, id);
@@ -2517,7 +2517,7 @@ test('expected receivers remain selectable through startup, outage, first report
   await timers.advance(1);
   assert.equal(get('rf-body').hidden, false);
   assert.equal(get('receiver').options.length, 2);
-  assert.equal(get('receiver-watch').textContent, 'Expected receiver · Probe_A · Reporting');
+  assert.equal(get('receiver-message').textContent, 'Probe_A is reporting.');
   assert.equal(get('receiver').value, id);
   assert.match(get('baseline-note').textContent, /Probe_A/);
   state = 'disabled';
@@ -2527,7 +2527,75 @@ test('expected receivers remain selectable through startup, outage, first report
   assert.match(get('rf-empty').textContent, /paused.*sender/);
   assert.match(get('receiver').selectedOptions[0].textContent, /Input paused/);
   assert.equal(get('receiver-watch').dataset.fault, 'false');
+  assert.match(get('receiver-message').textContent, /paused because external reports are off/);
+  assert.equal(get('receiver-actions').childElementCount, 0);
   assert.ok(get('receiver-auto').hidden);
+});
+
+test('receiver warnings open the requested ID and discard late replies from another receiver', async t => {
+  const { root, calls, requests, poll } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  const receivers = [{ id: 'attic', state: 'missing' }, { id: 'garage', state: 'stale' }];
+  const data = { ...live, receiver_health: { expected: 2, reporting: 0, state: 'fault', fault: true, receivers } };
+  calls[0].resolve(data);
+  await tick();
+  const [attic, garage] = get('receiver-actions').children;
+  assert.match(get('receiver-message').textContent, /No current reports from attic, garage/);
+  assert.equal(attic.textContent, 'Check attic');
+  assert.equal(garage.textContent, 'Check garage');
+  garage.focus();
+  poll();
+  calls[1].resolve({ ...data, receiver_health: { ...data.receiver_health, receivers: [...receivers].reverse() } });
+  await tick();
+  assert.equal(root.activeElement, garage);
+  garage.click();
+  assert.equal(requests.at(-1).source, 'garage');
+  calls[2].resolve(data);
+  await tick();
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.match(get('rf-empty').textContent, /garage are out of date/);
+  poll();
+  attic.click();
+  assert.equal(root.activeElement, get('receiver'));
+  assert.equal(get('receiver').value, 'attic');
+  assert.ok(get('rf-body').hidden);
+  assert.doesNotMatch(get('rf-empty').textContent, /garage/);
+  calls[3].resolve(data);
+  await tick();
+  assert.equal(requests.at(-1).source, 'attic');
+  assert.ok(get('rf-body').hidden);
+  calls[4].resolve(data);
+  await tick();
+  assert.match(get('rf-empty').textContent, /exact ID “attic”/);
+  attic.click();
+  assert.equal(requests.length, 5);
+});
+
+test('receiver warnings keep focus on recovery and disappear when the view expires', async t => {
+  const { root, calls, poll, setHidden } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  const missing = { ...empty, feed_enabled: true, receiver_health: { expected: 1, reporting: 0, fault: true,
+    state: 'fault', receivers: [{ id: 'sdr', state: 'missing' }] } };
+  calls[0].resolve(missing);
+  await tick();
+  const actions = get('receiver-actions');
+  assert.equal(actions.firstChild.getAttribute('aria-label'), 'Check receiver sdr');
+  actions.firstChild.focus();
+  poll();
+  calls[1].resolve({ ...live, receiver_health: { expected: 1, reporting: 1, fault: false,
+    state: 'reporting', receivers: [{ id: 'sdr', state: 'reporting' }] } });
+  await tick();
+  assert.equal(actions.childElementCount, 0);
+  assert.equal(root.activeElement, get('receiver-message'));
+  assert.equal(root.activeElement.textContent, 'sdr is reporting.');
+  poll();
+  calls[2].resolve(missing);
+  await tick();
+  actions.firstChild.focus();
+  setHidden(true);
+  assert.equal(get('receiver-watch').hidden, true);
+  assert.equal(actions.childElementCount, 0);
+  assert.equal(root.activeElement, get('tab-overview'));
 });
 
 test('missing expected IDs count once alongside current sources without claiming their bands', async t => {
@@ -3201,7 +3269,7 @@ test('distinguishes receiver coverage loss from elevated RF power', async t => {
   const { root } = mount(t, () => ({ ...live, alarm: false, receiver_health: coverage, receiver_paths: paths }));
   await tick();
   assert.equal(root.querySelector('#receiver-watch').hidden, false);
-  assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 expected receivers reporting/);
+  assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 receivers reporting/);
   assert.match(root.querySelector('#coverage-rows').textContent, /unheard.*Never reported/);
   assert.match(root.querySelector('#signal-status').textContent, /no sustained rise/);
 });

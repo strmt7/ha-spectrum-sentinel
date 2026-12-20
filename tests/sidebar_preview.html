@@ -70,6 +70,14 @@
         power_sources: [{ id: 'studio', state: 'observing', measured_at: now, start_hz: hz, end_hz: hz + (bins - 1) * step }],
         receiver_health: { state: 'fault', fault: true, expected: watches.length, reporting: watches.length - 1, receivers: watches } });
     }
+    if (mode === 'watch') {
+      const old = { id: 'north_attic_receiver_12345678901', state: 'stale', measured_at: now - 80 };
+      const current = { ...power, id: 'studio' };
+      Object.assign(data, { alarm: false, feed_enabled: true, power: current,
+        power_sources: [old, { id: current.id, state: 'observing', measured_at: now }],
+        receiver_health: { state: 'fault', fault: true, expected: 2, reporting: 0,
+          receivers: [old, { id: 'Studio', state: 'missing', measured_at: null }] } });
+    }
     if (mode === 'mixed-power') {
       Object.assign(data, { alarm: false, feed_enabled: true, power: { ...power, id: 'studio' },
         power_sources: [

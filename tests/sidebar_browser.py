@@ -702,6 +702,70 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_receiver_warning(post, width):
+    """Use a warning from another tab, then change receivers inside Live spectrum."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('watch', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-events').click();
+        const actions = get('receiver-actions');
+        const button = actions.lastElementChild;
+        if (!button || actions.childElementCount !== 2) return next(false);
+        button.focus();
+        const box = button.getBoundingClientRect();
+        next(root.activeElement === button && button.value === 'Studio' &&
+          box.height >= 44 && box.width > 0 && box.left >= 0 && box.right <= innerWidth &&
+          actions.scrollWidth <= actions.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError(f"Receiver actions unavailable or clipped at {width}px")
+    press_key(post, "\ue007")  # Enter
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      if (root.activeElement !== get('tab-spectrum') || get('receiver').value !== 'Studio' ||
+          !get('rf-body').hidden || !get('rf-empty').textContent.includes('reports as “studio”'))
+        return false;
+      get('receiver-actions').firstElementChild.focus();
+      return true;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("The warning opened the wrong receiver")
+    press_key(post, "\ue00d")  # Space
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('receiver') && get('rf-body').hidden &&
+        get('receiver').value === 'north_attic_receiver_12345678901' &&
+        get('rf-empty').textContent.includes('are out of date') &&
+        get('rf-empty').textContent.includes('studio is reporting') &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Live spectrum did not follow the second warning")
+    print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
+
+
 def check_wifi_focus(post, width):
     result = post("/execute/async", {"script": WIFI_FOCUS, "args": []})
     if result != "ok":
@@ -1519,6 +1583,7 @@ def exercise(root, session, output):
             },
         )
         if name == "wifi-desktop":
+            check_receiver_warning(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
         result = post(
@@ -1760,6 +1825,7 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    check_receiver_warning(post, 320)
     check_wifi_focus(post, 320)
     (output / "wifi-comparison-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
@@ -2287,7 +2353,7 @@ def exercise(root, session, output):
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
               get('receiver').selectedOptions[0].textContent === 'Studio · Missing' &&
-              get('receiver-watch').textContent === 'Expected receiver · Studio · No report received' &&
+              get('receiver-message').textContent === 'No reports from Studio yet.' &&
               get('rf-empty').textContent.includes('reports as “studio”') &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
