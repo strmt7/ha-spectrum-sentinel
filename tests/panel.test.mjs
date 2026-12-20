@@ -1220,7 +1220,7 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   assert.match(get('overview-ble').textContent, /Waiting for new reports after reset/);
-  assert.match(get('ble-status').textContent, /timing changed/);
+  assert.match(get('ble-status').textContent, /timing gap reset the one-minute count.*since the reset/);
   assert.equal(get('ble-count').textContent, '—');
   assert.equal(get('ble-peak').textContent, '—');
   data.ble = { ...live.ble, window_reset: true };
@@ -1233,7 +1233,7 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   data.ble = live.ble;
   await refresh();
   assert.match(get('overview-ble').textContent, /4 advertisers seen in 60 s/);
-  assert.doesNotMatch(get('ble-status').textContent, /timing changed/);
+  assert.doesNotMatch(get('ble-status').textContent, /timing gap|since the reset/);
   for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
     assert.match(get(id).textContent, /last minute/);
   }

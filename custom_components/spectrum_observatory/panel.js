@@ -856,6 +856,7 @@
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
       #ble-history input { accent-color: var(--ble); }
       #ble-history output { display: block; text-wrap: balance; font-size: .86rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em; }
+      #ble-readout span { display: block; color: var(--muted); }
       #ble-history .activity-cursor { stroke: var(--ble); }
       .trend-point.strongest { fill: var(--ref); }
       #ble-history-note { margin: 12px 0 0; }
@@ -1880,7 +1881,7 @@
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
   function bluetoothStatus(ble) {
-    if (rebuildingBluetooth(ble)) return 'Report timing changed. For one minute, only new reports count.';
+    if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count. Only reports since the reset are included.';
     switch (ble.state) {
       case 'fresh': return 'Home Assistant may use just one report when several scanners hear the same device.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
@@ -2664,10 +2665,14 @@
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
       const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.fmt.time(row.at);
-      const text = time + ' · ' + this.describe(row);
-      this.renderValues?.(row);
-      this.output.textContent = this.renderValues ? time : text;
-      this.control.setAttribute('aria-valuetext', text);
+      const detail = this.describe(row);
+      if (this.renderValues) {
+        this.renderValues(row);
+        this.output.textContent = time;
+      } else {
+        this.output.replaceChildren(element('span', time + ' '), detail);
+      }
+      this.control.setAttribute('aria-valuetext', this.renderValues ? time + ' · ' + detail : this.output.textContent);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
       for (const { key, marker } of this.#plot.series) if (Number.isFinite(row[key])) {
         cursor.append(svg('circle', { class: `trend-point ${marker}`, cx: x(index), cy: y(row[key]), r: 5 }));

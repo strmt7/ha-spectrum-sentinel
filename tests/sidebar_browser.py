@@ -179,12 +179,14 @@ function verify() {
       const expected = '6\u00a0reports · Median -69\u00a0dBm · Strongest -54\u00a0dBm';
       if (reading.textContent !== slider.getAttribute('aria-valuetext') || !reading.textContent.endsWith(expected)) return fail('Wrong Bluetooth reading');
       for (const token of ['6\u00a0reports', '-69\u00a0dBm', '-54\u00a0dBm']) {
-        const start = reading.textContent.indexOf(token);
+        const value = reading.lastChild;
+        const start = value.textContent.indexOf(token);
         const range = document.createRange();
-        range.setStart(reading.firstChild, start);
-        range.setEnd(reading.firstChild, start + token.length);
+        range.setStart(value, start);
+        range.setEnd(value, start + token.length);
         const box = range.getBoundingClientRect();
-        if (range.getClientRects().length !== 1 || box.width <= 0 || box.left < 0 || box.right > innerWidth)
+        if (range.getClientRects().length !== 1 || box.width <= 0 || box.left < 0 || box.right > innerWidth ||
+            box.top < reading.querySelector('span').getBoundingClientRect().bottom - 1)
           return fail('Split Bluetooth measurement');
       }
     }
@@ -491,7 +493,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       output.textContent !== root.querySelector('#ble-cursor').getAttribute('aria-valuetext') ||
       label.scrollWidth > label.clientWidth + 1 || output.scrollWidth > output.clientWidth + 1)
     return next('Duplicate or clipped single-report Bluetooth signal');
-  if (!status.textContent.includes('timing changed') ||
+  if (!status.textContent.includes('timing gap reset the one-minute count') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||
       document.documentElement.scrollWidth > innerWidth + 1 ||
