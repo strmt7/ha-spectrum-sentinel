@@ -1,6 +1,12 @@
 # Home Assistant signal-strength reports
 
-**HA signal strength** in Receiver paths shows values already reported to
+**Overview** shows up to three recent reports at first. If more are available,
+select **Show all** to compare up to eight sensors. Expanding the list keeps
+the same scale. The numbers in labels such as **HA signal 1** match those
+in **Radio sources** while the observer is running. They are temporary
+labels that keep your entity names private.
+
+**Signal strength** in Receiver paths shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read
 existing Home Assistant signal-strength sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
@@ -15,7 +21,7 @@ An unrelated registry edit does not invalidate a report. No brand or model
 match is required. `dB`, percentages, and other quantities are not relabeled as
 dBm. No new native sensor is created by this view.
 
-**HA reported** is HA's `last_reported` time. It is not necessarily the time
+**Received by Home Assistant** uses the [last reported time](https://www.home-assistant.io/docs/configuration/state_object/). It is not necessarily the time
 of a new physical measurement. An unchanged value can be written again and
 have a later report time; merely reading it does not renew it.[1] An admitted
 value expires after 120 seconds of report age, anchored on the monotonic clock.

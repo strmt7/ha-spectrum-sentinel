@@ -773,6 +773,69 @@ test('overview distinguishes a quiet receiver, delayed reports, paused intake an
   assert.ok(requests.every(r => r.view === 'summary'));
 });
 
+test('signal disclosure keeps one scale, survives updates and releases focus when reports expire', async t => {
+  const timers = controlTimers(t);
+  const rows = [-61, -76, -85, -109, -50, -72, -88, 2].map((signal_dbm, i) => ({
+    kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal ' + (i + 1), signal_dbm, at: empty.at - i,
+  }));
+  let snapshot = { ...live, receiver_paths: pathView(...rows) };
+  const { root, requests, setViewer } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const toggle = get('sensor-toggle');
+  const visible = () => [...get('sensor-readings').querySelectorAll('li:not([hidden]) meter')];
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.textContent, 'Show all 8 sensors');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(get('sensor-title').hidden, false);
+  assert.match(get('sensor-preview').textContent, /reading itself may be older/);
+  assert.equal(visible().length, 3);
+  assert.deepEqual(visible().map(m => [m.min, m.max]), Array(3).fill([-110, 10]));
+  toggle.focus();
+  toggle.click();
+  assert.equal(requests.length, 1);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(visible().map(m => m.value), rows.map(r => r.signal_dbm));
+  assert.ok(visible().every(m => m.min === -110 && m.max === 10));
+  assert.equal(visible()[3].getAttribute('aria-valuetext'), '-109 dBm');
+  rows[4].signal_dbm = -44;
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle);
+  assert.equal(visible()[4].value, -44);
+  toggle.click();
+  assert.equal(visible().length, 3);
+  toggle.click();
+  snapshot = { ...empty, receiver_paths: pathView(...rows.slice(0, 3)) };
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(toggle.hidden);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  snapshot = { ...empty, receiver_paths: pathView(...rows) };
+  await timers.advance(1);
+  assert.equal(visible().length, 3);
+  toggle.click();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('sensor-readings').childElementCount, 0);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+});
+
+test('sensor preview and details reject the same invalid reports and private labels', async t => {
+  const report = { kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal 1', signal_dbm: -70, at: empty.at };
+  const rows = [{ source: 'sensor.private_room' }, { signal_dbm: 101 }, { signal_dbm: -201 },
+    { at: null }, { basis: 'sample' }, { scope: 'relay' }].map(change => ({ ...report, ...change }));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  assert.equal(root.getElementById('sensor-preview').hidden, true);
+  assert.equal(root.getElementById('coverage-rows').childElementCount, rows.length);
+  assert.doesNotMatch(root.getElementById('coverage-rows').textContent, /private_room|dBm|Measured/);
+  for (const row of root.getElementById('coverage-rows').children) {
+    assert.equal(row.cells[2].textContent, 'Reading unavailable');
+    assert.equal(row.cells[3].textContent, '—');
+  }
+});
+
 test('sensor-only overview shows reported dBm and jumps to evidence without another request', async t => {
   const report = { kind: 'ha_signal', scope: 'ha_entity', source: 'HA signal 1', state: 'reported', at: empty.at - 3, basis: 'ha_report', signal_dbm: -67 };
   let snapshot = { ...empty, receiver_paths: pathView(report, { ...report, source: 'HA signal 2', signal_dbm: -92 }) };
@@ -4349,11 +4412,11 @@ test('receiver paths show only reported finite HA signal strength without implyi
   assert.equal(root.querySelector('#paths-table').hidden, false);
   const [source, evidence, state, when] = rows.firstElementChild.cells;
   assert.equal(source.firstChild.textContent, 'HA signal 1');
-  assert.equal(source.querySelector('.muted').textContent, 'HA sensor');
-  assert.equal(evidence.firstChild.textContent, 'HA signal strength');
+  assert.equal(source.querySelector('.muted').textContent, 'Home Assistant sensor');
+  assert.equal(evidence.firstChild.textContent, 'Signal strength');
   assert.equal(evidence.querySelector('.muted').textContent, '-67 dBm');
   assert.equal(state.textContent, 'Reported');
-  assert.equal(when.textContent, 'HA reported 3 s ago');
+  assert.equal(when.textContent, 'Received by Home Assistant 3 s ago');
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(root.querySelector('#trace path.current'), null);
   assert.equal(root.querySelector('#signal-status').textContent, '1 signal sensor is reporting');
@@ -4369,10 +4432,10 @@ test('receiver paths show only reported finite HA signal strength without implyi
   await tick();
   assert.equal(rows.childElementCount, 4);
   assert.match(rows.children[0].textContent, /Stale/);
-  assert.equal(rows.children[1].cells[0].firstChild.textContent, 'HA sensor');
+  assert.equal(rows.children[1].cells[0].firstChild.textContent, 'Home Assistant sensor');
   assert.match(rows.children[1].cells[0].querySelector('.path-guide').textContent, /source sensor/);
   assert.match(rows.children[1].textContent, /Not accessible/);
-  for (const row of rows.children) assert.equal(row.cells[1].textContent, 'HA signal strength');
+  for (const row of rows.children) assert.equal(row.cells[1].textContent, 'Signal strength');
   assert.doesNotMatch(rows.textContent, /-67|-81|-72|Infinity|dBm|Measured|MHz/);
 });
 

@@ -1023,6 +1023,12 @@ request. During a disconnect it hides the controls, clears the readings and
 resumes the selected tab on reconnect. A failed request keeps Refresh
 available and retries on the existing polling schedule.
 
+The [sensor comparison](ha-signal-strength.md) follows the
+[W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/).
+It shows three reports initially and up to eight on request. The keyboard
+test checks both Enter and Space, focus and a common scale. The chart and
+Receiver paths apply the same checks to aliases, dBm values and report times.
+
 On Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
 **View mesh history** opens the time slider from Overview when history is available.

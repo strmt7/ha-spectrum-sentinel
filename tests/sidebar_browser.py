@@ -927,6 +927,46 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     print(f"PASS: account change and keyboard focus at {width} CSS pixels")
 
 
+def check_sensor_list(post, width):
+    """Check that the same readings keep their scale through a keyboard toggle."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('many-sensors', true).shadowRoot;
+requestAnimationFrame(() => {
+  root.getElementById('sensor-toggle').focus();
+  done(true);
+});
+""",
+            "args": [],
+        },
+    )
+    for key, count in ((None, 3), ("\ue007", 8), ("\ue00d", 3), ("\ue007", 8)):
+        if key:
+            press_key(post, key)
+        valid = post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const toggle = root.getElementById('sensor-toggle');
+const meters = [...root.querySelectorAll('#sensor-readings meter')].filter(m => m.getClientRects().length);
+return root.activeElement === toggle && toggle.getAttribute('aria-expanded') === String(arguments[0] === 8) &&
+    meters.length === arguments[0] && meters.every(m => m.min === -110 && m.max === 0) &&
+    meters[0].value === -62 && meters.at(-1).value === (arguments[0] === 8 ? -94 : -51) &&
+    root.getElementById('sensor-preview').scrollWidth <= root.getElementById('sensor-preview').clientWidth + 1 &&
+    document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+                "args": [count],
+            },
+        )
+        if not valid:
+            raise AssertionError(f"Expected {count} sensors at {width} CSS pixels")
+    print(f"PASS: keyboard sensor comparison at {width} CSS pixels")
+
+
 def check_reconnect(post, width):
     result = post(
         "/execute/async",
@@ -1797,6 +1837,7 @@ def exercise(root, session, output):
             check_mesh_changes(post, width)
             check_bluetooth_history(post, width)
             check_receiver_warning(post, width)
+            check_sensor_list(post, width)
             check_reconnect(post, width)
             check_account_change(post, width)
             check_wifi_focus(post, width)
@@ -2051,6 +2092,8 @@ def exercise(root, session, output):
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
+    check_sensor_list(post, 320)
+    (output / "sensor-list-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_reconnect(post, 320)
     (output / "disconnected-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)

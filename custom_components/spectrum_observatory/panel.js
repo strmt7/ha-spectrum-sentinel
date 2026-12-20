@@ -49,11 +49,11 @@
     ['ath9k_fft', 'ath9k FFT recording'], ['ath10k_fft', 'ath10k FFT recording'],
   ]);
   const surveyName = backend => surveyNames.get(backend) ?? 'External survey';
-  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'HA sensor'], ['ha_mesh', 'HA integration']]);
+  const pathScope = new Map([['core', 'HA runtime'], ['ha', 'HA Bluetooth'], ['relay', 'Collector input'], ['ha_entity', 'Home Assistant sensor'], ['ha_mesh', 'HA integration']]);
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
-    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'HA signal strength'], ['mesh_cache', 'Mesh diagnostics'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio metrics'], ['ha_signal', 'Signal strength'], ['mesh_cache', 'Mesh diagnostics'],
   ]);
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
@@ -113,7 +113,7 @@
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
   }
-  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'HA reported'], ['cache_check', 'Cache checked']]);
+  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'Received by Home Assistant'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const scanStates = new Map([['scanning', 'Scanning at check'], ['not_scanning', 'Not scanning at check'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);
@@ -570,6 +570,8 @@
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
+      #sensor-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
+      #sensor-toggle:hover { text-decoration: underline; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
       #sensor-preview meter::-moz-meter-bar { background: var(--positive); }
       .section-note { margin-top: 6px; font-size: .92rem; }
@@ -927,7 +929,13 @@
               </div>
             </figure>
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
-              <figcaption><div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3><p class="muted" id="sensor-note"></p></div></figcaption>
+              <figcaption>
+                <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
+                  <p class="muted">Times show when Home Assistant got each report. The reading itself may be older.</p>
+                  <p class="muted" id="sensor-note"></p>
+                </div>
+                <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
+              </figcaption>
               <ul class="bar-list" id="sensor-readings"></ul>
             </figure>
             <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
@@ -1220,9 +1228,10 @@
     item.append(name, meter, count);
     return item;
   }
+  const signalAlias = value => typeof value === 'string' && /^HA signal [1-9][0-9]*$/.test(value);
   const currentSignal = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' &&
     row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
-    typeof row.source === 'string' && /^HA signal [1-9][0-9]*$/.test(row.source) &&
+    signalAlias(row.source) &&
     Number.isFinite(row.signal_dbm) && row.signal_dbm >= -200 && row.signal_dbm <= 100;
   function antennaRows(hardware) {
     const rows = hardware?.antennas;
@@ -2328,6 +2337,9 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
+      this.$('sensor-toggle').addEventListener('click', event => {
+        this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+      });
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
@@ -2840,6 +2852,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('sensor-toggle')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
         return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
       }
@@ -3170,19 +3183,32 @@
     #sensorPreview(rows, now) {
       this.$('overview-sensor-row').hidden = !rows.length;
       this.#text('overview-sensors', rows.length ? num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
-      const shown = rows.slice(0, 3);
-      const low = Math.min(-100, ...shown.map(row => Math.floor(row.signal_dbm / 10) * 10));
-      const high = Math.max(0, ...shown.map(row => Math.ceil(row.signal_dbm / 10) * 10));
-      this.$('sensor-preview').hidden = !shown.length;
-      this.#text('sensor-note', shown.length ? (rows.length > 3 ? 'First three reports. ' : '') +
-        'Scale ' + num(low) + ' to ' + num(high) + ' dBm. Higher values indicate stronger signals.' : '');
-      this.$('sensor-readings').replaceChildren(...shown.map(row => {
+      // Keep every bar on the same scale when the list opens or closes.
+      const low = Math.min(-100, ...rows.map(row => Math.floor(row.signal_dbm / 10) * 10));
+      const high = Math.max(0, ...rows.map(row => Math.ceil(row.signal_dbm / 10) * 10));
+      this.$('sensor-preview').hidden = !rows.length;
+      this.#text('sensor-note', rows.length ? 'Longer bars mean stronger signals. Scale ' +
+        num(low) + ' to ' + num(high) + ' dBm.' : '');
+      this.$('sensor-readings').replaceChildren(...rows.map(row => {
         const mark = meterRow(row.source, row.signal_dbm, high, dbm(row.signal_dbm), low);
         const stamp = element('div', age(row.at, now));
         stamp.className = 'muted';
         mark.firstElementChild.append(stamp);
+        mark.querySelector('meter').setAttribute('aria-valuetext', dbm(row.signal_dbm));
         return mark;
       }));
+      this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
+    }
+
+    #showSensors(expanded) {
+      const toggle = this.$('sensor-toggle');
+      const items = this.$('sensor-readings').children;
+      const preview = 3;
+      toggle.hidden = items.length <= preview;
+      const open = expanded && !toggle.hidden;
+      toggle.setAttribute('aria-expanded', String(open));
+      this.#text('sensor-toggle', open ? 'Show fewer sensors' : 'Show all ' + num(items.length) + ' sensors');
+      for (let i = preview; i < items.length; i++) items[i].hidden = !open;
     }
 
     #wifi(model = wifiObservers(this.#data?.wifi_sources ?? [])) {
@@ -3796,8 +3822,9 @@
       const headers = table.querySelectorAll('th');
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
-        const source = element('td', row.source ?? pathScope.get(row.scope));
-        if (row.source && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+        const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
+        const source = element('td', label ?? pathScope.get(row.scope));
+        if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         source.append(Object.assign(element('div', pathGuide(row)), { className: 'muted path-guide' }));
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
@@ -3808,8 +3835,9 @@
             detail = `${num(up)} up · ${num(down)} down${unknown ? ` · ${num(unknown)} unreadable` : ''}`;
           }
         }
-        if (currentSignal(row)) tr.dataset.currentSignal = '';
-        if (row.kind === 'ha_signal') detail = row.state === 'reported' && Number.isFinite(row.signal_dbm) ? dbm(row.signal_dbm) : '';
+        const validSignal = currentSignal(row);
+        if (validSignal) tr.dataset.currentSignal = '';
+        if (row.kind === 'ha_signal') detail = validSignal ? dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
@@ -3858,11 +3886,13 @@
           if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${mhz(row.covered_hz)} measured`;
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
-        const basis = pathTime.get(row.basis);
+        const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
+        const basis = invalidSignal ? null : pathTime.get(row.basis);
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && Number.isFinite(row.check_age_s) && row.check_age_s >= 0;
         const when = checked ? `${basis ?? 'Checked'} ${age(0, row.check_age_s)}`
           : basis && Number.isFinite(row.at) && Number.isFinite(now) ? `${basis} ${age(row.at, now)}` : '—';
-        tr.append(source, evidence, element('td', pathState.get(row.state) ?? 'Unknown'), element('td', when));
+        const status = invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown';
+        tr.append(source, evidence, element('td', status), element('td', when));
         labelTableRow(tr, headers);
         return tr;
       }));
@@ -4167,7 +4197,7 @@
         return this.#activity.clear();
       }
       this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Times show when Home Assistant received each report. A sensor can repeat an older reading.' : 'Up to 20 minutes. Gaps mark missing readings.');
+      this.#text('trend-note', sensorOnly ? 'Sensor numbers match Radio sources and keep sensor names private.' : 'Up to 20 minutes. Gaps mark missing readings.');
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
