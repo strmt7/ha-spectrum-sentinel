@@ -56,6 +56,7 @@ them. See [entry states and guidance](evidence/mesh-setup/README.md).
 
 ### Reading the availability chart
 
+Choose **View mesh history** on Overview to jump to the time slider.
 Under **Radio sources**, **Mesh availability** appears after two checks
 when at least one family was configured or had a check failure. Move the
 slider with the arrow keys to inspect each check. **Previous change** skips

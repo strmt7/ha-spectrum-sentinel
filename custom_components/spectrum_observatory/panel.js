@@ -743,9 +743,13 @@
       .mesh-track { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
       .mesh-track > span { color: var(--muted); overflow-wrap: anywhere; }
       .mesh-band { display: flex; gap: 2px; flex-basis: 100%; min-width: 0; height: 20px; align-items: center; }
-      .mesh-band i { flex: 1; background: var(--muted); height: 3px; border-radius: 2px; }
-      .mesh-band i[data-state="reported"], .mesh-band i[data-state="loaded"] { background: var(--positive); height: 14px; }
-      .mesh-band i[data-state="partial"] { background: var(--alert); height: 8px; }
+      .mesh-legend { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 8px; }
+      .mesh-legend span { display: inline-flex; gap: 6px; align-items: center; }
+      .mesh-legend i { width: 10px; }
+      .mesh-band i { flex: 1; }
+      :is(.mesh-legend, .mesh-band) i { background: var(--muted); height: 3px; border-radius: 2px; }
+      :is(.mesh-legend, .mesh-band) i:is([data-state="reported"], [data-state="loaded"]) { background: var(--positive); height: 14px; }
+      :is(.mesh-legend, .mesh-band) i[data-state="partial"] { background: var(--alert); height: 8px; }
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
       #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
       #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
@@ -758,7 +762,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
@@ -934,7 +938,7 @@
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
             <h2>Measurements</h2>
             <dl id="measurements">
@@ -1111,7 +1115,12 @@
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
         <h2 id="mesh-title">Mesh availability</h2>
-        <p class="muted subtle">Each mark is one check, oldest first. Tall bars show reports or a loaded router integration. Short bars mean partial results. A dash means no reading.</p>
+        <p class="muted subtle">One mark per check, oldest first.</p>
+        <div class="mesh-legend muted subtle">
+          <span><i data-state="reported" aria-hidden="true"></i>Reported or loaded</span>
+          <span><i data-state="partial" aria-hidden="true"></i>Partial check</span>
+          <span><i aria-hidden="true"></i>No reading</span>
+        </div>
         <div id="mesh-tracks"></div>
         <output id="mesh-readout" for="mesh-cursor" aria-live="off"></output>
         <input id="mesh-cursor" aria-label="Time of mesh check" type="range" min="0" max="0" step="1" value="0">
@@ -2285,6 +2294,9 @@
           if (key) this.#inspectWifi(key);
         });
       }
+      this.$('mesh-history-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('mesh-cursor');
+      });
       this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
       this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
@@ -2678,6 +2690,7 @@
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
       const model = observationModel(data, this.#evidenceViewer);
       const sources = model.receivers;
+      this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
       this.#overview(data, online, model);
       this.#watch(data.receiver_health);
       const selected = online ? this.#selected : '';
@@ -2741,7 +2754,6 @@
       this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
       this.#text('ble-median', dbm(recent.median_dbm));
       this.#text('ble-peak', dbm(recent.strongest_dbm));
-      this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
@@ -2916,6 +2928,7 @@
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
+      if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
       if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
     }
 
@@ -3054,6 +3067,7 @@
         ['wifi-cache-link', missing.length > 0],
         ['wifi-stale-link', staleCount > 0],
         ['wifi-radio-link', Boolean(otherRadio)],
+        ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
         ['mesh-unavailable-link', status.unavailable],

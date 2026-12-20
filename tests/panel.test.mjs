@@ -3851,6 +3851,10 @@ test('mesh availability follows the selected check until eviction and clears on 
   await tick();
   const tracks = root.querySelector('#mesh-tracks');
   const control = root.querySelector('#mesh-cursor');
+  const link = root.getElementById('mesh-history-link');
+  assert.equal(link.hidden, false);
+  link.click();
+  assert.equal(root.activeElement, control);
   assert.equal(tracks.children.length, 2);
   assert.equal(control.value, '2');
   control.value = '1';
@@ -3871,6 +3875,7 @@ test('mesh availability follows the selected check until eviction and clears on 
   assert.equal(tracks.childElementCount, 0);
   assert.equal(control.hasAttribute('aria-valuetext'), false);
   assert.equal(root.querySelector('#mesh-history').hidden, true);
+  assert.ok(link.hidden);
 });
 
 test('mesh navigation skips repeated checks, groups simultaneous changes and resumes live updates', async t => {
@@ -3956,6 +3961,7 @@ test('interrupted mesh checks clear the preview and chart together and recover o
   const get = id => root.getElementById(id);
   assert.match(get('mesh-preview').textContent, /-64 dBm/);
   assert.equal(get('mesh-history').hidden, false);
+  get('mesh-history-link').focus();
   data = { ...empty, receiver_paths: pathView(...['zigbee', 'zwave', 'matter', 'thread_router'].map(family => ({
     kind: 'mesh_cache', scope: 'ha_mesh', family, state: 'stale', at: null, basis: null, source: null,
   }))) };
@@ -3964,6 +3970,8 @@ test('interrupted mesh checks clear the preview and chart together and recover o
   assert.equal(get('mesh-preview').hidden, true);
   assert.equal(get('mesh-history').hidden, true);
   assert.equal(get('mesh-tracks').childElementCount, 0);
+  assert.ok(get('mesh-history-link').hidden);
+  assert.equal(root.activeElement, get('go-sources'));
   assert.equal(get('mesh-cursor').hasAttribute('aria-valuetext'), false);
   assert.doesNotMatch(get('coverage-rows').textContent, /server 1|dBm|Channel 6|ago/i);
   assert.equal(get('coverage-rows').children.length, 4);
@@ -4000,7 +4008,9 @@ test('mesh history rejects invalid transitions and excessive checks without stal
     root.querySelector('#refresh').click();
     await tick();
     assert.equal(section.hidden, true);
-    assert.equal(section.querySelectorAll('i').length, 0);
+    assert.equal(section.querySelectorAll('.mesh-band i').length, 0);
+    assert.equal(root.getElementById('mesh-tracks').childElementCount, 0);
+    assert.ok(root.getElementById('mesh-history-link').hidden);
     assert.doesNotMatch(section.textContent, /private/);
   }
 });

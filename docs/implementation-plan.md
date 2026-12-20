@@ -1005,6 +1005,7 @@ The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
+**View mesh history** opens the time slider from Overview when history is available.
 **Mesh availability** keeps one mark per check. **Previous change** skips
 unchanged checks and compares all rows at the same time. **Show latest**
 and the end of the slider both resume live updates. The keyboard checks

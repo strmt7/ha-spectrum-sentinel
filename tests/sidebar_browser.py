@@ -1299,15 +1299,21 @@ const root = panel.shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   await frame();
-  root.querySelector('#tab-sources').click();
-  await frame();
+  const link = root.querySelector('#mesh-history-link');
+  if (link.hidden || !link.clientWidth || link.scrollWidth > link.clientWidth + 1)
+    return next('Missing mesh history shortcut');
+  link.click();
   const section = root.querySelector('#mesh-history');
   const cursor = root.querySelector('#mesh-cursor');
-  cursor.focus({preventScroll:true});
-  section.scrollIntoView({block:'center',behavior:'instant'});
   await frame();
   const box = section.getBoundingClientRect();
-  const marks = [...section.querySelectorAll('i')];
+  const marks = [...section.querySelectorAll('.mesh-band i')];
+  const legend = [...section.querySelectorAll('.mesh-legend i')];
+  if (legend.length !== 3 || !legend.every(key => {
+    const sample = marks.find(mark => mark.dataset.state === (key.dataset.state || 'not_loaded'));
+    return sample && key.offsetHeight > 0 && key.offsetHeight === sample.offsetHeight &&
+      getComputedStyle(key).backgroundColor === getComputedStyle(sample).backgroundColor;
+  })) return next('Mesh legend does not match the chart');
   if (root.activeElement !== cursor || !cursor.getAttribute('aria-valuetext')?.includes('Partial check') ||
       marks.length !== 160 || marks.some(mark => mark.getBoundingClientRect().width < 2) ||
       box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight ||
