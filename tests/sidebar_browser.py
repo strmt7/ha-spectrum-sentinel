@@ -68,6 +68,12 @@ function verify() {
     && getComputedStyle(path)[attribute] !== 'none';
   if (root.querySelectorAll('[role=tabpanel]:not([hidden])').length !== 1) return fail('Several workspaces visible');
   if (root.querySelector(`#tab-${tab}`).getAttribute('aria-selected') !== 'true') return fail('Tab is not announced');
+  const nav = root.querySelector('#view-nav');
+  const rail = root.querySelector('#view-scroll').getBoundingClientRect();
+  const current = root.querySelector('[aria-selected=true][role=tab]').getBoundingClientRect();
+  if (current.left < rail.left - 1 || current.right > rail.right + 1 ||
+      current.height < nav.clientHeight - 1) return fail('Selected tab clipped or wrapped');
+  if (visible(root.querySelector('#views-next')) !== narrow) return fail('Wrong tab controls');
   for (const list of root.querySelectorAll('.bar-list')) {
     if (!visible(list)) continue;
     const bars = [...list.querySelectorAll('meter')].map(m => m.getBoundingClientRect());
@@ -318,12 +324,32 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       parseFloat(getComputedStyle(document.documentElement).fontSize) < 20) return fail('Preferences missing');
   const tabs = [...root.querySelectorAll('[role=tab]')];
   if (tabs.length !== 5) return fail('Missing tabs');
+  const rail = root.querySelector('#view-scroll');
+  const back = root.querySelector('#views-back');
+  const forward = root.querySelector('#views-next');
+  const disabled = button => button.getAttribute('aria-disabled') === 'true';
+  await frame();
+  if (forward.hidden || back.hidden || !disabled(back) || disabled(forward)) return fail('Missing tab controls');
+  for (const button of [forward, back]) {
+    button.focus();
+    for (let i = 0; i < tabs.length && !disabled(button); i++) {
+      const before = rail.scrollLeft;
+      button.click();
+      await frame();
+      if (before === rail.scrollLeft || root.activeElement !== button ||
+          tabs[0].getAttribute('aria-selected') !== 'true') return fail('Tab scroll changed view or stalled');
+    }
+    if (!disabled(button)) return fail('Could not reach end of tabs');
+  }
   tabs[0].focus();
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i];
     if (i) tabs[i-1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await frame();
     if (root.activeElement !== tab || tab.getAttribute('aria-selected') !== 'true') return fail('Keyboard focus');
+    const box = tab.getBoundingClientRect(), viewport = rail.getBoundingClientRect();
+    if (box.left < viewport.left - 1 || box.right > viewport.right + 1 ||
+        box.height !== viewport.height) return fail('Keyboard tab clipped ' + tab.id);
     if (document.documentElement.scrollWidth > innerWidth + 1) return fail('Page overflow ' + tab.id);
     for (const control of root.querySelectorAll('button, select, .action')) {
       if (!control.getClientRects().length) continue;
@@ -1392,7 +1418,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       box.top < 0 || box.bottom > innerHeight || box.right > innerWidth ||
       panel.getBoundingClientRect().bottom < innerHeight ||
       get('signal-detail').getBoundingClientRect().top - box.bottom < 8 ||
-      ['refresh','settings-link','workspaces','page-events','readings'].some(id => get(id).getClientRects().length))
+      ['refresh','settings-link','view-nav','workspaces','page-events','readings'].some(id => get(id).getClientRects().length))
     throw Error('Access message or focus missing');
   panel.hass = admin;
   await frame();

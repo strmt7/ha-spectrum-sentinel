@@ -680,10 +680,16 @@
       .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .app-actions :is(.action, button) { border-color: transparent; padding-inline: 8px; }
       #go-sources::after, #go-spectrum::after { content: '→'; margin-inline-start: 10px; }
-      .workspaces { display: flex; flex-wrap: wrap; gap: 2px 7px; background: var(--panel); padding-block: 4px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+      #view-nav { display: flex; direction: ltr; background: var(--panel); border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+      #view-nav button:focus-visible { outline-offset: -3px; }
+      #view-nav > button { flex: 0 0 38px; padding: 0; border: 0; border-radius: 0; color: var(--wave); }
+      #view-nav > button[aria-disabled=true] { color: var(--muted); opacity: .45; cursor: default; background: transparent; }
+      #view-nav > button svg { margin: 0; }
+      #view-scroll { overflow-x: auto; scrollbar-width: none; }
+      .workspaces { display: flex; gap: 7px; width: max-content; }
       .workspaces button {
         border: 0; border-bottom: 2px solid transparent; border-radius: 0;
-        margin-bottom: -1px; background: transparent; color: var(--muted); white-space: nowrap;
+        background: transparent; color: var(--muted); white-space: nowrap;
         padding-inline: 14px; font-weight: 630;
       }
       .workspaces button[aria-selected='true'] { color: var(--wave); border-bottom-color: currentColor; }
@@ -1187,12 +1193,18 @@
       <div class="app-actions"><a id="settings-link" hidden aria-label="Settings" title="Settings" class="action secondary" href="/config/integrations/integration/spectrum_observatory"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z"/></svg><span>Settings</span></a><button id="refresh" hidden title="Refresh" aria-label="Refresh" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span>Refresh</span></button></div>
     </div></header>
     <main>
+      <div id="view-nav" hidden>
+      <button type="button" id="views-back" aria-label="Scroll tabs left" aria-controls="workspaces" hidden><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div id="view-scroll">
       <div id="workspaces" hidden class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
         <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10"/></svg>Overview</button>
         <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Live spectrum</button>
         <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Surveys</button>
         <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Radio sources</button>
         <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
+      </div>
+      </div>
+      <button type="button" id="views-next" aria-label="Scroll tabs right" aria-controls="workspaces" hidden><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
       </div>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status" tabindex="-1" aria-describedby="signal-detail">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <div id="workspace-body" hidden>
@@ -2971,6 +2983,9 @@
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
       const workspaces = this.$('workspaces');
+      this.$('view-scroll').addEventListener('scroll', () => this.#updateArrows());
+      this.$('views-back').addEventListener('click', () => this.#scrollTabs(-1));
+      this.$('views-next').addEventListener('click', () => this.#scrollTabs(1));
       workspaces.addEventListener('click', event => {
         const tab = event.target.closest('[role="tab"]');
         if (tab) this.#showPage(tab.dataset.page);
@@ -3131,6 +3146,45 @@
 
     $(id) { return this.shadowRoot.getElementById(id); }
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
+    #updateArrows() {
+      const rail = this.$('view-scroll');
+      this.$('views-back').setAttribute('aria-disabled', String(rail.scrollLeft <= 1));
+      this.$('views-next').setAttribute('aria-disabled', String(rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1));
+    }
+    #scrollTabs(direction) {
+      const rail = this.$('view-scroll');
+      const bounds = rail.getBoundingClientRect();
+      const tabs = Array.from(this.$('workspaces').children);
+      if (direction < 0) tabs.reverse();
+      for (const tab of tabs) {
+        const rect = tab.getBoundingClientRect();
+        if (direction > 0 ? rect.right > bounds.right + 1 : rect.left < bounds.left - 1) {
+          const delta = direction > 0 ? rect.left - bounds.left : rect.right - bounds.right;
+          rail.scrollLeft += direction * delta > 1 ? delta : direction * rail.clientWidth;
+          break;
+        }
+      }
+      this.#updateArrows();
+    }
+    #revealTab() {
+      const nav = this.$('view-nav');
+      if (nav.hidden) return;
+      const tabs = this.$('workspaces');
+      const selected = tabs.querySelector('[aria-selected="true"]');
+      // Measure the full row independently of the space occupied by the arrows.
+      const fits = tabs.offsetWidth <= nav.clientWidth;
+      for (const id of ['views-back', 'views-next']) {
+        const button = this.$(id);
+        if (fits && this.shadowRoot.activeElement === button) selected.focus({ preventScroll: true });
+        button.hidden = fits;
+      }
+      const rail = this.$('view-scroll');
+      const bounds = rail.getBoundingClientRect();
+      const rect = selected.getBoundingClientRect();
+      if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
+      else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;
+      this.#updateArrows();
+    }
     #showPage(name, focus = false) {
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
         const selected = tab.dataset.page === name;
@@ -3139,6 +3193,7 @@
         this.$(tab.getAttribute('aria-controls')).hidden = !selected;
         if (selected && focus) tab.focus();
       }
+      this.#revealTab();
       if (name !== 'spectrum') this.#showExample(false);
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
@@ -3207,7 +3262,7 @@
         const restoreTab = available && focused === status && this.$('workspaces').hidden;
         const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
         if (!first || !available) this.#invalidate();
-        for (const id of ['workspaces', 'workspace-body', 'refresh', 'settings-link']) {
+        for (const id of ['view-nav', 'workspaces', 'workspace-body', 'refresh', 'settings-link']) {
           this.$(id).hidden = !available;
         }
         this.toggleAttribute('data-restricted', !available);
@@ -3239,7 +3294,12 @@
       this.#pollDocument.defaultView?.addEventListener('pageshow', this.#pageShow);
       this.#syncPolling();
       if (typeof ResizeObserver === 'function') {
-        this.#observer = new ResizeObserver(() => this.#draw());
+        this.#observer = new ResizeObserver(entries => {
+          if (entries.some(entry => entry.target === this.$('strip'))) this.#draw();
+          if (entries.some(entry => entry.target !== this.$('strip'))) this.#revealTab();
+        });
+        this.#observer.observe(this.$('view-nav'));
+        this.#observer.observe(this.$('workspaces'));
         this.#observer.observe(this.$('strip'));
       }
     }

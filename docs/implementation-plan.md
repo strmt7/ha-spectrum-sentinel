@@ -1051,6 +1051,14 @@ When there is no connection, one status covers both columns. Bluetooth
 shows only available statistics. A reported count of zero stays visible
 while a missing scanner gets a setup message.
 
+At 320 CSS pixels and 125% text, the five view names used to take up
+three rows. They now share one row. Swipe or use the arrows to see more
+tabs without changing what you're reading. Selecting a view brings its
+name into sight. The [Carbon tab guidelines](https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines)
+inform the scrolling controls. The [W3C tabs example](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/)
+covers keyboard selection. Browser checks exercise both ends of the row,
+larger text and keyboard focus.
+
 If an account loses administrator access, the panel replaces all five
 tabs with a single sign-in message. Following the [W3C guidance on keyboard
 focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/),

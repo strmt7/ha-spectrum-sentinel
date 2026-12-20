@@ -497,6 +497,37 @@ test('opens an overview and navigates the five workspaces by keyboard with coale
   assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'summary']);
 });
 
+test('scrolling to see more tabs keeps the current reading and makes no requests', async t => {
+  const { root, requests } = mount(t, () => live);
+  await tick();
+  const rail = root.getElementById('view-scroll');
+  const tabs = root.getElementById('workspaces');
+  const back = root.getElementById('views-back');
+  const next = root.getElementById('views-next');
+  Object.defineProperty(root.getElementById('view-nav'), 'clientWidth', { value: 276 });
+  Object.defineProperty(tabs, 'offsetWidth', { value: 500 });
+  Object.defineProperties(rail, { clientWidth: { value: 200 }, scrollWidth: { value: 500 } });
+  rail.getBoundingClientRect = () => ({ left: 0, right: 200 });
+  Array.from(tabs.children).forEach((tab, i) => {
+    tab.getBoundingClientRect = () => ({ left: i * 100 - rail.scrollLeft, right: (i + 1) * 100 - rail.scrollLeft });
+  });
+  tabs.firstElementChild.click();
+  const count = requests.length;
+  assert.equal(next.hidden, false);
+  next.click();
+  assert.equal(rail.scrollLeft, 200);
+  assert.equal(back.getAttribute('aria-disabled'), 'false');
+  back.click();
+  assert.equal(rail.scrollLeft, 0);
+  assert.equal(back.getAttribute('aria-disabled'), 'true');
+  await tick();
+  assert.equal(requests.length, count);
+  assert.equal(tabs.firstElementChild.getAttribute('aria-selected'), 'true');
+  tabs.lastElementChild.click();
+  assert.equal(rail.scrollLeft, 300);
+  assert.equal(next.getAttribute('aria-disabled'), 'true');
+});
+
 test('empty data never implies protection or draws a fake spectrum', async t => {
   const { root } = mount(t, () => empty);
   await tick();
