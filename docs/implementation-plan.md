@@ -145,7 +145,8 @@ Do not use the private Node test package's version as the release number.
    signal from the device’s advertised power and keeps the unknown update
    time beside that saved value. The filter ignores the report timer.
    The [browser test](../tests/sidebar_browser.py) checks that the selected
-   scanner fits inside the phone view.
+   scanner fits inside the phone view. It checks field content, horizontal
+   overflow and the visible bounds of the row separately at 320 CSS pixels.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
    The [activity shortcut](bluetooth-scanner-paths.md#inspect-scanner-activity)

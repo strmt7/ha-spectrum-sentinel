@@ -3974,7 +3974,7 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   await refresh({mode: 'active', scan_state: 'scanning'});
   assert.match(rows(), /Requested mode Auto.*Mode at check Active.*Activity Scanning/);
   await refresh({state: 'reported', mode: 'active', selected_dbm: -51, selected_age_s: 2});
-  assert.match(rows(), /Auto can use active scanning.*can’t scan passively/);
+  assert.match(rows(), /Auto can use active scans to get more details/);
   assert.equal(root.querySelector('.scanner-details strong').textContent, '-51 dBm');
   await refresh({mode: undefined, requested_mode: 'passive'});
   assert.match(rows(), /Requested mode Passive/);
@@ -4027,7 +4027,7 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   await tick();
   const rows = root.querySelector('#coverage-rows');
   assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Mode at check Active.*Report received 9 s ago.*Checked 3 s ago/);
-  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote scanner.*Mode at check Passive.*No report selected/);
+  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote Bluetooth scanner.*Mode at check Passive.*No report selected/);
   assert.ok(root.querySelector('#paths-note').hidden);
   assert.equal(root.querySelector('#paths-note').textContent, '');
   assert.doesNotMatch(rows.children[1].textContent, /9 s ago|no reception|offline/i);

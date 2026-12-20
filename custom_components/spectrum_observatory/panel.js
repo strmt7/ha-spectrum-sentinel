@@ -86,7 +86,7 @@
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'ble_scanner') {
       const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
-        ? 'Auto can use active scanning when a device needs more details or the adapter can’t scan passively.' : '';
+        ? 'Auto can use active scans to get more details.' : '';
       const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
         : 'Check again after the next update. One check can’t tell you if the scanner has stopped working.';
       if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
@@ -151,7 +151,7 @@
     }
     return list;
   }
-  const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
+  const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote Bluetooth scanner']]);
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
     ['matter_thread', 'Matter Thread cache'], ['matter_wifi', 'Matter Wi-Fi cache'],
@@ -899,7 +899,7 @@
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
-        #coverage-rows .scanner-row td:nth-child(-n+2)::before { position: static; display: block; }
+        #coverage-rows .scanner-row td:nth-child(2)::before { position: static; display: block; }
       }
       @container (max-width: 450px) {
         .app-inner { flex-wrap: nowrap; gap: 5px 8px; }
@@ -3989,7 +3989,8 @@
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             if (scannerSignal(row)) tr.dataset.scannerSignal = '';
             const type = bleTypes.get(row.scanner_type);
-            if (type) evidence.append(' · ' + type);
+            if (row.scanner_type === 'remote') evidence.textContent = type;
+            else if (type) evidence.append(' · ' + type);
             const details = scannerDetails(row);
             if (details.childElementCount) evidence.append(details);
           }

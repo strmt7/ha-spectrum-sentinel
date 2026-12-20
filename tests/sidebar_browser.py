@@ -426,16 +426,20 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const box = reading.getBoundingClientRect();
     const viewport = table.getBoundingClientRect();
     const details = reading.querySelector('.scanner-details');
-    if (!details || details.clientWidth < table.clientWidth * 0.85 ||
-        details.querySelector('strong')?.textContent !== '-54 dBm' ||
+    if (!details || details.clientWidth < table.clientWidth * 0.85)
+      return next('Scanner details lost the full evidence column');
+    if (details.querySelector('strong')?.textContent !== '-54 dBm' ||
         !details.textContent.includes('Received signal -54 dBm') ||
-        !details.textContent.includes('Device TX power 0 dBm Saved value. Update time unknown.') ||
-        !reading.textContent.includes('Requested mode Auto Mode at check Active') ||
-        !table.textContent.includes('Requested mode Auto Mode at check Passive') ||
-        [...details.querySelectorAll('dt, dd')].some(item => item.scrollWidth > item.clientWidth + 1) ||
-        table.scrollWidth > table.clientWidth + 1 ||
-        box.top < Math.max(viewport.top, 40) - 1 || box.bottom > Math.min(viewport.bottom, innerHeight) + 1)
-      return next('Bluetooth mode or selected scanner clipped');
+        !details.textContent.includes('Device TX power 0 dBm Saved value. Update time unknown.'))
+      return next('Received signal or saved device power missing');
+    if (!reading.textContent.includes('Requested mode Auto Mode at check Active') ||
+        !table.textContent.includes('Requested mode Auto Mode at check Passive'))
+      return next('Requested and observed modes missing');
+    if ([...details.querySelectorAll('dt, dd')].some(item => item.scrollWidth > item.clientWidth + 1) ||
+        table.scrollWidth > table.clientWidth + 1)
+      return next('Scanner fields overflow horizontally');
+    if (box.top < Math.max(viewport.top, 40) - 1 || box.bottom > Math.min(viewport.bottom, innerHeight) + 1)
+      return next('Scanner clipped ' + JSON.stringify({box, viewport, innerHeight}));
     return next('ok');
   }
   const status = root.querySelector('#ble-status');
