@@ -705,7 +705,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                             nl80211, "read_snapshot", return_value=snaps
                         ) as read:
                             reading = await observations._read_native_cache(counters)
-                            read.assert_called_once_with()
+                            read.assert_called_once_with(deadline=None)
                     feed.accept(dict(reading, source="relay", measured_at=now), now)
                     [remote] = feed.summary(now)
                     self.assertEqual(remote["interfaces"], reading["interfaces"])

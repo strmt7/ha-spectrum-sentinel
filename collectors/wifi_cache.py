@@ -7,7 +7,11 @@ import time
 
 from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
-from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
+from custom_components.spectrum_observatory.observations import (
+    WIFI_STALE_S,
+    read_wifi_cache,
+    run_iw,
+)
 from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, WifiLinks
 
 from .upload import add_output_args, make_output
@@ -32,6 +36,7 @@ async def collect(args, output):
             previous.clear()
             previous_epoch = epoch
         start = time.monotonic()
+        deadline = start + WIFI_STALE_S
         measured_at = time.time()
         extra = {}
         if station is not None:
@@ -39,9 +44,15 @@ async def collect(args, output):
             report = await station.async_refresh()
             if report is not None:
                 extra["station"] = {key: report[key] for key in ("state", "links")}
-        data = await read_wifi_cache(run_iw, previous)
-        if epoch != observation_clock.suspend_epoch():
-            # No part of a check spanning suspend should be sent as current.
+        data = None
+        if epoch == observation_clock.suspend_epoch():
+            data = await read_wifi_cache(run_iw, previous, deadline=deadline)
+        if (
+            data is None
+            or time.monotonic() >= deadline
+            or epoch != observation_clock.suspend_epoch()
+        ):
+            # The station and cache share one frame timestamp and deadline.
             previous.clear()
             data = {"state": "unavailable", "interfaces": []}
             extra.clear()

@@ -1,11 +1,17 @@
 """Deterministic Wi-Fi scheduling and continuity checks, without host suspend."""
 
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from collectors import wifi_cache
-from custom_components.spectrum_observatory import observation_clock, wifi_link
+from custom_components.spectrum_observatory import (
+    nl80211,
+    observation_clock,
+    observations,
+    wifi_link,
+)
 from custom_components.spectrum_observatory.nl80211 import StationLink
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
@@ -55,6 +61,93 @@ class ClockTests(unittest.TestCase):
 
 @patch.object(wifi_link.sys, "platform", "linux")
 class SchedulingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fresh_baseline_after_late_or_interrupted_read(
+        self,
+    ):
+        previous = {}
+
+        def read(*, deadline):
+            self.assertEqual(deadline, now + 40)
+            if now == 100:
+                clock.return_value = now + 40
+            elif now == 150:
+                epoch.return_value += 1
+            return [
+                nl80211.InterfaceSnapshot(
+                    4,
+                    (),
+                    nl80211.SurveyCounters(2412, -90, now * 100, now * 25),
+                    7,
+                    radio_counters={"rx": now * 5},
+                )
+            ]
+
+        with (
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(nl80211, "read_snapshot", side_effect=read) as driver,
+            patch.object(observations, "monotonic") as clock,
+            patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch,
+        ):
+            for now in (99, 100, 141, 142, 150, 151, 152):
+                clock.return_value = now
+                result = await observations.read_wifi_cache(
+                    observations.run_iw, previous
+                )
+                if now in (100, 150):
+                    self.assertFalse(previous)
+                    self.assertEqual(result["interfaces"], [])
+                    self.assertIsNone(result["count"])
+                    continue
+                [iface] = result["interfaces"]
+                [survey] = iface["survey"]
+                if now in (142, 152):
+                    self.assertEqual(survey["busy_pct"], 25)
+                    self.assertEqual(
+                        iface["radio_times_ms"], {"rx": 5, "elapsed": 1000}
+                    )
+                else:
+                    self.assertEqual(survey["busy_issue"], "baseline")
+                    self.assertNotIn("radio_times_ms", iface)
+            self.assertEqual(driver.call_count, 7)
+
+    async def test_cancelled_check_never_commits_partial_interface_counters(self):
+        previous = {"old": 1}
+        first_ready = asyncio.Event()
+
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface test0\n ifindex 4\n wdev 0x7\nInterface test1\n ifindex 5\n wdev 0x8"
+            if args[2] == "scan":
+                return ""
+            if args[1] == "test0":
+                first_ready.set()
+                return "frequency: 2412 MHz [in use]\nchannel active time: 100 ms\nchannel busy time: 10 ms"
+            await first_ready.wait()
+            raise asyncio.CancelledError
+
+        with self.assertRaises(asyncio.CancelledError):
+            await observations.read_wifi_cache(run, previous)
+        self.assertTrue(first_ready.is_set())
+        self.assertEqual(previous, {})
+
+    async def test_expired_iw_read_does_not_start_a_followup_survey(self):
+        previous = {"old": 1}
+        calls = []
+
+        async def run(*args):
+            calls.append(args)
+            if args == ("dev",):
+                return "Interface test0\n ifindex 4\n wdev 0x7"
+            clock.return_value = 50
+            return ""
+
+        with patch.object(observations, "monotonic", return_value=10) as clock:
+            result = await observations.read_wifi_cache(run, previous)
+        self.assertEqual(calls, [("dev",), ("dev", "test0", "scan", "dump")])
+        self.assertFalse(previous)
+        self.assertEqual(result["state"], "unavailable")
+        self.assertEqual(result["interfaces"], [])
+
     async def test_worker_delay_and_early_timer_do_not_skip_the_next_cycle(self):
         frames = []
         args = SimpleNamespace(
@@ -74,7 +167,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             ) as sleep,
             self.assertRaises(StopAsyncIteration),
         ):
-            clock.monotonic.side_effect = [1, 7, 24.99, 25, 25, 27]
+            clock.monotonic.side_effect = [1, 7, 7, 24.99, 25, 25, 27, 27]
             clock.time.side_effect = [100, 124]
             await wifi_cache.collect(args, frames.append)
         self.assertEqual(reader.call_count, 2)
@@ -128,13 +221,35 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             [row] = (await source.async_refresh())["links"]
             self.assertEqual(row["retry_delta"], 0)
 
+    async def test_station_wait_consumes_the_relay_cache_deadline(self):
+        frames = []
+        args = SimpleNamespace(
+            station_links=True, interval=20, once=True, source="wifi"
+        )
+        with (
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(wifi_link, "monotonic", side_effect=[10, 10, 49]),
+            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(observations, "monotonic", return_value=50),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(nl80211, "read_snapshot", return_value=[]) as driver,
+        ):
+            clock.monotonic.side_effect = [10, 50]
+            clock.time.return_value = 100
+            self.assertEqual(await wifi_cache.collect(args, frames.append), 0)
+        driver.assert_not_called()
+        [frame] = frames
+        self.assertNotIn("station", frame)
+        self.assertEqual(frame["state"], "unavailable")
+        self.assertEqual(frame["measured_at"], 100)
+
     async def test_resume_mid_frame_discards_station_and_survey_baselines(self):
         frames = []
         args = SimpleNamespace(
             station_links=True, interval=20, once=False, source="wifi"
         )
 
-        async def cache(run, previous):
+        async def cache(run, previous, *, deadline):
             self.assertFalse(previous)
             previous["wlan"] = 123
             if len(frames) == 1:

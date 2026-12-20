@@ -367,11 +367,11 @@ def _radio_interval(snap, old, previous):
     return times if valid_radio_times(times) else None
 
 
-async def _read_native_cache(previous):
+async def _read_native_cache(previous, *, deadline=None):
     old = dict(previous)
     previous.clear()
     try:
-        snapshots = await asyncio.to_thread(nl80211.read_snapshot)
+        snapshots = await asyncio.to_thread(nl80211.read_snapshot, deadline=deadline)
     except OSError:
         return _wifi_reading("unavailable", backend="nl80211")
     interfaces = []
@@ -432,17 +432,41 @@ def _iw_devices(text):
     }
 
 
-async def read_wifi_cache(run, previous=None):
-    """Read the cache and any channel survey counters without starting a scan."""
-    previous = {} if previous is None else previous
-    if run is run_iw:
-        if sys.platform != "linux":
-            previous.clear()
-            return _wifi_reading("unsupported")
-        # iw can omit frequency offsets and BSS receive time. Choose once,
-        # before any I/O, so a failed read never triggers a second transport.
-        if nl80211.native_available():
-            return await _read_native_cache(previous)
+async def read_wifi_cache(run, previous=None, *, deadline=None):
+    """Commit survey baselines only for a complete, current cache check."""
+    if deadline is None:
+        deadline = monotonic() + WIFI_STALE_S
+    epoch = observation_clock.suspend_epoch()
+    staged = {} if previous is None else dict(previous)
+    if previous is not None:
+        previous.clear()
+
+    def expired():
+        return monotonic() >= deadline or epoch != observation_clock.suspend_epoch()
+
+    async def guarded_iw(*args):
+        if expired():
+            raise TimeoutError
+        return await run(*args)
+
+    if run is run_iw and sys.platform != "linux":
+        return _wifi_reading("unsupported")
+    if expired():
+        return _wifi_reading("unavailable")
+    # Choose once. Failure never retries through a second transport.
+    if run is run_iw and nl80211.native_available():
+        reading = await _read_native_cache(staged, deadline=deadline)
+    else:
+        reading = await _read_iw_cache(guarded_iw, staged)
+    if expired():
+        return _wifi_reading("unavailable", backend=reading.get("backend"))
+    if previous is not None:
+        previous.update(staged)
+    return reading
+
+
+async def _read_iw_cache(run, previous):
+    """Parse the bounded iw fallback when native reads are unavailable."""
     try:
         text = await run("dev")
     except FileNotFoundError:

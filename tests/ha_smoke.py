@@ -494,7 +494,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
-    async def stalled(_run, _counters):
+    async def stalled(_run, _counters, *, deadline):
         reads.append("wifi")
         started.set()
         await release.wait()
@@ -1183,7 +1183,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
-    async def finish_during_update(_run, _counters):
+    async def finish_during_update(_run, _counters, *, deadline):
         assert hass.config_entries.async_update_entry(
             entry, options={**initial, "use_local_wifi": False}
         )
@@ -1356,6 +1356,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             (base + 1, 300, 90, 35),
             (base + 1, None, None, None),
             (base + 2, 400, 95, 40),
+            (base + 2, 500, 110, 40),
+            (base + 2, 600, 125, 40),
+            (base + 2, 700, 140, 40),
             None,
         ]
     )
@@ -1367,7 +1370,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     def message(command, *attrs):
         return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
 
-    def snapshot():
+    def snapshot(*, deadline):
         sample = next(samples)
         operations = []
         interface = attr(3, struct.pack("=I", 4))
@@ -1411,7 +1414,10 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 message(51, interface, attr(84, global_info)),
             ]
 
-        result = read_snapshot(dump=dump)
+        result = read_snapshot(dump=dump, deadline=deadline)
+        if sample and sample[1] == 500:
+            # Complete exactly at the deadline, after the simulated driver read.
+            clock.return_value += observations.WIFI_STALE_S
         assert operations == ([3, 5] if sample is None else [3, 5, 32, 50])
         return result
 
@@ -1424,10 +1430,20 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             side_effect=snapshot,
         ) as read,
     ):
-        for index in range(6):
-            with patch.object(observations, "monotonic", return_value=100 + index):
+        initial = time.monotonic()
+        for index, offset in enumerate((0, 1, 2, 3, 4, 5, 46, 47, 48)):
+            with (
+                patch.object(
+                    observations, "monotonic", return_value=initial + offset
+                ) as clock,
+                patch.object(
+                    integration,
+                    "time",
+                    SimpleNamespace(time=time.time, monotonic=clock),
+                ),
+            ):
                 await runtime.async_refresh()
-            view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert read.call_count == index + 1, "Opening the panel caused another read"
             [observer] = view["wifi_sources"]
             assert (
@@ -1439,26 +1455,31 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 for r in view["receiver_paths"]["rows"]
                 if r["kind"] == "wifi_survey" and r["scope"] == "core"
             ]
-            if index == 5:
+            if index in (5, 8):
+                if index == 5:
+                    assert observer["state"] == "stale"
+                    assert not runtime.survey_counters
                 assert not observer["interfaces"] and not paths
                 continue
             broken, interface = observer["interfaces"]
             assert broken["name"] == "radio-1" and broken["state"] == "unavailable"
             assert not broken["survey"] and not broken["channels"]
             assert interface["name"] == "radio-4" and observer["state"] == "waiting"
+            comparable = index in (1, 7)
             assert interface.get("radio_times_ms") == (
-                {"elapsed": 1000, "rx": 50, "scan": 0} if index == 1 else None
+                {"elapsed": 1000, "rx": 50, "scan": 0} if comparable else None
             )
-            assert any(
-                r.get("has_radio_times") for r in view["receiver_paths"]["rows"]
-            ) == (index == 1)
+            assert (
+                any(r.get("has_radio_times") for r in view["receiver_paths"]["rows"])
+                == comparable
+            )
             if index == 3:
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths
                 continue
             [survey] = interface["survey"]
             assert survey["busy_pct"] is None and survey["noise_dbm"] is None
-            if index == 1:
+            if comparable:
                 assert survey["channel_scan_ms"] == {"active": 100, "scan": 10}
                 assert survey["channel_times_ms"] == {
                     "active": 100,
@@ -1470,7 +1491,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 assert "channel_scan_ms" not in survey
                 assert "channel_times_ms" not in survey and not paths
     print(
-        "PASS: built-in Core Wi-Fi survey isolated a malformed neighbor and reset after adapter replacement"
+        "PASS: built-in Core Wi-Fi survey isolated a malformed neighbor and reset after adapter replacement and a late read"
     )
 
 
@@ -2058,7 +2079,7 @@ async def run(config_dir):
                         link_started.set()
                         await link_release.wait()
 
-                    async def quick_cache(_run, _counters):
+                    async def quick_cache(_run, _counters, *, deadline):
                         return {
                             key: prior_wifi[key]
                             for key in ("state", "backend", "interfaces", "count")

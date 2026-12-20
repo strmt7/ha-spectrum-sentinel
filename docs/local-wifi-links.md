@@ -75,6 +75,19 @@ queued at 40 seconds skips the driver. If a running check reaches that
 age, its results cannot establish a fresh counter baseline. The local
 check time shown is completion time, while expiry starts at request.
 
+Cache checks have a 40-second deadline from the initial request. A relay
+shares that budget with its optional station check. Time in the executor
+queue counts against it. Each native dump uses the earliest of its own
+timeout, the native batch limit and the cache deadline. The text fallback
+checks before starting each command. A command already running can finish
+after the deadline. Its result cannot establish an interval.
+
+Core and the relay stage channel and whole-radio counters until the cache
+check completes. Expiry, cancellation or detected suspend during collection
+discards the pending counters. The first complete reading after a gap
+starts a baseline. A second comparable reading can supply timing deltas.
+The receiver's 45-second relay expiry remains independent.
+
 On hosts with a working Linux boot clock, Core and the collector each
 compare boot time with monotonic time. The difference includes time
 suspended. When the difference changes by more than 100 ms, Wi-Fi checks

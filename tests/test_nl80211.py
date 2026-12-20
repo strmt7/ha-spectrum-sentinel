@@ -5,6 +5,7 @@ import struct
 import sys
 import time
 import unittest
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -623,6 +624,25 @@ class NetlinkTests(unittest.TestCase):
         self.assertIsNone(snap.survey)
         self.assertTrue(snap.records)
 
+    def test_cache_deadline_includes_queue_time_and_stops_followup_dumps(self):
+        kernel = KernelFixture()
+        with patch.object(nl80211, "time") as clock:
+            clock.monotonic.return_value = 40
+            with self.assertRaises(TimeoutError):
+                nl80211.read_snapshot(dump=kernel.dump, deadline=40)
+            self.assertEqual(kernel.calls, [])
+            clock.monotonic.return_value = 39.9
+
+            def dump(family, cmd, index, deadline, **kwargs):
+                self.assertEqual(deadline, 40)
+                if cmd == 32:
+                    clock.monotonic.return_value = 40
+                return kernel.dump(family, cmd, index, deadline, **kwargs)
+
+            [snap] = nl80211.read_snapshot(dump=dump, deadline=40)
+            self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32])
+            self.assertEqual(snap.survey_issue, "timeout")
+
     def test_only_queries_registered_family_interfaces_and_cached_records(self):
         kernel = KernelFixture()
         snapshots = nl80211.read_snapshot(dump=kernel.dump)
@@ -713,7 +733,6 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_radio_only_without_cache_access_tracks_consecutive_samples(self):
         kernel = KernelFixture()
         kernel.permitted = False
-        read = nl80211.read_snapshot
         previous = {}
 
         def dump(*args, **kwargs):
@@ -723,7 +742,11 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
             return [genl(51, number(3, 8), attr(84, fields))]
 
         with (
-            patch.object(nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
             patch.object(observations, "monotonic") as clock,
         ):
             for at, identity, rx, tx, active, expected in [
@@ -753,7 +776,6 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_resolved_inventory_conflict_starts_a_new_baseline(self):
         kernel = KernelFixture()
-        read = nl80211.read_snapshot
 
         def dump(*args, **kwargs):
             rows = kernel.dump(*args, **kwargs)
@@ -763,7 +785,9 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
         counters = {}
         with patch.object(
-            nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)
+            nl80211,
+            "read_snapshot",
+            side_effect=partial(nl80211.read_snapshot, dump=dump),
         ):
             await observations._read_native_cache(counters)
             self.assertTrue(counters)
@@ -783,7 +807,6 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         identity = (17 << 32) | 70
         kernel.wdev = identity
         counters = {}
-        read = nl80211.read_snapshot
 
         def dump(*args, **kwargs):
             if args[1] == 50 and kernel.active == 2000:
@@ -793,7 +816,9 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
             return kernel.dump(*args, **kwargs)
 
         with patch.object(
-            nl80211, "read_snapshot", side_effect=lambda: read(dump=dump)
+            nl80211,
+            "read_snapshot",
+            side_effect=partial(nl80211.read_snapshot, dump=dump),
         ):
             await observations._read_native_cache(counters)
             self.assertTrue(counters)
@@ -816,7 +841,6 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         )
 
         kernel = KernelFixture()
-        real_read = nl80211.read_snapshot
 
         def dump(*args, **kwargs):
             result = kernel.dump(*args, **kwargs)
@@ -829,7 +853,9 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
         counters = {}
         with patch.object(
-            nl80211, "read_snapshot", side_effect=lambda: real_read(dump=dump)
+            nl80211,
+            "read_snapshot",
+            side_effect=partial(nl80211.read_snapshot, dump=dump),
         ):
             for outcome, expected in (
                 (OSError(errno.EOPNOTSUPP, "private"), "not_supported"),
@@ -864,11 +890,12 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
     )
     @patch.object(nl80211, "native_available", return_value=True)
     async def test_native_reports_take_precedence_over_iw(self, _available, _spawn):
-        real_read = nl80211.read_snapshot
         kernel = KernelFixture()
         counters = {}
         with patch.object(
-            nl80211, "read_snapshot", side_effect=lambda: real_read(dump=kernel.dump)
+            nl80211,
+            "read_snapshot",
+            side_effect=partial(nl80211.read_snapshot, dump=kernel.dump),
         ):
             first = await read_wifi_cache(run_iw, counters)
             kernel.active, kernel.busy = 2000, 650
@@ -903,9 +930,10 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.subTest(error=error),
                 patch.object(nl80211, "native_available", return_value=True),
                 patch.object(nl80211, "read_snapshot", side_effect=error) as read,
+                patch.object(observations, "monotonic", return_value=10),
             ):
                 result = await read_wifi_cache(run_iw, counters)
-                read.assert_called_once_with()
+                read.assert_called_once_with(deadline=50)
                 self.assertEqual(result["backend"], "nl80211")
                 self.assertEqual(result["state"], "unavailable")
                 self.assertIsNone(result["count"])

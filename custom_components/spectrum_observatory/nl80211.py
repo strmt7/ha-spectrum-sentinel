@@ -495,8 +495,10 @@ def _surveys(messages, index, wdev):
     )
 
 
-def _requester(dump, budget):
+def _requester(dump, budget, *, deadline=None):
     until = time.monotonic() + budget
+    if deadline is not None:
+        until = min(until, deadline)
 
     def request(family, cmd, ifindex=None, *, peer=None, wdev=None):
         deadline = min(until, time.monotonic() + DUMP_TIMEOUT)
@@ -567,9 +569,9 @@ def _interface_inventory(messages, *, stations_only=False):
     return [(i, devices[i], i in ambiguous) for i in sorted(selected)]
 
 
-def read_snapshot(*, dump=_kernel_dump):
+def read_snapshot(*, dump=_kernel_dump, deadline=None):
     """Return cached readings and optional survey counters, without opening radios."""
-    request = _requester(dump, TOTAL_TIMEOUT)
+    request = _requester(dump, TOTAL_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     if family is None:
         return []

@@ -278,7 +278,9 @@ class Runtime:
             if epoch != self.wifi_epoch:
                 self.survey_counters.clear()
             try:
-                cache = await read_wifi_cache(run_iw, self.survey_counters)
+                cache = await read_wifi_cache(
+                    run_iw, self.survey_counters, deadline=started + WIFI_STALE_S
+                )
             finally:
                 self._wifi_pending = False
             if not self.active:
