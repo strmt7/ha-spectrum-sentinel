@@ -1201,6 +1201,32 @@ test('malformed interval or missing strength never connects two valid Bluetooth 
   assert.equal(plot.childElementCount, 0);
 });
 
+test('Bluetooth shows only available statistics and keeps a measured zero distinct from no scanner', async t => {
+  const timers = controlTimers(t);
+  const data = { ...empty };
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const visible = () => [...get('ble-stats').querySelectorAll('dd')].filter(cell => !cell.closest('[hidden]'))
+    .map(cell => [cell.id, cell.textContent]);
+  await tick();
+  assert.equal(get('ble-stats').hidden, true);
+  assert.match(get('ble-status').textContent, /No scanners found/);
+  data.ble = { state: 'waiting', scanners: 1, count: 0, median_dbm: -40 };
+  await timers.advance(1);
+  assert.deepEqual(visible(), [['ble-count', '0'], ['ble-scanners', '1']]);
+  data.ble = { ...live.ble, strongest_dbm: -42 };
+  await timers.advance(1);
+  assert.deepEqual(visible(), [['ble-count', '4'], ['ble-scanners', '2'], ['ble-median', '-70 dBm'], ['ble-peak', '-42 dBm']]);
+  data.ble.state = 'partial';
+  await timers.advance(1);
+  assert.deepEqual(visible(), [['ble-scanners', '2']]);
+  data.ble.state = 'disabled';
+  await timers.advance(1);
+  assert.equal(get('ble-stats').hidden, true);
+  assert.match(get('ble-status').textContent, /Nearby Bluetooth/);
+  assert.doesNotMatch(get('ble-stats').textContent, /dBm/);
+});
+
 test('a stale Bluetooth source cannot show cached strengths, counts or an old chart as current', async t => {
   const data = { ...empty, ble: { ...live.ble, state: 'stale', strongest_dbm: -28 }, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -56, strongest_dbm: -56 }] };
   const { root } = mount(t, () => data);
@@ -5957,8 +5983,11 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   assert.doesNotMatch(cells()[2].textContent, /in 20 s/);
   for (const state of ['no_metrics', 'unavailable', 'ambiguous', 'no_association']) {
     await refresh({ state });
-    assert.equal(cells()[1].textContent, 'Unavailable');
-    assert.equal(cells()[2].textContent, 'Unavailable');
+    assert.equal(cells().length, 2);
+    assert.equal(cells()[1].colSpan, 2);
+    assert.equal(cells()[1].headers, 'link-signal link-counters');
+    assert.doesNotMatch(cells()[1].textContent, /dBm|retries|failures|reset/);
+    assert.ok(cells()[1].textContent.length > 0);
     assert.equal(get('measure-signal').textContent, 'No report');
   }
   await refresh({ state: 'reported', tx_retries: undefined, tx_failed: null, interval_reason: 'no_counters' });

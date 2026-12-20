@@ -512,6 +512,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const row = region.querySelector('[data-link-signal]');
   const box = row.getBoundingClientRect();
   const bounds = region.getBoundingClientRect();
+  const missing = region.querySelector('.link-state');
+  if (!missing || missing.colSpan !== 2 || missing.headers !== 'link-signal link-counters' ||
+      !root.querySelector('#ble-stats').hidden || !root.querySelector('#ble-status').textContent.includes('No scanners found'))
+    return next('Missing connection or scanner state was replaced by placeholder readings');
   if (root.activeElement !== region || !row.textContent.includes('Chain 3 average -75 dBm') ||
       !row.textContent.includes('Chain 0 latest -64 dBm') ||
       !row.textContent.includes('Idle at check: 824 ms') || !row.textContent.includes('Beacon average -70 dBm') ||

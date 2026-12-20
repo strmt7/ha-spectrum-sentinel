@@ -1019,6 +1019,9 @@ The last packet, beacon average, acknowledgements and receive chains stay
 separate. Idle time describes traffic at the check and cannot date a signal
 sample. A missing counter stays distinct from a reported zero. A change
 requires a positive interval and a matching total for each counter.
+When there is no connection, one status covers both columns. Bluetooth
+shows only available statistics. A reported count of zero stays visible
+while a missing scanner gets a setup message.
 
 If an account loses administrator access, the panel replaces all five
 tabs with a single sign-in message. Following the [W3C guidance on keyboard

@@ -1020,6 +1020,8 @@
         #paths-table, #radio-table, #wifi-link-table { max-height: 60vh; }
         :is(#radio-table, #wifi-link-table) :is(table, tbody, tr, td) { display: block; }
         :is(#radio-rows, #wifi-link-rows) tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+        #wifi-link-rows .link-state::before { display: none; }
+        #wifi-link-rows td.link-state { padding-top: 0; }
         :is(#radio-rows, #wifi-link-rows) td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
         :is(#radio-rows, #wifi-link-rows) td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
         #paths-table :is(table, tbody, tr, td) { display: block; }
@@ -1306,7 +1308,12 @@
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
             <p id="ble-activity" class="muted" hidden></p>
             <p id="ble-connections" class="muted" hidden></p>
-            <dl class="ble-stats numeric"><div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div><div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div><div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div><div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div></dl>
+            <dl id="ble-stats" class="ble-stats numeric" hidden>
+              <div><dt id="ble-count-label">Advertisers in the last minute</dt><dd id="ble-count">—</dd></div>
+              <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
+              <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
+              <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
+            </dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">Signal from new reports (dBm)</h3>
@@ -3232,11 +3239,7 @@
       this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
-      const recent = data.ble.state === 'fresh' ? data.ble : {};
-      this.#text('ble-count', this.#fmt.num(recent.count));
-      this.#text('ble-scanners', this.#fmt.num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
-      this.#text('ble-median', this.#fmt.dbm(recent.median_dbm));
-      this.#text('ble-peak', this.#fmt.dbm(recent.strongest_dbm));
+      this.#bluetoothStats(data.ble);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths are unavailable.');
@@ -3832,25 +3835,29 @@
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
           if (row.relay) radio.append(element('div', 'Check started ' + this.#fmt.time(row.at)));
         }
-        const valid = row.state === 'reported';
-        if (!valid) {
-          const note = element('div', linkStates[row.state] ?? 'Connection status unknown.');
-          note.className = 'muted';
-          radio.append(note);
-        } else if (boundedInt(row.inactive_ms, 0, 0xffffffff)) {
+        if (row.state !== 'reported') {
+          const note = element('td', linkStates[row.state] ?? 'Connection status unknown.');
+          note.className = 'muted link-state';
+          note.colSpan = 2;
+          tr.append(radio, note);
+          labelTableRow(tr, headers);
+          note.headers = 'link-signal link-counters';
+          note.dataset.label = 'Connection status';
+          return tr;
+        }
+        if (boundedInt(row.inactive_ms, 0, 0xffffffff)) {
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
         const signals = linkSignals(row);
-        const missing = valid ? 'Not reported' : 'Unavailable';
-        const signal = element('td', signals.length ? '' : missing);
+        const signal = element('td', signals.length ? '' : 'Not reported');
         if (signals.length) {
           tr.dataset.linkSignal = '';
           const { list, field } = measurementList('link-readings');
           for (const [name, level] of signals) field(name, this.#fmt.dbm(level));
           signal.append(list);
         }
-        const totals = valid ? transmitCounts(this.#fmt, row.tx_retries, row.tx_failed) : '';
-        const counters = element('td', totals ? 'Total: ' + totals : missing);
+        const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
+        const counters = element('td', totals ? 'Total: ' + totals : 'Not reported');
         const detail = totals && (transmitInterval(this.#fmt, row) || intervalReasons.get(row.interval_reason));
         if (detail) {
           const explanation = element('div', detail);
@@ -4770,6 +4777,26 @@
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
       this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252);
+    }
+
+    #bluetoothStats(ble) {
+      const current = ble.state === 'fresh';
+      const waiting = ble.state === 'waiting';
+      const showScanners = current || waiting || ble.state === 'partial';
+      const readings = [
+        ['ble-count', current || (waiting && ble.count === 0) ? ble.count : null],
+        ['ble-scanners', showScanners ? ble.scanners : null],
+        ['ble-median', current ? ble.median_dbm : null, ' dBm'],
+        ['ble-peak', current ? ble.strongest_dbm : null, ' dBm'],
+      ];
+      let visible = false;
+      for (const [id, value, unit = ''] of readings) {
+        const present = Number.isFinite(value);
+        this.$(id).parentElement.hidden = !present;
+        this.#text(id, present ? this.#fmt.num(value) + unit : '—');
+        visible ||= present;
+      }
+      this.$('ble-stats').hidden = !visible;
     }
 
     #bluetoothHistory() {
