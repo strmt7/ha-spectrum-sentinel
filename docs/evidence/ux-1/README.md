@@ -327,14 +327,18 @@ UHD and SciPy pages. No error page supports the display rules.
 The panel keeps a manually selected source ID when a sweep expires or leaves
 the bounded cache. It clears the trace, readings and cursor. The empty state
 distinguishes a stale report from a missing source. The usual polling interval
-continues. Another current source makes **Show newest survey** available.
-The action restores automatic selection and returns focus to the selector.
+continues. When another receiver has a current survey, **View** followed
+by its ID keeps that receiver selected. **Follow newest** switches to
+automatic selection and can change receivers as new reports arrive.
+Both actions return focus to the selector. If the named action changes
+while focused, focus returns to the selector before the old button disappears.
 An ID may be reused by a collector, so this choice cannot prove physical identity.
 
 The DOM test covers a mismatched reply, eviction, return, switching and
 viewer change. The isolated Core check requests a missing ID alongside a
 current survey. The hosted `survey-stale-phone.png` fixture tests expiry with
-another receiver present and uses Enter to return to the newest survey.
+another receiver present. Enter on **Follow newest** must restore automatic
+selection. Enter on **View studio** must select `studio` and show all its bands.
 
 Design references include W3C guidance on [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html),
 [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)

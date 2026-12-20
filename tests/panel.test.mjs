@@ -3969,6 +3969,59 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('survey shortcuts follow measurement time and ID until the user pins a receiver', async t => {
+  const timers = controlTimers(t);
+  const survey = { state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 5,
+    measured_at: empty.at, low_hz: 90e6, high_hz: 92e6, covered_hz: 2e6,
+    bands_hz: [[90e6, 92e6]], segments: [[90e6, 92e6, empty.at, [-82, -60]]] };
+  const old = { ...survey, id: 'desk', state: 'stale' };
+  const porch = { ...survey, id: 'porch' };
+  const yard = { ...survey, id: 'yard', measured_at: empty.at - 1 };
+  let rows = [old, yard, porch];
+  const { root, requests, setViewer } = mount(t, request => ({
+    ...empty, feed_enabled: true, sweep_sources: rows,
+    sweep: request.sweep_source
+      ? rows.find(row => row.id === request.sweep_source && row.state === 'fresh') ?? null : porch,
+  }), {}, false, 'surveys');
+  await tick();
+  const get = id => root.getElementById('sweep-' + id);
+  const select = get('source');
+  select.value = old.id;
+  select.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  const first = get('other');
+  assert.equal(first.textContent, 'View porch');
+  assert.match(get('empty').textContent, /2 other receivers/);
+  first.focus();
+  rows = [old, porch, yard];
+  await timers.advance(1);
+  assert.equal(root.activeElement, first);
+  rows = [old, { ...yard, measured_at: empty.at }, porch];
+  await timers.advance(1);
+  assert.equal(root.activeElement, select);
+  assert.equal(get('other').textContent, 'View yard');
+  const before = requests.length;
+  first.click();
+  assert.equal(requests.length, before);
+  get('other').click();
+  assert.equal(root.activeElement, select);
+  assert.equal(get('other'), null);
+  assert.ok(get('actions').hidden);
+  assert.equal(requests.at(-1).sweep_source, 'yard');
+  await tick();
+  rows = [old, porch, yard];
+  await timers.advance(1);
+  assert.equal(select.value, 'yard');
+  assert.match(get('time').textContent, /yard/);
+  assert.equal(requests.at(-1).sweep_source, 'yard');
+  rows = [old, porch];
+  await timers.advance(1);
+  assert.equal(get('other').value, 'porch');
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('other'), null);
+  assert.equal(get('newest').hidden, true);
+});
+
 test('holds the chosen survey through expiry, eviction and return until explicitly switched', async t => {
   const timers = controlTimers(t);
   const a = { id: 'desk', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at, measured_at: empty.at,
@@ -3999,7 +4052,8 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.ok(get('body').hidden);
   assert.equal(get('reading').textContent, '');
   assert.equal(get('bin').getAttribute('aria-valuetext'), null);
-  assert.match(get('empty').textContent, /desk is out of date.*Last measurement.*\. porch has a current survey\./);
+  assert.match(get('empty').textContent, /desk is out of date.*It ended on .*2027/);
+  assert.equal(get('other').textContent, 'View porch');
   assert.equal(get('empty').getAttribute('role'), 'status');
   assert.equal(get('newest').hidden, false);
   get('newest').focus();
@@ -4010,7 +4064,8 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.equal(root.activeElement, get('newest'));
   assert.equal(requests.at(-1).sweep_source, 'desk');
   assert.equal(get('source').value, 'desk');
-  assert.match(get('empty').textContent, /desk is no longer listed.*porch/);
+  assert.match(get('empty').textContent, /desk is no longer listed/);
+  assert.equal(get('other').textContent, 'View porch');
   rows = [a, b];
   wrong = true;
   await timers.advance(1);
@@ -4019,6 +4074,7 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   wrong = false;
   await timers.advance(1);
   assert.match(get('time').textContent, /desk/);
+  assert.equal(root.activeElement, get('source'));
   assert.ok(get('newest').hidden);
   rows = [];
   await timers.advance(1);

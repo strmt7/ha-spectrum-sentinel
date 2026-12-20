@@ -1244,6 +1244,11 @@ range and pairs striped gaps with text. See the [keyboard and visual checks](evi
 An explicit survey source remains selected through expiry and removal.
 [Recovery checks](evidence/ux-1/README.md#survey-source-recovery) exercise
 a returning source, keyboard switching and viewer isolation.
+**View** keeps the named survey receiver selected. **Follow newest** allows
+the receiver to change. The shortcut uses the same measurement time and
+case-sensitive ID ordering as `SweepFeed.detail`. The two recovery views
+share [focus handling](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+when a report replaces a shortcut.
 [Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.

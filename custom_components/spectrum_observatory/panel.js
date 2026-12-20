@@ -661,8 +661,8 @@
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
-      #go-sources, #receiver-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #go-sources:hover, #receiver-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #go-sources, #receiver-other, #sweep-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #go-sources:hover, #receiver-other:hover, #sweep-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       main { max-width: 1280px; margin-inline: auto; padding: 0 clamp(12px, 3cqw, 32px) 44px; }
       .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .app-actions :is(.action, button) { border-color: transparent; padding-inline: 8px; }
@@ -818,7 +818,7 @@
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
-      #receiver-other, #rf-empty, #capture-summary { overflow-wrap: anywhere; min-width: 0; }
+      #receiver-other, #rf-empty, #capture-summary, #sweep-other, #sweep-empty, #sweep-time { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       .example { background: var(--wash); }
@@ -1127,7 +1127,7 @@
         .brand-mark { width: 24px; height: 24px; }
         .workspaces .nav-icon, .app-actions span { display: none; }
         .workspaces button { padding-inline: 7px; }
-        .inline-actions :is(#receiver-other, #receiver-auto) { width: 100%; }
+        .inline-actions :is(#receiver-other, #receiver-auto, #sweep-other, #sweep-newest) { width: 100%; }
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
@@ -1293,7 +1293,9 @@
           <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
         </div>
         <p id="sweep-empty" class="empty muted" role="status">Your first survey will appear here when a receiver sends a capture or sweep.</p>
-        <button id="sweep-newest" type="button" hidden>Show newest survey</button>
+        <div class="inline-actions" id="sweep-actions" hidden>
+          <button id="sweep-newest" type="button" hidden>Follow newest</button>
+        </div>
         <div id="sweep-body" hidden>
           <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Span with gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
@@ -2338,15 +2340,21 @@
   function surveyRecovery(sources, requested, enabled, clock) {
     const pinned = sources.find(row => row.id === requested);
     const fresh = sources.filter(row => row.state === 'fresh' && row.id !== requested);
-    const canSwitch = !!requested && fresh.length > 0;
+    // Match SweepFeed.detail's (measurement time, source ID) priority.
+    const alternative = requested && fresh.reduce((best, row) => {
+      if (!best) return row;
+      const time = Number.isFinite(row.measured_at) ? row.measured_at : -Infinity;
+      const latest = Number.isFinite(best.measured_at) ? best.measured_at : -Infinity;
+      return time > latest || (time === latest && row.id > best.id) ? row : best;
+    }, null);
     let message;
     if (requested && !pinned) {
       message = `${requested} is no longer listed.`;
     } else if (pinned?.state === 'stale') {
       message = `The survey from ${requested} is out of date.`;
-      if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${clock.stamp(pinned.measured_at)}.`;
+      if (Number.isFinite(pinned.measured_at)) message += ` It ended on ${clock.stamp(pinned.measured_at)}.`;
     } else if (pinned || fresh.length) {
-      message = 'Waiting for the next survey update.';
+      message = pinned ? `Waiting for survey details from ${requested}.` : 'Waiting for the next survey update.';
     } else if (sources.some(row => row.state === 'stale')) {
       message = 'The last survey is out of date.';
     } else if (enabled) {
@@ -2355,14 +2363,14 @@
       message = 'To receive surveys, turn on “Allow external receiver reports” in Settings.';
     }
     let next;
-    if (canSwitch) {
-      next = fresh.length === 1 ? `${fresh[0].id} has a current survey.` : `${fresh.length} other receivers have current surveys.`;
+    if (alternative) {
+      if (fresh.length > 1) next = `${clock.num(fresh.length)} other receivers have current surveys.`;
     } else if (requested && (!pinned || pinned.state === 'stale')) {
       next = 'Waiting for a new report from this receiver.';
     } else if (!requested && !fresh.length && sources.some(row => row.state === 'stale')) {
       next = 'Import a recent capture or sweep.';
     }
-    return { message: next ? [message, next].join(' ') : message, canSwitch };
+    return { message: next ? [message, next].join(' ') : message, alternative: alternative?.id };
   }
 
   function measurementText(node, text, separator = ' · ') {
@@ -3017,26 +3025,8 @@
         this.#trace(this.#data.power);
         this.#cursor();
       });
-      const chooseSurvey = source => {
-        this.#selectionRevision++;
-        this.#sweepSource = source;
-        this.#sweepBand = '';
-        this.#sweepKey = undefined;
-        this.$('sweep-newest').hidden = true;
-        this.#clearSurvey();
-        this.#text('sweep-empty', 'Requesting survey data…');
-        this.$('sweep-empty').hidden = false;
-        this.$('sweep-body').hidden = true;
-        this.$('sweep-band-control').hidden = true;
-        this.#refresh();
-      };
-      this.$('sweep-source').addEventListener('change', event => chooseSurvey(event.target.value));
-      this.$('sweep-newest').addEventListener('click', () => {
-        const select = this.$('sweep-source');
-        select.value = '';
-        select.focus({ preventScroll: true });
-        chooseSurvey('');
-      });
+      this.$('sweep-source').addEventListener('change', event => this.#chooseSurvey(event.target.value));
+      this.$('sweep-newest').addEventListener('click', () => this.#chooseSurvey(''));
       this.$('sweep-band').addEventListener('change', event => {
         this.#sweepBand = event.target.value;
         if (this.#data?.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
@@ -3057,6 +3047,8 @@
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
         this.#view = view;
+        this.#offerReceiver('survey');
+        this.#offerReceiver('power');
         this.#releaseRefresh();
         this.$('rf-body').hidden = true;
         this.$('sweep-body').hidden = true;
@@ -3371,7 +3363,7 @@
       this.$('rf-body').hidden = !frame;
       this.$('trace-guide').hidden = !frame;
       if (frame) {
-        this.#offerReceiver();
+        this.#offerReceiver('power');
         if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
         if (!this.$('example-spectrum').hidden) this.#showExample(false);
         const source = sources.find(s => s.id === frame.id);
@@ -3404,7 +3396,7 @@
         const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#fmt);
         this.#text('rf-empty-title', recovery.title);
         this.#text('rf-empty', recovery.message);
-        this.#offerReceiver(recovery.alternative);
+        this.#offerReceiver('power', this.#view === 'power' ? recovery.alternative : undefined);
         this.$('example-toggle').hidden = !recovery.preview;
         if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
@@ -3438,6 +3430,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle')) return this.$('go-sources');
@@ -3464,21 +3457,26 @@
       return null;
     }
 
-    #offerReceiver(id) {
-      const auto = this.$('receiver-auto');
+    #offerReceiver(view, id) {
+      const survey = view === 'survey';
+      const auto = this.$(survey ? 'sweep-newest' : 'receiver-auto');
+      const name = survey ? 'sweep-other' : 'receiver-other';
+      if (survey) this.$('sweep-actions').hidden = !id;
       auto.hidden = !id;
-      const previous = this.$('receiver-other');
+      const previous = this.$(name);
       if (previous?.value === id) return;
       // Never change a focused or pressed button to target a different receiver.
-      if (previous && previous === this.shadowRoot.activeElement) this.$('receiver').focus();
+      if (previous && previous === this.shadowRoot.activeElement) this.$(survey ? 'sweep-source' : 'receiver').focus();
       previous?.remove();
       if (!id) return;
       const button = element('button', 'View ' + id);
-      button.id = 'receiver-other';
+      button.id = name;
       button.value = id;
       button.type = 'button';
       button.addEventListener('click', () => {
-        if (button === this.$('receiver-other')) this.#inspectPower(id);
+        if (button !== this.$(name) || this.#view !== view) return;
+        if (survey) this.#chooseSurvey(id);
+        else this.#inspectPower(id);
       });
       auto.before(button);
     }
@@ -3488,7 +3486,7 @@
       this.#selected = source;
       this.#clearPower();
       this.#showExample(false);
-      this.#offerReceiver();
+      this.#offerReceiver('power');
       this.$('example-toggle').hidden = true;
       this.#text('rf-empty-title', 'Updating live spectrum');
       this.$('rf-body').hidden = true;
@@ -4672,6 +4670,23 @@
       else if (rows.length && active === empty) table.focus({ preventScroll: true });
     }
 
+    #chooseSurvey(source) {
+      const select = this.$('sweep-source');
+      select.value = source;
+      select.focus({ preventScroll: true });
+      this.#selectionRevision++;
+      this.#sweepSource = source;
+      this.#sweepBand = '';
+      this.#sweepKey = undefined;
+      this.#offerReceiver('survey');
+      this.#clearSurvey();
+      this.#text('sweep-empty', 'Requesting survey data…');
+      this.$('sweep-empty').hidden = false;
+      this.$('sweep-body').hidden = true;
+      this.$('sweep-band-control').hidden = true;
+      this.#refresh();
+    }
+
     #sweep(data, online) {
       const sources = data.sweep_sources ?? [];
       // A pinned receiver must never be replaced by another source on eviction.
@@ -4684,12 +4699,12 @@
       this.$('sweep-empty').hidden = !!view;
       this.$('sweep-band-control').hidden = !view || view.bands_hz.length < 2;
       if (!view) {
-        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled, this.#fmt);
-        this.#text('sweep-empty', message);
-        this.$('sweep-newest').hidden = !canSwitch || this.#view !== 'survey';
+        const recovery = surveyRecovery(sources, pinned, data.feed_enabled, this.#fmt);
+        this.#text('sweep-empty', recovery.message);
+        this.#offerReceiver('survey', this.#view === 'survey' ? recovery.alternative : undefined);
         return;
       }
-      this.$('sweep-newest').hidden = true;
+      this.#offerReceiver('survey');
       const key = `${view.id}:${view.bands_hz.flat().join(',')}`;
       if (key !== this.#sweepKey) {
         this.#sweepKey = key;

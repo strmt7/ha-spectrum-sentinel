@@ -2858,7 +2858,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         get('empty').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         if (get('chart').childElementCount || !get('body').hidden ||
             !get('empty').textContent.includes('attic is out of date') ||
-            !get('empty').textContent.includes('studio') || root.activeElement !== get('newest') ||
+            get('other').textContent !== 'View studio' || root.activeElement !== get('newest') ||
+            get('other').offsetWidth !== get('newest').offsetWidth ||
+            get('newest').getBoundingClientRect().bottom > innerHeight ||
             document.documentElement.scrollWidth > innerWidth + 1)
           return next('Stale survey message or focus missing');
         next('ok');
@@ -2891,6 +2893,42 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Keyboard switch to newest survey failed")
     print("PASS: stale survey stays empty until explicit keyboard switch")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.querySelector('#sweep-' + id);
+get('source').value = 'attic';
+get('source').dispatchEvent(new Event('change'));
+requestAnimationFrame(() => {
+  get('other')?.focus();
+  done(!!get('other') && root.activeElement === get('other') && get('body').hidden);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Named survey shortcut unavailable")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.querySelector('#sweep-' + id);
+requestAnimationFrame(() => done(root.activeElement === get('source') &&
+  get('source').value === 'studio' && get('actions').hidden && !get('other') &&
+  !get('body').hidden && get('time').textContent.includes('studio') &&
+  get('band').value === '' && get('bins').textContent === '14'));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Named survey shortcut did not preserve the receiver ID")
+    print("PASS: keyboard shortcut pins the named survey receiver")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
     if not post(
         "/execute/async",
