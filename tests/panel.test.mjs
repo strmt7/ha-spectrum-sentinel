@@ -5272,6 +5272,25 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('an offset-only WebView uses the server zone for historical times even with an invalid language tag', async t => {
+  const intl = Intl.DateTimeFormat.prototype;
+  const original = intl.resolvedOptions;
+  t.mock.method(intl, 'resolvedOptions', function () {
+    return { ...original.call(this), timeZone: '+00:00' };
+  });
+  const { root, setViewer, requests } = mount(t, () => ({ ...live, recent_rises: [exportRise] }), {}, false, 'events');
+  const profile = { locale: { time_zone: 'local', time_format: '24', language: 'en-US' },
+    config: { time_zone: 'Asia/Kathmandu' } };
+  setViewer(adminViewer, true, profile);
+  await tick();
+  assert.match(root.getElementById('rises-rows').textContent, /13:45:00 GMT\+5:45/);
+  setViewer(adminViewer, true, { ...profile, locale: { ...profile.locale, language: 'bad_tag' } });
+  const expected = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hourCycle: 'h23', timeZone: 'Asia/Kathmandu' }).format(empty.at * 1000);
+  assert.equal(root.getElementById('as-of').textContent, 'Updated ' + expected);
+  assert.equal(requests.length, 1);
+});
+
 test('changing clock preferences cannot extend or revive a stale snapshot', async t => {
   let wall = 100000;
   t.mock.method(Date, 'now', () => wall);

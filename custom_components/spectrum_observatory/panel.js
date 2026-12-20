@@ -28,29 +28,41 @@
   class PanelClock {
     configure(hass) {
       const locale = hass?.locale;
-      const zone = locale?.time_zone === 'server' ? hass?.config?.time_zone : undefined;
+      const server = hass?.config?.time_zone;
+      const local = locale?.time_zone === 'local';
       const language = locale?.language;
       const format = locale?.time_format;
-      if (this.short && zone === this.zone && language === this.language && format === this.format) return false;
-      this.zone = zone;
+      if (this.short && server === this.server && local === this.local &&
+          language === this.language && format === this.format) return false;
+      this.server = server;
+      this.local = local;
       this.language = language;
       this.format = format;
       const time = { hour: '2-digit', minute: '2-digit', second: '2-digit',
         hourCycle: format === '24' ? 'h23' : format === '12' ? 'h12' : undefined };
       const date = { year: 'numeric', month: 'short', day: 'numeric' };
-      const create = (lang, timeZone) => {
-        const options = { ...time, timeZone };
-        if (format === 'system') options.hourCycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
-        this.short = new Intl.DateTimeFormat(lang, options);
-        this.dated = new Intl.DateTimeFormat(lang, { ...options, ...date, timeZoneName: 'shortOffset' });
-        this.precise = new Intl.DateTimeFormat(lang, { ...options, ...date, timeZoneName: 'shortOffset', fractionalSecondDigits: 3 });
-      };
+      const system = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions();
+      if (format === 'system') time.hourCycle = system.hourCycle;
+      // A raw offset from a WebView cannot describe past daylight-saving changes.
+      const deviceZone = system.timeZone;
+      const useDevice = local && deviceZone && !/^[+-]/.test(deviceZone);
+      time.timeZone = useDevice ? deviceZone : server;
+      let lang;
       try {
-        create(language, zone);
+        lang = Intl.getCanonicalLocales(language)[0];
       } catch {
-        // A server zone or language unknown to this browser must not hide readings.
-        create(undefined, 'UTC');
+        // A malformed language tag should not change the selected time zone.
       }
+      try {
+        this.short = new Intl.DateTimeFormat(lang, time);
+      } catch {
+        // A zone missing from this browser's timezone database must not hide readings.
+        time.timeZone = 'UTC';
+        this.short = new Intl.DateTimeFormat(lang, time);
+      }
+      const stamp = { ...time, ...date, timeZoneName: 'shortOffset' };
+      this.dated = new Intl.DateTimeFormat(lang, stamp);
+      this.precise = new Intl.DateTimeFormat(lang, { ...stamp, fractionalSecondDigits: 3 });
       return true;
     }
 

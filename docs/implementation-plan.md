@@ -1110,8 +1110,11 @@ interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. **Close review**
 revokes the local download link and returns to the same event after a refresh.
 The panel follows the [Home Assistant profile](https://www.home-assistant.io/docs/configuration/user-configuration/)
-for local or server time and 12/24-hour display. It uses the browser's
-internationalization support for localized dates. Event timestamps show
+for local or server time and 12/24-hour display. As in the
+[frontend time zone resolver](https://github.com/home-assistant/frontend/blob/d9abfed1477585610483fc77f96560705a6c6747/src/common/datetime/resolve-time-zone.ts#L25-L28),
+the server zone is the fallback when the device reports only an offset.
+The panel uses browser internationalization for localized dates. It does
+not interpret custom date patterns. An unsupported server zone falls back to UTC. Event timestamps show
 the offset at the time of each reading so a repeated hour stays distinct.
 Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
 the clock leaves the saved file, selected frequency and snapshot age intact.
