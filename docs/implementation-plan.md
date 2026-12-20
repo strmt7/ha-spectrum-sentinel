@@ -1129,6 +1129,12 @@ three histories at Pacific midnight. Panel tests cover the repeated hour
 in New York and a switch to UTC. See [Grafana time settings](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/)
 and [Highcharts axis labels](https://www.highcharts.com/docs/chart-concepts/axes#axis-labels-tickmarks-and-gridlines).
 
+The local Wi-Fi setup link requires a single disabled Home Assistant cache
+path. An empty list, a missing adapter or a disabled relay cannot trigger it.
+When both local monitors are off, Overview offers one link to the
+[integration settings](https://www.home-assistant.io/common-tasks/general/integrations/).
+Relay readings remain visible even if local monitoring is off.
+
 When Home Assistant reports no Bluetooth scanners, Overview and Radio
 sources link to [Adapters](https://www.home-assistant.io/connectivity/bluetooth/)
 in the [Home Assistant frontend](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-config-dashboard.ts).

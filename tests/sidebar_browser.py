@@ -2449,7 +2449,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const settings = get('#settings-link');
   if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
-      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a')].some(link =>
+      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings')].some(link =>
         link.getAttribute('aria-disabled') !== 'true' || link.tabIndex >= 0) ||
       document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
     throw Error('Exercise isolation failed');
@@ -2882,6 +2882,35 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth adapter link at 320 CSS pixels and 125% root text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('monitoring-off', false).shadowRoot;
+          const get = id => root.getElementById(id);
+          requestAnimationFrame(() => {
+            const link = get('overview-wifi-settings');
+            const links = get('page-overview').querySelectorAll('a[href^="/config/"]:not([hidden])');
+            if (links.length !== 1 || link !== links[0] ||
+                link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
+                !get('trend-empty-detail').textContent.includes('Nearby Wi-Fi')) return done(false);
+            link.focus({preventScroll: true});
+            link.scrollIntoView({block:'nearest', behavior:'instant'});
+            const box = link.getBoundingClientRect();
+            done(root.activeElement === link && box.top >= 40 && box.bottom <= innerHeight &&
+              box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+              link.scrollWidth <= link.clientWidth + 1);
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing or clipped local monitoring settings")
+    (output / "monitoring-off-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: one settings link for disabled local monitoring at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_NOISE, "args": []})
     if result != "ok":
         raise AssertionError(result)

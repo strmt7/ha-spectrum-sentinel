@@ -964,6 +964,71 @@ test('empty activity follows local checks and gives current counts priority over
   assert.equal(get('trend-empty').hidden, true);
 });
 
+test('only an explicit local Wi-Fi setting offers setup and relay readings stay independent', async t => {
+  const { poll } = controlTimers(t);
+  const local = { kind: 'wifi_cache', scope: 'core', state: 'disabled' };
+  const relay = { ...local, scope: 'relay' };
+  const snapshot = { ...empty, receiver_paths: pathView(local), ble: { state: 'disabled' } };
+  const { root, setViewer } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const update = async paths => { snapshot.receiver_paths = paths; poll(); await tick(); };
+  await tick();
+  const link = get('overview-wifi-settings');
+  const setup = get('wifi-settings');
+  for (const action of [link, setup]) {
+    assert.equal(action.hidden, false);
+    assert.equal(action.getAttribute('href'), get('settings-link').getAttribute('href'));
+  }
+  assert.equal(get('overview-ble-setup').querySelectorAll('a:not([hidden])').length, 0);
+  assert.match(get('wifi-empty').textContent, /Nearby Wi-Fi is off/);
+  link.focus();
+  await update(pathView(relay));
+  assert.equal(root.activeElement, get('go-sources'));
+  for (const paths of [pathView(relay), pathView(local, { ...local, state: 'waiting' }),
+    { version: 2, rows: [local] }, null]) {
+    await update(paths);
+    assert.ok(link.hidden && setup.hidden);
+    assert.doesNotMatch(get('wifi-empty').textContent, /is off/);
+  }
+  snapshot.ble = live.ble;
+  snapshot.wifi_sources = [{ ...live.wifi_sources[0], id: 'relay' }];
+  await update(pathView(local));
+  assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
+  assert.equal(get('wifi-local-off').hidden, false);
+  assert.equal(get('wifi-table').hidden, false);
+  assert.equal(get('wifi-empty').hidden, true);
+  assert.equal(setup.hidden, false);
+  get('tab-sources').click();
+  setup.focus();
+  await update(pathView({ ...local, state: 'waiting' }));
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.ok(get('wifi-local-off').hidden && setup.hidden);
+  await update(pathView(local));
+  setup.focus();
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.ok(link.hidden && setup.hidden);
+  assert.equal(root.activeElement, get('signal-status'));
+});
+
+test('Wi-Fi setup distinguishes first check, missing interfaces and unavailable readers', async t => {
+  const { poll } = controlTimers(t);
+  const snapshot = { ...empty };
+  const { root } = mount(t, () => snapshot);
+  await tick();
+  for (const [state, detail] of [
+    ['waiting', /hasn’t checked/], ['no_interface', /No Wi-Fi interface/],
+    ['no_iw', /iw tool/], ['unsupported', /requires Linux/], ['unavailable', /couldn’t read/],
+  ]) {
+    snapshot.receiver_paths = pathView({ kind: 'wifi_cache', scope: 'core', state });
+    snapshot.wifi_sources = state === 'waiting' ? [] : [{ id: 'Home Assistant', state, interfaces: [] }];
+    poll();
+    await tick();
+    assert.match(root.getElementById('wifi-empty').textContent, detail);
+    assert.equal(root.getElementById('wifi-settings').hidden, true);
+  }
+});
+
 test('switching to a viewer removes local setup advice with the admin controls', async t => {
   const snapshot = { ...empty, ble: { state: 'disabled', count: null },
     receiver_paths: pathView({ kind: 'wifi_cache', scope: 'core', state: 'disabled' }) };

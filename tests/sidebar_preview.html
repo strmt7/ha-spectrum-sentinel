@@ -336,6 +336,15 @@
         matter: [[0, 'not_loaded'], [8, 'reported']], thread_router: [[0, 'loaded']],
       };
     }
+    if (mode === 'monitoring-off') {
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: { state: 'disabled', count: null },
+        trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [
+          { kind: 'wifi_cache', scope: 'core', state: 'disabled' },
+          { kind: 'ble_cache', scope: 'ha', state: 'disabled' },
+        ] },
+      });
+    }
     if (mode === 'coverage') {
       data.receiver_paths = { version: 1, rows: [
         { ...overview.receiver_paths.rows[0], source: null, coverage: 'partial', loaded: 1, eligible: 2,

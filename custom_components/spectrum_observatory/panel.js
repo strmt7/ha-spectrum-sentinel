@@ -1084,7 +1084,7 @@
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
       #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
-      .ble-setup a {
+      .ble-setup a, .wifi-settings {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: .9rem; font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
       }
@@ -1321,6 +1321,7 @@
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
+                <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
                   <p>If two sources see the same access point, both results count.</p>
@@ -1468,6 +1469,8 @@
           <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
             <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Results</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
+          <p id="wifi-local-off" class="muted" hidden>Nearby Wi-Fi is off on this Home Assistant host. Relay reports still appear here.</p>
+          <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
             <p class="muted subtle">The driver counts retries and failed transmissions. You can’t use these counts to measure packet loss or signal power.</p>
@@ -2018,6 +2021,22 @@
     return [...remaining.values()].every(value => value === 0) ? rows : [];
   }
 
+  function wifiSourceMessage(source, localState) {
+    // When a source is selected, describe only that source.
+    switch (source ? source.state : localState) {
+      case 'disabled': return source ? 'This source has Wi-Fi monitoring turned off.'
+        : 'Nearby Wi-Fi is off. Turn it on to see saved Wi-Fi results from this Home Assistant host.';
+      case 'waiting': return 'Home Assistant hasn’t checked for saved Wi-Fi results yet.';
+      case 'no_recent': return 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.';
+      case 'no_interface': return 'No Wi-Fi interface is visible. Check that Wi-Fi is on and the adapter is available to this source.';
+      case 'unsupported': return 'Reading saved Wi-Fi results requires Linux on the reporting host.';
+      case 'no_iw': return 'The Wi-Fi reader needs the iw tool on this host. It couldn’t find it.';
+      case 'unavailable': return 'This source couldn’t read the saved Wi-Fi results. Wait for the next check.';
+      case 'stale': return 'Wi-Fi data is out of date. Waiting for a new report.';
+      default: return source ? 'No recent Wi-Fi results from this source.' : 'No Wi-Fi results yet. Check whether Home Assistant can see your adapter.';
+    }
+  }
+
   function wifiChoice(item, sharedSource, multiple) {
     if (!sharedSource) {
       return [
@@ -2191,6 +2210,13 @@
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
+  // A relay's state does not describe the local setting. Older snapshots
+  // without a single local cache path cannot establish that it is off.
+  function localWifiState(paths) {
+    const local = paths?.filter(row => row.kind === 'wifi_cache' && row.scope === 'core');
+    return local?.length === 1 ? local[0].state : undefined;
+  }
+
   function observationModel(fmt, data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
@@ -2218,7 +2244,7 @@
     const antennaOnly = !hasBands && antennaRows(fmt, data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -2234,9 +2260,12 @@
       return ['Waiting for Wi-Fi results', 'Home Assistant checks saved results without starting a scan. None are recent enough to show.'];
     }
     if (cache === 'disabled' && ble.state === 'disabled') {
-      return ['Nearby activity is off', 'In Settings, turn on Nearby Wi-Fi or Nearby Bluetooth.'];
+      return ['Nearby activity is off', 'In Spectrum Observatory settings, turn on Nearby Wi-Fi or Nearby Bluetooth.'];
     }
-    if (cache === 'no_interface') return ['Wi-Fi adapter unavailable', 'Check that Home Assistant can see your Wi-Fi adapter.'];
+    if (cache === 'disabled') return ['Local Wi-Fi monitoring is off', 'Turn on Nearby Wi-Fi in Spectrum Observatory settings to use saved results from this host.'];
+    if (cache === 'no_interface') return ['No local Wi-Fi interface', 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
+    if (cache === 'no_iw') return ['Wi-Fi reader unavailable', 'Home Assistant couldn’t use the Linux driver directly. The fallback tool, iw, is missing.'];
+    if (cache === 'unsupported') return ['Local Wi-Fi needs Linux', 'Home Assistant can still display Wi-Fi reports from a relay.'];
     if (cache === 'stale' || cache === 'unavailable') {
       return ['No recent Wi-Fi count', 'Open Radio sources to check when Home Assistant last read the Wi-Fi results.'];
     }
@@ -2325,9 +2354,8 @@
       const recovery = powerRecovery(model.receivers, '', data.feed_enabled, fmt);
       return [recovery.title, recovery.message, 'quiet'];
     }
-    if (data.ble.state === 'disabled' && model.paths?.some(row =>
-        row.kind === 'wifi_cache' && row.scope === 'core' && row.state === 'disabled')) {
-      return ['Nearby monitoring is off', 'You can turn on Wi-Fi or Bluetooth in Settings.', 'quiet'];
+    if (data.ble.state === 'disabled' && model.localWifi === 'disabled') {
+      return ['Nearby monitoring is off', 'Choose which nearby signals to monitor in Spectrum Observatory settings.', 'quiet'];
     }
     return ['No recent radio readings', 'Check Radio sources to see what Home Assistant can read.', 'quiet'];
   }
@@ -3795,7 +3823,10 @@
         if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
       this.#sweep(data, online);
-      this.#wifi(model.observers);
+      this.#wifi(model.observers, model.localWifi);
+      const localOff = online && model.localWifi === 'disabled';
+      this.$('wifi-settings').hidden = !localOff;
+      this.$('wifi-local-off').hidden = !localOff || !model.observers.adapters.length;
       this.#wifiLinks(stationReports(data));
       this.#wifiHardware(data.wifi_hardware, data.at);
       const rebuilding = rebuildingBluetooth(data.ble);
@@ -3803,7 +3834,8 @@
       this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Bluetooth readings are unavailable.');
       for (const group of [this.$('ble-setup'), this.$('overview-ble-setup')]) {
         for (const link of group.children) {
-          link.hidden = !online || !this.#evidenceViewer || link.dataset.bleState !== data.ble.state;
+          const sharedSettings = localOff && group === this.$('overview-ble-setup') && data.ble.state === 'disabled';
+          link.hidden = !online || !this.#evidenceViewer || sharedSettings || link.dataset.bleState !== data.ble.state;
         }
       }
       this.#text('ble-count-label', rebuilding ? 'Addresses since reset' : 'Addresses in the last minute');
@@ -3831,6 +3863,7 @@
     #readingFocusTarget(focused) {
       if (this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
+      if (focused === this.$('wifi-settings')) return this.$('wifi-title');
       if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
@@ -4168,7 +4201,7 @@
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
-      const cache = paths?.find(row => row.kind === 'wifi_cache' && row.scope === 'core')?.state;
+      const cache = model.localWifi;
       const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
@@ -4176,12 +4209,15 @@
         : mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results'
         : cache === 'no_recent' ? 'No recent saved results'
         : cache === 'waiting' ? 'Waiting for first check'
+        : cache === 'disabled' ? 'Local monitoring is off'
         : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      this.#text('overview-wifi-settings', data.ble.state === 'disabled'
+        ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
@@ -4213,6 +4249,7 @@
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
+        ['overview-wifi-settings', online && cache === 'disabled'],
         ['ble-count-link', showCount],
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
@@ -4328,7 +4365,7 @@
       this.#text('wifi-survey-issue', issue);
     }
 
-    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? [])) {
+    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {
       const observers = model.adapters;
       const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
@@ -4351,7 +4388,7 @@
       const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
       const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime;
       const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
-        : backend ? 'Read from ' + backend + ' without requesting a scan.' : '';
+        : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
       this.#wifiSurvey(observed);
@@ -4368,8 +4405,7 @@
         : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'No saved list of nearby access points.'
-        : observed ? `${stateName(observed.state)}. No recent Wi-Fi results.`
-        : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
+        : wifiSourceMessage(observed, localState);
       this.#text('wifi-empty', cacheMessage);
       this.#offerWifiChannels(model, rows.length);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
