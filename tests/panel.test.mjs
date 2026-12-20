@@ -3270,8 +3270,55 @@ test('missing expected IDs count once alongside current sources without claiming
   assert.doesNotMatch(missing.textContent, /MHz/);
   missing.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /exact ID “Probe”.*probe is reporting/);
+  assert.match(get('rf-empty').textContent, /exact ID “Probe”/);
+  assert.equal(get('receiver-other').textContent, 'View probe');
   assert.equal(get('receiver-auto').hidden, false);
+});
+
+test('a live shortcut pins the named receiver and never retargets a focused button', async t => {
+  const timers = controlTimers(t);
+  const old = { ...live.power_sources[1], state: 'stale' };
+  const studio = { ...live.power_sources[0], id: 'studio', state: 'observing' };
+  const roof = { ...studio, id: 'roof', state: 'elevated' };
+  let rows = [studio, old];
+  const { root, requests, setViewer } = mount(t, request => ({
+    ...live, power_sources: rows, power: request.source === old.id ? null : { ...frame, id: request.source || studio.id },
+  }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('receiver');
+  select.value = old.id;
+  select.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  const first = get('receiver-other');
+  assert.equal(first.textContent, 'View studio');
+  first.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, first);
+  rows = [studio, old, roof];
+  await timers.advance(1);
+  assert.equal(root.activeElement, select);
+  assert.equal(get('receiver-other').textContent, 'View roof');
+  assert.equal(first.isConnected, false);
+  const before = requests.length;
+  first.click();
+  assert.equal(requests.length, before);
+  assert.equal(select.value, old.id);
+  get('receiver-other').click();
+  assert.equal(root.activeElement, select);
+  assert.equal(get('receiver-other'), null);
+  await tick();
+  rows = [{ ...studio, state: 'elevated' }, old, { ...roof, state: 'observing' }];
+  await timers.advance(1);
+  assert.equal(requests.at(-1).source, 'roof');
+  assert.equal(select.value, 'roof');
+  assert.match(get('capture-summary').textContent, /roof/);
+  select.value = old.id;
+  select.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  assert.equal(get('receiver-other').value, 'studio');
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('receiver-other'), null);
 });
 
 test('capitalization hints require one live unwatched ID and one missing expectation', async t => {
@@ -3407,7 +3454,8 @@ test('pinned live receiver stays independent of a rise elsewhere across loss, re
   await timers.advance(1);
   assert.ok(get('rf-body').hidden);
   assert.equal(root.activeElement, get('tab-spectrum'));
-  assert.match(get('rf-empty').textContent, /garage are out of date.*Last measurement.*sdr is reporting/);
+  assert.match(get('rf-empty').textContent, /garage are out of date.*Last measurement/);
+  assert.equal(get('receiver-other').textContent, 'View sdr');
   assert.ok(get('example-toggle').hidden);
   assert.equal(get('receiver-auto').hidden, false);
   get('receiver-auto').focus();

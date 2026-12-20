@@ -462,7 +462,10 @@ user comprehension.
 The panel keeps an explicit power source ID through stale readings and
 removal, within the current viewer and connection. A stale selection clears
 the trace, peak, cursor and waterfall. When another receiver reports, the
-panel offers automatic selection. The overall rise indication still reflects
+panel offers two choices. **View** followed by a receiver ID keeps that
+receiver selected across updates. **Choose automatically** follows the
+current priority, starting with sustained rises. If a new report replaces
+the focused shortcut, focus returns to the receiver picker. The overall rise indication still reflects
 all monitored receivers. It names a single elevated source or reports the
 number of elevated sources. A returning ID does not verify physical identity.
 
@@ -472,7 +475,10 @@ only the active detail, so a live cursor cannot update a survey marker.
 The isolated Core test requests an absent receiver during a sustained rise.
 The hosted `live-stale-phone.png` scenario shows a stale receiver alongside
 a rise elsewhere. Enter must restore automatic selection, selector focus
-and the current receiver's trace and waterfall.
+and the current receiver's trace and waterfall. In `missing-receiver-phone.png`,
+Enter on **View studio** must select `studio` explicitly and show its trace.
+The DOM test also changes the receiver priority while the shortcut has focus
+and again after selection.
 
 ### Waterfall inspector
 

@@ -1197,7 +1197,7 @@ def check_receiver_warning(post, width):
         get('receiver-actions').firstElementChild.value === 'Studio' &&
         get('receiver').value === 'north_attic_receiver_12345678901' &&
         get('rf-empty').textContent.includes('are out of date') &&
-        get('rf-empty').textContent.includes('studio is reporting') &&
+        get('receiver-other').textContent === 'View studio' &&
         document.documentElement.scrollWidth <= innerWidth + 1;
     """,
             "args": [],
@@ -2982,7 +2982,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
             !get('rf-body').hidden || get('capture-summary').textContent ||
             !get('signal-detail').textContent.includes('studio measured') ||
             !get('rf-empty').textContent.includes('attic are out of date') ||
-            !get('rf-empty').textContent.includes('studio is reporting') ||
+            get('receiver-other').textContent !== 'View studio' ||
             root.activeElement !== get('receiver-auto') ||
             get('receiver-auto').getBoundingClientRect().bottom > innerHeight ||
             document.documentElement.scrollWidth > innerWidth + 1)
@@ -3182,7 +3182,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
           requestAnimationFrame(() => {
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'attic_receiver_north' && get('rf-body').hidden &&
-              get('rf-empty').textContent.includes('studio is reporting') &&
+              get('receiver-other').textContent === 'View studio' &&
               get('rf-empty').textContent.includes('exact ID “attic_receiver_north”') &&
               !get('receiver-auto').hidden && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);
@@ -3199,7 +3199,36 @@ return root.activeElement === root.getElementById('sweep-bin') &&
     (output / "missing-receiver-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('receiver-other').focus();
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+requestAnimationFrame(() => requestAnimationFrame(() => done(
+  root.activeElement === get('receiver') && get('receiver').value === 'studio' &&
+  !get('receiver-other') && get('rf-welcome').hidden && !get('rf-body').hidden &&
+  get('capture-summary').textContent.includes('studio') && !!get('trace').querySelector('.current')
+)));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard shortcut did not pin the named receiver")
     print("PASS: expected receiver without a report stays selectable on phone")
+    print("PASS: keyboard shortcut pins the named live receiver")
     if not post(
         "/execute/async",
         {

@@ -661,8 +661,8 @@
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
-      #go-sources, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #go-sources:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #go-sources, #receiver-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #go-sources:hover, #receiver-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       main { max-width: 1280px; margin-inline: auto; padding: 0 clamp(12px, 3cqw, 32px) 44px; }
       .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .app-actions :is(.action, button) { border-color: transparent; padding-inline: 8px; }
@@ -818,6 +818,7 @@
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
+      #receiver-other { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       .example { background: var(--wash); }
@@ -1256,7 +1257,7 @@
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
           <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
-          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Use automatic selection</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
+          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Choose automatically</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
           <figure id="example-spectrum" class="example chart-module" hidden>
             <figcaption><strong>Example: simulated readings, not from your radios</strong><span>Not saved or used for alerts</span></figcaption>
             <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example learned baseline"></svg>
@@ -2292,13 +2293,11 @@
       } else {
         message = `Waiting for current readings from ${selected}.`;
       }
-      if (alternative) {
-        if (pinned?.caseMatch !== alternative.id) message += ` ${alternative.id} is reporting.`;
-      } else if (!pinned || pinned.state === 'stale') {
+      if (!alternative && (!pinned || pinned.state === 'stale')) {
         message += ' Check that the sender is running and connected.';
       }
-      const title = pendingReceivers.get(pinned?.state) ?? 'Selected receiver unavailable';
-      return { title, message, canSwitch: !!alternative, preview: !current };
+      const title = pendingReceivers.get(pinned?.state) ?? 'No current reading';
+      return { title, message, alternative: alternative?.id, preview: !current };
     }
     if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };
     const expected = pendingReceiver(sources);
@@ -2970,12 +2969,7 @@
         if (button) this.#inspectPower(button.value);
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
-      this.$('receiver-auto').addEventListener('click', () => {
-        const select = this.$('receiver');
-        select.value = '';
-        select.focus({ preventScroll: true });
-        this.#chooseReceiver('');
-      });
+      this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
       this.$('wifi-select').addEventListener('change', event => {
         const focused = this.shadowRoot.activeElement === event.currentTarget;
         this.#wifiSelection = event.target.value;
@@ -3374,6 +3368,7 @@
       this.$('rf-body').hidden = !frame;
       this.$('trace-guide').hidden = !frame;
       if (frame) {
+        this.#offerReceiver();
         if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
         if (!this.$('example-spectrum').hidden) this.#showExample(false);
         const source = sources.find(s => s.id === frame.id);
@@ -3406,7 +3401,7 @@
         const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#fmt);
         this.#text('rf-empty-title', recovery.title);
         this.#text('rf-empty', recovery.message);
-        this.$('receiver-auto').hidden = !recovery.canSwitch;
+        this.#offerReceiver(recovery.alternative);
         this.$('example-toggle').hidden = !recovery.preview;
         if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
@@ -3440,6 +3435,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
@@ -3465,12 +3461,31 @@
       return null;
     }
 
+    #offerReceiver(id) {
+      const auto = this.$('receiver-auto');
+      auto.hidden = !id;
+      const previous = this.$('receiver-other');
+      if (previous?.value === id) return;
+      // Never change a focused or pressed button to target a different receiver.
+      if (previous && previous === this.shadowRoot.activeElement) this.$('receiver').focus();
+      previous?.remove();
+      if (!id) return;
+      const button = element('button', 'View ' + id);
+      button.id = 'receiver-other';
+      button.value = id;
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (button === this.$('receiver-other')) this.#inspectPower(id);
+      });
+      auto.before(button);
+    }
+
     #chooseReceiver(source) {
       this.#selectionRevision++;
       this.#selected = source;
       this.#clearPower();
       this.#showExample(false);
-      this.$('receiver-auto').hidden = true;
+      this.#offerReceiver();
       this.$('example-toggle').hidden = true;
       this.#text('rf-empty-title', 'Updating live spectrum');
       this.$('rf-body').hidden = true;

@@ -1247,6 +1247,10 @@ a returning source, keyboard switching and viewer isolation.
 [Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.
+When readings stop, the [named action](https://design-system.service.gov.uk/components/button/)
+opens one receiver. **Choose automatically** lets the panel follow future rises.
+If a refresh replaces the named action while it has focus, [keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+returns to the receiver picker. The next keypress cannot activate the replacement.
 [Baseline learning](evidence/ux-1/README.md#baseline-learning) explains why
 the selected receiver needs comparable reports before checking for rises.
 [Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes
