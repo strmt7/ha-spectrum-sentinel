@@ -2953,7 +2953,7 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.ok(get('body').hidden);
   assert.equal(get('reading').textContent, '');
   assert.equal(get('bin').getAttribute('aria-valuetext'), null);
-  assert.match(get('empty').textContent, /desk is stale.*Last measurement.*porch/);
+  assert.match(get('empty').textContent, /desk is out of date.*Last measurement.*\. porch has a current survey\./);
   assert.equal(get('empty').getAttribute('role'), 'status');
   assert.equal(get('newest').hidden, false);
   get('newest').focus();
@@ -2978,6 +2978,7 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   await timers.advance(1);
   assert.ok(get('newest').hidden);
   assert.equal(get('source').value, 'desk');
+  assert.equal(get('empty').textContent, 'desk is no longer listed. Waiting for a new report from this receiver.');
   rows = [b];
   await timers.advance(1);
   get('newest').focus();
@@ -3003,7 +3004,28 @@ test('does not display a stale or unavailable sweep as live', async t => {
   const { root } = mount(t, () => ({ ...empty, sweep_sources: [{ id: 'old_sweep', state: 'stale' }], sweep: null }));
   await tick();
   assert.equal(root.querySelector('#sweep-body').hidden, true);
-  assert.match(root.querySelector('#sweep-empty').textContent, /stale/i);
+  assert.equal(root.querySelector('#sweep-empty').textContent, 'The last survey is out of date. Import a recent capture or sweep.');
+});
+
+test('survey setup names the switch in Home Assistant and stops prompting once enabled', async t => {
+  const timers = controlTimers(t);
+  let enabled = false;
+  const { root, setViewer } = mount(t, () => ({ ...empty, feed_enabled: enabled, sweep_sources: [], sweep: null }), {}, false, 'surveys');
+  await tick();
+  const status = root.querySelector('#sweep-empty');
+  assert.match(status.textContent, /“Allow external receiver reports” in Settings/);
+  enabled = true;
+  await timers.advance(1);
+  assert.match(status.textContent, /^Waiting for a SigMF capture/);
+  assert.doesNotMatch(status.textContent, /Settings/);
+  enabled = false;
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(status.textContent, 'Administrator access required');
+  assert.equal(root.querySelector('#signal-status').textContent, status.textContent);
+  assert.equal(root.querySelector('#rf-empty').textContent, status.textContent);
+  assert.equal(root.querySelector('#rises-empty').textContent, status.textContent);
+  assert.doesNotMatch(status.textContent, /Settings/);
 });
 
 test('distinguishes receiver coverage loss from elevated RF power', async t => {
@@ -3088,7 +3110,7 @@ test('receiver paths distinguish Wi-Fi administrative flags from measured RF', a
   await tick();
   const rows = root.querySelector('#coverage-rows');
   assert.match(rows.textContent, /Wi-Fi interface state.*0 up.*1 down.*1 unreadable.*Partial check.*7 s ago/);
-  assert.match(root.querySelector('#paths-note').textContent, /not reception/);
+  assert.match(root.querySelector('#paths-note').textContent, /interface is enabled.*doesn’t tell you whether the adapter receives a signal/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#signal-status').textContent, /No live spectrum data/);
 
@@ -4138,7 +4160,7 @@ test('puts reported overlap behind a stable disclosure without changing RF state
   assert.match(disclosure.querySelector('summary').textContent, /1 report/i);
   assert.match(disclosure.textContent, /<svg onload=x>.*Loss 6%/);
   assert.equal(rows.querySelectorAll('svg').length, 0);
-  assert.match(root.querySelector('#rises-title').parentElement.textContent, /not evidence of cause/i);
+  assert.match(root.querySelector('#rises-title').parentElement.textContent, /can’t tell you what caused the increase/i);
   assert.match(root.querySelector('#signal-status').textContent, /No live spectrum data/);
   disclosure.open = true;
   disclosure.querySelector('summary').focus();
@@ -4293,7 +4315,7 @@ test('prepares only the requested rise and provides an explicit local JSON downl
     reader.readAsText(file);
   });
   assert.deepEqual(JSON.parse(bytes), exportFile);
-  assert.match(root.querySelector('#evidence-tools').textContent, /keep it private/i);
+  assert.match(root.querySelector('#evidence-tools').textContent, /keep the JSON file private.*receiver labels and timestamps/i);
   assert.match(root.querySelector('#signal-status').textContent, /No live spectrum data/);
   node.remove();
   assert.deepEqual(revoked, ['blob:test-evidence']);

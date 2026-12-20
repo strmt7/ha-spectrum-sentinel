@@ -1816,7 +1816,7 @@ def exercise(root, session, output):
         get('newest').focus({preventScroll:true});
         get('empty').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         if (get('chart').childElementCount || !get('body').hidden ||
-            !get('empty').textContent.includes('attic is stale') ||
+            !get('empty').textContent.includes('attic is out of date') ||
             !get('empty').textContent.includes('studio') || root.activeElement !== get('newest') ||
             document.documentElement.scrollWidth > innerWidth + 1)
           return next('Stale survey message or focus missing');

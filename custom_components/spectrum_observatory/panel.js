@@ -953,17 +953,17 @@
         <p id="sweep-empty" class="empty muted" role="status">Your first survey will appear here when a receiver sends a capture or sweep.</p>
         <button id="sweep-newest" type="button" hidden>Show newest survey</button>
         <div id="sweep-body" hidden>
-          <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Total span incl. gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Strongest visible bin</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
+          <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Span with gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
           <figure>
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
             <svg id="sweep-chart" class="plot" role="img" aria-label="Survey of measured RF power by frequency. Unmeasured ranges have no trace."></svg>
-            <div class="reading chart-reading"><label for="sweep-bin">Measured bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
+            <div class="reading chart-reading"><label for="sweep-bin">Frequency bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
             <div id="sweep-overlap" hidden>
               <span id="sweep-segment" class="numeric"></span>
               <button id="sweep-isolate" class="secondary" type="button" aria-describedby="sweep-segment">Isolate segment</button>
             </div>
-            <figcaption><span id="sweep-unit"></span><span id="sweep-resolution"></span><span id="sweep-gap-key" hidden>Striped areas were not measured</span></figcaption>
+            <figcaption><span id="sweep-unit"></span><span id="sweep-resolution"></span><span id="sweep-gap-key" hidden>Stripes mark gaps in the survey.</span></figcaption>
           </figure>
         </div>
       </section>
@@ -1066,7 +1066,7 @@
         <output id="mesh-readout" for="mesh-cursor"></output>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note">Wi-Fi up/down is interface configuration, not reception. Home Assistant can select a Bluetooth record from one scanner even when others heard it. Mesh values describe existing caches, not live spectrum coverage.</p>
+        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note">“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal. Home Assistant may use just one Bluetooth report even when several scanners hear the same device. Mesh readings come from saved reports.</p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
@@ -1084,19 +1084,19 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Recent changes in measured power</h2><p class="muted subtle">Recorded since startup. Overlapping radio reports add context and are not evidence of cause.</p>
+        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">These events cover the time since startup. Other radio reports show what happened around the same time. They can’t tell you what caused the increase.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Prepare JSON to review one rise. The file includes receiver labels and timestamps. Keep it private.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Choose an event to review before saving it. Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
         <section id="context-review" aria-label="Prepared evidence review" hidden></section>
-        <p id="rises-empty" class="empty muted" tabindex="-1">No sustained rises recorded in this session.</p>
+        <p id="rises-empty" class="empty muted" tabindex="-1">No sustained increases recorded since startup.</p>
         <div class="scroller" id="rises-table" tabindex="0" aria-label="Recent sustained RF rises" hidden>
           <table><thead><tr><th scope="col">Measured</th><th scope="col">Receiver</th><th scope="col">Largest rise</th><th scope="col">Frequency</th><th scope="col">Coverage at event</th><th scope="col">Radio context</th><th id="evidence-column" scope="col" hidden>Evidence</th></tr></thead><tbody id="rises-rows"></tbody></table>
         </div>
       </section>
-      <p class="foot">Ordinary transmitters can raise measured power. This panel does not determine intent or identify an intruder.</p>
+      <p class="foot">Everyday devices can raise the power a receiver measures. A rise alone can’t identify an intruder or tell you anyone’s intent.</p>
       </div>
     </main>`;
 
@@ -1664,19 +1664,26 @@
     if (requested && !pinned) {
       message = `${requested} is no longer listed.`;
     } else if (pinned?.state === 'stale') {
-      message = `The survey from ${requested} is stale.`;
+      message = `The survey from ${requested} is out of date.`;
       if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
     } else if (pinned || fresh.length) {
-      message = 'Survey details are unavailable. Waiting for the next update.';
+      message = 'Waiting for the next survey update.';
     } else if (sources.some(row => row.state === 'stale')) {
-      message = 'Survey data is stale.';
+      message = 'The last survey is out of date.';
+    } else if (enabled) {
+      message = 'Waiting for a SigMF capture, a sweep or a survey from your receiver.';
     } else {
-      message = enabled ? 'Waiting for a SigMF capture, receiver sweep, or external survey.' : 'No survey input. Enable collector input to import measured power.';
+      message = 'To receive surveys, turn on “Allow external receiver reports” in Settings.';
     }
-    if (canSwitch) message += fresh.length === 1 ? ` A current survey is available from ${fresh[0].id}.` : ` Current surveys are available from ${fresh.length} other receivers.`;
-    else if (requested && (!pinned || pinned.state === 'stale')) message += 'Waiting for a new report from this receiver.';
-    else if (!requested && !fresh.length && sources.some(row => row.state === 'stale')) message += ' Import a recent capture or sweep.';
-    return { message, canSwitch };
+    let next;
+    if (canSwitch) {
+      next = fresh.length === 1 ? `${fresh[0].id} has a current survey.` : `${fresh.length} other receivers have current surveys.`;
+    } else if (requested && (!pinned || pinned.state === 'stale')) {
+      next = 'Waiting for a new report from this receiver.';
+    } else if (!requested && !fresh.length && sources.some(row => row.state === 'stale')) {
+      next = 'Import a recent capture or sweep.';
+    }
+    return { message: next ? [message, next].join(' ') : message, canSwitch };
   }
 
   function measurementText(node, text, separator = ' · ') {
@@ -1720,7 +1727,7 @@
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
     const minWidth = frequencyWidth(narrowest), maxWidth = frequencyWidth(widest);
     const resolution = minWidth === maxWidth ? '' :
-      `Bins span ${minWidth} to ${maxWidth}. Match widths to compare noise.`;
+      `Bin widths range from ${minWidth} to ${maxWidth}. Compare noise only in bins of the same width.`;
     return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution, available, overlap };
   }
 
@@ -2253,6 +2260,12 @@
     #unavailable(message) {
       this.#showExample(false);
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
+      if (this.#hass?.user?.is_admin === false) {
+        this.#text('signal-status', 'Administrator access required');
+        this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view radio readings.');
+        for (const id of ['rf-empty', 'sweep-empty', 'rises-empty']) this.#text(id, 'Administrator access required');
+        return;
+      }
       const waiting = this.#transport.inFlight >= MAX_CALLS;
       this.#text('signal-status', waiting ? `${connectionWait} Receiver status is unknown.` : 'Unavailable · no current data');
       if (waiting && this.#evidenceViewer) this.#text('paths-empty', connectionWait);
@@ -3178,7 +3191,7 @@
       this.$('evidence-column').hidden = !showExport;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
-      empty.textContent = online ? 'No sustained rises recorded in this session.' : 'RF history is unavailable.';
+      empty.textContent = online ? 'No sustained increases recorded since startup.' : 'Reconnect to see recent events.';
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
