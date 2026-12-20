@@ -878,6 +878,52 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
+def check_account_change(post, width):
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const panel = loadFixture('review', true);
+const root = panel.shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  const admin = get('menu').hass;
+  const guest = {...admin, user: {...admin.user, is_admin: false}};
+  get('tab-events').click();
+  await frame();
+  const event = get('rises-rows').querySelector('button');
+  event.focus();
+  if (root.activeElement !== event) throw Error('Event was not focusable');
+  panel.hass = guest;
+  await frame();
+  const status = get('signal-status');
+  const box = status.getBoundingClientRect();
+  if (root.activeElement !== status || !status.textContent.includes('Administrator') ||
+      box.top < 0 || box.bottom > innerHeight || box.right > innerWidth ||
+      ['refresh','settings-link','workspaces','page-events','readings'].some(id => get(id).getClientRects().length))
+    throw Error('Access message or focus missing');
+  panel.hass = admin;
+  await frame();
+  if (root.activeElement !== get('tab-events') || !get('page-events').getClientRects().length)
+    throw Error('Failed to restore Events');
+  get('refresh').focus();
+  panel.hass = guest;
+  await frame();
+  if (root.activeElement !== status) throw Error('Lost refresh focus');
+  done('ok');
+})().catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print(f"PASS: account change and keyboard focus at {width} CSS pixels")
+
+
 def check_wifi_focus(post, width):
     result = post("/execute/async", {"script": WIFI_FOCUS, "args": []})
     if result != "ok":
@@ -1707,6 +1753,7 @@ def exercise(root, session, output):
             check_mesh_changes(post, width)
             check_bluetooth_history(post, width)
             check_receiver_warning(post, width)
+            check_account_change(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
         result = post(
@@ -1959,6 +2006,8 @@ def exercise(root, session, output):
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
+    check_account_change(post, 320)
+    (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_wifi_focus(post, 320)
     (output / "wifi-comparison-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)

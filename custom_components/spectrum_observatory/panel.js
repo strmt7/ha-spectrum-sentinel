@@ -874,17 +874,18 @@
       <ha-menu-button id="menu"></ha-menu-button>
       <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="1" y="1" width="26" height="26" rx="7"/><path d="M6 14h3l2.5-5 3.5 10 3-7 2 2h2"/></svg>
       <strong>Spectrum Observatory</strong>
-      <div class="app-actions"><a id="settings-link" aria-label="Settings" title="Settings" class="action secondary" href="/config/integrations/integration/spectrum_observatory"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z"/></svg><span>Settings</span></a><button id="refresh" title="Refresh" aria-label="Refresh" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span>Refresh</span></button></div>
+      <div class="app-actions"><a id="settings-link" hidden aria-label="Settings" title="Settings" class="action secondary" href="/config/integrations/integration/spectrum_observatory"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z"/></svg><span>Settings</span></a><button id="refresh" hidden title="Refresh" aria-label="Refresh" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg><span>Refresh</span></button></div>
     </div></header>
     <main>
-      <div id="workspaces" class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
+      <div id="workspaces" hidden class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
         <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10"/></svg>Overview</button>
         <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Live spectrum</button>
         <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Surveys</button>
         <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Radio sources</button>
         <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
       </div>
-      <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
+      <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status" tabindex="-1" aria-describedby="signal-detail">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
+      <div id="workspace-body" hidden>
       <div class="receiver-watch" id="receiver-watch" hidden>
         <p id="receiver-message" role="status" tabindex="-1"><span id="receiver-summary"></span><span id="receiver-absent"></span></p>
         <div id="receiver-actions"></div>
@@ -1178,6 +1179,7 @@
         </div>
       </section>
       <p class="foot">Everyday devices can raise the power a receiver measures. A rise alone can’t identify an intruder or tell you anyone’s intent.</p>
+      </div>
       </div>
     </main>`;
 
@@ -2510,7 +2512,19 @@
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
-      if (changed && (!first || !viewer)) this.#invalidate();
+      if (changed) {
+        const focused = this.shadowRoot.activeElement;
+        const status = this.$('signal-status');
+        const restoreTab = viewer && focused === status && this.$('workspaces').hidden;
+        const moveToStatus = !viewer && focused && focused !== this.$('menu') && focused !== status;
+        if (!first || !viewer) this.#invalidate();
+        // Events stays available during a connection interruption, but not after a role change.
+        for (const id of ['workspaces', 'workspace-body', 'refresh', 'settings-link']) {
+          this.$(id).hidden = !viewer;
+        }
+        if (moveToStatus) status.focus();
+        if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
+      }
       this.#transport = transportFor(value?.connection);
       if (first || changed) this.#syncPolling();
     }
@@ -2690,7 +2704,7 @@
         this.#text('signal-status', 'Administrator access required');
         this.#text('trend-empty-title', 'Activity is hidden');
         this.#text('trend-empty-detail', 'Only Home Assistant administrators can view these readings.');
-        this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view radio readings.');
+        this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view readings and events.');
         for (const id of ['rf-empty', 'sweep-empty', 'rises-empty']) this.#text(id, 'Administrator access required');
         return;
       }
@@ -3133,7 +3147,6 @@
         : data.power_sources.some(row => row.state === 'stale') ? 'The last power reading is out of date. Check that the sender is running on the device connected to your receiver.'
         : data.feed_enabled ? 'On the device running the sender, check the Home Assistant address and access key.'
         : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
-      this.$('settings-link').hidden = !this.#evidenceViewer;
     }
 
     #sensorPreview(rows, now) {

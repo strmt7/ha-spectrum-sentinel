@@ -887,6 +887,44 @@ test('switching to a viewer removes local setup advice with the admin controls',
   assert.match(detail.textContent, /turn on Nearby/);
 });
 
+test('access changes hide every workspace and return focus only when the panel owns it', async t => {
+  const { root, setViewer, requests } = mount(t, () => live);
+  const get = id => root.getElementById(id);
+  const guest = { ...adminViewer, is_admin: false };
+  await tick();
+  for (const page of ['overview', 'spectrum', 'surveys', 'sources', 'events']) {
+    const tab = get('tab-' + page);
+    tab.click();
+    await tick();
+    const content = get('page-' + page);
+    content.focus();
+    const before = requests.length;
+    setViewer(guest);
+    assert.equal(root.activeElement, get('signal-status'));
+    assert.equal(root.activeElement.closest('[hidden]'), null);
+    for (const id of ['workspaces', 'refresh', 'settings-link', 'receiver-watch', 'page-' + page]) {
+      assert.ok(get(id).closest('[hidden]'), id);
+    }
+    assert.equal(get('menu').closest('[hidden]'), null);
+    assert.match(get('signal-detail').textContent, /administrator account/);
+    await tick();
+    assert.equal(requests.length, before);
+    setViewer(adminViewer);
+    await tick();
+    assert.equal(root.activeElement, tab);
+    assert.equal(content.closest('[hidden]'), null);
+    assert.equal(get('refresh').hidden, false);
+  }
+  get('settings-link').focus();
+  setViewer(guest);
+  assert.equal(root.activeElement, get('signal-status'));
+  get('menu').tabIndex = 0;
+  get('menu').focus();
+  setViewer(adminViewer);
+  await tick();
+  assert.equal(root.activeElement, get('menu'));
+});
+
 test('overview distinguishes a fresh zero from unavailable and points to setup', async t => {
   const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 } };
   const { root } = mount(t, () => snapshot);
@@ -4933,7 +4971,8 @@ test('losing admin rights for the same user revokes a prepared file and restores
   await tick();
   assert.equal(root.activeElement, save);
   setViewer({ ...adminViewer, is_admin: false });
-  assert.equal(root.activeElement, root.querySelector('#rises-empty'));
+  assert.equal(root.activeElement, root.querySelector('#signal-status'));
+  assert.ok(root.querySelector('#rises-empty').closest('[hidden]'));
   assert.equal(save.hidden, true);
   assert.equal(save.hasAttribute('href'), false);
   assert.equal(save.hasAttribute('download'), false);
