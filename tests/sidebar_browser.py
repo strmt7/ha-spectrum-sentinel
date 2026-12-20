@@ -885,7 +885,7 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
-def check_path_filter(post, width):
+def check_path_filter(post, width, capture=None):
     """Type into the real field and follow an Overview link outside the results."""
     post(
         "/execute/async",
@@ -913,6 +913,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 if (root.activeElement !== get('path-filter') ||
     get('path-tools').scrollWidth > get('path-tools').clientWidth + 1 ||
+    get('paths-note').hidden !== (arguments[0] !== 5) ||
     get('paths-table').hidden !== (arguments[0] === 0)) return -1;
 return [...get('coverage-rows').children].filter(row => row.getClientRects().length).length;
 """,
@@ -921,6 +922,19 @@ return [...get('coverage-rows').children].filter(row => row.getClientRects().len
         )
         if matches != expected:
             raise AssertionError(f"Expected {expected} receiver paths, got {matches}")
+    if capture:
+        post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('coverage-title').scrollIntoView({block:'start',behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+""",
+                "args": [],
+            },
+        )
+        capture()
     post(
         "/execute/sync",
         {
@@ -2188,7 +2202,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "disconnected-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
-    check_path_filter(post, 320)
+    check_path_filter(
+        post,
+        320,
+        lambda: (output / "filtered-paths-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        ),
+    )
     check_account_change(post, 320)
     (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_wifi_focus(post, 320)

@@ -1046,7 +1046,8 @@ announces changes without moving focus. Hosted keyboard checks cover typing,
 Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
 
 On Overview, use the activity slider and **Show latest** to compare samples.
-The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
+The **Receiver paths** section explains Wi-Fi and mesh below the filter
+only when the corresponding rows are visible.
 **View mesh history** opens the time slider from Overview when history is available.
 **Mesh availability** keeps one mark per check. **Previous change** skips
 unchanged checks and compares all rows at the same time. **Show latest**

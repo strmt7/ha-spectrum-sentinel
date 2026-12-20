@@ -784,9 +784,11 @@
       #radio-preview span { max-width: 100%; }
       #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #path-tools { display: grid; gap: 6px; margin-top: 12px; }
-      #path-tools > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
-      #path-filter { min-width: 0; width: 100%; max-width: 32rem; min-height: 44px; padding: 8px 12px;
+      #path-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
+      #path-tools label { font-size: .88rem; font-weight: 620; text-wrap: balance; }
+      #path-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+      #paths-note { margin-top: 6px; }
+      #path-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--muted); border-radius: 8px; background: var(--page); font-size: 1rem; }
       #path-count { font-size: .86rem; }
       #path-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
@@ -1175,16 +1177,17 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note" hidden></p>
+        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2>
         <div id="path-tools" hidden>
           <label for="path-filter">Filter by source, reading or status</label>
+          <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
+            spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
           <div>
-            <input id="path-filter" type="search" maxlength="96" autocomplete="off" spellcheck="false"
-              autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
-            <button type="button" id="path-clear" hidden>Clear filter</button>
             <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
+            <button type="button" id="path-clear" hidden>Clear filter</button>
           </div>
         </div>
+        <p class="muted subtle" id="paths-note" hidden></p>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
@@ -3886,6 +3889,13 @@
       this.#text('path-count', !rows.length ? '' : !count ? 'No matching rows'
         : terms.length && rows.length > 1 ? num(count) + ' of ' + num(rows.length) + ' rows'
         : num(count) + (count === 1 ? ' row' : ' rows'));
+      const notes = [];
+      if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
+        notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
+      }
+      if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
+      this.#text('paths-note', notes.join(' '));
+      this.$('paths-note').hidden = !notes.length;
       table.hidden = !count;
       if (resetScroll) table.scrollTop = 0;
     }
@@ -3898,16 +3908,10 @@
         ? report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope)) : [];
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
-      const notes = [];
-      if (rows.some(row => row.kind === 'wifi_interface')) {
-        notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
-      }
-      if (rows.some(row => row.kind === 'mesh_cache')) notes.push('Mesh readings come from saved reports.');
-      this.#text('paths-note', notes.join(' '));
-      this.$('paths-note').hidden = !notes.length;
       const headers = table.querySelectorAll('th');
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
+        tr.dataset.pathKind = row.kind;
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         const source = element('td', label ?? pathScope.get(row.scope));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));

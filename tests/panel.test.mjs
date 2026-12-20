@@ -3608,10 +3608,12 @@ test('receiver filter matches displayed fields across polls and never requests d
     search(query);
     assert.equal(count.textContent, '1 of 3 rows');
     assert.match(visible()[0].textContent, match);
+    assert.equal(get('paths-note').hidden, !query.includes('ZHA'));
     assert.equal(table.scrollTop, 0);
   }
   search('Devices & services');
   assert.equal(count.textContent, 'No matching rows');
+  assert.equal(get('paths-note').textContent, '');
   assert.equal(table.hidden, true);
   assert.equal(get('paths-empty').hidden, true);
   assert.equal(requests.length, 1);
@@ -3629,6 +3631,7 @@ test('receiver filter matches displayed fields across polls and never requests d
   paths = pathView(wifi, failed);
   await timers.advance(1);
   assert.equal(count.textContent, '1 of 2 rows');
+  assert.match(get('paths-note').textContent, /Mesh readings/);
   assert.equal(table.hidden, false);
   input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(input.value, '');
