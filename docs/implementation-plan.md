@@ -1026,7 +1026,8 @@ available and retries on the existing polling schedule.
 The [sensor comparison](ha-signal-strength.md) follows the
 [W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/).
 It shows three reports initially and up to eight on request. The keyboard
-test checks both Enter and Space, focus and a common scale. The chart and
+test checks both Enter and Space, focus and a common scale. At 320 CSS
+pixels each bar sits below its label so the sensor number stays with its name. The chart and
 Receiver paths apply the same checks to aliases, dBm values and report times.
 
 On Overview, use the activity slider and **Show latest** to compare samples.

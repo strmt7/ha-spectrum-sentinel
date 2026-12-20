@@ -570,6 +570,7 @@
       #sensor-preview { overflow-wrap: anywhere; }
       #sensor-preview[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
+      #sensor-readings li > span:first-child > span { display: block; }
       #sensor-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
       #sensor-toggle:hover { text-decoration: underline; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
@@ -868,6 +869,10 @@
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
       @container (max-width: 24rem) {
+        #sensor-readings li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+        #sensor-readings li > span:first-child { display: flex; flex-wrap: wrap; column-gap: 8px; }
+        #sensor-readings .bar-detail { font-weight: 650; }
+        #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
         :is(#wifi-channel-bars, #wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"]) .bar-list) li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
@@ -931,7 +936,7 @@
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
-                  <p class="muted">Times show when Home Assistant got each report. The reading itself may be older.</p>
+                  <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
                   <p class="muted" id="sensor-note"></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
@@ -3187,13 +3192,12 @@
       const low = Math.min(-100, ...rows.map(row => Math.floor(row.signal_dbm / 10) * 10));
       const high = Math.max(0, ...rows.map(row => Math.ceil(row.signal_dbm / 10) * 10));
       this.$('sensor-preview').hidden = !rows.length;
-      this.#text('sensor-note', rows.length ? 'Longer bars mean stronger signals. Scale ' +
-        num(low) + ' to ' + num(high) + ' dBm.' : '');
+      this.#text('sensor-note', rows.length ? 'Scale ' + num(low) + ' to ' + num(high) + ' dBm, weak to strong.' : '');
       this.$('sensor-readings').replaceChildren(...rows.map(row => {
         const mark = meterRow(row.source, row.signal_dbm, high, dbm(row.signal_dbm), low);
-        const stamp = element('div', age(row.at, now));
+        const stamp = element('span', age(row.at, now));
         stamp.className = 'muted';
-        mark.firstElementChild.append(stamp);
+        mark.firstElementChild.replaceChildren(element('span', row.source), stamp);
         mark.querySelector('meter').setAttribute('aria-valuetext', dbm(row.signal_dbm));
         return mark;
       }));
@@ -4197,7 +4201,7 @@
         return this.#activity.clear();
       }
       this.#text('trend-title', sensorOnly ? 'Signal strength' : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Sensor numbers match Radio sources and keep sensor names private.' : 'Up to 20 minutes. Gaps mark missing readings.');
+      this.#text('trend-note', sensorOnly ? 'Numbers replace sensor names for privacy.' : 'Up to 20 minutes. Gaps mark missing readings.');
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;

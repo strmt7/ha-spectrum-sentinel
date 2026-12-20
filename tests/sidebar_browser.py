@@ -956,6 +956,12 @@ const meters = [...root.querySelectorAll('#sensor-readings meter')].filter(m => 
 return root.activeElement === toggle && toggle.getAttribute('aria-expanded') === String(arguments[0] === 8) &&
     meters.length === arguments[0] && meters.every(m => m.min === -110 && m.max === 0) &&
     meters[0].value === -62 && meters.at(-1).value === (arguments[0] === 8 ? -94 : -51) &&
+    meters.every(m => {
+      const label = m.previousElementSibling.firstElementChild;
+      const line = parseFloat(getComputedStyle(label).lineHeight);
+      return label.offsetHeight <= line + 1 &&
+          (innerWidth > 320 || m.getBoundingClientRect().top >= label.getBoundingClientRect().bottom);
+    }) &&
     root.getElementById('sensor-preview').scrollWidth <= root.getElementById('sensor-preview').clientWidth + 1 &&
     document.documentElement.scrollWidth <= innerWidth + 1;
 """,
@@ -2093,6 +2099,17 @@ def exercise(root, session, output):
     check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
     check_sensor_list(post, 320)
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('trend-title').scrollIntoView({block:'start', behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+""",
+            "args": [],
+        },
+    )
     (output / "sensor-list-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_reconnect(post, 320)
     (output / "disconnected-phone.png").write_bytes(
