@@ -362,7 +362,8 @@ counters on a physical radio.
 
 Linux defines `NL80211_SURVEY_INFO_TIME_SCAN` (attribute 9) for either
 a channel or a whole radio. Only the single in-use frequency contributes
-to **Scan time** under **Time on this channel**. The native reader compares unsigned 64-bit
+to **Scan time** under **Channel activity**. The native reader compares
+unsigned 64-bit
 millisecond counts under the same identity, frequency and freshness rules
 as the other channel timers. It does not initiate a scan. A missing, reset
 or implausible scan delta leaves independent receive and transmit times

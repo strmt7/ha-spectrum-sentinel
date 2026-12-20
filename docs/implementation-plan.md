@@ -1276,6 +1276,9 @@ the source status while waiting for an explicitly selected interface.
 If another adapter has channel results, the [empty state](https://v10.carbondesignsystem.com/patterns/empty-states-pattern/)
 offers a shortcut naming that adapter. Only choosing it changes the selection.
 The shortcut keeps its destination when reports arrive in a different order.
+When all adapters share a source, the menu names an available reading
+such as noise or airtime. The selected adapter still reports missing
+access point lists separately.
 The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)

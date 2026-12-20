@@ -734,9 +734,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
-    return fits(plot) && bars.length === 3 && plot.textContent.includes('Time across the radio') &&
+    return fits(plot) && bars.length === 3 && plot.textContent.includes('Radio activity') &&
       plot.textContent.includes('10 s between checks') && plot.textContent.includes('4.213 s') &&
-      bars[2].getAttribute('aria-label') === 'Scan time across the radio' &&
+      bars[2].getAttribute('aria-label') === 'Scan time for the whole radio' &&
       bars.every((bar, i) => bar.max === 10000 && bar.value === [4213, 0, 185][i] &&
         bar.getBoundingClientRect().width > 100) &&
       Array.from(plot.querySelectorAll('li, span')).every(fits);
@@ -1906,7 +1906,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   root.querySelector('#measure-noise button').click();
   await frame();
   const selected = () => root.querySelector('#wifi-observer').textContent;
-  if (selected() !== 'Home Assistant / Radio 2' || !root.querySelector('#wifi-survey').textContent.includes('-89'))
+  const picker = root.querySelector('#wifi-select');
+  if (picker.selectedOptions[0].text !== 'Radio 2 · Noise' ||
+      selected() !== 'Home Assistant / Radio 2' || !root.querySelector('#wifi-survey').textContent.includes('-89'))
     return next('Noise shortcut selected a different adapter');
   root.querySelector('#tab-overview').click();
   await frame();
@@ -1917,6 +1919,12 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   if (selected() !== 'Home Assistant / Radio 1' || root.activeElement?.id !== 'wifi-title')
     return next('Airtime shortcut lost its adapter or focus');
+  const context = document.createElement('canvas').getContext('2d');
+  context.font = getComputedStyle(picker).font;
+  if (picker.selectedOptions[0].text !== 'Radio 1 · Airtime' ||
+      [...picker.options].some(option => context.measureText(option.text).width + 48 > picker.clientWidth) ||
+      !root.querySelector('#wifi-empty').textContent.includes('No saved list'))
+    return next('Missing channel measurement label, clipped choice or lost access point status');
   const plot = root.querySelector('#wifi-airtime');
   plot.scrollIntoView({block:'center', behavior:'instant'});
   await frame();

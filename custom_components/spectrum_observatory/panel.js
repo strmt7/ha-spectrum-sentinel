@@ -1890,7 +1890,7 @@
     const channel = active !== undefined;
     const total = channel ? active : elapsed;
     const duration = wifiDuration(fmt, total);
-    const scope = channel ? ' on this channel' : ' across the radio';
+    const scope = channel ? ' on this channel' : ' for the whole radio';
     const interval = channel ? ' of ' + duration + ' active' : ' in ' + duration + ' elapsed';
     const marks = rows.map(({ label, value }) => {
       const detail = wifiDuration(fmt, value);
@@ -1902,7 +1902,7 @@
     });
     const overlap = rows.length > 1 ? ' Times can overlap.' : '';
     return {
-      title: channel ? 'Time on this channel' : 'Time across the radio',
+      title: channel ? 'Channel activity' : 'Radio activity',
       note: duration + (channel ? ' active on this channel.' : ' between checks.') + overlap,
       marks,
     };
@@ -2005,6 +2005,27 @@
       rows.push({ key, sourceId, label, name, count });
     }
     return [...remaining.values()].every(value => value === 0) ? rows : [];
+  }
+
+  function wifiChoice(item, sharedSource, multiple) {
+    if (!sharedSource) {
+      return [
+        item.option ?? item.label,
+        item.state === 'stale' && 'Stale',
+        multiple && item.radioTiming && 'Radio timing',
+        item.option && item.state === 'unavailable' && 'Access point list unavailable',
+      ].filter(Boolean).join(' · ');
+    }
+    // A missing access point list can coexist with useful measurements.
+    // Show one useful distinction here and the full status in the details.
+    const reading = item.state === 'stale' ? 'Stale'
+      : item.radioTiming ? 'Timing'
+      : item.channels.length ? 'Channels'
+      : item.measuredBusy ? 'Busy time'
+      : item.airtime ? 'Airtime'
+      : item.noiseLabel ? 'Noise'
+      : item.state === 'unavailable' ? 'No list' : '';
+    return reading ? item.name + ' · ' + reading : item.name;
   }
 
   function wifiInspection({ adapters, primary }, selection) {
@@ -4301,15 +4322,7 @@
       // Keep full labels when a missing selection removes that context.
       const sharedSource = observers.length > 1 && observed &&
         observers.every(item => item.name && item.sourceId === observed.sourceId);
-      const options = observers.map(item => [
-        item.key, [
-          sharedSource ? item.name : item.option ?? item.label,
-          item.state === 'stale' && 'Stale',
-          observers.length > 1 && item.radioTiming && (sharedSource ? 'Timing' : 'Radio timing'),
-          sharedSource && !item.radioTiming && item.channels.length > 0 && 'Channels',
-          item.option && item.state === 'unavailable' && (sharedSource ? 'List unavailable' : 'Access point list unavailable'),
-        ].filter(Boolean).join(' · '),
-      ]);
+      const options = observers.map(item => [item.key, wifiChoice(item, sharedSource, observers.length > 1)]);
       if (missing) options.unshift(['', 'Choose a source']);
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');

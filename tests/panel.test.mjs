@@ -2275,6 +2275,26 @@ test('Wi-Fi choices omit a shared source only while its name is visible above th
   assert.deepEqual(choices(), ['wifi0 · Channels', 'wifi1 · Timing']);
 });
 
+test('Wi-Fi menu distinguishes working surveys even when every saved list failed', async t => {
+  const { poll } = controlTimers(t);
+  const source = { id: 'relay', state: 'unavailable', backend: 'nl80211', interfaces: [
+    { busy_pct: 0 }, { noise_dbm: -89 }, { airtime_ms: { active: 500, rx: 0 } }, null,
+  ].map((reading, index) => ({
+    name: 'Radio ' + index, state: 'unavailable', channels: [],
+    survey: reading ? [{ frequency_mhz: 2412, ...reading }] : [],
+  })) };
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }), {}, false, 'sources');
+  await tick();
+  const select = root.getElementById('wifi-select');
+  const choices = () => [...select.options].map(option => option.text);
+  assert.deepEqual(choices(), ['Radio 0 · Busy time', 'Radio 1 · Noise', 'Radio 2 · Airtime', 'Radio 3 · No list']);
+  assert.match(root.getElementById('wifi-empty').textContent, /No saved list/);
+  source.state = 'stale';
+  poll();
+  await tick();
+  assert.deepEqual(choices(), source.interfaces.map(item => item.name + ' · Stale'));
+});
+
 test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };
@@ -2345,7 +2365,7 @@ test('channel scanning and whole-radio scanning use independent intervals and ex
   await tick();
   const get = id => root.getElementById(id);
   const bar = id => get(id).querySelector('meter');
-  assert.match(get('overview-wifi-plot').textContent, /Time on this channel.*Scan time/s);
+  assert.match(get('overview-wifi-plot').textContent, /Channel activity.*Scan time/s);
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(get('measure-power').textContent, 'No report');
   get('go-sources').click();
@@ -2388,7 +2408,7 @@ test('Wi-Fi time labels keep millisecond precision and distinguish a past scan f
   const meter = id => get(id).querySelector('meter');
   assert.equal(meter('overview-wifi-plot').getAttribute('aria-valuetext'), '4.213 s of 10.001 s active');
   assert.equal(meter('wifi-airtime').getAttribute('aria-label'), 'Scan time on this channel');
-  assert.equal(meter('wifi-radio').getAttribute('aria-label'), 'Scan time across the radio');
+  assert.equal(meter('wifi-radio').getAttribute('aria-label'), 'Scan time for the whole radio');
   assert.equal(meter('wifi-radio').getAttribute('aria-valuetext'), '0 ms in 39.999 s elapsed');
   assert.match(get('wifi-method').textContent, /driver recorded time spent scanning/);
   setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
