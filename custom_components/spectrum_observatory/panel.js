@@ -818,7 +818,7 @@
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
-      #receiver-other { overflow-wrap: anywhere; min-width: 0; }
+      #receiver-other, #rf-empty, #capture-summary { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       .example { background: var(--wash); }
@@ -1127,6 +1127,7 @@
         .brand-mark { width: 24px; height: 24px; }
         .workspaces .nav-icon, .app-actions span { display: none; }
         .workspaces button { padding-inline: 7px; }
+        .inline-actions :is(#receiver-other, #receiver-auto) { width: 100%; }
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
@@ -1257,7 +1258,7 @@
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
           <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
-          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Choose automatically</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
+          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Use auto mode</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
           <figure id="example-spectrum" class="example chart-module" hidden>
             <figcaption><strong>Example: simulated readings, not from your radios</strong><span>Not saved or used for alerts</span></figcaption>
             <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example learned baseline"></svg>
@@ -2288,15 +2289,17 @@
       } else if (pendingReceivers.has(pinned.state)) {
         message = receiverAdvice(pinned);
       } else if (pinned.state === 'stale') {
-        message = `Readings from ${selected} are out of date.`;
-        if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${clock.stamp(pinned.measured_at)}.`;
+        message = Number.isFinite(pinned.measured_at)
+          ? `${selected} last measured power on ${clock.stamp(pinned.measured_at)}.`
+          : `No measurement time is available for ${selected}.`;
       } else {
         message = `Waiting for current readings from ${selected}.`;
       }
       if (!alternative && (!pinned || pinned.state === 'stale')) {
         message += ' Check that the sender is running and connected.';
       }
-      const title = pendingReceivers.get(pinned?.state) ?? 'No current reading';
+      const title = pinned?.state === 'stale' ? 'Readings are out of date'
+        : pendingReceivers.get(pinned?.state) ?? 'No current reading';
       return { title, message, alternative: alternative?.id, preview: !current };
     }
     if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };

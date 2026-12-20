@@ -1196,7 +1196,8 @@ def check_receiver_warning(post, width):
         get('receiver-actions').childElementCount === 1 &&
         get('receiver-actions').firstElementChild.value === 'Studio' &&
         get('receiver').value === 'north_attic_receiver_12345678901' &&
-        get('rf-empty').textContent.includes('are out of date') &&
+        get('rf-empty-title').textContent.includes('are out of date') &&
+        get('rf-empty').textContent.includes('north_attic_receiver_12345678901 last measured power') &&
         get('receiver-other').textContent === 'View studio' &&
         document.documentElement.scrollWidth <= innerWidth + 1;
     """,
@@ -2981,7 +2982,8 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         if (get('trace').childElementCount || get('waterfall').childElementCount ||
             !get('rf-body').hidden || get('capture-summary').textContent ||
             !get('signal-detail').textContent.includes('studio measured') ||
-            !get('rf-empty').textContent.includes('attic are out of date') ||
+            !get('rf-empty-title').textContent.includes('are out of date') ||
+            !get('rf-empty').textContent.includes('attic last measured power') ||
             get('receiver-other').textContent !== 'View studio' ||
             root.activeElement !== get('receiver-auto') ||
             get('receiver-auto').getBoundingClientRect().bottom > innerHeight ||
@@ -3156,7 +3158,8 @@ return root.activeElement === root.getElementById('sweep-bin') &&
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => requestAnimationFrame(() => next(
         root.activeElement === get('tab-spectrum') && get('receiver').value === 'attic' &&
-        get('rf-empty').textContent.includes('attic are out of date') && get('rf-body').hidden
+        get('rf-empty-title').textContent.includes('are out of date') &&
+        get('rf-empty').textContent.includes('attic last measured power') && get('rf-body').hidden
       )));
     """,
             "args": [],
@@ -3229,6 +3232,41 @@ requestAnimationFrame(() => requestAnimationFrame(() => done(
         raise AssertionError("Keyboard shortcut did not pin the named receiver")
     print("PASS: expected receiver without a report stays selectable on phone")
     print("PASS: keyboard shortcut pins the named live receiver")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const currentId = 'West'.repeat(8);
+const missingId = 'East'.repeat(8);
+const root = loadFixture('missing-power', true, {currentId, missingId}).shadowRoot;
+const get = id => root.getElementById(id);
+const fits = node => node.scrollWidth <= node.clientWidth + 1;
+requestAnimationFrame(() => {
+  const item = [...get('power-coverage').children].find(row => row.dataset.id === missingId);
+  if (!item) return done(false);
+  item.firstElementChild.click();
+  requestAnimationFrame(() => {
+    const button = get('receiver-other');
+    if (!button || button.textContent !== 'View ' + currentId ||
+        !get('rf-empty').textContent.includes(missingId) ||
+        ![button, get('rf-empty'), get('rf-welcome')].every(fits) ||
+        button.offsetWidth !== get('receiver-auto').offsetWidth ||
+        document.documentElement.scrollWidth > innerWidth + 1) return done(false);
+    button.click();
+    requestAnimationFrame(() => done(
+      get('receiver').value === currentId && !get('rf-body').hidden &&
+      get('capture-summary').textContent.includes(currentId) &&
+      fits(get('capture-summary')) && document.documentElement.scrollWidth <= innerWidth + 1
+    ));
+  });
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Long receiver IDs clipped the shortcut or live reading")
+    print("PASS: long receiver IDs fit before and after selection at 320 CSS pixels")
     if not post(
         "/execute/async",
         {

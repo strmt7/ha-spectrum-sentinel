@@ -3204,7 +3204,8 @@ test('receiver warnings open the requested ID and discard late replies from anot
   calls[2].resolve(data);
   await tick();
   assert.equal(root.activeElement, get('tab-spectrum'));
-  assert.match(get('rf-empty').textContent, /garage are out of date/);
+  assert.match(get('rf-empty-title').textContent, /out of date/);
+  assert.match(get('rf-empty').textContent, /garage last measured power/);
   assert.deepEqual([...get('receiver-actions').children], [attic]);
   poll();
   attic.click();
@@ -3277,7 +3278,7 @@ test('missing expected IDs count once alongside current sources without claiming
 
 test('a live shortcut pins the named receiver and never retargets a focused button', async t => {
   const timers = controlTimers(t);
-  const old = { ...live.power_sources[1], state: 'stale' };
+  const old = { ...live.power_sources[1], state: 'stale', measured_at: null };
   const studio = { ...live.power_sources[0], id: 'studio', state: 'observing' };
   const roof = { ...studio, id: 'roof', state: 'elevated' };
   let rows = [studio, old];
@@ -3290,6 +3291,7 @@ test('a live shortcut pins the named receiver and never retargets a focused butt
   select.value = old.id;
   select.dispatchEvent(new dom.window.Event('change'));
   await tick();
+  assert.equal(get('rf-empty').textContent, 'No measurement time is available for garage.');
   const first = get('receiver-other');
   assert.equal(first.textContent, 'View studio');
   first.focus();
@@ -3369,7 +3371,8 @@ test('coverage preserves rise attribution and clears obsolete shortcuts on remov
   const stale = list.querySelector('[data-id="garage"] button');
   stale.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /garage are out of date/);
+  assert.match(get('rf-empty-title').textContent, /out of date/);
+  assert.match(get('rf-empty').textContent, /garage last measured power/);
   assert.match(get('signal-detail').textContent, /sdr measured/);
   get('tab-overview').click();
   await tick();
@@ -3454,7 +3457,8 @@ test('pinned live receiver stays independent of a rise elsewhere across loss, re
   await timers.advance(1);
   assert.ok(get('rf-body').hidden);
   assert.equal(root.activeElement, get('tab-spectrum'));
-  assert.match(get('rf-empty').textContent, /garage are out of date.*Last measurement/);
+  assert.match(get('rf-empty-title').textContent, /out of date/);
+  assert.match(get('rf-empty').textContent, /garage last measured power on .*2027/);
   assert.equal(get('receiver-other').textContent, 'View sdr');
   assert.ok(get('example-toggle').hidden);
   assert.equal(get('receiver-auto').hidden, false);
@@ -3514,7 +3518,8 @@ test('receiver select changes the snapshot scope and makes stale data explicit',
   select.dispatchEvent(new dom.window.Event('change'));
   await tick();
   assert.equal(requests.at(-1).source, 'garage');
-  assert.match(root.querySelector('#rf-empty').textContent, /garage are out of date/);
+  assert.match(root.querySelector('#rf-empty-title').textContent, /out of date/);
+  assert.match(root.querySelector('#rf-empty').textContent, /garage last measured power/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 

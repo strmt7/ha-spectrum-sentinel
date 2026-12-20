@@ -63,12 +63,13 @@
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       mode === 'empty' ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [{ kind: 'wifi_cache', scope: 'core', state: 'no_recent' }] } } : { ...overview };
     if (mode === 'missing-power' || mode === 'case-power') {
+      const currentId = scenario.currentId ?? 'studio';
       const watches = mode === 'case-power' ? [{ id: 'Studio', state: 'missing', measured_at: null }] : [
-        { id: 'attic_receiver_north', state: 'missing', measured_at: null },
-        { id: 'studio', state: 'reporting', measured_at: now },
+        { id: scenario.missingId ?? 'attic_receiver_north', state: 'missing', measured_at: null },
+        { id: currentId, state: 'reporting', measured_at: now },
       ];
-      Object.assign(data, { alarm: false, feed_enabled: true, power: { ...power, id: 'studio' },
-        power_sources: [{ id: 'studio', state: 'observing', measured_at: now, start_hz: hz, end_hz: hz + (bins - 1) * step }],
+      Object.assign(data, { alarm: false, feed_enabled: true, power: { ...power, id: currentId },
+        power_sources: [{ id: currentId, state: 'observing', measured_at: now, start_hz: hz, end_hz: hz + (bins - 1) * step }],
         receiver_health: { state: 'fault', fault: true, expected: watches.length, reporting: watches.length - 1, receivers: watches } });
     }
     if (mode === 'watch') {
