@@ -703,7 +703,7 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   assert.deepEqual([...get('mesh-preview').lastElementChild.querySelectorAll('span')].map(el => el.textContent),
     ['Channel 6', 'Cached RSSI -64 dBm']);
   assert.equal(get('trend-empty').hidden, true);
-  assert.match(get('trend-note').textContent, /sample time.*unknown/i);
+  assert.match(get('trend-note').textContent, /doesn’t know when they were taken/i);
   const list = get('mesh-preview');
   assert.equal(list.hidden, false);
   assert.equal(list.childElementCount, 2);
@@ -845,8 +845,11 @@ test('overview distinguishes a fresh zero from unavailable and points to setup',
   assert.match(root.querySelector('#overview-wifi').textContent, /Not reporting/);
   assert.match(root.querySelector('#overview-ble').textContent, /0 advertisers/);
   assert.equal(root.querySelector('#signal-status').textContent, 'Bluetooth activity');
-  assert.match(root.querySelector('#trend-empty').textContent, /Waiting for observations/);
+  assert.match(root.querySelector('#trend-empty').textContent, /No recent readings/);
   assert.equal(root.querySelector('#trend-body').hidden, true);
+  assert.equal(root.querySelector('#trend-note').hidden, true);
+  assert.equal(root.querySelector('#settings-link').getAttribute('aria-label'), 'Settings');
+  assert.equal(root.querySelector('#refresh').getAttribute('aria-label'), 'Refresh');
   assert.equal(root.querySelector('#settings-link').getAttribute('href'), '/config/integrations/integration/spectrum_observatory');
   root.querySelector('#go-spectrum').click();
   assert.equal(root.querySelector('#page-spectrum').hidden, false);
@@ -1905,7 +1908,7 @@ test('inventory-only overview leads to the local driver and yields to readings',
   const action = get('go-sources');
   const before = requests.length;
   assert.equal(action.textContent, 'View Wi-Fi bands');
-  assert.match(get('trend-empty-detail').textContent, /activity is unknown/i);
+  assert.match(get('trend-empty-detail').textContent, /Nearby Wi-Fi or Nearby Bluetooth is on/i);
   assert.equal(get('measure-power').textContent, 'No report');
   action.click();
   assert.equal(requests.length, before);
@@ -1940,7 +1943,7 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   await tick();
   const overview = root.querySelector('#overview-wifi-plot');
   assert.equal(overview.hidden, false);
-  assert.match(overview.textContent, /Wi-Fi adapter inventory.*not measured activity/i);
+  assert.match(overview.textContent, /Wi-Fi bands.*don’t show channel activity/i);
   assert.equal(overview.querySelector('meter').value, 6);
   assert.equal(overview.querySelector('meter').max, 8);
   assert.equal(root.querySelector('#trend').childElementCount, 0);
@@ -4528,7 +4531,7 @@ test('shows passive driver link counts and hides stale readings without assignin
   const table = root.querySelector('#wifi-link-table');
   const status = root.querySelector('#wifi-link-status');
   assert.equal(section.hidden, false);
-  assert.match(section.textContent, /driver counters.*not packet loss/is);
+  assert.match(section.textContent, /driver counts.*can’t use these counts to measure packet loss or signal power/is);
   assert.doesNotMatch(table.textContent, /MHz|Primary frequency/);
   assert.match(table.textContent, /-64 dBm.*-69 dBm/);
   assert.match(table.textContent, /7 retries.*0 failures.*20 s/);

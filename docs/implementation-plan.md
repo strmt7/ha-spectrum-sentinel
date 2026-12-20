@@ -997,6 +997,7 @@ the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
 Wi-Fi busy time and noise link directly to their contributing adapters.
 Check the DOM tests and the hosted activity cursor exercise at both widths.
+The phone capture also checks that the time controls fit on the first screen.
 
 **Development status, 18 December 2026.** The [initial dashboard run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50244596565)
 and [coverage redesign](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/50246977144)

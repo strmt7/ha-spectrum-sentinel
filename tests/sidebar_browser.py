@@ -77,6 +77,17 @@ function verify() {
         meters.map(m => m.value).join() !== '-62,-84,-51' ||
         root.querySelector('#go-sources').textContent !== 'View signal sensors') return fail('Missing sensor preview');
   } else if (tab === 'overview') {
+    if (visible(root.querySelector('#trend-note')) !== (mode === 'activity')) return fail('Wrong chart guidance');
+    if (mode === 'activity') {
+      const actions = [...root.querySelectorAll('.app-actions > *')];
+      const rects = actions.map(action => action.getBoundingClientRect());
+      if (rects.some(rect => rect.width < 44 || rect.height < 44 ||
+          Math.abs(rect.top - rects[0].top) > 1)) return fail('Header controls wrapped or too small');
+      if (innerWidth === 390 && root.querySelector('#trend-latest').getBoundingClientRect().bottom > innerHeight)
+        return fail('Activity controls below phone viewport');
+      if (innerWidth === 1360 && [...root.querySelectorAll('.trend-series .legend')].some(label =>
+          label.offsetHeight > parseFloat(getComputedStyle(label).lineHeight) + 1)) return fail('Wrapped desktop legend');
+    }
     const marks = ['#trend .trend-wifi', '#trend .trend-ble'];
     const grid = root.querySelector('.overview-layout');
     if (getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length !== expectedColumns) return fail('Unexpected overview layout');

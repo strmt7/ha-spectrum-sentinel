@@ -19,7 +19,7 @@
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Skip this section unless you’ve set up a sender on a separate receiver host. These settings won’t install or start anything there.",
+            "description": "If you already run a sender, enter its details here. You can also set this up later. These settings won’t install or start a sender.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "Receiver access key",

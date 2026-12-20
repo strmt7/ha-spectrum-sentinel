@@ -16,6 +16,10 @@ past sample? The tests for these tasks use synthetic data.
   leaves the other count intact. Select **Show latest** to resume following
   new readings. The slider keeps keyboard focus and the chart uses the
   same observations already in the panel.
+* **Leave room for the chart.** The first phone capture put Settings and
+  Refresh on a second row. At narrow widths both keep their accessible names
+  and 44 px targets, with icons in the title row. The desktop legend gives
+  each series half the available width. Empty charts omit time instructions.
 * **Keep setup optional.** Setup explains what each source contributes.
   The external receiver section says when to skip it. The options form
   distinguishes revoking a key from shutting down a sender.
