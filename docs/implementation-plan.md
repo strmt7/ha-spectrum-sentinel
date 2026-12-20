@@ -1123,6 +1123,13 @@ the offset at the time of each reading so a repeated hour stays distinct.
 Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
 the clock leaves the saved file, selected frequency and snapshot age intact.
 
+Measurements follow the [Home Assistant number format](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/common/number/format_number.ts#L21-L38)
+for decimal and grouping separators. For example, the same frequency can
+appear as **2,436.5 MHz** or **2.436,5 MHz**. Changing the profile updates
+the saved chart and its readout without changing the selected bin, the
+Wi-Fi band filter or the JSON download. Radio IDs and chart coordinates
+retain their original values.
+
 An empty Events list explains whether readings are missing, the receiver
 is learning a baseline or monitoring is active. With external reports off,
 **View radio sources** opens the existing summary without requesting new

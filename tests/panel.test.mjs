@@ -2367,6 +2367,12 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   select(filter.options[2].value);
   assert.deepEqual(meters('wifi-band-bars'), [[1, 14]]);
   assert.match(get('wifi-band-summary').textContent, /Band 9.*MHz.*0–14 frequencies/);
+  const selectedKey = filter.options[3].value;
+  select(selectedKey);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.equal(filter.value, selectedKey);
+  assert.match(get('wifi-band-summary').textContent, /Band 9 · 1\.300,125 MHz/);
+  assert.deepEqual(meters('wifi-band-bars'), [[1, 14]]);
   hardware.state = 'stale';
   await timers.advance(1);
   assert.deepEqual(meters('wifi-band-bars'), []);
@@ -5370,6 +5376,67 @@ test('changing clock preferences cannot extend or revive a stale snapshot', asyn
   calls[1].resolve(data);
   await tick();
   assert.match(root.getElementById('rises-rows').textContent, /GMT\+5:45/);
+});
+
+test('Home Assistant number preferences stay local to each panel and preserve raw chart values', async t => {
+  const panel = mount(t, () => live, {}, false, 'spectrum');
+  const other = mount(t, () => live, {}, false, 'spectrum');
+  const profile = (number_format, language = 'en-US') => ({ locale: { language, number_format } });
+  other.setViewer(adminViewer, true, profile('none'));
+  await tick();
+  const get = id => panel.root.getElementById(id);
+  const path = () => get('trace').querySelector('.current').getAttribute('d');
+  const original = path();
+  for (const [style, language, freq, busy] of [
+    ['comma_decimal', 'de', '2,437.02', '23.2'],
+    ['decimal_comma', 'en', '2.437,02', '23,2'],
+    ['quote_decimal', 'en', (2437.02).toLocaleString('de-CH'), '23.2'],
+    ['space_comma', 'en', (2437.02).toLocaleString('fr'), '23,2'],
+    ['none', 'fr', '2437.02', '23.2'],
+    ['language', 'de', '2.437,02', '23,2'],
+    ['system', 'de', (2437.02).toLocaleString(), (23.2).toLocaleString()],
+  ]) {
+    panel.setViewer(adminViewer, true, profile(style, language));
+    assert.equal(get('peak-freq').textContent, freq + ' MHz');
+    assert.ok(get('wifi-survey').textContent.includes(busy + '% busy'));
+    assert.equal(path(), original);
+    assert.equal(other.root.getElementById('peak-freq').textContent, '2437.02 MHz');
+  }
+  assert.equal(panel.requests.length, 1);
+  assert.equal(other.requests.length, 1);
+});
+
+test('changing separators updates saved measurements and axes in place without rewriting the download', async t => {
+  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const report = { reason: 'matched', context_index: 0, measured_at: empty.at,
+    window_s: 2.5, center_hz: 2440000000, bandwidth_hz: 1 };
+  const file = { ...exportFile, rise, radio_context: [{ id: 'rx-1', metrics: { busy_pct: 12.25, loss_pct: 1.5e-8 } }],
+    context_review: { at_detection: [], at_export: [report] } };
+  const { dom, root, requests, setViewer } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...live, recent_rises: [rise] } : file, {}, false, 'events');
+  const get = id => root.getElementById(id);
+  const downloads = [];
+  dom.window.URL.createObjectURL = blob => { downloads.push(blob); return 'blob:measurements'; };
+  dom.window.URL.revokeObjectURL = () => {};
+  setViewer(adminViewer, true, { locale: { number_format: 'comma_decimal' } });
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  await tick();
+  const slider = get('event-bin');
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  slider.focus();
+  assert.match(get('event-value').textContent, /2,440\.01 MHz/);
+  assert.match(get('event-trace').textContent, /2,440/);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '1');
+  assert.match(slider.getAttribute('aria-valuetext'), /2\.440,01 MHz/);
+  assert.match(get('event-trace').textContent, /2\.440/);
+  assert.match(get('context-review').textContent, /2\.440 MHz.*2,5 s ending.*2\.439\.999\.999,5.*Busy 12,25%.*Loss 1,5e-8%/);
+  assert.equal(get('evidence-save').getAttribute('href'), 'blob:measurements');
+  assert.equal(downloads.length, 1);
+  assert.equal(requests.length, 2);
 });
 
 test('date preferences follow the server calendar across midnight without replacing an open review', async t => {

@@ -22,8 +22,6 @@
     return transports.get(key);
   }
   const SVG = 'http://www.w3.org/2000/svg';
-  const nformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-  const fformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
   const dateFields = { D: 'day', M: 'month', Y: 'year' };
 
   function customDate(pattern, language, timeZone) {
@@ -66,19 +64,24 @@
     };
   }
 
-  // Keep the clock local to this panel. Home Assistant can replace hass on every state change.
-  class PanelClock {
+  // Keep formatting local to this panel. Home Assistant can replace hass on every state change.
+  class PanelFormat {
+    constructor() { this.configure(); }
+
     configure(hass) {
       const locale = hass?.locale;
       const server = hass?.config?.time_zone;
       const local = locale?.time_zone === 'local';
       const language = locale?.language;
       const format = locale?.time_format;
+      const numbers = locale?.number_format;
       const order = locale?.date_format;
       const pattern = order === 'custom' ? locale.date_format_custom : undefined;
       if (this.short && server === this.server && local === this.local &&
           language === this.language && format === this.format &&
-          order === this.order && pattern === this.pattern) return false;
+          order === this.order && pattern === this.pattern && numbers === this.numbers) return false;
+      const resetNumbers = !this.num || this.language !== language || this.numbers !== numbers;
+      this.numbers = numbers;
       this.order = order;
       this.pattern = pattern;
       this.server = server;
@@ -106,6 +109,7 @@
         time.timeZone = 'UTC';
         this.short = new Intl.DateTimeFormat(lang, time);
       }
+      if (resetNumbers) this.configureNumbers(numbers, lang);
       const date = profileDate(order, pattern, lang, time.timeZone);
       const dated = options => {
         const clock = new Intl.DateTimeFormat(lang, { ...time, timeZoneName: 'shortOffset', ...options });
@@ -116,6 +120,44 @@
       return true;
     }
 
+    configureNumbers(style, language) {
+      let locales = language;
+      switch (style) {
+        case 'comma_decimal': locales = ['en-US', 'en']; break;
+        case 'decimal_comma': locales = ['de', 'es', 'it']; break;
+        case 'space_comma': locales = ['fr', 'sv', 'cs']; break;
+        case 'quote_decimal': locales = 'de-CH'; break;
+        case 'system': locales = undefined; break;
+        case 'none': locales = 'en-US'; break;
+      }
+      const formatter = options => new Intl.NumberFormat(locales,
+        style === 'none' ? { ...options, useGrouping: false } : options).format;
+      const rounded = formatter({ maximumFractionDigits: 1 });
+      this.num = value => Number.isFinite(value) ? rounded(value) : '—';
+      this.fine = formatter({ maximumFractionDigits: 6 });
+      this.limit = formatter({ maximumFractionDigits: 2 });
+      this.busy = formatter({ maximumFractionDigits: 3 });
+      // Preserve very small nonzero measurements without expanding them into long runs of zeros.
+      const precise = formatter({ maximumSignificantDigits: 17 });
+      this.metricNumber = value => {
+        if (!value || Math.abs(value) >= .000001) return precise(value);
+        const [mantissa, exponent] = value.toExponential().split('e');
+        return precise(Number(mantissa)) + 'e' + exponent;
+      };
+    }
+
+    shortFreq(hz) { return this.fine(hz / 1e6); }
+    mhz(hz) { return Number.isFinite(hz) ? this.shortFreq(hz) + ' MHz' : '—'; }
+    frequencyWidth(hz) {
+      return hz >= 1e6 ? this.mhz(hz) : hz >= 1000 ? this.fine(hz / 1000) + ' kHz' : this.fine(hz) + ' Hz';
+    }
+    dbm(value) { return Number.isFinite(value) ? this.num(value) + ' dBm' : '—'; }
+    duration(seconds) {
+      return seconds >= 1 ? this.num(seconds) + ' s' : seconds >= .001
+        ? this.num(seconds * 1000) + ' ms' : this.fine(seconds * 1e6) + ' μs';
+    }
+    gapText(count) { return this.num(count) + (count === 1 ? ' missing window' : ' missing windows'); }
+
     stamp(at, formatter = this.dated, fallback = '—') {
       if (!Number.isFinite(at) || Math.abs(at) > 8640000000000) return fallback;
       return formatter(new Date(at * 1000));
@@ -123,10 +165,6 @@
 
     time = at => this.stamp(at, this.short.format);
   }
-  const num = value => Number.isFinite(value) ? nformat.format(value) : '—';
-  const mhz = hz => Number.isFinite(hz) ? `${fformat.format(hz / 1e6)} MHz` : '—';
-  const frequencyWidth = hz => hz >= 1e6 ? mhz(hz) : hz >= 1000
-    ? fformat.format(hz / 1000) + ' kHz' : fformat.format(hz) + ' Hz';
   function powerCaption(unit) {
     const reference = unit === 'dBFS' ? 'digital full scale'
       : unit === 'dBm' ? '0 dBm = 1 mW' : 'source-specific scale';
@@ -172,7 +210,7 @@
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
-  function pathGuide(row) {
+  function pathGuide(fmt, row) {
     if (row.state === 'disabled') return 'You can review this setting in the integration options.';
     if (row.state === 'missing') return 'No report has arrived. Check the expected receiver and collector.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Observation was interrupted. Wait for the next local cache check.';
@@ -205,8 +243,8 @@
     if (meshUnavailable(row)) return 'Check the integration in Devices & services. Device reception is unknown.';
     if (meshLimit(row)) return 'Observatory skipped this cache. Check the integration in Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
-    if (controllerSettings(row).length) return 'Controller settings can change. They do not establish device range or measured power.';
-    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
+    if (controllerSettings(fmt, row).length) return 'Controller settings can change. They do not establish device range or measured power.';
+    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'Channel and transmit settings describe configuration. Check ZHA for device details.';
     if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'Controller link counts cover communication with the driver. Check the Z-Wave JS integration for details.';
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
@@ -216,7 +254,7 @@
   const scanStates = new Map([['scanning', 'Scanning'], ['not_scanning', 'Not scanning'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);
 
-  function scannerDetails(row) {
+  function scannerDetails(fmt, row) {
     const list = element('dl', '');
     list.className = 'scanner-details';
     if (!row.source) return list;
@@ -239,9 +277,9 @@
     }
     if (selectedScanner(row)) {
       field('Report received', age(0, row.selected_age_s)).className = 'report-age';
-      if (scannerSignal(row)) field('Received signal', element('strong', dbm(row.selected_dbm)));
+      if (scannerSignal(row)) field('Received signal', element('strong', fmt.dbm(row.selected_dbm)));
       if (boundedInt(row.cached_tx_dbm, -126, 126)) {
-        const tx = field('Device TX power', dbm(row.cached_tx_dbm));
+        const tx = field('Device TX power', fmt.dbm(row.cached_tx_dbm));
         tx.append(' ', element('dd', 'Saved value. Update time unknown.'));
       }
     }
@@ -254,9 +292,9 @@
     ['matter_ethernet', 'Matter Ethernet cache'], ['thread_router', 'Thread border router'],
   ]);
   const boundedInt = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
-  const rangeText = (pair, min, max) => Array.isArray(pair) && pair.length === 2
+  const rangeText = (fmt, pair, min, max) => Array.isArray(pair) && pair.length === 2
     && pair.every(n => boundedInt(n, min, max)) && pair[0] <= pair[1]
-    ? pair[0] === pair[1] ? num(pair[0]) : `${num(pair[0])} to ${num(pair[1])}` : '';
+    ? pair[0] === pair[1] ? fmt.num(pair[0]) : `${fmt.num(pair[0])} to ${fmt.num(pair[1])}` : '';
   const partialMesh = row => row.kind === 'mesh_cache' &&
     ['loaded', 'reported', 'no_data', 'unavailable', 'partial'].includes(row.state) &&
     row.coverage === 'partial' && boundedInt(row.loaded, 1, 3) && boundedInt(row.eligible, row.loaded + 1, 4);
@@ -286,8 +324,8 @@
     if (total > 4 || (partialMesh(row) && total !== row.eligible - row.loaded)) return [];
     return pairs;
   }
-  const entryLabel = ([key, count]) => entryLabels.get(key) + ' (' + num(count) + ')';
-  const entrySummary = row => entryStates(row).map(entryLabel).join(' · ');
+  const entryLabel = (fmt, [key, count]) => entryLabels.get(key) + ' (' + fmt.num(count) + ')';
+  const entrySummary = (fmt, row) => entryStates(row).map(entry => entryLabel(fmt, entry)).join(' · ');
   const entryFailures = row => entryStates(row).map(([name]) => entryErrors.get(name)).filter(Boolean);
   const meshUnavailable = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'unavailable' && ['matter', 'zwave', 'zigbee', 'thread_router'].includes(row.family);
@@ -309,9 +347,9 @@
       default: return '';
     }
   }
-  const meshSetup = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
+  const meshSetup = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
     (serverClosed(row) || Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
-      (row.state === 'no_data' && (zigbeeSettings(row).length > 0 || controllerSettings(row).length > 0)));
+      (row.state === 'no_data' && (zigbeeSettings(fmt, row).length > 0 || controllerSettings(fmt, row).length > 0)));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
   ]);
@@ -324,7 +362,7 @@
     }
     return pairs;
   }
-  function controllerSettings(row) {
+  function controllerSettings(fmt, row) {
     const info = row.controller_info;
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.family !== 'zwave' ||
         !['reported','no_data'].includes(row.state) || typeof row.source !== 'string' ||
@@ -338,11 +376,11 @@
       else if (typeof info.auto_channel === 'boolean') settings.push(['Auto selection', info.auto_channel ? 'supported' : 'unsupported']);
       const limit = info.max_tx_dbm;
       if (Number.isFinite(limit) && limit >= -10 && limit <= 30 && Number.isInteger(limit * 10)) {
-        settings.push(['LR transmit limit', num(limit) + ' dBm']);
+        settings.push(['LR transmit limit', fmt.num(limit) + ' dBm']);
       }
-      if (boundedInt(info.lr_bytes, 1, 255)) settings.push(['LR payload limit', num(info.lr_bytes) + ' bytes']);
+      if (boundedInt(info.lr_bytes, 1, 255)) settings.push(['LR payload limit', fmt.num(info.lr_bytes) + ' bytes']);
     }
-    if (boundedInt(info.explorer_bytes, 1, 255)) settings.push(['Explorer payload limit', num(info.explorer_bytes) + ' bytes']);
+    if (boundedInt(info.explorer_bytes, 1, 255)) settings.push(['Explorer payload limit', fmt.num(info.explorer_bytes) + ' bytes']);
     return settings;
   }
   function appendControllerSettings(item, settings) {
@@ -355,58 +393,58 @@
     }
     item.append(list);
   }
-  function controllerGroups(row, clock) {
+  function controllerGroups(fmt, row) {
     const values = [];
     const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
       .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-      .map(([key, label]) => num(row[key]) + ' ' + label);
+      .map(([key, label]) => fmt.num(row[key]) + ' ' + label);
     if (traffic.length) values.push(['Controller messages', traffic]);
     const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
     const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
     const statuses = channelPairs(row.background_status, code => backgroundStatus.has(code));
-    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + num(value) + ' dBm');
+    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + fmt.num(value) + ' dBm');
     for (const slot of statuses.keys()) radio.delete(slot);
     for (const slot of averages.keys()) if (!radio.has(slot)) averages.delete(slot);
     if (radio.size) values.push(['Cached background', readings(radio)]);
     if (averages.size) values.push(['Driver average (estimated)', readings(averages)]);
     if (statuses.size) values.push(['Channel status', [...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code))]);
     if ((radio.size || statuses.size) && boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)) {
-      values.push(['Driver update (background RSSI)', [clock.stamp(row.background_updated_ms / 1000)]]);
+      values.push(['Driver update (background RSSI)', [fmt.stamp(row.background_updated_ms / 1000)]]);
     }
     const issues = [['nak', 'rejected'], ['can', 'collisions'], ['timeout_ack', 'ACK timeouts'],
       ['timeout_response', 'response timeouts'], ['timeout_callback', 'callback timeouts']]
       .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-      .map(([key, label]) => num(row[key]) + ' ' + label);
+      .map(([key, label]) => fmt.num(row[key]) + ' ' + label);
     if (issues.length) values.push(['Controller link', issues]);
     return values;
   }
-  function zigbeeSettings(row) {
+  function zigbeeSettings(fmt, row) {
     if (row.family !== 'zigbee' || !['reported', 'no_data'].includes(row.state)) return [];
     const settings = [];
-    if (boundedInt(row.network_channel, 11, 26)) settings.push('Network channel ' + num(row.network_channel));
-    if (boundedInt(row.tx_power_dbm, -10, 20)) settings.push('Transmit setting ' + num(row.tx_power_dbm) + ' dBm');
+    if (boundedInt(row.network_channel, 11, 26)) settings.push('Network channel ' + fmt.num(row.network_channel));
+    if (boundedInt(row.tx_power_dbm, -10, 20)) settings.push('Transmit setting ' + fmt.num(row.tx_power_dbm) + ' dBm');
     return settings;
   }
-  function zigbeeRoles(row) {
+  function zigbeeRoles(fmt, row) {
     const roles = row.device_roles;
     if (row.family !== 'zigbee' || row.state !== 'reported' || !roles || typeof roles !== 'object' ||
         Array.isArray(roles) || Object.keys(roles).length !== 3) return null;
     const {routers, end_devices: ends, unknown} = roles;
     if (![routers, ends, unknown].every(n => boundedInt(n, 0, 256)) || !(routers || ends)) return null;
     const counts = [];
-    if (rangeText(row.rssi_dbm, -128, 0)) counts.push(row.rssi_reports);
-    if (rangeText(row.lqi, 0, 255)) counts.push(row.lqi_reports);
+    if (rangeText(fmt, row.rssi_dbm, -128, 0)) counts.push(row.rssi_reports);
+    if (rangeText(fmt, row.lqi, 0, 255)) counts.push(row.lqi_reports);
     const total = routers + ends + unknown;
     if (!counts.length || !counts.every(n => boundedInt(n, 1, total)) ||
         total > Math.min(256, counts.reduce((sum, n) => sum + n, 0))) return null;
     const groups = [['Routers', routers], ['End devices', ends], ['Unclassified', unknown]].filter(([, n]) => n);
-    return { total, groups, heading: 'Devices with readings · ' + num(total) };
+    return { total, groups, heading: 'Devices with readings · ' + fmt.num(total) };
   }
-  function zigbeeRoleSummary(row) {
-    const roles = zigbeeRoles(row);
-    return roles ? [roles.heading, ...roles.groups.map(([label, count]) => label + ' ' + num(count))] : [];
+  function zigbeeRoleSummary(fmt, row) {
+    const roles = zigbeeRoles(fmt, row);
+    return roles ? [roles.heading, ...roles.groups.map(([label, count]) => label + ' ' + fmt.num(count))] : [];
   }
-  const reportingDevices = n => boundedInt(n, 1, 256) ? ' · ' + num(n) + (n === 1 ? ' device' : ' devices') : '';
+  const reportingDevices = (fmt, n) => boundedInt(n, 1, 256) ? ' · ' + fmt.num(n) + (n === 1 ? ' device' : ' devices') : '';
   const wifiVersionNames = ['a', 'b', 'g', 'n', 'ac', 'ax', 'ah'];
   const threadRoleNames = [null, 'Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
   function channelCounts(row) {
@@ -426,40 +464,40 @@
     }
     return pairs;
   }
-  const meshMeasurements = (row, clock) => {
-    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
+  const meshMeasurements = (fmt, row) => {
+    if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${fmt.num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
     function add(text, count) {
-      const nodes = boundedInt(count, 1, 256) ? num(count) + (count === 1 ? ' node' : ' nodes') : '';
+      const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + (count === 1 ? ' node' : ' nodes') : '';
       values.push({ text, nodes });
     }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
       const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
       const more = wifi && row.channels_truncated === true ? ' and more' : '';
-      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(num).join(', ')}${more}`, row.channel_reports);
+      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports);
     }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
-      const rssi = rangeText(row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
-      const lqi = rangeText(row.lqi, 0, 255);
-      if (rssi) add(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(row.rssi_reports) : ''),
+      const rssi = rangeText(fmt, row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
+      const lqi = rangeText(fmt, row.lqi, 0, 255);
+      if (rssi) add(`Cached RSSI ${rssi} dBm` + (row.family === 'zigbee' ? reportingDevices(fmt, row.rssi_reports) : ''),
         row.family === 'matter_wifi' ? row.rssi_reports : undefined);
-      if (row.family === 'zigbee' && lqi) add(`LQI ${lqi}` + reportingDevices(row.lqi_reports));
+      if (row.family === 'zigbee' && lqi) add(`LQI ${lqi}` + reportingDevices(fmt, row.lqi_reports));
       if (row.family === 'matter_wifi') {
-        const lost = rangeText(row.beacons_lost, 0, 0xfffffffe);
-        const received = rangeText(row.beacons_received, 0, 0xfffffffe);
+        const lost = rangeText(fmt, row.beacons_lost, 0, 0xfffffffe);
+        const received = rangeText(fmt, row.beacons_received, 0, 0xfffffffe);
         if (lost) add('Beacons lost ' + lost, row.beacons_lost_reports);
         if (received) add('Beacons received ' + received, row.beacons_received_reports);
         for (const [code, count] of channelCounts(row)) add('Reported 802.11' + wifiVersionNames[code], count);
       }
     } else if (row.family === 'zwave') {
-      for (const [label, items] of controllerGroups(row, clock)) add(label + ': ' + items.join(' / '));
+      for (const [label, items] of controllerGroups(fmt, row)) add(label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
-      const errors = rangeText(row.cca_errors, 0, 0xffffffff);
+      const errors = rangeText(fmt, row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) add(`Cached CCA errors ${errors}`, row.cca_reports);
-      const busy = rangeText(row.busy_errors, 0, 0xffffffff);
-      const fcs = rangeText(row.fcs_errors, 0, 0xffffffff);
+      const busy = rangeText(fmt, row.busy_errors, 0, 0xffffffff);
+      const fcs = rangeText(fmt, row.fcs_errors, 0, 0xffffffff);
       if (busy) add('Busy channel errors ' + busy, row.busy_reports);
       if (fcs) add('FCS errors ' + fcs, row.fcs_reports);
       for (const [code, count] of channelCounts(row)) add('Role · ' + threadRoleNames[code], count);
@@ -468,18 +506,18 @@
     }
     return values;
   };
-  const meshReadings = (row, clock) => meshMeasurements(row, clock).map(({ text, nodes }) =>
+  const meshReadings = (fmt, row) => meshMeasurements(fmt, row).map(({ text, nodes }) =>
     nodes ? text + ' · ' + nodes : text);
-  const currentMesh = (row, clock) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && meshMeasurements(row, clock).length > 0;
-  const entryProgress = row => num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded';
-  const meshCoverage = row => [
+  const currentMesh = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
+    row.state === 'reported' && meshMeasurements(fmt, row).length > 0;
+  const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
+  const meshCoverage = (fmt, row) => [
     serverClosed(row) ? 'No server connection' : '',
     meshLimit(row),
-    partialMesh(row) ? 'Partial coverage · ' + entryProgress(row) : '',
-    entrySummary(row),
+    partialMesh(row) ? 'Partial coverage · ' + entryProgress(fmt, row) : '',
+    entrySummary(fmt, row),
   ].filter(Boolean).join(' · ');
-  function meshStatus(paths, count) {
+  function meshStatus(fmt, paths, count) {
     const limited = paths.some(meshLimit);
     const unavailable = paths.filter(meshUnavailable);
     const closed = unavailable.filter(serverClosed).length;
@@ -492,7 +530,7 @@
     const failed = failures.size > 0;
     if (failed) gaps.push(...failures);
     else if (pending) gaps.push('some entries have not loaded');
-    const reports = count ? num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
+    const reports = count ? fmt.num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
     let message = reports || 'No readings reported';
     if (gaps.length) {
       const prefix = reports || limited || paths.some(partialMesh) ? 'Partial coverage' : '';
@@ -506,17 +544,14 @@
     ['noise_dbm', 'Noise', ' dBm', -220, 50], ['lqi', 'LQI', '', 0, 255],
     ['busy_pct', 'Busy', '%', 0, 100], ['retry_pct', 'Retries', '%', 0, 100], ['loss_pct', 'Loss', '%', 0, 100],
   ];
-  // Keep small nonzero values distinguishable from zero, including in event reviews.
-  const radioNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 17 });
-  const metricNumber = value => Math.abs(value) < 0.000001 ? String(value) : radioNumber.format(value);
-  function metricLabels(values, hasWindow) {
+  function metricLabels(fmt, values, hasWindow) {
     return radioMetrics.filter(([key, , unit, low, high]) => (unit !== '%' || hasWindow) &&
       Number.isFinite(values?.[key]) && values[key] >= low && values[key] <= high)
-      .map(([key, label, unit]) => label + ' ' + metricNumber(values[key]) + unit);
+      .map(([key, label, unit]) => label + ' ' + fmt.metricNumber(values[key]) + unit);
   }
-  const metricText = values => metricLabels(values, true).join(' · ');
+  const metricText = (fmt, values) => metricLabels(fmt, values, true).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
-  function radioReports(data) {
+  function radioReports(fmt, data) {
     if (!Array.isArray(data.radio_sources)) return [];
     const reports = [];
     for (const row of data.radio_sources.slice(0, 8)) {
@@ -527,18 +562,18 @@
       const width = row.bandwidth_hz;
       const channel = [];
       if (fresh && boundedInt(center, 1, 1e12)) {
-        channel.push(mhz(center));
+        channel.push(fmt.mhz(center));
         if (boundedInt(width, 1, 2e12) && width < 2 * center && 2 * center + width <= 2e12) {
-          const label = frequencyWidth(width);
+          const label = fmt.frequencyWidth(width);
           channel.push(label + ' wide');
         }
       }
       const seconds = row.window_s;
       const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
-      const readings = fresh ? metricLabels(row.metrics, hasWindow) : [];
+      const readings = fresh ? metricLabels(fmt, row.metrics, hasWindow) : [];
       if (fresh && !readings.length) continue;
       const timing = [age(row.measured_at, data.at)];
-      if (hasWindow) timing.push((seconds < 1 ? fformat.format(seconds * 1000) + ' ms' : fformat.format(seconds) + ' s') + ' window');
+      if (hasWindow) timing.push((seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window');
       reports.push({ id: row.id, medium: row.medium, fresh, channel, readings, timing });
     }
     return reports;
@@ -1421,11 +1456,11 @@
     row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
     signalAlias(row.source) &&
     Number.isFinite(row.signal_dbm) && row.signal_dbm >= -200 && row.signal_dbm <= 100;
-  function antennaRows(hardware) {
+  function antennaRows(fmt, hardware) {
     const rows = hardware?.antennas;
     if (hardware?.state !== 'reported' || !Array.isArray(rows) || rows.length > 128) return [];
     const direction = (available, allowed) => !boundedInt(available, 1, 32) ? null
-      : boundedInt(allowed, 1, available) ? `${num(allowed)} of ${num(available)}` : `${num(available)} listed`;
+      : boundedInt(allowed, 1, available) ? `${fmt.num(allowed)} of ${fmt.num(available)}` : `${fmt.num(available)} listed`;
     const radios = new Map();
     for (const row of rows) {
       if (!boundedInt(row?.phy, 0, 0xffffffff)) continue;
@@ -1443,7 +1478,6 @@
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
     return hardware.bands.filter(row => Number.isSafeInteger(row?.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported));
   }
-  const txLimitFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   function comparableRadios(bands) {
     const shared = new Map();
     for (const row of bands) {
@@ -1456,7 +1490,7 @@
     // Every shared center must appear on at least one other radio.
     return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
   }
-  function driverPowerLimit(row, density = false) {
+  function driverPowerLimit(fmt, row, density = false) {
     const { count, low_mbm, high_mbm, low_dbm, high_dbm } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
       ? [low_dbm, high_dbm, -128, 127, 1, 'Regulatory power spectral density limit']
@@ -1464,55 +1498,54 @@
     const total = row.reported - row.disabled;
     if (!boundedInt(count, 1, total) || !boundedInt(low, floor, ceiling) ||
         !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
-    const min = txLimitFormat.format(low / scale);
-    const range = low === high ? min : min + ' to ' + txLimitFormat.format(high / scale);
-    return `${label} · ${range} dBm (${num(count)} of ${num(total)} ${total === 1 ? 'frequency' : 'frequencies'})`;
+    const min = fmt.limit(low / scale);
+    const range = low === high ? min : min + ' to ' + fmt.limit(high / scale);
+    return `${label} · ${range} dBm (${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'})`;
   }
-  function driverLimits(row) {
-    const count = value => boundedInt(value, 0, row.reported) ? num(value) : '—';
+  function driverLimits(fmt, row) {
+    const count = value => boundedInt(value, 0, row.reported) ? fmt.num(value) : '—';
     return `Can’t start transmissions: ${count(row.no_ir)} · Radar detection required: ${count(row.radar_required)}`;
   }
-  const inventoryCounts = row => `${num(row.reported)} listed · ${num(row.disabled)} disabled`;
+  const inventoryCounts = (fmt, row) => `${fmt.num(row.reported)} listed · ${fmt.num(row.disabled)} disabled`;
 
   // Unmapped centers can share a driver band ID without belonging to one band.
-  function inventoryBand(row) {
-    return typeof row.band === 'string' && /^Band [0-9]+$/.test(row.band) &&
-      Number.isFinite(row.low_khz) && row.low_khz === row.high_khz
-      ? row.band + ' · ' + mhz(row.low_khz * 1000) : row.band;
-  }
+  const singleCenter = row => typeof row.band === 'string' && /^Band [0-9]+$/.test(row.band) &&
+    Number.isFinite(row.low_khz) && row.low_khz === row.high_khz;
+  const inventoryKey = row => singleCenter(row) ? JSON.stringify([row.band, row.low_khz]) : row.band;
+  const inventoryBand = (fmt, row) => singleCenter(row)
+    ? row.band + ' · ' + fmt.mhz(row.low_khz * 1000) : row.band;
 
   // Keep the count axis fixed across radios, views and filters.
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
-  function inventoryMeters(rows, max, { detailed = false, filtered = false } = {}) {
+  function inventoryMeters(fmt, rows, max, { detailed = false, filtered = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
       const radio = `Radio ${row.phy}`;
-      const label = `${inventoryBand(row)} · ${radio}`;
-      const detail = `${num(count)} of ${num(row.reported)}`;
+      const label = `${inventoryBand(fmt, row)} · ${radio}`;
+      const detail = `${fmt.num(count)} of ${fmt.num(row.reported)}`;
       const item = meterRow(filtered ? radio : label, count, max, detail);
       const meter = item.querySelector('meter');
       if (filtered) meter.setAttribute('aria-label', `${label}: ${detail}`);
-      meter.setAttribute('aria-valuetext', `${num(count)} frequencies, ${inventoryCounts(row)}`);
-      if (detailed) item.append(element('span', driverLimits(row)));
+      meter.setAttribute('aria-valuetext', `${fmt.num(count)} frequencies, ${inventoryCounts(fmt, row)}`);
+      if (detailed) item.append(element('span', driverLimits(fmt, row)));
       return item;
     });
   }
-  const channelMeter = (row, maximum) => meterRow(
-    `${row.band} · ${row.channel == null ? mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
-    row.count, maximum, `${num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
+  const channelMeter = (fmt, row, maximum) => meterRow(
+    `${row.band} · ${row.channel == null ? fmt.mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
+    row.count, maximum, `${fmt.num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
   );
-  const busyFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
-  function wifiBusy(survey) {
+  function wifiBusy(fmt, survey) {
     const rate = survey?.busy_pct;
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) return null;
-    const label = rate > 0 && rate < .001 ? '<' + busyFormat.format(.001)
-      : rate > 99.999 && rate < 100 ? '>' + busyFormat.format(99.999)
-      : busyFormat.format(rate);
+    const label = rate > 0 && rate < .001 ? '<' + fmt.busy(.001)
+      : rate > 99.999 && rate < 100 ? '>' + fmt.busy(99.999)
+      : fmt.busy(rate);
     let detail = label + '% busy';
     if ('active_ms' in survey || 'busy_ms' in survey) {
       const { active_ms: active, busy_ms: busy } = survey;
       if (!boundedInt(active, 1, 0xffffffff) || !boundedInt(busy, 0, active) || 100 * busy / active !== rate) return null;
-      detail += ' · ' + num(busy) + ' ms busy of ' + num(active) + ' ms active';
+      detail += ' · ' + fmt.num(busy) + ' ms busy of ' + fmt.num(active) + ' ms active';
     }
     return { label: label + '%', detail, rate };
   }
@@ -1526,16 +1559,16 @@
     }
     return reports;
   }
-  function linkSignals(row) {
+  function linkSignals(fmt, row) {
     if (row?.state !== 'reported') return [];
     const levels = item => [
-      boundedInt(item.signal_dbm, -128, 127) ? 'Last ' + dbm(item.signal_dbm) : '',
-      boundedInt(item.signal_avg_dbm, -128, 127) ? 'Avg ' + dbm(item.signal_avg_dbm) : '',
+      boundedInt(item.signal_dbm, -128, 127) ? 'Last ' + fmt.dbm(item.signal_dbm) : '',
+      boundedInt(item.signal_avg_dbm, -128, 127) ? 'Avg ' + fmt.dbm(item.signal_avg_dbm) : '',
     ].filter(Boolean).join(' · ');
     const overall = levels(row);
     const lines = overall ? [overall] : [];
     for (const [key, label] of [['beacon_avg_dbm', 'Beacon avg'], ['ack_dbm', 'Last ACK'], ['ack_avg_dbm', 'ACK avg']]) {
-      if (boundedInt(row[key], -128, 127)) lines.push(label + ' ' + dbm(row[key]));
+      if (boundedInt(row[key], -128, 127)) lines.push(label + ' ' + fmt.dbm(row[key]));
     }
     if (!Array.isArray(row.chains) || row.chains.length > 4) return lines;
     const chains = new Map();
@@ -1586,17 +1619,17 @@
     }
     return rows.length && Object.keys(times).length === rows.length + 1 ? { rows, elapsed: times.elapsed } : null;
   }
-  function radioMarks({ rows, elapsed }) {
+  function radioMarks(fmt, { rows, elapsed }) {
     return rows.map(({ label, value }) => {
-      const row = meterRow(label, value, elapsed, num(value) + ' ms');
-      row.querySelector('meter').setAttribute('aria-valuetext', num(value) + ' ms in ' + num(elapsed) + ' ms elapsed');
+      const row = meterRow(label, value, elapsed, fmt.num(value) + ' ms');
+      row.querySelector('meter').setAttribute('aria-valuetext', fmt.num(value) + ' ms in ' + fmt.num(elapsed) + ' ms elapsed');
       return row;
     });
   }
-  function airtimeMarks({ rows, active }) {
+  function airtimeMarks(fmt, { rows, active }) {
     return rows.map(({ label, value }) => {
-      const row = meterRow(label, value, active, num(value) + ' ms');
-      row.querySelector('meter').setAttribute('aria-valuetext', num(value) + ' ms of ' + num(active) + ' ms active');
+      const row = meterRow(label, value, active, fmt.num(value) + ' ms');
+      row.querySelector('meter').setAttribute('aria-valuetext', fmt.num(value) + ' ms of ' + fmt.num(active) + ' ms active');
       return row;
     });
   }
@@ -1624,17 +1657,17 @@
     if (row.backend !== 'iw' && row.survey_issue === 'imprecise_frequency') return '';
     return surveyIssues.get(row.survey_issue) ?? '';
   }
-  function wifiNoise(survey) {
+  function wifiNoise(fmt, survey) {
     const frequency = survey?.frequency_mhz;
     const value = survey?.noise_dbm;
     if (!Number.isFinite(frequency) || frequency < 100 || frequency > 100000 ||
         Math.round(frequency * 1000) / 1000 !== frequency ||
         !Number.isFinite(value) || value < -127 || value > 0) return null;
-    return (value < 0 && value > -0.000001 ? '>' + fformat.format(-0.000001) : fformat.format(value)) + ' dBm';
+    return (value < 0 && value > -0.000001 ? '>' + fmt.fine(-0.000001) : fmt.fine(value)) + ' dBm';
   }
 
   // Pure snapshot projection shared by the overview and adapter inspector.
-  function wifiObservers(sources) {
+  function wifiObservers(fmt, sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
       key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
       ...iface, sourceId: node.id, measuredAt: node.measured_at, backend: node.backend,
@@ -1643,11 +1676,11 @@
       measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
       const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
-      const measuredBusy = wifiBusy(survey);
+      const measuredBusy = wifiBusy(fmt, survey);
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
+        ...observed, channels, radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -1698,16 +1731,16 @@
       Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
   }
 
-  function wifiSignalCell(row, metric) {
+  function wifiSignalCell(fmt, row, metric) {
     const relative = relativeSignal(row);
     const absolute = row[metric + '_dbm'];
-    if (!relative) return element('td', dbm(absolute));
+    if (!relative) return element('td', fmt.dbm(absolute));
     const cell = element('td', '');
     if (Number.isFinite(absolute)) {
-      cell.append(element('div', dbm(absolute) + ' (' + num(row.count - relative.count) + ')'));
+      cell.append(element('div', fmt.dbm(absolute) + ' (' + fmt.num(row.count - relative.count) + ')'));
     }
-    const label = num(relative[metric]) + '/100';
-    cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + num(relative.count) + ')' : label));
+    const label = fmt.num(relative[metric]) + '/100';
+    cell.append(element('div', Number.isFinite(absolute) ? label + ' (' + fmt.num(relative.count) + ')' : label));
     return cell;
   }
 
@@ -1734,7 +1767,7 @@
   const scannerStopped = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
     ['reported', 'no_selected'].includes(row.state) && ['not_scanning', 'connecting'].includes(row.scan_state);
 
-  function scannerSummary(ble, paths) {
+  function scannerSummary(fmt, ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
     if (!rows.length) return {};
@@ -1742,47 +1775,47 @@
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: ' · Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;
-    const total = num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
-    const selection = ' · Home Assistant used data from ' + num(selected) + ' of ' + total;
+    const total = fmt.num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
+    const selection = ' · Home Assistant used data from ' + fmt.num(selected) + ' of ' + total;
     const summary = { selection };
     // Report each total only when all registrations supply that field.
     if (rows.every(row => scanStates.has(row.scan_state))) {
       const scanning = rows.filter(row => row.scan_state === 'scanning').length;
       summary.idle = scanning === 0;
       if (scanning < rows.length) {
-        summary.stopped = scanning ? num(scanning) + ' of ' + num(rows.length) + ' scanning at last check' : 'None scanning at last check';
+        summary.stopped = scanning ? fmt.num(scanning) + ' of ' + fmt.num(rows.length) + ' scanning at last check' : 'None scanning at last check';
       }
-      summary.activity = 'Scanning at last check · ' + num(scanning) + ' of ' + total;
+      summary.activity = 'Scanning at last check · ' + fmt.num(scanning) + ' of ' + total;
       const paused = rows.filter(row => row.scan_state === 'connecting').length;
-      if (paused) summary.activity += ' · ' + num(paused) + ' paused while connecting';
+      if (paused) summary.activity += ' · ' + fmt.num(paused) + ' paused while connecting';
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
       const count = rows.filter(row => row.connectable).length;
       summary.connections = rows.length === 1
         ? (count ? 'This scanner supports connections. Free slots aren’t shown.' : 'This scanner doesn’t support connections.')
-        : num(count) + ' of ' + total + ' can connect to devices. Free slots aren’t shown.';
+        : fmt.num(count) + ' of ' + total + ' can connect to devices. Free slots aren’t shown.';
     }
     return summary;
   }
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
-  function observationModel(data, evidenceViewer, clock) {
+  function observationModel(fmt, data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
-    const reports = evidenceViewer ? radioReports(data) : [];
+    const reports = evidenceViewer ? radioReports(fmt, data) : [];
     const radio = reports.filter(row => row.fresh);
-    const mesh = paths?.filter(row => currentMesh(row, clock)) ?? [];
-    const setup = paths?.filter(meshSetup) ?? [];
+    const mesh = paths?.filter(row => currentMesh(fmt, row)) ?? [];
+    const setup = paths?.filter(row => meshSetup(fmt, row)) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
     const receivers = data.receivers ?? data.power_sources;
     const power = preferredPower(receivers);
     const hasPower = Boolean(power);
     const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
-    const observers = wifiObservers(data.wifi_sources);
+    const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
-    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
+    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(fmt, row).length));
     const measurements = {
       busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
@@ -1790,9 +1823,9 @@
       power,
     };
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
-    const antennaOnly = !hasBands && antennaRows(data.wifi_hardware).length > 0;
+    const antennaOnly = !hasBands && antennaRows(fmt, data.wifi_hardware).length > 0;
     const hasInventory = hasBands || antennaOnly;
-    const scanners = scannerSummary(data.ble, paths);
+    const scanners = scannerSummary(fmt, data.ble, paths);
     return { wifi, paths, reports, radio, mesh, setup, wifiCount, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
   }
 
@@ -1824,7 +1857,7 @@
     return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
   }
 
-  function signalSummary(data, model) {
+  function signalSummary(fmt, data, model) {
     const { hasPower, sensors, mesh, setup } = model;
     const wifi = model.wifi.length > 0;
     const ble = Number.isFinite(model.bleCount);
@@ -1854,7 +1887,7 @@
     }
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
     if (sensorCount) {
-      const summary = sensorCount === 1 ? '1 signal sensor is reporting' : num(sensorCount) + ' signal sensors are reporting';
+      const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
       return [summary, 'These sensors measure signal strength. Live spectrum needs a separate receiver.', 'quiet'];
     }
     if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'The driver reports time across the radio. Scanning time can include other software’s scans.', 'quiet'];
@@ -1869,7 +1902,6 @@
     if (model.hasInventory) return ['Wi-Fi adapter found', 'You can view the bands your adapter supports. Live spectrum needs a separate receiver.', 'quiet'];
     return ['No live spectrum data', 'You only need a separate receiver for live spectrum.', 'quiet'];
   }
-  const shortFreq = hz => fformat.format(hz / 1e6);
   // Compare with the snapshot, never the browser clock. Check ages can also
   // come directly from Home Assistant's monotonic clock.
   const ageUnits = [[86400, 'd'], [3600, 'h'], [60, 'min'], [1, 's']];
@@ -1890,9 +1922,6 @@
     }
     return prefix + parts.join(' ') + ' ago';
   }
-  const dbm = value => Number.isFinite(value) ? `${num(value)} dBm` : '—';
-  const duration = seconds => seconds >= 1 ? `${num(seconds)} s` : seconds >= .001 ? `${num(seconds * 1000)} ms` : `${fformat.format(seconds * 1e6)} μs`;
-  const gapText = count => `${num(count)} missing ${count === 1 ? 'window' : 'windows'}`;
   const columnStart = (column, bins, columns) => Math.floor(column * bins / columns);
   function columnPeak(values, column, columns) {
     const start = columnStart(column, values.length, columns);
@@ -1994,7 +2023,7 @@
     return sources.find(row => row.state === 'missing') ?? sources.find(row => pendingReceivers.has(row.state));
   }
 
-  function receiverMessage(health) {
+  function receiverMessage(fmt, health) {
     if (!health?.expected) return '';
     if (health.state === 'disabled') return 'Receiver alerts are paused because external reports are off.';
     if (health.expected === 1 && health.receivers?.length === 1) {
@@ -2005,7 +2034,7 @@
       if (state === 'reporting') return `${id} is reporting.`;
       return `No status available for ${id}.`;
     }
-    const count = `${num(health.reporting)} of ${num(health.expected)} expected receivers reporting.`;
+    const count = `${fmt.num(health.reporting)} of ${fmt.num(health.expected)} expected receivers reporting.`;
     return health.state === 'waiting' ? count + ' Waiting for the first reports.' : count;
   }
 
@@ -2026,11 +2055,11 @@
       ? values : null;
   }
 
-  function baselineComparison(mean, reference, prefix = ' · ') {
+  function baselineComparison(fmt, mean, reference, prefix = ' · ') {
     if (!Number.isFinite(mean) || !Number.isFinite(reference)) return '';
     const delta = mean - reference;
     if (!delta) return prefix + 'at baseline';
-    const amount = Math.abs(delta) < .1 ? 'less than ' + num(.1) : num(Math.abs(delta));
+    const amount = Math.abs(delta) < .1 ? 'less than ' + fmt.num(.1) : fmt.num(Math.abs(delta));
     return `${prefix}${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
   }
 
@@ -2170,7 +2199,7 @@
     return best;
   }
 
-  function surveyWindow(view, band, isolated) {
+  function surveyWindow(fmt, view, band, isolated) {
     const rangeBand = band === '' ? null : view.bands_hz[Number(band)];
     const available = rangeBand ? view.segments.filter(([start, end]) => start >= rangeBand[0] && end <= rangeBand[1]) : view.segments;
     // The survey feed sorts by lower edge. Touching edges share no bandwidth.
@@ -2187,7 +2216,7 @@
       const width = (end - start) / values.length;
       narrowest = Math.min(narrowest, width);
       widest = Math.max(widest, width);
-      const widthLabel = frequencyWidth(width);
+      const widthLabel = fmt.frequencyWidth(width);
       values.forEach((db, i) => {
         const bin = { db, at, widthLabel, segment: isolated ?? part, position: i, hz: start + (i + .5) * (end - start) / values.length };
         bins.push(bin);
@@ -2197,11 +2226,11 @@
     bins.sort((a, b) => a.hz - b.hz);
     const covered = selected ? hi - lo : view.covered_hz;
     const gaps = selected ? 0 : view.bands_hz.length - 1;
-    const range = `${mhz(lo)} – ${mhz(hi)}`;
+    const range = `${fmt.mhz(lo)} – ${fmt.mhz(hi)}`;
     const coverage = isolated !== undefined ? `Segment ${isolated + 1} of ${available.length}` :
-      gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${mhz(hi - lo - covered)} unmeasured` :
+      gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${fmt.mhz(hi - lo - covered)} unmeasured` :
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
-    const minWidth = frequencyWidth(narrowest), maxWidth = frequencyWidth(widest);
+    const minWidth = fmt.frequencyWidth(narrowest), maxWidth = fmt.frequencyWidth(widest);
     const resolution = minWidth === maxWidth ? '' :
       `Bin widths range from ${minWidth} to ${maxWidth}. Compare noise only in bins of the same width.`;
     return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution, available, overlap };
@@ -2217,7 +2246,7 @@
     }).join(' ');
   }
 
-  function drawPowerTrace(chart, frame, baseline, hold) {
+  function drawPowerTrace(fmt, chart, frame, baseline, hold) {
     const g = geometry(chart, 204, 74);
     const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
     const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
@@ -2226,7 +2255,7 @@
     const n = frame.values_db.length - 1;
     const x = i => xAt(g, i / n);
     const y = value => yAt(g, (value - lo) / (hi - lo));
-    grid(chart, g, f => num(lo + f * (hi - lo)), f => shortFreq(frame.start_hz + frame.step_hz * n * f));
+    grid(chart, g, f => fmt.num(lo + f * (hi - lo)), f => fmt.shortFreq(frame.start_hz + frame.step_hz * n * f));
     if (Number.isFinite(frame.rise_hz)) {
       const pos = x((frame.rise_hz - frame.start_hz) / frame.step_hz);
       chart.append(svg('line', { class: 'hot', x1: pos, x2: pos, y1: g.t, y2: g.b }));
@@ -2258,7 +2287,7 @@
 
   const traceIndex = (point, frame) => Math.round(point.x * (frame.values_db.length - 1));
 
-  function buildEventPlot(section, frame) {
+  function buildEventPlot(fmt, section, frame) {
     const figure = element('figure', '');
     figure.className = 'chart-module';
     const chart = svg('svg', { id: 'event-trace', class: 'plot', role: 'img',
@@ -2300,13 +2329,13 @@
       const mean = frame.values_db[index], reference = frame.reference_db[index];
       const offset = (index - frame.index) * frame.step_hz;
       const location = offset === 0 ? 'event frequency'
-        : frequencyWidth(Math.abs(offset)) + (offset < 0 ? ' below' : ' above') + ' the event frequency';
-      const frequency = mhz(frame.start_hz + index * frame.step_hz) + ' (' + location + ')';
+        : fmt.frequencyWidth(Math.abs(offset)) + (offset < 0 ? ' below' : ' above') + ' the event frequency';
+      const frequency = fmt.mhz(frame.start_hz + index * frame.step_hz) + ' (' + location + ')';
       const levels = element('span', '');
       levels.className = 'levels muted';
-      levels.append(element('span', 'Mean ' + num(mean) + ' ' + frame.unit),
-        ' ', element('span', 'Baseline ' + num(reference) + ' ' + frame.unit));
-      output.replaceChildren(element('strong', baselineComparison(mean, reference, '')), ' ',
+      levels.append(element('span', 'Mean ' + fmt.num(mean) + ' ' + frame.unit),
+        ' ', element('span', 'Baseline ' + fmt.num(reference) + ' ' + frame.unit));
+      output.replaceChildren(element('strong', baselineComparison(fmt, mean, reference, '')), ' ',
         element('span', frequency), ' ', levels);
       slider.setAttribute('aria-valuetext', output.textContent);
     }
@@ -2323,11 +2352,12 @@
       inspect();
       slider.focus();
     });
-    let width;
+    let width, lastFormatter;
     return () => {
-      if (width === chart.clientWidth) return;
+      if (width === chart.clientWidth && lastFormatter === fmt.num) return;
+      lastFormatter = fmt.num;
       width = chart.clientWidth;
-      plotTarget(chart, drawPowerTrace(chart, frame, frame.reference_db, null));
+      plotTarget(chart, drawPowerTrace(fmt, chart, frame, frame.reference_db, null));
       inspect();
     };
   }
@@ -2337,8 +2367,8 @@
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading, time }) {
-      this.time = time;
+    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading, fmt }) {
+      this.fmt = fmt;
       this.jump = jump;
       this.hasReading = hasReading;
       jump.addEventListener('click', () => {
@@ -2406,10 +2436,10 @@
       const span = rows.at(-1).at - start;
       const x = i => xAt(g, span > 0 ? (rows[i].at - start) / span : .5);
       const y = value => yAt(g, (value - low) / (high - low));
-      grid(chart, g, f => num(low + f * (high - low)), f => {
-        if (span < 1) return f === .5 ? this.time(start) : '';
+      grid(chart, g, f => this.fmt.num(low + f * (high - low)), f => {
+        if (span < 1) return f === .5 ? this.fmt.time(start) : '';
         if (g.w < 320 && f === .5) return '';
-        return this.time(start + f * span);
+        return this.fmt.time(start + f * span);
       });
       for (const { key, style, color } of this.series) {
         const values = rows.map(row => row[key]);
@@ -2444,7 +2474,7 @@
       const target = this.#target();
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
-      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.time(row.at);
+      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.fmt.time(row.at);
       const text = time + ' · ' + this.describe(row);
       this.renderValues?.(row);
       this.output.textContent = this.renderValues ? time : text;
@@ -2587,7 +2617,7 @@
 
   class SpectrumPanel extends HTMLElement {
     #hass;
-    #clock = new PanelClock();
+    #fmt = new PanelFormat();
     #data;
     #active;
     #transport = transportFor();
@@ -2621,6 +2651,7 @@
     #evidenceViewer;
     #exportState;
     #drawEvent;
+    #reviewLabels = [];
     #lastSource;
     #traceReference;
     #activity;
@@ -2687,9 +2718,9 @@
       this.$('events-next').addEventListener('click', ({ currentTarget }) => {
         if (!currentTarget.hidden) this.#showPage(currentTarget.value, true);
       });
-      const count = value => Number.isFinite(value) ? num(value) : 'no reading';
+      const count = value => Number.isFinite(value) ? this.#fmt.num(value) : 'no reading';
       this.#activity = new HistoryPlot({
-        time: this.#clock.time,
+        fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
         series: [
@@ -2705,9 +2736,9 @@
           }
         },
       });
-      const signalLevel = value => num(value) + '\u00a0dBm';
+      const signalLevel = value => this.#fmt.num(value) + '\u00a0dBm';
       this.#signals = new HistoryPlot({
-        time: this.#clock.time,
+        fmt: this.#fmt,
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'),
         series: [
@@ -2716,7 +2747,7 @@
         ],
         hasReading: row => row.count > 0,
         describe: row => row.count
-          ? `${num(row.count)}\u00a0${row.count === 1 ? 'report' : 'reports'} · Median ${signalLevel(row.median_dbm)} · Strongest ${signalLevel(row.strongest_dbm)}`
+          ? `${this.#fmt.num(row.count)}\u00a0${row.count === 1 ? 'report' : 'reports'} · Median ${signalLevel(row.median_dbm)} · Strongest ${signalLevel(row.strongest_dbm)}`
           : 'No new reading',
       });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
@@ -2743,7 +2774,7 @@
         this.#wifiBand = event.target.value;
         this.#wifiBands(this.#data.wifi_hardware);
       });
-      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#clock.time);
+      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt.time);
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
@@ -2847,7 +2878,7 @@
       const shape = floor.map((noise, i) => noise + 32 * Math.exp(-((i - 42) ** 2) / 34) + 13 * Math.exp(-((i - 23) ** 2) / 14));
       const x = i => xAt(g, i / (floor.length - 1));
       const y = value => yAt(g, (value + 100) / 60);
-      grid(chart, g, fraction => num(-100 + fraction * 60), fraction => num(2400 + fraction * 24));
+      grid(chart, g, fraction => this.#fmt.num(-100 + fraction * 60), fraction => this.#fmt.num(2400 + fraction * 24));
       chart.append(svg('path', { class: 'reference', d: pathFor(floor, x, y) }), svg('path', { class: 'current', d: pathFor(shape, x, y) }));
     }
     set hass(value) {
@@ -2867,7 +2898,7 @@
       }
       this.#evidenceViewer = viewer;
       this.#hass = value;
-      const clockChanged = this.#clock.configure(value);
+      const formatChanged = this.#fmt.configure(value);
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
@@ -2886,13 +2917,14 @@
         if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
       }
       this.#transport = transportFor(value?.connection);
-      if (clockChanged && !changed) {
+      if (formatChanged && !changed) {
         this.#risesKey = undefined;
         if (this.#lastSnapshot) {
           if (overdue(this.#lastSnapshot)) this.#holdReadings();
           else this.#render(this.#data, true, false);
         }
         this.#reviewTimes();
+        for (const update of this.#reviewLabels) update();
       }
       if (first || changed) this.#syncPolling();
     }
@@ -3113,8 +3145,8 @@
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
-      this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#clock.time(data.at)}` : '');
-      const model = observationModel(data, this.#evidenceViewer, this.#clock);
+      this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#fmt.time(data.at)}` : '');
+      const model = observationModel(this.#fmt, data, this.#evidenceViewer);
       const sources = model.receivers;
       this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
       this.#overview(data, online, model);
@@ -3132,10 +3164,10 @@
         if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
         if (!this.$('example-spectrum').hidden) this.#showExample(false);
         const source = sources.find(s => s.id === frame.id);
-        this.#text('peak', `${num(frame.peak_db)} ${frame.unit}`);
-        this.#text('peak-freq', mhz(frame.peak_hz));
-        this.$('peak-jump').setAttribute('aria-label', `Move the cursor to ${mhz(frame.peak_hz)}, the highest average power`);
-        this.#text('bin-size', frequencyWidth(frame.step_hz));
+        this.#text('peak', `${this.#fmt.num(frame.peak_db)} ${frame.unit}`);
+        this.#text('peak-freq', this.#fmt.mhz(frame.peak_hz));
+        this.$('peak-jump').setAttribute('aria-label', `Move the cursor to ${this.#fmt.mhz(frame.peak_hz)}, the highest average power`);
+        this.#text('bin-size', this.#fmt.frequencyWidth(frame.step_hz));
         const learning = source?.state === 'learning';
         const target = Number.isSafeInteger(frame.baseline_target) && frame.baseline_target > 0 ? frame.baseline_target : 8;
         this.#text('baseline-status', learning ? `${source.baseline_frames ?? 0} / ${target} frames` : stateName(source?.state));
@@ -3146,9 +3178,9 @@
         this.#text('rf-unit', powerCaption(frame.unit));
         this.$('peak-control').hidden = !frame.peak_hold_db;
         const capture = frame.capture_mode === 'continuous' ? 'Continuous capture' : frame.capture_mode === 'burst' ? 'Short capture' : '';
-        const window = capture ? `${capture} · ${duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
+        const window = capture ? `${capture} · ${this.#fmt.duration(frame.capture_seconds)} of samples per report` : 'Capture mode not reported';
         const timing = `${frame.id} · ${age(frame.measured_at, data.at, 'Measured')} · ${window}`;
-        this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${timing} · ${gapText(frame.missing_windows)} since first report` : timing);
+        this.#text('capture-summary', Number.isFinite(frame.missing_windows) ? `${timing} · ${this.#fmt.gapText(frame.missing_windows)} since first report` : timing);
         const bin = this.$('bin');
         bin.max = String(frame.values_db.length - 1);
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
@@ -3158,7 +3190,7 @@
           this.#lastSource = key;
         }
       } else {
-        const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#clock);
+        const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#fmt);
         this.#text('rf-empty-title', recovery.title);
         this.#text('rf-empty', recovery.message);
         this.$('receiver-auto').hidden = !recovery.canSwitch;
@@ -3176,10 +3208,10 @@
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       const recent = data.ble.state === 'fresh' ? data.ble : {};
-      this.#text('ble-count', num(recent.count));
-      this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
-      this.#text('ble-median', dbm(recent.median_dbm));
-      this.#text('ble-peak', dbm(recent.strongest_dbm));
+      this.#text('ble-count', this.#fmt.num(recent.count));
+      this.#text('ble-scanners', this.#fmt.num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
+      this.#text('ble-median', this.#fmt.dbm(recent.median_dbm));
+      this.#text('ble-peak', this.#fmt.dbm(recent.strongest_dbm));
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths are unavailable.');
@@ -3285,7 +3317,7 @@
         const bounds = pendingReceivers.has(state) ? 'Expected receiver'
           : state === 'stale' ? 'No current readings'
           : Number.isFinite(start) && Number.isFinite(end) && end >= start
-            ? start === end ? mhz(start) : `${mhz(start)} – ${mhz(end)}`
+            ? start === end ? this.#fmt.mhz(start) : `${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}`
             : 'Frequency range unavailable';
         if (range.textContent !== bounds) range.textContent = bounds;
         const label = row.caseMatch ? 'Check ID capitalization' : pendingReceivers.get(state) ?? stateName(state);
@@ -3369,18 +3401,18 @@
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
-        const controller = controllerSettings(row);
+        const controller = controllerSettings(this.#fmt, row);
         if (serverClosed(row) || controller.length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
-        const status = partialMesh(row) ? entryProgress(row)
-          : meshReadings(row, this.#clock)[0] || pathState.get(row.state);
+        const status = partialMesh(row) ? entryProgress(this.#fmt, row)
+          : meshReadings(this.#fmt, row)[0] || pathState.get(row.state);
         item.append(element('span', status));
-        for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
+        for (const setting of zigbeeSettings(this.#fmt, row)) item.append(element('span', setting));
         appendControllerSettings(item, controller);
-        const summary = entrySummary(row);
+        const summary = entrySummary(this.#fmt, row);
         if (summary) item.append(element('span', summary));
-        item.append(element('small', pathGuide(row)));
+        item.append(element('small', pathGuide(this.#fmt, row)));
         return item;
       }));
     }
@@ -3405,17 +3437,17 @@
         item.append(element('strong', meshNames.get(row.family)));
         if (row.family === 'zwave') {
           const list = element('dl', '');
-          for (const [label, readings] of controllerGroups(row, this.#clock)) {
+          for (const [label, readings] of controllerGroups(this.#fmt, row)) {
             const group = element('div', '');
             group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
             list.append(group);
           }
           item.append(list);
-          const settings = controllerSettings(row);
+          const settings = controllerSettings(this.#fmt, row);
           if (settings.length) item.append(element('small', 'Cached controller settings'));
           appendControllerSettings(item, settings);
         } else {
-          for (const { text, nodes } of meshMeasurements(row, this.#clock)) {
+          for (const { text, nodes } of meshMeasurements(this.#fmt, row)) {
             const reading = element('span', text);
             if (nodes) {
               reading.className = 'node-reading';
@@ -3423,31 +3455,31 @@
             }
             item.append(reading);
           }
-          const roles = zigbeeRoles(row);
+          const roles = zigbeeRoles(this.#fmt, row);
           if (roles) {
             const { heading, groups, total } = roles;
             const bars = element('ul', '');
             bars.className = 'bar-list';
             bars.setAttribute('aria-label', heading);
             for (const [label, count] of groups) {
-              const bar = meterRow(label, count, total, num(count));
-              bar.querySelector('meter').setAttribute('aria-valuetext', num(count) + ' of ' + num(total));
+              const bar = meterRow(label, count, total, this.#fmt.num(count));
+              bar.querySelector('meter').setAttribute('aria-valuetext', this.#fmt.num(count) + ' of ' + this.#fmt.num(total));
               bars.append(bar);
             }
             item.append(element('small', heading), bars);
           }
-          const settings = zigbeeSettings(row);
+          const settings = zigbeeSettings(this.#fmt, row);
           if (settings.length) {
             item.append(element('small', 'Coordinator configuration'),
               ...settings.map(setting => element('span', setting)));
           }
         }
-        const context = [row.source, meshCoverage(row)].filter(Boolean).join(' · ');
+        const context = [row.source, meshCoverage(this.#fmt, row)].filter(Boolean).join(' · ');
         if (context) item.append(element('small', context));
         return item;
       }));
       preview.dataset.total = String(mesh.length);
-      const [title, detail, tone] = signalSummary(data, model);
+      const [title, detail, tone] = signalSummary(this.#fmt, data, model);
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
       const [label, target] = wifi.length || hasSurvey ? ['View Wi-Fi', 'wifi-title']
@@ -3466,7 +3498,7 @@
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       this.$('strip').dataset.tone = tone;
       const cache = paths?.find(row => row.kind === 'wifi_cache' && row.scope === 'core')?.state;
-      const wifiMessage = wifi.length ? `${num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
+      const wifiMessage = wifi.length ? `${this.#fmt.num(wifiCount)} access-point ${wifiCount === 1 ? 'report' : 'reports'}`
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
@@ -3476,17 +3508,17 @@
         : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
-        ? `${num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
+        ? `${this.#fmt.num(bleCount)} ${bleCount === 1 ? 'advertiser' : 'advertisers'} seen ${rebuilding ? 'since reset' : 'in 60 s'}`
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
       this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
-      this.#text('wifi-cache-link', missing.length ? `Check ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
+      this.#text('wifi-cache-link', missing.length ? `Check ${this.#fmt.num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
       const staleCount = online ? model.observers.staleCount : 0;
       this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
-      this.#text('wifi-stale-link', staleCount ? 'Check ' + num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
+      this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
@@ -3494,7 +3526,7 @@
       this.#text('ble-activity', scanners.activity ?? '');
       this.$('ble-connections').hidden = !scanners.connections;
       this.#text('ble-connections', scanners.connections ?? '');
-      const status = meshStatus(online && paths ? paths : [], mesh.length);
+      const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
         ['ble-activity-link', Boolean(scanners.stopped)],
@@ -3532,18 +3564,18 @@
 
     #sensorPreview(rows, now) {
       this.$('overview-sensor-row').hidden = !rows.length;
-      this.#text('overview-sensors', rows.length ? num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
+      this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       // Keep every bar on the same scale when the list opens or closes.
       const low = Math.min(-100, ...rows.map(row => Math.floor(row.signal_dbm / 10) * 10));
       const high = Math.max(0, ...rows.map(row => Math.ceil(row.signal_dbm / 10) * 10));
       this.$('sensor-preview').hidden = !rows.length;
-      this.#text('sensor-note', rows.length ? 'Scale ' + num(low) + ' to ' + num(high) + ' dBm, weak to strong.' : '');
+      this.#text('sensor-note', rows.length ? 'Scale ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm, weak to strong.' : '');
       this.$('sensor-readings').replaceChildren(...rows.map(row => {
-        const mark = meterRow(row.source, row.signal_dbm, high, dbm(row.signal_dbm), low);
+        const mark = meterRow(row.source, row.signal_dbm, high, this.#fmt.dbm(row.signal_dbm), low);
         const stamp = element('span', age(row.at, now));
         stamp.className = 'muted';
         mark.firstElementChild.replaceChildren(element('span', row.source), stamp);
-        mark.querySelector('meter').setAttribute('aria-valuetext', dbm(row.signal_dbm));
+        mark.querySelector('meter').setAttribute('aria-valuetext', this.#fmt.dbm(row.signal_dbm));
         return mark;
       }));
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
@@ -3556,11 +3588,11 @@
       toggle.hidden = items.length <= preview;
       const open = expanded && !toggle.hidden;
       toggle.setAttribute('aria-expanded', String(open));
-      this.#text('sensor-toggle', open ? 'Show fewer sensors' : 'Show all ' + num(items.length) + ' sensors');
+      this.#text('sensor-toggle', open ? 'Show fewer sensors' : 'Show all ' + this.#fmt.num(items.length) + ' sensors');
       for (let i = preview; i < items.length; i++) items[i].hidden = !open;
     }
 
-    #wifi(model = wifiObservers(this.#data?.wifi_sources ?? [])) {
+    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? [])) {
       const observers = model.adapters;
       const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
@@ -3592,20 +3624,20 @@
       const measuredBusy = observed?.measuredBusy;
       const airtime = observed?.airtime;
       this.$('wifi-airtime').hidden = !airtime;
-      this.#text('wifi-airtime-note', airtime ? num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
-      this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(airtime) : []));
+      this.#text('wifi-airtime-note', airtime ? this.#fmt.num(airtime.active) + ' ms active on this channel. ' + (airtime.extended ? 'Times can overlap. Do not add the bars.' : 'Each bar uses the same interval.') : '');
+      this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(this.#fmt, airtime) : []));
       const timing = observed?.radioTiming;
       this.$('wifi-radio').hidden = !timing;
-      this.#text('wifi-radio-note', timing ? num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio.' : '');
-      this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(timing) : []));
+      this.#text('wifi-radio-note', timing ? this.#fmt.num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio.' : '');
+      this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(this.#fmt, timing) : []));
       const issue = surveyIssue(observed);
       this.$('wifi-survey').hidden = !survey && !issue;
-      this.#text('wifi-survey', survey ? `Operating channel · ${fformat.format(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${observed.noiseLabel ? `${observed.noiseLabel} noise` : 'noise not reported'}` : issue);
+      this.#text('wifi-survey', survey ? `Operating channel · ${this.#fmt.fine(survey.frequency_mhz)} MHz · ${measuredBusy?.detail ?? busyIssues.get(survey.busy_issue) ?? 'busy time not reported'} · ${observed.noiseLabel ? `${observed.noiseLabel} noise` : 'noise not reported'}` : issue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
-      const stamp = stale ? this.#clock.stamp(observed.measuredAt, this.#clock.precise, '') : '';
+      const stamp = stale ? this.#fmt.stamp(observed.measuredAt, this.#fmt.precise, '') : '';
       const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another source or wait for this one to return.'
@@ -3621,16 +3653,16 @@
       meter.value = measuredBusy?.rate ?? 0;
       if (measuredBusy) meter.setAttribute('aria-valuetext', measuredBusy.detail);
       else meter.removeAttribute('aria-valuetext');
-      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${fformat.format(survey.frequency_mhz)} MHz` : 'Adapter busy time');
+      this.#text('wifi-busy-label', measuredBusy ? `Adapter busy time · ${this.#fmt.fine(survey.frequency_mhz)} MHz` : 'Adapter busy time');
       this.#text('wifi-busy-value', measuredBusy?.label ?? '');
       const top = observed?.top ?? [];
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#text('wifi-channel-chart-note', rows.length > 12 ? 'The chart shows the 12 channels with the most access points in the saved scan. The table lists them all.' : 'Access point counts don’t tell you how busy a channel is or how strong the signals are.');
-      this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(row, top[0].count)));
+      this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(this.#fmt, row, top[0].count)));
       const max = Math.max(1, ...rows.map(row => row.count));
       this.$('wifi-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
-        const count = element('td', num(row.count));
+        const count = element('td', this.#fmt.num(row.count));
         const meter = element('div', '');
         meter.className = 'ap-meter';
         meter.setAttribute('aria-hidden', 'true');
@@ -3638,7 +3670,7 @@
         fill.style.width = `${100 * row.count / max}%`;
         meter.append(fill);
         count.append(meter);
-        tr.append(element('td', `${row.band} · ${row.channel ?? `${fformat.format(row.frequency_mhz)} MHz`}`), count, wifiSignalCell(row, 'median'), wifiSignalCell(row, 'strongest'));
+        tr.append(element('td', `${row.band} · ${row.channel ?? `${this.#fmt.fine(row.frequency_mhz)} MHz`}`), count, wifiSignalCell(this.#fmt, row, 'median'), wifiSignalCell(this.#fmt, row, 'strongest'));
         return tr;
       }));
     }
@@ -3658,7 +3690,7 @@
           button.dataset.observer = adapter.key;
           button.onclick = () => this.#inspectWifi(button.dataset.observer);
         }
-        const frequency = fformat.format(adapter.surveyReading.frequency_mhz) + ' MHz';
+        const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
         const name = element('span', adapter.label);
         name.append(element('small', frequency));
         button.replaceChildren(name, element('strong', adapter.noiseLabel));
@@ -3670,7 +3702,7 @@
         if (focused) (buttons.find(button => button.dataset.observer === focused) ?? this.$('go-sources')).focus({ preventScroll: true });
       }
       section.hidden = !shown.length;
-      const limit = adapters.length > shown.length ? 'Showing 3 of ' + num(adapters.length) + ' adapters. ' : '';
+      const limit = adapters.length > shown.length ? 'Showing 3 of ' + this.#fmt.num(adapters.length) + ' adapters. ' : '';
       this.#text('noise-note', shown.length ? limit + 'Select a radio to inspect its reading. Noise alone cannot identify interference.' : '');
     }
 
@@ -3684,31 +3716,31 @@
         kind = 'channels';
         title = 'Access points by channel';
         note = `${observer.label} · ${channels.length > 3 ? 'Three channels with the most access points.' : 'From saved scan results.'}`;
-        marks = channels.slice(0, 3).map(row => channelMeter(row, channels[0].count));
+        marks = channels.slice(0, 3).map(row => channelMeter(this.#fmt, row, channels[0].count));
       } else if (survey) {
         kind = 'busy';
         title = 'Adapter busy time';
         note = `${observer.label} · Reported airtime, not signal power.`;
         const busy = observer.measuredBusy;
-        const row = meterRow(`${fformat.format(survey.frequency_mhz)} MHz`, busy.rate, 100, busy.label);
+        const row = meterRow(`${this.#fmt.fine(survey.frequency_mhz)} MHz`, busy.rate, 100, busy.label);
         row.querySelector('meter').setAttribute('aria-valuetext', busy.detail);
         marks = [row];
       } else if (observer?.airtime) {
         kind = 'airtime';
         title = 'Adapter airtime';
-        note = observer.label + ' · ' + num(observer.airtime.active) + ' ms active';
-        marks = airtimeMarks(observer.airtime);
+        note = observer.label + ' · ' + this.#fmt.num(observer.airtime.active) + ' ms active';
+        marks = airtimeMarks(this.#fmt, observer.airtime);
       } else if (observer?.radioTiming) {
         kind = 'airtime';
         title = 'Whole-radio timing';
-        note = observer.label + ' · ' + num(observer.radioTiming.elapsed) + ' ms between checks. Times can overlap.';
-        marks = radioMarks(observer.radioTiming);
+        note = observer.label + ' · ' + this.#fmt.num(observer.radioTiming.elapsed) + ' ms between checks. Times can overlap.';
+        marks = radioMarks(this.#fmt, observer.radioTiming);
       } else if (inventory.length) {
         kind = 'inventory';
         const max = inventoryScale(inventory);
-        title = 'Wi-Fi bands · 0–' + num(max) + ' frequencies';
+        title = 'Wi-Fi bands · 0–' + this.#fmt.num(max) + ' frequencies';
         note = 'These counts exclude disabled frequencies. They don’t show channel activity or permission to transmit.';
-        marks = inventoryMeters(inventory.slice(0, 3), max);
+        marks = inventoryMeters(this.#fmt, inventory.slice(0, 3), max);
         if (inventory.length > 3) note += ' First three groups shown.';
       }
       plot.hidden = !marks.length;
@@ -3744,13 +3776,13 @@
       };
       const notices = reports.map(({ relay, report }) => {
         if (relay) return report.state === 'checked' ? '' : 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.');
-        return report.state === 'checked' ? 'Linux driver checked at ' + this.#clock.time(report.checked_at) + '.' : messages[report.state];
+        return report.state === 'checked' ? 'Linux driver checked at ' + this.#fmt.time(report.checked_at) + '.' : messages[report.state];
       }).filter(Boolean);
       status.hidden = !notices.length && rows.length > 0;
       this.#text('wifi-link-status', notices.join(' '));
       const reported = rows.filter(row => row.state === 'reported');
       const help = [
-        reported.some(row => linkSignals(row).length) ? 'Signal sample times are unknown.' : '',
+        reported.some(row => linkSignals(this.#fmt, row).length) ? 'Signal sample times are unknown.' : '',
         reported.some(row => boundedInt(row.inactive_ms, 0, 0xffffffff)) ? 'Inactivity counts time since sending or receiving.' : '',
         reported.some(row => boundedInt(row.ack_dbm, -128, 127) || boundedInt(row.ack_avg_dbm, -128, 127)) ? 'ACK means acknowledgement.' : '',
         reported.some(row => Array.isArray(row.chains) && row.chains.length) ? 'Chain numbers identify receive paths on one adapter.' : '',
@@ -3769,21 +3801,21 @@
         ['changed', 'Association or channel changed.'],
         ['reset', 'Counter reset or wrapped.'],
       ]);
-      const txSummary = (retries, failures) => [Number.isFinite(retries) ? `${num(retries)} retries` : '', Number.isFinite(failures) ? `${num(failures)} failures` : ''].filter(Boolean).join(' · ');
+      const txSummary = (retries, failures) => [Number.isFinite(retries) ? `${this.#fmt.num(retries)} retries` : '', Number.isFinite(failures) ? `${this.#fmt.num(failures)} failures` : ''].filter(Boolean).join(' · ');
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const radio = element('td', row.id);
         if (relayed) {
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
-          if (row.relay) radio.append(element('div', 'Check started ' + this.#clock.time(row.at)));
+          if (row.relay) radio.append(element('div', 'Check started ' + this.#fmt.time(row.at)));
         }
         const note = element('div', linkStates[row.state] ?? 'Unknown');
         note.className = 'muted';
         radio.append(note);
         if (row.state === 'reported' && boundedInt(row.inactive_ms, 0, 0xffffffff)) {
-          radio.append(element('div', 'Inactive at check: ' + num(row.inactive_ms) + ' ms'));
+          radio.append(element('div', 'Inactive at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
-        const signals = linkSignals(row);
+        const signals = linkSignals(this.#fmt, row);
         const signal = element('td', signals.length ? '' : '—');
         if (signals.length) tr.dataset.linkSignal = '';
         signal.append(...signals.map(line => element('div', line)));
@@ -3791,7 +3823,7 @@
         const counters = element('td', totals ? `Total: ${totals}` : '—');
         const delta = txSummary(row.retry_delta, row.failed_delta);
         if (delta && Number.isFinite(row.window_s)) {
-          const interval = element('div', `${delta} in ${duration(row.window_s)}`);
+          const interval = element('div', `${delta} in ${this.#fmt.duration(row.window_s)}`);
           interval.className = 'muted';
           counters.append(interval);
         } else if (intervalReasons.has(row.interval_reason)) {
@@ -3814,7 +3846,7 @@
         unsupported: 'Home Assistant needs Linux to read Wi-Fi adapter settings.',
       };
       this.$('wifi-hardware').hidden = !hardware;
-      const antennas = antennaRows(hardware);
+      const antennas = antennaRows(this.#fmt, hardware);
       this.#text('wifi-hardware-title', antennas.length ? 'Local Wi-Fi radios' : 'Local Wi-Fi bands');
       const antennaTable = this.$('wifi-antennas');
       antennaTable.hidden = !antennas.length;
@@ -3830,13 +3862,13 @@
     }
 
     #wifiBands(hardware, all = inventoryRows(hardware)) {
-      const names = [...new Set(all.map(inventoryBand))];
-      const filterable = names.length > 1 && names.every(name => typeof name === 'string' && name.trim());
-      if (!filterable || !names.includes(this.#wifiBand)) this.#wifiBand = '';
+      const names = new Map(all.map(row => [inventoryKey(row), inventoryBand(this.#fmt, row)]));
+      const filterable = names.size > 1 && [...names.values()].every(name => typeof name === 'string' && name.trim());
+      if (!filterable || !names.has(this.#wifiBand)) this.#wifiBand = '';
       this.$('wifi-band-control').hidden = !filterable;
-      const options = filterable ? names.map(name => [name, name]) : [];
+      const options = filterable ? [...names] : [];
       this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...options], this.#wifiBand);
-      const bands = this.#wifiBand ? all.filter(row => inventoryBand(row) === this.#wifiBand) : all;
+      const bands = this.#wifiBand ? all.filter(row => inventoryKey(row) === this.#wifiBand) : all;
       const table = this.$('wifi-hardware-table');
       table.hidden = !bands.length;
       table.toggleAttribute('data-compact', bands.length <= 3);
@@ -3844,11 +3876,11 @@
       const maxBars = 12;
       this.$('wifi-band-viz').hidden = !bands.length;
       const max = inventoryScale(all);
-      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(bands.slice(0, maxBars), max, {
+      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, bands.slice(0, maxBars), max, {
         detailed: true, filtered: Boolean(this.#wifiBand),
       }));
-      const title = `${this.#wifiBand || 'All bands'} · 0–${num(max)} frequencies`;
-      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${num(bands.length)} rows. See the table for all rows.` : '';
+      const title = `${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
+      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the table for all rows.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
@@ -3856,18 +3888,18 @@
       let hasLimits = false;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
         const tr = element('tr', '');
-        const low = mhz(band.low_khz * 1000);
-        const high = mhz(band.high_khz * 1000);
+        const low = this.#fmt.mhz(band.low_khz * 1000);
+        const high = this.#fmt.mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
         const radio = element('td', '');
         radio.append(element('div', band.band), element('div', `Radio ${band.phy}`));
         const limits = element('td', '');
-        limits.append(element('div', span), element('div', inventoryCounts(band)), element('div', driverLimits(band)));
+        limits.append(element('div', span), element('div', inventoryCounts(this.#fmt, band)), element('div', driverLimits(this.#fmt, band)));
         const total = band.reported - band.disabled;
         if (compare && total) {
-          limits.append(element('strong', `${num(band.shared_centers)} shared · ${num(total - band.shared_centers)} only on this radio`));
+          limits.append(element('strong', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this radio`));
         }
-        for (const limit of [driverPowerLimit(band), driverPowerLimit(band, true)]) {
+        for (const limit of [driverPowerLimit(this.#fmt, band), driverPowerLimit(this.#fmt, band, true)]) {
           if (!limit) continue;
           hasLimits = true;
           limits.append(element('div', limit));
@@ -3889,7 +3921,7 @@
           button.onclick = () => this.#inspectSource('radio-table');
           status.replaceChildren(button);
         }
-        button.textContent = 'View ' + num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
+        button.textContent = 'View ' + this.#fmt.num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
       } else {
         if (status.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
         status.textContent = reports.length ? 'Stale · waiting for a new report' : '';
@@ -3934,7 +3966,7 @@
       const focused = this.shadowRoot.activeElement;
       const restoring = status.contains(focused);
       const single = health?.expected === 1 && rows.length === 1;
-      const message = receiverMessage(health);
+      const message = receiverMessage(this.#fmt, health);
       this.#text('receiver-summary', message);
       this.#text('receiver-absent', !single && failures.length
         ? ` No current reports from ${failures.map(row => row.id).join(', ')}.` : '');
@@ -3966,27 +3998,40 @@
 
     #reviewTimes() {
       for (const node of this.$('context-review').querySelectorAll('time[datetime]')) {
-        node.textContent = this.#clock.precise(new Date(node.dateTime));
+        node.textContent = this.#fmt.precise(new Date(node.dateTime));
       }
       const state = this.#exportState;
       if (state?.url || state?.pending) {
-        const label = state.source + ' · ' + this.#clock.stamp(state.measuredAt);
+        const label = state.source + ' · ' + this.#fmt.stamp(state.measuredAt);
         this.#text('evidence-status', state.url ? 'Ready to save: ' + label : 'Preparing review for ' + label + '…');
       }
     }
 
     #contextReview(file) {
       this.#drawEvent = undefined;
+      this.#reviewLabels = [];
       const section = this.$('context-review');
       section.hidden = true;
       section.replaceChildren();
       const review = file?.context_review;
       if (!Array.isArray(review?.at_detection) || !Array.isArray(review.at_export)) return;
       const rise = file.rise;
+      // Keep the focused review and selected bin intact when display preferences change.
+      const labelNode = read => {
+        if (typeof read !== 'function') return read;
+        const text = document.createTextNode(read());
+        this.#reviewLabels.push(() => { text.data = read(); });
+        return text;
+      };
+      const labelled = (tag, read) => {
+        const node = element(tag, '');
+        node.append(labelNode(read));
+        return node;
+      };
       const exact = element('details', '');
       exact.append(element('summary', 'Timestamps in UTC'));
       const timestamp = (label, at, prefix = label + ' ', suffix = '') => {
-        const line = element('p', prefix);
+        const line = labelled('p', prefix);
         const utc = utcStamp(at, '');
         if (utc) {
           const time = element('time', '');
@@ -3994,7 +4039,7 @@
           line.append(time);
           exact.append(element('p', label + ' ' + utc));
         } else line.append('Time unknown');
-        line.append(suffix);
+        line.append(labelNode(suffix));
         return line;
       };
       const measured = timestamp('Measured', rise.measured_at);
@@ -4003,12 +4048,12 @@
         const name = contextReasons.get(reason) ?? 'Unknown';
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
-      const detected = [...counts].map(([name, count]) => count === 1 ? name : name + ' (' + num(count) + ' reports)').join(' · ');
-      const gap = boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
-        ? (rise.missing_windows ? gapText(rise.missing_windows) : 'No gaps') : 'Gap count unknown';
-      const power = Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
-        ? num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
-      const received = timestamp('Received', rise.received_at, 'Received ', ' · ' + gap);
+      const detected = () => [...counts].map(([name, count]) => count === 1 ? name : name + ' (' + this.#fmt.num(count) + ' reports)').join(' · ');
+      const gap = () => boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
+        ? (rise.missing_windows ? this.#fmt.gapText(rise.missing_windows) : 'No gaps') : 'Gap count unknown';
+      const power = () => Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
+        ? this.#fmt.num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
+      const received = timestamp('Received', rise.received_at, 'Received ', () => ' · ' + gap());
       const exported = timestamp('Review opened', file.exported_at, '');
       const list = element('ul', '');
       for (const check of review.at_export.slice(0, 8)) {
@@ -4021,22 +4066,22 @@
         const timing = check.received_later ? 'Received after detection' : 'Already available at detection';
         item.append(element('div', timing));
         if (check.reason !== 'expired') {
-          const windowText = Number.isFinite(check.window_s) ? fformat.format(check.window_s) + ' s' : 'Unknown duration';
-          const band = Number.isFinite(check.center_hz) && Number.isFinite(check.bandwidth_hz)
-            ? fformat.format(check.center_hz - check.bandwidth_hz / 2) + ' – ' + fformat.format(check.center_hz + check.bandwidth_hz / 2) + ' Hz'
+          const windowText = () => Number.isFinite(check.window_s) ? this.#fmt.fine(check.window_s) + ' s' : 'Unknown duration';
+          const band = () => Number.isFinite(check.center_hz) && Number.isFinite(check.bandwidth_hz)
+            ? this.#fmt.fine(check.center_hz - check.bandwidth_hz / 2) + ' – ' + this.#fmt.fine(check.center_hz + check.bandwidth_hz / 2) + ' Hz'
             : 'Band unknown';
-          item.append(timestamp('Report ' + (list.childElementCount + 1) + ' ended', check.measured_at, windowText + ' ending '),
-            element('div', band));
+          item.append(timestamp('Report ' + (list.childElementCount + 1) + ' ended', check.measured_at, () => windowText() + ' ending '),
+            labelled('div', band));
         }
-        if (report) item.append(element('div', metricText(report.metrics)));
+        if (report) item.append(labelled('div', () => metricText(this.#fmt, report.metrics)));
         list.append(item);
       }
-      section.append(element('h3', rise.source + ' · +' + num(rise.rise_db) + ' dB'),
-        element('p', mhz(rise.frequency_hz) + ' · ' + power),
+      section.append(labelled('h3', () => rise.source + ' · +' + this.#fmt.num(rise.rise_db) + ' dB'),
+        labelled('p', () => this.#fmt.mhz(rise.frequency_hz) + ' · ' + power()),
         measured, received);
       const spectrum = eventSpectrum(file);
-      if (spectrum) this.#drawEvent = buildEventPlot(section, spectrum);
-      section.append(element('h4', 'At detection'), element('p', detected || 'No saved radio reports.'),
+      if (spectrum) this.#drawEvent = buildEventPlot(this.#fmt, section, spectrum);
+      section.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
         element('h4', 'When you opened this review'), exported,
         element('p', 'Each source shows its latest report. Some sources share a radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
@@ -4152,19 +4197,19 @@
         const tr = element('tr', '');
         const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at]);
         const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
-        tr.append(...[this.#clock.stamp(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
+        tr.append(...[this.#fmt.stamp(row.measured_at), row.source, `+${this.#fmt.num(row.rise_db)} dB`, this.#fmt.mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
         const cell = element('td', reports.length ? '' : 'No matching reports saved');
         if (reports.length) {
           const details = element('details', '');
           details.dataset.riseKey = eventId;
           details.open = open.has(eventId);
-          const summary = element('summary', `${num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
+          const summary = element('summary', `${this.#fmt.num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
           const list = element('ul', '');
           for (const report of reports) {
             const item = element('li', '');
-            const band = `${mhz(report.center_hz - report.bandwidth_hz / 2)} – ${mhz(report.center_hz + report.bandwidth_hz / 2)}`;
-            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${this.#clock.stamp(report.measured_at)} · ${duration(report.window_s)} window · ${band}`), element('div', metricText(report.metrics)));
+            const band = `${this.#fmt.mhz(report.center_hz - report.bandwidth_hz / 2)} – ${this.#fmt.mhz(report.center_hz + report.bandwidth_hz / 2)}`;
+            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${this.#fmt.stamp(report.measured_at)} · ${this.#fmt.duration(report.window_s)} window · ${band}`), element('div', metricText(this.#fmt, report.metrics)));
             list.append(item);
           }
           details.append(summary, list);
@@ -4179,7 +4224,7 @@
             button.className = 'prepare-evidence';
             button.type = 'button';
             button.dataset.evidenceId = row.evidence_id;
-            button.setAttribute('aria-label', `Review event for ${row.source}, ${this.#clock.stamp(row.measured_at)}`);
+            button.setAttribute('aria-label', `Review event for ${row.source}, ${this.#fmt.stamp(row.measured_at)}`);
             button.setAttribute('aria-describedby', 'evidence-privacy');
             button.addEventListener('click', () => this.#prepareExport(row));
             action.append(button);
@@ -4217,8 +4262,8 @@
       this.$('path-tools').hidden = !rows.length;
       this.$('path-clear').hidden = !filter.value;
       this.#text('path-count', !rows.length ? '' : !count ? 'No matching rows'
-        : terms.length && rows.length > 1 ? num(count) + ' of ' + num(rows.length) + ' rows'
-        : num(count) + (count === 1 ? ' row' : ' rows'));
+        : terms.length && rows.length > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(rows.length) + ' rows'
+        : this.#fmt.num(count) + (count === 1 ? ' row' : ' rows'));
       const notes = [];
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
@@ -4245,19 +4290,19 @@
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         const source = element('td', label ?? pathScope.get(row.scope));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
-        source.append(Object.assign(element('div', pathGuide(row)), { className: 'muted path-guide' }));
+        source.append(Object.assign(element('div', pathGuide(this.#fmt, row)), { className: 'muted path-guide' }));
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
         let detail = wifiPaths.get(row.method);
         if (row.kind === 'wifi_interface') {
           detail = '';
           const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
           if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
-            detail = `${num(up)} up · ${num(down)} down${unknown ? ` · ${num(unknown)} unreadable` : ''}`;
+            detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
           }
         }
         const validSignal = currentSignal(row);
         if (validSignal) tr.dataset.currentSignal = '';
-        if (row.kind === 'ha_signal') detail = validSignal ? dbm(row.signal_dbm) : '';
+        if (row.kind === 'ha_signal') detail = validSignal ? this.#fmt.dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
@@ -4267,25 +4312,25 @@
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
             else if (type) evidence.append(' · ' + type);
-            const details = scannerDetails(row);
+            const details = scannerDetails(this.#fmt, row);
             if (details.childElementCount) evidence.append(details);
           }
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
-          if (currentMesh(row, this.#clock)) tr.dataset.currentMesh = '';
-          if (meshSetup(row)) tr.dataset.meshSetup = '';
+          if (currentMesh(this.#fmt, row)) tr.dataset.currentMesh = '';
+          if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          detail = [...meshReadings(row, this.#clock), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
+          detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row), ...controllerSettings(this.#fmt, row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
-          detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
+          detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
         }
         if (row.kind === 'rf_survey') {
           detail = surveyName(row.method);
-          if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${mhz(row.covered_hz)} measured`;
+          if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
@@ -4298,9 +4343,9 @@
           if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
           if (serverClosed(row)) status.append(element('div', 'No server connection'));
           if (meshLimit(row)) status.append(element('div', meshLimit(row)));
-          if (partialMesh(row)) status.append(element('div', entryProgress(row)));
+          if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
           for (const pair of entryStates(row)) {
-            const line = element('div', entryLabel(pair));
+            const line = element('div', entryLabel(this.#fmt, pair));
             if (entryErrors.has(pair[0])) {
               tr.dataset.meshFailed = '';
               line.className = 'entry-error';
@@ -4330,7 +4375,7 @@
       this.$('sweep-empty').hidden = !!view;
       this.$('sweep-band-control').hidden = !view || view.bands_hz.length < 2;
       if (!view) {
-        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled, this.#clock);
+        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled, this.#fmt);
         this.#text('sweep-empty', message);
         this.$('sweep-newest').hidden = !canSwitch || this.#view !== 'survey';
         return;
@@ -4341,7 +4386,7 @@
         this.#sweepKey = key;
         this.#sweepBand = '';
       }
-      const bands = view.bands_hz.map(([lo, hi], index) => [String(index), `${mhz(lo)} – ${mhz(hi)}`]);
+      const bands = view.bands_hz.map(([lo, hi], index) => [String(index), `${this.#fmt.mhz(lo)} – ${this.#fmt.mhz(hi)}`]);
       this.#select(this.$('sweep-band'), [['', 'All measured ranges'], ...bands], this.#sweepBand);
       if (view.backend === 'ath9k_ht40_lower' || view.backend === 'ath9k_ht40_upper') {
         this.#text('sweep-unit', 'dB relative to the strongest bin in this half only · MHz · Center and two adjacent bins omitted · Zero codes shown at −120 dB');
@@ -4354,19 +4399,19 @@
     #wideband(view, anchor) {
       const key = JSON.stringify([view.id, view.backend, view.unit, this.#sweepBand, view.segments.map(([a, b, , v]) => [a, b, v.length])]);
       if (key !== this.#sweepBinKey) this.#sweepSegment = undefined;
-      const scope = surveyWindow(view, this.#sweepBand, this.#sweepSegment);
+      const scope = surveyWindow(this.#fmt, view, this.#sweepBand, this.#sweepSegment);
       const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
       if (!bins.length) return;
       this.#text('sweep-resolution', scope.resolution);
       const powers = bins.map(bin => bin.db);
-      const peakText = `${num(peak.db)} ${view.unit} · ${mhz(peak.hz)}`;
-      this.#text('sweep-width', mhz(covered));
-      this.#text('sweep-span', mhz(hi - lo));
+      const peakText = `${this.#fmt.num(peak.db)} ${view.unit} · ${this.#fmt.mhz(peak.hz)}`;
+      this.#text('sweep-width', this.#fmt.mhz(covered));
+      this.#text('sweep-span', this.#fmt.mhz(hi - lo));
       measurementText(this.$('sweep-peak'), peakText);
-      this.#text('sweep-bins', num(bins.length));
+      this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
-      const period = first === last ? this.#clock.time(last) : `${this.#clock.time(first)} to ${this.#clock.time(last)}`;
+      const period = first === last ? this.#fmt.time(last) : `${this.#fmt.time(first)} to ${this.#fmt.time(last)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
@@ -4396,7 +4441,7 @@
       const x = hz => xAt(g, (hz - lo) / (hi - lo));
       const y = value => yAt(g, (value - floor) / (ceiling - floor));
       chart.replaceChildren();
-      grid(chart, g, f => num(floor + f * (ceiling - floor)), f => shortFreq(lo + f * (hi - lo)));
+      grid(chart, g, f => this.#fmt.num(floor + f * (ceiling - floor)), f => this.#fmt.shortFreq(lo + f * (hi - lo)));
       this.$('sweep-gaps').hidden = !gaps;
       if (gaps) {
         const pattern = svg('pattern', { id: 'survey-hatch', width: 7, height: 7, patternUnits: 'userSpaceOnUse' });
@@ -4431,7 +4476,7 @@
         chart.append(svg('rect', {
           class: 'gap-marker', x: x(from), y: g.t, width: x(to) - x(from), height: g.b - g.t,
         }));
-        this.#text('sweep-gap-key', `No readings between ${mhz(from)} and ${mhz(to)}. The cursor hasn’t moved.`);
+        this.#text('sweep-gap-key', `No readings between ${this.#fmt.mhz(from)} and ${this.#fmt.mhz(to)}. The cursor hasn’t moved.`);
       };
       this.$('sweep-gap-next').onclick = gaps ? () => showGap((this.#sweepGap + 1) % (gaps + 1)) : null;
       showGap(this.#sweepGap);
@@ -4461,8 +4506,8 @@
         const [start, end] = scope.available[segment];
         const part = scope.overlap ? ` · Segment ${segment + 1} of ${scope.available.length}` : '';
         const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
-        this.#text('sweep-segment', scope.overlap ? `${context} · ${mhz(start)} – ${mhz(end)}` : '');
-        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${this.#clock.time(at)}${part}`;
+        this.#text('sweep-segment', scope.overlap ? `${context} · ${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}` : '');
+        const description = `${index + 1} of ${bins.length} · ${this.#fmt.mhz(hz)} · ${this.#fmt.num(db)} ${view.unit} · ${widthLabel} wide · ${this.#fmt.time(at)}${part}`;
         slider.setAttribute('aria-valuetext', description);
         measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
@@ -4532,7 +4577,7 @@
       const baseline = traceBaseline(frame);
       this.#traceReference = baseline;
       this.$('trace-baseline').hidden = !baseline;
-      const g = drawPowerTrace(chart, frame, baseline, hold);
+      const g = drawPowerTrace(this.#fmt, chart, frame, baseline, hold);
       plotTarget(chart, g);
     }
 
@@ -4542,7 +4587,7 @@
       const rows = frame.waterfall.slice().reverse();
       const report = this.$('heat-report');
       const pinned = report.value;
-      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#clock.time(row.at)}`]);
+      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#fmt.time(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
       this.#select(report, [['', 'Follow newest'], ...options], pinned);
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
@@ -4566,11 +4611,11 @@
         const attrs = { x1: g.l, x2: g.r, y1: y, y2: y };
         chart.append(svg('line', { ...attrs, class: 'capture-gap-back' }));
         const gap = svg('line', { ...attrs, class: 'capture-gap' });
-        gap.append(svg('title', {}, gapText(row.missing_before)));
+        gap.append(svg('title', {}, this.#fmt.gapText(row.missing_before)));
         chart.append(gap);
       }
       const n = frame.values_db.length - 1;
-      for (const f of [0, .5, 1]) chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, shortFreq(frame.start_hz + frame.step_hz * n * f)));
+      for (const f of [0, .5, 1]) chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, this.#fmt.shortFreq(frame.start_hz + frame.step_hz * n * f)));
       for (const [i, row] of rows.entries()) {
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
         chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end',
@@ -4583,7 +4628,7 @@
       key.className = 'heat-key';
       key.setAttribute('aria-hidden', 'true');
       for (const color of palette) { const block = element('i', ''); block.style.backgroundColor = color; key.append(block); }
-      this.$('heat-scale').replaceChildren(element('span', num(lo)), key, element('span', `${num(hi)} ${frame.unit}`));
+      this.$('heat-scale').replaceChildren(element('span', this.#fmt.num(lo)), key, element('span', `${this.#fmt.num(hi)} ${frame.unit}`));
     }
 
     #pickPower(event) {
@@ -4614,9 +4659,9 @@
       if (!f || this.$('rf-body').hidden) return;
       const bin = this.$('bin');
       const i = Number(bin.value);
-      const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${num(f.peak_hold_db[i])} ${f.unit}` : '';
-      const comparison = baselineComparison(f.values_db[i], this.#traceReference?.[i]);
-      const text = `${mhz(f.start_hz + f.step_hz * i)} · mean ${num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
+      const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
+      const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceReference?.[i]);
+      const text = `${this.#fmt.mhz(f.start_hz + f.step_hz * i)} · mean ${this.#fmt.num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
       this.#text('cursor-value', text);
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
@@ -4650,14 +4695,14 @@
       const hz = frame.start_hz + frame.step_hz * bin;
       const bins = row.values_db.length;
       const mean = row.values_db[bin];
-      const parts = [age(row.at, this.#data.at), mhz(hz), `mean ${num(mean)} ${frame.unit}`];
+      const parts = [age(row.at, this.#data.at), this.#fmt.mhz(hz), `mean ${this.#fmt.num(mean)} ${frame.unit}`];
       if (columnStart(column + 1, bins, columns) - columnStart(column, bins, columns) > 1) {
         const highest = columnPower(row.values_db, column, columns);
         if (mean === highest) parts.push('strongest in this column');
-        else if (num(mean) === num(highest)) parts.push('less than 0.1 dB below the strongest bin');
-        else parts.push(`column max ${num(highest)} ${frame.unit}`);
+        else if (this.#fmt.num(mean) === this.#fmt.num(highest)) parts.push('less than ' + this.#fmt.num(.1) + ' dB below the strongest bin');
+        else parts.push(`column max ${this.#fmt.num(highest)} ${frame.unit}`);
       }
-      if (row.missing_before) parts.push(gapText(row.missing_before) + ' before this report');
+      if (row.missing_before) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
       this.#text('heat-reading', parts.join(' · '));
     }
 
@@ -4675,7 +4720,7 @@
       if (!radio.hidden) {
         this.#text('trend-title', 'Radio details');
         const total = Number(radio.dataset.total);
-        const limit = total > radio.childElementCount ? 'Showing ' + num(radio.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
+        const limit = total > radio.childElementCount ? 'Showing ' + this.#fmt.num(radio.childElementCount) + ' of ' + this.#fmt.num(total) + ' reports. ' : '';
         this.#text('trend-note', limit + 'Check the units for each radio. A link reading tells you about one connection, not the whole band.');
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
@@ -4683,7 +4728,7 @@
       if (setup || !mesh.hidden) {
         this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
         const total = Number(mesh.dataset.total);
-        const limit = total > mesh.childElementCount ? 'Showing ' + num(mesh.childElementCount) + ' of ' + num(total) + ' reports. ' : '';
+        const limit = total > mesh.childElementCount ? 'Showing ' + this.#fmt.num(mesh.childElementCount) + ' of ' + this.#fmt.num(total) + ' reports. ' : '';
         this.#text('trend-note', limit + (setup
           ? (this.$('setup-preview').dataset.limited === 'true'
             ? 'Some diagnostics were skipped. Radio reception is unknown.'

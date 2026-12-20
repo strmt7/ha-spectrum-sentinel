@@ -751,6 +751,7 @@ return [root.activeElement === slider, slider.value, slider.getAttribute('aria-v
         )
         if (
             result[:2] != [True, str(index)]
+            or (index == 7 and "2.436,5 MHz" not in result[2])
             or f"{distance} below the event frequency" not in result[2]
             or f"{delta} dB above baseline" not in result[2]
             or not result[3]

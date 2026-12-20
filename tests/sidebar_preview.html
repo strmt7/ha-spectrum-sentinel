@@ -337,7 +337,7 @@
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
     panel.hass = { user: { id: 'fixture', is_admin: true },
       ...(mode === 'review' ? { locale: { language: 'en-US', time_format: '24', time_zone: 'server',
-        date_format: 'custom', date_format_custom: 'YYYY-MM-DD' },
+        date_format: 'custom', date_format_custom: 'YYYY-MM-DD', number_format: 'decimal_comma' },
         config: { time_zone: 'Asia/Kathmandu' } } : {}),
       themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
       if (mode === 'review' && type.endsWith('/export_rise')) return {
