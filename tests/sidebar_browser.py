@@ -711,8 +711,15 @@ def check_wifi_focus(post, width):
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       (async () => {
         await frame();
-        root.querySelector('#tab-sources').click();
+        root.querySelector('#go-sources').click();
         await frame();
+        await frame();
+        const heading = root.querySelector('#wifi-hardware-title');
+        const first = root.querySelector('#wifi-band-bars meter').getBoundingClientRect();
+        const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+        if (root.activeElement !== heading || heading.getBoundingClientRect().top < top ||
+            first.top < top || first.bottom > innerHeight || first.width <= 0)
+          throw Error('Band shortcut did not show the heading and first count');
         const filter = root.querySelector('#wifi-band-filter');
         filter.focus();
         const bars = [...root.querySelectorAll('#wifi-band-bars meter')];

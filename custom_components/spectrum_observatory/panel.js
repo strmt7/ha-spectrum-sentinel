@@ -709,6 +709,7 @@
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
       #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--muted); }
       #wifi-band-control { margin-top: 12px; }
+      #wifi-hardware-title { scroll-margin-block-start: 4rem; }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
@@ -1046,12 +1047,6 @@
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
-            <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
-              <table><caption>Antennas the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
-                <thead><tr><th scope="col">Radio</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
-                <tbody id="wifi-antenna-rows"></tbody>
-              </table>
-            </div>
             <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
@@ -1060,6 +1055,12 @@
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
               <table><caption id="wifi-comparison" hidden>Shared means another radio lists the same center frequency. Disabled frequencies don’t count.</caption><thead><tr><th scope="col">Band</th><th scope="col">Center range and limits</th></tr></thead><tbody id="wifi-hardware-rows"></tbody></table>
+            </div>
+            <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
+              <table><caption>Antennas on all local radios. Counts show how many the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
+                <thead><tr><th scope="col">Radio</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
+                <tbody id="wifi-antenna-rows"></tbody>
+              </table>
             </div>
           </section>
         </section>
@@ -2719,7 +2720,7 @@
         : mesh ? target.querySelector(id === 'mesh-setup' ? '[data-mesh-setup]' : '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (row) row.scrollIntoView?.({ block: 'center' });
-      if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'center' });
+      if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
     }
 
     #setupPreview(rows) {

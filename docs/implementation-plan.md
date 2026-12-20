@@ -997,7 +997,9 @@ the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
 Wi-Fi busy time and noise link directly to their contributing adapters.
 **Compare by band** keeps one zero-based count scale for Overview and
-Radio sources, including when a filter hides the largest row. The UI
+Radio sources, including when a filter hides the largest row. The chart
+comes before the antenna table so the Overview shortcut reveals the first
+reading alongside the focused heading. The UI
 distinguishes individual unmapped centers even if driver band IDs match.
 See the [ONS scale guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines#consistent-axis-scales)
 and [Linux channel flags](https://docs.kernel.org/driver-api/80211/cfg80211.html).
