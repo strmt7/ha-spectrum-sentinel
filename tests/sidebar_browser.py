@@ -1962,8 +1962,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     if (lines.length !== 3 || lines.some((line, i) => i &&
         line.getBoundingClientRect().top < lines[i - 1].getBoundingClientRect().bottom - 1))
       throw Error('Survey source, time and age need separate lines');
-    if (get('peak').offsetTop !== get('bins').offsetTop)
-      throw Error('Survey peak and bin count need a shared row');
+    const power = get('peak').firstElementChild.getBoundingClientRect();
+    const frequency = get('peak').lastElementChild.getBoundingClientRect();
+    const count = document.createRange();
+    count.selectNodeContents(get('bins'));
+    if (get('peak').offsetTop !== get('bins').offsetTop ||
+        count.getBoundingClientRect().left - power.right < 24 || frequency.top < power.bottom - 1)
+      throw Error('Survey peak, frequency and bin count need distinct positions');
   }
   for (const id of ['peak', 'reading', 'range']) {
     const units = get(id).querySelectorAll('span');
@@ -2843,7 +2848,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       select.value = '0';
       select.dispatchEvent(new Event('change'));
       get('body').scrollIntoView({block:'center',behavior:'instant'});
-      return get('peak').textContent === '-58 dB relative · 92.5 MHz' &&
+      return get('peak').textContent === '-58 dB relative at 92.5 MHz' &&
         get('width').textContent === '8 MHz' && get('bins').textContent === '8' &&
         !get('chart').querySelector('.sweep-gap') && get('bin').value === '2' &&
         !get('resolution').textContent && get('reading').textContent.includes('1 MHz wide') &&

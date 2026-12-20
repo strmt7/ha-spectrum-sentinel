@@ -1148,7 +1148,9 @@
         #sweep-body .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
         #sweep-body .metrics > div { grid-column: span 3; min-width: 0; }
         #sweep-body .metrics > div:nth-child(3) { grid-column: span 4; }
+        #sweep-body .metrics > div:nth-child(even) { text-align: end; }
         #sweep-body .metrics > div:nth-child(4) { grid-column: span 2; }
+        #sweep-peak span:last-child { display: block; font-size: .86rem; font-weight: 500; color: var(--muted); }
         #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
@@ -4744,10 +4746,13 @@
       if (!bins.length) return;
       this.#text('sweep-resolution', scope.resolution);
       const powers = bins.map(bin => bin.db);
-      const peakText = `${this.#fmt.num(peak.db)} ${view.unit} · ${this.#fmt.mhz(peak.hz)}`;
+      const power = this.#fmt.num(peak.db) + ' ' + view.unit;
+      const frequency = 'at ' + this.#fmt.mhz(peak.hz);
+      const peakText = power + ' ' + frequency;
       this.#text('sweep-width', this.#fmt.mhz(covered));
       this.#text('sweep-span', this.#fmt.mhz(hi - lo));
-      measurementText(this.$('sweep-peak'), peakText);
+      const peakValue = this.$('sweep-peak');
+      if (peakValue.textContent !== peakText) peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
       this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);

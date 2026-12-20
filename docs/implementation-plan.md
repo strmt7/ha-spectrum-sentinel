@@ -1255,6 +1255,8 @@ when the current check is on the other side of one. The cursor and
 keyboard readout use the same clock as the selected range. On phones the
 survey source, measurement period and age each start on a separate line.
 **Full span** includes gaps. **Measured** counts only the covered bandwidth.
+The phone check measures the separation between peak power and bin count
+at 125% text size and keeps the peak frequency below the power reading.
 [Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.

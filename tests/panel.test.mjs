@@ -3807,7 +3807,7 @@ test('overlapping survey segments retain the exact bin through isolation, pollin
   button.click();
   assert.equal(root.activeElement, button);
   assert.equal(text('bins'), '4');
-  assert.equal(text('peak'), '-51 dBFS · 91.5 MHz');
+  assert.equal(text('peak'), '-51 dBFS at 91.5 MHz');
   assert.match(text('time'), /5 s ago/);
   assert.equal(text('coverage'), 'Segment 1 of 2');
   assert.doesNotMatch(text('guide'), /overlap/);
@@ -3827,7 +3827,7 @@ test('overlapping survey segments retain the exact bin through isolation, pollin
   assert.equal(slider.value, '1');
   b[3][1] = -38;
   await timers.advance(1);
-  assert.equal(text('peak'), '-38 dBFS · 92.5 MHz');
+  assert.equal(text('peak'), '-38 dBFS at 92.5 MHz');
   assert.equal(slider.value, '1');
   assert.equal(text('isolate'), 'Show all segments');
   b[3] = [-55];
@@ -3885,7 +3885,7 @@ test('range selection updates the peak, time, coverage and cursor together', asy
   assert.equal(text('width'), '4 MHz');
   assert.equal(text('span'), '4 MHz');
   assert.equal(text('bins'), '6');
-  assert.equal(text('peak'), '-61 dB relative · 92.25 MHz');
+  assert.equal(text('peak'), '-61 dB relative at 92.25 MHz');
   assert.notEqual(text('time'), allTime);
   assert.equal(el('chart').querySelector('.sweep-gap'), null);
   assert.ok(el('gaps').hidden);
