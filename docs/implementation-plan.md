@@ -141,8 +141,11 @@ Do not use the private Node test package's version as the release number.
    [registered connection support](bluetooth-scanner-paths.md#registered-connection-support).
    [Requested and current modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes)
    show when an Auto request coincides with an active or passive check.
-   At phone widths the selected scanner uses the full evidence column
-   and separates the signal from the age of the selected record.
+   The scanner list pairs each label with its value. It separates received
+   signal from the device’s advertised power and keeps the unknown update
+   time beside that saved value. The filter ignores the report timer.
+   The [browser test](../tests/sidebar_browser.py) checks that the selected
+   scanner fits inside the phone view.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
    The [activity shortcut](bluetooth-scanner-paths.md#inspect-scanner-activity)

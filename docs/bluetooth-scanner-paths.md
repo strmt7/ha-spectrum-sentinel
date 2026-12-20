@@ -171,8 +171,10 @@ These checks do not qualify physical adapters or establish connection success.
 
 ## Cached advertiser TX power
 
-**Radio sources → Receiver paths** can show the transmit power reported
-by a remote advertiser alongside the scanner's received signal strength.
+In **Radio sources → Receiver paths**, **Received signal** is what the scanner
+heard. **Device TX power** is the transmit power the other device reported
+in a Bluetooth advertisement. **Report received** shows how long ago Home
+Assistant received the selected report. The saved power may be older.
 These values have different origins even though both use dBm. The
 advertiser may report 0 dBm while the scanner receives −54 dBm. The
 display makes no estimate of path loss, distance, interference or actual
@@ -330,7 +332,8 @@ See the [source receipts](evidence/bleexpiry/receipts.json).
 
 ## Requested and current scanning modes
 
-**Requested Auto · Active mode at check** can be normal. Home Assistant
+If **Requested mode** says **Auto** and **Mode at check** says **Active**,
+the scanner may be working as expected. Home Assistant
 [uses brief active windows](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 in Auto and can [fall back to Active](https://www.home-assistant.io/connectivity/bluetooth/#scanning-modes)
 when the adapter lacks passive support. A single check cannot distinguish

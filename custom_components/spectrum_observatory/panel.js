@@ -86,7 +86,7 @@
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'ble_scanner') {
       const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
-        ? 'Auto can switch between active and passive scans.' : '';
+        ? 'Auto can use active scanning when a device needs more details or the adapter can’t scan passively.' : '';
       const advice = row.scan_state === 'connecting' ? 'Connections can pause scanning. Check again after the connection finishes.'
         : 'Check again after the next update. One check can’t tell you if the scanner has stopped working.';
       if (scannerStopped(row)) return [auto, advice].filter(Boolean).join(' ');
@@ -117,15 +117,39 @@
   }
   const pathTime = new Map([['check', 'Checked'], ['report', 'Sender checked'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'Received by Home Assistant'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
-  const scanStates = new Map([['scanning', 'Scanning at check'], ['not_scanning', 'Not scanning at check'], ['connecting', 'Paused while connecting']]);
+  const scanStates = new Map([['scanning', 'Scanning'], ['not_scanning', 'Not scanning'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);
 
-  function scannerModes(row) {
-    if (!row.source) return '';
-    const requested = bleModes.get(row.requested_mode);
-    const current = bleModes.get(row.mode);
-    const mode = current === 'Auto' ? 'Automatic' : current;
-    return [requested && 'Requested ' + requested, mode && mode + ' mode at check'].filter(Boolean).join(' · ');
+  function scannerDetails(row) {
+    const list = element('dl', '');
+    list.className = 'scanner-details';
+    if (!row.source) return list;
+
+    function field(name, value) {
+      if (!value) return;
+      const pair = element('div', '');
+      const reading = element('dd', '');
+      reading.append(value);
+      pair.append(element('dt', name), ' ', reading);
+      list.append(pair, ' ');
+      return pair;
+    }
+
+    field('Requested mode', bleModes.get(row.requested_mode));
+    field('Mode at check', bleModes.get(row.mode));
+    field('Activity', scanStates.get(row.scan_state));
+    if (typeof row.connectable === 'boolean') {
+      field('Connections', row.connectable ? 'Supported' : 'Advertisements only');
+    }
+    if (selectedScanner(row)) {
+      field('Report received', age(0, row.selected_age_s)).className = 'report-age';
+      if (scannerSignal(row)) field('Received signal', element('strong', dbm(row.selected_dbm)));
+      if (boundedInt(row.cached_tx_dbm, -126, 126)) {
+        const tx = field('Device TX power', dbm(row.cached_tx_dbm));
+        tx.append(' ', element('dd', 'Saved value. Update time unknown.'));
+      }
+    }
+    return list;
   }
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote scanner']]);
   const meshNames = new Map([
@@ -796,7 +820,12 @@
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
       #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
-      .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
+      .scanner-details { margin: .4rem 0 0; font-size: .92rem; font-variant-numeric: tabular-nums; }
+      .scanner-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; padding-block: .16rem; }
+      .scanner-details dt { color: var(--muted); }
+      .scanner-details dd { margin: 0; }
+      .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
+      .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
@@ -1248,7 +1277,12 @@
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
       for (const node of cell.childNodes) {
-        if (!node.classList?.contains('path-guide')) fields.push(node.textContent);
+        if (node.classList?.contains('path-guide')) continue;
+        if (node.classList?.contains('scanner-details')) {
+          for (const field of node.querySelectorAll('dt, div:not(.report-age) > dd:first-of-type')) {
+            fields.push(field.textContent);
+          }
+        } else fields.push(node.textContent);
       }
     }
     const text = pathSearchText(fields.join(' '));
@@ -3953,28 +3987,10 @@
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
-            const selected = selectedScanner(row)
-              ? age(0, row.selected_age_s, 'Selected report received') : '';
-            const signal = scannerSignal(row) ? dbm(row.selected_dbm) : '';
-            if (signal) tr.dataset.scannerSignal = '';
-            const support = !row.source ? '' : row.connectable === true ? 'Supports connections'
-              : row.connectable === false ? 'Advertisements only' : '';
-            const activity = row.source ? scanStates.get(row.scan_state) : '';
+            if (scannerSignal(row)) tr.dataset.scannerSignal = '';
             const type = bleTypes.get(row.scanner_type);
             if (type) evidence.append(' · ' + type);
-            const details = element('div', '');
-            details.className = 'scanner-details muted';
-            for (const text of [scannerModes(row), activity, support, selected]) {
-              if (text) details.append(element('span', text));
-            }
-            if (signal) {
-              const received = element('span', 'Received signal · ');
-              received.append(element('strong', signal));
-              details.append(received);
-            }
-            if (selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126)) {
-              details.append(element('span', 'Cached advertiser TX power · ' + dbm(row.cached_tx_dbm) + ' · Update time unknown'));
-            }
+            const details = scannerDetails(row);
             if (details.childElementCount) evidence.append(details);
           }
         }

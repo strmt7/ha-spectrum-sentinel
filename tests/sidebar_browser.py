@@ -428,10 +428,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const details = reading.querySelector('.scanner-details');
     if (!details || details.clientWidth < table.clientWidth * 0.85 ||
         details.querySelector('strong')?.textContent !== '-54 dBm' ||
-        !details.textContent.includes('Received signal · -54 dBm') ||
-        !details.textContent.includes('Cached advertiser TX power · 0 dBm · Update time unknown') ||
-        !reading.textContent.includes('Requested Auto · Active mode at check') ||
-        !table.textContent.includes('Requested Auto · Passive mode at check') ||
+        !details.textContent.includes('Received signal -54 dBm') ||
+        !details.textContent.includes('Device TX power 0 dBm Saved value. Update time unknown.') ||
+        !reading.textContent.includes('Requested mode Auto Mode at check Active') ||
+        !table.textContent.includes('Requested mode Auto Mode at check Passive') ||
+        [...details.querySelectorAll('dt, dd')].some(item => item.scrollWidth > item.clientWidth + 1) ||
         table.scrollWidth > table.clientWidth + 1 ||
         box.top < Math.max(viewport.top, 40) - 1 || box.bottom > Math.min(viewport.bottom, innerHeight) + 1)
       return next('Bluetooth mode or selected scanner clipped');
@@ -456,7 +457,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (support.hidden || !support.textContent.includes('1 of 2 scanners') ||
       support.scrollWidth > support.clientWidth + 1 || support.getBoundingClientRect().top < 40 ||
       !root.querySelector('#coverage-rows').textContent.includes('Advertisements only') ||
-      !root.querySelector('#coverage-rows').textContent.includes('Supports connections'))
+      !root.querySelector('#coverage-rows').textContent.includes('Connections Supported'))
     return next('Bluetooth scanner capability summary missing or clipped');
   if (!status.textContent.includes('timing changed') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||

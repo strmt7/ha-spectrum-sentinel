@@ -3762,7 +3762,7 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   const overview = root.querySelector('#overview-ble');
   await tick();
   assert.match(overview.textContent, /4 advertisers.*1 of 2 scanners/);
-  assert.match(root.querySelector('#coverage-rows').textContent, /Automatic mode/);
+  assert.match(root.querySelector('#coverage-rows').textContent, /Mode at check Auto/);
   snapshot.receiver_paths = pathView(scanner, {kind:'ble_scanner',scope:'ha',source:null,state:'partial'});
   root.querySelector('#refresh').click();
   await tick();
@@ -3771,6 +3771,38 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
+});
+
+test('scanner search matches readings and modes without following the report timer', async t => {
+  const timers = controlTimers(t);
+  const scanner = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1',
+    requested_mode: 'auto', mode: 'active', selected_dbm: -48, cached_tx_dbm: 0, selected_age_s: 37 };
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(scanner) }));
+  await tick();
+  root.getElementById('tab-sources').click();
+  const input = root.getElementById('path-filter');
+  const search = query => {
+    input.value = query;
+    input.dispatchEvent(new dom.window.Event('input'));
+    return root.getElementById('paths-table').hidden;
+  };
+  const values = () => [...root.querySelectorAll('.scanner-details > div')].map(pair =>
+    [pair.querySelector('dt').textContent, ...[...pair.querySelectorAll('dd')].map(node => node.textContent)]);
+  assert.deepEqual(values(), [
+    ['Requested mode', 'Auto'], ['Mode at check', 'Active'], ['Report received', '37 s ago'],
+    ['Received signal', '-48 dBm'], ['Device TX power', '0 dBm', 'Saved value. Update time unknown.'],
+  ]);
+  assert.equal(search('37'), true);
+  assert.equal(search('ago'), true);
+  assert.equal(search('auto active -48 tx'), false);
+  scanner.selected_age_s = 38;
+  await timers.advance(1);
+  assert.equal(root.getElementById('paths-table').hidden, false);
+  assert.equal(values()[2][1], '38 s ago');
+  scanner.mode = 'passive';
+  await timers.advance(1);
+  assert.equal(root.getElementById('paths-table').hidden, true);
+  assert.equal(search('passive tx'), false);
 });
 
 test('cached advertiser TX stays separate from received signal and live power', async t => {
@@ -3784,7 +3816,7 @@ test('cached advertiser TX stays separate from received signal and live power', 
     await tick();
   };
   await tick();
-  assert.match(get('coverage-rows').textContent, /Cached advertiser TX power · 0 dBm · Update time unknown/);
+  assert.match(get('coverage-rows').textContent, /Device TX power 0 dBm Saved value\. Update time unknown/);
   assert.doesNotMatch(get('coverage-rows').textContent, /Received signal/);
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-signal').textContent, 'No report');
@@ -3792,13 +3824,13 @@ test('cached advertiser TX stays separate from received signal and live power', 
   for (const change of [{selected_age_s:61},{selected_age_s:-1},{state:'stale'},{state:'partial'},{source:null},
     {cached_tx_dbm:-127},{cached_tx_dbm:127},{cached_tx_dbm:0.5},{cached_tx_dbm:false},{cached_tx_dbm:'10'}]) {
     await refresh(change);
-    assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
+    assert.doesNotMatch(get('coverage-rows').textContent, /Device TX power/);
   }
   await refresh({selected_dbm:-48, cached_tx_dbm:-10});
-  assert.match(get('coverage-rows').textContent, /Received signal · -48 dBm.*advertiser TX power · -10 dBm/);
+  assert.match(get('coverage-rows').textContent, /Received signal -48 dBm.*Device TX power -10 dBm/);
   setViewer({id:'limited',is_admin:false});
   await tick();
-  assert.doesNotMatch(get('coverage-rows').textContent, /advertiser TX/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Device TX power/);
 });
 
 test('signal coverage selects the named Bluetooth scanner and clears when its record expires', async t => {
@@ -3817,7 +3849,7 @@ test('signal coverage selects the named Bluetooth scanner and clears when its re
   assert.match(link.getAttribute('aria-label'), /Bluetooth scanner signal/);
   link.click();
   assert.equal(root.activeElement.id, 'paths-table');
-  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*Selected report received 1 min ago.*-65 dBm/);
+  assert.match(root.querySelector('[data-scanner-signal]').textContent, /BLE scanner 2.*Report received 1 min ago.*-65 dBm/);
   assert.equal(get('measure-power').textContent, 'No report');
   get('tab-overview').click();
   link.focus();
@@ -3850,7 +3882,7 @@ test('Bluetooth scanner activity stays independent of cached records, mode and c
   assert.match(get('signal-status').textContent, /Recent Bluetooth reports/);
   assert.match(get('ble-activity').textContent, /0 of 2 scanners.*1 paused while connecting/);
   assert.ok(get('ble-connections').hidden);
-  assert.match(get('coverage-rows').textContent, /Active mode.*Not scanning at check.*Passive mode.*Paused while connecting/);
+  assert.match(get('coverage-rows').textContent, /Mode at check Active.*Activity Not scanning.*Mode at check Passive.*Activity Paused while connecting/);
   await refresh({scan_state: 'scanning'});
   assert.match(get('signal-status').textContent, /Bluetooth activity/);
   assert.match(get('ble-activity').textContent, /1 of 2 scanners/);
@@ -3938,24 +3970,24 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
     await tick();
   };
   await tick();
-  assert.match(rows(), /Requested Auto.*Passive mode at check.*Not scanning at check/);
+  assert.match(rows(), /Requested mode Auto.*Mode at check Passive.*Activity Not scanning/);
   await refresh({mode: 'active', scan_state: 'scanning'});
-  assert.match(rows(), /Requested Auto.*Active mode at check.*Scanning at check/);
+  assert.match(rows(), /Requested mode Auto.*Mode at check Active.*Activity Scanning/);
   await refresh({state: 'reported', mode: 'active', selected_dbm: -51, selected_age_s: 2});
-  assert.match(rows(), /Auto can switch between active and passive scans/);
+  assert.match(rows(), /Auto can use active scanning.*can’t scan passively/);
   assert.equal(root.querySelector('.scanner-details strong').textContent, '-51 dBm');
   await refresh({mode: undefined, requested_mode: 'passive'});
-  assert.match(rows(), /Requested Passive/);
-  assert.doesNotMatch(rows(), /mode at check/);
+  assert.match(rows(), /Requested mode Passive/);
+  assert.doesNotMatch(rows(), /Mode at check/);
   await refresh({requested_mode: 'private'});
-  assert.match(rows(), /Passive mode/);
+  assert.match(rows(), /Mode at check Passive/);
   assert.doesNotMatch(rows(), /Requested|private/);
   await refresh({state: 'stale'});
-  assert.doesNotMatch(rows(), /Requested|Passive mode/);
+  assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
   await refresh({});
   setViewer({id:'limited',is_admin:false});
   await tick();
-  assert.doesNotMatch(rows(), /Requested|Passive mode/);
+  assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
 });
 
 test('Bluetooth connection support is independent of scanning mode, selection and free slots', async t => {
@@ -3969,14 +4001,14 @@ test('Bluetooth connection support is independent of scanning mode, selection an
   await tick();
   assert.equal(summary.hidden, false);
   assert.match(summary.textContent, /1 of 2 scanners.*Free slots aren’t shown/);
-  assert.match(rows.children[0].textContent, /Active mode.*Advertisements only/);
-  assert.match(rows.children[1].textContent, /Passive mode.*Supports connections/);
+  assert.match(rows.children[0].textContent, /Mode at check Active.*Connections Advertisements only/);
+  assert.match(rows.children[1].textContent, /Mode at check Passive.*Connections Supported/);
   for (const extra of [{connectable: 1}, {connectable: undefined}, {state: 'stale'}, {source: active.source}, {state: 'partial'}]) {
     snapshot.receiver_paths = pathView(active, {...passive, ...extra});
     await refresh();
     assert.ok(summary.hidden);
     assert.equal(summary.textContent, '');
-    if (extra.state === 'stale' || 'connectable' in extra) assert.doesNotMatch(rows.textContent, /Supports connections/);
+    if (extra.state === 'stale' || 'connectable' in extra) assert.doesNotMatch(rows.textContent, /Connections Supported/);
   }
   snapshot.receiver_paths = pathView(active, {...passive, connectable: false});
   await refresh();
@@ -3994,8 +4026,8 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const rows = root.querySelector('#coverage-rows');
-  assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Active mode.*Selected report received 9 s ago.*Checked 3 s ago/);
-  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote scanner.*Passive mode.*No report selected/);
+  assert.match(rows.children[0].textContent, /BLE scanner 1.*USB adapter.*Mode at check Active.*Report received 9 s ago.*Checked 3 s ago/);
+  assert.match(rows.children[1].textContent, /BLE scanner 2.*Another scanner.*Remote scanner.*Mode at check Passive.*No report selected/);
   assert.ok(root.querySelector('#paths-note').hidden);
   assert.equal(root.querySelector('#paths-note').textContent, '');
   assert.doesNotMatch(rows.children[1].textContent, /9 s ago|no reception|offline/i);
@@ -4006,7 +4038,7 @@ test('Bluetooth receiver paths distinguish HA-selected records, registrations an
   root.querySelector('#refresh').click();
   await tick();
   assert.match(rows.textContent, /Stale.*Checked 49 s ago/);
-  assert.doesNotMatch(rows.textContent, /USB adapter|Active mode|Selected report received|BLE scanner 2/);
+  assert.doesNotMatch(rows.textContent, /USB adapter|Mode at check|Report received|BLE scanner 2/);
   setViewer({ id: 'other-viewer', is_admin: false });
   await tick();
   assert.equal(rows.childElementCount, 0);
@@ -4572,8 +4604,8 @@ test('receiver times distinguish the Home Assistant update, check and reading', 
     'Timestamp is ahead of Home Assistant', 'Received by Home Assistant 1 d 1 h 1 min 1 s ago',
     'Checked just now', 'Time unknown', 'Time unknown',
   ]);
-  assert.match(rows[2].textContent, /Selected report received 47 s ago/);
-  assert.doesNotMatch(rows[3].textContent, /Selected report received/);
+  assert.match(rows[2].textContent, /Report received 47 s ago/);
+  assert.doesNotMatch(rows[3].textContent, /Report received/);
 });
 
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {

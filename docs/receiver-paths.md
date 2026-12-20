@@ -14,6 +14,9 @@ contain both words. `wifi` also matches “Wi-Fi”. The count is for rows,
 so a single receiver can account for several matches.
 
 The filter uses the current table and stays in place as reports change.
+Try `auto active` to find scanners with both terms in their settings.
+The filter skips advice and elapsed times, so a report getting a second older
+won’t change the results.
 **No matching rows** means the filter found nothing. Press Escape or
 select **Clear filter** to see everything. An Overview shortcut clears
 the filter if it would hide the requested row. Filtering sends no request
@@ -73,7 +76,7 @@ transport rows. Stale rows drop counts and measurements.
 
 **As of** distinguishes a local cache/driver check, a reported relay check,
 measurement time, and the end of a survey. These times are not interchangeable.
-For example, **Checked just now** and **Selected report received 47 s ago**
+For example, **Checked just now** and **Report received 47 s ago**
 can both be true. Home Assistant just checked the cache. The Bluetooth report
 was already there. Times are relative to the last panel update. If a timestamp
 is ahead of Home Assistant, check the clocks before comparing readings.
