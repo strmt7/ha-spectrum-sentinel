@@ -1008,7 +1008,7 @@
       #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
       .mesh-track { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
       .mesh-track > span { color: var(--muted); overflow-wrap: anywhere; }
-      .mesh-band { display: flex; gap: 2px; flex-basis: 100%; min-width: 0; height: 20px; align-items: center; }
+      .mesh-band { display: flex; gap: 2px; flex-basis: 100%; min-width: 0; height: 28px; align-items: center; cursor: crosshair; }
       .mesh-legend { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 8px; }
       .mesh-legend span { display: inline-flex; gap: 6px; align-items: center; }
       .mesh-legend i { width: 10px; }
@@ -1465,7 +1465,7 @@
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
         <h2 id="mesh-title">Mesh availability</h2>
-        <p class="muted subtle">One mark per check, oldest first.</p>
+        <p class="muted subtle">Select a mark or move the slider to compare the same check across networks.</p>
         <div class="mesh-legend muted subtle">
           <span><i data-state="reported" aria-hidden="true"></i>Reported or loaded</span>
           <span><i data-state="partial" aria-hidden="true"></i>Partial check</span>
@@ -2812,9 +2812,29 @@
       this.previous = section.querySelector('#mesh-previous');
       this.latest = section.querySelector('#mesh-latest');
       this.container = section.querySelector('#mesh-tracks');
+      this.container.addEventListener('click', event => this.#pick(event));
       this.control.addEventListener('input', () => this.#select(Number(this.control.value)));
       this.previous.addEventListener('click', () => this.#select(this.#previous, true));
       this.latest.addEventListener('click', () => this.#select(this.#rows.length - 1, true));
+    }
+
+    #pick(event) {
+      const band = event.target.closest('.mesh-band');
+      if (!band || event.button !== 0 || band.closest('[hidden]') || this.#rows.length < 2) return;
+      const bounds = band.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) return;
+      // Use rendered centers so gaps, scaling and reversed layouts share the same hit test.
+      const center = mark => {
+        const rect = mark.getBoundingClientRect();
+        return (rect.left + rect.right) / 2;
+      };
+      const first = center(band.firstElementChild);
+      const span = center(band.lastElementChild) - first;
+      if (!span) return;
+      const last = this.#rows.length - 1;
+      const index = Math.round((event.clientX - first) / span * last);
+      this.#select(Math.max(0, Math.min(last, index)), true);
     }
 
     update(history, now) {

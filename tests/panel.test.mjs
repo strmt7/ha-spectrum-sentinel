@@ -5094,6 +5094,44 @@ test('mesh availability follows the selected check until eviction and clears on 
   assert.ok(link.hidden);
 });
 
+test('mesh row picks snap across gaps and keep the same check on every track', async t => {
+  const timers = controlTimers(t);
+  const history = { at: [1, 2, 3, 4], zigbee: [[0, 'reported'], [2, 'partial']], zwave: [[0, 'loaded']] };
+  const { root, requests } = mount(t, () => ({ ...empty, mesh_history: history }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const control = get('mesh-cursor');
+  const band = root.querySelectorAll('.mesh-band')[1];
+  band.getBoundingClientRect = () => ({ left: 10, right: 90, top: 20, bottom: 48 });
+  const first = () => ({ left: 10, right: 28 });
+  const last = () => ({ left: 72, right: 90 });
+  band.firstElementChild.getBoundingClientRect = first;
+  band.lastElementChild.getBoundingClientRect = last;
+  const pick = (target, clientX, clientY = 34, button = 0) =>
+    target.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX, clientY, button }));
+  pick(band.firstElementChild, 11);
+  assert.equal(control.value, '0');
+  assert.equal(root.activeElement, control);
+  pick(band, 50);
+  assert.equal(control.value, '2');
+  assert.match(control.getAttribute('aria-valuetext'), /Zigbee Partial check, previously Reported/);
+  for (const track of root.querySelectorAll('.mesh-band')) assert.ok(track.children[2].hasAttribute('data-selected'));
+  pick(band, 91);
+  pick(band, 12, 49);
+  pick(band, 12, 34, 2);
+  pick(band.parentElement, 12);
+  assert.equal(control.value, '2');
+  band.firstElementChild.getBoundingClientRect = last;
+  band.lastElementChild.getBoundingClientRect = first;
+  pick(band, 70);
+  assert.equal(control.value, '1');
+  assert.equal(requests.length, 1);
+  history.at.push(5);
+  await timers.advance(1);
+  assert.equal(control.value, '1');
+  assert.equal(root.activeElement, control);
+});
+
 test('mesh navigation skips repeated checks, groups simultaneous changes and resumes live updates', async t => {
   const { advance } = controlTimers(t);
   const at = Array.from({ length: 7 }, (_, i) => empty.at + i * 30);

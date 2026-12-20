@@ -1133,7 +1133,10 @@ and allows [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/po
 The **Receiver paths** section explains Wi-Fi and mesh below the filter
 only when the corresponding rows are visible.
 **View mesh history** opens the time slider from Overview when history is available.
-**Mesh availability** keeps one mark per check. **Previous change** skips
+**Mesh availability** keeps one mark per check. Select a position on
+[any row](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)
+to move all rows together. The [slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+then takes focus for adjustments with the arrow keys. **Previous change** skips
 unchanged checks and compares all rows at the same time. **Show latest**
 and the end of the slider both resume live updates. The keyboard checks
 at 320 and 1360 CSS pixels cover both navigation and focus. See the

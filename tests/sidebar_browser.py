@@ -733,7 +733,7 @@ const plot = root.getElementById(id);
 plot.scrollIntoView({block: 'center', behavior: 'instant'});
 requestAnimationFrame(() => {
   const grid = plot.querySelectorAll('.gridline');
-  const box = plot.querySelector('.plot-target').getBoundingClientRect();
+  const box = plot.querySelector(id === 'mesh-tracks' ? '.mesh-band' : '.plot-target').getBoundingClientRect();
   if (grid.length) {
     const mid = grid[2].getBoundingClientRect();
     if (Math.abs(mid.left - box.left) > 1 || Math.abs(mid.width - box.width) > 1 ||
@@ -1102,6 +1102,28 @@ def check_mesh_changes(post, width):
                 f"Mesh change {expected} lost selection, focus or layout at {width}px"
             )
     print(f"PASS: keyboard mesh changes and return to latest at {width} CSS pixels")
+    pointer = pick_chart(post, width, "mesh-tracks", 32.5 / 40)
+    for index in (32, 33):
+        if index == 33:
+            press_key(post, "\ue014")  # Continue from the tapped check.
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const control = root.getElementById('mesh-cursor');
+const marks = [...root.querySelectorAll('.mesh-band [data-selected]')];
+const index = arguments[0];
+return root.activeElement === control && Number(control.value) === index &&
+  marks.length === 4 && marks.every(mark => mark.parentElement.children[index] === mark) &&
+  control.getAttribute('aria-valuetext').includes('Zigbee Partial check') &&
+  root.querySelector('.mesh-band').getBoundingClientRect().height >= 24;
+""",
+                "args": [index],
+            },
+        ):
+            raise AssertionError(f"Mesh {pointer} lost check {index} at {width}px")
+    print(f"PASS: mesh history by {pointer} and arrow key at {width}px")
 
 
 def check_bluetooth_history(post, width):

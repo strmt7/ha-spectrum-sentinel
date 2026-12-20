@@ -67,8 +67,9 @@ them. See [entry states and guidance](evidence/mesh-setup/README.md).
 
 Choose **View mesh history** on Overview to jump to the time slider.
 Under **Radio sources**, **Mesh availability** appears after two checks
-when at least one family was configured or had a check failure. Move the
-slider with the arrow keys to inspect each check. **Previous change** skips
+when at least one family was configured or had a check failure. Select a mark
+on any row to see how all networks looked at that check. The oldest check
+comes first. Use the arrow keys to move one check at a time. **Previous change** skips
 back to the last earlier check where at least one row changed. An arrow
 shows the previous and new states for every row that changed at that check.
 The first check has no earlier state to compare.
