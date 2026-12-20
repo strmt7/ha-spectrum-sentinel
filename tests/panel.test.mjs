@@ -1239,6 +1239,52 @@ test('the Bluetooth address count opens its explanation and keeps focus through 
   assert.equal(get('page-overview').hidden, false);
 });
 
+test('Bluetooth setup opens the matching local settings page and retires links on recovery', async t => {
+  const { poll } = controlTimers(t);
+  const snapshot = { ...empty };
+  const { root, setViewer } = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const links = id => [...get(id).querySelectorAll('a:not([hidden])')];
+  const expectRoute = path => {
+    for (const id of ['ble-setup', 'overview-ble-setup']) {
+      assert.deepEqual(links(id).map(link => link.getAttribute('href')), path ? [path] : []);
+    }
+  };
+  const show = async state => {
+    snapshot.ble = { state };
+    poll();
+    await tick();
+  };
+  expectRoute('/config/bluetooth/adapter-info');
+  links('overview-ble-setup')[0].focus();
+  await show('not_setup');
+  assert.equal(root.activeElement, get('go-sources'));
+  expectRoute('/config/integrations');
+  get('tab-sources').click();
+  links('ble-setup')[0].focus();
+  await show('disabled');
+  assert.equal(root.activeElement, get('ble-title'));
+  expectRoute(get('settings-link').getAttribute('href'));
+  for (const state of ['waiting', 'stale', 'partial', 'unavailable', 'unknown']) {
+    await show(state);
+    expectRoute(null);
+  }
+  await show('no_scanner');
+  links('ble-setup')[0].focus();
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  expectRoute(null);
+  assert.equal(root.activeElement, get('signal-status'));
+  setViewer(adminViewer);
+  await tick();
+  expectRoute('/config/bluetooth/adapter-info');
+  snapshot.ble = live.ble;
+  poll();
+  await tick();
+  expectRoute(null);
+});
+
 test('Bluetooth explains missing coverage and clears both history actions on loss of data', async t => {
   const { advance } = controlTimers(t);
   const snapshot = { ...empty, ble: live.ble, ble_signal_history: [

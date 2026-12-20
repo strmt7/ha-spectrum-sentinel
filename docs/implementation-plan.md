@@ -1129,6 +1129,13 @@ three histories at Pacific midnight. Panel tests cover the repeated hour
 in New York and a switch to UTC. See [Grafana time settings](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/)
 and [Highcharts axis labels](https://www.highcharts.com/docs/chart-concepts/axes#axis-labels-tickmarks-and-gridlines).
 
+When Home Assistant reports no Bluetooth scanners, Overview and Radio
+sources link to [Adapters](https://www.home-assistant.io/connectivity/bluetooth/)
+in the [Home Assistant frontend](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-config-dashboard.ts).
+If Bluetooth needs setup, the link opens Devices & services. If nearby
+monitoring is disabled, it opens Spectrum Observatory settings. These
+links change no settings and are inactive in the five offline exercises.
+
 The Overview count opens **Bluetooth nearby**. Each address counts once
 across scanners. [Home Assistant documents why a device can change
 addresses](https://www.home-assistant.io/integrations/private_ble_device/).

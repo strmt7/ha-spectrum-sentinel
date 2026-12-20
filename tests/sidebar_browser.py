@@ -120,6 +120,12 @@ function verify() {
         return fail('Misleading or clipped nearby activity status');
     }
   }
+  if (mode === 'empty') {
+    const link = root.querySelector('#page-' + tab + ' .ble-setup a:not([hidden])');
+    if (!visible(link) || link.getAttribute('href') !== '/config/bluetooth/adapter-info' ||
+        link.getBoundingClientRect().height < 44 || link.scrollWidth > link.clientWidth + 1)
+      return fail('Bluetooth adapter shortcut missing or clipped');
+  }
   if (tab === 'sources') {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
@@ -2388,12 +2394,14 @@ def build_sessions(output, revision):
             fixture
             + f"""
   const sessionPanel = loadFixture('{mode}', false);
-  const settings = sessionPanel.shadowRoot.querySelector('#settings-link');
-  settings.removeAttribute('href');
-  settings.setAttribute('role', 'link');
-  settings.setAttribute('aria-disabled', 'true');
-  settings.title = 'Settings are unavailable in this exercise';
-  settings.style.opacity = '.55';
+  for (const link of sessionPanel.shadowRoot.querySelectorAll('a[href^="/config/"]')) {{
+    link.removeAttribute('href');
+    link.tabIndex = -1;
+    link.setAttribute('role', 'link');
+    link.setAttribute('aria-disabled', 'true');
+    link.title = 'Settings are unavailable in this exercise';
+    link.style.opacity = '.55';
+  }}
   const banner = document.querySelector('.fixture');
   new ResizeObserver(() => {{
     document.documentElement.style.scrollPaddingTop = (banner.offsetHeight + 8) + 'px';
@@ -2441,6 +2449,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const settings = get('#settings-link');
   if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
+      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a')].some(link =>
+        link.getAttribute('aria-disabled') !== 'true' || link.tabIndex >= 0) ||
       document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
     throw Error('Exercise isolation failed');
   const [target, evidence, text] = {
@@ -2587,7 +2597,7 @@ def exercise(root, session, output):
         ("sensors-desktop", "sensors", False, "overview", 1360, 960),
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
-        ("overview-empty-phone", "empty", False, "overview", 390, 1040),
+        ("overview-empty-phone", "empty", False, "overview", 390, 1170),
         ("wifi-no-cache-phone", "empty", True, "sources", 390, 1870),
         ("bluetooth-phone", "activity", True, "sources", 390, 920),
     )
@@ -2846,6 +2856,32 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: sparse Wi-Fi chain signals at 320 CSS pixels and 125% root text with beacon, ACK and inactivity"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const link = root.querySelector('#ble-setup a:not([hidden])');
+          if (!link || link.getAttribute('href') !== '/config/bluetooth/adapter-info')
+            return done(false);
+          link.focus({preventScroll: true});
+          link.scrollIntoView({block:'center', behavior:'instant'});
+          requestAnimationFrame(() => {
+            const box = link.getBoundingClientRect();
+            done(root.activeElement === link && box.top >= 40 && box.bottom <= innerHeight &&
+              box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+              link.scrollWidth <= link.clientWidth + 1);
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth adapter link lost focus or did not fit")
+    (output / "bluetooth-setup-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth adapter link at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": WIFI_NOISE, "args": []})
     if result != "ok":
         raise AssertionError(result)

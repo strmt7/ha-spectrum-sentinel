@@ -236,7 +236,8 @@
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
     if (row.state === 'waiting') return 'The first update will appear here.';
     if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
-    if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
+    if (row.state === 'no_scanner') return 'Check Settings → Connectivity → Bluetooth → Adapters.';
+    if (row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
     if (row.kind === 'ble_scanner') {
       const auto = row.state === 'reported' && row.requested_mode === 'auto' && ['passive', 'active'].includes(row.mode)
         ? 'Auto can use active scans to get more details.' : '';
@@ -1083,6 +1084,10 @@
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
       #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
+      .ble-setup a {
+        display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
+        color: var(--wave); font-size: .9rem; font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
+      }
       #overview-ble > span { display: block; }
       #overview-ble > span:empty { display: none; }
       #overview-ble > span + span { margin-top: .35rem; }
@@ -1323,7 +1328,7 @@
                   <div id="wifi-count-rows"></div>
                 </details>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
             <h2>Measurements</h2>
@@ -1508,6 +1513,11 @@
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><h2 id="ble-title" tabindex="-1">Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <div id="ble-setup" class="ble-setup">
+              <a data-ble-state="no_scanner" href="/config/bluetooth/adapter-info" hidden>View Bluetooth adapters</a>
+              <a data-ble-state="not_setup" href="/config/integrations" hidden>Open Devices &amp; services</a>
+              <a data-ble-state="disabled" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
+            </div>
             <dl id="ble-stats" class="ble-stats numeric" hidden>
               <div><dt id="ble-count-label">Addresses in the last minute</dt><dd id="ble-count">—</dd></div>
               <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
@@ -2129,9 +2139,9 @@
     switch (ble.state) {
       case 'fresh': return 'Each address counts once, even if several scanners hear it. A device can change its address.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
-      case 'disabled': return 'To see Bluetooth readings, turn on Nearby Bluetooth in Settings.';
-      case 'not_setup': return 'Set up Bluetooth in Home Assistant to see readings here.';
-      case 'no_scanner': return 'No scanners found. Check your Bluetooth adapters or proxies in Home Assistant.';
+      case 'disabled': return 'To see readings, turn on Nearby Bluetooth in Spectrum Observatory settings.';
+      case 'not_setup': return 'Set up Bluetooth in Home Assistant. In Devices & services, choose Add integration and search for Bluetooth.';
+      case 'no_scanner': return 'No scanners found. Check whether your Bluetooth adapters or proxies are connected.';
       case 'partial': return 'There were too many reports to check them all. The total and signal readings are unavailable.';
       case 'stale': return 'The last Bluetooth check is out of date. Wait for the next update.';
       default: return 'Bluetooth readings are unavailable. Check Bluetooth in Home Assistant.';
@@ -2233,7 +2243,7 @@
     if (model.hasInventory && !cache) {
       return ['No recent counts', 'The driver reports what your adapter supports. Counting nearby networks requires recent Wi-Fi results.'];
     }
-    if (ble.state === 'no_scanner') return ['No Bluetooth scanner', 'Check your Bluetooth adapters or proxies in Home Assistant Settings.'];
+    if (ble.state === 'no_scanner') return ['No Bluetooth scanner', 'Check your adapters or proxies under Settings → Connectivity → Bluetooth → Adapters.'];
     if (ble.state !== 'disabled') return ['No recent counts', bluetoothStatus(ble)];
     return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
   }
@@ -3161,6 +3171,9 @@
     constructor() {
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
+      for (const link of this.$('ble-setup').children) {
+        this.$('overview-ble-setup').append(link.cloneNode(true));
+      }
       const workspaces = this.$('workspaces');
       this.$('view-scroll').addEventListener('scroll', () => this.#updateArrows());
       this.$('views-back').addEventListener('click', () => this.#scrollTabs(-1));
@@ -3788,6 +3801,11 @@
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
       this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Bluetooth readings are unavailable.');
+      for (const group of [this.$('ble-setup'), this.$('overview-ble-setup')]) {
+        for (const link of group.children) {
+          link.hidden = !online || !this.#evidenceViewer || link.dataset.bleState !== data.ble.state;
+        }
+      }
       this.#text('ble-count-label', rebuilding ? 'Addresses since reset' : 'Addresses in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
@@ -3811,6 +3829,8 @@
     }
 
     #readingFocusTarget(focused) {
+      if (this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
+      if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
