@@ -739,6 +739,7 @@ def check_receiver_warning(post, width):
       if (root.activeElement !== get('tab-spectrum') || get('receiver').value !== 'Studio' ||
           !get('rf-body').hidden || !get('rf-empty').textContent.includes('reports as “studio”'))
         return false;
+      if (get('receiver-actions').childElementCount !== 1) return false;
       get('receiver-actions').firstElementChild.focus();
       return true;
     """,
@@ -754,6 +755,8 @@ def check_receiver_warning(post, width):
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
       return root.activeElement === get('receiver') && get('rf-body').hidden &&
+        get('receiver-actions').childElementCount === 1 &&
+        get('receiver-actions').firstElementChild.value === 'Studio' &&
         get('receiver').value === 'north_attic_receiver_12345678901' &&
         get('rf-empty').textContent.includes('are out of date') &&
         get('rf-empty').textContent.includes('studio is reporting') &&
@@ -1502,7 +1505,7 @@ def check_keyboard_path(post, code):
           B: text.includes('HA signal 1') && text.includes('-62 dBm'),
           C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('RSSI'),
           D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('not measured'),
-          E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('receiver host'),
+          E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('sender runs separately on the device connected to your receiver'),
         };
         done(valid[code] ? 'ok' : 'Missing scenario detail: ' + text.slice(0, 150));
       }));
@@ -2354,6 +2357,7 @@ def exercise(root, session, output):
             next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
               get('receiver').selectedOptions[0].textContent === 'Studio · Missing' &&
               get('receiver-message').textContent === 'No reports from Studio yet.' &&
+              get('receiver-actions').childElementCount === 0 &&
               get('rf-empty').textContent.includes('reports as “studio”') &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&

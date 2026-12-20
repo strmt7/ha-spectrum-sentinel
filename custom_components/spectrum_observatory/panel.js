@@ -1567,7 +1567,7 @@
       const total = model.receivers.length;
       if (monitored && monitored < total) {
         return [`Monitoring ${monitored} of ${total} receivers · no sustained rise`,
-          'Rise detection excludes receivers with stale or missing readings and those still learning a baseline.', 'active'];
+          'Only receivers with recent readings and a baseline can trigger alerts.', 'active'];
       }
       return ['Monitoring · no sustained rise in measured bands', limits, 'active'];
     }
@@ -1682,13 +1682,13 @@
       if (state === 'reporting') return `${id} is reporting.`;
       return `No status available for ${id}.`;
     }
-    const count = `${num(health.reporting)} of ${num(health.expected)} receivers reporting.`;
+    const count = `${num(health.reporting)} of ${num(health.expected)} expected receivers reporting.`;
     return health.state === 'waiting' ? count + ' Waiting for the first reports.' : count;
   }
 
   function receiverAdvice(row) {
     if (row.state === 'waiting') return `Waiting for ${row.id} to send its first report after startup or reload.`;
-    if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If they’re the same receiver, use the same capitalization in both IDs.`;
+    if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If it’s the same receiver, match the capitalization.`;
     if (row.state === 'missing') return `Check that the sender is running and uses the exact ID “${row.id}”.`;
     if (row.state === 'disabled') return 'Reports are paused. The sender may still be running.';
   }
@@ -2178,6 +2178,10 @@
       ], row => row.count ? `${num(row.count)} ${row.count === 1 ? 'report' : 'reports'} · Median ${dbm(row.median_dbm)} · Strongest ${dbm(row.strongest_dbm)}` : 'No new reading');
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
+      this.$('receiver-actions').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button) this.#inspectPower(button.value);
+      });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => {
         const select = this.$('receiver');
@@ -2924,11 +2928,11 @@
       this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Want to see the spectrum?');
       this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
         : multiple && hasPower ? 'Choose a receiver. Each range runs from the center of the first frequency bin to the center of the last.'
-        : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs on the receiver host.'
+        : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs separately on the device connected to your receiver.'
         : pending ? receiverAdvice(pending)
-        : data.receiver_health?.state === 'disabled' ? 'Receiver input is paused. The sender may still be running on its own host.'
-        : data.power_sources.some(row => row.state === 'stale') ? 'The last power report is stale. Check that the sender is running on the receiver host.'
-        : data.feed_enabled ? 'Check the Home Assistant address and access key on the receiver host.'
+        : data.receiver_health?.state === 'disabled' ? 'Reports are paused. The sender may still be running on the device connected to your receiver.'
+        : data.power_sources.some(row => row.state === 'stale') ? 'The last power reading is out of date. Check that the sender is running on the device connected to your receiver.'
+        : data.feed_enabled ? 'On the device running the sender, check the Home Assistant address and access key.'
         : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
       this.$('settings-link').hidden = !this.#evidenceViewer;
     }
@@ -3329,13 +3333,13 @@
 
       // Keep focus tied to the same ID even when a different receiver recovers.
       const existing = new Map(Array.from(actions.children, button => [button.value, button]));
-      for (const [index, { id }] of failures.entries()) {
+      const checks = this.#view === 'power' ? failures.filter(row => row.id !== this.#selected) : failures;
+      for (const [index, { id }] of checks.entries()) {
         const button = existing.get(id) ?? document.createElement('button');
         existing.delete(id);
         if (!button.parentNode) {
           button.type = 'button';
           button.value = id;
-          button.onclick = () => this.#inspectPower(id);
         }
         const label = single ? 'Check receiver' : `Check ${id}`;
         if (button.textContent !== label) button.textContent = label;

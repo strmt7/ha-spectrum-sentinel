@@ -758,8 +758,8 @@ test('overview distinguishes a quiet receiver, delayed reports, paused intake an
   assert.match(get('signal-status').textContent, /no sustained rise/i);
   assert.match(get('next-step-title').textContent, /measuring live power/i);
   for (const [data, explanation] of [
-    [{ feed_enabled: true, power_sources: [{ id: 'one', state: 'stale' }] }, /stale.*receiver host/],
-    [{ feed_enabled: true }, /access key.*receiver host/],
+    [{ feed_enabled: true, power_sources: [{ id: 'one', state: 'stale' }] }, /out of date.*sender is running.*device connected to your receiver/],
+    [{ feed_enabled: true }, /device running the sender.*Home Assistant address and access key/],
     [{ receiver_health: { state: 'disabled', expected: 1 } }, /paused.*sender/i],
     [{}, /separate spectrum receiver/],
   ]) {
@@ -2458,7 +2458,7 @@ test('mixed receiver coverage keeps monitoring separate from learning and stale 
   const get = id => root.getElementById(id);
   const button = id => get('power-coverage').querySelector('[data-id="' + id + '"] button');
   assert.match(get('signal-status').textContent, /Monitoring 1 of 3 receivers/);
-  assert.match(get('signal-detail').textContent, /excludes.*stale.*baseline/);
+  assert.match(get('signal-detail').textContent, /Only receivers with recent readings and a baseline can trigger alerts/);
   assert.match(button('sdr').textContent, /Monitoring/);
   assert.match(button('studio').getAttribute('aria-label'), /433.920001 MHz.*433.922001 MHz.*Learning baseline/);
   assert.match(button('garage').textContent, /No current readings.*Stale/);
@@ -2513,6 +2513,7 @@ test('expected receivers remain selectable through startup, outage, first report
   assert.match(get('rf-empty').textContent, /sender is running.*exact ID “Probe_A”/);
   assert.equal(get('receiver').value, id);
   assert.equal(get('receiver').selectedOptions[0].textContent, 'Probe_A · Missing');
+  assert.equal(get('receiver-actions').childElementCount, 0);
   state = 'reporting';
   await timers.advance(1);
   assert.equal(get('rf-body').hidden, false);
@@ -2554,6 +2555,7 @@ test('receiver warnings open the requested ID and discard late replies from anot
   await tick();
   assert.equal(root.activeElement, get('tab-spectrum'));
   assert.match(get('rf-empty').textContent, /garage are out of date/);
+  assert.deepEqual([...get('receiver-actions').children], [attic]);
   poll();
   attic.click();
   assert.equal(root.activeElement, get('receiver'));
@@ -2567,8 +2569,13 @@ test('receiver warnings open the requested ID and discard late replies from anot
   calls[4].resolve(data);
   await tick();
   assert.match(get('rf-empty').textContent, /exact ID “attic”/);
+  assert.deepEqual([...get('receiver-actions').children].map(button => button.value), ['garage']);
   attic.click();
   assert.equal(requests.length, 5);
+  get('tab-overview').click();
+  calls[5].resolve(data);
+  await tick();
+  assert.equal(get('receiver-actions').childElementCount, 2);
 });
 
 test('receiver warnings keep focus on recovery and disappear when the view expires', async t => {
@@ -3269,7 +3276,7 @@ test('distinguishes receiver coverage loss from elevated RF power', async t => {
   const { root } = mount(t, () => ({ ...live, alarm: false, receiver_health: coverage, receiver_paths: paths }));
   await tick();
   assert.equal(root.querySelector('#receiver-watch').hidden, false);
-  assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 receivers reporting/);
+  assert.match(root.querySelector('#receiver-watch').textContent, /1 of 2 expected receivers reporting/);
   assert.match(root.querySelector('#coverage-rows').textContent, /unheard.*Never reported/);
   assert.match(root.querySelector('#signal-status').textContent, /no sustained rise/);
 });

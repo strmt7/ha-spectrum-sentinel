@@ -1019,6 +1019,7 @@ Live spectrum compares the selected mean with the baseline for that bin.
 The hosted keyboard exercise returns to the peak frequency while keeping
 the historical report pinned. No comparison is applied to an older report.
 The receiver warning opens the exact missing or overdue ID from any tab.
+Live spectrum keeps shortcuts for other affected receivers only.
 The hosted keyboard check opens **Studio** while **studio** is reporting,
 then switches to an overdue receiver without leaving **Live spectrum**.
 The [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
