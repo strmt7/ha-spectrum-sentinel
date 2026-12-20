@@ -2204,7 +2204,8 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   root.querySelector('#go-sources').click();
   const plot = root.querySelector('#wifi-channel-viz');
   assert.equal(plot.hidden, false);
-  assert.match(plot.textContent, /2\.4 GHz.*Channel 1.*2 access points/s);
+  assert.match(plot.querySelector('summary').getAttribute('aria-label'), /2\.4 GHz.*Channel 1.*2 access points/s);
+  assert.equal(plot.querySelector('.bar-detail').textContent, '2');
   assert.equal(plot.querySelector('meter').value, 2);
   assert.equal(root.querySelector('#wifi-busy-meter').value, 23.2);
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);

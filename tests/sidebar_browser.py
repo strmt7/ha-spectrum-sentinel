@@ -2628,9 +2628,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
           const item = root.querySelector('#wifi-channel-bars details');
           const summary = item.querySelector('summary');
-          const info = item.querySelector('dl');
+          const info = item.querySelector('details > div');
           const box = info.getBoundingClientRect();
           if (root.activeElement !== summary) return 'focus left the channel';
+          if (!summary.getAttribute('aria-label')?.includes('11 access points')) return 'missing count label';
+          const channel = root.querySelectorAll('#wifi-channel-bars summary')[2].firstElementChild;
+          if (channel.clientHeight > parseFloat(getComputedStyle(channel).lineHeight) + 1)
+            return 'channel number wrapped';
           if (item.open !== arguments[0]) return 'wrong open state';
           if (summary.offsetHeight < 44 || summary.scrollWidth > summary.clientWidth + 1)
             return 'channel size ' + [summary.offsetHeight, summary.scrollWidth, summary.clientWidth];

@@ -915,6 +915,7 @@
       #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
       #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
+      #wifi-channel-bars summary:focus-visible { outline-offset: 0; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -923,13 +924,14 @@
       }
       #wifi-channel-bars details[open] summary > span:first-child::before { transform: rotate(45deg); }
       #wifi-channel-bars :is(summary:hover, details[open] summary) { color: var(--wave); }
-      #wifi-channel-bars details:not([open]) dl { display: none; }
-      #wifi-channel-bars dl {
+      #wifi-channel-bars details:not([open]) > div { display: none; }
+      #wifi-channel-bars details > div {
         grid-column: 1 / -1; margin: 0 0 10px; padding: 10px; background: var(--panel); border-radius: 6px;
-        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px;
         overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
       }
+      #wifi-channel-bars dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px; margin: 0; }
       #wifi-channel-bars dt { color: var(--muted); }
+      #wifi-channel-bars p { margin: 0 0 6px; text-align: end; color: var(--muted); }
       #wifi-channel-bars dd { margin: 0; text-align: end; }
       #wifi-band-control { margin-top: 12px; }
       #wifi-hardware-title { scroll-margin-block-start: 4rem; }
@@ -1104,7 +1106,8 @@
         #sensor-readings li > span:first-child { display: flex; flex-wrap: wrap; column-gap: 8px; }
         #sensor-readings .bar-detail { font-weight: 650; }
         #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
-        :is(#wifi-channel-bars, #wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"]) .bar-list) li {
+        #wifi-channel-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
+        :is(#wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"]) .bar-list) li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
         #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
@@ -3785,7 +3788,7 @@
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
       this.#text('wifi-channel-chart-note', (rows.length > 12 ? 'Showing the 12 channels with the most access points. The table lists them all. ' : '') +
-        'Each bar counts access points. Expand a channel to see signal strength.');
+        'Expand a channel to see signal strength.');
       this.#channelBars(observed?.key, top);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.$('wifi-rows').replaceChildren(...rows.map(row => wifiChannelRow(this.#fmt, row)));
@@ -3806,18 +3809,25 @@
         item.dataset.frequency = key;
         if (!item.firstElementChild) {
           const details = element('details', '');
-          details.append(element('summary', ''), element('dl', ''));
+          details.append(element('summary', ''), element('div', ''));
           item.append(details);
         }
-        mark.querySelector('meter').setAttribute('aria-hidden', 'true');
-        item.querySelector('summary').replaceChildren(...mark.children);
+        const summary = item.querySelector('summary');
+        const meter = mark.querySelector('meter');
+        summary.setAttribute('aria-label', meter.getAttribute('aria-label'));
+        meter.setAttribute('aria-hidden', 'true');
+        mark.lastElementChild.textContent = this.#fmt.num(row.count);
+        summary.replaceChildren(...mark.children);
         const { split, values } = channelSignals(this.#fmt, row);
-        if (split) values.unshift(['Access points', [split]]);
-        item.querySelector('dl').replaceChildren(...values.flatMap(([label, readings]) => {
+        const info = item.querySelector('details > div');
+        const metrics = element('dl', '');
+        metrics.append(...values.flatMap(([label, readings]) => {
           const value = element('dd', '');
           value.append(...readings.map(text => element('div', text)));
           return [element('dt', label), value];
         }));
+        info.replaceChildren(metrics);
+        if (split) info.prepend(element('p', split));
         return item;
       });
       if (items.length !== list.children.length || items.some((item, index) => item !== list.children[index])) {
