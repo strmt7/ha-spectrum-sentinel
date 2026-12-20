@@ -3581,6 +3581,91 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('receiver filter matches displayed fields across polls and never requests data', async t => {
+  const timers = controlTimers(t);
+  const wifi = { kind: 'wifi_cache', scope: 'core', state: 'reported', method: 'nl80211' };
+  const failed = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported',
+    loaded: 1, eligible: 2, coverage: 'partial', rssi_dbm: [-75, -60], entry_states: [['setup_error', 1]] };
+  let paths = pathView(wifi, failed, powerPath('Shed', 1));
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('tab-sources').click();
+  const input = get('path-filter');
+  const table = get('paths-table');
+  const count = get('path-count');
+  const search = text => {
+    input.value = text;
+    input.dispatchEvent(new dom.window.Event('input'));
+  };
+  const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden);
+  input.focus();
+  assert.equal(count.textContent, '3 rows');
+  assert.equal(count.getAttribute('role'), 'status');
+  assert.equal(count.getAttribute('aria-atomic'), 'true');
+  table.scrollTop = 73;
+  for (const [query, match] of [['  WIFI  Linux ', /Wi-Fi cache/], ['failed ZHA -75', /Zigbee/], ['shed', /Shed/]]) {
+    search(query);
+    assert.equal(count.textContent, '1 of 3 rows');
+    assert.match(visible()[0].textContent, match);
+    assert.equal(table.scrollTop, 0);
+  }
+  search('Devices & services');
+  assert.equal(count.textContent, 'No matching rows');
+  assert.equal(table.hidden, true);
+  assert.equal(get('paths-empty').hidden, true);
+  assert.equal(requests.length, 1);
+  search('ZHA');
+  await timers.advance(1);
+  assert.equal(root.activeElement, input);
+  assert.equal(visible().length, 1);
+  assert.equal(input.value, 'ZHA');
+  table.focus();
+  paths = pathView(wifi);
+  await timers.advance(1);
+  assert.equal(table.hidden, true);
+  assert.equal(root.activeElement, input);
+  assert.equal(input.value, 'ZHA');
+  paths = pathView(wifi, failed);
+  await timers.advance(1);
+  assert.equal(count.textContent, '1 of 2 rows');
+  assert.equal(table.hidden, false);
+  input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(input.value, '');
+  assert.equal(visible().length, 2);
+  assert.ok(get('path-clear').hidden);
+  search('shed');
+  get('path-clear').focus();
+  get('path-clear').click();
+  assert.equal(root.activeElement, input);
+  assert.equal(input.value, '');
+  search('private alias');
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(input.value, '');
+  assert.equal(get('path-tools').hidden, true);
+  assert.equal(count.textContent, '');
+  assert.equal(get('coverage-rows').childElementCount, 0);
+});
+
+test('Overview shortcuts reveal their target without discarding a compatible receiver filter', async t => {
+  const row = {kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'not_loaded', entry_states: [['setup_error', 1]]};
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(powerPath('office', 2), row) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const input = get('path-filter');
+  for (const [text, expected] of [['office', ''], ['missing', ''], ['Zigbee', 'Zigbee']]) {
+    get('tab-sources').click();
+    input.value = text;
+    input.dispatchEvent(new dom.window.Event('input'));
+    get('tab-overview').click();
+    get('mesh-entry-link').click();
+    assert.equal(input.value, expected);
+    assert.equal(root.activeElement, get('paths-table'));
+    assert.equal(root.querySelector('[data-mesh-failed]').closest('[hidden]'), null);
+  }
+  assert.equal(requests.length, 1);
+});
+
 test('compact receiver rows retain header associations and matching field labels', async t => {
   const paths = pathView(powerPath('receiver', 1), { kind: 'wifi_cache', scope: 'core', state: 'waiting' });
   const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));

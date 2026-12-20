@@ -1039,6 +1039,12 @@ the table names each failure and marks only its line when other entries
 are retrying. Exercise C checks that the failure and the available signal
 stay in their respective columns at 125% text size.
 
+[Receiver paths](receiver-paths.md#find-a-report) filters the current rows
+locally. Its placement follows the [Carbon table guidance](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines).
+The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
+announces changes without moving focus. Hosted keyboard checks cover typing,
+Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+
 On Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
 **View mesh history** opens the time slider from Overview when history is available.

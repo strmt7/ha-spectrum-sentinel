@@ -784,6 +784,13 @@
       #radio-preview span { max-width: 100%; }
       #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
+      #path-tools { display: grid; gap: 6px; margin-top: 12px; }
+      #path-tools > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+      #path-filter { min-width: 0; width: 100%; max-width: 32rem; min-height: 44px; padding: 8px 12px;
+        border: 1px solid var(--muted); border-radius: 8px; background: var(--page); font-size: 1rem; }
+      #path-count { font-size: .86rem; }
+      #path-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
+      #path-clear:hover { text-decoration: underline; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
       #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
@@ -1169,6 +1176,15 @@
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
         <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note" hidden></p>
+        <div id="path-tools" hidden>
+          <label for="path-filter">Filter by source, reading or status</label>
+          <div>
+            <input id="path-filter" type="search" maxlength="96" autocomplete="off" spellcheck="false"
+              autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
+            <button type="button" id="path-clear" hidden>Clear filter</button>
+            <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
+          </div>
+        </div>
         <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
@@ -1222,6 +1238,19 @@
     return node;
   }
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  // Match the visible source, reading and status, excluding advice and changing ages.
+  const pathSearchText = text => text.toLowerCase().replace(/wi[-‑ ]fi/g, 'wifi');
+  function pathMatches(row, terms) {
+    const fields = [];
+    for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
+      for (const node of cell.childNodes) {
+        if (!node.classList?.contains('path-guide')) fields.push(node.textContent);
+      }
+    }
+    const text = pathSearchText(fields.join(' '));
+    return terms.every(term => text.includes(term));
+  }
+
   function labelTableRow(row, headers) {
     row.setAttribute('role', 'row');
     [...row.cells].forEach((cell, index) => {
@@ -2368,6 +2397,18 @@
       this.$('mesh-history-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('mesh-cursor');
       });
+      const filter = this.$('path-filter');
+      filter.addEventListener('input', () => this.#filterPaths(true));
+      filter.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || !filter.value) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#clearPathFilter();
+      });
+      this.$('path-clear').addEventListener('click', () => {
+        this.#clearPathFilter();
+        filter.focus();
+      });
       this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
       this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
@@ -3013,7 +3054,6 @@
       this.#showPage('sources');
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
-      target.focus();
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-stopped' ? target.querySelector('[data-scanner-stopped]')
@@ -3024,6 +3064,8 @@
         : id === 'mesh-setup' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-setup]')
         : mesh ? target.querySelector('[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
+      if (row?.hidden && target.id === 'paths-table') this.#clearPathFilter();
+      target.focus();
       if (row) row.scrollIntoView?.({ block: 'center' });
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
       if (id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
@@ -3819,13 +3861,41 @@
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
+    #clearPathFilter() {
+      this.$('path-filter').value = '';
+      this.#filterPaths(true);
+    }
+
+    #filterPaths(resetScroll = false) {
+      const table = this.$('paths-table');
+      const filter = this.$('path-filter');
+      const rows = this.$('coverage-rows').children;
+      if (!rows.length) filter.value = '';
+      const terms = pathSearchText(filter.value).split(/\s+/).filter(Boolean);
+      let count = rows.length;
+      // Freshly rendered rows are visible already. Skip the walk on unfiltered polls.
+      if (terms.length || resetScroll) {
+        for (const row of rows) {
+          const hidden = terms.length > 0 && !pathMatches(row, terms);
+          if (hidden) count--;
+          if (row.hidden !== hidden) row.hidden = hidden;
+        }
+      }
+      this.$('path-tools').hidden = !rows.length;
+      this.$('path-clear').hidden = !filter.value;
+      this.#text('path-count', !rows.length ? '' : !count ? 'No matching rows'
+        : terms.length && rows.length > 1 ? num(count) + ' of ' + num(rows.length) + ' rows'
+        : num(count) + (count === 1 ? ' row' : ' rows'));
+      table.hidden = !count;
+      if (resetScroll) table.scrollTop = 0;
+    }
+
     #receiverPaths(report, now, emptyText) {
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
       const rows = report?.version === 1 && Array.isArray(report.rows)
         ? report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope)) : [];
-      table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
       const notes = [];
@@ -3925,7 +3995,9 @@
         labelTableRow(tr, headers);
         return tr;
       }));
-      if (!rows.length && table.contains(active)) empty.focus({ preventScroll: true });
+      this.#filterPaths();
+      if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
+      else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();
       else if (rows.length && active === empty) table.focus({ preventScroll: true });
     }
 

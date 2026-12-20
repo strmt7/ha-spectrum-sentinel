@@ -6,6 +6,19 @@ an installation instruction. The same collector alias may appear on several
 rows. Home Assistant Bluetooth is an aggregate of the existing HA cache,
 not an inventory of the host's Bluetooth hardware.
 
+## Find a report
+
+In **Radio sources**, scroll to **Receiver paths**. Type a source name,
+reading or status in the filter. For example, `ZHA failed` finds rows that
+contain both words. `wifi` also matches “Wi-Fi”. The count is for rows,
+so a single receiver can account for several matches.
+
+The filter uses the current table and stays in place as reports change.
+**No matching rows** means the filter found nothing. Press Escape or
+select **Clear filter** to see everything. An Overview shortcut clears
+the filter if it would hide the requested row. Filtering sends no request
+and the panel does not save the search.
+
 Each row includes a limitation and a next step based on its state and
 evidence type. These notes are rendered locally. They trigger no queries.
 A current Wi-Fi cache row can carry `has_survey` for that same source.

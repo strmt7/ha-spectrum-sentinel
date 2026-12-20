@@ -885,6 +885,71 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
+def check_path_filter(post, width):
+    """Type into the real field and follow an Overview link outside the results."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('coverage', false).shadowRoot;
+root.getElementById('tab-sources').click();
+requestAnimationFrame(() => {
+  root.getElementById('path-filter').focus();
+  done(true);
+});
+""",
+            "args": [],
+        },
+    )
+    for keys, expected in (("wifi", 2), ("x", 0), ("\ue00c", 5), ("wifi", 2)):
+        for key in keys:
+            press_key(post, key)
+        matches = post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+if (root.activeElement !== get('path-filter') ||
+    get('path-tools').scrollWidth > get('path-tools').clientWidth + 1 ||
+    get('paths-table').hidden !== (arguments[0] === 0)) return -1;
+return [...get('coverage-rows').children].filter(row => row.getClientRects().length).length;
+""",
+                "args": [expected],
+            },
+        )
+        if matches != expected:
+            raise AssertionError(f"Expected {expected} receiver paths, got {matches}")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('tab-overview').click();
+root.getElementById('mesh-entry-link').focus();
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const failed = root.querySelector('[data-mesh-failed]');
+return root.activeElement === get('paths-table') && !get('path-filter').value &&
+    failed.getClientRects().length > 0 && failed.getBoundingClientRect().top < innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Filter hid a setup error after navigation")
+    print(f"PASS: keyboard receiver filter and shortcut recovery at {width} CSS pixels")
+
+
 def check_account_change(post, width):
     result = post(
         "/execute/async",
@@ -1852,6 +1917,7 @@ def exercise(root, session, output):
             check_receiver_warning(post, width)
             check_sensor_list(post, width)
             check_reconnect(post, width)
+            check_path_filter(post, width)
             check_account_change(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
@@ -2122,6 +2188,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "disconnected-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    check_path_filter(post, 320)
     check_account_change(post, 320)
     (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_wifi_focus(post, 320)
