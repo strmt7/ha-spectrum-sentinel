@@ -561,8 +561,15 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const preview = root.querySelector('#noise-preview');
   const buttons = Array.from(preview.querySelectorAll('button'));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  const aligned = buttons.every(button => {
+    const value = button.querySelector('strong');
+    const frequency = button.querySelector('small');
+    return value.getBoundingClientRect().bottom <= frequency.getBoundingClientRect().top + 1 &&
+      Math.abs(value.getBoundingClientRect().right - buttons[0].querySelector('strong').getBoundingClientRect().right) <= 1 &&
+      value.clientHeight <= parseFloat(getComputedStyle(value).lineHeight) + 1;
+  });
   if (innerWidth !== 320 || !fits(document.documentElement) || !fits(preview) ||
-      buttons.length !== 3 || !buttons.every(fits) || preview.querySelector('meter') ||
+      buttons.length !== 3 || !aligned || !buttons.every(fits) || preview.querySelector('meter') ||
       root.getElementById('noise-source').textContent !== 'Source · studio-upstairs' ||
       buttons.some(button => button.textContent.includes('studio-upstairs')) ||
       !buttons[1].getAttribute('aria-label')?.includes('studio-upstairs / radio-2') ||

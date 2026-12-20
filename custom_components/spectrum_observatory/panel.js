@@ -802,10 +802,15 @@
       #noise-preview { overflow-wrap: anywhere; }
       #noise-source { margin-top: 10px; font-size: .88rem; font-weight: 600; }
       #noise-list { display: grid; gap: 8px; margin-top: 8px; }
-      #noise-list button { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; text-align: start; }
-      #noise-list span { min-width: 0; }
-      #noise-list small { display: block; color: var(--muted); font-weight: 400; }
-      #noise-list strong { font-size: 1.1rem; color: var(--wave); font-variant-numeric: tabular-nums; }
+      #noise-list button {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+        column-gap: 8px; text-align: start; overflow-wrap: anywhere;
+      }
+      #noise-list small { grid-column: 1 / -1; color: var(--muted); font-weight: 400; }
+      #noise-list strong {
+        grid-column: 2; grid-row: 1; text-align: end; font-size: 1.1rem;
+        color: var(--wave); font-variant-numeric: tabular-nums;
+      }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
       .receiver-empty p { margin-top: 6px; }
@@ -1954,7 +1959,7 @@
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
     if (model.observers.radioSource || model.surveySource || model.linkSignal) {
-      return ['No activity history yet', 'History starts when Home Assistant has a count of Wi-Fi access points or Bluetooth advertisers.'];
+      return ['No activity history yet', 'History starts with the first count of Wi-Fi access points or Bluetooth advertisers.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
     if (cache === 'no_recent') {
@@ -3896,8 +3901,7 @@
         }
         const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
         const name = element('span', sharedSource ? adapter.name : adapter.label);
-        name.append(element('small', frequency));
-        button.replaceChildren(name, element('strong', adapter.noiseLabel));
+        button.replaceChildren(name, element('small', frequency), element('strong', adapter.noiseLabel));
         button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
         return button;
       });
