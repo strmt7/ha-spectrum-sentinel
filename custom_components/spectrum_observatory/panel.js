@@ -63,25 +63,25 @@
     ['no_selected', 'No report selected'], ['not_configured', 'Not configured'], ['not_loaded', 'Integration not loaded'], ['loaded', 'Integration loaded'],
   ]);
   const pathLimits = new Map([
-    ['wifi_inventory', 'Driver bands can include disabled channels. Check the adapter inventory before assuming reception.'],
-    ['wifi_interface', 'Flags describe configuration. Check link counters for activity.'],
-    ['wifi_cache', 'Check the age of saved Wi-Fi results. They can miss nearby traffic.'],
-    ['wifi_survey', 'Channel noise and timing apply only to the reported channel. Check the Wi-Fi survey.'],
-    ['wifi_link', 'Link counters cover an association. Check retries alongside signal strength.'],
-    ['ble_cache', 'Check Bluetooth history for new signal readings.'],
-    ['ble_scanner', 'Check when Home Assistant last used a report from this scanner.'],
-    ['mesh_cache', 'Home Assistant checked for saved reports at the time shown. The readings may be older.'],
-    ['ha_signal', 'A sensor report can repeat an older reading. Check the source sensor.'],
-    ['radio_metrics', 'Link metrics do not identify a cause. Compare the report time with Events.'],
-    ['rf_power', 'Only the measured band is covered. Check Live spectrum for gaps.'],
-    ['rf_survey', 'A recording or sweep covers past intervals. Check Surveys for gaps.'],
+    ['wifi_inventory', 'The driver can list disabled channels. See Wi-Fi for channel counts.'],
+    ['wifi_interface', 'An interface can be up even when it’s idle.'],
+    ['wifi_cache', 'The time shown is for the cache check. Saved results can be older.'],
+    ['wifi_survey', 'Each reading covers one channel. Wi-Fi shows its frequency in MHz.'],
+    ['wifi_link', 'Compare retries with signal strength on the same connection.'],
+    ['ble_cache', 'See Bluetooth history for recent signal readings.'],
+    ['ble_scanner', 'The scanner check and the selected report can have different times.'],
+    ['mesh_cache', 'Home Assistant checked its cache at this time. Device readings can be older.'],
+    ['ha_signal', 'The source sensor can report the same reading again.'],
+    ['radio_metrics', 'Look for changes around this time in Events. Timing alone can’t explain a drop.'],
+    ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
+    ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
   function pathGuide(row) {
-    if (row.state === 'disabled') return 'This path is off. Review the integration options if needed.';
+    if (row.state === 'disabled') return 'You can review this setting in the integration options.';
     if (row.state === 'missing') return 'No report has arrived. Check the expected receiver and collector.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Observation was interrupted. Wait for the next local cache check.';
     if (row.state === 'stale') return 'This reading expired. Check when the source last reported.';
-    if (row.state === 'waiting') return 'Coverage is unknown. Wait for the first check or report.';
+    if (row.state === 'waiting') return 'The first check or report will appear here.';
     if (row.state === 'no_interface') return 'No interface is visible here. Check host access.';
     if (row.state === 'no_scanner' || row.state === 'not_setup') return 'Reception is unknown. Check Home Assistant Bluetooth.';
     if (row.kind === 'ble_scanner') {
@@ -93,9 +93,9 @@
       if (row.state === 'no_selected') return 'Another scanner may have heard the same device. This scanner could still be working.';
       if (auto) return auto;
     }
-    if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'Some interfaces are administratively down. Check existing host settings.';
-    if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Whole-radio timing is available under Wi-Fi. Interfaces can share the same radio.';
-    if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was reported. Check the Wi-Fi source for counters.';
+    if (row.kind === 'wifi_interface' && row.counts?.down > 0) return 'At least one interface is turned off in the host settings.';
+    if (row.kind === 'wifi_cache' && row.has_radio_times) return 'Wi-Fi shows totals for the whole radio, which several interfaces can share.';
+    if (row.kind === 'wifi_cache' && row.has_survey === false) return 'No channel survey was available at this check.';
     if (meshEntryGap(row)) {
       const states = entryStates(row);
       const has = key => states.some(([name]) => name === key);
@@ -115,7 +115,7 @@
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'Loaded entries do not establish radio reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
   }
-  const pathTime = new Map([['check', 'Checked'], ['report', 'Reported check'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'Received by Home Assistant'], ['cache_check', 'Cache checked']]);
+  const pathTime = new Map([['check', 'Checked'], ['report', 'Sender checked'], ['sample', 'Measured'], ['survey_end', 'Survey ended'], ['ha_report', 'Received by Home Assistant'], ['cache_check', 'Cache checked']]);
   const wifiPaths = new Map([['nl80211', 'Linux kernel'], ['iw', 'Linux iw']]);
   const scanStates = new Map([['scanning', 'Scanning at check'], ['not_scanning', 'Not scanning at check'], ['connecting', 'Paused while connecting']]);
   const bleModes = new Map([['active', 'Active'], ['passive', 'Passive'], ['auto', 'Auto']]);

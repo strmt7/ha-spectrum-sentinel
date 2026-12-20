@@ -3694,6 +3694,20 @@ test('compact receiver rows retain header associations and matching field labels
   }
 });
 
+test('Wi-Fi cache times identify who checked and do not date the saved results', async t => {
+  const local = { kind: 'wifi_cache', scope: 'core', state: 'reported', basis: 'check', at: empty.at };
+  const paths = pathView(local,
+    { ...local, scope: 'relay', source: 'Office', basis: 'report', at: empty.at - 12 },
+    { ...local, kind: 'wifi_survey' });
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const [core, relay, survey] = root.querySelector('#coverage-rows').children;
+  for (const row of [core, relay]) assert.match(row.querySelector('.path-guide').textContent, /Saved results can be older/);
+  assert.equal(core.cells[3].textContent, 'Checked just now');
+  assert.equal(relay.cells[3].textContent, 'Sender checked 12 s ago');
+  assert.match(survey.querySelector('.path-guide').textContent, /one channel/);
+});
+
 test('path guidance explains missing observations without another query', async t => {
   const paths = pathView(
     { kind: 'wifi_cache', scope: 'core', state: 'no_recent', has_survey: false },
@@ -3709,7 +3723,7 @@ test('path guidance explains missing observations without another query', async 
   const guides = [...root.querySelectorAll('#coverage-rows .path-guide')].map(node => node.textContent);
   assert.equal(guides.length, 6);
   assert.match(guides[0], /no channel survey/i);
-  assert.match(guides[1], /administratively down/i);
+  assert.match(guides[1], /interface is turned off in the host settings/i);
   assert.match(guides[2], /recording/i);
   assert.match(guides[3], /expired/i);
   assert.match(guides[4], /disabled/i);
