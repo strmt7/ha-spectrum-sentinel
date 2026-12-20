@@ -599,6 +599,14 @@
   }
   const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
+  function radioButton(report, includeLabel = false) {
+    const label = report.id + ' · ' + report.medium;
+    const button = element('button', includeLabel ? label : report.id);
+    button.type = 'button';
+    button.dataset.radioKey = report.key;
+    button.setAttribute('aria-label', 'View readings for ' + label);
+    return button;
+  }
   function radioReports(fmt, data) {
     if (!Array.isArray(data.radio_sources)) return [];
     const reports = [];
@@ -622,7 +630,8 @@
       if (fresh && !readings.length) continue;
       const timing = [age(row.measured_at, data.at)];
       if (hasWindow) timing.push((seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window');
-      reports.push({ id: row.id, medium: row.medium, fresh, channel, readings, timing });
+      reports.push({ id: row.id, medium: row.medium, measuredAt: row.measured_at,
+        key: row.id + '/' + row.medium, fresh, channel, readings, timing });
     }
     // The relay contract permits one aggregate per source. Never guess which duplicate to open.
     const ids = new Set();
@@ -1106,6 +1115,10 @@
         padding: 0; color: var(--wave); font-weight: 650; text-align: start; overflow-wrap: anywhere; }
       #radio-preview button::after { content: '→' / ''; }
       #radio-preview button:hover { text-decoration: underline; }
+      #coverage-rows button[data-radio-key] {
+        color: var(--wave); text-align: start; border: 0; padding: 0; overflow-wrap: anywhere;
+        text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
+      }
       #radio-rows tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; background: var(--wash); }
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
@@ -2287,9 +2300,15 @@
     return local?.length === 1 ? local[0].state : undefined;
   }
 
+  function receiverRows(report) {
+    if (report?.version !== 1 || !Array.isArray(report.rows)) return null;
+    const rows = report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope));
+    return report.rows.length && !rows.length ? null : rows;
+  }
+
   function observationModel(fmt, data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
-    const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
+    const paths = evidenceViewer ? receiverRows(data.receiver_paths) : null;
     const reports = evidenceViewer ? radioReports(fmt, data) : [];
     const radio = reports.filter(row => row.fresh);
     const mesh = paths?.filter(row => currentMesh(fmt, row)) ?? [];
@@ -3296,16 +3315,18 @@
       this.$('radio-toggle').addEventListener('click', ({ currentTarget }) => {
         if (!currentTarget.hidden) this.#showRadios(currentTarget.getAttribute('aria-expanded') !== 'true');
       });
-      this.$('radio-preview').addEventListener('click', event => {
-        const button = event.target.closest('button');
+      const openRadio = event => {
+        const button = event.target.closest('button[data-radio-key]');
         if (!button || button.closest('[hidden]')) return;
         const row = Array.from(this.$('radio-rows').children).find(item =>
-          item.hasAttribute('data-current-radio') && item.dataset.key === button.parentElement.dataset.key);
+          item.hasAttribute('data-current-radio') && item.dataset.key === button.dataset.radioKey);
         if (!row) return;
         this.#showPage('sources');
         row.focus({ preventScroll: true });
         row.scrollIntoView?.({ block: 'center' });
-      });
+      };
+      this.$('radio-preview').addEventListener('click', openRadio);
+      this.$('coverage-rows').addEventListener('click', openRadio);
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -3928,9 +3949,7 @@
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
-      this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
-        !this.#evidenceViewer ? 'Only administrators can view receiver reports.' :
-        online ? 'Home Assistant has no receiver reports to show.' : 'Receiver reports are unavailable.');
+      this.#receiverPaths(model.paths, model.radio, data.at, online);
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
@@ -4946,11 +4965,7 @@
       preview.hidden = !primary || !fresh.length;
       this.#radioItems(preview, preview.hidden ? [] : fresh, 'li', (item, report) => {
         if (!item.childElementCount) {
-          const label = report.id + ' · ' + report.medium;
-          const button = element('button', label);
-          button.type = 'button';
-          button.setAttribute('aria-label', 'View readings for ' + label);
-          item.append(button, element('small', ''), element('div', ''));
+          item.append(radioButton(report, true), element('small', ''), element('div', ''));
         }
         item.children[1].textContent = [...report.channel, ...report.timing].join(' · ');
         item.lastElementChild.replaceChildren(...report.readings.map(reading => element('span', reading.text)));
@@ -4985,7 +5000,7 @@
     #radioItems(container, reports, tag, update) {
       const existing = new Map(Array.from(container.children, item => [item.dataset.key, item]));
       const items = reports.map(report => {
-        const key = report.id + '/' + report.medium;
+        const key = report.key;
         const item = existing.get(key) ?? element(tag, '');
         item.dataset.key = key;
         update(item, report);
@@ -5366,12 +5381,16 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #receiverPaths(report, now, emptyText) {
+    #receiverPaths(paths, radio, now, online) {
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
-      const rows = report?.version === 1 && Array.isArray(report.rows)
-        ? report.rows.filter(row => row && pathKind.has(row.kind) && pathScope.has(row.scope)) : [];
+      const radioKey = table.contains(active) && active.dataset.radioKey;
+      const rows = paths ?? [];
+      const emptyText = !this.#evidenceViewer ? 'Only administrators can view receiver reports.'
+        : !online ? 'Receiver reports are unavailable.'
+        : !paths ? 'The panel couldn’t read the receiver list. Try Refresh.'
+        : 'No sources are listed in this table yet.';
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
       const headers = table.querySelectorAll('th');
@@ -5380,6 +5399,11 @@
         tr.dataset.pathKind = row.kind;
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         const source = element('td', label ?? pathScope.get(row.scope));
+        // A shared alias alone cannot identify a radio sample in this snapshot.
+        const match = row.kind === 'radio_metrics' && row.scope === 'relay' &&
+          row.state === 'reported' && row.basis === 'sample' && radio.find(report =>
+            report.id === row.source && report.medium === row.medium && report.measuredAt === row.at);
+        if (match) source.replaceChildren(radioButton(match));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         source.append(Object.assign(element('div', pathGuide(this.#fmt, row)), { className: 'muted path-guide' }));
         if (row.kind === 'mesh_cache') this.#appendMeshAction(source.lastElementChild, row);
@@ -5452,7 +5476,13 @@
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
-      if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
+      if (radioKey) {
+        const same = Array.from(table.querySelectorAll('button[data-radio-key]'))
+          .find(button => button.dataset.radioKey === radioKey && !button.closest('[hidden]'));
+        const target = same ?? (!rows.length ? empty : table.hidden ? this.$('path-filter') : table);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'nearest' });
+      } else if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();
       else if (rows.length && active === empty) table.focus({ preventScroll: true });
     }

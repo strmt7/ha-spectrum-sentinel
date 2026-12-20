@@ -1122,6 +1122,12 @@ empty results distinguish a match elsewhere from a search with no matches.
 The accessible name includes the report count. Hosted keyboard checks verify
 that four choices fit in two rows at 320 CSS pixels with 44 px tap targets.
 Each radio button has a [linked label](https://www.w3.org/WAI/tutorials/forms/labels/).
+Overview and Receiver reports share one check for supported rows. The
+[empty state](https://v10.carbondesignsystem.com/patterns/empty-states-pattern/)
+distinguishes an empty list from an unreadable one. A reported relay
+sample links to Radio readings only when its alias, medium and timestamp
+match a current report in the same snapshot. The hosted keyboard check
+filters five rows and opens the matching report without clearing the search.
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 

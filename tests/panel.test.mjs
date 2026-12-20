@@ -6344,12 +6344,80 @@ test('receiver paths clear on connection loss and return keyboard focus after a 
   assert.equal(root.activeElement, table);
 });
 
+test('receiver search opens only the radio sample with the same source, label, time and state', async t => {
+  const timers = controlTimers(t);
+  const sample = {id:'garden', medium:'sub-ghz', state:'fresh', measured_at:empty.at - 4, metrics:{rssi_dbm:-92}};
+  const path = {kind:'radio_metrics', scope:'relay', source:sample.id, medium:sample.medium,
+    state:'reported', basis:'sample', at:sample.measured_at};
+  let rows = [null, {...path, kind:'unknown'}, {...path, source:'garden-east'}, path];
+  let reports = [{...sample, id:'garden-east', metrics:{rssi_dbm:-77}}, sample];
+  const {root, requests, setViewer} = mount(t, () => ({...empty, receiver_paths:pathView(...rows), radio_sources:reports}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const actions = () => [...get('coverage-rows').querySelectorAll('tr:not([hidden]) button[data-radio-key]')];
+  get('tab-sources').click();
+  assert.equal(get('coverage-rows').childElementCount, 2);
+  assert.equal(actions().length, 2);
+  const search = get('path-filter');
+  search.value = 'garden-east sub-ghz';
+  search.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(actions().length, 1);
+  assert.equal(actions()[0].getAttribute('aria-label'), 'View readings for garden-east · sub-ghz');
+  actions()[0].click();
+  assert.equal(root.activeElement, get('radio-rows').firstElementChild);
+  assert.match(root.activeElement.textContent, /RSSI -77 dBm/);
+  assert.equal(search.value, 'garden-east sub-ghz');
+  assert.equal(requests.length, 1);
+  get('path-clear').click();
+  const old = actions()[1];
+  old.focus();
+  rows = [path, rows[2]];
+  await timers.advance(1);
+  assert.equal(root.activeElement, actions()[0]);
+  assert.equal(root.activeElement.textContent, 'garden');
+  for (const change of [{at:path.at-1},{medium:'other'},{basis:'report'},{state:'stale'},
+    {scope:'core'},{source:'unknown'},{kind:'rf_power'}]) {
+    rows = [{...path,...change}];
+    await timers.advance(1);
+    assert.equal(actions().length, 0);
+    assert.equal(root.activeElement, get('paths-table'));
+  }
+  old.click();
+  assert.equal(root.activeElement, get('paths-table'));
+  rows = [path];
+  reports = [{...sample,state:'stale'}];
+  await timers.advance(1);
+  assert.equal(actions().length, 0);
+  reports = [sample];
+  await timers.advance(1);
+  actions()[0].focus();
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(actions().length, 0);
+  assert.doesNotMatch(root.textContent, /garden|sub-ghz/);
+});
+
+test('receiver list distinguishes a valid empty table from unreadable rows while radio readings remain', async t => {
+  const timers = controlTimers(t);
+  let rows = [];
+  const {root} = mount(t, () => ({...empty, receiver_paths:pathView(...rows),
+    radio_sources:[{id:'desk',medium:'test',state:'fresh',measured_at:empty.at,metrics:{lqi:0}}]}));
+  await tick();
+  const status = root.querySelector('#paths-empty');
+  assert.match(status.textContent, /No sources are listed in this table/);
+  rows = [null, {kind:'unknown',scope:'core'}];
+  await timers.advance(1);
+  assert.match(status.textContent, /couldn’t read the receiver list/);
+  assert.match(root.querySelector('#radio-rows').textContent, /desk.*LQI 0/);
+  assert.ok(root.querySelector('#path-tools').hidden);
+});
+
 test('receiver paths do not treat an unknown schema as zero devices', async t => {
   const { root } = mount(t, () => ({ ...empty, receiver_paths: { version: 2, rows: [powerPath('unsupported', 4)] } }));
   await tick();
   assert.equal(root.querySelector('#paths-table').hidden, true);
   assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
-  assert.match(root.querySelector('#paths-empty').textContent, /no receiver reports to show/i);
+  assert.match(root.querySelector('#paths-empty').textContent, /couldn’t read the receiver list.*Refresh/i);
 });
 
 test('a snapshot deadline clears ages and permits a fresh retry that a late reply cannot replace', async t => {

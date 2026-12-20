@@ -3305,6 +3305,60 @@ return row.matches('tr[data-current-radio]') && row.cells[0].textContent === 'ga
         screenshot(root, session, 320, 1080)
     )
     print("PASS: expanded radio shortcuts and fourth report focus at 320 CSS pixels")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const rows = root.getElementById('coverage-rows');
+root.getElementById('path-filter').focus();
+return rows.children.length === 5 && !rows.firstElementChild.querySelector('button') &&
+  rows.querySelectorAll('button[data-radio-key]').length === 4;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("External radio reports disagree with the receiver list")
+    for key in "garden-east":
+        press_key(post, key)
+    press_key(post, "\ue004")  # Clear filter
+    press_key(post, "\ue004")  # Receiver reports region
+    press_key(post, "\ue004")  # Matching source
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const button = root.activeElement;
+const table = root.getElementById('paths-table');
+root.getElementById('coverage-title').scrollIntoView({block:'start', behavior:'instant'});
+return button.matches('button[data-radio-key]') && button.textContent === 'garden-east' &&
+  button.offsetHeight >= 44 && table.scrollWidth <= table.clientWidth + 1 &&
+  root.getElementById('path-count').textContent === '1 of 5 reports' &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Filtered radio source was clipped or unreachable")
+    (output / "external-filtered-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement.matches('tr[data-current-radio]') &&
+  root.activeElement.cells[0].textContent === 'garden-east' &&
+  root.getElementById('path-filter').value === 'garden-east';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Search missed the requested report or lost its filter")
+    print("PASS: keyboard search to matching external radio at 320 CSS pixels")
     for mode, shortcut, status, detail in (
         ("mesh-limit", "limit", "cache limit exceeded", "4,096 endpoints"),
         (

@@ -22,6 +22,15 @@ disappears, the group stays selected and shows zero until a report
 returns or you change the filter. If no reports match anywhere,
 try fewer words. Press Escape or select **Clear filter** to start over.
 
+For an external radio, select the underlined source name to open its
+readings. Your search stays in place. If the name is plain text, the
+panel couldn’t match that entry to a current report from the same
+source with the same radio label and measurement time.
+
+An empty list describes this table only. Other sections can still show
+readings. If the panel can’t read the list, select **Refresh** to request
+a new snapshot from Home Assistant.
+
 Shortcuts from Overview clear the filter only if it hides the report
 you want. The search runs locally. The panel doesn’t save what you type.
 
