@@ -923,6 +923,7 @@
       }
       #wifi-channel-bars details[open] summary > span:first-child::before { transform: rotate(45deg); }
       #wifi-channel-bars :is(summary:hover, details[open] summary) { color: var(--wave); }
+      #wifi-channel-bars details:not([open]) dl { display: none; }
       #wifi-channel-bars dl {
         grid-column: 1 / -1; margin: 0 0 10px; padding: 10px; background: var(--panel); border-radius: 6px;
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px;

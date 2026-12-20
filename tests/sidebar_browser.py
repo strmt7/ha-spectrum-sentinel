@@ -2621,30 +2621,32 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     for key, expanded in (("\ue007", True), ("\ue00d", False)):
         press_key(post, key)
-        if (
-            post(
-                "/execute/sync",
-                {
-                    "script": """
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
           const item = root.querySelector('#wifi-channel-bars details');
           const summary = item.querySelector('summary');
           const info = item.querySelector('dl');
           const box = info.getBoundingClientRect();
-          return root.activeElement === summary && item.open === arguments[0] &&
-            summary.offsetHeight >= 44 && summary.scrollWidth <= summary.clientWidth + 1 &&
-            (item.open ? box.height > 0 && box.bottom <= innerHeight && info.scrollWidth <= info.clientWidth + 1 &&
-              info.textContent.includes('9 in dBm · 2 scored') &&
-              /-68[.,]25 dBm/.test(info.textContent) && info.textContent.includes('72/100') : box.height === 0);
+          if (root.activeElement !== summary) return 'focus left the channel';
+          if (item.open !== arguments[0]) return 'wrong open state';
+          if (summary.offsetHeight < 44 || summary.scrollWidth > summary.clientWidth + 1)
+            return 'channel size ' + [summary.offsetHeight, summary.scrollWidth, summary.clientWidth];
+          if (!item.open) return box.height === 0 ? 'ok' : 'collapsed height ' + box.height;
+          if (!box.height || box.bottom > innerHeight || info.scrollWidth > info.clientWidth + 1)
+            return 'details bounds ' + [box.height, box.bottom, innerHeight, info.scrollWidth, info.clientWidth];
+          if (!info.textContent.includes('9 in dBm · 2 scored') ||
+              !/-68[.,]25 dBm/.test(info.textContent) || !info.textContent.includes('72/100'))
+            return 'missing mixed signal readings';
+          return 'ok';
         """,
-                    "args": [expanded],
-                },
-            )
-            is not True
-        ):
-            raise AssertionError(
-                "Wi-Fi channel disclosure lost focus, signal data or keyboard access"
-            )
+                "args": [expanded],
+            },
+        )
+        if result != "ok":
+            raise AssertionError(f"Wi-Fi channel expanded={expanded}: {result}")
         if expanded:
             (output / "wifi-channel-details-phone.png").write_bytes(
                 screenshot(root, session, 320, 1080)
