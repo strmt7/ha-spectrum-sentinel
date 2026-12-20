@@ -995,8 +995,18 @@
       meter::-webkit-meter-bar { background: var(--line); border: 0; border-radius: 4px; }
       meter::-webkit-meter-optimum-value { background: var(--wave); border-radius: 4px; }
       meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
-      :is(#wifi-band-viz, #overview-wifi-plot[data-kind="inventory"]) meter::-webkit-meter-optimum-value { background: var(--positive); }
-      :is(#wifi-band-viz, #overview-wifi-plot[data-kind="inventory"]) meter::-moz-meter-bar { background: var(--positive); }
+      .band-scale { position: relative; display: block; min-width: 0; }
+      .band-scale meter { display: block; appearance: none; height: .65rem; border: 0; background: transparent; }
+      .band-scale meter::-webkit-meter-bar { background: transparent; }
+      .band-scale meter::-webkit-meter-optimum-value { background: var(--positive); border-radius: 2px; }
+      .band-scale meter::-moz-meter-bar { background: var(--positive); border-radius: 2px; }
+      .band-scale i {
+        position: absolute; inset-block: 0; border-radius: 2px;
+        background: repeating-linear-gradient(120deg, var(--muted) 0 2px, transparent 2px 4px);
+      }
+      @media (forced-colors: active) {
+        .band-scale i { background: none; border: 1px dashed CanvasText; }
+      }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
       #scanner-summary { margin: 12px 0 0; font-size: .86rem; }
@@ -1194,7 +1204,7 @@
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
         #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-        :is(#wifi-channel-bars, #wifi-band-bars, #overview-wifi-plot, #wifi-busy-viz) meter {
+        .band-scale, :is(#wifi-channel-bars, #overview-wifi-plot, #wifi-busy-viz) meter {
           grid-column: 1 / -1; grid-row: 2;
         }
       }
@@ -1448,7 +1458,7 @@
             <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
-                Bars exclude disabled frequencies. Restrictions can overlap. A dash means the count is unknown.</figcaption>
+                <span id="wifi-band-key"></span> Restrictions can overlap. A dash means the count is unknown.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
@@ -1699,6 +1709,9 @@
 
   // Keep the count axis fixed across radios, views and filters.
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
+  const inventoryKeyText = rows => rows.some(row => row.disabled)
+    ? 'Stripes mark disabled frequencies. The count excludes them.'
+    : 'None of the frequencies shown are disabled.';
   function inventoryMeters(fmt, rows, max, { detailed = false, filtered = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
@@ -1708,7 +1721,20 @@
       const item = meterRow(filtered ? radio : label, count, max, detail);
       const meter = item.querySelector('meter');
       if (filtered) meter.setAttribute('aria-label', `${label}: ${detail}`);
-      meter.setAttribute('aria-valuetext', `${fmt.num(count)} frequencies, ${inventoryCounts(fmt, row)}`);
+      meter.setAttribute('aria-valuetext', `${fmt.num(count)} ${count === 1 ? 'frequency' : 'frequencies'}, ${inventoryCounts(fmt, row)}`);
+      const scale = element('span', '');
+      scale.className = 'band-scale';
+      meter.replaceWith(scale);
+      scale.append(meter);
+      // The unlisted part of the shared axis stays blank. Other driver
+      // restrictions can overlap, so they cannot be stacked here.
+      if (row.disabled) {
+        const disabled = element('i', '');
+        disabled.setAttribute('aria-hidden', 'true');
+        disabled.style.insetInlineStart = (100 * count / max) + '%';
+        disabled.style.width = (100 * row.disabled / max) + '%';
+        scale.append(disabled);
+      }
       if (detailed) item.append(element('span', driverLimits(fmt, row)));
       return item;
     });
@@ -2213,7 +2239,7 @@
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found', 'The band list shows which frequencies your adapter supports. It doesn’t tell you which ones are busy.', 'quiet'];
+    if (model.hasInventory) return ['Wi-Fi adapter found', 'These settings don’t show channel activity or tell you where you can transmit.', 'quiet'];
     if (data.receiver_health?.state === 'disabled') {
       return ['Receiver reports paused', 'External reports are off. Your sender may still be running.', 'quiet'];
     }
@@ -4404,8 +4430,9 @@
         kind = 'inventory';
         const max = inventoryScale(inventory);
         title = 'Wi-Fi bands';
-        note = 'Bars exclude disabled frequencies and share a scale from 0 to ' + this.#fmt.num(max) + '. They don’t show channel activity or permission to transmit.';
-        marks = inventoryMeters(this.#fmt, inventory.slice(0, 3), max);
+        const preview = inventory.slice(0, 3);
+        note = inventoryKeyText(preview) + ' Bars run from 0 to ' + this.#fmt.num(max) + ' frequencies.';
+        marks = inventoryMeters(this.#fmt, preview, max);
         if (inventory.length > 3) note += ' First three groups shown.';
       }
       plot.hidden = !marks.length;
@@ -4546,7 +4573,9 @@
       const maxBars = 12;
       this.$('wifi-band-viz').hidden = !bands.length;
       const max = inventoryScale(all);
-      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, bands.slice(0, maxBars), max, {
+      const shown = bands.slice(0, maxBars);
+      this.#text('wifi-band-key', shown.length ? inventoryKeyText(shown) : '');
+      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
         detailed: true, filtered: Boolean(this.#wifiBand),
       }));
       const title = `${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;

@@ -1597,6 +1597,18 @@ def check_wifi_focus(post, width):
         const filter = root.querySelector('#wifi-band-filter');
         filter.focus();
         const bars = [...root.querySelectorAll('#wifi-band-bars meter')];
+        for (const [index, meter] of bars.entries()) {
+          const disabled = [1, 0, 6][index];
+          const stripe = meter.nextElementSibling;
+          if (!disabled && !stripe) continue;
+          if (!stripe || !disabled) return next('Incorrect disabled segment');
+          const box = meter.getBoundingClientRect();
+          const rect = stripe.getBoundingClientRect();
+          if (Math.abs(rect.left - box.left - box.width * meter.value / 24) > 1 ||
+              Math.abs(rect.width - box.width * disabled / 24) > 1 ||
+              rect.height < 4 || !getComputedStyle(stripe).backgroundImage.includes('repeating-linear-gradient'))
+            return next('Wrong Wi-Fi band scale or pattern');
+        }
         next(root.activeElement === filter && bars.map(m => m.value).join() === '13,11,18' &&
           bars.every(m => m.max === 24) && filter.options.length === 3);
       })().catch(err => next(String(err)));
@@ -1621,7 +1633,9 @@ def check_wifi_focus(post, width):
       return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 25 && bounds.bottom <= innerHeight &&
         root.activeElement === filter && filter.value === '2.4 GHz' &&
         bars.map(m => m.value).join() === '13,11' && bars.every(m => m.max === 24) &&
-        bars.map(m => m.previousElementSibling.textContent).join() === 'Radio 0,Radio 8' &&
+        bars.map(m => m.closest('li').firstElementChild.textContent).join() === 'Radio 0,Radio 8' &&
+        !bars[1].nextElementSibling && bars[0].nextElementSibling &&
+        get('wifi-band-key').textContent.includes('disabled frequencies') &&
         bars.every(m => m.getAttribute('aria-label').startsWith('2.4 GHz · Radio ')) &&
         rows.children.length === 2 && !rows.textContent.includes('5 GHz') &&
         get('wifi-band-summary').textContent.includes('2.4 GHz') &&

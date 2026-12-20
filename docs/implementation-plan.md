@@ -1181,7 +1181,12 @@ Wi-Fi busy time and noise link directly to their contributing adapters.
 A single Wi-Fi source needs only a name. Keep the **Source** menu if the
 selected radio disappears so the user can choose the remaining radio.
 **Compare by band** keeps one zero-based count scale for Overview and
-Radio sources, including when a filter hides the largest row. The chart
+Radio sources, including when a filter hides the largest row. Bar length
+shows the number of frequencies the driver lists. A [striped segment](https://www.w3.org/WAI/WCAG21/Techniques/general/G111)
+marks disabled frequencies. The remaining axis stays blank. Radar and
+transmission restrictions can overlap, so they stay outside the
+[stacked bars](https://service-manual.ons.gov.uk/data-visualisation/chart-types/stacked-bar-charts).
+The chart
 comes before the antenna table so the Overview shortcut reveals the first
 reading alongside the focused heading. The UI
 distinguishes individual unmapped centers even if driver band IDs match.

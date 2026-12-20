@@ -2849,7 +2849,8 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   await tick();
   const overview = root.querySelector('#overview-wifi-plot');
   assert.equal(overview.hidden, false);
-  assert.match(overview.textContent, /Wi-Fi bands.*don’t show channel activity/i);
+  assert.match(overview.textContent, /Wi-Fi bands.*Stripes mark disabled frequencies.*0 to 8 frequencies/i);
+  assert.match(root.querySelector('#signal-detail').textContent, /don’t show channel activity.*transmit/);
   assert.equal(overview.querySelector('meter').value, 6);
   assert.equal(overview.querySelector('meter').max, 8);
   assert.equal(root.querySelector('#trend').childElementCount, 0);
@@ -2896,6 +2897,23 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   const get = id => root.getElementById(id);
   const meters = id => [...get(id).querySelectorAll('meter')].map(m => [m.value, m.max]);
   const all = [[13, 24], [11, 24], [18, 24]];
+  const checkSegments = (id, rows, max) => {
+    const scales = [...get(id).querySelectorAll('.band-scale')];
+    assert.equal(scales.length, rows.length);
+    for (const [i, scale] of scales.entries()) {
+      const meter = scale.querySelector('meter');
+      const stripes = scale.querySelector('i');
+      const { reported, disabled } = rows[i];
+      assert.equal(meter.value, reported - disabled);
+      assert.equal(meter.max, max);
+      assert.equal(Boolean(stripes), disabled > 0);
+      if (!stripes) continue;
+      assert.equal(stripes.getAttribute('aria-hidden'), 'true');
+      assert.ok(Math.abs(parseFloat(stripes.style.insetInlineStart) - 100 * meter.value / max) < .001);
+      assert.ok(Math.abs(parseFloat(stripes.style.width) - 100 * disabled / max) < .001);
+    }
+  };
+  checkSegments('overview-wifi-bars', hardware.bands, 24);
   assert.deepEqual(meters('overview-wifi-bars'), all);
   get('go-sources').click();
   await tick();
@@ -2912,6 +2930,7 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   assert.equal(requests.length, count);
   assert.equal(root.activeElement, filter);
   assert.deepEqual(meters('wifi-band-bars'), all.slice(0, 2));
+  checkSegments('wifi-band-bars', [a, b], 24);
   const labels = id => [...get(id).querySelectorAll('li > span:first-child')].map(el => el.textContent);
   assert.deepEqual(labels('wifi-band-bars'), ['Radio 0', 'Radio 7']);
   assert.deepEqual(labels('overview-wifi-bars'), ['2.4 GHz · Radio 0', '2.4 GHz · Radio 7', '5 GHz · Radio 0']);
@@ -2937,6 +2956,7 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   await timers.advance(1);
   select('Other band 17');
   assert.deepEqual(meters('wifi-band-bars'), [[0, 24]]);
+  checkSegments('wifi-band-bars', [hardware.bands[2]], 24);
   assert.ok(get('wifi-comparison').hidden);
   hardware.bands = [a, b, { ...c, band: 'Band 9', low_khz: 1300000, high_khz: 1300000, reported: 1, disabled: 0 },
     { ...c, band: 'Band 9', low_khz: 1300125, high_khz: 1300125, reported: 1, disabled: 0 }];
@@ -2958,6 +2978,8 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   assert.deepEqual(meters('wifi-band-bars'), []);
   assert.equal(filter.value, '');
   assert.equal(get('wifi-band-summary').textContent, '');
+  assert.equal(get('wifi-band-key').textContent, '');
+  assert.equal(get('wifi-band-bars').querySelector('.band-scale'), null);
   hardware.state = 'reported';
   await timers.advance(1);
   select(a.band);
@@ -3164,7 +3186,7 @@ test('shows driver frequencies even with an empty cache, without implying RF cov
   assert.match(root.querySelector('#wifi-empty').textContent, /No recent Wi-Fi results/i);
   assert.equal(root.querySelector('#wifi-table').hidden, true);
   assert.equal(root.querySelector('#rf-body').hidden, true);
-  assert.match(root.querySelector('#signal-detail').textContent, /frequencies your adapter supports.*busy/);
+  assert.match(root.querySelector('#signal-detail').textContent, /settings don’t show channel activity.*transmit/);
 });
 
 test('separates an unavailable hardware query from a zero-frequency assertion', async t => {
