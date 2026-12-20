@@ -740,14 +740,15 @@
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
       #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
-      .mesh-track { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
-      .mesh-track > span { color: var(--muted); text-align: right; }
-      .mesh-band { display: flex; gap: 2px; grid-column: 1 / -1; height: 20px; align-items: center; }
+      .mesh-track { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+      .mesh-track > span { color: var(--muted); overflow-wrap: anywhere; }
+      .mesh-band { display: flex; gap: 2px; flex-basis: 100%; min-width: 0; height: 20px; align-items: center; }
       .mesh-band i { flex: 1; background: var(--muted); height: 3px; border-radius: 2px; }
       .mesh-band i[data-state="reported"], .mesh-band i[data-state="loaded"] { background: var(--positive); height: 14px; }
       .mesh-band i[data-state="partial"] { background: var(--alert); height: 8px; }
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
-      #mesh-history input { width: 100%; margin: 8px 0; accent-color: var(--wave); }
+      #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
+      #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
       #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
       #wifi-link-status { overflow-wrap: anywhere; }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
@@ -1110,11 +1111,14 @@
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
         <h2 id="mesh-title">Mesh availability</h2>
-        <p class="muted subtle">Each mark is one cache check, oldest first. Tall marks show data or a loaded router entry. Short marks show partial coverage. Dashes show no reading.</p>
+        <p class="muted subtle">Each mark is one check, oldest first. Tall bars show reports or a loaded router integration. Short bars mean partial results. A dash means no reading.</p>
         <div id="mesh-tracks"></div>
-        <label for="mesh-cursor">Time of check</label>
-        <input id="mesh-cursor" type="range" min="0" max="0" step="1" value="0">
-        <output id="mesh-readout" for="mesh-cursor"></output>
+        <output id="mesh-readout" for="mesh-cursor" aria-live="off"></output>
+        <input id="mesh-cursor" aria-label="Time of mesh check" type="range" min="0" max="0" step="1" value="0">
+        <div class="history-time">
+          <button type="button" id="mesh-previous" disabled>Previous change</button>
+          <button type="button" id="mesh-latest" disabled>Show latest</button>
+        </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
         <h2 id="coverage-title" tabindex="-1">Receiver paths</h2><p class="muted subtle" id="paths-note" hidden></p>
@@ -2100,13 +2104,14 @@
     const rows = times.map(at => ({ at }));
     for (const [family] of meshFamilies) {
       const changes = history[family];
-      if (!Array.isArray(changes) || !changes.length || changes.length > rows.length) continue;
+      if (changes === undefined) continue;
+      if (!Array.isArray(changes) || !changes.length || changes.length > rows.length) return [];
       let next = 0;
       let state;
       for (const [i, row] of rows.entries()) {
         const change = changes[next];
         if (change && change[0] === i) {
-          if (!Array.isArray(change) || !pathState.has(change[1])) return [];
+          if (!Array.isArray(change) || change.length !== 2 || !pathState.has(change[1])) return [];
           state = change[1];
           next++;
         }
@@ -2116,6 +2121,98 @@
       if (next !== changes.length) return [];
     }
     return rows;
+  }
+
+  // The slider visits every check. Only the shortcut skips repeated states.
+  class MeshHistory {
+    #rows = [];
+    #tracks = [];
+    #at;
+    #previous = -1;
+
+    constructor(section) {
+      this.section = section;
+      this.control = section.querySelector('#mesh-cursor');
+      this.output = section.querySelector('#mesh-readout');
+      this.previous = section.querySelector('#mesh-previous');
+      this.latest = section.querySelector('#mesh-latest');
+      this.container = section.querySelector('#mesh-tracks');
+      this.control.addEventListener('input', () => this.#select(Number(this.control.value)));
+      this.previous.addEventListener('click', () => this.#select(this.#previous, true));
+      this.latest.addEventListener('click', () => this.#select(this.#rows.length - 1, true));
+    }
+
+    update(history) {
+      const rows = meshChecks(history);
+      const families = meshFamilies.filter(([key]) => rows.some(row => row[key] && row[key] !== 'not_configured'));
+      const visible = families.length > 0 && rows.length > 1;
+      this.section.hidden = !visible;
+      if (!visible) {
+        this.#rows = [];
+        this.#tracks = [];
+        this.#at = undefined;
+        this.#previous = -1;
+        this.container.replaceChildren();
+        this.control.max = this.control.value = '0';
+        this.control.removeAttribute('aria-valuetext');
+        this.latest.disabled = this.previous.disabled = true;
+        this.output.textContent = '';
+        return;
+      }
+      if (rows.length === this.#rows.length && rows.every((row, i) =>
+        row.at === this.#rows[i].at && meshFamilies.every(([key]) => row[key] === this.#rows[i][key]))) return;
+      this.#rows = rows;
+      this.control.max = String(rows.length - 1);
+      this.#tracks = families.map(([key, name]) => {
+        const track = element('div', '');
+        track.className = 'mesh-track';
+        const state = element('span', '');
+        const band = element('div', '');
+        band.className = 'mesh-band';
+        band.setAttribute('aria-hidden', 'true');
+        for (const row of rows) {
+          const mark = element('i', '');
+          mark.dataset.state = row[key];
+          band.append(mark);
+        }
+        track.append(element('strong', name), state, band);
+        return { key, name, track, state, band };
+      });
+      this.container.replaceChildren(...this.#tracks.map(item => item.track));
+      const pinned = rows.findIndex(row => row.at === this.#at);
+      this.#select(pinned < 0 ? rows.length - 1 : pinned);
+    }
+
+    #select(index, focus = false) {
+      const rows = this.#rows;
+      const row = rows[index];
+      if (!row) return;
+      const latest = index === rows.length - 1;
+      this.#at = latest ? undefined : row.at;
+      this.control.value = String(index);
+      if (focus) this.control.focus({ preventScroll: true });
+      this.#previous = -1;
+      for (let i = index - 1; i > 0; i--) {
+        if (this.#tracks.some(({ key }) => rows[i][key] !== rows[i - 1][key])) {
+          this.#previous = i;
+          break;
+        }
+      }
+      this.previous.disabled = this.#previous < 0;
+      this.latest.disabled = latest;
+      const time = `${latest ? 'Latest' : 'Selected'} · ${fmtTime(row.at)} · Check ${index + 1} of ${rows.length}`;
+      this.output.textContent = time;
+      const labels = [time];
+      for (const { key, name, state, band } of this.#tracks) {
+        band.querySelector('[data-selected]')?.removeAttribute('data-selected');
+        band.children[index].setAttribute('data-selected', '');
+        const current = pathState.get(row[key]);
+        const before = index && row[key] !== rows[index - 1][key] ? pathState.get(rows[index - 1][key]) : '';
+        state.textContent = before ? `${before} → ${current}` : current;
+        labels.push(name + ' ' + current + (before ? ', previously ' + before : ''));
+      }
+      this.control.setAttribute('aria-valuetext', labels.join(' · '));
+    }
   }
 
   class SpectrumPanel extends HTMLElement {
@@ -2156,8 +2253,7 @@
     #traceReference;
     #activity;
     #signals;
-    #meshAt;
-    #meshRows = [];
+    #meshHistory;
 
     constructor() {
       super();
@@ -2252,10 +2348,7 @@
         this.#wifiBand = event.target.value;
         this.#wifiBands(this.#data.wifi_hardware);
       });
-      this.$('mesh-cursor').addEventListener('input', event => {
-        this.#meshAt = this.#meshRows[Number(event.target.value)]?.at;
-        this.#drawMesh();
-      });
+      this.#meshHistory = new MeshHistory(this.$('mesh-history'));
       this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('review-close').addEventListener('click', () => {
@@ -2648,8 +2741,7 @@
       this.#text('ble-scanners', num(['fresh', 'waiting', 'no_scanner', 'partial'].includes(data.ble.state) ? data.ble.scanners : null));
       this.#text('ble-median', dbm(recent.median_dbm));
       this.#text('ble-peak', dbm(recent.strongest_dbm));
-      this.#meshRows = online && this.#evidenceViewer ? meshChecks(data.mesh_history) : [];
-      this.#drawMesh();
+      this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
@@ -2669,6 +2761,9 @@
     }
 
     #readingFocusTarget(focused) {
+      if (this.$('mesh-history').contains(focused)) {
+        return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
+      }
       if (this.$('ble-history').contains(focused)) {
         return this.$(this.$('ble-cursor').disabled ? 'ble-title' : 'ble-cursor');
       }
@@ -3595,50 +3690,6 @@
       }));
       if (!rows.length && (fromTable || lostReview)) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
-    }
-
-    #drawMesh() {
-      const rows = this.#meshRows;
-      const control = this.$('mesh-cursor');
-      const tracks = this.$('mesh-tracks');
-      const families = meshFamilies
-        .filter(([key]) => rows.some(row => pathState.has(row[key]) && row[key] !== 'not_configured'));
-      const visible = families.length > 0 && rows.length > 1;
-      this.$('mesh-history').hidden = !visible;
-      tracks.replaceChildren();
-      if (!visible) {
-        this.#meshAt = undefined;
-        control.max = control.value = '0';
-        control.removeAttribute('aria-valuetext');
-        this.#text('mesh-readout', '');
-        return;
-      }
-      const previous = rows.findIndex(row => row.at === this.#meshAt);
-      if (previous < 0) this.#meshAt = undefined;
-      const selected = previous < 0 ? rows.length - 1 : previous;
-      control.max = String(rows.length - 1);
-      control.value = String(selected);
-      const time = fmtTime(rows[selected].at);
-      const labels = [time];
-      for (const [key, name] of families) {
-        const track = element('div', '');
-        track.className = 'mesh-track';
-        const band = element('div', '');
-        band.className = 'mesh-band';
-        band.setAttribute('aria-hidden', 'true');
-        for (const [index, row] of rows.entries()) {
-          const mark = element('i', '');
-          if (pathState.has(row[key])) mark.dataset.state = row[key];
-          mark.toggleAttribute('data-selected', index === selected);
-          band.append(mark);
-        }
-        const state = pathState.get(rows[selected][key]) ?? 'Unknown';
-        labels.push(name + ' ' + state);
-        track.append(element('strong', name), element('span', state), band);
-        tracks.append(track);
-      }
-      control.setAttribute('aria-valuetext', labels.join(' · '));
-      this.#text('mesh-readout', time + ' · Check ' + (selected + 1) + ' of ' + rows.length);
     }
 
     #receiverPaths(report, now, emptyText) {

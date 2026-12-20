@@ -1004,7 +1004,14 @@ An observed first-use session remains open.
 The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
-Receiver paths only shows Wi-Fi and mesh explanations when those rows are present.
+The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
+**Mesh availability** keeps one mark per check. **Previous change** skips
+unchanged checks and compares all rows at the same time. **Show latest**
+and the end of the slider both resume live updates. The keyboard checks
+at 320 and 1360 CSS pixels cover both navigation and focus. See the
+[mesh chart guide](mesh-diagnostics.md#reading-the-availability-chart),
+[Grafana state timeline](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/state-timeline/)
+and [W3C seek slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/).
 The Bluetooth chart labels the latest check and historical selections.
 **Last reading** visits the most recent valid signal when the latest check
 is empty. **Show latest** resumes live updates without filling the gap.

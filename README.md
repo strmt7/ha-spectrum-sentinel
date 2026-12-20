@@ -119,6 +119,8 @@ existing sensors without opening a device or assuming what medium they observed.
 [Mesh diagnostics](docs/mesh-diagnostics.md) read existing ZHA Zigbee and
 Z-Wave JS caches, Matter's Thread/Wi-Fi/Ethernet diagnostic attributes, and
 Thread border-router integration state. They don't start new radio work.
+In **Radio sources → Mesh availability**, choose **Previous change** to
+see which rows changed together. **Show latest** follows new checks.
 
 See [release verification](docs/release-readiness.md) for reproducible source
 candidates and upgrade checks, and [security policy](SECURITY.md) for private

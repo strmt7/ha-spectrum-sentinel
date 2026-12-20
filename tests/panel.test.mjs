@@ -3873,6 +3873,79 @@ test('mesh availability follows the selected check until eviction and clears on 
   assert.equal(root.querySelector('#mesh-history').hidden, true);
 });
 
+test('mesh navigation skips repeated checks, groups simultaneous changes and resumes live updates', async t => {
+  const { advance } = controlTimers(t);
+  const at = Array.from({ length: 7 }, (_, i) => empty.at + i * 30);
+  const history = {
+    at, zigbee: [[0, 'reported'], [1, 'reported'], [2, 'partial'], [4, 'reported']],
+    zwave: [[0, 'no_data'], [4, 'reported']], thread_router: [[0, 'loaded']],
+  };
+  const { root, requests } = mount(t, () => ({ ...empty, mesh_history: history }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const control = get('mesh-cursor'), back = get('mesh-previous'), latest = get('mesh-latest');
+  const output = get('mesh-readout'), tracks = get('mesh-tracks');
+  const marks = [...tracks.querySelectorAll('i')];
+  assert.match(output.textContent, /^Latest .*Check 7 of 7$/);
+  assert.ok(latest.disabled);
+  back.focus();
+  back.click();
+  assert.equal(root.activeElement, control);
+  assert.equal(control.value, '4');
+  assert.match(output.textContent, /^Selected .*Check 5 of 7$/);
+  assert.match(tracks.textContent, /ZigbeePartial check → Reported.*Z-WaveNo readings reported → Reported/);
+  assert.match(control.getAttribute('aria-valuetext'), /Check 5 of 7.*Zigbee Reported, previously Partial check.*Z-Wave Reported, previously No readings reported/);
+  back.click();
+  assert.equal(control.value, '2');
+  assert.ok(back.disabled);
+  assert.equal(tracks.querySelectorAll('[data-selected]').length, 3);
+  assert.equal(requests.length, 1);
+  await advance(1);
+  assert.ok(marks.every((mark, i) => mark === tracks.querySelectorAll('i')[i]));
+  at.push(empty.at + 210);
+  await advance(1);
+  assert.equal(control.value, '2');
+  assert.match(output.textContent, /^Selected .*Check 3 of 8$/);
+  latest.focus();
+  latest.click();
+  assert.equal(root.activeElement, control);
+  assert.ok(latest.disabled);
+  assert.equal(control.value, '7');
+  at.push(empty.at + 240);
+  await advance(1);
+  assert.equal(control.value, '8');
+  back.click();
+  control.value = control.max;
+  control.dispatchEvent(new dom.window.Event('input'));
+  at.push(empty.at + 270);
+  await advance(1);
+  assert.equal(control.value, '9');
+  assert.match(output.textContent, /^Latest .*Check 10 of 10$/);
+  assert.equal(requests.length, 5);
+});
+
+test('mesh controls recover focus as changes expire and history disappears', async t => {
+  const { advance } = controlTimers(t);
+  let history = { at: [100, 130, 160], matter: [[0, 'not_loaded'], [1, 'reported']] };
+  const { root } = mount(t, () => ({ ...empty, mesh_history: history }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const back = get('mesh-previous'), control = get('mesh-cursor');
+  back.focus();
+  history = { at: [130, 160, 190], matter: [[0, 'reported']] };
+  await advance(1);
+  assert.ok(back.disabled);
+  assert.equal(root.activeElement, control);
+  assert.doesNotMatch(get('mesh-tracks').textContent, /→/);
+  history = undefined;
+  await advance(1);
+  assert.equal(root.activeElement, get('coverage-title'));
+  assert.ok(get('mesh-history').hidden);
+  assert.equal(get('mesh-readout').textContent, '');
+  assert.equal(control.hasAttribute('aria-valuetext'), false);
+  assert.ok(back.disabled && get('mesh-latest').disabled);
+});
+
 test('interrupted mesh checks clear the preview and chart together and recover on a new pass', async t => {
   const reading = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
     basis: 'cache_check', at: empty.at, source: 'Matter server 1', rssi_dbm: [-64, -64], channels: [6] };
@@ -3917,6 +3990,9 @@ test('mesh history rejects invalid transitions and excessive checks without stal
     { ...valid, zigbee: [[1, 'reported']] },
     { ...valid, zigbee: [[0, 'reported'], [0, 'partial']] },
     { ...valid, zigbee: [[0, 'private']] },
+    { ...valid, matter: [[0, 'reported', 'extra']] },
+    { ...valid, matter: [[0, 'reported'], [1, 'partial'], [2, 'reported']] },
+    { ...valid, matter: null },
     { ...valid, at: [empty.at, empty.at] },
     { ...valid, at: Array.from({ length: 41 }, (_, i) => empty.at - 40 + i) },
     undefined,

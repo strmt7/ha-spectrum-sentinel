@@ -58,8 +58,14 @@ them. See [entry states and guidance](evidence/mesh-setup/README.md).
 
 Under **Radio sources**, **Mesh availability** appears after two checks
 when at least one family was configured or had a check failure. Move the
-slider with the arrow keys to inspect each check. The cursor follows a
-selected time until it leaves the window. Each column represents one
+slider with the arrow keys to inspect each check. **Previous change** skips
+back to the last earlier check where at least one row changed. An arrow
+shows the previous and new states for every row that changed at that check.
+The first check has no earlier state to compare.
+
+An older selection stays at the same time until it leaves the chart.
+Choose **Show latest** or move the slider to the end to follow new checks
+as they arrive. Each column represents one
 check, so spacing does not measure elapsed time. The labels show the
 state at the selected time. A loaded Thread router entry only establishes
 that Home Assistant loaded the integration.

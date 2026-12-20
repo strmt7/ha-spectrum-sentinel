@@ -711,6 +711,45 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_mesh_changes(post, width):
+    """Start with the focused mesh slider and navigate changes using native keys."""
+    for expected, change in (
+        (32, "Zigbee Partial check, previously Reported"),
+        (17, "Z-Wave Reported, previously Not accessible"),
+        (39, "Latest"),
+    ):
+        press_key(post, "\ue004")  # Previous change
+        if expected == 39:
+            press_key(post, "\ue004")  # Show latest
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const slider = get('mesh-cursor'), section = get('mesh-history');
+          const [index, change] = arguments;
+          const marks = [...section.querySelectorAll('[data-selected]')];
+          const bounds = section.getBoundingClientRect();
+          return root.activeElement === slider && Number(slider.value) === index &&
+            slider.getAttribute('aria-valuetext').includes(change) &&
+            get('mesh-readout').textContent.startsWith(index === 39 ? 'Latest' : 'Selected') &&
+            section.textContent.includes('→') === (index !== 39) &&
+            get('mesh-latest').disabled === (index === 39) &&
+            marks.length === 4 && marks.every(mark => mark.parentElement.children[index] === mark) &&
+            bounds.top >= 25 && bounds.bottom <= innerHeight && section.scrollWidth <= section.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
+        """,
+                "args": [expected, change],
+            },
+        ):
+            raise AssertionError(
+                f"Mesh change {expected} lost selection, focus or layout at {width}px"
+            )
+    print(f"PASS: keyboard mesh changes and return to latest at {width} CSS pixels")
+
+
 def check_bluetooth_history(post, width):
     """Visit a real reading from an empty check and return to the gap."""
     if not post(
@@ -1652,6 +1691,10 @@ def exercise(root, session, output):
             },
         )
         if name == "wifi-desktop":
+            result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
+            if result != "ok":
+                raise AssertionError(result)
+            check_mesh_changes(post, width)
             check_bluetooth_history(post, width)
             check_receiver_warning(post, width)
             check_wifi_focus(post, width)
@@ -1770,6 +1813,11 @@ def exercise(root, session, output):
         screenshot(root, session, width, height)
     )
     print("PASS: mesh availability with 40 checks on phone at 125% root text")
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    (output / "mesh-change-phone.png").write_bytes(
+        screenshot(root, session, width, height)
+    )
 
     post(
         "/goog/cdp/execute",
@@ -1895,6 +1943,10 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
     check_wifi_focus(post, 320)
