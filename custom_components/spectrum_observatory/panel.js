@@ -1243,9 +1243,9 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Reloading the integration clears this list. Related reports overlap in time and frequency. They can’t tell you what caused the increase.</p>
+        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Related reports cover the same time and frequency as the increase. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Review an event before saving it. Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Choose Review event to see what’s in the file. Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
@@ -2147,6 +2147,8 @@
     return { ...spectrum, rise_hz: rise.frequency_hz, index };
   }
 
+  const traceIndex = (point, frame) => Math.round(point.x * (frame.values_db.length - 1));
+
   function buildEventPlot(section, frame) {
     const figure = element('figure', '');
     figure.className = 'chart-module';
@@ -2165,8 +2167,8 @@
     const slider = element('input', '');
     Object.assign(slider, { id: 'event-bin', type: 'range', min: '0',
       max: String(frame.values_db.length - 1), step: '1', value: String(frame.index) });
-    slider.setAttribute('aria-label', 'Frequency at detection');
-    const reset = element('button', 'Event frequency');
+    slider.setAttribute('aria-label', 'Inspect saved frequency');
+    const reset = element('button', 'Back to event frequency');
     reset.type = 'button';
     reset.id = 'event-reset';
     const controls = element('div', '');
@@ -2176,7 +2178,8 @@
     output.id = 'event-value';
     output.setAttribute('for', slider.id);
     output.setAttribute('aria-live', 'off');
-    figure.append(element('h4', 'Spectrum at detection'), chart, caption, controls, output);
+    figure.append(element('h4', 'Spectrum at detection'),
+      element('p', 'Select a point on the chart or move the slider to compare power levels.'), chart, caption, controls, output);
     section.append(figure);
     function inspect() {
       const index = Number(slider.value);
@@ -2186,11 +2189,21 @@
       cursor.setAttribute('x1', x);
       cursor.setAttribute('x2', x);
       const mean = frame.values_db[index], reference = frame.reference_db[index];
-      const text = mhz(frame.start_hz + index * frame.step_hz) + ' · mean ' + num(mean) + ' ' + frame.unit +
+      const offset = (index - frame.index) * frame.step_hz;
+      const location = offset === 0 ? 'event frequency'
+        : frequencyWidth(Math.abs(offset)) + (offset < 0 ? ' below' : ' above') + ' the event frequency';
+      const text = mhz(frame.start_hz + index * frame.step_hz) + ' (' + location + ') · mean ' + num(mean) + ' ' + frame.unit +
         ' · baseline ' + num(reference) + ' ' + frame.unit + baselineComparison(mean, reference);
       output.textContent = text;
       slider.setAttribute('aria-valuetext', text);
     }
+    chart.addEventListener('click', event => {
+      const point = plotPoint(event);
+      if (!point || !chart.isConnected) return;
+      slider.value = String(traceIndex(point, frame));
+      inspect();
+      slider.focus({ preventScroll: true });
+    });
     slider.addEventListener('input', inspect);
     reset.addEventListener('click', () => {
       slider.value = String(frame.index);
@@ -2201,7 +2214,7 @@
     return () => {
       if (width === chart.clientWidth) return;
       width = chart.clientWidth;
-      drawPowerTrace(chart, frame, frame.reference_db, null);
+      plotTarget(chart, drawPowerTrace(chart, frame, frame.reference_db, null));
       inspect();
     };
   }
@@ -2615,6 +2628,13 @@
       }
       this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
+      this.$('page-events').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+            this.$('review-close').hidden || !this.#inReview(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.$('review-close').click();
+      });
       this.$('review-close').addEventListener('click', () => {
         const id = this.#exportState?.id;
         const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
@@ -3827,9 +3847,9 @@
         const name = contextReasons.get(reason) ?? 'Unknown';
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
-      const detected = [...counts].map(([name, count]) => num(count) + ' × ' + name).join(' · ');
+      const detected = [...counts].map(([name, count]) => count === 1 ? name : name + ' (' + num(count) + ' reports)').join(' · ');
       const gap = boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
-        ? gapText(rise.missing_windows) : 'Gap count unknown';
+        ? (rise.missing_windows ? gapText(rise.missing_windows) : 'No gaps') : 'Gap count unknown';
       const power = Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
         ? num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
       const list = element('ul', '');
@@ -3860,10 +3880,15 @@
       if (spectrum) this.#drawEvent = buildEventPlot(section, spectrum);
       section.append(element('h4', 'When the increase was detected'), element('p', detected || 'No saved radio reports.'),
         element('h4', 'When you prepared the file'), element('p', utcStamp(file.exported_at)),
-        element('p', 'Each source shows a match or why its latest report didn’t match. Sources can share a radio. A match doesn’t explain the cause.'),
+        element('p', 'These are the latest reports from each source. Several sources may use the same radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
       section.hidden = false;
       this.#drawEvent?.();
+    }
+
+    #inReview(target) {
+      return target === this.$('evidence-save') || target === this.$('review-close') ||
+        this.$('context-review').contains(target);
     }
 
     #clearExport() {
@@ -3947,8 +3972,7 @@
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
       const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
-      const lostReview = clearExport && (active === this.$('evidence-save') ||
-        active === this.$('review-close') || this.$('context-review').contains(active));
+      const lostReview = clearExport && this.#inReview(active);
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
@@ -4411,7 +4435,7 @@
         report.value = String(row.at);
         bin.value = String(columnPeak(row.values_db, column, columns));
       } else {
-        bin.value = String(Math.round(point.x * (frame.values_db.length - 1)));
+        bin.value = String(traceIndex(point, frame));
       }
       this.#cursor();
       (waterfall ? report : bin).focus({ preventScroll: true });

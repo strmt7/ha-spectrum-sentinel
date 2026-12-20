@@ -709,7 +709,7 @@ requestAnimationFrame(() => {
     if not isinstance(position, list):
         raise AssertionError(f"{chart} target obscured at {width}px: {position}")
     x, y = position
-    pointer = "touch" if width == 320 else "mouse"
+    pointer = "touch" if width < 700 else "mouse"
     post(
         "/actions",
         {
@@ -728,6 +728,35 @@ requestAnimationFrame(() => {
         },
     )
     return pointer
+
+
+def check_event_pick(post, width):
+    """Inspect saved power without moving the original event marker."""
+    pointer = pick_chart(post, width, "event-trace", 6 / 16)
+    for index, distance, delta in [(6, "1 MHz", 9), (7, "500 kHz", 19)]:
+        if index == 7:
+            press_key(post, "\ue014")  # Right
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const slider = root.getElementById('event-bin');
+const chart = root.getElementById('event-trace');
+return [root.activeElement === slider, slider.value, slider.getAttribute('aria-valuetext'),
+  chart.querySelector('.hot').getAttribute('x1') !== chart.querySelector('.cursor').getAttribute('x1')];
+""",
+                "args": [],
+            },
+        )
+        if (
+            result[:2] != [True, str(index)]
+            or f"{distance} below the event frequency" not in result[2]
+            or f"{delta} dB above baseline" not in result[2]
+            or not result[3]
+        ):
+            raise AssertionError(f"Saved event {pointer} selection failed: {result}")
+    print(f"PASS: saved spectrum by {pointer} and keyboard at {width}px")
 
 
 def pick_history_time(post, width, chart, fraction, expected):
@@ -2246,6 +2275,23 @@ def exercise(root, session, output):
         else:
             (output / f"{name}.png").write_bytes(raw)
             print(f"PASS: {name} at {width}×{height}", flush=True)
+        if name == "event-review-desktop":
+            check_event_pick(post, width)
+            press_key(post, "\ue00c")  # Escape
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.querySelector('.prepare-evidence') &&
+  root.getElementById('context-review').hidden && !root.getElementById('evidence-save').hasAttribute('href');
+""",
+                    "args": [],
+                },
+            ):
+                raise AssertionError(
+                    "Escape did not close the event review and restore focus"
+                )
         if name == "spectrum-desktop":
             check_spectrum_picks(post, width)
             result = post("/execute/async", {"script": SURVEY, "args": [width]})
@@ -3072,6 +3118,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         },
     ):
         raise AssertionError("Keyboard selection missed the last event bin")
+    check_event_pick(post, width)
     press_key(post, "\ue004")
     press_key(post, "\ue007")  # Event frequency
     if not post(

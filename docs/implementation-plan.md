@@ -1109,8 +1109,12 @@ The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. **Close review**
 revokes the local download link and returns to the same event after a refresh.
-**Review event** plots the saved mean power and baseline. The keyboard
-exercise moves the cursor and returns to the event frequency.
+**Review event** keeps the event frequency fixed while you select another
+point by touch, mouse or keyboard. The distance from the event is in frequency
+units, while the power difference uses the saved baseline at the selected point.
+This follows the [reference marker convention](https://helpfiles.keysight.com/csg/89600B/Webhelp/Subsystems/gui/content/markers_position_markertype.htm).
+**Back to event frequency** resets the cursor. Escape inside the review closes
+it and returns focus to the originating row, following the [WAI disclosure example](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/).
 The phone capture also checks that the time controls fit on the first screen.
 When external reports are off, Surveys names the switch for administrators
 and clears setup instructions if the viewer loses admin access. Losing a selected receiver keeps
