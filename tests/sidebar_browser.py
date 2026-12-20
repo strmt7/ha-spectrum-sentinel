@@ -2607,6 +2607,49 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: mixed Wi-Fi signal scales at 320 CSS pixels and 125% root text")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const summary = root.querySelector('#wifi-channel-bars summary');
+      summary.focus();
+      summary.scrollIntoView({block:'center', behavior:'instant'});
+    """,
+            "args": [],
+        },
+    )
+    for key, expanded in (("\ue007", True), ("\ue00d", False)):
+        press_key(post, key)
+        if (
+            post(
+                "/execute/sync",
+                {
+                    "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const item = root.querySelector('#wifi-channel-bars details');
+          const summary = item.querySelector('summary');
+          const info = item.querySelector('dl');
+          const box = info.getBoundingClientRect();
+          return root.activeElement === summary && item.open === arguments[0] &&
+            summary.offsetHeight >= 44 && summary.scrollWidth <= summary.clientWidth + 1 &&
+            (item.open ? box.height > 0 && box.bottom <= innerHeight && info.scrollWidth <= info.clientWidth + 1 &&
+              info.textContent.includes('9 in dBm · 2 scored') &&
+              /-68[.,]25 dBm/.test(info.textContent) && info.textContent.includes('72/100') : box.height === 0);
+        """,
+                    "args": [expanded],
+                },
+            )
+            is not True
+        ):
+            raise AssertionError(
+                "Wi-Fi channel disclosure lost focus, signal data or keyboard access"
+            )
+        if expanded:
+            (output / "wifi-channel-details-phone.png").write_bytes(
+                screenshot(root, session, 320, 1080)
+            )
+    print("PASS: keyboard channel details at 320 CSS pixels")
     for scan, name in ((False, "wifi-airtime"), (True, "wifi-channel-scan")):
         result = post("/execute/async", {"script": WIFI_AIRTIME, "args": [scan]})
         if result != "ok":

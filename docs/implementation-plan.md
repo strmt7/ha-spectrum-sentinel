@@ -1024,6 +1024,10 @@ For channels with both dBm and scores out of 100, the access point count
 shows how many contributed to each scale. Each channel has a
 [row header](https://www.w3.org/WAI/tutorials/tables/two-headers/).
 On narrow screens the statistics stack under the channel name.
+Expand any bar to read the same measurements in place. The
+[disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+stays open across ranking changes for the same source and frequency.
+Switching sources or losing a reading clears its expansion.
 
 Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
 as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).

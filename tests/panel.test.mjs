@@ -2210,6 +2210,47 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('Expanded Wi-Fi channels follow the frequency through new rankings and expire with their source', async t => {
+  const { poll } = controlTimers(t);
+  const local = structuredClone(live.wifi_sources[0]);
+  const channels = local.interfaces[0].channels;
+  channels.push({ ...channels[0], band: 'Other', channel: null, frequency_mhz: 915.005, count: 3 });
+  const relay = { ...structuredClone(local), id: 'relay' };
+  const data = { ...empty, wifi_sources: [local, relay] };
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const bars = root.getElementById('wifi-channel-bars');
+  const first = bars.querySelector('summary');
+  assert.match(first.textContent, /915[.,]005 MHz/);
+  first.parentNode.open = true;
+  first.focus();
+  channels[1].count = 1;
+  channels[1].median_dbm = -63.25;
+  poll();
+  await tick();
+  assert.equal(root.activeElement, first);
+  assert.equal(bars.lastElementChild.querySelector('summary'), first);
+  assert.equal(first.parentNode.open, true);
+  assert.match(first.nextElementSibling.textContent, /-63[.,]25 dBm/);
+  assert.equal(bars.querySelector('details').open, false);
+  channels.pop();
+  poll();
+  await tick();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.doesNotMatch(bars.textContent, /915/);
+  bars.querySelector('details').open = true;
+  const select = root.getElementById('wifi-select');
+  select.value = 'relay:wifi0';
+  select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));
+  assert.ok([...bars.querySelectorAll('details')].every(item => !item.open));
+  bars.querySelector('summary').focus();
+  relay.state = 'stale';
+  poll();
+  await tick();
+  assert.equal(root.activeElement.id, 'wifi-empty');
+  assert.equal(bars.childElementCount, 0);
+});
+
 test('Wi-Fi focus follows a disappearing reading without taking over visible controls', async t => {
   const { poll } = controlTimers(t);
   const local = live.wifi_sources[0];

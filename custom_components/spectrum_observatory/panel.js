@@ -911,6 +911,25 @@
       }
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
       #wifi-band-bars li > span:last-child { grid-column: 1 / -1; color: var(--muted); }
+      #wifi-channel-bars li { padding: 0; }
+      #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+      #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
+      #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
+      #wifi-channel-bars summary::-webkit-details-marker { display: none; }
+      #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
+      #wifi-channel-bars summary > span:first-child::before {
+        content: ""; flex: none; width: .42rem; height: .42rem; border: solid var(--wave);
+        border-width: 0 2px 2px 0; transform: rotate(-45deg);
+      }
+      #wifi-channel-bars details[open] summary > span:first-child::before { transform: rotate(45deg); }
+      #wifi-channel-bars :is(summary:hover, details[open] summary) { color: var(--wave); }
+      #wifi-channel-bars dl {
+        grid-column: 1 / -1; margin: 0 0 10px; padding: 10px; background: var(--panel); border-radius: 6px;
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px;
+        overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+      }
+      #wifi-channel-bars dt { color: var(--muted); }
+      #wifi-channel-bars dd { margin: 0; text-align: end; }
       #wifi-band-control { margin-top: 12px; }
       #wifi-hardware-title { scroll-margin-block-start: 4rem; }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
@@ -1281,7 +1300,7 @@
           </figure>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
-            <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Access point counts don’t tell you how busy a channel is or how strong the signals are.</p></div></figcaption>
+            <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores only if they come from the same adapter.</p>
@@ -1569,8 +1588,10 @@
       return item;
     });
   }
+  const channelName = (fmt, row) => row.band + ' · ' +
+    (row.channel == null ? fmt.fine(row.frequency_mhz) + ' MHz' : 'Channel ' + row.channel);
   const channelMeter = (fmt, row, maximum) => meterRow(
-    `${row.band} · ${row.channel == null ? fmt.mhz(row.frequency_mhz * 1e6) : `Channel ${row.channel}`}`,
+    channelName(fmt, row),
     row.count, maximum, `${fmt.num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
   );
   function wifiBusy(fmt, survey) {
@@ -1792,10 +1813,23 @@
       Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
   }
 
+  function channelSignals(fmt, row) {
+    const relative = relativeSignal(row);
+    const split = relative && relative.count < row.count
+      ? fmt.num(row.count - relative.count) + ' in dBm · ' + fmt.num(relative.count) + ' scored' : '';
+    const values = [['Median', 'median'], ['Strongest', 'strongest']].map(([label, metric]) => {
+      const absolute = row[metric + '_dbm'];
+      const readings = [];
+      if (Number.isFinite(absolute)) readings.push(fmt.metricNumber(absolute) + ' dBm');
+      if (relative) readings.push(fmt.num(relative[metric]) + '/100');
+      return [label, readings.length ? readings : ['—']];
+    });
+    return { split, values };
+  }
+
   function wifiChannelRow(fmt, row) {
     const tr = element('tr', '');
-    const channel = row.channel == null ? fmt.fine(row.frequency_mhz) + ' MHz' : 'Channel ' + row.channel;
-    const heading = element('th', row.band + ' · ' + channel);
+    const heading = element('th', channelName(fmt, row));
     heading.scope = 'row';
     tr.append(heading);
     const cell = (label, text) => {
@@ -1806,20 +1840,17 @@
       tr.append(td);
       return value;
     };
-    const relative = relativeSignal(row);
+    const { split, values } = channelSignals(fmt, row);
     const total = cell('Access points', fmt.num(row.count));
-    if (relative && relative.count < row.count) {
-      const split = element('div', fmt.num(row.count - relative.count) + ' in dBm · ' + fmt.num(relative.count) + ' scored');
-      split.className = 'muted';
-      total.after(split);
+    if (split) {
+      const note = element('div', split);
+      note.className = 'muted';
+      total.after(note);
     }
-    const signal = (label, metric) => {
-      const absolute = row[metric + '_dbm'];
-      const value = cell(label, Number.isFinite(absolute) ? fmt.metricNumber(absolute) + ' dBm' : relative ? '' : '—');
-      if (relative) value.append(element('div', fmt.num(relative[metric]) + '/100'));
-    };
-    signal('Median', 'median');
-    signal('Strongest', 'strongest');
+    for (const [label, [first, second]] of values) {
+      const value = cell(label, first);
+      if (second) value.append(element('div', second));
+    }
     return tr;
   }
 
@@ -3752,10 +3783,50 @@
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
+      this.#text('wifi-channel-chart-note', (rows.length > 12 ? 'Showing the 12 channels with the most access points. The table lists them all. ' : '') +
+        'Each bar counts access points. Expand a channel to see signal strength.');
+      this.#channelBars(observed?.key, top);
       this.$('wifi-channel-viz').hidden = !top.length;
-      this.#text('wifi-channel-chart-note', rows.length > 12 ? 'The chart shows the 12 channels with the most access points in the saved scan. The table lists them all.' : 'Access point counts don’t tell you how busy a channel is or how strong the signals are.');
-      this.$('wifi-channel-bars').replaceChildren(...top.map(row => channelMeter(this.#fmt, row, top[0].count)));
       this.$('wifi-rows').replaceChildren(...rows.map(row => wifiChannelRow(this.#fmt, row)));
+    }
+
+    #channelBars(source, rows) {
+      const list = this.$('wifi-channel-bars');
+      const focused = this.shadowRoot.activeElement;
+      const hadFocus = list.contains(focused);
+      // A new report can reorder the bars without changing which channels are open.
+      const previous = new Map(Array.from(list.children, item => [item.dataset.frequency, item]));
+      const sameSource = list.dataset.source === source;
+      list.dataset.source = source ?? '';
+      const items = rows.map(row => {
+        const key = String(row.frequency_mhz);
+        const mark = channelMeter(this.#fmt, row, rows[0].count);
+        const item = (sameSource && previous.get(key)) || element('li', '');
+        item.dataset.frequency = key;
+        if (!item.firstElementChild) {
+          const details = element('details', '');
+          details.append(element('summary', ''), element('dl', ''));
+          item.append(details);
+        }
+        mark.querySelector('meter').setAttribute('aria-hidden', 'true');
+        item.querySelector('summary').replaceChildren(...mark.children);
+        const { split, values } = channelSignals(this.#fmt, row);
+        if (split) values.unshift(['Access points', [split]]);
+        item.querySelector('dl').replaceChildren(...values.flatMap(([label, readings]) => {
+          const value = element('dd', '');
+          value.append(...readings.map(text => element('div', text)));
+          return [element('dt', label), value];
+        }));
+        return item;
+      });
+      if (items.length !== list.children.length || items.some((item, index) => item !== list.children[index])) {
+        list.replaceChildren(...items);
+        if (hadFocus) {
+          const target = list.contains(focused) ? focused : this.$(rows.length ? 'wifi-title' : 'wifi-empty');
+          target.focus({ preventScroll: true });
+          target.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
     }
 
     #noisePreview(adapters) {
