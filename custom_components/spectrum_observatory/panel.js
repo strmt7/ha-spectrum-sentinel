@@ -896,6 +896,8 @@
         #wifi-rows :is(th, td) { padding: .2rem .25rem; border: 0; overflow-wrap: anywhere; }
         #wifi-rows td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .5rem; }
         #wifi-rows td::before { content: attr(data-label) / ""; text-align: start; color: var(--muted); }
+        #wifi-rows td:first-of-type { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+        #wifi-rows .muted { grid-column: 1 / -1; }
       }
       .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
@@ -1282,7 +1284,7 @@
             <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted">Access point counts don’t tell you how busy a channel is or how strong the signals are.</p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
-          <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores out of 100 only on the same adapter.</p>
+          <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores only if they come from the same adapter.</p>
           <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
             <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Access points</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
@@ -1809,7 +1811,7 @@
     if (relative && relative.count < row.count) {
       const split = element('div', fmt.num(row.count - relative.count) + ' in dBm · ' + fmt.num(relative.count) + ' scored');
       split.className = 'muted';
-      total.append(split);
+      total.after(split);
     }
     const signal = (label, metric) => {
       const absolute = row[metric + '_dbm'];

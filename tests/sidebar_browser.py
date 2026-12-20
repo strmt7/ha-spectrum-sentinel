@@ -1525,7 +1525,16 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const rows = [...root.querySelectorAll('#wifi-rows tr')];
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  const split = rows[1]?.querySelector('.muted');
+  const count = rows[0]?.cells[1];
+  const singleLine = el => {
+    if (!el) return false;
+    const style = getComputedStyle(el);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    return el.clientHeight <= parseFloat(style.lineHeight) + padding + 1;
+  };
   if (root.activeElement !== table || rows.length !== 6 || !fits(table) || !fits(document.documentElement) ||
+      !singleLine(split) || !singleLine(count) ||
       !rows.every(row => [...row.cells].every(fits)) ||
       getComputedStyle(rows[1].cells[2], '::before').content.indexOf('Median') === -1 ||
       rows[1].cells[3].getBoundingClientRect().bottom > table.getBoundingClientRect().bottom + 1)
