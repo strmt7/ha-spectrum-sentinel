@@ -4515,14 +4515,20 @@ test('radio return follows the Overview control across refreshes and respects ma
   assert.equal(requests.length, 1);
   rows.reverse();
   await timers.advance(1);
+  const marked = () => [...get('radio-rows').querySelectorAll('[aria-current="true"]')];
+  assert.deepEqual(marked(), [get('radio-rows').firstElementChild]);
+  get('radio-help').querySelector('summary').focus();
+  assert.match(marked()[0].textContent, /west/);
   const escape = new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true});
   root.activeElement.dispatchEvent(escape);
+  assert.equal(marked().length, 0);
   assert.ok(escape.defaultPrevented);
   assert.equal(root.activeElement, west);
   assert.equal(get('radio-toggle').getAttribute('aria-expanded'), 'true');
   west.click();
   rows.shift();
   await timers.advance(1);
+  assert.equal(marked().length, 0);
   back.click();
   assert.equal(root.activeElement, get('go-sources'));
   get('go-sources').click();
@@ -4565,6 +4571,7 @@ test('return to radio search restores a visible match or falls back to the origi
   await timers.advance(1);
   back.click();
   assert.equal(root.activeElement.textContent, 'garden');
+  assert.equal(get('radio-rows').querySelector('[aria-current]'), null);
   assert.equal(root.activeElement.closest('tr'), get('coverage-rows').lastElementChild);
   root.activeElement.click();
   radios[0].metrics.rssi_dbm = -75;

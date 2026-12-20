@@ -1135,7 +1135,10 @@ The [return button](https://design-system.service.gov.uk/components/back-link/)
 and Escape restore [keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 to the original source after a refresh, or to the search field if the
 source no longer matches. The 320 px browser check covers both the
-expanded Overview list and filtered receiver reports.
+expanded Overview list and filtered receiver reports. Only the opened
+source is [marked as current](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current)
+while the user reads the guide. The mark follows the source through
+reordering and clears on return, removal or a manual tab change.
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 

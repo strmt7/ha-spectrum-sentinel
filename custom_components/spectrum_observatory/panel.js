@@ -599,6 +599,10 @@
   }
   const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
+  function visibleRadioButton(container, key) {
+    return Array.from(container.querySelectorAll('button[data-radio-key]'))
+      .find(button => button.dataset.radioKey === key && !button.closest('[hidden]'));
+  }
   function radioButton(report, includeLabel = false) {
     const label = report.id + ' · ' + report.medium;
     const button = element('button', includeLabel ? label : report.id);
@@ -1120,7 +1124,8 @@
         color: var(--wave); text-align: start; border: 0; padding: 0; overflow-wrap: anywhere;
         text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
       }
-      #radio-rows tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; background: var(--wash); }
+      #radio-rows tr[aria-current] { background: var(--wash); box-shadow: inset 3px 0 var(--wave); }
+      #radio-rows tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; box-shadow: none; }
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
@@ -3331,6 +3336,7 @@
         if (!row) return;
         this.#showPage('sources');
         this.#rememberRadioOrigin(event.currentTarget.id, button.dataset.radioKey);
+        row.setAttribute('aria-current', 'true');
         row.focus({ preventScroll: true });
         row.scrollIntoView?.({ block: 'center' });
       };
@@ -4225,6 +4231,8 @@
     }
 
     #clearRadioOrigin() {
+      if (!this.#radioOrigin) return;
+      this.$('radio-rows').querySelector('[aria-current]')?.removeAttribute('aria-current');
       this.#radioOrigin = undefined;
       this.$('radio-back').hidden = true;
     }
@@ -4236,8 +4244,7 @@
       else this.#showPage('overview');
       // Polling replaces search rows. Resolve the original source again, never its position.
       const origin = this.$(id);
-      let target = key ? Array.from(origin.querySelectorAll('button[data-radio-key]'))
-        .find(button => button.dataset.radioKey === key && !button.closest('[hidden]'))
+      let target = key ? visibleRadioButton(origin, key)
         : id === 'overview-radio' ? origin.querySelector('button') : origin;
       if (!target || target.closest('[hidden]')) {
         target = id === 'coverage-rows'
@@ -5544,8 +5551,7 @@
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
       if (radioKey) {
-        const same = Array.from(table.querySelectorAll('button[data-radio-key]'))
-          .find(button => button.dataset.radioKey === radioKey && !button.closest('[hidden]'));
+        const same = visibleRadioButton(table, radioKey);
         const target = same ?? (!rows.length ? empty : table.hidden ? this.$('path-filter') : table);
         target.focus({ preventScroll: true });
         target.scrollIntoView?.({ block: 'nearest' });

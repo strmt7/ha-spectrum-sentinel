@@ -3383,7 +3383,10 @@ return root.activeElement.matches('tr[data-current-radio]') &&
             "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const back = root.getElementById('radio-back');
-return root.activeElement === back && back.textContent === 'Back to results' &&
+const current = root.querySelectorAll('#radio-rows [aria-current="true"]');
+return current.length === 1 && current[0].cells[0].textContent === 'garden-east' &&
+  getComputedStyle(current[0]).boxShadow !== 'none' &&
+  root.activeElement === back && back.textContent === 'Back to results' &&
   back.offsetHeight >= 44 && back.scrollWidth <= back.clientWidth + 1;
 """,
             "args": [],
@@ -3400,7 +3403,8 @@ return root.activeElement === back && back.textContent === 'Back to results' &&
             "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const button = root.activeElement;
-return button === root.querySelector('#coverage-rows tr:not([hidden]) button') &&
+return !root.querySelector('#radio-rows [aria-current]') &&
+  button === root.querySelector('#coverage-rows tr:not([hidden]) button') &&
   button.textContent === 'garden-east' && root.getElementById('path-filter').value === 'garden -89' &&
   button.getBoundingClientRect().top >= 24 && button.getBoundingClientRect().bottom <= innerHeight;
 """,
