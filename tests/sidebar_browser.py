@@ -2212,10 +2212,18 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 root.querySelector('#go-sources').click();
 const target = root.querySelector('[data-current-mesh]');
 const box = target.getBoundingClientRect();
-return root.activeElement.id === 'paths-table' && target.textContent.includes('Beacons received 47')
+const lines = [...target.querySelectorAll('.matter-readings .node-reading')];
+const aligned = lines.every(line => {
+  const reading = document.createRange();
+  reading.selectNodeContents(line.firstChild);
+  const count = line.querySelector('small').getBoundingClientRect();
+  return reading.getClientRects().length === 1 && reading.getBoundingClientRect().right <= count.left &&
+    Math.abs(count.right - line.getBoundingClientRect().right) < 1;
+});
+return aligned && root.activeElement.id === 'paths-table' && target.textContent.includes('Beacons received 47')
   && target.textContent.includes('Wi-Fi 802.11ax 1 node')
-  && target.querySelectorAll('.matter-readings .node-reading').length === 6
-  && [...target.querySelectorAll('.node-reading')].every(el => el.scrollWidth <= el.clientWidth + 1)
+  && lines.length === 6
+  && lines.every(el => el.scrollWidth <= el.clientWidth + 1)
   && box.bottom > 0 && box.top < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
 """
 

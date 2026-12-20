@@ -833,7 +833,7 @@
       #mesh-preview > li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
-      .node-reading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .5rem; }
+      .node-reading { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: baseline; column-gap: .5rem; text-wrap: pretty; }
       .node-reading small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
       #mesh-preview dl { margin: 0; font-variant-numeric: tabular-nums; }
       #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
@@ -1314,8 +1314,9 @@
           content: attr(data-label) / ""; position: absolute; inset-inline-start: .25rem;
           font-weight: 650; color: var(--muted);
         }
-        #coverage-rows td:first-child { font-weight: 650; padding-inline-start: .25rem; }
-        #coverage-rows td:first-child::before { position: static; display: inline-block; min-width: var(--label-width); }
+        #coverage-rows td:first-child { font-weight: 650; }
+        #coverage-rows :is(td:first-child, td.matter-evidence) { padding-inline-start: .25rem; }
+        #coverage-rows :is(td:first-child, td.matter-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
@@ -5595,6 +5596,7 @@
               list.className = 'matter-readings';
               list.setAttribute('role', 'list');
               appendMeshReadings(list, readings);
+              evidence.classList.add('matter-evidence');
               evidence.append(list);
             }
           } else detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row), ...controllerSettings(this.#fmt, row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
