@@ -5288,7 +5288,7 @@ test('event chart follows the archived measurements through live updates and cle
   const calls = requests.length;
   const slider = get('event-bin');
   assert.equal(slider.value, '0');
-  assert.match(slider.getAttribute('aria-valuetext'), /mean -43 dBFS.*baseline -67 dBFS.*24 dB above/);
+  assert.match(slider.getAttribute('aria-valuetext'), /24 dB above baseline.*event frequency.*Mean -43 dBFS.*Baseline -67 dBFS/);
   const chart = get('event-trace');
   assert.ok(chart.querySelector('.reference'));
   const position = name => chart.querySelector(name).getAttribute('x1');
@@ -5305,7 +5305,8 @@ test('event chart follows the archived measurements through live updates and cle
   assert.equal(slider.value, '1');
   assert.match(slider.getAttribute('aria-valuetext'), /above the event frequency/);
   assert.notEqual(position('.cursor'), position('.hot'));
-  assert.match(get('event-value').textContent, /mean -41 dBFS.*26 dB above/);
+  assert.equal(get('event-value').querySelector('strong').textContent, '26 dB above baseline');
+  assert.match(get('event-value').textContent, /Mean -41 dBFS.*Baseline -67 dBFS/);
   assert.equal(requests.length, calls);
   slider.focus();
   await timers.advance(1);
@@ -5426,7 +5427,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   await tick();
   assert.equal(requests.length, 2);
   assert.equal(review.hidden, false);
-  assert.match(review.textContent, /-41 dBFS.*No gaps.*When the increase was detected.*Frequency range incomplete.*When you prepared the file/);
+  assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*When you opened this review/);
   assert.match(review.textContent, /Received after detection.*UTC.*999[.,]5.*Busy 0%/);
   assert.match(review.textContent, /Band unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);

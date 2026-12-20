@@ -456,7 +456,7 @@
     ['expired', 'Report expired'],
     ['future_end', 'Report ends after the review time'],
     ['unknown_window', 'No reported time window'],
-    ['unknown_band', 'Frequency range incomplete'],
+    ['unknown_band', 'Incomplete frequency range'],
     ['outside_window', 'Rise outside the time window'],
     ['outside_band', 'Event frequency outside the channel'],
   ]);
@@ -851,7 +851,9 @@
       .event-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block: 8px; }
       #event-bin { flex: 1 1 9rem; min-width: 0; margin: 0; min-height: 44px; }
       #event-reset { font-size: .85rem; }
-      #event-value { font-size: .9rem; font-variant-numeric: tabular-nums; }
+      #event-value { display: grid; gap: 3px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+      #event-value strong { font-size: 1rem; }
+      #event-value .levels { display: flex; flex-wrap: wrap; gap: 2px 16px; }
       @container (max-width: 56rem) {
         #rises-table thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -1243,9 +1245,9 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Related reports cover the same time and frequency as the increase. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
+        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Related reports overlap in time and frequency. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Choose Review event to see what’s in the file. Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
@@ -1259,7 +1261,7 @@
               <th role="columnheader" scope="col" id="rise-source">Receiver</th>
               <th role="columnheader" scope="col" id="rise-delta">Largest rise</th>
               <th role="columnheader" scope="col" id="rise-frequency">Frequency</th>
-              <th role="columnheader" scope="col" id="rise-coverage">Receiver status at the time</th>
+              <th role="columnheader" scope="col" id="rise-coverage">Receiver status</th>
               <th role="columnheader" scope="col" id="rise-context">Related reports</th>
               <th role="columnheader" scope="col" id="evidence-column" hidden>Evidence</th>
             </tr></thead>
@@ -1929,12 +1931,12 @@
       ? values : null;
   }
 
-  function baselineComparison(mean, reference) {
+  function baselineComparison(mean, reference, prefix = ' · ') {
     if (!Number.isFinite(mean) || !Number.isFinite(reference)) return '';
     const delta = mean - reference;
-    if (!delta) return ' · at baseline';
+    if (!delta) return prefix + 'at baseline';
     const amount = Math.abs(delta) < .1 ? 'less than ' + num(.1) : num(Math.abs(delta));
-    return ` · ${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
+    return `${prefix}${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
   }
 
   const baselineReasons = new Map([
@@ -2179,7 +2181,7 @@
     output.setAttribute('for', slider.id);
     output.setAttribute('aria-live', 'off');
     figure.append(element('h4', 'Spectrum at detection'),
-      element('p', 'Select a point on the chart or move the slider to compare power levels.'), chart, caption, controls, output);
+      element('p', 'Use the chart or slider to compare frequencies.'), chart, caption, controls, output);
     section.append(figure);
     function inspect() {
       const index = Number(slider.value);
@@ -2192,10 +2194,14 @@
       const offset = (index - frame.index) * frame.step_hz;
       const location = offset === 0 ? 'event frequency'
         : frequencyWidth(Math.abs(offset)) + (offset < 0 ? ' below' : ' above') + ' the event frequency';
-      const text = mhz(frame.start_hz + index * frame.step_hz) + ' (' + location + ') · mean ' + num(mean) + ' ' + frame.unit +
-        ' · baseline ' + num(reference) + ' ' + frame.unit + baselineComparison(mean, reference);
-      output.textContent = text;
-      slider.setAttribute('aria-valuetext', text);
+      const frequency = mhz(frame.start_hz + index * frame.step_hz) + ' (' + location + ')';
+      const levels = element('span', '');
+      levels.className = 'levels muted';
+      levels.append(element('span', 'Mean ' + num(mean) + ' ' + frame.unit),
+        ' ', element('span', 'Baseline ' + num(reference) + ' ' + frame.unit));
+      output.replaceChildren(element('strong', baselineComparison(mean, reference, '')), ' ',
+        element('span', frequency), ' ', levels);
+      slider.setAttribute('aria-valuetext', output.textContent);
     }
     chart.addEventListener('click', event => {
       const point = plotPoint(event);
@@ -3878,9 +3884,9 @@
         element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap));
       const spectrum = eventSpectrum(file);
       if (spectrum) this.#drawEvent = buildEventPlot(section, spectrum);
-      section.append(element('h4', 'When the increase was detected'), element('p', detected || 'No saved radio reports.'),
-        element('h4', 'When you prepared the file'), element('p', utcStamp(file.exported_at)),
-        element('p', 'These are the latest reports from each source. Several sources may use the same radio.'),
+      section.append(element('h4', 'At detection'), element('p', detected || 'No saved radio reports.'),
+        element('h4', 'When you opened this review'), element('p', utcStamp(file.exported_at)),
+        element('p', 'Each source shows its latest report. Some sources share a radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
       section.hidden = false;
       this.#drawEvent?.();
@@ -3983,7 +3989,7 @@
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at]);
-        const coverage = { fault: 'Receiver missing', reporting: 'Expected receivers reporting', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
+        const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
         tr.append(...[eventTime(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
         const cell = element('td', reports.length ? '' : 'No matching reports saved');

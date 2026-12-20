@@ -3119,6 +3119,9 @@ return root.activeElement === root.getElementById('sweep-bin') &&
     ):
         raise AssertionError("Keyboard selection missed the last event bin")
     check_event_pick(post, width)
+    (output / "review-selected-phone.png").write_bytes(
+        screenshot(root, session, width, height)
+    )
     press_key(post, "\ue004")
     press_key(post, "\ue007")  # Event frequency
     if not post(
