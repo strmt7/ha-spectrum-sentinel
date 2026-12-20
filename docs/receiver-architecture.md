@@ -331,7 +331,7 @@ transmitter's intent or a burglary.
 1. **Now:** Keep existing observers and collectors working. Exercise selection
    with synthetic new providers, denied grants, stale and replugged routes,
    frequency gaps, hardware blocks and aliased busy domains.
-2. **Read-only runtime:** The [Receiver paths](receiver-paths.md) view projects
+2. **Read-only runtime:** The [Receiver reports](receiver-paths.md) view projects
    existing input kinds, source scope, freshness and availability without
    opening an adapter or interpreting inventory as coverage. It is not a
    provider registry or an authorization source for the planner.

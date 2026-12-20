@@ -418,7 +418,7 @@ and loss and recovery of a reading. Physical qualification remains separate.
 ### PATH-1: Explain what can actually be observed
 
 **Integration and UX, after MESH-1.** Extend the existing
-[Receiver paths](receiver-paths.md), not a parallel device registry.
+[Receiver reports](receiver-paths.md), not a parallel device registry.
 A path is a source plus evidence type. Do not count aliases and different
 views of the same cache as independent hardware.
 
@@ -1091,9 +1091,9 @@ The [sensor comparison](ha-signal-strength.md) follows the
 It shows three reports initially and up to eight on request. The keyboard
 test checks both Enter and Space, focus and a common scale. At 320 CSS
 pixels each bar sits below its label so the sensor number stays with its name. The chart and
-Receiver paths apply the same checks to aliases, dBm values and report times.
+Receiver reports apply the same checks to aliases, dBm values and report times.
 
-[Receiver paths](mesh-diagnostics.md#checking-setup) separates saved readings
+[Receiver reports](mesh-diagnostics.md#checking-setup) separate saved readings
 from the [Home Assistant entry state](https://contributors.home-assistant.io/core/integrations/config-entries/).
 Both setup shortcuts lead to confirmed errors before pending retries.
 Confirmed setup, migration and unload failures and disconnected servers
@@ -1107,13 +1107,18 @@ the table names each failure and marks only its line when other entries
 are retrying. Exercise C checks that the failure and the available signal
 stay in their respective columns at 125% text size.
 
-[Receiver paths](receiver-paths.md#find-a-report) filters the current rows
+The [Receiver reports](receiver-paths.md#find-a-report) search runs
 locally. Its placement follows the [Carbon table guidance](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines).
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
 The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)
 starts with all rows and combines one source type with the search terms.
+As in [Home Assistant tables](https://www.home-assistant.io/docs/organizing/tables/),
+changing the filter narrows the current list. Each source shows the number
+of reports matching the search across the whole list. Following [Carbon’s
+search guidance](https://v10.carbondesignsystem.com/patterns/search-pattern/),
+empty results distinguish a match elsewhere from a search with no matches.
 Each radio button has a [linked label](https://www.w3.org/WAI/tutorials/forms/labels/).
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
@@ -1176,7 +1181,7 @@ and the inverse screen transform. Using a completed click keeps the chart usable
 [without dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
 and allows [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html).
 
-The **Receiver paths** section explains Wi-Fi and mesh below the filter
+The **Receiver reports** section explains Wi-Fi and mesh below the filter
 only when the corresponding rows are visible.
 **View mesh history** opens the time slider from Overview when history is available.
 **Mesh availability** keeps one mark per check. Select a position on

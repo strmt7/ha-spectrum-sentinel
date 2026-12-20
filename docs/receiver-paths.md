@@ -1,32 +1,29 @@
-# Receiver paths
+# Receiver reports
 
-The administrator's sidebar lists the evidence available to the integration.
-A path is one existing source and one kind of data, not a physical adapter or
-an installation instruction. The same collector alias may appear on several
-rows. Home Assistant Bluetooth is an aggregate of the existing HA cache,
-not an inventory of the host's Bluetooth hardware.
+As an administrator, open **Radio sources → Receiver reports** to see
+what each source last reported. A receiver can appear more than once.
+For example, one Wi-Fi adapter can report both connection statistics and
+a channel survey. The Bluetooth summary combines saved reports from Home
+Assistant. It can’t tell you how many adapters are plugged in.
 
 ## Find a report
 
-In **Radio sources**, scroll to **Receiver paths**. If you have several
-types of sources, choose one to narrow the list. For example, choose
-**Bluetooth** and search for `auto active` to find scanners with both
-words in their settings. Choose **All** to keep your search and see
-matches across all sources.
+Search by name, reading or status. For example, `ZHA failed` finds
+reports with both words. Searching for `wifi` also finds “Wi-Fi”.
+The search skips help text and changing ages.
 
-You can search by name, reading or status. For example, `ZHA failed` finds rows that
-contain both words. `wifi` also matches “Wi-Fi”. The count is for rows,
-so a single receiver can account for several matches.
+If you have several types of sources, choose one to narrow the list.
+The numbers beside the names show how many reports match your search
+in each group. Choose **All** to see matches across sources without
+retyping your search.
 
-The filter uses the current table and stays in place as reports change.
-If the last report of the selected type disappears, the list stays empty
-until another arrives or you change the filter.
-The filter skips advice and elapsed times, so a report getting a second older
-won’t change the results.
-**No matching rows** means the filter found nothing. Press Escape or
-select **Clear filter** to see everything. An Overview shortcut clears
-the filter if it would hide the requested row. Filtering sends no request
-and the panel does not save the search.
+Reports update while you search. If the last report in your group
+disappears, the group stays selected and shows zero until a report
+returns or you change the filter. If no reports match anywhere,
+try fewer words. Press Escape or select **Clear filter** to start over.
+
+Shortcuts from Overview clear the filter only if it hides the report
+you want. The search runs locally. The panel doesn’t save what you type.
 
 **Type** tells you what the source reports. **Status** tells you whether a
 report is available. The note under the source explains what the reading

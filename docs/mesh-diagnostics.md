@@ -1,7 +1,7 @@
 # Passive mesh diagnostics
 
 Enable **Read existing Zigbee, Z-Wave, Matter and Thread diagnostics** in
-Spectrum Observatory (on by default). The administrator's **Receiver paths**
+Spectrum Observatory (on by default). The administrator's **Receiver reports**
 table reads only integrations that Home Assistant has already loaded:
 
 - **Zigbee (ZHA)** shows cached RSSI in dBm and link quality (LQI).
@@ -48,8 +48,8 @@ who transmitted anything.
 ### Checking setup
 
 If no device readings are available, **Integration status** can show
-what Home Assistant has loaded. **Check setup** opens the corresponding
-Receiver paths row. If you see **Check integration errors** under Mesh
+what Home Assistant has loaded. **Check setup** opens the matching
+row in **Receiver reports**. If you see **Check integration errors** under Mesh
 networks, use it to jump to the first error. Both shortcuts prioritize a
 setup, migration or unload problem over a scheduled retry.
 
@@ -88,7 +88,7 @@ that Home Assistant loaded the integration.
 
 Multiple transports from one Matter server share a single history row.
 Mixed bridge results and incomplete entry coverage show as partial.
-Use **Receiver paths** for the latest per-bridge detail. History stores
+Use **Receiver reports** for the latest per-bridge detail. History stores
 only check times and family states. It holds up to 40 checks over 20
 minutes in memory. A 75-second gap, a backward elapsed clock or a wall
 clock change exceeding two seconds relative to elapsed time starts a new
@@ -96,7 +96,7 @@ window. Disabling mesh diagnostics clears the chart on reload.
 
 ### When observation is interrupted
 
-After a detected host suspend, Receiver paths shows one stale row each
+After a detected host suspend, the Receiver reports table shows one stale row each
 for Zigbee, Z-Wave, Matter and the Thread router. The previous values,
 server aliases and transport breakdown disappear along with the chart.
 The panel leaves the check age blank because a paused clock cannot

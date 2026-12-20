@@ -1120,6 +1120,7 @@
       #path-groups { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 0; margin: 0 0 6px; border: 0; }
       #path-groups label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
         padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+      #path-groups span { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--muted); }
       #path-groups input { margin: 0; accent-color: var(--wave); }
       #path-groups label:has(:checked) { border-color: var(--wave); background: color-mix(in srgb, var(--wave) 9%, var(--panel)); }
       #path-groups label:has(:focus-visible) { outline: 2px solid var(--wave); outline-offset: 2px; }
@@ -1609,7 +1610,7 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title" tabindex="-1">Receiver paths</h2>
+        <h2 id="coverage-title" tabindex="-1">Receiver reports</h2>
         <div id="path-tools" hidden>
           <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
           <label for="path-filter">Search reports</label>
@@ -1621,7 +1622,7 @@
           </div>
         </div>
         <p class="muted subtle" id="paths-note" hidden></p>
-        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver paths…</p>
+        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
         <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
           <table role="table">
             <thead role="rowgroup"><tr role="row">
@@ -3184,7 +3185,7 @@
 
   class SpectrumPanel extends HTMLElement {
     #hass;
-    #pathKinds = new Set();
+    #pathCounts = new Map();
     #fmt = new PanelFormat();
     #data;
     #active;
@@ -3310,9 +3311,10 @@
         const input = Object.assign(document.createElement('input'), {
           type: 'radio', name: 'path-kind', value, checked: !value, id: 'path-kind-' + groups.childElementCount,
         });
-        const label = element('label', value || 'All');
+        const label = element('label', (value || 'All') + ' ');
         label.htmlFor = input.id;
         label.prepend(input);
+        label.append(element('span', ''));
         groups.append(label);
       }
       groups.addEventListener('change', () => this.#filterPaths(true));
@@ -3877,8 +3879,8 @@
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
-        !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
-        online ? 'Home Assistant didn’t report any receiver paths.' : 'Receiver paths are unavailable.');
+        !this.#evidenceViewer ? 'Only administrators can view receiver reports.' :
+        online ? 'Home Assistant has no receiver reports to show.' : 'Receiver reports are unavailable.');
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
@@ -5206,33 +5208,47 @@
         filter.value = '';
         groups.querySelector('input').checked = true;
       }
-      const kinds = pathGroups.get(groups.querySelector(':checked').value);
+      const selected = groups.querySelector(':checked').value;
+      const kinds = pathGroups.get(selected);
+      const terms = pathSearchText(filter.value).split(/\s+/).filter(Boolean);
+      const matches = terms.length ? new Map() : this.#pathCounts;
+      let total = terms.length ? 0 : rows.length;
+      // Count matches before narrowing by source so people can see where else to look.
+      if (kinds || terms.length || resetScroll) {
+        for (const row of rows) {
+          const kind = row.dataset.pathKind;
+          const found = !terms.length || pathMatches(row, terms);
+          if (terms.length && found) {
+            matches.set(kind, (matches.get(kind) ?? 0) + 1);
+            total++;
+          }
+          const hidden = !found || (!!kinds && !kinds.includes(kind));
+          if (row.hidden !== hidden) row.hidden = hidden;
+        }
+      }
       let choices = 0;
+      let count = total;
       for (const input of groups.querySelectorAll('input')) {
-        // Keep the selected type visible if its last report disappears.
         const group = pathGroups.get(input.value);
-        const hide = !input.checked && !!group && !group.some(kind => this.#pathKinds.has(kind));
+        const size = group ? group.reduce((sum, kind) => sum + (matches.get(kind) ?? 0), 0) : total;
+        if (input.checked) count = size;
+        // A selected source stays available through a temporary loss of reports.
+        const hide = !input.checked && !!group && !group.some(kind => this.#pathCounts.has(kind));
         input.disabled = hide;
         input.parentElement.hidden = hide;
+        const badge = input.parentElement.lastElementChild;
+        const number = hide || !rows.length ? '' : this.#fmt.num(size);
+        if (badge.textContent !== number) badge.textContent = number;
         if (!hide && input.value) choices++;
       }
       groups.hidden = !kinds && choices < 2;
       if (groups.hidden && groups.contains(this.shadowRoot.activeElement)) filter.focus();
-      const terms = pathSearchText(filter.value).split(/\s+/).filter(Boolean);
-      let count = rows.length;
-      // Freshly rendered rows are visible already. Skip the walk on unfiltered polls.
-      if (kinds || terms.length || resetScroll) {
-        for (const row of rows) {
-          const hidden = (kinds && !kinds.includes(row.dataset.pathKind)) || (terms.length > 0 && !pathMatches(row, terms));
-          if (hidden) count--;
-          if (row.hidden !== hidden) row.hidden = hidden;
-        }
-      }
       this.$('path-tools').hidden = !rows.length;
       this.$('path-clear').hidden = !filter.value && !kinds;
-      this.#text('path-count', !rows.length ? '' : !count ? 'No matching rows'
-        : (kinds || terms.length) && rows.length > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(rows.length) + ' rows'
-        : this.#fmt.num(count) + (count === 1 ? ' row' : ' rows'));
+      const reports = n => this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
+      this.#text('path-count', !rows.length ? '' : !total ? 'No reports match. Try a different search.'
+        : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
+        : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
@@ -5328,7 +5344,8 @@
         labelTableRow(tr, headers);
         return tr;
       }));
-      this.#pathKinds = new Set(rows.map(row => row.kind));
+      this.#pathCounts.clear();
+      for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
       if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();

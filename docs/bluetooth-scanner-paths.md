@@ -1,6 +1,6 @@
 # Bluetooth scanner diagnostics
 
-The administrator's **Receiver paths** table distinguishes a scanner that
+The administrator's **Receiver reports** table distinguishes a scanner that
 Home Assistant has registered from one that supplied an eligible recent entry
 in Home Assistant's Bluetooth cache. Home Assistant exposes both connectable
 and non-connectable registered scanners through its read-only inspection
@@ -151,7 +151,7 @@ In **Radio sources → Bluetooth nearby**, administrators can see how many
 scanners Home Assistant registers as able to connect. The count appears
 only for a complete, current list with a boolean `connectable` flag on
 every scanner. If one flag is unknown, the other scanners keep their
-individual labels in **Receiver paths**. A stale check hides the flags.
+individual labels in **Receiver reports**. A stale check hides the flags.
 Older integrations can omit the field. The general advertiser count and
 signal history continue to work without it.
 
@@ -178,7 +178,7 @@ These checks do not qualify physical adapters or establish connection success.
 
 ## Cached advertiser TX power
 
-In **Radio sources → Receiver paths**, **Received signal** is what the scanner
+In **Radio sources → Receiver reports**, **Received signal** is what the scanner
 heard. **Device TX power** is the transmit power the other device reported
 in a Bluetooth advertisement. **Report received** shows how long ago Home
 Assistant received the selected report. The saved power may be older.
@@ -244,7 +244,7 @@ were scanning, Overview distinguishes recent cache entries from ongoing
 scanning. The check neither changes the observation window nor starts
 a scan. Scanning status alone does not establish reception.
 
-The administrator's **Receiver paths** rows have an optional `scan_state`.
+The administrator's **Receiver reports** rows have an optional `scan_state`.
 
 | Code | Evidence at the last check |
 | --- | --- |
@@ -274,7 +274,7 @@ cover partial attribution, viewer changes and an idle roster with recent records
 
 ## Signal at the newest selected time
 
-In **Receiver paths**, an administrator can see the RSSI in dBm next to the
+In **Receiver reports**, an administrator can see the RSSI in dBm next to the
 age of a scanner's newest eligible Home Assistant record. If multiple
 selected records have that same timestamp, the strongest usable value
 wins regardless of iteration order. A newer placeholder (0 or −127)

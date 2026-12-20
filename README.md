@@ -92,7 +92,7 @@ host broker could wake or scan an explicitly dedicated receiver. The included
 reference planner is an offline proof; it does not change the integration's
 passive behavior.
 
-The [Receiver paths](docs/receiver-paths.md) table shows what each input
+The [Receiver reports](docs/receiver-paths.md) table shows what each input
 actually reported and when. Use it to distinguish a visible driver or empty
 cache from a current sample, stale relay, or receiver that never reported.
 On Linux, it also shows whether visible Wi-Fi interfaces are administratively
@@ -112,7 +112,7 @@ still includes earlier reports. If the latest check has no new signal,
 choose **Last reading** to see the most recent signal in the chart.
 **Show latest** returns to the newest check, even when it’s a gap.
 
-In **Radio sources → Receiver paths**, a Bluetooth scanner can also show
+In **Radio sources → Receiver reports**, a Bluetooth scanner can also show
 **Cached advertiser TX power**. This optional value describes what the
 remote device advertised. Its update time is unknown. Use the separate
 received signal reading for RSSI. Neither value measures spectrum power.

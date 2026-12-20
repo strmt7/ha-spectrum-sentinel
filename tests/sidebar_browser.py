@@ -1401,6 +1401,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const rows = [...root.querySelectorAll('#coverage-rows tr:not([hidden])')];
 return root.activeElement === root.querySelector('#path-groups input:checked') &&
   root.activeElement.value === 'Bluetooth' && rows.length === 2 &&
+  root.activeElement.parentElement.querySelector('span').textContent === '2' &&
   rows.every(row => row.dataset.pathKind === 'ble_scanner');
 """,
             "args": [],
@@ -1417,7 +1418,10 @@ return root.activeElement === root.querySelector('#path-groups input:checked') &
                 "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
-if (root.activeElement !== get('path-filter') ||
+const counts = [...get('path-groups').querySelectorAll('input:enabled')].map(input =>
+  input.parentElement.querySelector('span').textContent).join(',');
+if (counts !== ({5:'5,2,2,1', 2:'2,2,0,0', 0:'0,0,0,0'})[arguments[0]] ||
+    root.activeElement !== get('path-filter') ||
     get('path-tools').scrollWidth > get('path-tools').clientWidth + 1 ||
     get('paths-note').hidden !== (arguments[0] !== 5) ||
     get('paths-table').hidden !== (arguments[0] === 0)) return -1;

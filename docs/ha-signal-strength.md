@@ -6,7 +6,7 @@ the same scale. The numbers in labels such as **HA signal 1** match those
 in **Radio sources** while the observer is running. They are temporary
 labels that keep your entity names private.
 
-**Signal strength** in Receiver paths shows values already reported to
+**Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read
 existing Home Assistant signal-strength sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
