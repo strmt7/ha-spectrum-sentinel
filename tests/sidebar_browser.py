@@ -1782,7 +1782,10 @@ def exercise(root, session, output):
                 "script": """
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
           const select = root.getElementById('wifi-select');
-          return root.activeElement === select && select.value === 'Home Assistant:Radio 1' &&
+          const title = root.getElementById('wifi-title');
+          const box = title.getBoundingClientRect();
+          return root.activeElement === title && box.height > 0 && box.top >= 40 && box.bottom <= innerHeight &&
+            root.getElementById('wifi-control').hidden && select.value === 'Home Assistant:Radio 1' &&
             !root.getElementById('wifi-table').hidden && root.getElementById('wifi-empty').hidden &&
             root.getElementById('wifi-observer').textContent === 'Home Assistant / Radio 1';
         """,
