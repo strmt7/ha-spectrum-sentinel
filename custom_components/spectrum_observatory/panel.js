@@ -965,7 +965,8 @@
       #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
       #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
-      #wifi-channel-bars summary:focus-visible { outline-offset: 0; }
+      #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
+      #wifi-current-results { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -1398,6 +1399,7 @@
             <p id="wifi-interval" class="muted subtle" hidden></p>
             <div id="wifi-noise" hidden><span id="wifi-noise-label"></span><span id="wifi-noise-value" class="numeric"></span></div>
             <p id="wifi-survey-issue" class="muted subtle" hidden></p>
+            <button type="button" id="wifi-current-results" aria-controls="wifi-channel-bars" hidden></button>
           </div>
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
             <figcaption><div><h3 id="wifi-airtime-title">Adapter airtime</h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
@@ -3053,6 +3055,15 @@
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
+      this.$('wifi-current-results').addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.hidden) return;
+        const row = Array.from(this.$('wifi-channel-bars').children)
+          .find(item => item.dataset.frequency === currentTarget.value);
+        if (!row) return;
+        row.querySelector('details').open = true;
+        row.querySelector('summary').focus({ preventScroll: true });
+        row.scrollIntoView?.({ block: 'center' });
+      });
       this.$('wifi-count-rows').addEventListener('click', event => {
         const button = event.target.closest('button');
         if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value);
@@ -3666,6 +3677,7 @@
         if (this.$('wifi-link').hidden) return this.$('wifi-title');
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
       }
+      if (focused === this.$('wifi-current-results')) return this.$('wifi-title');
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
       if (focused === this.$('wifi-select')) {
         return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
@@ -4137,7 +4149,7 @@
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
       const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
-      const method = backend ? 'Wi-Fi data from ' + backend + '. No scan requested.'
+      const method = backend ? 'Read from ' + backend + '. No scan requested.'
         : observed?.radioTiming ? 'No scan requested.' : '';
       this.$('wifi-method').hidden = !method;
       this.#text('wifi-method', method);
@@ -4167,9 +4179,24 @@
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
-      this.#text('wifi-channel-chart-note', (rows.length > 12 ? 'Showing the 12 channels with the most results. The table lists them all. ' : '') +
+      // A frequency offset can distinguish two channels. Match the exact
+      // reading from this interface, never the nearest numbered channel.
+      const frequency = observed?.surveyReading?.frequency_mhz;
+      const current = frequency == null ? null : rows.find(row =>
+        row.frequency_mhz === frequency && Number.isSafeInteger(row.count) && row.count > 0);
+      const shortcut = this.$('wifi-current-results');
+      shortcut.hidden = !current;
+      shortcut.value = current ? String(frequency) : '';
+      this.#text('wifi-current-results', current
+        ? 'View ' + this.#fmt.num(current.count) + (current.count === 1 ? ' result' : ' results') +
+          (current.channel == null ? ' on this frequency' : ' on channel ' + current.channel)
+        : '');
+      const extra = current && !top.includes(current);
+      const limit = extra ? 'Showing the 12 channels with the most results plus the operating channel. '
+        : rows.length > 12 ? 'Showing the 12 channels with the most results. ' : '';
+      this.#text('wifi-channel-chart-note', (limit ? limit + 'The table lists them all. ' : '') +
         'One access point can broadcast several network names. Expand a channel to see signal strength.');
-      this.#channelBars(observed?.key, top);
+      this.#channelBars(observed?.key, extra ? [...top, current] : top);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.$('wifi-rows').replaceChildren(...rows.flatMap(row => wifiChannelRows(this.#fmt, row)));
     }

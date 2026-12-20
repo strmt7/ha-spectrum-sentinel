@@ -1041,6 +1041,10 @@ Expand any bar to read the same measurements in place. The
 [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
 stays open across ranking changes for the same source and frequency.
 Switching sources or losing a reading clears its expansion.
+The operating channel links to the selected adapter's saved results only
+when the frequency matches exactly. A match below the first 12 appears
+after those channels. The shortcut opens the row and moves focus to it
+without asking for a scan.
 
 Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
 as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).

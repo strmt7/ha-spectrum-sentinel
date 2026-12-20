@@ -2517,6 +2517,54 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('Operating channel opens its exact frequency even below the twelve leading channels', async t => {
+  const timers = controlTimers(t);
+  const local = structuredClone(live.wifi_sources[0]);
+  const radio = local.interfaces[0];
+  const make = (frequency_mhz, count) => ({
+    ...radio.channels[0], band: 'Other', channel: null, frequency_mhz, count,
+  });
+  const leaders = Array.from({ length: 12 }, (_, i) => make(915 + i, 3));
+  const exact = make(915.005, 1);
+  radio.channels = [...leaders, exact];
+  radio.survey[0].frequency_mhz = 915.005;
+  local.count = 37;
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [local] }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('wifi-current-results');
+  const list = get('wifi-channel-bars');
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'View 1 result on this frequency');
+  assert.equal(list.children.length, 13);
+  assert.match(get('wifi-channel-chart-note').textContent, /plus the operating channel/);
+  const before = requests.length;
+  link.click();
+  const target = list.lastElementChild;
+  assert.equal(target.dataset.frequency, '915.005');
+  assert.ok(target.querySelector('details').open);
+  assert.equal(root.activeElement, target.querySelector('summary'));
+  assert.equal(requests.length, before);
+  link.focus();
+  radio.survey[0].frequency_mhz = 915.006;
+  await timers.advance(1);
+  assert.equal(link.hidden, true);
+  assert.equal(link.value, '');
+  assert.equal(link.textContent, '');
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(list.children.length, 12);
+  link.click();
+  assert.equal(list.querySelector('details[open]'), null);
+  radio.survey[0].frequency_mhz = 915;
+  await timers.advance(1);
+  assert.equal(link.textContent, 'View 3 results on this frequency');
+  assert.equal(list.children.length, 12);
+  local.state = 'stale';
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  assert.equal(list.childElementCount, 0);
+});
+
 test('Expanded Wi-Fi channels follow the frequency through new rankings and expire with their source', async t => {
   const { poll } = controlTimers(t);
   const local = structuredClone(live.wifi_sources[0]);

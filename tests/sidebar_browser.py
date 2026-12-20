@@ -2829,6 +2829,37 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: mixed Wi-Fi signal scales at 320 CSS pixels and 125% root text")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const shortcut = root.getElementById('wifi-current-results');
+              shortcut.focus();
+              return root.activeElement === shortcut && shortcut.textContent === 'View 11 results on channel 6' &&
+                shortcut.scrollWidth <= shortcut.clientWidth + 1;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Operating channel shortcut missing or clipped")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const row = root.querySelector('#wifi-channel-bars [data-frequency="2437"]');
+              const box = row.getBoundingClientRect();
+              return row.querySelector('details').open && root.activeElement === row.querySelector('summary') &&
+                box.top > 40 && box.bottom < innerHeight;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Operating channel did not reveal its signal details")
+    press_key(post, "\ue007")
+    print("PASS: operating channel shortcut opens matching Wi-Fi readings")
     post(
         "/execute/sync",
         {
