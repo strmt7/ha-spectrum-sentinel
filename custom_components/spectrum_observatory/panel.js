@@ -1140,7 +1140,7 @@
       #radio-help { margin-top: 8px; }
       #radio-help[open] summary { margin-bottom: 8px; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
-      #wifi-counts p, #wifi-band-help p, #radio-help p, #wifi-link-help p { margin: 0 0 8px; }
+      #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
@@ -1182,7 +1182,10 @@
       :is(.scanner-details, .link-readings) dd { margin: 0; }
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
-      .link-counts { margin: 0; font-variant-numeric: tabular-nums; }
+      .link-counts { font-variant-numeric: tabular-nums; }
+      .link-counts, .link-terms { margin: 0; }
+      .link-terms dt { color: var(--ink); font-weight: 650; }
+      .link-terms dd { margin: 0 0 .6rem; }
       .link-counts dt { font-weight: 650; }
       .link-counts dd { margin: 0; }
       .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
@@ -4859,7 +4862,7 @@
       this.#text('wifi-link-status', notices.join(' '));
       const fields = new Set();
       const linkStates = {
-        no_metrics: 'The driver returned no readings.', no_association: 'The driver has no saved connection for this radio.',
+        no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
       const intervalReasons = new Map([
@@ -4924,18 +4927,20 @@
       }));
       this.$('wifi-link-note').hidden = !fields.has('signal');
       const guide = this.$('wifi-link-guide');
-      const notes = [
-        ['signal', 'Signal strength is measured in dBm. On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.'],
-        ['beacon', 'Beacons are announcements from your access point. The beacon average shows how strongly this radio received them.'],
-        ['ack', 'An ACK is a reply confirming that a transmission arrived. The reading shows the strength of that reply.'],
-        ['chain', 'Each chain is a separate receive path on the same adapter. The numbers identify the paths.'],
-        ['idle', 'Idle time counts milliseconds since the radio last sent or received data.'],
-        ['change', 'The time span is the gap between checks on the same connection and channel. A change appears only when both checks reported that count.'],
-        ['counts', 'A retry is another attempt to send a frame. A failure means the radio ran out of retries without a reply. Driver totals can reset. These counts don’t measure packet loss or signal power.'],
-      ].filter(([key]) => fields.has(key));
-      guide.hidden = !notes.length;
+      const { list, field } = measurementList('link-terms');
+      if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
+      if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
+      if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
+      if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
+      if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
+      if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
+      if (fields.has('counts')) {
+        field('Retries and failures', 'A retry is another attempt to send data. A failure means the radio ran out of retries without a reply.');
+        field('Driver totals', 'These totals can reset. The counts don’t measure packet loss or signal power.');
+      }
+      guide.hidden = !list.childElementCount;
       if (guide.hidden) guide.open = false;
-      this.$('wifi-link-help').replaceChildren(...notes.map(([, text]) => element('p', text)));
+      this.$('wifi-link-help').replaceChildren(list);
     }
 
     #wifiHardware(hardware, now) {

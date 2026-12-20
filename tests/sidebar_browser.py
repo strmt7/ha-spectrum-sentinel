@@ -2887,7 +2887,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         guide.scrollIntoView({block:'center',behavior:'instant'});
         return guide.open && root.activeElement === guide.querySelector('summary') &&
           root.activeElement.offsetHeight >= 44 && guide.scrollWidth <= guide.clientWidth + 1 &&
-          ['ACK','Beacons','chain','Idle time'].every(term => guide.textContent.includes(term)) &&
+          [...guide.querySelectorAll('dl dt')].map(term => term.textContent).join('|') ===
+            'Signal strength|Beacon average|ACK|Chain|Idle time' &&
           !guide.textContent.includes('Driver totals') && document.documentElement.scrollWidth <= innerWidth + 1;
     """,
             "args": [],

@@ -7561,7 +7561,8 @@ test('station inactivity is separate from beacon and acknowledgement signal and 
     assert.equal(reading.querySelector('dd').textContent, '-71 dBm');
     assert.match(rows.textContent, /Idle at check: 824 ms/);
     assert.match(get('wifi-link-help').textContent, /driver doesn’t say when it measured the signal/);
-    assert.equal(get('wifi-link-help').textContent.includes('ACK'), field.startsWith('ack'));
+    assert.deepEqual([...get('wifi-link-help').querySelectorAll('dl dt')].map(term => term.textContent),
+      ['Signal strength', field.startsWith('ack') ? 'ACK' : 'Beacon average', 'Idle time']);
     delete local[field];
   }
   Object.assign(local, { inactive_ms: 2 ** 32, ack_dbm: -129, ack_avg_dbm: false, beacon_avg_dbm: 0.1 });
@@ -7708,11 +7709,11 @@ test('shows passive driver link counts and hides stale readings without assignin
   const table = root.querySelector('#wifi-link-table');
   const status = root.querySelector('#wifi-link-status');
   assert.equal(section.hidden, false);
-  assert.match(section.textContent, /Driver totals can reset.*counts don’t measure packet loss or signal power/is);
+  assert.match(section.textContent, /These totals can reset.*counts don’t measure packet loss or signal power/is);
   assert.doesNotMatch(table.textContent, /MHz|Primary frequency/);
   assert.match(table.textContent, /-64 dBm.*-69 dBm/);
   assert.match(table.textContent, /Over 20 s.*7 retries.*0 failures/);
-  assert.match(table.textContent, /no saved connection for this radio/i);
+  assert.match(table.textContent, /didn’t report an active Wi-Fi connection/i);
   assert.match(table.textContent, /counter restarted or rolled over/);
   assert.doesNotMatch(table.textContent, /private/);
   assert.equal(table.querySelector('img'), null);
