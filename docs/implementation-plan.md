@@ -1131,6 +1131,11 @@ searches five rows by name and dBm value and opens the matching report
 without clearing the search. Channel, readings and measurement window
 are searchable only while the matching report is current. Age stays out
 of search results.
+The [return button](https://design-system.service.gov.uk/components/back-link/)
+and Escape restore [keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+to the original source after a refresh, or to the search field if the
+source no longer matches. The 320 px browser check covers both the
+expanded Overview list and filtered receiver reports.
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 

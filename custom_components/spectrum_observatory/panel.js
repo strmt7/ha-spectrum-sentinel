@@ -1130,6 +1130,8 @@
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary, #radio-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #radio-back { margin-top: 10px; }
+      #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
       #radio-help[open] summary { margin-bottom: 8px; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
@@ -1633,6 +1635,7 @@
             <th scope="col" role="columnheader" id="radio-time">Last report</th>
           </tr></thead><tbody id="radio-rows" role="rowgroup"></tbody></table>
         </div>
+        <button type="button" class="secondary" id="radio-back" hidden>Back to overview</button>
         <details id="radio-help" class="muted">
           <summary>What do these readings mean?</summary>
           <p>The sender supplies the radio label. It may name a network or signal type.</p>
@@ -3246,6 +3249,7 @@
   class SpectrumPanel extends HTMLElement {
     #hass;
     #pathCounts = new Map();
+    #radioOrigin;
     #fmt = new PanelFormat();
     #data;
     #active;
@@ -3326,11 +3330,19 @@
           item.hasAttribute('data-current-radio') && item.dataset.key === button.dataset.radioKey);
         if (!row) return;
         this.#showPage('sources');
+        this.#rememberRadioOrigin(event.currentTarget.id, button.dataset.radioKey);
         row.focus({ preventScroll: true });
         row.scrollIntoView?.({ block: 'center' });
       };
       this.$('radio-preview').addEventListener('click', openRadio);
       this.$('coverage-rows').addEventListener('click', openRadio);
+      this.$('radio-back').addEventListener('click', () => this.#returnFromRadio());
+      this.$('radio-telemetry').addEventListener('keydown', event => {
+        if (!this.#radioOrigin || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#returnFromRadio();
+      });
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -3561,6 +3573,7 @@
       this.#updateArrows();
     }
     #showPage(name, focus = false) {
+      this.#clearRadioOrigin();
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
         const selected = tab.dataset.page === name;
         tab.tabIndex = selected ? 0 : -1;
@@ -4203,8 +4216,41 @@
       this.#inspectSource('wifi-title');
     }
 
-    #inspectSource(id) {
+    #rememberRadioOrigin(id, key) {
+      this.#radioOrigin = { id, key };
+      this.#text('radio-back', id === 'coverage-rows'
+        ? (this.$('path-clear').hidden ? 'Back to receiver reports' : 'Back to results')
+        : 'Back to overview');
+      this.$('radio-back').hidden = false;
+    }
+
+    #clearRadioOrigin() {
+      this.#radioOrigin = undefined;
+      this.$('radio-back').hidden = true;
+    }
+
+    #returnFromRadio() {
+      if (!this.#radioOrigin) return;
+      const { id, key } = this.#radioOrigin;
+      if (id === 'coverage-rows') this.#clearRadioOrigin();
+      else this.#showPage('overview');
+      // Polling replaces search rows. Resolve the original source again, never its position.
+      const origin = this.$(id);
+      let target = key ? Array.from(origin.querySelectorAll('button[data-radio-key]'))
+        .find(button => button.dataset.radioKey === key && !button.closest('[hidden]'))
+        : id === 'overview-radio' ? origin.querySelector('button') : origin;
+      if (!target || target.closest('[hidden]')) {
+        target = id === 'coverage-rows'
+          ? this.$(this.$('path-tools').hidden ? 'paths-empty' : 'path-filter')
+          : this.$('go-sources');
+      }
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'center' });
+    }
+
+    #inspectSource(id, origin = 'go-sources') {
       this.#showPage('sources');
+      if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
       const row = id === 'radio-table' ? target.querySelector('[data-current-radio]')
@@ -4942,7 +4988,10 @@
     #radio(reports, fresh, primary) {
       this.$('radio-telemetry').hidden = !reports.length;
       const help = this.$('radio-help');
-      if (!reports.length) help.open = false;
+      if (!reports.length) {
+        help.open = false;
+        this.#clearRadioOrigin();
+      }
       const metrics = new Set(fresh.flatMap(report => report.readings.map(reading => reading.key)));
       for (const note of help.querySelectorAll('[data-metric]')) note.hidden = !metrics.has(note.dataset.metric);
       this.$('radio-window').hidden = !radioMetrics.some(([key, , unit]) => unit === '%' && metrics.has(key));
@@ -4952,7 +5001,7 @@
         const button = status.querySelector('button') ?? document.createElement('button');
         if (!button.parentNode) {
           button.type = 'button';
-          button.onclick = () => this.#inspectSource('radio-table');
+          button.onclick = () => this.#inspectSource('radio-table', 'overview-radio');
           status.replaceChildren(button);
         }
         button.textContent = 'View ' + this.#fmt.num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
@@ -5320,6 +5369,7 @@
     }
 
     #filterPaths(resetScroll = false) {
+      if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
       const table = this.$('paths-table');
       const filter = this.$('path-filter');
       const rows = this.$('coverage-rows').children;

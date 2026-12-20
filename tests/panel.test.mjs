@@ -4492,6 +4492,99 @@ test('collapsed radio shortcuts never transfer focus to a different source at th
   assert.equal(root.activeElement.id, 'go-sources');
 });
 
+test('radio return follows the Overview control across refreshes and respects manual navigation', async t => {
+  const timers = controlTimers(t);
+  const radio = id => ({id,medium:'test',state:'fresh',measured_at:empty.at,metrics:{lqi:5}});
+  let rows = ['north','east','south','west'].map(radio);
+  const {root, requests, setViewer} = mount(t, () => ({...empty, radio_sources:rows}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const back = get('radio-back');
+  assert.ok(back.hidden);
+  for (const control of [get('go-sources'), get('overview-radio').querySelector('button')]) {
+    control.click();
+    assert.equal(back.textContent, 'Back to overview');
+    assert.ok(!back.hidden);
+    back.click();
+    assert.equal(root.activeElement, control);
+    assert.ok(back.hidden);
+  }
+  get('radio-toggle').click();
+  const west = get('radio-preview').lastElementChild.querySelector('button');
+  west.click();
+  assert.equal(requests.length, 1);
+  rows.reverse();
+  await timers.advance(1);
+  const escape = new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true});
+  root.activeElement.dispatchEvent(escape);
+  assert.ok(escape.defaultPrevented);
+  assert.equal(root.activeElement, west);
+  assert.equal(get('radio-toggle').getAttribute('aria-expanded'), 'true');
+  west.click();
+  rows.shift();
+  await timers.advance(1);
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  get('go-sources').click();
+  get('tab-overview').click();
+  get('tab-sources').click();
+  assert.ok(back.hidden);
+  back.click();
+  assert.equal(get('page-sources').hidden, false);
+  get('tab-overview').click();
+  get('go-sources').click();
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(back.hidden);
+});
+
+test('return to radio search restores a visible match or falls back to the original search', async t => {
+  const timers = controlTimers(t);
+  const radios = ['garden','garden-east'].map(id => ({
+    id, medium:'test', state:'fresh', measured_at:empty.at, metrics:{rssi_dbm:-92}
+  }));
+  let paths = radios.map(({id,medium,measured_at}) => ({
+    kind:'radio_metrics', scope:'relay', source:id, medium, state:'reported', basis:'sample', at:measured_at
+  }));
+  const {root, requests} = mount(t, () => ({...empty, receiver_paths:pathView(...paths), radio_sources:radios}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const back = get('radio-back');
+  const search = get('path-filter');
+  const first = () => get('coverage-rows').querySelector('button');
+  get('tab-sources').click();
+  first().click();
+  assert.equal(back.textContent, 'Back to receiver reports');
+  back.click();
+  assert.equal(root.activeElement, first());
+  search.value = 'garden -92';
+  search.dispatchEvent(new dom.window.Event('input'));
+  first().click();
+  assert.equal(back.textContent, 'Back to results');
+  paths.reverse();
+  await timers.advance(1);
+  back.click();
+  assert.equal(root.activeElement.textContent, 'garden');
+  assert.equal(root.activeElement.closest('tr'), get('coverage-rows').lastElementChild);
+  root.activeElement.click();
+  radios[0].metrics.rssi_dbm = -75;
+  await timers.advance(1);
+  back.focus();
+  back.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal(root.activeElement, search);
+  assert.equal(search.value, 'garden -92');
+  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(requests.length, 3);
+  first().click();
+  get('path-clear').click();
+  assert.ok(back.hidden);
+  first().click();
+  paths = [];
+  await timers.advance(1);
+  back.click();
+  assert.equal(root.activeElement, get('paths-empty'));
+});
+
 test('radio percentages preserve near-zero and near-full rates and reject missing windows', async t => {
   const report = { id: 'relay', medium: 'test', state: 'fresh', measured_at: empty.at,
     center_hz: 433920000, bandwidth_hz: 1, window_s: 0.001,

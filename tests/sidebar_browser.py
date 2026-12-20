@@ -3223,7 +3223,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "external-table-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
-    press_key(post, "\ue004")
+    press_key(post, "\ue004")  # Back to overview
+    press_key(post, "\ue004")  # Reading guide
     press_key(post, "\ue007")
     if not post(
         "/execute/sync",
@@ -3304,6 +3305,22 @@ return row.matches('tr[data-current-radio]') && row.cells[0].textContent === 'ga
     (output / "external-selected-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const button = root.activeElement;
+return button === root.querySelector('#radio-preview li:last-child button') &&
+  root.getElementById('radio-toggle').getAttribute('aria-expanded') === 'true' &&
+  button.getBoundingClientRect().top >= 24 && button.getBoundingClientRect().bottom <= innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Escape did not return to the fourth Overview source")
+    press_key(post, "\ue007")
     print("PASS: expanded radio shortcuts and fourth report focus at 320 CSS pixels")
     if not post(
         "/execute/sync",
@@ -3359,7 +3376,39 @@ return root.activeElement.matches('tr[data-current-radio]') &&
         },
     ):
         raise AssertionError("Search missed the requested report or lost its filter")
-    print("PASS: keyboard search to matching external radio at 320 CSS pixels")
+    press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const back = root.getElementById('radio-back');
+return root.activeElement === back && back.textContent === 'Back to results' &&
+  back.offsetHeight >= 44 && back.scrollWidth <= back.clientWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing or clipped return to search results")
+    (output / "external-return-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const button = root.activeElement;
+return button === root.querySelector('#coverage-rows tr:not([hidden]) button') &&
+  button.textContent === 'garden-east' && root.getElementById('path-filter').value === 'garden -89' &&
+  button.getBoundingClientRect().top >= 24 && button.getBoundingClientRect().bottom <= innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Return lost the filtered result")
+    print("PASS: keyboard search to matching external radio and back at 320 CSS pixels")
     for mode, shortcut, status, detail in (
         ("mesh-limit", "limit", "cache limit exceeded", "4,096 endpoints"),
         (

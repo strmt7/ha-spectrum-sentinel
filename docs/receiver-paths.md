@@ -24,9 +24,12 @@ try fewer words. Press Escape or select **Clear filter** to start over.
 
 For an external radio, search for a value like `-89 dBm` or combine a
 source name with a reading, such as `garden -89`. Select the underlined
-name to open the full report. Your search stays in place. If the name is
-plain text, the panel couldn’t match that entry to a current report from the same
-source with the same radio label and measurement time.
+name to open the full report. Select **Back to results** or press Escape
+to return to that source. If a new reading no longer matches, the cursor
+returns to the search field with your words intact.
+
+A plain source name means the panel couldn’t match that entry to a
+current report with the same source, radio label and measurement time.
 
 An empty list describes this table only. Other sections can still show
 readings. If the panel can’t read the list, select **Refresh** to request
