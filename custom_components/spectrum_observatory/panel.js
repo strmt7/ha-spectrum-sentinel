@@ -592,12 +592,12 @@
     ['noise_dbm', 'Noise', ' dBm', -220, 50], ['lqi', 'LQI', '', 0, 255],
     ['busy_pct', 'Busy', '%', 0, 100], ['retry_pct', 'Retries', '%', 0, 100], ['loss_pct', 'Loss', '%', 0, 100],
   ];
-  function metricLabels(fmt, values, hasWindow) {
+  function radioReadings(fmt, values, hasWindow) {
     return radioMetrics.filter(([key, , unit, low, high]) => (unit !== '%' || hasWindow) &&
       Number.isFinite(values?.[key]) && values[key] >= low && values[key] <= high)
-      .map(([key, label, unit]) => label + ' ' + fmt.metricNumber(values[key]) + unit);
+      .map(([key, label, unit]) => ({ key, text: label + ' ' + fmt.metricNumber(values[key]) + unit }));
   }
-  const metricText = (fmt, values) => metricLabels(fmt, values, true).join(' · ');
+  const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
   function radioReports(fmt, data) {
     if (!Array.isArray(data.radio_sources)) return [];
@@ -618,7 +618,7 @@
       }
       const seconds = row.window_s;
       const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
-      const readings = fresh ? metricLabels(fmt, row.metrics, hasWindow) : [];
+      const readings = fresh ? radioReadings(fmt, row.metrics, hasWindow) : [];
       if (fresh && !readings.length) continue;
       const timing = [age(row.measured_at, data.at)];
       if (hasWindow) timing.push((seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window');
@@ -1101,9 +1101,9 @@
       #radio-preview span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary, #wifi-band-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts summary, #wifi-band-help summary, #radio-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
-      #wifi-counts p, #wifi-band-help p { margin: 0 0 8px; }
+      #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
@@ -1207,6 +1207,10 @@
         #wifi-link-rows td.link-state { padding-top: 0; }
         :is(#radio-rows, #wifi-link-rows) td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
         :is(#radio-rows, #wifi-link-rows) td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
+        #radio-rows td { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+          column-gap: .5rem; padding-block: .25rem; font-variant-numeric: tabular-nums; }
+        #radio-rows td > div { grid-column: 2; }
+        #radio-rows td:first-child { font-weight: 650; color: var(--wave); }
         #paths-table :is(table, tbody, tr, td) { display: block; }
         #paths-table thead, #radio-table thead, #wifi-link-table thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -1588,16 +1592,29 @@
         </div>
       </div>
       <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
-        <h2 id="radio-title">Radio readings</h2><p class="muted subtle">A receiver can tell you which channel it uses without measuring power across the band.</p>
-        <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="External radio telemetry by source">
+        <h2 id="radio-title">Radio readings</h2><p class="muted subtle">The channel comes from the sender. These readings don’t show power across the whole band.</p>
+        <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="Radio readings by source">
           <table role="table" aria-labelledby="radio-title"><thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader" id="radio-source">Source</th>
-            <th scope="col" role="columnheader" id="radio-medium">Medium</th>
-            <th scope="col" role="columnheader" id="radio-channel">Reported channel</th>
-            <th scope="col" role="columnheader" id="radio-values">Observations</th>
+            <th scope="col" role="columnheader" id="radio-medium">Radio label</th>
+            <th scope="col" role="columnheader" id="radio-channel">Channel</th>
+            <th scope="col" role="columnheader" id="radio-values">Readings</th>
             <th scope="col" role="columnheader" id="radio-time">Last report</th>
           </tr></thead><tbody id="radio-rows" role="rowgroup"></tbody></table>
         </div>
+        <details id="radio-help" class="muted">
+          <summary>What do these readings mean?</summary>
+          <p>The sender chooses the radio label. It can describe a signal or a network, so it may differ from the adapter name.</p>
+          <p data-metric="rssi_dbm"><strong>RSSI</strong> is the received signal strength. On the same receiver, −60 dBm is stronger than −80 dBm.</p>
+          <p data-metric="snr_db"><strong>SNR</strong> compares the signal with background noise. Below 0 dB, the signal is weaker than the noise.</p>
+          <p data-metric="noise_dbm"><strong>Noise</strong> is the background level the receiver reports. Different radios may estimate it differently.</p>
+          <p data-metric="lqi"><strong>LQI</strong> is a link quality score. Check the receiver’s scale before comparing devices.</p>
+          <p data-metric="busy_pct"><strong>Busy</strong> is the share of time the receiver found the channel in use.</p>
+          <p data-metric="retry_pct"><strong>Retries</strong> shows how often a transmission needed another attempt.</p>
+          <p data-metric="loss_pct"><strong>Loss</strong> is the share of traffic reported as lost.</p>
+          <p id="radio-window" hidden>Percentages cover the time window under Last report. A zero is a reading. Missing values are left out.</p>
+          <p id="radio-expiry" hidden>After 45 seconds, the readings disappear until the next report arrives.</p>
+        </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
         <h2 id="mesh-title">Mesh availability</h2>
@@ -3914,6 +3931,7 @@
     #readingFocusTarget(focused) {
       if (this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
+      if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
       if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
@@ -4873,6 +4891,12 @@
 
     #radio(reports, fresh, primary) {
       this.$('radio-telemetry').hidden = !reports.length;
+      const help = this.$('radio-help');
+      if (!reports.length) help.open = false;
+      const metrics = new Set(fresh.flatMap(report => report.readings.map(reading => reading.key)));
+      for (const note of help.querySelectorAll('[data-metric]')) note.hidden = !metrics.has(note.dataset.metric);
+      this.$('radio-window').hidden = !radioMetrics.some(([key, , unit]) => unit === '%' && metrics.has(key));
+      this.$('radio-expiry').hidden = fresh.length === reports.length;
       const status = this.$('overview-radio');
       if (fresh.length) {
         const button = status.querySelector('button') ?? document.createElement('button');
@@ -4896,7 +4920,7 @@
         const context = [...report.channel, ...report.timing].join(' · ');
         item.append(element('small', context));
         const readings = element('div', '');
-        readings.append(...report.readings.map(label => element('span', label)));
+        readings.append(...report.readings.map(reading => element('span', reading.text)));
         item.append(readings);
         return item;
       }));
@@ -4904,8 +4928,8 @@
       this.$('radio-rows').replaceChildren(...reports.map(report => {
         const tr = element('tr', '');
         if (report.fresh) tr.dataset.currentRadio = '';
-        const cells = [[report.id], [report.medium], report.channel, report.readings,
-          [report.fresh ? 'Reporting' : 'Stale', ...report.timing]];
+        const cells = [[report.id], [report.medium], report.channel, report.readings.map(reading => reading.text),
+          report.fresh ? report.timing : ['Stale', ...report.timing]];
         for (const lines of cells) {
           const cell = element('td', lines.length ? '' : '—');
           cell.append(...lines.map(text => element('div', text)));
@@ -5777,7 +5801,7 @@
         this.#text('trend-title', 'Radio details');
         const total = Number(radio.dataset.total);
         const limit = total > radio.childElementCount ? 'Showing ' + this.#fmt.num(radio.childElementCount) + ' of ' + this.#fmt.num(total) + ' reports. ' : '';
-        this.#text('trend-note', limit + 'Check the units for each radio. A link reading tells you about one connection, not the whole band.');
+        this.#text('trend-note', limit + 'For help with these numbers, open Radio readings under Radio sources.');
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }

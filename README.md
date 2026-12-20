@@ -328,11 +328,15 @@ It hides values once the observation is 45 seconds old. Within one loaded
 instance, reusing an old timestamp fails even after a source loses its slot.
 See [clock corrections and cached bridge data](docs/evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data).
 Zero is a reading. Stale or missing values remain unknown.
-Use **External radios** on the overview to inspect the first current
-report under **Radio telemetry**. With no activity chart or signal sensor,
-the overview previews up to three current reports. The source table shows
-each supplied channel width and observation window. These values stay
-separate from spectrum, Wi-Fi surveys and sustained-power advisories.
+On **Overview**, select the report count under **External radios** to
+jump to the first current report. When there’s no activity chart or signal
+sensor, Overview shows up to three current reports.
+
+In **Radio sources → Radio readings**, open **What do these readings mean?**
+for an explanation of the numbers on screen. **Radio label** is the name
+the sender supplies in `medium`. Check **Last report** for the time window
+behind each percentage. The reported channel and its width don’t measure
+power across a band or trigger sustained-power advisories.
 See [display behavior and verification](docs/evidence/external-radio/README.md).
 
 ### Reported overlap with recent RF rises

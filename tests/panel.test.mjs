@@ -4307,6 +4307,41 @@ test('receiver select changes the snapshot scope and makes stale data explicit',
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('radio help follows valid readings, retains focus through expiry and clears on removal', async t => {
+  const timers = controlTimers(t);
+  const base = {id:'relay', medium:'unknown-label', state:'fresh', measured_at:empty.at, metrics:{lqi:0, busy_pct:0}};
+  let rows = [base, {...base, id:'other', metrics:{noise_dbm:-95, rssi_dbm:-67, snr_db:-3, loss_pct:5}}];
+  const {root, requests} = mount(t, () => ({...empty, radio_sources:rows}));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('go-sources').click();
+  const help = get('radio-help');
+  const summary = help.querySelector('summary');
+  const visible = () => [...help.querySelectorAll('[data-metric]:not([hidden])')].map(note => note.dataset.metric);
+  assert.equal(help.open, false);
+  summary.focus();
+  summary.click();
+  assert.equal(help.open, true);
+  assert.deepEqual(visible(), ['rssi_dbm', 'snr_db', 'noise_dbm', 'lqi']);
+  assert.ok(get('radio-window').hidden && get('radio-expiry').hidden);
+  assert.equal(requests.length, 1);
+  rows = [{...base, window_s:1, metrics:{busy_pct:0, retry_pct:100, loss_pct:0, lqi:256}},
+    {...rows[1], state:'stale'}];
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['busy_pct', 'retry_pct', 'loss_pct']);
+  assert.ok(!get('radio-window').hidden && !get('radio-expiry').hidden);
+  assert.equal(root.activeElement, summary);
+  assert.ok(help.open);
+  rows = [rows[1]];
+  await timers.advance(1);
+  assert.deepEqual(visible(), []);
+  assert.ok(get('radio-window').hidden && !get('radio-expiry').hidden);
+  rows = [];
+  await timers.advance(1);
+  assert.equal(help.open, false);
+  assert.equal(root.activeElement, get('coverage-title'));
+});
+
 test('radio-only overview leads to fresh external evidence and preserves precision, scope and units', async t => {
   const report = { id: 'relay-a', medium: 'chirp', state: 'fresh', measured_at: empty.at - 4,
     center_hz: 868100001, bandwidth_hz: 125000, window_s: 2.25,

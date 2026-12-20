@@ -1308,7 +1308,13 @@ The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)
 now takes precedence over cached mesh diagnostics when no activity chart
-or signal sensor takes priority. Main push verification prepares five
+or signal sensor takes priority. **Radio readings** keeps the sender’s label
+and pairs each field with its heading on [narrow screens](https://designsystem.digital.gov/components/table/).
+The [expandable guide](https://design-system.service.gov.uk/components/details/)
+uses the same validated metrics as the table. It explains the reported
+units and avoids treating [link quality](https://docs.silabs.com/zigbee/8.2.2/zigbee-fundamentals/04-zigbee-routing-concepts)
+as a universal score. The hosted check opens it by keyboard at 320 CSS
+pixels and 125% text. Main push verification prepares five
 self-contained synthetic exercises and tests navigation in hosted Chrome.
 [First actions](evidence/ux-1/README.md#checking-the-first-action) now lead
 to the reported bands or failed entry where relevant. The hosted check

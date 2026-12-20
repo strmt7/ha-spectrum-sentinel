@@ -2065,6 +2065,7 @@ const table = root.querySelector('#radio-table');
 const box = target.getBoundingClientRect();
 return root.activeElement === table && target.textContent.includes('relay-north') &&
   table.scrollWidth <= table.clientWidth + 1 && box.bottom > 0 && box.top < innerHeight &&
+  box.height <= table.clientHeight + 1 && root.getElementById('radio-medium').textContent === 'Radio label' &&
   document.documentElement.scrollWidth <= innerWidth + 1 &&
   [...target.cells].every(cell => {
     const header = root.getElementById(cell.headers);
@@ -3216,6 +3217,30 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if post("/execute/sync", {"script": EXTERNAL_TARGET, "args": []}) is not True:
         raise AssertionError("Telemetry shortcut or table headers failed")
     (output / "external-table-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const help = root.getElementById('radio-help');
+help.scrollIntoView({block:'center', behavior:'instant'});
+const notes = [...help.querySelectorAll('[data-metric]')].filter(note => note.getClientRects().length);
+return help.open && root.activeElement === help.querySelector('summary') &&
+  root.activeElement.offsetHeight >= 44 && help.scrollWidth <= help.clientWidth + 1 &&
+  notes.map(note => note.dataset.metric).join() === 'rssi_dbm,snr_db,lqi,busy_pct,loss_pct' &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Keyboard radio help lost the current metrics or overflowed"
+        )
+    (output / "external-help-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
     print(

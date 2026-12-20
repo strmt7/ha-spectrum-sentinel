@@ -199,8 +199,10 @@ that replay is rejected, and that it does not produce spectrum or an RF alert.
 The smoke also checks the body limit with and without `Content-Length` and
 shows that exhausting the telemetry budget does not exhaust the RF budget.
 Unit tests cover expiry, rate windows and capacity. DOM tests verify per-metric
-units and removal of stale values. These fixtures exercise the transport;
-they do not certify the producing radios.
+units, removal of stale values and the matching help text through expiry.
+The hosted phone check uses Tab and Enter to open the guide after the
+radio table and checks that only the five reported metrics have visible
+explanations. These tests don’t certify the producing radios.
 
 Radio-context tests verify open and closed interval edges, require explicit
 bandwidth and a valid time window, suppress future observations and expire
