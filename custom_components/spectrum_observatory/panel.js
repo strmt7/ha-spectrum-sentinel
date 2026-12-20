@@ -936,7 +936,8 @@
       #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
       .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
-      #rises-empty, #rises-table td { overflow-wrap: anywhere; }
+      #rises-empty { margin: 8px 0 16px; max-width: 56ch; overflow-wrap: anywhere; }
+      #rises-table td { overflow-wrap: anywhere; }
       #review-close { margin-top: 12px; }
       #context-review .chart-module { margin: 12px 0; }
       #context-review .chart-module h4 { margin: 0 0 8px; color: var(--ink); }
@@ -1347,7 +1348,7 @@
         <section id="context-review" aria-label="Event review" hidden></section>
         <button id="review-close" type="button" hidden>Close review</button>
         <p id="rises-empty" class="muted" tabindex="-1"></p>
-        <button id="events-spectrum" type="button" aria-describedby="rises-empty" hidden>Open Live spectrum</button>
+        <button id="events-next" type="button" aria-describedby="rises-empty" hidden>Open Live spectrum</button>
         <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
           <table role="table">
             <thead role="rowgroup"><tr role="row">
@@ -2047,7 +2048,7 @@
     if (data.alarm === true) return 'Power is elevated now. There’s no saved event to review.';
     if (data.alarm === false) return 'No sustained increases recorded since startup. Only frequencies your receivers monitor are covered.';
     if (sources.some(row => row.state === 'learning')) return 'Your receiver is learning the usual power level. It needs that baseline before it can detect an increase.';
-    if (data.feed_enabled === false) return 'External reports are off. These events need a spectrum receiver. Wi-Fi and Bluetooth activity alone can’t trigger them.';
+    if (data.feed_enabled === false) return 'External reports are off. Events need power readings from a spectrum receiver. You can still check Wi-Fi and Bluetooth.';
     const pending = pendingReceiver(sources);
     if (pending) return receiverAdvice(pending);
     if (sources.some(row => row.state === 'stale')) return 'Power readings are out of date. Check that the receiver is connected and its sender is running.';
@@ -2682,9 +2683,10 @@
         if (action.dataset.observer) this.#inspectWifi(action.dataset.observer);
         else this.#inspectSource(action.dataset.target);
       });
-      for (const id of ['go-spectrum', 'events-spectrum']) {
-        this.$(id).addEventListener('click', () => this.#showPage('spectrum', true));
-      }
+      this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
+      this.$('events-next').addEventListener('click', ({ currentTarget }) => {
+        if (!currentTarget.hidden) this.#showPage(currentTarget.value, true);
+      });
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
       this.#activity = new HistoryPlot({
         time: this.#clock.time,
@@ -4117,7 +4119,8 @@
       const rows = available ? data.recent_rises : [];
       const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
       const message = !available ? 'Recent events are unavailable.' : rows.length ? '' : emptyEvents(data, sources);
-      const key = JSON.stringify([available, showExport, rows, message]);
+      const action = data.feed_enabled === false ? 'sources' : 'spectrum';
+      const key = JSON.stringify([available, showExport, rows, message, action]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
       const table = this.$('rises-table');
@@ -4127,7 +4130,7 @@
       const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
-      const shortcut = this.$('events-spectrum');
+      const shortcut = this.$('events-next');
       const fromEmpty = active === empty || active === shortcut;
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
@@ -4142,6 +4145,8 @@
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
       shortcut.hidden = !!rows.length || !available;
+      shortcut.value = action;
+      shortcut.textContent = action === 'sources' ? 'View radio sources' : 'Open Live spectrum';
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');

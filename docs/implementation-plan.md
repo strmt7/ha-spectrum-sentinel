@@ -1124,8 +1124,10 @@ Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
 the clock leaves the saved file, selected frequency and snapshot age intact.
 
 An empty Events list explains whether readings are missing, the receiver
-is learning a baseline or monitoring is active. **Open Live spectrum**
-requests receiver details only on demand. A missing event list is shown
+is learning a baseline or monitoring is active. With external reports off,
+**View radio sources** opens the existing summary without requesting new
+measurements. Otherwise **Open Live spectrum** requests receiver details
+on demand. A missing event list is shown
 as unavailable. See the [PatternFly empty state guidelines](https://www.patternfly.org/components/empty-state/design-guidelines/).
 
 **Review event** keeps the event frequency fixed while you select another

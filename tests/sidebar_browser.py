@@ -3105,10 +3105,12 @@ document.documentElement.style.fontSize = '100%';
 const root = loadFixture('activity', false).shadowRoot;
 root.querySelector('#tab-events').click();
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  const button = root.querySelector('#events-spectrum');
+  const button = root.querySelector('#events-next');
   button.focus();
   const box = button.getBoundingClientRect();
+  const copy = root.querySelector('#rises-empty').getBoundingClientRect();
   done(root.activeElement === button && box.height >= 44 && box.bottom <= innerHeight &&
+    box.top - copy.bottom >= 12 && button.textContent === 'View radio sources' &&
     box.left >= 0 && box.right <= innerWidth && root.querySelector('#rises-guide').hidden &&
     root.querySelector('#rises-empty').textContent.includes('External reports are off'));
 }));
@@ -3127,12 +3129,12 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         {
             "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-return root.activeElement === root.querySelector('#tab-spectrum') && !root.querySelector('#page-spectrum').hidden;
+return root.activeElement === root.querySelector('#tab-sources') && !root.querySelector('#page-sources').hidden;
 """,
             "args": [],
         },
     ):
-        raise AssertionError("Events shortcut did not focus Live spectrum")
+        raise AssertionError("Events shortcut did not focus Radio sources")
     check_event_list(post, width, "100%")
     (output / "events-phone.png").write_bytes(screenshot(root, session, width, height))
     result = post("/execute/async", {"script": REVIEW, "args": []})

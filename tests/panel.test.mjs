@@ -5278,12 +5278,17 @@ test('empty Events explains coverage changes and only opens receiver details on 
   const { root, requests } = mount(t, () => snapshot, {}, false, 'events');
   const get = id => root.getElementById(id);
   await tick();
-  const shortcut = get('events-spectrum');
+  const shortcut = get('events-next');
   const notice = get('rises-empty');
   assert.match(notice.textContent, /External reports are off.*spectrum receiver/);
   assert.equal(get('rises-guide').hidden, true);
   assert.equal(get('rises-limit').hidden, true);
   assert.equal(shortcut.hidden, false);
+  assert.equal(shortcut.textContent, 'View radio sources');
+  shortcut.click();
+  assert.equal(root.activeElement, get('tab-sources'));
+  assert.equal(requests.length, 1);
+  get('tab-events').click();
   shortcut.focus();
   for (const [changes, text] of [
     [{ feed_enabled: true }, /Waiting for power readings/],
@@ -5313,8 +5318,9 @@ test('empty Events explains coverage changes and only opens receiver details on 
   assert.equal(shortcut.hidden, true);
   assert.equal(root.activeElement, notice);
   assert.match(notice.textContent, /unavailable/);
-  snapshot = { ...empty, recent_rises: [] };
+  snapshot = { ...empty, feed_enabled: true, recent_rises: [] };
   await timers.advance(1);
+  assert.equal(shortcut.textContent, 'Open Live spectrum');
   assert.ok(requests.every(row => row.view === 'summary'));
   shortcut.click();
   await tick();
