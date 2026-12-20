@@ -1576,6 +1576,48 @@ def check_wifi_focus(post, width):
     if result != "ok":
         raise AssertionError(result)
     print(f"PASS: Wi-Fi cache and inventory focus recovery at {width} CSS pixels")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[arguments.length - 1];
+              const root = loadFixture('empty', false).shadowRoot;
+              requestAnimationFrame(() => {
+                const button = root.querySelector('#overview-wifi-bars button[data-band="5 GHz"]');
+                if (!button) return done(false);
+                button.focus();
+                const row = button.closest('li');
+                const meter = row.querySelector('meter');
+                const stripe = meter.nextElementSibling;
+                done(root.activeElement === button && button.offsetHeight >= 44 &&
+                  button.scrollWidth <= button.clientWidth + 1 &&
+                  (innerWidth > 320 || meter.clientWidth >= row.clientWidth - 1) &&
+                  Math.abs(stripe.getBoundingClientRect().width - meter.clientWidth / 4) <= 1);
+              });
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Wi-Fi band shortcut clipped at {width}px")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const meter = root.querySelector('#wifi-band-bars meter');
+              return root.activeElement.id === 'wifi-hardware-title' &&
+                root.getElementById('wifi-band-filter').value === '5 GHz' &&
+                root.getElementById('wifi-hardware-rows').children.length === 1 &&
+                meter.value === 18 && meter.max === 24 && meter.getBoundingClientRect().bottom <= innerHeight;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Overview did not open the matching Wi-Fi band at {width}px"
+        )
+    print(f"PASS: direct Wi-Fi band shortcut at {width} CSS pixels")
     result = post(
         "/execute/async",
         {

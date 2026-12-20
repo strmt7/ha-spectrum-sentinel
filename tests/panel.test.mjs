@@ -2886,6 +2886,38 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   assert.equal(overview.querySelectorAll('meter').length, 0);
 });
 
+test('Overview opens the exact band and retains focus by radio and frequency through updates', async t => {
+  const timers = controlTimers(t);
+  const a = { band: 'Band 9', phy: 0, low_khz: 1300000, high_khz: 1300000, reported: 1, disabled: 0 };
+  const b = { ...a, low_khz: 1300125, high_khz: 1300125 };
+  const c = { ...b, phy: 3 };
+  const hardware = { state: 'reported', bands: [a, b, c], checked_at: empty.at };
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const buttons = () => [...get('overview-wifi-bars').querySelectorAll('button')];
+  assert.equal(buttons().length, 3);
+  assert.match(get('overview-wifi-note').textContent, /None of the frequencies shown are disabled/);
+  buttons()[1].focus();
+  hardware.bands = [c, a, b];
+  await timers.advance(1);
+  assert.equal(root.activeElement, buttons()[2]);
+  const before = requests.length;
+  root.activeElement.click();
+  assert.equal(requests.length, before);
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  assert.equal(get('wifi-band-filter').value, JSON.stringify(['Band 9', 1300125]));
+  assert.equal(get('wifi-hardware-rows').children.length, 2);
+  get('tab-overview').click();
+  buttons()[2].focus();
+  hardware.bands = [a, c];
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  hardware.bands = [c];
+  await timers.advance(1);
+  assert.equal(buttons().length, 0);
+});
+
 test('Wi-Fi frequency counts share a scale across radios, views and band filters', async t => {
   const timers = controlTimers(t);
   const a = { band: '2.4 GHz', phy: 0, low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1, shared_centers: 11 };

@@ -997,7 +997,17 @@
       meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
       .band-scale { position: relative; display: block; min-width: 0; }
       .band-scale meter { display: block; appearance: none; height: .65rem; border: 0; background: transparent; }
-      .band-scale meter::-webkit-meter-bar { background: transparent; }
+      .band-scale meter::-webkit-meter-bar { height: 100%; background: transparent; }
+      #overview-wifi-bars button {
+        justify-content: start; padding: 0; border: 0; text-align: start; color: var(--wave);
+        font-size: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere;
+      }
+      @container (max-width: 32rem) {
+        #overview-wifi-plot[data-kind="inventory"] li {
+          grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding-block: 4px 10px;
+        }
+        #overview-wifi-plot[data-kind="inventory"] .band-scale { grid-row: 2; grid-column: 1 / -1; }
+      }
       .band-scale meter::-webkit-meter-optimum-value { background: var(--positive); border-radius: 2px; }
       .band-scale meter::-moz-meter-bar { background: var(--positive); border-radius: 2px; }
       .band-scale i {
@@ -1200,7 +1210,7 @@
         #sensor-readings .bar-detail { font-weight: 650; }
         #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
         #wifi-channel-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
-        :is(#wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"]) .bar-list) li {
+        :is(#wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"], [data-kind="inventory"]) .bar-list) li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
         #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
@@ -1706,6 +1716,12 @@
   const inventoryKey = row => singleCenter(row) ? JSON.stringify([row.band, row.low_khz]) : row.band;
   const inventoryBand = (fmt, row) => singleCenter(row)
     ? row.band + ' · ' + fmt.mhz(row.low_khz * 1000) : row.band;
+
+  function inventoryOptions(fmt, rows) {
+    const names = new Map(rows.map(row => [inventoryKey(row), inventoryBand(fmt, row)]));
+    return names.size > 1 && [...names.values()].every(name => typeof name === 'string' && name.trim())
+      ? names : new Map();
+  }
 
   // Keep the count axis fixed across radios, views and filters.
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
@@ -3230,6 +3246,13 @@
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
+      this.$('overview-wifi-bars').addEventListener('click', event => {
+        const button = event.target.closest('button[data-band]');
+        if (!button || !this.#data?.wifi_hardware) return;
+        this.#wifiBand = button.dataset.band;
+        this.#wifiBands(this.#data.wifi_hardware);
+        this.#inspectSource('wifi-hardware-title');
+      });
       this.$('wifi-band-filter').addEventListener('change', event => {
         if (!this.#data?.wifi_hardware) return;
         this.#wifiBand = event.target.value;
@@ -4433,13 +4456,33 @@
         const preview = inventory.slice(0, 3);
         note = inventoryKeyText(preview) + ' Bars run from 0 to ' + this.#fmt.num(max) + ' frequencies.';
         marks = inventoryMeters(this.#fmt, preview, max);
+        if (inventoryOptions(this.#fmt, inventory).size) {
+          marks.forEach((item, index) => {
+            const row = preview[index];
+            const name = item.firstElementChild;
+            const button = element('button', name.textContent);
+            button.type = 'button';
+            button.dataset.band = inventoryKey(row);
+            button.dataset.radio = String(row.phy);
+            button.setAttribute('aria-label', name.textContent + ', compare this band');
+            name.replaceChildren(button);
+          });
+        }
         if (inventory.length > 3) note += ' First three groups shown.';
       }
       plot.hidden = !marks.length;
       plot.dataset.kind = kind;
       this.#text('overview-wifi-title', title);
       this.#text('overview-wifi-note', note);
-      this.$('overview-wifi-bars').replaceChildren(...marks);
+      const list = this.$('overview-wifi-bars');
+      const focused = this.shadowRoot.activeElement;
+      const restore = list.contains(focused);
+      list.replaceChildren(...marks);
+      if (restore) {
+        const match = Array.from(list.querySelectorAll('button')).find(button =>
+          button.dataset.radio === focused.dataset.radio && button.dataset.band === focused.dataset.band);
+        (match ?? this.$('go-sources')).focus({ preventScroll: true });
+      }
     }
 
     #wifiLinks(reports) {
@@ -4559,12 +4602,10 @@
     }
 
     #wifiBands(hardware, all = inventoryRows(hardware)) {
-      const names = new Map(all.map(row => [inventoryKey(row), inventoryBand(this.#fmt, row)]));
-      const filterable = names.size > 1 && [...names.values()].every(name => typeof name === 'string' && name.trim());
-      if (!filterable || !names.has(this.#wifiBand)) this.#wifiBand = '';
-      this.$('wifi-band-control').hidden = !filterable;
-      const options = filterable ? [...names] : [];
-      this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...options], this.#wifiBand);
+      const names = inventoryOptions(this.#fmt, all);
+      if (!names.has(this.#wifiBand)) this.#wifiBand = '';
+      this.$('wifi-band-control').hidden = !names.size;
+      this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...names], this.#wifiBand);
       const bands = this.#wifiBand ? all.filter(row => inventoryKey(row) === this.#wifiBand) : all;
       const table = this.$('wifi-hardware-table');
       table.hidden = !bands.length;

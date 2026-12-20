@@ -1186,8 +1186,9 @@ shows the number of frequencies the driver lists. A [striped segment](https://ww
 marks disabled frequencies. The remaining axis stays blank. Radar and
 transmission restrictions can overlap, so they stay outside the
 [stacked bars](https://service-manual.ons.gov.uk/data-visualisation/chart-types/stacked-bar-charts).
-The chart
-comes before the antenna table so the Overview shortcut reveals the first
+If several bands are available, selecting a radio’s band on Overview
+opens the matching comparison. Keyboard focus follows the same radio and
+frequency when a refresh reorders the list. The chart comes before the antenna table so the Overview shortcut reveals the first
 reading alongside the focused heading. The UI
 distinguishes individual unmapped centers even if driver band IDs match.
 See the [ONS scale guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines#consistent-axis-scales)
