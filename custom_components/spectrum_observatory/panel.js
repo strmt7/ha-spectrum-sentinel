@@ -1600,7 +1600,7 @@
   }
 
   function activityMessage(online, model, ble, cache) {
-    if (!online) return ['Reconnect to see recent readings', 'Select Refresh after Home Assistant reconnects.'];
+    if (!online) return ['Waiting for readings', 'The chart will return when the panel receives new readings.'];
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
       return ['Waiting for activity history', 'See Sources for the latest count. The chart fills in as readings arrive.'];
     }
@@ -2523,14 +2523,14 @@
       if (changed) {
         const focused = this.shadowRoot.activeElement;
         const status = this.$('signal-status');
-        const restoreTab = viewer && focused === status && this.$('workspaces').hidden;
-        const moveToStatus = !viewer && focused && focused !== this.$('menu') && focused !== status;
-        if (!first || !viewer) this.#invalidate();
-        // Events stays available during a connection interruption, but not after a role change.
+        const available = Boolean(viewer) && value.connected !== false;
+        const restoreTab = available && focused === status && this.$('workspaces').hidden;
+        const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
+        if (!first || !available) this.#invalidate();
         for (const id of ['workspaces', 'workspace-body', 'refresh', 'settings-link']) {
-          this.$(id).hidden = !viewer;
+          this.$(id).hidden = !available;
         }
-        this.toggleAttribute('data-restricted', !viewer);
+        this.toggleAttribute('data-restricted', !available);
         if (moveToStatus) status.focus();
         if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
       }
@@ -2613,7 +2613,7 @@
 
     #invalidate() {
       this.#stopPolling();
-      this.#unavailable(connectionWait);
+      this.#unavailable();
     }
 
     // A deadline retires the UI request, not the underlying HA transport call.
@@ -2670,7 +2670,7 @@
       const wantedSweep = this.#sweepSource;
       const expire = () => {
         if (this.#active !== active) return;
-        this.#unavailable('The Home Assistant connection did not respond.');
+        this.#unavailable('Home Assistant did not respond in time.');
         this.#releaseRefresh(true);
       };
       active.timer = setTimeout(expire, SNAPSHOT_TIMEOUT);
@@ -2698,7 +2698,7 @@
           transport.legacy = true;
           active.pending = true;
         } else {
-          this.#unavailable('Check the connection and confirm the integration is loaded.');
+          this.#unavailable('Home Assistant couldn’t provide the latest readings.');
         }
       } finally {
         if (this.#active === active) this.#releaseRefresh(true);
@@ -2717,12 +2717,21 @@
         for (const id of ['rf-empty', 'sweep-empty', 'rises-empty']) this.#text(id, 'Administrator access required');
         return;
       }
-      const waiting = this.#transport.inFlight >= MAX_CALLS;
-      this.#text('signal-status', waiting ? `${connectionWait} Receiver status is unknown.` : 'Unavailable · no current data');
+      if (this.#hass?.connected === false) {
+        this.#text('signal-status', 'Disconnected from Home Assistant');
+        this.#text('signal-detail', 'This tab will update automatically when Home Assistant reconnects.');
+        return;
+      }
+      const waiting = message && this.#transport.inFlight >= MAX_CALLS;
+      const title = waiting ? connectionWait : message ? 'Readings unavailable' : 'Updating readings…';
+      const detail = waiting ? 'Earlier requests are still pending. The panel will retry automatically.'
+        : message ? message + ' The panel will try again automatically.'
+        : 'Waiting for the latest readings from Home Assistant.';
+      this.#text('signal-status', title);
+      this.#text('signal-detail', detail);
       if (waiting && this.#evidenceViewer) this.#text('paths-empty', connectionWait);
-      this.#text('rf-empty', message);
-      this.#text('sweep-empty', message);
-      this.#text('signal-detail', 'Receiver status is unknown until Home Assistant reconnects.');
+      this.#text('rf-empty', message ?? detail);
+      this.#text('sweep-empty', message ?? detail);
     }
 
     #select(select, rows, selected) {
@@ -2803,7 +2812,7 @@
       this.#wifiHardware(data.wifi_hardware, data.at);
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
-      this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Reconnect to Home Assistant to see Bluetooth readings.');
+      this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Bluetooth readings are unavailable.');
       this.#text('ble-count-label', rebuilding ? 'Advertisers since reset' : 'Advertisers in the last minute');
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
@@ -2814,7 +2823,7 @@
       this.#text('ble-peak', dbm(recent.strongest_dbm));
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
-        online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths unavailable. Use Refresh after Home Assistant reconnects.');
+        online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths are unavailable.');
       this.#rises(data.recent_rises, online);
       this.#draw();
       const current = this.shadowRoot.activeElement;
@@ -3148,7 +3157,7 @@
       const multiple = online && model.receivers.length > 1;
       const pending = pendingReceiver(model.receivers);
       this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Want to see the spectrum?');
-      this.#text('next-step-detail', !online ? 'Reconnect to check the receiver status.'
+      this.#text('next-step-detail', !online ? 'Receiver status is unknown.'
         : multiple && hasPower ? 'Choose a receiver. Each range runs from the center of the first frequency bin to the center of the last.'
         : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs separately on the device connected to your receiver.'
         : pending ? receiverAdvice(pending)
@@ -3720,7 +3729,7 @@
       this.$('evidence-column').hidden = !showExport;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
-      empty.textContent = online ? 'No sustained increases recorded since startup.' : 'Reconnect to see recent events.';
+      empty.textContent = online ? 'No sustained increases recorded since startup.' : 'Recent events are unavailable.';
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');

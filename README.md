@@ -7,6 +7,10 @@ Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
 Refreshing the panel won’t start a scan. You can leave
 **External receivers** closed unless you run a separate sender.
 
+If Home Assistant disconnects, leave the panel open. Your tab will update
+automatically when it reconnects. If you see **Readings unavailable**, the
+panel will retry. You can also select **Refresh**.
+
 Move the slider under **Nearby activity** to check an earlier reading.
 **Show latest** returns to the newest sample. A gap means there was no
 reading at that time. A zero is a reading.

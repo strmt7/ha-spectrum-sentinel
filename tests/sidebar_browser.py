@@ -927,6 +927,47 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     print(f"PASS: account change and keyboard focus at {width} CSS pixels")
 
 
+def check_reconnect(post, width):
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const panel = loadFixture('live', false);
+const get = id => panel.shadowRoot.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  const admin = get('menu').hass;
+  const offline = {...admin, connected: false};
+  get('tab-spectrum').click();
+  await frame();
+  get('bin').focus();
+  if (panel.shadowRoot.activeElement !== get('bin')) throw Error('Cannot focus live cursor');
+  panel.hass = offline;
+  await frame();
+  const status = get('signal-status');
+  if (panel.shadowRoot.activeElement !== status || !status.textContent.includes('Disconnected') ||
+      get('refresh').getClientRects().length || get('workspace-body').getClientRects().length ||
+      !get('signal-detail').textContent.includes('automatically') ||
+      get('strip').scrollWidth > get('strip').clientWidth) throw Error('Missing disconnect notice');
+  panel.hass = admin;
+  await frame();
+  if (panel.shadowRoot.activeElement !== get('tab-spectrum') ||
+      !get('rf-body').getClientRects().length || !get('trace').childElementCount)
+    throw Error('Failed to restore live chart');
+  panel.hass = offline;
+  await frame();
+  done('ok');
+})().catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print(f"PASS: disconnect and automatic recovery at {width} CSS pixels")
+
+
 def check_wifi_focus(post, width):
     result = post("/execute/async", {"script": WIFI_FOCUS, "args": []})
     if result != "ok":
@@ -1756,6 +1797,7 @@ def exercise(root, session, output):
             check_mesh_changes(post, width)
             check_bluetooth_history(post, width)
             check_receiver_warning(post, width)
+            check_reconnect(post, width)
             check_account_change(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
@@ -2009,6 +2051,10 @@ def exercise(root, session, output):
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
     check_receiver_warning(post, 320)
+    check_reconnect(post, 320)
+    (output / "disconnected-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     check_account_change(post, 320)
     (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     check_wifi_focus(post, 320)

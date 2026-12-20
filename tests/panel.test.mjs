@@ -239,7 +239,7 @@ test('sleeping performance clock cannot revive an overdue snapshot or export', a
   assert.match(root.getElementById('evidence-status').textContent, /did not respond/);
   calls[2].resolve(live);
   await tick();
-  assert.match(root.getElementById('signal-status').textContent, /Unavailable/);
+  assert.equal(root.getElementById('signal-status').textContent, 'Readings unavailable');
   assert.equal(deadlines.size, 0);
 });
 
@@ -472,7 +472,7 @@ test('only an unsupported view field selects legacy mode once per connection', a
   const malformed = mount(t, () => ({ ...live, view: 'survey' }));
   await tick();
   assert.equal(malformed.requests.length, 1);
-  assert.match(malformed.root.querySelector('#signal-status').textContent, /Unavailable/);
+  assert.equal(malformed.root.querySelector('#signal-status').textContent, 'Readings unavailable');
 });
 
 test('opens an overview and navigates the five workspaces by keyboard with coalesced scoped requests', async t => {
@@ -1218,6 +1218,50 @@ test('activity cursor reads real samples and leaves gaps in each series', async 
   assert.equal(root.querySelectorAll('#trend circle.trend-point').length, 2);
 });
 
+test('disconnect pauses polling and reconnect resumes the selected tab without a click', async t => {
+  const { polls } = controlTimers(t);
+  const { root, setViewer, requests } = mount(t, () => live, {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('bin').focus();
+  setViewer(adminViewer, false);
+  assert.equal(polls.size, 0);
+  assert.equal(root.activeElement, get('signal-status'));
+  assert.equal(get('signal-status').textContent, 'Disconnected from Home Assistant');
+  assert.match(get('signal-detail').textContent, /automatically/);
+  assert.equal(get('workspace-body').hidden, true);
+  assert.equal(get('refresh').hidden, true);
+  assert.equal(get('as-of').textContent, '');
+  assert.equal(get('trace').childElementCount, 0);
+  const before = requests.length;
+  get('refresh').click();
+  setViewer(adminViewer, false);
+  await tick();
+  assert.equal(requests.length, before);
+  setViewer(adminViewer);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.equal(get('signal-status').textContent, 'Updating readings…');
+  await tick();
+  assert.equal(requests.length, before + 1);
+  assert.equal(requests.at(-1).view, 'power');
+  assert.equal(polls.size, 1);
+  assert.equal(get('rf-body').closest('[hidden]'), null);
+  assert.match(get('signal-status').textContent, /Sustained/);
+});
+
+test('first mount offline and role changes never offer a refresh that cannot run', async t => {
+  const { node, root, requests, setViewer } = mount(t, () => live, {}, true);
+  node.hass = undefined;
+  setViewer(adminViewer, false);
+  assert.match(root.getElementById('signal-status').textContent, /Disconnected/);
+  setViewer({ ...adminViewer, is_admin: false }, false);
+  assert.equal(root.getElementById('signal-status').textContent, 'Administrator access required');
+  setViewer(adminViewer, false);
+  assert.match(root.getElementById('signal-status').textContent, /Disconnected/);
+  assert.equal(root.getElementById('refresh').hidden, true);
+  assert.equal(requests.length, 0);
+});
+
 test('connection loss clears the observation chart and roster, not just the RF status', async t => {
   let failed = false;
   const { root } = mount(t, () => { if (failed) throw new Error('fixture offline'); return live; });
@@ -1234,7 +1278,9 @@ test('connection loss clears the observation chart and roster, not just the RF s
   assert.equal(root.querySelector('#trace').childElementCount, 0);
   assert.equal(root.querySelector('#waterfall').childElementCount, 0);
   assert.match(root.querySelector('#overview-ble').textContent, /Unavailable/);
-  assert.match(root.querySelector('#trend-empty').textContent, /Reconnect/);
+  assert.match(root.querySelector('#trend-empty').textContent, /Waiting for readings/);
+  assert.match(root.querySelector('#signal-detail').textContent, /try again automatically/);
+  assert.doesNotMatch(root.querySelector('main').textContent, /reconnect/i);
 });
 
 test('renders independent power, waterfall, channel and BLE statistics safely', async t => {
@@ -5179,11 +5225,30 @@ test('shows passive driver link counts and hides stale readings without assignin
   assert.equal(root.activeElement, status);
 });
 
+test('a failed request on an open connection recovers on the next poll', async t => {
+  const timers = controlTimers(t);
+  let failed = true;
+  const { root, requests } = mount(t, () => {
+    if (failed) throw new Error('private failure details');
+    return live;
+  });
+  await tick();
+  const status = root.getElementById('signal-status');
+  assert.equal(status.textContent, 'Readings unavailable');
+  assert.match(root.getElementById('signal-detail').textContent, /try again automatically/);
+  assert.doesNotMatch(root.textContent, /private failure details|reconnect/i);
+  assert.equal(root.getElementById('refresh').hidden, false);
+  failed = false;
+  await timers.advance(1);
+  assert.equal(requests.length, 2);
+  assert.match(status.textContent, /Sustained/);
+});
+
 test('bus errors hide stale readings and can be retried', async t => {
   let canRead = false;
   const { root } = mount(t, () => { if (!canRead) throw Error('connection'); return live; }, {}, false, 'spectrum');
   await tick();
-  assert.match(root.querySelector('#signal-status').textContent, /Unavailable/);
+  assert.equal(root.querySelector('#signal-status').textContent, 'Readings unavailable');
   assert.equal(root.querySelector('#rf-body').hidden, true);
   canRead = true;
   root.querySelector('#refresh').click();

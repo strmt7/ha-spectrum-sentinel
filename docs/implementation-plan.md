@@ -1017,8 +1017,13 @@ returns focus to the selected tab if the message still has focus. Browser
 checks cover Events and Refresh at 320 and 1360 CSS pixels, including
 full viewport coverage and clearance around the keyboard focus outline.
 
-On
-Overview, use the activity slider and **Show latest** to compare samples.
+Following [GOV.UK guidance on service problems](https://design-system.service.gov.uk/patterns/problem-with-the-service-pages/),
+the panel distinguishes a disconnected Home Assistant session from a failed
+request. During a disconnect it hides the controls, clears the readings and
+resumes the selected tab on reconnect. A failed request keeps Refresh
+available and retries on the existing polling schedule.
+
+On Overview, use the activity slider and **Show latest** to compare samples.
 The **Receiver paths** section explains Wi-Fi and mesh only when those rows are present.
 **View mesh history** opens the time slider from Overview when history is available.
 **Mesh availability** keeps one mark per check. **Previous change** skips
