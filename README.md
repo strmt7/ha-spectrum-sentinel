@@ -330,7 +330,9 @@ See [clock corrections and cached bridge data](docs/evidence/external-radio/READ
 Zero is a reading. Stale or missing values remain unknown.
 On **Overview**, select the report count under **External radios** to
 jump to the first current report. When there’s no activity chart or signal
-sensor, Overview shows up to three current reports.
+sensor, Overview shows the first three current reports. Choose a source
+name to open its row in the table. Select **Show all** to see up to eight
+current reports. Neither action asks a radio for new data.
 
 In **Radio sources → Radio readings**, open **What do these readings mean?**
 for an explanation of the numbers on screen. **Radio label** is the name

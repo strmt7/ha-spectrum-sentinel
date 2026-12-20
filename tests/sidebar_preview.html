@@ -254,6 +254,10 @@
             center_hz: 2440000000, metrics: { lqi: 147, rssi_dbm: -72 } },
         ],
       });
+      if (scenario.moreRadios) data.radio_sources.push(
+        { ...row, id: 'garage', metrics: { snr_db: 3 } },
+        { ...row, id: 'garden-east', medium: 'sub-ghz', metrics: { rssi_dbm: -89 } },
+      );
     }
     if (mode === 'mesh-limit' || mode === 'mesh-connection') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };

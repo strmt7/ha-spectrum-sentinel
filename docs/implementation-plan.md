@@ -1314,7 +1314,13 @@ The [expandable guide](https://design-system.service.gov.uk/components/details/)
 uses the same validated metrics as the table. It explains the reported
 units and avoids treating [link quality](https://docs.silabs.com/zigbee/8.2.2/zigbee-fundamentals/04-zigbee-routing-concepts)
 as a universal score. The hosted check opens it by keyboard at 320 CSS
-pixels and 125% text. Main push verification prepares five
+pixels and 125% text. The Overview [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+expands three current sources to at most eight. Each [button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+moves focus to the matching row by source and radio label. The panel
+keeps focus through refreshes and directs it to the table if the source
+changes labels. Duplicate source IDs are ambiguous and excluded. The
+hosted keyboard check expands the list and opens the fourth current
+report after a stale row. Main push verification prepares five
 self-contained synthetic exercises and tests navigation in hosted Chrome.
 [First actions](evidence/ux-1/README.md#checking-the-first-action) now lead
 to the reported bands or failed entry where relevant. The hosted check

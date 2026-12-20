@@ -624,7 +624,14 @@
       if (hasWindow) timing.push((seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window');
       reports.push({ id: row.id, medium: row.medium, fresh, channel, readings, timing });
     }
-    return reports;
+    // The relay contract permits one aggregate per source. Never guess which duplicate to open.
+    const ids = new Set();
+    const duplicates = new Set();
+    for (const { id } of reports) {
+      if (ids.has(id)) duplicates.add(id);
+      ids.add(id);
+    }
+    return reports.filter(report => !duplicates.has(report.id));
   }
   const contextReasons = new Map([
     ['matched', 'Time and frequency match'],
@@ -790,8 +797,8 @@
       .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
       #sensor-readings li > span:first-child > span { display: block; }
-      #sensor-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
-      #sensor-toggle:hover { text-decoration: underline; }
+      #sensor-toggle, #radio-toggle { background: transparent; color: var(--wave); border: 0; padding-inline: 0; }
+      #sensor-toggle:hover, #radio-toggle:hover { text-decoration: underline; }
       #sensor-preview meter::-webkit-meter-optimum-value { background: var(--positive); }
       #sensor-preview meter::-moz-meter-bar { background: var(--positive); }
       .section-note { margin-top: 6px; font-size: .92rem; }
@@ -1095,7 +1102,11 @@
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
       #radio-preview li + li { border-top: 1px solid var(--line); }
-      #radio-preview strong { color: var(--wave); }
+      #radio-preview button { width: 100%; justify-content: space-between; gap: .5rem; border: 0;
+        padding: 0; color: var(--wave); font-weight: 650; text-align: start; overflow-wrap: anywhere; }
+      #radio-preview button::after { content: '→' / ''; }
+      #radio-preview button:hover { text-decoration: underline; }
+      #radio-rows tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; background: var(--wash); }
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
@@ -1321,6 +1332,7 @@
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note"></p>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
+            <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <figure id="trend-body" class="chart-module" hidden>
@@ -3281,6 +3293,19 @@
         event.preventDefault();
         this.#showPage(tabs[next].dataset.page, true);
       });
+      this.$('radio-toggle').addEventListener('click', ({ currentTarget }) => {
+        if (!currentTarget.hidden) this.#showRadios(currentTarget.getAttribute('aria-expanded') !== 'true');
+      });
+      this.$('radio-preview').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || button.closest('[hidden]')) return;
+        const row = Array.from(this.$('radio-rows').children).find(item =>
+          item.hasAttribute('data-current-radio') && item.dataset.key === button.parentElement.dataset.key);
+        if (!row) return;
+        this.#showPage('sources');
+        row.focus({ preventScroll: true });
+        row.scrollIntoView?.({ block: 'center' });
+      });
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -3939,7 +3964,7 @@
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
-      if (focused === this.$('sensor-toggle')) return this.$('go-sources');
+      if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
         return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
       }
@@ -4914,34 +4939,76 @@
       }
       this.$('overview-radio-row').hidden = !reports.length;
       const preview = this.$('radio-preview');
+      const body = this.$('radio-rows');
+      const active = this.shadowRoot.activeElement;
+      const fromPreview = preview.contains(active);
+      const fromTable = body.contains(active);
       preview.hidden = !primary || !fresh.length;
-      preview.dataset.total = String(fresh.length);
-      preview.replaceChildren(...(preview.hidden ? [] : fresh.slice(0, 3)).map(report => {
-        const item = element('li', '');
-        item.append(element('strong', report.id + ' · ' + report.medium));
-        const context = [...report.channel, ...report.timing].join(' · ');
-        item.append(element('small', context));
-        const readings = element('div', '');
-        readings.append(...report.readings.map(reading => element('span', reading.text)));
-        item.append(readings);
-        return item;
-      }));
+      this.#radioItems(preview, preview.hidden ? [] : fresh, 'li', (item, report) => {
+        if (!item.childElementCount) {
+          const label = report.id + ' · ' + report.medium;
+          const button = element('button', label);
+          button.type = 'button';
+          button.setAttribute('aria-label', 'View readings for ' + label);
+          item.append(button, element('small', ''), element('div', ''));
+        }
+        item.children[1].textContent = [...report.channel, ...report.timing].join(' · ');
+        item.lastElementChild.replaceChildren(...report.readings.map(reading => element('span', reading.text)));
+      });
+      const toggle = this.$('radio-toggle');
+      this.#showRadios(toggle.getAttribute('aria-expanded') === 'true');
       const headers = this.$('radio-table').querySelectorAll('th');
-      this.$('radio-rows').replaceChildren(...reports.map(report => {
-        const tr = element('tr', '');
-        if (report.fresh) tr.dataset.currentRadio = '';
+      this.#radioItems(body, reports, 'tr', (tr, report) => {
+        tr.tabIndex = -1;
+        tr.toggleAttribute('data-current-radio', report.fresh);
         const cells = [[report.id], [report.medium], report.channel, report.readings.map(reading => reading.text),
           report.fresh ? report.timing : ['Stale', ...report.timing]];
-        for (const lines of cells) {
+        tr.replaceChildren(...cells.map(lines => {
           const cell = element('td', '');
           const values = element('div', lines.length ? '' : '—');
           values.append(...lines.map(text => element('div', text)));
           cell.append(values);
-          tr.append(cell);
-        }
+          return cell;
+        }));
         labelTableRow(tr, headers);
-        return tr;
-      }));
+      });
+      if ((fromPreview || fromTable) && (this.shadowRoot.activeElement !== active || active.closest('[hidden]'))) {
+        const fallback = fromPreview ? (toggle.hidden ? 'go-sources' : 'radio-toggle')
+          : reports.length ? 'radio-table' : 'coverage-title';
+        const target = active.isConnected && !active.closest('[hidden]') ? active : this.$(fallback);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'nearest' });
+      }
+    }
+
+    // Keep the focused control or row mounted during ordinary four-second refreshes.
+    #radioItems(container, reports, tag, update) {
+      const existing = new Map(Array.from(container.children, item => [item.dataset.key, item]));
+      const items = reports.map(report => {
+        const key = report.id + '/' + report.medium;
+        const item = existing.get(key) ?? element(tag, '');
+        item.dataset.key = key;
+        update(item, report);
+        return item;
+      });
+      if (items.length !== container.childElementCount || items.some((item, i) => container.children[i] !== item)) {
+        container.replaceChildren(...items);
+      }
+    }
+
+    #showRadios(expanded) {
+      const toggle = this.$('radio-toggle');
+      const preview = this.$('radio-preview');
+      const items = preview.children;
+      toggle.hidden = items.length <= 3;
+      const open = expanded && !toggle.hidden;
+      toggle.setAttribute('aria-expanded', String(open));
+      this.#text('radio-toggle', open ? 'Show fewer reports' : 'Show all ' + this.#fmt.num(items.length) + ' reports');
+      for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= 3;
+      if (!preview.hidden) {
+        const limit = !toggle.hidden && !open ? 'Showing ' + this.#fmt.num(3) + ' of ' + this.#fmt.num(items.length) + ' reports. ' : '';
+        this.#text('trend-note', limit + 'Choose a source to see its report and what the numbers mean.');
+      }
     }
 
     #watch(health) {
@@ -5803,9 +5870,6 @@
       }
       if (!radio.hidden) {
         this.#text('trend-title', 'Radio details');
-        const total = Number(radio.dataset.total);
-        const limit = total > radio.childElementCount ? 'Showing ' + this.#fmt.num(radio.childElementCount) + ' of ' + this.#fmt.num(total) + ' reports. ' : '';
-        this.#text('trend-note', limit + 'For help with these numbers, open Radio readings under Radio sources.');
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }

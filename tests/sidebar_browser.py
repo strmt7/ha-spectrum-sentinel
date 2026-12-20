@@ -3250,6 +3250,61 @@ return help.open && root.activeElement === help.querySelector('summary') &&
     print(
         "PASS: external radio metrics, table headers and selection at 320 CSS pixels and 125% text"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('external', false, {moreRadios:true}).shadowRoot;
+requestAnimationFrame(() => {
+  const toggle = root.getElementById('radio-toggle');
+  toggle.focus();
+  done(root.activeElement === toggle && toggle.textContent === 'Show all 4 reports' &&
+    root.querySelectorAll('#radio-preview li:not([hidden])').length === 3);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing external radio disclosure")
+    press_key(post, "\ue007")
+    for _ in range(4):
+        press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const buttons = [...root.querySelectorAll('#radio-preview li:not([hidden]) button')];
+return buttons.length === 4 && root.activeElement === buttons[3] &&
+  root.activeElement.textContent.includes('garden-east') &&
+  buttons.every(button => button.offsetHeight >= 44 && button.scrollWidth <= button.clientWidth + 1);
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not reach the fourth radio by keyboard")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const row = root.activeElement;
+const box = row.getBoundingClientRect();
+const table = root.getElementById('radio-table').getBoundingClientRect();
+return row.matches('tr[data-current-radio]') && row.cells[0].textContent === 'garden-east' &&
+  row.textContent.includes('RSSI -89 dBm') && box.top >= table.top - 1 && box.bottom <= table.bottom + 1 &&
+  box.top >= 24 && box.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Radio selection missed or clipped the chosen report")
+    (output / "external-selected-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: expanded radio shortcuts and fourth report focus at 320 CSS pixels")
     for mode, shortcut, status, detail in (
         ("mesh-limit", "limit", "cache limit exceeded", "4,096 endpoints"),
         (
