@@ -1000,6 +1000,8 @@ Check the DOM tests and the hosted activity cursor exercise at both widths.
 Live spectrum compares the selected mean with the baseline for that bin.
 The hosted keyboard exercise returns to the peak frequency while keeping
 the historical report pinned. No comparison is applied to an older report.
+The receiver view distinguishes first setup, waiting for a first report,
+interrupted readings and loss of administrator access.
 The phone capture also checks that the time controls fit on the first screen.
 When external reports are off, Surveys names the switch for administrators
 and clears setup instructions if the viewer loses admin access. Losing a selected receiver keeps

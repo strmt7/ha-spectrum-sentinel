@@ -1925,7 +1925,7 @@ def exercise(root, session, output):
         if (get('trace').childElementCount || get('waterfall').childElementCount ||
             !get('rf-body').hidden || get('capture-summary').textContent ||
             !get('signal-detail').textContent.includes('studio measured') ||
-            !get('rf-empty').textContent.includes('attic is stale') ||
+            !get('rf-empty').textContent.includes('attic are out of date') ||
             !get('rf-empty').textContent.includes('studio is reporting') ||
             root.activeElement !== get('receiver-auto') ||
             get('receiver-auto').getBoundingClientRect().bottom > innerHeight ||
@@ -2099,7 +2099,7 @@ def exercise(root, session, output):
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => requestAnimationFrame(() => next(
         root.activeElement === get('tab-spectrum') && get('receiver').value === 'attic' &&
-        get('rf-empty').textContent.includes('attic is stale') && get('rf-body').hidden
+        get('rf-empty').textContent.includes('attic are out of date') && get('rf-body').hidden
       )));
     """,
             "args": [],
@@ -2126,7 +2126,7 @@ def exercise(root, session, output):
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'attic_receiver_north' && get('rf-body').hidden &&
               get('rf-empty').textContent.includes('studio is reporting') &&
-              get('rf-empty').textContent.includes('match the receiver ID exactly') &&
+              get('rf-empty').textContent.includes('exact ID “attic_receiver_north”') &&
               !get('receiver-auto').hidden && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);
           });
@@ -2161,7 +2161,7 @@ def exercise(root, session, output):
             next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
               get('receiver').selectedOptions[0].textContent === 'Studio · Missing' &&
               get('receiver-watch').textContent === 'Expected receiver · Studio · No report received' &&
-              get('rf-empty').textContent.includes('studio differs only by capitalization') &&
+              get('rf-empty').textContent.includes('reports as “studio”') &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);

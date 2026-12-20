@@ -914,7 +914,7 @@
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Live spectrum</h1><p class="muted">Each point shows average power in a narrow slice of the band called a bin.</p></div>
+          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in a narrow slice of the band called a bin.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
@@ -1593,10 +1593,10 @@
   }
 
   function receiverAdvice(row) {
-    if (row.state === 'waiting') return `Waiting for the first report from ${row.id} after startup or reload.`;
-    if (row.caseMatch) return `No report has arrived from ${row.id}. The reporting ID ${row.caseMatch} differs only by capitalization. If these refer to the same receiver, match the sender’s source ID and the watch entry exactly.`;
-    if (row.state === 'missing') return `No report has arrived from ${row.id}. Check the sender on its receiver host and match the receiver ID exactly.`;
-    if (row.state === 'disabled') return 'Receiver input is paused. The sender may still be running on its own host.';
+    if (row.state === 'waiting') return `Waiting for ${row.id} to send its first report after startup or reload.`;
+    if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If they’re the same receiver, use the same capitalization in both IDs.`;
+    if (row.state === 'missing') return `Check that the sender is running and uses the exact ID “${row.id}”.`;
+    if (row.state === 'disabled') return 'Reports are paused. The sender may still be running.';
   }
 
   function peakIndex(frame) {
@@ -1638,23 +1638,29 @@
       } else if (pendingReceivers.has(pinned.state)) {
         message = receiverAdvice(pinned);
       } else if (pinned.state === 'stale') {
-        message = `The last power reading from ${selected} is stale.`;
+        message = `Readings from ${selected} are out of date.`;
         if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
       } else {
         message = `Waiting for current readings from ${selected}.`;
       }
-      if (alternative && pinned?.caseMatch === alternative.id) message += ' Automatic selection prioritizes a rise.';
-      else if (alternative) message += ` ${alternative.id} is reporting. Automatic selection prioritizes a rise.`;
-      else if (!pinned || pinned.state === 'stale') message += ' Check the sender on its receiver host.';
+      if (alternative) {
+        if (pinned?.caseMatch !== alternative.id) message += ` ${alternative.id} is reporting.`;
+      } else if (!pinned || pinned.state === 'stale') {
+        message += ' Check that the sender is running and connected.';
+      }
       const title = pendingReceivers.get(pinned?.state) ?? 'Selected receiver unavailable';
       return { title, message, canSwitch: !!alternative, preview: !current };
     }
     if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };
     const expected = pendingReceiver(sources);
     if (expected) return { title: pendingReceivers.get(expected.state), message: receiverAdvice(expected), preview: true };
-    const message = sources.some(row => row.state === 'stale') ? 'The last power reading is stale. Check the receiver and its connection.'
-      : enabled ? 'Waiting for the first power report from your receiver.' : 'No receiver is sending power readings. Nearby Wi-Fi and Bluetooth still work without one.';
-    return { title: 'Live spectrum needs a receiver', message, preview: true };
+    if (sources.some(row => row.state === 'stale')) {
+      return { title: 'No recent power readings', message: 'Check the receiver and its connection.', preview: true };
+    }
+    if (enabled) {
+      return { title: 'Waiting for the first reading', message: 'Check that your sender uses the Home Assistant address and access key you set up.', preview: true };
+    }
+    return { title: 'Live spectrum needs a receiver', message: 'You can try the example below. Nearby Wi-Fi and Bluetooth work without a spectrum receiver.', preview: true };
   }
 
   function receiverOptions(sources, pinned, labels) {
@@ -2291,6 +2297,7 @@
     #unavailable(message) {
       this.#showExample(false);
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
+      this.#text('rf-empty-title', 'Live spectrum unavailable');
       if (this.#hass?.user?.is_admin === false) {
         this.#text('signal-status', 'Administrator access required');
         this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view radio readings.');
@@ -2333,11 +2340,12 @@
       const selected = online ? this.#selected : '';
       const options = receiverOptions(sources, selected, watchOptionLabels);
       this.$('receiver-control').hidden = !options.length;
-      this.#select(this.$('receiver'), [['', 'Auto · rise first'], ...options], selected);
+      this.#select(this.$('receiver'), [['', 'Automatic (rises first)'], ...options], selected);
       const frame = data.power;
       this.$('rf-empty').hidden = !!frame;
       this.$('rf-welcome').hidden = !!frame;
       this.$('rf-body').hidden = !frame;
+      this.$('trace-guide').hidden = !frame;
       if (frame) {
         if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
         if (!this.$('example-spectrum').hidden) this.#showExample(false);
@@ -3536,6 +3544,7 @@
     }
 
     #clearPower() {
+      this.$('trace-guide').hidden = true;
       this.$('trace').replaceChildren();
       this.$('waterfall').replaceChildren();
       this.$('heat-scale').replaceChildren();

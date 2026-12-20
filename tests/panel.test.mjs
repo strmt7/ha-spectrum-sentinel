@@ -2087,6 +2087,31 @@ test('Wi-Fi transmit limits preserve precision, coverage and separation from mea
   assert.equal(table.childElementCount, 0);
 });
 
+test('live spectrum distinguishes setup, a delayed first report and an interrupted receiver', async t => {
+  const timers = controlTimers(t);
+  let snapshot = empty;
+  const { root, setViewer } = mount(t, () => snapshot, {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('rf-empty-title').textContent, /needs a receiver/);
+  assert.ok(get('trace-guide').hidden);
+  snapshot = { ...empty, feed_enabled: true };
+  await timers.advance(1);
+  assert.match(get('rf-empty-title').textContent, /first reading/);
+  assert.match(get('rf-empty').textContent, /Home Assistant address and access key/);
+  snapshot = live;
+  await timers.advance(1);
+  assert.equal(get('trace-guide').hidden, false);
+  snapshot = { ...empty, feed_enabled: true, power_sources: [live.power_sources[1]] };
+  await timers.advance(1);
+  assert.match(get('rf-empty-title').textContent, /No recent power readings/);
+  assert.match(get('rf-empty').textContent, /receiver and its connection/);
+  assert.ok(get('trace-guide').hidden);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('rf-empty-title').textContent, 'Live spectrum unavailable');
+  assert.equal(get('rf-empty').textContent, 'Administrator access required');
+});
+
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
   const { root, requests } = mount(t, () => empty);
   await tick();
@@ -2396,7 +2421,7 @@ test('expected receivers remain selectable through startup, outage, first report
   await tick();
   assert.equal(requests.at(-1).source, id);
   assert.ok(get('rf-body').hidden);
-  assert.match(get('rf-empty').textContent, /Probe_A.*receiver host.*ID exactly/);
+  assert.match(get('rf-empty').textContent, /sender is running.*exact ID “Probe_A”/);
   assert.equal(get('receiver').value, id);
   assert.equal(get('receiver').selectedOptions[0].textContent, 'Probe_A · Missing');
   state = 'reporting';
@@ -2431,7 +2456,7 @@ test('missing expected IDs count once alongside current sources without claiming
   assert.doesNotMatch(missing.textContent, /MHz/);
   missing.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /from Probe.*probe is reporting/);
+  assert.match(get('rf-empty').textContent, /exact ID “Probe”.*probe is reporting/);
   assert.equal(get('receiver-auto').hidden, false);
 });
 
@@ -2449,7 +2474,7 @@ test('capitalization hints require one live unwatched ID and one missing expecta
   assert.match(shortcut.textContent, /Check ID capitalization/);
   shortcut.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /Probe_A.*probe_A differs only by capitalization/);
+  assert.match(get('rf-empty').textContent, /expects “Probe_A”.*reports as “probe_A”.*same receiver.*capitalization/);
   assert.equal(get('receiver').value, expected.id);
   assert.ok(get('rf-body').hidden);
   for (const [sources, watched] of [
@@ -2483,7 +2508,7 @@ test('coverage preserves rise attribution and clears obsolete shortcuts on remov
   const stale = list.querySelector('[data-id="garage"] button');
   stale.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /garage is stale/);
+  assert.match(get('rf-empty').textContent, /garage are out of date/);
   assert.match(get('signal-detail').textContent, /sdr measured/);
   get('tab-overview').click();
   await tick();
@@ -2568,7 +2593,7 @@ test('pinned live receiver stays independent of a rise elsewhere across loss, re
   await timers.advance(1);
   assert.ok(get('rf-body').hidden);
   assert.equal(root.activeElement, get('tab-spectrum'));
-  assert.match(get('rf-empty').textContent, /garage is stale.*Last measurement.*sdr is reporting/);
+  assert.match(get('rf-empty').textContent, /garage are out of date.*Last measurement.*sdr is reporting/);
   assert.ok(get('example-toggle').hidden);
   assert.equal(get('receiver-auto').hidden, false);
   get('receiver-auto').focus();
@@ -2627,7 +2652,7 @@ test('receiver select changes the snapshot scope and makes stale data explicit',
   select.dispatchEvent(new dom.window.Event('change'));
   await tick();
   assert.equal(requests.at(-1).source, 'garage');
-  assert.match(root.querySelector('#rf-empty').textContent, /stale/i);
+  assert.match(root.querySelector('#rf-empty').textContent, /garage are out of date/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
