@@ -1123,6 +1123,11 @@ the offset at the time of each reading so a repeated hour stays distinct.
 Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
 the clock leaves the saved file, selected frequency and snapshot age intact.
 
+An empty Events list explains whether readings are missing, the receiver
+is learning a baseline or monitoring is active. **Open Live spectrum**
+requests receiver details only on demand. A missing event list is shown
+as unavailable. See the [PatternFly empty state guidelines](https://www.patternfly.org/components/empty-state/design-guidelines/).
+
 **Review event** keeps the event frequency fixed while you select another
 point by touch, mouse or keyboard. The distance from the event is in frequency
 units, while the power difference uses the saved baseline at the selected point.

@@ -3096,6 +3096,43 @@ return root.activeElement === root.getElementById('sweep-bin') &&
             },
         },
     )
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+document.documentElement.style.fontSize = '100%';
+const root = loadFixture('activity', false).shadowRoot;
+root.querySelector('#tab-events').click();
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const button = root.querySelector('#events-spectrum');
+  button.focus();
+  const box = button.getBoundingClientRect();
+  done(root.activeElement === button && box.height >= 44 && box.bottom <= innerHeight &&
+    box.left >= 0 && box.right <= innerWidth && root.querySelector('#rises-guide').hidden &&
+    root.querySelector('#rises-empty').textContent.includes('External reports are off'));
+}));
+""",
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Missing or clipped receiver guidance on Events")
+    (output / "events-empty-phone.png").write_bytes(
+        screenshot(root, session, width, height)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.querySelector('#tab-spectrum') && !root.querySelector('#page-spectrum').hidden;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Events shortcut did not focus Live spectrum")
     check_event_list(post, width, "100%")
     (output / "events-phone.png").write_bytes(screenshot(root, session, width, height))
     result = post("/execute/async", {"script": REVIEW, "args": []})

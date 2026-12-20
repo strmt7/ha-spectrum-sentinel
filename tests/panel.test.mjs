@@ -5272,6 +5272,56 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('empty Events explains coverage changes and only opens receiver details on request', async t => {
+  const timers = controlTimers(t);
+  let snapshot = { ...empty, recent_rises: [] };
+  const { root, requests } = mount(t, () => snapshot, {}, false, 'events');
+  const get = id => root.getElementById(id);
+  await tick();
+  const shortcut = get('events-spectrum');
+  const notice = get('rises-empty');
+  assert.match(notice.textContent, /External reports are off.*spectrum receiver/);
+  assert.equal(get('rises-guide').hidden, true);
+  assert.equal(get('rises-limit').hidden, true);
+  assert.equal(shortcut.hidden, false);
+  shortcut.focus();
+  for (const [changes, text] of [
+    [{ feed_enabled: true }, /Waiting for power readings/],
+    [{ receiver_health: { state: 'fault', expected: 1, reporting: 0,
+      receivers: [{ id: 'attic', state: 'missing' }] } }, /exact ID “attic”/],
+    [{ receiver_health: undefined, power_sources: [{ id: 'rx', state: 'stale' }] }, /out of date/],
+    [{ power_sources: [{ id: 'rx', state: 'learning' }] }, /learning the usual power level/],
+    [{ alarm: false, power_sources: [{ id: 'rx', state: 'observing' }] }, /No sustained increases.*frequencies/],
+    [{ alarm: true, power_sources: [{ id: 'rx', state: 'elevated' }] }, /elevated now/],
+  ]) {
+    snapshot = { ...snapshot, ...changes };
+    await timers.advance(1);
+    assert.match(notice.textContent, text);
+    assert.equal(root.activeElement, shortcut);
+  }
+  snapshot = { ...snapshot, recent_rises: [exportRise] };
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('rises-table'));
+  assert.equal(get('rises-guide').hidden, false);
+  assert.equal(shortcut.hidden, true);
+  snapshot = { ...empty, recent_rises: [] };
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  shortcut.focus();
+  snapshot = empty;
+  await timers.advance(1);
+  assert.equal(shortcut.hidden, true);
+  assert.equal(root.activeElement, notice);
+  assert.match(notice.textContent, /unavailable/);
+  snapshot = { ...empty, recent_rises: [] };
+  await timers.advance(1);
+  assert.ok(requests.every(row => row.view === 'summary'));
+  shortcut.click();
+  await tick();
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.equal(requests.at(-1).view, 'power');
+});
+
 test('an offset-only WebView uses the server zone for historical times even with an invalid language tag', async t => {
   const intl = Intl.DateTimeFormat.prototype;
   const original = intl.resolvedOptions;

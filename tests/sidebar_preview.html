@@ -47,7 +47,7 @@
     { phy: 0, band: '5 GHz', shared_centers: 0, psd_limits: { count: 4, low_dbm: -5, high_dbm: 0 }, low_khz: 5180000, high_khz: 5825000, reported: 24, disabled: 6, no_ir: 8, radar_required: 12, tx_limits: { count: 16, low_mbm: 1700, high_mbm: 2300 } },
   ];
   const overview = {
-    at: now, alarm: null, feed_enabled: false, power: null, power_sources: [],
+    at: now, alarm: null, feed_enabled: false, power: null, power_sources: [], recent_rises: [],
     wifi_sources: [{ id: 'Home Assistant', state: 'fresh', count: cachedCount, backend: 'nl80211', interfaces: [{ name: 'Radio 1', state: 'fresh', channels: observations, survey: [{ frequency_mhz: 2437, busy_pct: 18.2, noise_dbm: -94 }] }] }],
     wifi_hardware: { state: 'reported', bands, checked_at: now - 4, antennas: [{ phy: 0, available_rx: 3, allowed_rx: 2, available_tx: 2, allowed_tx: null }] },
     ble: { state: 'fresh', scanners: 2, count: 14, median_dbm: -71, strongest_dbm: -54 }, trends, ble_signal_history: signals,

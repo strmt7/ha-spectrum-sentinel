@@ -936,7 +936,7 @@
       #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
       .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
-      #rises-table td { overflow-wrap: anywhere; }
+      #rises-empty, #rises-table td { overflow-wrap: anywhere; }
       #review-close { margin-top: 12px; }
       #context-review .chart-module { margin: 12px 0; }
       #context-review .chart-module h4 { margin: 0 0 8px; color: var(--ink); }
@@ -1337,7 +1337,8 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Related reports overlap in time and frequency. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
+        <h2 id="rises-title">Sustained increases in power</h2>
+        <p id="rises-guide" class="muted subtle" hidden>Related reports overlap in time and frequency. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
           <div><p id="evidence-privacy" class="muted subtle">Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
@@ -1345,7 +1346,8 @@
         </div>
         <section id="context-review" aria-label="Event review" hidden></section>
         <button id="review-close" type="button" hidden>Close review</button>
-        <p id="rises-empty" class="empty muted" tabindex="-1">No sustained increases recorded since startup.</p>
+        <p id="rises-empty" class="muted" tabindex="-1"></p>
+        <button id="events-spectrum" type="button" aria-describedby="rises-empty" hidden>Open Live spectrum</button>
         <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
           <table role="table">
             <thead role="rowgroup"><tr role="row">
@@ -1361,7 +1363,7 @@
           </table>
         </div>
       </section>
-      <p class="foot">Everyday devices can raise the power a receiver measures. A rise alone can’t identify an intruder or tell you anyone’s intent.</p>
+      <p id="rises-limit" class="foot" hidden>Ordinary devices can cause a rise. A power reading alone can’t identify a person or their intent.</p>
       </div>
       </div>
     </main>`;
@@ -2041,6 +2043,18 @@
     ['expired', 'The previous reading expired.'],
   ]);
 
+  function emptyEvents(data, sources) {
+    if (data.alarm === true) return 'Power is elevated now. There’s no saved event to review.';
+    if (data.alarm === false) return 'No sustained increases recorded since startup. Only frequencies your receivers monitor are covered.';
+    if (sources.some(row => row.state === 'learning')) return 'Your receiver is learning the usual power level. It needs that baseline before it can detect an increase.';
+    if (data.feed_enabled === false) return 'External reports are off. These events need a spectrum receiver. Wi-Fi and Bluetooth activity alone can’t trigger them.';
+    const pending = pendingReceiver(sources);
+    if (pending) return receiverAdvice(pending);
+    if (sources.some(row => row.state === 'stale')) return 'Power readings are out of date. Check that the receiver is connected and its sender is running.';
+    if (data.feed_enabled) return 'Waiting for power readings. Check the sender on the device connected to your receiver.';
+    return 'No recent power readings. Receiver status is unknown.';
+  }
+
   function powerRecovery(sources, selected, enabled, clock) {
     const pinned = sources.find(row => row.id === selected);
     const current = preferredPower(sources);
@@ -2668,7 +2682,9 @@
         if (action.dataset.observer) this.#inspectWifi(action.dataset.observer);
         else this.#inspectSource(action.dataset.target);
       });
-      this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
+      for (const id of ['go-spectrum', 'events-spectrum']) {
+        this.$(id).addEventListener('click', () => this.#showPage('spectrum', true));
+      }
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
       this.#activity = new HistoryPlot({
         time: this.#clock.time,
@@ -3165,7 +3181,7 @@
       this.#receiverPaths(this.#evidenceViewer ? data.receiver_paths : null, data.at,
         !this.#evidenceViewer ? 'Receiver paths require administrator access.' :
         online ? 'Receiver paths are not available in this snapshot.' : 'Receiver paths are unavailable.');
-      this.#rises(data.recent_rises, online);
+      this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
       if (hadVisibleFocus && (!current || current === focused) &&
@@ -4096,10 +4112,12 @@
       }
     }
 
-    #rises(rises, online) {
-      const rows = rises ?? [];
-      const showExport = online && !!this.#evidenceViewer && rows.some(hasEvidence);
-      const key = JSON.stringify([online, showExport, rows]);
+    #rises(data, online, sources) {
+      const available = online && Array.isArray(data.recent_rises);
+      const rows = available ? data.recent_rises : [];
+      const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
+      const message = !available ? 'Recent events are unavailable.' : rows.length ? '' : emptyEvents(data, sources);
+      const key = JSON.stringify([available, showExport, rows, message]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
       const table = this.$('rises-table');
@@ -4109,7 +4127,8 @@
       const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
-      const fromEmpty = active === empty;
+      const shortcut = this.$('events-spectrum');
+      const fromEmpty = active === empty || active === shortcut;
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
       const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
@@ -4119,7 +4138,10 @@
       this.$('evidence-column').hidden = !showExport;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
-      empty.textContent = online ? 'No sustained increases recorded since startup.' : 'Recent events are unavailable.';
+      empty.textContent = message;
+      this.$('rises-guide').hidden = !rows.length;
+      this.$('rises-limit').hidden = !rows.length;
+      shortcut.hidden = !!rows.length || !available;
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -4163,7 +4185,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
-      if (!rows.length && (fromTable || lostReview)) empty.focus({ preventScroll: true });
+      if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
