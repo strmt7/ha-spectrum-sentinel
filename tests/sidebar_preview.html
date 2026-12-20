@@ -119,10 +119,15 @@
         receiver_paths: { version: 1, rows: [] },
       });
     }
-    if (mode === 'radio-timing') {
+    if (mode === 'radio-timing' || mode === 'radio-secondary') {
       const radio = { name: 'Radio 1', state: 'waiting', channels: [], survey: [],
         radio_times_ms: { elapsed: 10000, rx: 4213, tx: 0, scan: 185 } };
-      data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
+      if (mode === 'radio-secondary') {
+        const [source] = overview.wifi_sources;
+        data.wifi_sources = [{ ...source, interfaces: [...source.interfaces, { ...radio, name: 'Radio 2' }] }];
+      } else {
+        data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
+      }
     }
     if (mode === 'partial-cache') {
       const [source] = overview.wifi_sources;

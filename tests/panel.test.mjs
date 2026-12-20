@@ -1384,6 +1384,37 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };
+  const relay = { id: 'relay', state: 'waiting', backend: 'nl80211', interfaces: [radio] };
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [local, relay] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('wifi-radio-link');
+  const count = requests.length;
+  assert.equal(link.hidden, false);
+  link.click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(get('wifi-select').value, 'relay:radio-2');
+  assert.match(get('wifi-select').selectedOptions[0].text, /Radio timing/);
+  assert.equal(get('wifi-radio-bars').querySelector('meter').value, 120);
+  get('tab-overview').click();
+  assert.match(get('overview-wifi-plot').textContent, /wifi0/);
+  get('go-sources').click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
+  assert.equal(requests.length, count);
+  get('tab-overview').click();
+  link.focus();
+  relay.state = 'stale';
+  get('refresh').click();
+  await tick();
+  assert.equal(link.hidden, true);
+  assert.equal(link.dataset.observer, '');
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.doesNotMatch(get('wifi-select').textContent, /Radio timing/);
+});
+
 test('whole-radio intervals stay independent of frequency, busy time and power', async t => {
   const times = { elapsed: 1000, rx: 123, tx: 0, scan: 45 };
   const iface = { name: 'adapter', state: 'waiting', channels: [], survey: [], radio_times_ms: times };

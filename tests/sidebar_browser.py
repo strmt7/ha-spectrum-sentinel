@@ -541,7 +541,8 @@ const root = loadFixture('partial-cache', false).shadowRoot;
 WIFI_RADIO = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
-const root = loadFixture('radio-timing', true).shadowRoot;
+const secondary = arguments[0];
+const root = loadFixture(secondary ? 'radio-secondary' : 'radio-timing', true).shadowRoot;
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   await document.fonts.ready;
@@ -554,9 +555,12 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         bar.getBoundingClientRect().width > 100) &&
       Array.from(plot.querySelectorAll('li, span')).every(fits);
   };
-  if (!fits(document.documentElement) || !check(root.querySelector('#overview-wifi-plot')))
-    return next('Missing or clipped whole-radio preview');
-  root.querySelector('#go-sources').click();
+  const preview = root.querySelector('#overview-wifi-plot');
+  const shortcut = root.querySelector(secondary ? '#wifi-radio-link' : '#go-sources');
+  if (!fits(document.documentElement) || !fits(shortcut) ||
+      (secondary ? preview.dataset.kind !== 'channels' : !check(preview)))
+    return next('Missing or clipped Wi-Fi preview or shortcut');
+  shortcut.click();
   await frame();
   const plot = root.querySelector('#wifi-radio');
   plot.scrollIntoView({block:'center', behavior:'instant'});
@@ -564,6 +568,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!check(plot) || !fits(document.documentElement) || root.activeElement?.id !== 'wifi-title' ||
       plot.getBoundingClientRect().top < 40 || plot.getBoundingClientRect().bottom > innerHeight)
     return next('Missing focus or clipped whole-radio chart');
+  if (secondary && root.querySelector('#wifi-observer').textContent !== 'Home Assistant / Radio 2')
+    return next('Secondary timing shortcut selected the wrong adapter');
   next('ok');
 })().catch(err => next(String(err)));
 """
@@ -1447,10 +1453,11 @@ def exercise(root, session, output):
     if result is not True:
         raise AssertionError("Cache shortcut lost its observer or separate survey")
     print("PASS: partial Wi-Fi coverage and Enter navigation at 320 CSS pixels")
-    result = post("/execute/async", {"script": WIFI_RADIO, "args": []})
-    if result != "ok":
-        raise AssertionError(result)
-    (output / "wifi-radio-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    for secondary, name in ((False, "wifi-radio"), (True, "wifi-secondary")):
+        result = post("/execute/async", {"script": WIFI_RADIO, "args": [secondary]})
+        if result != "ok":
+            raise AssertionError(f"{name}: {result}")
+        (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": WIFI_AIRTIME, "args": []})
     if result != "ok":

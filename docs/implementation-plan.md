@@ -997,6 +997,8 @@ another source has a current reading. [Server connections](evidence/mesh-setup/R
 distinguish missing Matter and Z-Wave JS server connections from generic
 cache failures. [Wi-Fi cache coverage](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 links to affected interfaces while preserving the working observer's chart.
+When another adapter supplies whole-radio timing, Overview links directly
+to it. The observer list marks all adapters with current timing data.
 The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)
