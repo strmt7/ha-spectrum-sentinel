@@ -2175,7 +2175,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   })) return next('Split Z-Wave setting or unit');
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
-      !preview.textContent.includes('LR channel Auto') || !preview.textContent.includes('LR transmit limit 12.3 dBm') ||
+      !preview.textContent.includes('Long Range channel Auto') || !preview.textContent.includes('Long Range transmit limit 12.3 dBm') ||
       !preview.textContent.includes('150 bytes') || !preview.textContent.includes('46 bytes') ||
       root.querySelector('#measure-power').textContent !== 'No report' || !root.querySelector('#mesh-preview').hidden)
     return next('Missing, clipped or promoted controller settings');
@@ -2200,9 +2200,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const box = preview.getBoundingClientRect();
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
-      !text.includes('ch 0 -89 dBm') || !text.includes('ch 0 -94 dBm') ||
+      !text.includes('Channel 0 -89 dBm Estimated average -94 dBm') ||
+      !text.includes('Channel 1 -92 dBm Estimated average -90 dBm') ||
       !text.includes('receiver saturated') || !text.includes('Driver update') ||
-      !text.includes('3 ACK timeouts') || !root.querySelector('#rf-body').hidden) return next('Controller evidence missing or clipped');
+      !text.includes('No acknowledgement 3') || !root.querySelector('#rf-body').hidden) return next('Controller evidence missing or clipped');
   next('ok');
 }));
 """
@@ -3545,6 +3546,30 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     if result != "ok":
         raise AssertionError(result)
     (output / "controller-large-text-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const groups = id => [...root.querySelectorAll(id + ' .controller-values')];
+        const overview = groups('#mesh-preview');
+        root.getElementById('go-sources').click();
+        const report = groups('#coverage-rows');
+        return root.activeElement.id === 'paths-table' && report.length === 3 &&
+          report.every((group, i) => group.textContent === overview[i].textContent &&
+            group.scrollWidth <= group.clientWidth + 1 &&
+            [...group.querySelectorAll('dd')].every(value => value.scrollWidth <= value.clientWidth + 1)) &&
+          document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Z-Wave report missed focus, a controller group or phone bounds"
+        )
+    (output / "controller-report-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Z-Wave controller cache at 320 CSS pixels and 125% text")

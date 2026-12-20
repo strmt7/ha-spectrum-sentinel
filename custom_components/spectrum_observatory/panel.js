@@ -418,15 +418,15 @@
     const settings = [];
     if (typeof info.long_range === 'boolean') settings.push(['Long Range', info.long_range ? 'supported' : 'unsupported']);
     if (info.long_range === true) {
-      if (info.channel === 0) settings.push(['LR channel', 'unavailable in configured region']);
-      if (info.channel === 1 || info.channel === 2) settings.push(['LR channel', info.channel === 1 ? 'A' : 'B']);
-      if (info.channel === 255 && info.auto_channel === true) settings.push(['LR channel', 'Auto']);
+      if (info.channel === 0) settings.push(['Long Range channel', 'unavailable in configured region']);
+      if (info.channel === 1 || info.channel === 2) settings.push(['Long Range channel', info.channel === 1 ? 'A' : 'B']);
+      if (info.channel === 255 && info.auto_channel === true) settings.push(['Long Range channel', 'Auto']);
       else if (typeof info.auto_channel === 'boolean') settings.push(['Auto selection', info.auto_channel ? 'supported' : 'unsupported']);
       const limit = info.max_tx_dbm;
       if (Number.isFinite(limit) && limit >= -10 && limit <= 30 && Number.isInteger(limit * 10)) {
-        settings.push(['LR transmit limit', fmt.num(limit) + ' dBm']);
+        settings.push(['Long Range transmit limit', fmt.num(limit) + ' dBm']);
       }
-      if (boundedInt(info.lr_bytes, 1, 255)) settings.push(['LR payload limit', fmt.num(info.lr_bytes) + ' bytes']);
+      if (boundedInt(info.lr_bytes, 1, 255)) settings.push(['Long Range payload limit', fmt.num(info.lr_bytes) + ' bytes']);
     }
     if (boundedInt(info.explorer_bytes, 1, 255)) settings.push(['Explorer payload limit', fmt.num(info.explorer_bytes) + ' bytes']);
     return settings;
@@ -435,36 +435,66 @@
     if (!settings.length) return;
     const list = element('dl', '');
     list.className = 'controller-settings';
-    list.setAttribute('aria-label', 'Cached controller settings');
+    list.setAttribute('aria-label', 'Saved controller settings');
     for (const [label, value] of settings) {
       list.append(element('dt', label), ' ', element('dd', value));
     }
     item.append(list);
   }
   function controllerGroups(fmt, row) {
-    const values = [];
-    const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
-      .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-      .map(([key, label]) => fmt.num(row[key]) + ' ' + label);
-    if (traffic.length) values.push(['Controller messages', traffic]);
+    if (row.state !== 'reported') return [];
+    const groups = [];
+    function counts(title, fields) {
+      const pairs = fields.filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
+        .map(([key, name]) => [name, fmt.num(row[key])]);
+      if (pairs.length) groups.push({ title, pairs, counters: true });
+    }
     const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
     const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
     const statuses = channelPairs(row.background_status, code => backgroundStatus.has(code));
-    const readings = pairs => [...pairs].map(([slot, value]) => 'ch ' + slot + ' ' + fmt.num(value) + ' dBm');
-    for (const slot of statuses.keys()) radio.delete(slot);
-    for (const slot of averages.keys()) if (!radio.has(slot)) averages.delete(slot);
-    if (radio.size) values.push(['Cached background', readings(radio)]);
-    if (averages.size) values.push(['Driver average (estimated)', readings(averages)]);
-    if (statuses.size) values.push(['Channel status', [...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code))]);
-    if ((radio.size || statuses.size) && boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)) {
-      values.push(['Driver update (background RSSI)', [fmt.stamp(row.background_updated_ms / 1000)]]);
+    const channels = [];
+    for (let slot = 0; slot < 4; slot++) {
+      const label = 'Channel ' + fmt.num(slot);
+      if (statuses.has(slot)) {
+        channels.push([label, backgroundStatus.get(statuses.get(slot))]);
+      } else if (radio.has(slot)) {
+        const estimate = averages.has(slot) ? 'Estimated average ' + fmt.num(averages.get(slot)) + ' dBm' : '';
+        channels.push([label, fmt.num(radio.get(slot)) + ' dBm', estimate]);
+      }
     }
-    const issues = [['nak', 'rejected'], ['can', 'collisions'], ['timeout_ack', 'ACK timeouts'],
-      ['timeout_response', 'response timeouts'], ['timeout_callback', 'callback timeouts']]
-      .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
-      .map(([key, label]) => fmt.num(row[key]) + ' ' + label);
-    if (issues.length) values.push(['Controller link', issues]);
-    return values;
+    if (channels.length) {
+      const updated = boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)
+        ? 'Driver update ' + fmt.stamp(row.background_updated_ms / 1000) : '';
+      groups.push({ title: 'Saved background signal', pairs: channels, updated });
+    }
+    counts('Controller messages', [
+      ['rx', 'Received'], ['tx', 'Sent'], ['dropped_rx', 'Dropped on receipt'], ['dropped_tx', 'Couldn’t send'],
+    ]);
+    counts('Controller link errors', [
+      ['nak', 'Rejected messages'], ['can', 'Message collisions'], ['timeout_ack', 'No acknowledgement'],
+      ['timeout_response', 'Response timeouts'], ['timeout_callback', 'Callback timeouts'],
+    ]);
+    return groups;
+  }
+
+  function appendControllerReport(parent, fmt, row) {
+    const groups = controllerGroups(fmt, row);
+    for (const {title, pairs, updated} of groups) {
+      const { list, field } = measurementList('controller-values');
+      list.setAttribute('aria-label', title);
+      for (const [name, value, estimate] of pairs) {
+        const pair = field(name, value);
+        if (estimate) pair.append(' ', element('dd', estimate));
+      }
+      parent.append(Object.assign(element('div', title), { className: 'controller-heading' }), list);
+      if (updated) parent.append(element('small', updated));
+    }
+    if (groups.some(group => group.counters)) {
+      parent.append(element('small', 'Counts start at the last driver restart or reset. They describe the controller link and can’t measure wireless packet loss.'));
+    }
+    const settings = controllerSettings(fmt, row);
+    if (settings.length) parent.append(element('small', 'Saved controller settings'));
+    appendControllerSettings(parent, settings);
   }
   function zigbeeSettings(fmt, row) {
     if (row.family !== 'zigbee' || !['reported', 'no_data'].includes(row.state)) return [];
@@ -539,8 +569,6 @@
         if (received) add('Beacons received ' + received, row.beacons_received_reports, 'beacons');
         for (const [code, count] of channelCounts(row)) add('Wi-Fi 802.11' + wifiVersionNames[code], count, 'standard');
       }
-    } else if (row.family === 'zwave') {
-      for (const [label, items] of controllerGroups(fmt, row)) add(label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(fmt, row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) add('Failed channel checks ' + errors, row.cca_reports, 'cca');
@@ -598,7 +626,7 @@
   const meshReadings = (fmt, row) => meshMeasurements(fmt, row).map(({ text, nodes }) =>
     nodes ? text + ' · ' + nodes : text);
   const currentMesh = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && meshMeasurements(fmt, row).length > 0;
+    row.state === 'reported' && (row.family === 'zwave' ? controllerGroups(fmt, row) : meshMeasurements(fmt, row)).length > 0;
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
   const meshCoverage = (fmt, row) => [
     serverClosed(row) ? 'No server connection' : '',
@@ -835,17 +863,20 @@
       #mesh-preview span { line-height: 1.35; text-wrap: pretty; font-variant-numeric: tabular-nums; }
       .node-reading { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: baseline; column-gap: .5rem; text-wrap: pretty; }
       .node-reading small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
-      #mesh-preview dl { margin: 0; font-variant-numeric: tabular-nums; }
-      #mesh-preview dl > div { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-block: .4rem; }
-      #mesh-preview dt { flex: 0 0 100%; color: var(--muted); font-size: .85rem; }
-      #mesh-preview dd { margin: 0; max-width: 100%; line-height: 1.4; font-size: .9rem; }
-      :is(#setup-preview, #mesh-preview) dl.controller-settings {
-        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(48%); gap: .45rem .6rem;
-        margin: .25rem 0; padding-block: .6rem; border-block: 1px solid var(--line);
+      .controller-heading { font-size: .85rem; font-weight: 650; margin-top: .6rem; }
+      .controller-values { margin: 0; font-size: .85rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+      .controller-values > div, dl.controller-settings {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(48%); column-gap: .5rem;
+        padding-block: .2rem; border-bottom: 1px solid var(--line);
+      }
+      .controller-values dt, .controller-settings dt { color: var(--muted); }
+      .controller-values dd, .controller-settings dd { margin: 0; text-align: end; font-weight: 600; }
+      .controller-values dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
+      dl.controller-settings {
+        row-gap: .45rem; margin: .25rem 0; padding-block: .6rem; border-top: 1px solid var(--line);
         font-size: .85rem; line-height: 1.4; font-variant-numeric: tabular-nums;
       }
-      :is(#setup-preview, #mesh-preview) .controller-settings dt { color: var(--muted); font-size: inherit; }
-      :is(#setup-preview, #mesh-preview) .controller-settings dd { margin: 0; font-size: inherit; text-align: end; font-weight: 600; }
+      .controller-report small { display: block; color: var(--muted); font-size: .8rem; margin-block: .35rem; }
       #matter-guide { scroll-margin-block-start: 3rem; }
       .matter-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
       #mesh-preview span + small { margin-top: .35rem; }
@@ -1315,8 +1346,8 @@
           font-weight: 650; color: var(--muted);
         }
         #coverage-rows td:first-child { font-weight: 650; }
-        #coverage-rows :is(td:first-child, td.matter-evidence) { padding-inline-start: .25rem; }
-        #coverage-rows :is(td:first-child, td.matter-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
+        #coverage-rows :is(td:first-child, td.mesh-evidence) { padding-inline-start: .25rem; }
+        #coverage-rows :is(td:first-child, td.mesh-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
@@ -4396,16 +4427,7 @@
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
         if (row.family === 'zwave') {
-          const list = element('dl', '');
-          for (const [label, readings] of controllerGroups(this.#fmt, row)) {
-            const group = element('div', '');
-            group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
-            list.append(group);
-          }
-          item.append(list);
-          const settings = controllerSettings(this.#fmt, row);
-          if (settings.length) item.append(element('small', 'Cached controller settings'));
-          appendControllerSettings(item, settings);
+          appendControllerReport(item, this.#fmt, row);
         } else {
           appendMeshReadings(item, meshMeasurements(this.#fmt, row), terms);
           const roles = zigbeeRoles(this.#fmt, row);
@@ -5589,17 +5611,20 @@
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          if (['matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
+          if (row.family === 'zwave') {
+            evidence.classList.add('controller-report', 'mesh-evidence');
+            appendControllerReport(evidence, this.#fmt, row);
+          } else if (['matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
             if (readings.length) {
               const list = element('ul', '');
               list.className = 'matter-readings';
               list.setAttribute('role', 'list');
               appendMeshReadings(list, readings);
-              evidence.classList.add('matter-evidence');
+              evidence.classList.add('mesh-evidence');
               evidence.append(list);
             }
-          } else detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row), ...controllerSettings(this.#fmt, row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
+          } else detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;

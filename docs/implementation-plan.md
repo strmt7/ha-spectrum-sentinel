@@ -750,6 +750,11 @@ counts at 320 CSS pixels and 125% root text.
 The [Z-Wave settings preview](evidence/zwave-cache/README.md#long-range-controller-settings)
 keeps each payload or transmit limit with its unit at 320 CSS pixels.
 Capabilities alone appear under setup with no measurement or alarm.
+Overview and Receiver reports use the same Z-Wave channel rows and
+[controller message counts](mesh-diagnostics.md). A channel status takes
+precedence over a conflicting number. An estimated average requires a
+numeric reading for that channel. The browser check compares both views
+at 320 CSS pixels and 125% text size.
 
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
 found no per-field measurement time in generic combined state. Skip automatic

@@ -6303,34 +6303,58 @@ test('Z-Wave controller configuration is distinct from measured power and disapp
   await tick();
   assert.equal(get('mesh-preview').hidden, true);
   assert.match(get('signal-status').textContent, /Integration status/);
-  assert.match(get('setup-preview').textContent, /Controller 1.*No readings.*Long Range supported.*LR channel Auto.*12.3 dBm.*150 bytes.*46 bytes/);
+  assert.match(get('setup-preview').textContent, /Controller 1.*No readings.*Long Range supported.*Long Range channel Auto.*12.3 dBm.*150 bytes.*46 bytes/);
   assert.equal(get('measure-power').textContent, 'No report');
   get('go-sources').click();
   assert.equal(root.activeElement.id, 'paths-table');
-  assert.match(get('coverage-rows').textContent, /LR channel Auto/);
+  assert.match(get('coverage-rows').textContent, /Long Range channel Auto/);
   assert.deepEqual([...get('setup-preview').querySelectorAll('dd')].map(el => el.textContent),
     ['supported', 'Auto', '12.3 dBm', '150 bytes', '46 bytes']);
   for (const [channel, label] of [[0,'unavailable in configured region'],[1,'channel A'],[2,'channel B'],[255,'channel Auto']]) {
     await refresh({state:'reported',rx:0,controller_info:{...info,channel,max_tx_dbm:30}});
     assert.ok(get('mesh-preview').textContent.includes(label));
-    assert.match(get('mesh-preview').textContent, /0 RX.*Cached controller settings.*30 dBm/);
+    assert.match(get('mesh-preview').textContent, /Received 0.*Saved controller settings.*30 dBm/);
     assert.equal(get('measure-power').textContent, 'No report');
   }
   await refresh({controller_info:{...info,long_range:false}});
   assert.match(get('setup-preview').textContent, /Long Range unsupported.*46 bytes/);
-  assert.doesNotMatch(get('coverage-rows').textContent, /LR channel|dBm|150 bytes/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Long Range channel|dBm|150 bytes/);
   await refresh({controller_info:{...info,auto_channel:false,channel:255,max_tx_dbm:12.34,lr_bytes:256}});
   assert.match(get('coverage-rows').textContent, /Auto selection unsupported/);
   assert.doesNotMatch(get('coverage-rows').textContent, /channel Auto|dBm|256 bytes/);
   for (const changes of [{state:'stale'}, {state:'unavailable'}, {source:null}, {family:'zigbee'},
       {controller_info:{long_range:1,channel:1,max_tx_dbm:0,explorer_bytes:'private'}}]) {
     await refresh(changes);
-    assert.doesNotMatch(get('coverage-rows').textContent + get('setup-preview').textContent, /Long Range|LR channel|dBm|private|payload limit/);
+    assert.doesNotMatch(get('coverage-rows').textContent + get('setup-preview').textContent, /Long Range|dBm|private|payload limit/);
   }
   await refresh({});
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.equal(get('coverage-rows').textContent + get('setup-preview').textContent,'');
+});
+
+test('Z-Wave channel status wins over a number, and an average needs its own reading', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', family:'zwave', source:'Controller 1',
+    state:'reported', background_dbm:[[3,0],[1,-82]], background_average_dbm:[[0,-73],[1,-93]],
+    background_status:[[1,'saturated'],[2,'unavailable']]};
+  let paths = pathView(row);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  for (const view of views) {
+    assert.deepEqual([...view.querySelectorAll('.controller-values > div')].map(pair => pair.textContent),
+      ['Channel 1 receiver saturated','Channel 2 unavailable','Channel 3 0 dBm']);
+    assert.doesNotMatch(view.textContent, /average|Driver update|Counts start|Channel 0|-82|-93/);
+  }
+  paths = pathView({...row, background_dbm:[], background_status:[], rx:0, tx:5, dropped_rx:1, dropped_tx:0});
+  root.querySelector('#refresh').click();
+  await tick();
+  for (const view of views) {
+    assert.deepEqual([...view.querySelectorAll('.controller-values > div')].map(pair => pair.textContent),
+      ['Received 0','Sent 5','Dropped on receipt 1','Couldn’t send 0']);
+    assert.match(view.textContent, /Counts start/);
+    assert.doesNotMatch(view.textContent, /dBm|saturated|background signal/);
+  }
 });
 
 test('Z-Wave background values, driver estimates and host counters keep distinct meanings', async t => {
@@ -6344,26 +6368,30 @@ test('Z-Wave background values, driver estimates and host counters keep distinct
   await tick();
   const evidence = () => root.querySelector('#coverage-rows').textContent;
   const preview = root.querySelector('#mesh-preview');
-  assert.deepEqual([...preview.querySelectorAll('dt')].map(el => el.textContent),
-    ['Cached background', 'Driver average (estimated)', 'Channel status', 'Driver update (background RSSI)', 'Controller link']);
-  assert.deepEqual([...preview.querySelectorAll('dd')].slice(0, 4).map(el => el.textContent),
-    ['ch 0 124 dBm', 'ch 2 -95 dBm', 'ch 0 -89 dBm', 'ch 2 -94.5 dBm'].map(value => value.replace('94.5', (94.5).toLocaleString())));
-  assert.match(evidence(), /ch 0 124 dBm.*ch 2 -95 dBm/);
-  assert.match(evidence(), /Driver average.*ch 0 -89 dBm.*ch 2 -94[.,]5 dBm/);
-  assert.match(evidence(), /ch 1 receiver saturated.*ch 3 no signal detected/);
+  for (const view of [preview, root.querySelector('#coverage-rows')]) {
+    const groups = [...view.querySelectorAll('.controller-values')];
+    assert.deepEqual(groups.map(group => group.getAttribute('aria-label')), ['Saved background signal','Controller link errors']);
+    assert.deepEqual([...groups[0].children].map(pair => [...pair.children].map(el => el.textContent)), [
+      ['Channel 0', '124 dBm', 'Estimated average -89 dBm'],
+      ['Channel 1', 'receiver saturated'],
+      ['Channel 2', '-95 dBm', 'Estimated average ' + (-94.5).toLocaleString() + ' dBm'],
+      ['Channel 3', 'no signal detected'],
+    ]);
+    assert.match(view.textContent, /controller link and can’t measure wireless packet loss/);
+  }
   assert.match(evidence(), /Driver update.*Cache checked 2 s ago/);
-  assert.match(evidence(), /1 rejected.*2 collisions.*3 ACK.*4 response.*5 callback/);
-  assert.doesNotMatch(evidence(), /125 dBm|ch 1 0 dBm|private-fixture|%/);
+  assert.match(evidence(), /Rejected messages 1.*Message collisions 2.*No acknowledgement 3.*Response timeouts 4.*Callback timeouts 5/);
+  assert.doesNotMatch(evidence(), /125 dBm|Channel 1 0 dBm|private-fixture|%/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   paths = pathView({ ...row, background_updated_ms: Number.MAX_SAFE_INTEGER, background_dbm: [[0, true]],
     background_status: [[0, 'private-fixture']], nak: true, can: -1 });
   root.querySelector('#refresh').click();
   await tick();
-  assert.doesNotMatch(evidence(), /Driver update|average|private-fixture|rejected|collisions/);
+  assert.doesNotMatch(evidence(), /Driver update|average|private-fixture|Rejected|collisions/);
   paths = pathView({ ...row, state: 'stale' });
   root.querySelector('#refresh').click();
   await tick();
-  assert.doesNotMatch(root.querySelector('#page-overview').textContent + evidence(), /Driver update|average|saturated|ACK|124 dBm/);
+  assert.doesNotMatch(root.querySelector('#page-overview').textContent + evidence(), /Driver update|average|saturated|No acknowledgement|124 dBm/);
 });
 
 test('mesh sources show cached units and never imply measured spectrum', async t => {
@@ -6384,8 +6412,8 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   assert.match(rows.children[5].textContent, /Channels 6, 11.*more.*Beacons lost 0.*Beacons received 12/);
   assert.doesNotMatch(rows.children[5].textContent, /RSSI|dBm|%/);
   assert.match(rows.children[0].textContent, /Zigbee.*RSSI.*dBm.*LQI.*192.*Cache checked 5 s ago/);
-  assert.match(rows.children[1].textContent, /Z-Wave.*0 RX.*ch 0.*96 dBm/);
-  assert.doesNotMatch(rows.children[1].textContent, /ch 1|127 dBm/);
+  assert.match(rows.children[1].textContent, /Z-Wave.*Channel 0.*96 dBm.*Received 0/);
+  assert.doesNotMatch(rows.children[1].textContent, /Channel 1|127 dBm/);
   assert.match(rows.children[2].textContent, /Matter · Thread.*Channel 20.*Failed channel checks.*9/);
   assert.match(rows.children[3].textContent, /Matter · Ethernet.*Wired/);
   assert.match(rows.children[4].textContent, /Thread border router.*Integration loaded/);

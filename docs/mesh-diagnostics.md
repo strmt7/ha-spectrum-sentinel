@@ -38,6 +38,14 @@ table reads only integrations that Home Assistant has already loaded:
   not a physical router count or a received signal. No Thread dataset,
   network credentials, or topology is read.[5]
 
+For Z-Wave, **Saved background signal** groups the reading and the driver's
+estimated average by channel. For example, if Channel 0 shows −89 dBm and
+an estimated average of −94 dBm, the saved reading was 5 dB above the
+estimate. Those numbers alone can't tell you why. **Driver update** is
+when the driver updated these values. The radio may have measured them
+earlier. **No acknowledgement** counts messages the controller didn't
+acknowledge in time.
+
 When **Device diagnostics** appears on Overview, open **How to read Matter
 reports** for help with the fields on screen. For example, four nodes might
 report a Wi-Fi channel while only two report signal strength. You can't
