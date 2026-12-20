@@ -992,6 +992,15 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+Setup and options distinguish missing, malformed and unused receiver keys.
+If validation fails, Core suggests the previous **Stop watching all receiver IDs**
+choice. Omitting that checkbox on retry does not authorize removal. The
+[Core smoke test](../tests/ha_smoke.py) checks the serialized form, blank key
+field, loaded translations and saved options. See [Home Assistant form
+defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#defaults-and-suggested-values)
+and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
+An observed first-use session remains open.
+
 The [interface review](evidence/competitive-review/interface-review.md) links
 the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.

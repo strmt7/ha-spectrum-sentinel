@@ -434,8 +434,8 @@ integration after an antenna or hardware change, for older versions, or if
 the actual gain changes independently. Do not run a collector against the
 radio carrying your network.
 
-To use uploads, enable **Accept reports from external collectors** in the
-integration options. Generate a high-entropy key with
+In the integration options, open **External receivers** and turn on
+**Allow external receiver reports**. Generate a high-entropy key with
 `python -c "import secrets; print(secrets.token_urlsafe(32))"` locally. Enter it
 in the options and provide it to the collector as `SPECTRUM_COLLECTOR_KEY`
 through a local secret file or service environment. The integration stores only
@@ -671,8 +671,9 @@ intrusion.
 
 ### Expected receiver watch
 
-In the integration setup or options, list up to eight **Expected fixed-band
-receiver IDs** separated by commas. Match each collector's `--source` exactly.
+Open **External receivers** during setup or in the integration options.
+Under **Receiver IDs to watch**, enter up to eight fixed-band receiver IDs
+separated by commas. Match each collector's `--source` exactly.
 Capitalization matters. For example, a report from `studio` cannot clear
 a missing-report warning for `Studio`. If Overview suggests checking the
 capitalization, verify which sender you intended to watch before changing
@@ -680,14 +681,17 @@ either ID. Leave the list empty if no receiver should be watched. Listed IDs res
 fixed-band feed slots. The Bluetooth and Wi-Fi observations and the sequential
 sweep feed cannot satisfy this watch.
 
-To stop missing-report warnings, select **Clear the receiver watch on save**
+To stop missing-report warnings, select **Stop watching all receiver IDs**
 in the integration options. This removes every expected ID, ignores the list
 in that submission and leaves the input switch under your control. To stop
 accepting reports, turn off **Allow external receiver reports** and save.
 If you disable an active input with an invalid list, the integration revokes
 the key and keeps the previous list unless you explicitly clear the watch.
-Re-enabling input requires entering a key. Manage sender services separately
-on their own hosts.
+To turn reports back on, enter an access key. If reports are already on,
+leave **New receiver access key** blank to keep the current key. If the
+form asks you to correct an error, check the list and the watch setting
+before saving. Re-enter a new key if the field is empty and you want to
+replace the current one. Manage each sender on the device where it runs.
 
 If the settings changed while the options form was open, that form closes
 without saving any edits. Reopen options and review the current settings

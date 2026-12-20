@@ -17,6 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import probatio
 from aiohttp import ClientSession, ClientWSTimeout
 from core_target import require_core
 from habluetooth import (
@@ -32,7 +33,9 @@ from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.const import DATA_MANAGER
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
 from homeassistant.core import CoreState, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.runner import RuntimeConfig
 
 DOMAIN = "spectrum_observatory"
@@ -1103,7 +1106,12 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     )
     sender.update(collector_enabled=True, expected_receivers="isolated")
     rejected = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
-    assert rejected["type"] == "form" and rejected["errors"]["base"] == "invalid_key"
+    assert rejected["type"] == "form"
+    assert (
+        rejected["errors"]["collector_key"]
+        == rejected["errors"]["base"]
+        == "missing_key"
+    )
     assert not entry.runtime_data.digest
     sender["collector_key"] = new_key
     saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
@@ -1134,6 +1142,30 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     shown["external_receivers"].update(
         clear_receiver_watch=True, expected_receivers="bad id"
     )
+    shown["external_receivers"]["collector_key"] = "too-short"
+    retry = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
+    assert retry["type"] == "form" and retry["errors"]["base"] == "invalid_key"
+    assert entry.options is before and entry.runtime_data is runtime
+    fields = probatio.to_field_list(
+        retry["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    section = next(field for field in fields if field["name"] == "external_receivers")
+    assert section["expanded"] and "too-short" not in json.dumps(fields)
+    controls = {field["name"]: field for field in section["schema"]}
+    assert controls["clear_receiver_watch"].get("description") == {
+        "suggested_value": True
+    }
+    assert controls["expected_receivers"]["default"] == "bad id"
+    # An omitted checkbox must not clear a watch, even after a retry.
+    shown = retry["data_schema"]({})
+    sender = shown["external_receivers"]
+    assert not sender.get("clear_receiver_watch") and "collector_key" not in sender
+    unchecked = await hass.config_entries.options.async_configure(
+        flow["flow_id"], shown
+    )
+    assert unchecked["errors"]["base"] == "invalid_receiver_id"
+    assert entry.options is before and entry.runtime_data is runtime
+    shown["external_receivers"]["clear_receiver_watch"] = True
     saved = await hass.config_entries.options.async_configure(flow["flow_id"], shown)
     assert saved["type"] == "create_entry"
     assert dict(entry.options) == {**options, "expected_receivers": []}
@@ -1698,6 +1730,22 @@ async def run(config_dir):
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
         assert flow["type"] == "form", flow
+        for category, step in (("config", "user"), ("options", "init")):
+            messages = await async_get_translations(hass, "en", category, [DOMAIN])
+            prefix = f"component.{DOMAIN}.{category}"
+            errors = {
+                code: messages[f"{prefix}.error.{code}"]
+                for code in ("input_disabled", "missing_key", "invalid_key")
+            }
+            assert len(set(errors.values())) == 3 and all(errors.values())
+            assert "32" in errors["invalid_key"] and "128" in errors["invalid_key"]
+            receiver_prefix = f"{prefix}.step.{step}.sections.external_receivers"
+            assert (
+                messages[f"{receiver_prefix}.data.collector_enabled"]
+                == "Allow external receiver reports"
+            )
+            assert messages[f"{receiver_prefix}.data_description.collector_key"]
+        print("PASS: Core loads setup and options guidance for all three key errors")
         settings = {
             "use_bluetooth": True,
             "use_local_wifi": True,
@@ -1730,6 +1778,23 @@ async def run(config_dir):
             "PASS: disabled sender input rejects an unused key and preserves opt-outs",
             flush=True,
         )
+        retry["external_receivers"]["collector_enabled"] = True
+        missing = await hass.config_entries.flow.async_configure(flow["flow_id"], retry)
+        assert missing["type"] == "form"
+        assert (
+            missing["errors"]["collector_key"]
+            == missing["errors"]["base"]
+            == "missing_key"
+        )
+        retry = missing["data_schema"]({})
+        assert retry["external_receivers"]["collector_enabled"]
+        retry["external_receivers"]["collector_key"] = "too-short"
+        malformed = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], retry
+        )
+        assert malformed["errors"]["base"] == "invalid_key"
+        assert "collector_key" not in malformed["data_schema"]({})["external_receivers"]
+        print("PASS: missing and malformed receiver keys have distinct setup errors")
         # Explicitly opt back in for the subsequent signal and mesh fixtures.
         settings.update(use_ha_signal_strength=True, use_mesh_diagnostics=True)
         for text, error in (

@@ -48,7 +48,14 @@ def _schema(current, *, expand_receiver=False, can_clear=False):
     if can_clear:
         # Empty optional text can be omitted by the frontend. A separate
         # action distinguishes removal from submitting a collapsed section.
-        receiver_fields[probatio.Optional(CLEAR_WATCH, default=False)] = bool
+        # On retry, suggest the user's choice without treating a missing
+        # checkbox as permission to remove the saved list.
+        clear = (
+            probatio.Optional(CLEAR_WATCH, description={"suggested_value": True})
+            if current.get(CLEAR_WATCH)
+            else probatio.Optional(CLEAR_WATCH, default=False)
+        )
+        receiver_fields[clear] = bool
     return probatio.Schema(
         {
             probatio.Required(BLE, default=current.get(BLE, True)): bool,
@@ -96,7 +103,7 @@ def _validate(user_input, current):
         elif not new_key and current.get(DIGEST):
             result[DIGEST] = current[DIGEST]
         else:
-            errors[KEY] = "invalid_key"
+            errors[KEY] = "invalid_key" if new_key else "missing_key"
     elif receiver.get(KEY) and not current.get(DIGEST):
         # A first key with intake off would be discarded silently. Always
         # allow revocation of an existing key, even with an autofilled field.
@@ -113,6 +120,7 @@ def _shown(current, user_input):
     return {
         **current,
         **user_input,
+        CLEAR_WATCH: receiver.get(CLEAR_WATCH, False),
         DIGEST: receiver.get(ENABLE_FEED, bool(current.get(DIGEST))),
         EXPECTED_RECEIVERS: receiver.get(
             EXPECTED_RECEIVERS, current.get(EXPECTED_RECEIVERS, ())
