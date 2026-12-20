@@ -3,7 +3,7 @@
 OBS-3 development record for the telemetry maintainer, 18 December 2026.
 [Changes from 7e0d29c through 1315a52](https://github.com/strmt7/ha-spectrum-sentinel/compare/7e0d29c...1315a52).
 
-Choose **Events → Prepare JSON** for one rise. The review describes the
+Choose **Events → Review event** for one rise. The review describes the
 prepared file even if the table refreshes. Prepare again for a new check.
 The browser makes one existing admin export request. It clears the review
 and revokes the file link when you select **Close review**, the event leaves
@@ -13,6 +13,12 @@ and timestamps remain in the file.
 ![Synthetic phone review with a late report and an unknown band](evidence/obs-3/review-phone.png)
 
 ## Reading the result
+
+**Spectrum at detection** uses the saved mean and reference arrays. The
+cursor starts at the reported event frequency. It moves independently of
+Live spectrum and never consults a newer reading. The chart is omitted
+if the saved grid, units, event bin or power values disagree. Earlier files
+without review data remain downloadable.
 
 An exported version 1 file has an additional `context_review` object.
 Older files still open for download without the review. The event payload,

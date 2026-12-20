@@ -335,7 +335,11 @@ mean a channel is clear.
 
 ### Export one RF rise
 
-In **Events**, choose **Prepare JSON** on a row, then **Save JSON**.
+In **Events**, choose **Review event**. The chart opens at the frequency
+that triggered the event. Move the slider to compare the recorded power
+with the baseline at other frequencies. **Event frequency** takes you back.
+The chart uses the report from detection and stays fixed as new reports
+arrive. **Save JSON** downloads the file if you want a copy.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 Reloading the integration clears that history. Preparing a file reads only
 existing data: there is no additional sampling, server file, or cloud upload.

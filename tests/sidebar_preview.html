@@ -313,7 +313,7 @@
     }
     const rise = { evidence_id: 'a'.repeat(32), source: 'Receiver 1', measured_at: now - 12,
       received_at: now - 11.5, rise_db: 23, frequency_hz: 2437000000, power_db: -46, unit: 'dBFS',
-      receiver_coverage: 'reporting', missing_windows: 0 };
+      receiver_coverage: 'reporting', missing_windows: 0, baseline_db: -69 };
     const related = { id: 'Bridge 1', medium: 'FSK', measured_at: now - 8, window_s: 10,
       center_hz: 2437000000, bandwidth_hz: 2000000, metrics: { snr_db: 14 } };
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
@@ -322,6 +322,9 @@
     panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
       if (mode === 'review' && type.endsWith('/export_rise')) return {
         kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise, exported_at: now,
+        spectrum: { start_hz: 2433000000, step_hz: 500000, unit: 'dBFS',
+          values_db: [-78, -74, -71, -70, -72, -68, -63, -51, -46, -53, -67, -70, -72, -70, -75, -74, -76],
+          reference_db: [-76, -73, -71, -72, -71, -70, -72, -70, -69, -71, -71, -73, -72, -70, -75, -74, -76] },
         radio_context: [related], context_review: { at_detection: ['unknown_band'], at_export: [
           { ...related, reason: 'matched', context_index: 0, received_later: true },
           { measured_at: now - 11, window_s: 5, reason: 'unknown_band', received_later: false },

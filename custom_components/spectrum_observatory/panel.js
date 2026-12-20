@@ -767,6 +767,12 @@
       .evidence-tools a { display: inline-flex; min-height: 44px; align-items: center; color: var(--wave); text-underline-offset: 3px; font-weight: 630; }
       #rises-table td { overflow-wrap: anywhere; }
       #review-close { margin-top: 12px; }
+      #context-review .chart-module { margin: 12px 0; }
+      #context-review .chart-module h4 { margin: 0 0 8px; color: var(--ink); }
+      .event-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block: 8px; }
+      #event-bin { flex: 1 1 9rem; min-width: 0; margin: 0; min-height: 44px; }
+      #event-reset { font-size: .85rem; }
+      #event-value { font-size: .9rem; font-variant-numeric: tabular-nums; }
       @container (max-width: 56rem) {
         #rises-table thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -1112,11 +1118,11 @@
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Sustained increases in power</h2><p class="muted subtle">Reloading the integration clears this list. Related reports overlap in time and frequency. They can’t tell you what caused the increase.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Choose Prepare JSON to review an event. Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          <div><p id="evidence-privacy" class="muted subtle">Review an event before saving it. Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <a id="evidence-save" hidden>Save JSON</a>
         </div>
-        <section id="context-review" aria-label="Prepared evidence review" hidden></section>
+        <section id="context-review" aria-label="Event review" hidden></section>
         <button id="review-close" type="button" hidden>Close review</button>
         <p id="rises-empty" class="empty muted" tabindex="-1">No sustained increases recorded since startup.</p>
         <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
@@ -1812,6 +1818,103 @@
     }).join(' ');
   }
 
+  function drawPowerTrace(chart, frame, baseline, hold) {
+    const g = geometry(chart, 204, 74);
+    const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
+    const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
+    const hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 5) * 5 + 5);
+    chart.replaceChildren();
+    const n = frame.values_db.length - 1;
+    const x = i => xAt(g, i / n);
+    const y = value => yAt(g, (value - lo) / (hi - lo));
+    grid(chart, g, f => num(lo + f * (hi - lo)), f => shortFreq(frame.start_hz + frame.step_hz * n * f));
+    if (Number.isFinite(frame.rise_hz)) {
+      const pos = x((frame.rise_hz - frame.start_hz) / frame.step_hz);
+      chart.append(svg('line', { class: 'hot', x1: pos, x2: pos, y1: g.t, y2: g.b }));
+    }
+    if (baseline) chart.append(svg('path', { class: 'reference', d: pathFor(baseline, x, y) }));
+    if (hold) chart.append(svg('path', { class: 'peak-hold', d: pathFor(hold, x, y) }));
+    chart.append(svg('path', { class: 'current', d: pathFor(frame.values_db, x, y) }));
+    chart.append(svg('line', { class: 'cursor', y1: g.t, y2: g.b, 'data-axis': `${g.l},${g.r}` }));
+  }
+
+  // A review is tied to one saved decision. Never fill gaps from current receiver data.
+  function eventSpectrum(file) {
+    const { spectrum, rise } = file;
+    if (!spectrum || !rise || !['dBm', 'dBFS', 'dB relative'].includes(rise.unit) ||
+        spectrum.unit !== rise.unit) return null;
+    const { start_hz: start, step_hz: step, values_db: values, reference_db: reference } = spectrum;
+    const valid = value => Number.isFinite(value) && value >= -250 && value <= 100;
+    if (!Array.isArray(values) || !Array.isArray(reference) || values.length !== reference.length ||
+        values.length < 2 || values.length > 512 || !values.every(valid) || !reference.every(valid) ||
+        !Number.isFinite(start) || start < 1000 || !Number.isFinite(step) || step < 1 || step > 1e8 ||
+        start + step * (values.length - 1) > 1e11) return null;
+    const index = Math.round((rise.frequency_hz - start) / step);
+    if (!boundedInt(index, 0, values.length - 1) || start + step * index !== rise.frequency_hz ||
+        values[index] !== rise.power_db || reference[index] !== rise.baseline_db ||
+        !Number.isFinite(rise.rise_db) || Math.abs(values[index] - reference[index] - rise.rise_db) > .000501) return null;
+    return { ...spectrum, rise_hz: rise.frequency_hz, index };
+  }
+
+  function buildEventPlot(section, frame) {
+    const figure = element('figure', '');
+    figure.className = 'chart-module';
+    const chart = svg('svg', { id: 'event-trace', class: 'plot', role: 'img',
+      'aria-label': 'Average power and baseline at detection. The marked frequency triggered the event.' });
+    const caption = element('figcaption', '');
+    for (const [name, key] of [['Mean power', ''], ['Baseline', 'baseline-key']]) {
+      const legend = element('span', name);
+      legend.className = 'legend';
+      const line = element('span', '');
+      line.className = 'line-key ' + key;
+      legend.prepend(line);
+      caption.append(legend);
+    }
+    caption.append(element('span', powerCaption(frame.unit)));
+    const slider = element('input', '');
+    Object.assign(slider, { id: 'event-bin', type: 'range', min: '0',
+      max: String(frame.values_db.length - 1), step: '1', value: String(frame.index) });
+    slider.setAttribute('aria-label', 'Frequency at detection');
+    const reset = element('button', 'Event frequency');
+    reset.type = 'button';
+    reset.id = 'event-reset';
+    const controls = element('div', '');
+    controls.className = 'event-controls';
+    controls.append(slider, reset);
+    const output = element('output', '');
+    output.id = 'event-value';
+    output.setAttribute('for', slider.id);
+    output.setAttribute('aria-live', 'off');
+    figure.append(element('h4', 'Spectrum at detection'), chart, caption, controls, output);
+    section.append(figure);
+    function inspect() {
+      const index = Number(slider.value);
+      const cursor = chart.querySelector('.cursor');
+      const [left, right] = cursor.dataset.axis.split(',').map(Number);
+      const x = left + (right - left) * index / (frame.values_db.length - 1);
+      cursor.setAttribute('x1', x);
+      cursor.setAttribute('x2', x);
+      const mean = frame.values_db[index], reference = frame.reference_db[index];
+      const text = mhz(frame.start_hz + index * frame.step_hz) + ' · mean ' + num(mean) + ' ' + frame.unit +
+        ' · baseline ' + num(reference) + ' ' + frame.unit + baselineComparison(mean, reference);
+      output.textContent = text;
+      slider.setAttribute('aria-valuetext', text);
+    }
+    slider.addEventListener('input', inspect);
+    reset.addEventListener('click', () => {
+      slider.value = String(frame.index);
+      inspect();
+      slider.focus();
+    });
+    let width;
+    return () => {
+      if (width === chart.clientWidth) return;
+      width = chart.clientWidth;
+      drawPowerTrace(chart, frame, frame.reference_db, null);
+      inspect();
+    };
+  }
+
   // The selection follows a check timestamp, never an index in a moving window.
   class HistoryPlot {
     #at;
@@ -1962,6 +2065,7 @@
     #risesKey;
     #evidenceViewer;
     #exportState;
+    #drawEvent;
     #lastSource;
     #traceReference;
     #activity;
@@ -3143,6 +3247,7 @@
     }
 
     #contextReview(file) {
+      this.#drawEvent = undefined;
       const section = this.$('context-review');
       section.hidden = true;
       section.replaceChildren();
@@ -3182,12 +3287,15 @@
       section.append(element('h3', rise.source + ' · +' + num(rise.rise_db) + ' dB'),
         element('p', mhz(rise.frequency_hz) + ' · ' + power),
         element('p', 'Measured ' + utcStamp(rise.measured_at)),
-        element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap),
-        element('h4', 'When the increase was detected'), element('p', detected || 'No saved radio reports.'),
+        element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap));
+      const spectrum = eventSpectrum(file);
+      if (spectrum) this.#drawEvent = buildEventPlot(section, spectrum);
+      section.append(element('h4', 'When the increase was detected'), element('p', detected || 'No saved radio reports.'),
         element('h4', 'When you prepared the file'), element('p', utcStamp(file.exported_at)),
         element('p', 'Each source shows a match or why its latest report didn’t match. Sources can share a radio. A match doesn’t explain the cause.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
       section.hidden = false;
+      this.#drawEvent?.();
     }
 
     #clearExport() {
@@ -3212,7 +3320,7 @@
       const state = { id: row.evidence_id, pending: true, started: startedNow() };
       this.#exportState = state;
       const label = `${row.source} · ${eventTime(row.measured_at)}`;
-      this.#text('evidence-status', `Preparing JSON for ${label}…`);
+      this.#text('evidence-status', `Preparing review for ${label}…`);
       const expire = () => {
         if (this.#exportState !== state || !state.pending) return;
         clearTimeout(state.timer);
@@ -3271,7 +3379,8 @@
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
       const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
-      const lostSave = clearExport && (active === this.$('evidence-save') || active === this.$('review-close'));
+      const lostReview = clearExport && (active === this.$('evidence-save') ||
+        active === this.$('review-close') || this.$('context-review').contains(active));
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
@@ -3306,11 +3415,11 @@
         if (showExport) {
           const action = element('td', '');
           if (hasEvidence(row)) {
-            const button = element('button', 'Prepare JSON');
+            const button = element('button', 'Review event');
             button.className = 'prepare-evidence';
             button.type = 'button';
             button.dataset.evidenceId = row.evidence_id;
-            button.setAttribute('aria-label', `Prepare JSON for ${row.source}, ${eventTime(row.measured_at)}`);
+            button.setAttribute('aria-label', `Review event for ${row.source}, ${eventTime(row.measured_at)}`);
             button.setAttribute('aria-describedby', 'evidence-privacy');
             button.addEventListener('click', () => this.#prepareExport(row));
             action.append(button);
@@ -3321,8 +3430,8 @@
         labelTableRow(tr, headers);
         return tr;
       }));
-      if (!rows.length && (fromTable || lostSave)) empty.focus({ preventScroll: true });
-      else if (rows.length && (focused || focusedEvidence || fromEmpty || lostSave)) (restoreFocus ?? table).focus({ preventScroll: true });
+      if (!rows.length && (fromTable || lostReview)) empty.focus({ preventScroll: true });
+      else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
     #drawMesh() {
@@ -3579,6 +3688,7 @@
       } else this.#clearPower();
       if (this.#data.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       else this.#clearSurvey();
+      this.#drawEvent?.();
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
       if (!this.$('example-spectrum').hidden) this.#exampleTrace();
@@ -3617,27 +3727,11 @@
 
     #trace(frame) {
       const chart = this.$('trace');
-      const g = geometry(chart, 204, 74);
       const hold = this.$('peak-toggle').checked ? frame.peak_hold_db : null;
       const baseline = traceBaseline(frame);
       this.#traceReference = baseline;
       this.$('trace-baseline').hidden = !baseline;
-      const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
-      const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
-      const hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 5) * 5 + 5);
-      chart.replaceChildren();
-      const n = frame.values_db.length - 1;
-      const x = i => xAt(g, i / n);
-      const y = value => yAt(g, (value - lo) / (hi - lo));
-      grid(chart, g, f => num(lo + f * (hi - lo)), f => shortFreq(frame.start_hz + frame.step_hz * n * f));
-      if (Number.isFinite(frame.rise_hz)) {
-        const pos = x((frame.rise_hz - frame.start_hz) / frame.step_hz);
-        chart.append(svg('line', { class: 'hot', x1: pos, x2: pos, y1: g.t, y2: g.b }));
-      }
-      if (baseline) chart.append(svg('path', { class: 'reference', d: pathFor(baseline, x, y) }));
-      if (hold) chart.append(svg('path', { class: 'peak-hold', d: pathFor(hold, x, y) }));
-      chart.append(svg('path', { class: 'current', d: pathFor(frame.values_db, x, y) }));
-      chart.append(svg('line', { class: 'cursor', y1: g.t, y2: g.b, 'data-axis': `${g.l},${g.r}` }));
+      drawPowerTrace(chart, frame, baseline, hold);
     }
 
     #heat(frame) {

@@ -4323,6 +4323,67 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('event chart follows the archived measurements through live updates and clears on expiry', async t => {
+  const timers = controlTimers(t);
+  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const file = { ...exportFile, rise, context_review: { at_detection: [], at_export: [] } };
+  let rows = [rise];
+  const { dom, root, requests } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...live, recent_rises: rows } : file, {}, false, 'events');
+  dom.window.URL.createObjectURL = () => 'blob:event';
+  dom.window.URL.revokeObjectURL = () => {};
+  const get = id => root.getElementById(id);
+  await tick();
+  get('rises-rows').querySelector('button').click();
+  await tick();
+  const calls = requests.length;
+  const slider = get('event-bin');
+  assert.equal(slider.value, '0');
+  assert.match(slider.getAttribute('aria-valuetext'), /mean -43 dBFS.*baseline -67 dBFS.*24 dB above/);
+  const chart = get('event-trace');
+  assert.ok(chart.querySelector('.reference'));
+  const position = name => chart.querySelector(name).getAttribute('x1');
+  assert.equal(position('.cursor'), position('.hot'));
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  assert.notEqual(position('.cursor'), position('.hot'));
+  assert.match(get('event-value').textContent, /mean -41 dBFS.*26 dB above/);
+  assert.equal(requests.length, calls);
+  slider.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '1');
+  assert.equal(get('event-value').textContent, slider.getAttribute('aria-valuetext'));
+  get('event-reset').click();
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '0');
+  rows = [];
+  await timers.advance(1);
+  assert.equal(get('event-trace'), null);
+  assert.equal(root.activeElement, get('rises-empty'));
+});
+
+test('a missing or inconsistent saved spectrum never borrows the live trace', async t => {
+  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const file = { ...exportFile, rise, context_review: { at_detection: [], at_export: [] } };
+  const { dom, root } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...live, recent_rises: [rise] } : file, {}, false, 'events');
+  dom.window.URL.createObjectURL = () => 'blob:event';
+  dom.window.URL.revokeObjectURL = () => {};
+  await tick();
+  const saved = exportFile.spectrum;
+  for (const patch of [null, { unit: 'dBm' }, { step_hz: 0 }, { start_hz: saved.start_hz + 1 },
+    { values_db: [-43, NaN] }, { reference_db: [-67] }, { reference_db: [-66, -67] },
+    { values_db: Array(513).fill(-43), reference_db: Array(513).fill(-67) }]) {
+    file.spectrum = patch && { ...saved, ...patch };
+    root.querySelector('.prepare-evidence').click();
+    await tick();
+    assert.equal(root.querySelector('#event-trace'), null);
+    assert.equal(root.getElementById('evidence-save').hidden, false);
+    assert.equal(root.getElementById('context-review').hidden, false);
+  }
+});
+
 test('closing a prepared review revokes the file and returns to the same event after a reorder', async t => {
   const timers = controlTimers(t);
   const next = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'other' };
@@ -4419,14 +4480,14 @@ test('prepares only the requested rise and provides an explicit local JSON downl
   await tick();
   assert.equal(requests.length, 1);
   const prepare = root.querySelector('#rises-rows button');
-  assert.match(prepare.getAttribute('aria-label'), /Prepare JSON for receiver-1/);
+  assert.match(prepare.getAttribute('aria-label'), /Review event for receiver-1/);
   prepare.focus();
   prepare.click();
   prepare.click();
   assert.deepEqual(requests.slice(1).map(request => ({ ...request })), [{ type: 'spectrum_observatory/export_rise', evidence_id: exportId }]);
   const save = root.querySelector('#evidence-save');
   assert.equal(save.hidden, true);
-  assert.match(root.querySelector('#evidence-status').textContent, /Preparing JSON/);
+  assert.match(root.querySelector('#evidence-status').textContent, /Preparing review/);
   finish(exportFile);
   await tick();
   assert.equal(save.hidden, false);

@@ -41,6 +41,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   root.querySelector(`#tab-${tab}`).click();
   requestAnimationFrame(async () => {
     await document.fonts.ready;
+    if (tab === 'events') {
+      root.querySelector('.prepare-evidence').click();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
     const transitions = Array.from(root.querySelectorAll('button, select, .action'))
       .flatMap(node => node.getAnimations().map(animation => animation.finished));
     await Promise.allSettled(transitions);
@@ -156,6 +160,15 @@ function verify() {
       const expected = '6 reports · Median -69 dBm · Strongest -54 dBm';
       if (reading.textContent !== slider.getAttribute('aria-valuetext') || !reading.textContent.endsWith(expected)) return fail('Wrong Bluetooth reading');
     }
+  }
+  if (tab === 'events') {
+    const trace = root.querySelector('#event-trace');
+    const table = root.querySelector('#rises-table');
+    if (!trace || !pathDrawn(trace.querySelector('.current'), 'stroke') ||
+        !pathDrawn(trace.querySelector('.reference'), 'stroke') ||
+        trace.getBoundingClientRect().bottom > innerHeight || table.scrollWidth > table.clientWidth + 1 ||
+        !root.querySelector('#event-value').textContent.includes('23 dB above baseline'))
+      return fail('Event trace or event list missing or clipped');
   }
   if (tab === 'spectrum' && (!pathDrawn(root.querySelector('#trace path.current'), 'stroke') ||
       !Array.from(root.querySelectorAll('#waterfall path.heat')).some(path => pathDrawn(path, 'fill')))) return fail('Missing live traces');
@@ -1056,7 +1069,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const section = root.querySelector('#mesh-history');
   const cursor = root.querySelector('#mesh-cursor');
   cursor.focus({preventScroll:true});
-  section.scrollIntoView({block:'center',behavior:'instant'});
+  section.scrollIntoView({block:'start',behavior:'instant'});
   await frame();
   const box = section.getBoundingClientRect();
   const marks = [...section.querySelectorAll('i')];
@@ -1408,6 +1421,7 @@ def exercise(root, session, output):
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("wifi-desktop", "activity", False, "sources", 1360, 1050),
         ("spectrum-desktop", "live", True, "spectrum", 1360, 1080),
+        ("event-review-desktop", "review", True, "events", 1360, 1240),
         ("sensors-desktop", "sensors", False, "overview", 1360, 960),
         ("sensors-phone", "sensors", True, "overview", 390, 980),
         ("overview-phone", "activity", True, "overview", 390, 920),
@@ -1422,6 +1436,10 @@ def exercise(root, session, output):
         ("sources", "activity"): ("#wifi-channel-viz meter", "#wifi-busy-meter"),
         ("sources", "empty"): ("#wifi-band-viz meter",),
         ("spectrum", "live"): ("#trace path.current", "#waterfall path.heat"),
+        ("events", "review"): (
+            "#event-trace path.current",
+            "#event-trace path.reference",
+        ),
     }
     failures = []
     for name, mode, dark, page, width, height in cases:
@@ -2239,7 +2257,43 @@ def exercise(root, session, output):
         raise AssertionError(result)
     (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
     print("PASS: prepared evidence and late telemetry on phone")
-    press_key(post, "\ue004")  # Tab from Save JSON to Close review.
+    press_key(post, "\ue004")  # Tab from Save JSON to the saved spectrum.
+    press_key(post, "\ue010")  # End
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('event-bin') && get('event-bin').value === '16' &&
+        get('event-value').textContent.includes('at baseline') &&
+        get('event-trace').querySelector('.hot').getAttribute('x1') !==
+          get('event-trace').querySelector('.cursor').getAttribute('x1');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard selection missed the last event bin")
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")  # Event frequency
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('event-bin') && get('event-bin').value === '8' &&
+        get('event-bin').getAttribute('aria-valuetext').includes('23 dB above baseline') &&
+        get('event-trace').querySelector('.hot').getAttribute('x1') ===
+          get('event-trace').querySelector('.cursor').getAttribute('x1');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard return missed the event frequency")
+    print("PASS: saved spectrum keyboard comparison and return to event frequency")
+    press_key(post, "\ue004")  # Event frequency
+    press_key(post, "\ue004")  # Close review
     press_key(post, "\ue007")
     if not post(
         "/execute/sync",
