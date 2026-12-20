@@ -43,7 +43,7 @@ function mount(t, response, connection = {}, hidden = false, page = 'overview') 
     delete dom.window.URL.revokeObjectURL;
   });
   const requests = [];
-  function setViewer(user, connected = true) {
+  function setViewer(user, connected = true, profile = {}) {
     async function callWS(request) {
       requests.push(request);
       const result = await response(request, user);
@@ -54,7 +54,7 @@ function mount(t, response, connection = {}, hidden = false, page = 'overview') 
       else scoped.sweep ??= null;
       return scoped;
     }
-    node.hass = { user, connected, connection, callWS };
+    node.hass = { user, connected, connection, callWS, ...profile };
   }
   setViewer(adminViewer);
   if (page !== 'overview') node.shadowRoot.querySelector('#tab-' + page).click();
@@ -1741,7 +1741,7 @@ test('expired Wi-Fi sources stay distinct from removed interfaces and healthy ca
   assert.equal(root.activeElement, select);
   assert.equal(select.value, 'studio');
   assert.match(get('wifi-observer').textContent, /studio.*Stale/);
-  assert.match(get('wifi-empty').textContent, /Last report.*UTC/);
+  assert.match(get('wifi-empty').textContent, /Last report.*\d{2}:\d{2}:\d{2}\.\d{3}.*GMT/);
   assert.ok(get('wifi-channel-viz').hidden && get('wifi-busy-viz').hidden);
   assert.equal(get('overview-wifi').textContent, '2 access-point reports');
   const link = get('wifi-stale-link');
@@ -5272,6 +5272,78 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+test('changing clock preferences cannot extend or revive a stale snapshot', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const { root, setViewer, calls, poll } = stalledPanel(t, 'events');
+  const data = { ...live, recent_rises: [exportRise] };
+  calls[0].resolve(data);
+  await tick();
+  const server = zone => setViewer(adminViewer, true, {
+    locale: { time_zone: 'server', time_format: '24', language: 'en-US' }, config: { time_zone: zone },
+  });
+  wall += 7000;
+  server('UTC');
+  assert.equal(calls.length, 1);
+  assert.equal(root.getElementById('readings').hidden, false);
+  wall += 1000;
+  poll();
+  assert.equal(root.getElementById('readings').hidden, true);
+  server('Asia/Kathmandu');
+  assert.equal(root.getElementById('readings').hidden, true);
+  assert.equal(calls.length, 2);
+  calls[1].resolve(data);
+  await tick();
+  assert.match(root.getElementById('rises-rows').textContent, /GMT\+5:45/);
+});
+
+test('event review distinguishes the repeated hour and keeps the selected bin through clock changes', async t => {
+  const measured = Date.parse('2026-11-01T05:30:00.125Z') / 1000;
+  const rise = { ...exportRise, measured_at: measured, received_at: measured + 3600,
+    unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const file = { ...exportFile, rise, exported_at: measured + 3601, context_review: { at_detection: [], at_export: [] } };
+  const { dom, root, requests, setViewer } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...live, at: measured + 3601, recent_rises: [rise] } : file, {}, false, 'events');
+  const profile = (zone, format = '24', choice = 'server') => setViewer(adminViewer, true, {
+    locale: { time_zone: choice, time_format: format, language: 'en-US' }, config: { time_zone: zone },
+  });
+  const get = id => root.getElementById(id);
+  dom.window.URL.createObjectURL = () => 'blob:event';
+  dom.window.URL.revokeObjectURL = () => {};
+  profile('America/New_York');
+  await tick();
+  const button = root.querySelector('.prepare-evidence');
+  assert.match(button.getAttribute('aria-label'), /01:30:00 GMT-4/);
+  button.click();
+  await tick();
+  const stamps = get('context-review').querySelectorAll('time');
+  assert.match(stamps[0].textContent, /01:30:00.125 GMT-4/);
+  assert.match(stamps[1].textContent, /01:30:00.125 GMT-5/);
+  assert.equal(stamps[1].dateTime, '2026-11-01T06:30:00.125Z');
+  const exact = get('context-review').querySelector('details');
+  assert.match(exact.textContent, /05:30:00.125 UTC.*06:30:00.125 UTC/);
+  exact.open = true;
+  const slider = get('event-bin');
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  slider.focus();
+  profile('Asia/Kathmandu', '12');
+  assert.match(get('as-of').textContent, /12:15:01 PM/);
+  assert.match(get('rises-rows').textContent, /11:15:00 AM GMT\+5:45/);
+  assert.match(get('evidence-status').textContent, /11:15:00 AM GMT\+5:45/);
+  assert.match(stamps[0].textContent, /11:15:00.125 AM GMT\+5:45/);
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '1');
+  assert.equal(exact.open, true);
+  assert.equal(get('evidence-save').getAttribute('href'), 'blob:event');
+  profile('Invalid/Zone');
+  assert.match(stamps[0].textContent, /05:30:00.125 GMT/);
+  profile('Asia/Kathmandu', '24', 'local');
+  const local = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  assert.equal(get('as-of').textContent, 'Updated ' + local.format(file.exported_at * 1000));
+  assert.equal(requests.length, 2);
+});
+
 test('event chart follows the archived measurements through live updates and clears on expiry', async t => {
   const timers = controlTimers(t);
   const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
@@ -5428,7 +5500,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   assert.equal(requests.length, 2);
   assert.equal(review.hidden, false);
   assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*When you opened this review/);
-  assert.match(review.textContent, /Received after detection.*UTC.*999[.,]5.*Busy 0%/);
+  assert.match(review.textContent, /Received after detection.*GMT.*999[.,]5.*Busy 0%.*Timestamps in UTC/);
   assert.match(review.textContent, /Band unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);
   assert.equal(review.querySelector('img'), null);

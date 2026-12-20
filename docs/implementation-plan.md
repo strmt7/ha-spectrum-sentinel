@@ -1109,6 +1109,13 @@ The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. **Close review**
 revokes the local download link and returns to the same event after a refresh.
+The panel follows the [Home Assistant profile](https://www.home-assistant.io/docs/configuration/user-configuration/)
+for local or server time and 12/24-hour display. It uses the browser's
+internationalization support for localized dates. Event timestamps show
+the offset at the time of each reading so a repeated hour stays distinct.
+Expand **Timestamps in UTC** to compare milliseconds with logs. Changing
+the clock leaves the saved file, selected frequency and snapshot age intact.
+
 **Review event** keeps the event frequency fixed while you select another
 point by touch, mouse or keyboard. The distance from the event is in frequency
 units, while the power difference uses the saved baseline at the selected point.

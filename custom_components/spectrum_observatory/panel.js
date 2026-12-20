@@ -24,8 +24,43 @@
   const SVG = 'http://www.w3.org/2000/svg';
   const nformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
   const fformat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
-  const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const eventClock = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+  // Keep the clock local to this panel. Home Assistant can replace hass on every state change.
+  class PanelClock {
+    configure(hass) {
+      const locale = hass?.locale;
+      const zone = locale?.time_zone === 'server' ? hass?.config?.time_zone : undefined;
+      const language = locale?.language;
+      const format = locale?.time_format;
+      if (this.short && zone === this.zone && language === this.language && format === this.format) return false;
+      this.zone = zone;
+      this.language = language;
+      this.format = format;
+      const time = { hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hourCycle: format === '24' ? 'h23' : format === '12' ? 'h12' : undefined };
+      const date = { year: 'numeric', month: 'short', day: 'numeric' };
+      const create = (lang, timeZone) => {
+        const options = { ...time, timeZone };
+        if (format === 'system') options.hourCycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+        this.short = new Intl.DateTimeFormat(lang, options);
+        this.dated = new Intl.DateTimeFormat(lang, { ...options, ...date, timeZoneName: 'shortOffset' });
+        this.precise = new Intl.DateTimeFormat(lang, { ...options, ...date, timeZoneName: 'shortOffset', fractionalSecondDigits: 3 });
+      };
+      try {
+        create(language, zone);
+      } catch {
+        // A server zone or language unknown to this browser must not hide readings.
+        create(undefined, 'UTC');
+      }
+      return true;
+    }
+
+    stamp(at, formatter = this.dated, fallback = '—') {
+      if (!Number.isFinite(at) || Math.abs(at) > 8640000000000) return fallback;
+      return formatter.format(new Date(at * 1000));
+    }
+
+    time = at => this.stamp(at, this.short);
+  }
   const num = value => Number.isFinite(value) ? nformat.format(value) : '—';
   const mhz = hz => Number.isFinite(hz) ? `${fformat.format(hz / 1e6)} MHz` : '—';
   const frequencyWidth = hz => hz >= 1e6 ? mhz(hz) : hz >= 1000
@@ -35,7 +70,6 @@
       : unit === 'dBm' ? '0 dBm = 1 mW' : 'source-specific scale';
     return `${unit} per bin · ${reference} · frequency in MHz`;
   }
-  const fmtTime = at => Number.isFinite(at) ? clock.format(new Date(at * 1000)) : '—';
   const stateNames = {
     fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking rise', elevated: 'Sustained rise', learning: 'Learning baseline',
     stale: 'Stale', waiting: 'No fresh observations', unavailable: 'Not accessible', no_interface: 'No Wi-Fi interface',
@@ -259,7 +293,7 @@
     }
     item.append(list);
   }
-  function controllerGroups(row) {
+  function controllerGroups(row, clock) {
     const values = [];
     const traffic = [['rx', 'RX'], ['tx', 'TX'], ['dropped_rx', 'dropped RX'], ['dropped_tx', 'dropped TX']]
       .filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
@@ -275,7 +309,7 @@
     if (averages.size) values.push(['Driver average (estimated)', readings(averages)]);
     if (statuses.size) values.push(['Channel status', [...statuses].map(([slot, code]) => 'ch ' + slot + ' ' + backgroundStatus.get(code))]);
     if ((radio.size || statuses.size) && boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)) {
-      values.push(['Driver update (background RSSI)', [eventClock.format(new Date(row.background_updated_ms))]]);
+      values.push(['Driver update (background RSSI)', [clock.stamp(row.background_updated_ms / 1000)]]);
     }
     const issues = [['nak', 'rejected'], ['can', 'collisions'], ['timeout_ack', 'ACK timeouts'],
       ['timeout_response', 'response timeouts'], ['timeout_callback', 'callback timeouts']]
@@ -330,7 +364,7 @@
     }
     return pairs;
   }
-  const meshMeasurements = row => {
+  const meshMeasurements = (row, clock) => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
@@ -358,7 +392,7 @@
         for (const [code, count] of channelCounts(row)) add('Reported 802.11' + wifiVersionNames[code], count);
       }
     } else if (row.family === 'zwave') {
-      for (const [label, items] of controllerGroups(row)) add(label + ': ' + items.join(' / '));
+      for (const [label, items] of controllerGroups(row, clock)) add(label + ': ' + items.join(' / '));
     } else if (row.family === 'matter_thread') {
       const errors = rangeText(row.cca_errors, 0, 0xffffffff);
       if (errors && boundedInt(row.cca_reports, 1, 256)) add(`Cached CCA errors ${errors}`, row.cca_reports);
@@ -372,10 +406,10 @@
     }
     return values;
   };
-  const meshReadings = row => meshMeasurements(row).map(({ text, nodes }) =>
+  const meshReadings = (row, clock) => meshMeasurements(row, clock).map(({ text, nodes }) =>
     nodes ? text + ' · ' + nodes : text);
-  const currentMesh = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && meshMeasurements(row).length > 0;
+  const currentMesh = (row, clock) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
+    row.state === 'reported' && meshMeasurements(row, clock).length > 0;
   const entryProgress = row => num(row.loaded) + ' of ' + num(row.eligible) + ' entries loaded';
   const meshCoverage = row => [
     serverClosed(row) ? 'No server connection' : '',
@@ -447,10 +481,6 @@
     }
     return reports;
   }
-  const eventTime = at => {
-    const time = new Date(at * 1000);
-    return Number.isFinite(at) && Number.isFinite(time.getTime()) ? eventClock.format(time) : '—';
-  };
   const contextReasons = new Map([
     ['matched', 'Time and frequency match'],
     ['expired', 'Report expired'],
@@ -832,7 +862,7 @@
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
-      #rises-rows summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
+      #rises-rows summary, #context-review summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
       #rises-rows li+li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
       .evidence-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 10px; }
@@ -868,7 +898,7 @@
         #rises-rows td:nth-child(-n+6)::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-size: .82rem; }
         #rises-rows td:nth-child(3) { font-size: 1.15rem; font-weight: 650; }
         #rises-rows details { min-width: 0; }
-        #rises-rows summary { color: var(--wave); }
+        #rises-rows summary, #context-review summary { color: var(--wave); }
         #rises-rows td:empty { display: none; }
         .prepare-evidence { width: 100%; }
       }
@@ -1672,12 +1702,12 @@
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
-  function observationModel(data, evidenceViewer) {
+  function observationModel(data, evidenceViewer, clock) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer && data.receiver_paths?.version === 1 && Array.isArray(data.receiver_paths.rows) ? data.receiver_paths.rows : null;
     const reports = evidenceViewer ? radioReports(data) : [];
     const radio = reports.filter(row => row.fresh);
-    const mesh = paths?.filter(currentMesh) ?? [];
+    const mesh = paths?.filter(row => currentMesh(row, clock)) ?? [];
     const setup = paths?.filter(meshSetup) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
@@ -1949,7 +1979,7 @@
     ['expired', 'The previous reading expired.'],
   ]);
 
-  function powerRecovery(sources, selected, enabled) {
+  function powerRecovery(sources, selected, enabled, clock) {
     const pinned = sources.find(row => row.id === selected);
     const current = preferredPower(sources);
     const alternative = selected && preferredPower(sources.filter(row => row.id !== selected));
@@ -1961,7 +1991,7 @@
         message = receiverAdvice(pinned);
       } else if (pinned.state === 'stale') {
         message = `Readings from ${selected} are out of date.`;
-        if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
+        if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${clock.stamp(pinned.measured_at)}.`;
       } else {
         message = `Waiting for current readings from ${selected}.`;
       }
@@ -2006,7 +2036,7 @@
     return summary;
   }
 
-  function surveyRecovery(sources, requested, enabled) {
+  function surveyRecovery(sources, requested, enabled, clock) {
     const pinned = sources.find(row => row.id === requested);
     const fresh = sources.filter(row => row.state === 'fresh' && row.id !== requested);
     const canSwitch = !!requested && fresh.length > 0;
@@ -2015,7 +2045,7 @@
       message = `${requested} is no longer listed.`;
     } else if (pinned?.state === 'stale') {
       message = `The survey from ${requested} is out of date.`;
-      if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${eventTime(pinned.measured_at)}.`;
+      if (Number.isFinite(pinned.measured_at)) message += ` Last measurement on ${clock.stamp(pinned.measured_at)}.`;
     } else if (pinned || fresh.length) {
       message = 'Waiting for the next survey update.';
     } else if (sources.some(row => row.state === 'stale')) {
@@ -2230,7 +2260,8 @@
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading }) {
+    constructor({ chart, control, output, jump, series, describe, renderValues, hasReading, time }) {
+      this.time = time;
       this.jump = jump;
       this.hasReading = hasReading;
       jump.addEventListener('click', () => {
@@ -2299,9 +2330,9 @@
       const x = i => xAt(g, span > 0 ? (rows[i].at - start) / span : .5);
       const y = value => yAt(g, (value - low) / (high - low));
       grid(chart, g, f => num(low + f * (high - low)), f => {
-        if (span < 1) return f === .5 ? fmtTime(start) : '';
+        if (span < 1) return f === .5 ? this.time(start) : '';
         if (g.w < 320 && f === .5) return '';
-        return fmtTime(start + f * span);
+        return this.time(start + f * span);
       });
       for (const { key, style, color } of this.series) {
         const values = rows.map(row => row[key]);
@@ -2336,7 +2367,7 @@
       const target = this.#target();
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
-      const time = (latest ? 'Latest' : 'Selected') + ' · ' + fmtTime(row.at);
+      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.time(row.at);
       const text = time + ' · ' + this.describe(row);
       this.renderValues?.(row);
       this.output.textContent = this.renderValues ? time : text;
@@ -2391,7 +2422,8 @@
     #at;
     #previous = -1;
 
-    constructor(section) {
+    constructor(section, time) {
+      this.time = time;
       this.section = section;
       this.control = section.querySelector('#mesh-cursor');
       this.output = section.querySelector('#mesh-readout');
@@ -2461,7 +2493,7 @@
       }
       this.previous.disabled = this.#previous < 0;
       this.latest.disabled = latest;
-      const time = `${latest ? 'Latest' : 'Selected'} · ${fmtTime(row.at)} · Check ${index + 1} of ${rows.length}`;
+      const time = `${latest ? 'Latest' : 'Selected'} · ${this.time(row.at)} · Check ${index + 1} of ${rows.length}`;
       this.output.textContent = time;
       const labels = [time];
       for (const { key, name, state, band } of this.#tracks) {
@@ -2478,6 +2510,7 @@
 
   class SpectrumPanel extends HTMLElement {
     #hass;
+    #clock = new PanelClock();
     #data;
     #active;
     #transport = transportFor();
@@ -2576,6 +2609,7 @@
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       const count = value => Number.isFinite(value) ? num(value) : 'no reading';
       this.#activity = new HistoryPlot({
+        time: this.#clock.time,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
         series: [
@@ -2593,6 +2627,7 @@
       });
       const signalLevel = value => num(value) + '\u00a0dBm';
       this.#signals = new HistoryPlot({
+        time: this.#clock.time,
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'),
         series: [
@@ -2628,7 +2663,7 @@
         this.#wifiBand = event.target.value;
         this.#wifiBands(this.#data.wifi_hardware);
       });
-      this.#meshHistory = new MeshHistory(this.$('mesh-history'));
+      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#clock.time);
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
@@ -2752,6 +2787,7 @@
       }
       this.#evidenceViewer = viewer;
       this.#hass = value;
+      const clockChanged = this.#clock.configure(value);
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
@@ -2770,6 +2806,14 @@
         if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
       }
       this.#transport = transportFor(value?.connection);
+      if (clockChanged && !changed) {
+        this.#risesKey = undefined;
+        if (this.#lastSnapshot) {
+          if (overdue(this.#lastSnapshot)) this.#holdReadings();
+          else this.#render(this.#data, true, false);
+        }
+        this.#reviewTimes();
+      }
       if (first || changed) this.#syncPolling();
     }
     set narrow(value) { this.$('menu').narrow = value; }
@@ -2982,15 +3026,15 @@
       select.value = selected;
     }
 
-    #render(data, online = true) {
+    #render(data, online = true, received = true) {
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
-      this.#lastSnapshot = online ? startedNow() : undefined;
+      if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
-      this.#text('as-of', Number.isFinite(data.at) ? `Updated ${fmtTime(data.at)}` : '');
-      const model = observationModel(data, this.#evidenceViewer);
+      this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#clock.time(data.at)}` : '');
+      const model = observationModel(data, this.#evidenceViewer, this.#clock);
       const sources = model.receivers;
       this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
       this.#overview(data, online, model);
@@ -3034,7 +3078,7 @@
           this.#lastSource = key;
         }
       } else {
-        const recovery = powerRecovery(sources, selected, data.feed_enabled);
+        const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#clock);
         this.#text('rf-empty-title', recovery.title);
         this.#text('rf-empty', recovery.message);
         this.$('receiver-auto').hidden = !recovery.canSwitch;
@@ -3250,7 +3294,7 @@
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? entryProgress(row)
-          : meshReadings(row)[0] || pathState.get(row.state);
+          : meshReadings(row, this.#clock)[0] || pathState.get(row.state);
         item.append(element('span', status));
         for (const setting of zigbeeSettings(row)) item.append(element('span', setting));
         appendControllerSettings(item, controller);
@@ -3281,7 +3325,7 @@
         item.append(element('strong', meshNames.get(row.family)));
         if (row.family === 'zwave') {
           const list = element('dl', '');
-          for (const [label, readings] of controllerGroups(row)) {
+          for (const [label, readings] of controllerGroups(row, this.#clock)) {
             const group = element('div', '');
             group.append(element('dt', label), ...readings.map(reading => element('dd', reading)));
             list.append(group);
@@ -3291,7 +3335,7 @@
           if (settings.length) item.append(element('small', 'Cached controller settings'));
           appendControllerSettings(item, settings);
         } else {
-          for (const { text, nodes } of meshMeasurements(row)) {
+          for (const { text, nodes } of meshMeasurements(row, this.#clock)) {
             const reading = element('span', text);
             if (nodes) {
               reading.className = 'node-reading';
@@ -3481,7 +3525,7 @@
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
-      const stamp = stale ? utcStamp(observed.measuredAt, '') : '';
+      const stamp = stale ? this.#clock.stamp(observed.measuredAt, this.#clock.precise, '') : '';
       const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another source or wait for this one to return.'
@@ -3620,7 +3664,7 @@
       };
       const notices = reports.map(({ relay, report }) => {
         if (relay) return report.state === 'checked' ? '' : 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.');
-        return report.state === 'checked' ? 'Linux driver checked at ' + fmtTime(report.checked_at) + '.' : messages[report.state];
+        return report.state === 'checked' ? 'Linux driver checked at ' + this.#clock.time(report.checked_at) + '.' : messages[report.state];
       }).filter(Boolean);
       status.hidden = !notices.length && rows.length > 0;
       this.#text('wifi-link-status', notices.join(' '));
@@ -3651,7 +3695,7 @@
         const radio = element('td', row.id);
         if (relayed) {
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
-          if (row.relay) radio.append(element('div', 'Check started ' + fmtTime(row.at)));
+          if (row.relay) radio.append(element('div', 'Check started ' + this.#clock.time(row.at)));
         }
         const note = element('div', linkStates[row.state] ?? 'Unknown');
         note.className = 'muted';
@@ -3840,6 +3884,17 @@
       }
     }
 
+    #reviewTimes() {
+      for (const node of this.$('context-review').querySelectorAll('time[datetime]')) {
+        node.textContent = this.#clock.precise.format(new Date(node.dateTime));
+      }
+      const state = this.#exportState;
+      if (state?.url || state?.pending) {
+        const label = state.source + ' · ' + this.#clock.stamp(state.measuredAt);
+        this.#text('evidence-status', state.url ? 'Ready to save: ' + label : 'Preparing review for ' + label + '…');
+      }
+    }
+
     #contextReview(file) {
       this.#drawEvent = undefined;
       const section = this.$('context-review');
@@ -3848,6 +3903,21 @@
       const review = file?.context_review;
       if (!Array.isArray(review?.at_detection) || !Array.isArray(review.at_export)) return;
       const rise = file.rise;
+      const exact = element('details', '');
+      exact.append(element('summary', 'Timestamps in UTC'));
+      const timestamp = (label, at, prefix = label + ' ', suffix = '') => {
+        const line = element('p', prefix);
+        const utc = utcStamp(at, '');
+        if (utc) {
+          const time = element('time', '');
+          time.dateTime = new Date(at * 1000).toISOString();
+          line.append(time);
+          exact.append(element('p', label + ' ' + utc));
+        } else line.append('Time unknown');
+        line.append(suffix);
+        return line;
+      };
+      const measured = timestamp('Measured', rise.measured_at);
       const counts = new Map();
       for (const reason of review.at_detection.slice(0, 8)) {
         const name = contextReasons.get(reason) ?? 'Unknown';
@@ -3858,6 +3928,8 @@
         ? (rise.missing_windows ? gapText(rise.missing_windows) : 'No gaps') : 'Gap count unknown';
       const power = Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
         ? num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
+      const received = timestamp('Received', rise.received_at, 'Received ', ' · ' + gap);
+      const exported = timestamp('Review opened', file.exported_at, '');
       const list = element('ul', '');
       for (const check of review.at_export.slice(0, 8)) {
         if (!contextReasons.has(check?.reason)) continue;
@@ -3873,21 +3945,23 @@
           const band = Number.isFinite(check.center_hz) && Number.isFinite(check.bandwidth_hz)
             ? fformat.format(check.center_hz - check.bandwidth_hz / 2) + ' – ' + fformat.format(check.center_hz + check.bandwidth_hz / 2) + ' Hz'
             : 'Band unknown';
-          item.append(element('div', windowText + ' ending ' + utcStamp(check.measured_at)), element('div', band));
+          item.append(timestamp('Report ' + (list.childElementCount + 1) + ' ended', check.measured_at, windowText + ' ending '),
+            element('div', band));
         }
         if (report) item.append(element('div', metricText(report.metrics)));
         list.append(item);
       }
       section.append(element('h3', rise.source + ' · +' + num(rise.rise_db) + ' dB'),
         element('p', mhz(rise.frequency_hz) + ' · ' + power),
-        element('p', 'Measured ' + utcStamp(rise.measured_at)),
-        element('p', 'Received ' + utcStamp(rise.received_at) + ' · ' + gap));
+        measured, received);
       const spectrum = eventSpectrum(file);
       if (spectrum) this.#drawEvent = buildEventPlot(section, spectrum);
       section.append(element('h4', 'At detection'), element('p', detected || 'No saved radio reports.'),
-        element('h4', 'When you opened this review'), element('p', utcStamp(file.exported_at)),
+        element('h4', 'When you opened this review'), exported,
         element('p', 'Each source shows its latest report. Some sources share a radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
+      if (exact.childElementCount > 1) section.append(exact);
+      this.#reviewTimes();
       section.hidden = false;
       this.#drawEvent?.();
     }
@@ -3916,10 +3990,9 @@
       if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
       this.#clearExport();
       if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
-      const state = { id: row.evidence_id, pending: true, started: startedNow() };
+      const state = { id: row.evidence_id, source: row.source, measuredAt: row.measured_at, pending: true, started: startedNow() };
       this.#exportState = state;
-      const label = `${row.source} · ${eventTime(row.measured_at)}`;
-      this.#text('evidence-status', `Preparing review for ${label}…`);
+      this.#reviewTimes();
       const expire = () => {
         if (this.#exportState !== state || !state.pending) return;
         clearTimeout(state.timer);
@@ -3945,7 +4018,7 @@
         save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
         save.hidden = false;
         this.$('review-close').hidden = false;
-        this.#text('evidence-status', `Ready to save: ${label}`);
+        this.#reviewTimes();
         if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
       } catch (error) {
         if (!current()) return;
@@ -3990,7 +4063,7 @@
         const tr = element('tr', '');
         const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at]);
         const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
-        tr.append(...[eventTime(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
+        tr.append(...[this.#clock.stamp(row.measured_at), row.source, `+${num(row.rise_db)} dB`, mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
         const cell = element('td', reports.length ? '' : 'No matching reports saved');
         if (reports.length) {
@@ -4002,7 +4075,7 @@
           for (const report of reports) {
             const item = element('li', '');
             const band = `${mhz(report.center_hz - report.bandwidth_hz / 2)} – ${mhz(report.center_hz + report.bandwidth_hz / 2)}`;
-            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${eventTime(report.measured_at)} · ${duration(report.window_s)} window · ${band}`), element('div', metricText(report.metrics)));
+            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${this.#clock.stamp(report.measured_at)} · ${duration(report.window_s)} window · ${band}`), element('div', metricText(report.metrics)));
             list.append(item);
           }
           details.append(summary, list);
@@ -4017,7 +4090,7 @@
             button.className = 'prepare-evidence';
             button.type = 'button';
             button.dataset.evidenceId = row.evidence_id;
-            button.setAttribute('aria-label', `Review event for ${row.source}, ${eventTime(row.measured_at)}`);
+            button.setAttribute('aria-label', `Review event for ${row.source}, ${this.#clock.stamp(row.measured_at)}`);
             button.setAttribute('aria-describedby', 'evidence-privacy');
             button.addEventListener('click', () => this.#prepareExport(row));
             action.append(button);
@@ -4111,12 +4184,12 @@
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
-          if (currentMesh(row)) tr.dataset.currentMesh = '';
+          if (currentMesh(row, this.#clock)) tr.dataset.currentMesh = '';
           if (meshSetup(row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          detail = [...meshReadings(row), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
+          detail = [...meshReadings(row, this.#clock), ...zigbeeRoleSummary(row), ...zigbeeSettings(row), ...controllerSettings(row).map(pair => pair.join(' '))].filter(Boolean).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${mhz(row.start_hz)} – ${mhz(row.end_hz)} · ${row.unit}`;
@@ -4168,7 +4241,7 @@
       this.$('sweep-empty').hidden = !!view;
       this.$('sweep-band-control').hidden = !view || view.bands_hz.length < 2;
       if (!view) {
-        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled);
+        const { message, canSwitch } = surveyRecovery(sources, pinned, data.feed_enabled, this.#clock);
         this.#text('sweep-empty', message);
         this.$('sweep-newest').hidden = !canSwitch || this.#view !== 'survey';
         return;
@@ -4204,7 +4277,7 @@
       this.#text('sweep-bins', num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
-      const period = first === last ? fmtTime(last) : `${fmtTime(first)} to ${fmtTime(last)}`;
+      const period = first === last ? this.#clock.time(last) : `${this.#clock.time(first)} to ${this.#clock.time(last)}`;
       this.#text('sweep-time', `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
@@ -4300,7 +4373,7 @@
         const part = scope.overlap ? ` · Segment ${segment + 1} of ${scope.available.length}` : '';
         const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
         this.#text('sweep-segment', scope.overlap ? `${context} · ${mhz(start)} – ${mhz(end)}` : '');
-        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${fmtTime(at)}${part}`;
+        const description = `${index + 1} of ${bins.length} · ${mhz(hz)} · ${num(db)} ${view.unit} · ${widthLabel} wide · ${this.#clock.time(at)}${part}`;
         slider.setAttribute('aria-valuetext', description);
         measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
@@ -4380,7 +4453,7 @@
       const rows = frame.waterfall.slice().reverse();
       const report = this.$('heat-report');
       const pinned = report.value;
-      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${fmtTime(row.at)}`]);
+      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#clock.time(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
       this.#select(report, [['', 'Follow newest'], ...options], pinned);
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;

@@ -335,7 +335,10 @@
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
     // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
-    panel.hass = { user: { id: 'fixture', is_admin: true }, themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
+    panel.hass = { user: { id: 'fixture', is_admin: true },
+      ...(mode === 'review' ? { locale: { language: 'en-US', time_format: '24', time_zone: 'server' },
+        config: { time_zone: 'Asia/Kathmandu' } } : {}),
+      themes: { darkMode: dark }, connection: {}, callWS: async ({ view, type, source, sweep_source }) => {
       if (mode === 'review' && type.endsWith('/export_rise')) return {
         kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise, exported_at: now,
         spectrum: { start_hz: 2433000000, step_hz: 500000, unit: 'dBFS',

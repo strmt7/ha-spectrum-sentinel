@@ -1459,7 +1459,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const status = get('wifi-empty');
   if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio-upstairs' ||
       !get('wifi-table').hidden || !get('wifi-radio').hidden || !get('wifi-survey').hidden ||
-      status.hidden || !status.textContent.includes('UTC') || status.scrollWidth > status.clientWidth + 1 ||
+      status.hidden || !status.textContent.includes('GMT') || status.scrollWidth > status.clientWidth + 1 ||
       status.getBoundingClientRect().bottom > innerHeight || get('wifi-title').getBoundingClientRect().top < 40 ||
       document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
     return next('Stale Wi-Fi report has incorrect focus, retained measurements or clipped status');
@@ -1896,6 +1896,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const box = section.getBoundingClientRect();
   if (root.activeElement !== root.querySelector('#evidence-save') ||
+      !section.querySelector('time').textContent.includes('13:44:48.000 GMT+5:45') ||
+      !root.querySelector('#evidence-status').textContent.includes('13:44:48 GMT+5:45') ||
       !section.textContent.includes('Received after detection') || section.querySelectorAll('li').length !== 2 ||
       box.left < 0 || box.right > innerWidth || section.scrollWidth > section.clientWidth + 1 ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Invalid review layout');
@@ -3141,6 +3143,21 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         raise AssertionError("Keyboard return missed the event frequency")
     print("PASS: saved spectrum keyboard comparison and return to event frequency")
     press_key(post, "\ue004")  # Event frequency
+    press_key(post, "\ue004")  # Exact UTC timestamps
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const details = root.querySelector('#context-review details');
+return details.open && details.textContent.includes('07:59:48.500 UTC') &&
+  root.activeElement === details.querySelector('summary') && details.scrollWidth <= details.clientWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Exact UTC timestamps were inaccessible or clipped")
     press_key(post, "\ue004")  # Close review
     press_key(post, "\ue007")
     if not post(
