@@ -171,8 +171,9 @@
     historyClock(first, last, now) {
       const current = this.stamp(now, this.dayAndOffset);
       const dated = this.stamp(first, this.dayAndOffset) !== current || this.stamp(last, this.dayAndOffset) !== current;
-      if (dated) return at => this.stamp(at, Number.isInteger(at) ? this.dated : this.precise);
-      return at => this.stamp(at, Number.isInteger(at) ? this.short.format : this.shortMillis);
+      const seconds = dated ? this.dated : this.short.format;
+      const millis = dated ? this.precise : this.shortMillis;
+      return { dated, format: at => this.stamp(at, Number.isInteger(at) ? seconds : millis) };
     }
 
     time = at => this.stamp(at, this.short.format);
@@ -2691,15 +2692,22 @@
       return latest;
     }
 
-    draw(rows, low, high, height, series) {
+    draw(rows, low, high, height, series, now) {
       const { chart, control } = this;
       chart.replaceChildren();
       const g = geometry(chart, height);
       const start = rows[0].at;
       const span = rows.at(-1).at - start;
+      const clock = this.fmt.historyClock(start, rows.at(-1).at, now);
       const x = i => xAt(g, span > 0 ? (rows[i].at - start) / span : .5);
       const y = value => yAt(g, (value - low) / (high - low));
       grid(chart, g, f => this.fmt.num(low + f * (high - low)), f => {
+        // Clock labels alone can run backwards across midnight or an offset change.
+        if (clock.dated) {
+          if (span < 1) return f === .5 ? age(start, now, '', { axis: true }) : '';
+          if (f !== 0 && f !== 1) return '';
+          return age(f ? rows.at(-1).at : start, now, '', { axis: true });
+        }
         if (span < 1) return f === .5 ? this.fmt.time(start) : '';
         if (g.w < 320 && f === .5) return '';
         return this.fmt.time(start + f * span);
@@ -2717,7 +2725,7 @@
       const cursor = svg('g');
       chart.append(cursor);
       if (rows.length > 1) plotTarget(chart, g);
-      this.#plot = { rows, x, y, g, cursor, series };
+      this.#plot = { rows, x, y, g, cursor, series, clock };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
       control.value = String(previous < 0 ? rows.length - 1 : previous);
@@ -2737,7 +2745,7 @@
       const target = this.#target();
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
-      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.fmt.time(row.at);
+      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
       const detail = this.describe(row);
       if (this.renderValues) {
         this.renderValues(row);
@@ -2796,8 +2804,8 @@
     #at;
     #previous = -1;
 
-    constructor(section, time) {
-      this.time = time;
+    constructor(section, fmt) {
+      this.fmt = fmt;
       this.section = section;
       this.control = section.querySelector('#mesh-cursor');
       this.output = section.querySelector('#mesh-readout');
@@ -2809,7 +2817,7 @@
       this.latest.addEventListener('click', () => this.#select(this.#rows.length - 1, true));
     }
 
-    update(history) {
+    update(history, now) {
       const rows = meshChecks(history);
       const families = meshFamilies.filter(([key]) => rows.some(row => row[key] && row[key] !== 'not_configured'));
       const visible = families.length > 0 && rows.length > 1;
@@ -2826,8 +2834,14 @@
         this.output.textContent = '';
         return;
       }
+      this.time = this.fmt.historyClock(rows[0].at, rows.at(-1).at, now).format;
       if (rows.length === this.#rows.length && rows.every((row, i) =>
-        row.at === this.#rows[i].at && meshFamilies.every(([key]) => row[key] === this.#rows[i][key]))) return;
+        row.at === this.#rows[i].at && meshFamilies.every(([key]) => row[key] === this.#rows[i][key]))) {
+        // A profile change or a new day can relabel a check without changing its state.
+        const index = Number(this.control.value);
+        if (this.output.textContent !== this.#label(index)) this.#select(index);
+        return;
+      }
       this.#rows = rows;
       this.control.max = String(rows.length - 1);
       this.#tracks = families.map(([key, name]) => {
@@ -2850,6 +2864,12 @@
       this.#select(pinned < 0 ? rows.length - 1 : pinned);
     }
 
+    #label(index) {
+      const rows = this.#rows;
+      const prefix = index === rows.length - 1 ? 'Latest' : 'Selected';
+      return `${prefix} · ${this.time(rows[index].at)} · Check ${index + 1} of ${rows.length}`;
+    }
+
     #select(index, focus = false) {
       const rows = this.#rows;
       const row = rows[index];
@@ -2867,7 +2887,7 @@
       }
       this.previous.disabled = this.#previous < 0;
       this.latest.disabled = latest;
-      const time = `${latest ? 'Latest' : 'Selected'} · ${this.time(row.at)} · Check ${index + 1} of ${rows.length}`;
+      const time = this.#label(index);
       this.output.textContent = time;
       const labels = [time];
       for (const { key, name, state, band } of this.#tracks) {
@@ -3039,7 +3059,7 @@
         this.#wifiBand = event.target.value;
         this.#wifiBands(this.#data.wifi_hardware);
       });
-      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt.time);
+      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt);
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
@@ -3406,7 +3426,7 @@
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#fmt.time(data.at)}` : '');
       const model = observationModel(this.#fmt, data, this.#evidenceViewer);
       const sources = model.receivers;
-      this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null);
+      this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null, data.at);
       this.#overview(data, online, model);
       this.#watch(data.receiver_health);
       const selected = online ? this.#selected : '';
@@ -4795,7 +4815,7 @@
       this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
-      const clock = this.#fmt.historyClock(first, last, this.#data.at);
+      const { format: clock } = this.#fmt.historyClock(first, last, this.#data.at);
       const period = first === last ? clock(last) : `${clock(first)} to ${clock(last)}`;
       measurementText(this.$('sweep-time'), [
         `${view.id} · ${surveyName(view.backend)}`, 'Measured ' + period, age(last, this.#data.at, 'Newest sample'),
@@ -4979,7 +4999,7 @@
       const rows = frame.waterfall.slice().reverse();
       const report = this.$('heat-report');
       const pinned = report.value;
-      this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at);
+      this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at).format;
       const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#heatClock(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
       this.#select(report, [['', 'Follow newest'], ...options], pinned);
@@ -5166,7 +5186,7 @@
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();
       const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
-      this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252, activitySeries);
+      this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252, activitySeries, this.#data.at);
     }
 
     #bluetoothStats(ble) {
@@ -5208,7 +5228,7 @@
       this.$('ble-peak-key').hidden = !separate;
       this.#text('ble-line-label', separate ? 'Median'
         : readings.every(row => row.count === 1) ? 'One report per reading' : 'Median and strongest');
-      this.#signals.draw(rows, low, low + 4 * step, 190, separate ? [strongestSignal, medianSignal] : [medianSignal]);
+      this.#signals.draw(rows, low, low + 4 * step, 190, separate ? [strongestSignal, medianSignal] : [medianSignal], this.#data.at);
     }
   }
 

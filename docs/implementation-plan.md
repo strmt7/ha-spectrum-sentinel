@@ -1099,6 +1099,15 @@ records a state write, even if the value stayed the same. For saved Wi-Fi
 results, **Sender checked** gives the time of the external check. On Live
 spectrum, select a waterfall row to read its age to the nearest second.
 
+Activity, Bluetooth and mesh history use the Home Assistant profile clock.
+When midnight or a UTC offset change falls between a check and the snapshot,
+the readout includes the date and offset. Activity and Bluetooth then show
+ages at the ends of the axis. A time zone change updates a selected mesh
+check even when every status is unchanged. The hosted check covers all
+three histories at Pacific midnight. Panel tests cover the repeated hour
+in New York and a switch to UTC. See [Grafana time settings](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/)
+and [Highcharts axis labels](https://www.highcharts.com/docs/chart-concepts/axes#axis-labels-tickmarks-and-gridlines).
+
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete
 data for that field. Connection support says nothing about free slots.

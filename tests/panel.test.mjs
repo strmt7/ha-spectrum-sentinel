@@ -1036,6 +1036,66 @@ test('overview distinguishes a fresh zero from unavailable and points to setup',
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('activity, Bluetooth and mesh keep the selected instant across a repeated hour and profile change', async t => {
+  const at = Date.parse('2026-11-01T06:00:10Z') / 1000;
+  const times = [at - 30, at - 20, at];
+  const snapshot = { ...empty, at, ble: live.ble,
+    trends: times.map((at, i) => ({ at, wifi: i === 1 ? null : i, ble: 2 })),
+    ble_signal_history: times.map((at, i) => i === 1 ? { at } : { at, count: 1, median_dbm: -70, strongest_dbm: -70 }),
+    mesh_history: { at: times, zigbee: [[0, 'reported'], [1, 'partial'], [2, 'reported']] },
+  };
+  const { root, setViewer, requests } = mount(t, () => snapshot);
+  const zone = time_zone => setViewer(adminViewer, true, {
+    locale: { time_zone: 'server', time_format: '24', language: 'en-US' }, config: { time_zone },
+  });
+  const get = id => root.getElementById(id);
+  const select = name => {
+    const control = get(name + '-cursor');
+    assert.match(control.getAttribute('aria-valuetext'), /01:00:10 GMT-5/);
+    control.focus();
+    control.value = '1';
+    control.dispatchEvent(new dom.window.Event('input'));
+    assert.match(control.getAttribute('aria-valuetext'), /01:59:50 GMT-4/);
+    assert.match(get(name + '-readout').textContent, /Selected.*01:59:50 GMT-4/);
+  };
+  zone('America/New_York');
+  await tick();
+  select('trend');
+  assert.match(get('trend').textContent, /30 s ago.*just now/);
+  assert.match(get('trend-cursor').getAttribute('aria-valuetext'), /Wi-Fi: no reading/);
+  get('tab-sources').click();
+  select('ble');
+  assert.match(get('ble-signal').textContent, /30 s ago.*just now/);
+  assert.match(get('ble-readout').textContent, /No new reading/);
+  select('mesh');
+  const mark = get('mesh-tracks').querySelector('[data-selected]');
+  zone('UTC');
+  assert.equal(root.activeElement, get('mesh-cursor'));
+  assert.equal(get('mesh-tracks').querySelector('[data-selected]'), mark);
+  assert.match(get('mesh-cursor').getAttribute('aria-valuetext'), /05:59:50.*Partial check/);
+  for (const name of ['mesh', 'ble', 'trend']) {
+    if (name === 'trend') get('tab-overview').click();
+    assert.equal(get(name + '-cursor').value, '1');
+    assert.match(get(name + '-readout').textContent, /Selected.*05:59:50/);
+    assert.doesNotMatch(get(name + '-readout').textContent, /GMT/);
+  }
+  assert.equal(requests.length, 1);
+});
+
+test('unchanged mesh checks acquire a date when the Home Assistant clock passes midnight', async t => {
+  const timers = controlTimers(t);
+  const at = Date.parse('2026-12-31T23:59:59Z') / 1000;
+  const data = { ...empty, at, mesh_history: { at: [at - 30, at], zigbee: [[0, 'reported']] } };
+  const { root, setViewer } = mount(t, () => data, {}, false, 'sources');
+  setViewer(adminViewer, true, { locale: { time_format: '24', language: 'en-US' }, config: { time_zone: 'UTC' } });
+  await tick();
+  const output = root.getElementById('mesh-readout');
+  assert.match(output.textContent, /Latest · 23:59:59 · Check 2 of 2/);
+  data.at += 2;
+  await timers.advance(1);
+  assert.match(output.textContent, /Latest.*2026.*23:59:59 GMT.*Check 2 of 2/);
+});
+
 test('Bluetooth signal history shows only new RSSI, retains the cursor and breaks both lines at gaps', async t => {
   const row = (offset, median, strongest) => ({ at: empty.at + offset, count: 3, median_dbm: median, strongest_dbm: strongest });
   const signal = [row(-40, -62, -45), row(-30, -73.5, -42), { at: empty.at - 20 }, row(-10, -85, -55), row(0, -58, -41)];

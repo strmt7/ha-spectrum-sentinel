@@ -1026,6 +1026,45 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_midnight_history(post, width):
+    """The last fixture check is exactly midnight in Pacific standard time."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('mesh', true, {midnight:true}).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  for (const name of ['trend', 'ble', 'mesh']) {
+    if (name === 'ble') {
+      get('tab-sources').click();
+      await frame();
+    }
+    const slider = get(name + '-cursor');
+    const output = get(name + '-readout');
+    if (!slider.getAttribute('aria-valuetext')?.includes('00:00:00 GMT-8')) return done(false);
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    if (!output.textContent.includes('23:') || !output.textContent.includes('GMT-8') ||
+        !slider.getAttribute('aria-valuetext').includes('GMT-8') ||
+        !output.getClientRects().length || document.documentElement.scrollWidth > innerWidth + 1)
+      return done(false);
+  }
+  done(true);
+})().catch(() => done(false));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"History timestamps missing or clipped across midnight at {width}px"
+        )
+    print(f"PASS: midnight on activity, Bluetooth and mesh history at {width}px")
+
+
 def check_mesh_changes(post, width):
     """Start with the focused mesh slider and navigate changes using native keys."""
     for expected, change in (
@@ -2323,6 +2362,7 @@ def exercise(root, session, output):
                 raise AssertionError(result)
             check_mesh_changes(post, width)
             check_bluetooth_history(post, width)
+            check_midnight_history(post, width)
             check_receiver_warning(post, width)
             check_sensor_list(post, width)
             check_reconnect(post, width)
@@ -2602,6 +2642,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError(result)
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
+    check_midnight_history(post, 320)
     check_receiver_warning(post, 320)
     check_sensor_list(post, 320)
     post(
