@@ -6380,6 +6380,9 @@ test('Z-Wave channel status wins over a number, and an average needs its own rea
       ['Channel 1 receiver saturated','Channel 2 unavailable','Channel 3 0 dBm']);
     assert.doesNotMatch(view.textContent, /average|Driver update|Counts start|Channel 0|-82|-93/);
   }
+  const guide = () => views[1].querySelector('.path-guide').textContent;
+  assert.match(guide(), /Channel numbers.*radio frequency/);
+  assert.doesNotMatch(guide(), /counts|traffic|messages/i);
   paths = pathView({...row, background_dbm:[], background_status:[], rx:0, tx:5, dropped_rx:1, dropped_tx:0});
   root.querySelector('#refresh').click();
   await tick();
@@ -6389,6 +6392,13 @@ test('Z-Wave channel status wins over a number, and an average needs its own rea
     assert.match(view.textContent, /Counts start/);
     assert.doesNotMatch(view.textContent, /dBm|saturated|background signal/);
   }
+  assert.match(guide(), /messages between the driver and the controller/);
+  assert.doesNotMatch(guide(), /Channel numbers/);
+  paths = pathView({...row, background_dbm:[], background_status:[], tx:true});
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.doesNotMatch(guide(), /Channel numbers|messages between/);
+  assert.equal(views[1].querySelector('[data-current-mesh]'), null);
 });
 
 test('Z-Wave background values, driver estimates and host counters keep distinct meanings', async t => {
@@ -6413,7 +6423,7 @@ test('Z-Wave background values, driver estimates and host counters keep distinct
     ]);
     assert.match(view.textContent, /controller link and can’t measure wireless packet loss/);
   }
-  assert.match(evidence(), /Driver update.*Cache checked 2 s ago/);
+  assert.match(evidence(), /Channel numbers.*Driver update.*Cache checked 2 s ago/);
   assert.match(evidence(), /Rejected messages 1.*Message collisions 2.*No acknowledgement 3.*Response timeouts 4.*Callback timeouts 5/);
   assert.doesNotMatch(evidence(), /125 dBm|Channel 1 0 dBm|private-fixture|%/);
   assert.equal(root.querySelector('#rf-body').hidden, true);

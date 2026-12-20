@@ -229,7 +229,7 @@
     ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
-  function pathGuide(fmt, row) {
+  function pathGuide(fmt, row, controller) {
     if (row.state === 'disabled') return 'Open the integration options to review this setting.';
     if (row.state === 'missing') return 'Check that the receiver and its collector are running.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
@@ -265,8 +265,9 @@
     if (meshLimit(row)) return 'This check skipped the cache. Open Devices & services for device details.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (controllerSettings(fmt, row).length) return 'Controller settings can change. They don’t tell you the range or actual transmit power.';
-    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'These are your channel and transmit settings. Open ZHA for device details.';
-    if (row.kind === 'mesh_cache' && row.family === 'zwave' && row.state === 'reported') return 'These counts show traffic between the controller and its driver. Open Z-Wave JS for details.';
+    if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'These settings apply to the coordinator. Open ZHA for device details.';
+    if (controller?.some(group => group.kind === 'background')) return 'Channel numbers come from the driver. They don’t tell you the radio frequency.';
+    if (controller?.some(group => group.kind === 'messages')) return 'These counts cover messages between the driver and the controller.';
     if (row.kind === 'mesh_cache' && row.family === 'thread_router') return 'A loaded integration can’t confirm reception. Check OpenThread Border Router in Devices & services.';
     return pathLimits.get(row.kind);
   }
@@ -447,7 +448,7 @@
     function counts(title, fields) {
       const pairs = fields.filter(([key]) => boundedInt(row[key], 0, Number.MAX_SAFE_INTEGER))
         .map(([key, name]) => [name, fmt.num(row[key])]);
-      if (pairs.length) groups.push({ title, pairs, counters: true });
+      if (pairs.length) groups.push({ kind: 'messages', title, pairs });
     }
     const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
     const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
@@ -465,7 +466,7 @@
     if (channels.length) {
       const updated = boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)
         ? 'Driver update ' + fmt.stamp(row.background_updated_ms / 1000) : '';
-      groups.push({ title: 'Saved background signal', pairs: channels, updated });
+      groups.push({ kind: 'background', title: 'Saved background signal', pairs: channels, updated });
     }
     counts('Controller messages', [
       ['rx', 'Received'], ['tx', 'Sent'], ['dropped_rx', 'Dropped on receipt'], ['dropped_tx', 'Couldn’t send'],
@@ -477,8 +478,7 @@
     return groups;
   }
 
-  function appendControllerReport(parent, fmt, row) {
-    const groups = controllerGroups(fmt, row);
+  function appendControllerReport(parent, fmt, row, groups = controllerGroups(fmt, row)) {
     for (const {title, pairs, updated} of groups) {
       const { list, field } = measurementList('controller-values');
       list.setAttribute('aria-label', title);
@@ -489,7 +489,7 @@
       parent.append(Object.assign(element('div', title), { className: 'controller-heading' }), list);
       if (updated) parent.append(element('small', updated));
     }
-    if (groups.some(group => group.counters)) {
+    if (groups.some(group => group.kind === 'messages')) {
       parent.append(element('small', 'Counts start at the last driver restart or reset. They describe the controller link and can’t measure wireless packet loss.'));
     }
     const settings = controllerSettings(fmt, row);
@@ -602,7 +602,7 @@
 
   function zigbeeGuide(guide, terms) {
     const { list, field } = measurementList('link-terms');
-    if (terms.has('nodes')) field('Device counts', 'Each line counts the devices that supplied that reading. A device can appear on both lines.');
+    if (terms.has('nodes')) field('Device counts', 'Each line counts the devices that supplied that reading. A device can supply more than one reading.');
     if (terms.has('signal')) field('Signal', 'Received signal strength (RSSI) can describe just one hop. On the same radio, −60 dBm is stronger than −80 dBm.');
     if (terms.has('quality')) field('Link quality', 'Radios calculate the link quality indicator (LQI) differently. Compare readings from the same radio over time.');
     if (terms.has('roles')) field('Devices with readings', 'The chart counts each device once. Routers pass messages along. End devices rely on a parent to do that.');
@@ -638,8 +638,8 @@
 
   const meshReadings = (fmt, row) => meshMeasurements(fmt, row).map(({ text, nodes }) =>
     nodes ? text + ' · ' + nodes : text);
-  const currentMesh = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
-    row.state === 'reported' && (row.family === 'zwave' ? controllerGroups(fmt, row) : meshMeasurements(fmt, row)).length > 0;
+  const currentMesh = (fmt, row, controller) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
+    row.state === 'reported' && (row.family === 'zwave' ? controller ?? controllerGroups(fmt, row) : meshMeasurements(fmt, row)).length > 0;
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
   const meshCoverage = (fmt, row) => [
     serverClosed(row) ? 'No server connection' : '',
@@ -5582,6 +5582,7 @@
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         tr.dataset.pathKind = row.kind;
+        const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         const source = element('td', label ?? pathScope.get(row.scope));
         // A shared alias alone cannot identify a radio sample in this snapshot.
@@ -5600,7 +5601,7 @@
           }
           source.append(facts);
         } else {
-          const guide = element('div', pathGuide(this.#fmt, row));
+          const guide = element('div', pathGuide(this.#fmt, row, controller));
           guide.className = 'muted path-guide';
           if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row);
           source.append(guide);
@@ -5632,14 +5633,14 @@
         }
         if (row.kind === 'radio_metrics') detail = row.medium;
         if (row.kind === 'mesh_cache') {
-          if (currentMesh(this.#fmt, row)) tr.dataset.currentMesh = '';
+          if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
           if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
           if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (row.family === 'zwave') {
             evidence.classList.add('controller-report', 'mesh-evidence');
-            appendControllerReport(evidence, this.#fmt, row);
+            appendControllerReport(evidence, this.#fmt, row, controller);
           } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
             if (readings.length) {
