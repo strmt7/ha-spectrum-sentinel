@@ -1102,6 +1102,8 @@
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary, #radio-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #radio-help { margin-top: 8px; }
+      #radio-help[open] summary { margin-bottom: 8px; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
       #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
@@ -1207,9 +1209,9 @@
         #wifi-link-rows td.link-state { padding-top: 0; }
         :is(#radio-rows, #wifi-link-rows) td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
         :is(#radio-rows, #wifi-link-rows) td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
-        #radio-rows td { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+        #radio-rows td { display: grid; grid-template-columns: min(5.1rem, 36%) minmax(0, 1fr);
           column-gap: .5rem; padding-block: .25rem; font-variant-numeric: tabular-nums; }
-        #radio-rows td > div { grid-column: 2; }
+        #radio-rows td::before { align-self: start; font-size: .82rem; }
         #radio-rows td:first-child { font-weight: 650; color: var(--wave); }
         #paths-table :is(table, tbody, tr, td) { display: block; }
         #paths-table thead, #radio-table thead, #wifi-link-table thead {
@@ -1592,7 +1594,7 @@
         </div>
       </div>
       <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
-        <h2 id="radio-title">Radio readings</h2><p class="muted subtle">The channel comes from the sender. These readings don’t show power across the whole band.</p>
+        <h2 id="radio-title">Radio readings</h2><p class="muted subtle">The reported channel shows where the radio operates. It doesn’t measure power across the band.</p>
         <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="Radio readings by source">
           <table role="table" aria-labelledby="radio-title"><thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader" id="radio-source">Source</th>
@@ -1604,16 +1606,16 @@
         </div>
         <details id="radio-help" class="muted">
           <summary>What do these readings mean?</summary>
-          <p>The sender chooses the radio label. It can describe a signal or a network, so it may differ from the adapter name.</p>
-          <p data-metric="rssi_dbm"><strong>RSSI</strong> is the received signal strength. On the same receiver, −60 dBm is stronger than −80 dBm.</p>
+          <p>The sender supplies the radio label. It may name a network or signal type.</p>
+          <p data-metric="rssi_dbm"><strong>RSSI</strong> is the received signal strength. On one receiver, −60 dBm is stronger than −80 dBm.</p>
           <p data-metric="snr_db"><strong>SNR</strong> compares the signal with background noise. Below 0 dB, the signal is weaker than the noise.</p>
           <p data-metric="noise_dbm"><strong>Noise</strong> is the background level the receiver reports. Different radios may estimate it differently.</p>
           <p data-metric="lqi"><strong>LQI</strong> is a link quality score. Check the receiver’s scale before comparing devices.</p>
           <p data-metric="busy_pct"><strong>Busy</strong> is the share of time the receiver found the channel in use.</p>
-          <p data-metric="retry_pct"><strong>Retries</strong> shows how often a transmission needed another attempt.</p>
+          <p data-metric="retry_pct"><strong>Retries</strong> are repeat attempts to send the same data.</p>
           <p data-metric="loss_pct"><strong>Loss</strong> is the share of traffic reported as lost.</p>
-          <p id="radio-window" hidden>Percentages cover the time window under Last report. A zero is a reading. Missing values are left out.</p>
-          <p id="radio-expiry" hidden>After 45 seconds, the readings disappear until the next report arrives.</p>
+          <p id="radio-window" hidden>Percentages cover the time window under Last report. If the radio reports 0%, you’ll see it here.</p>
+          <p id="radio-expiry" hidden>Readings expire after 45 seconds. The source, label and age stay visible.</p>
         </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
@@ -4931,8 +4933,10 @@
         const cells = [[report.id], [report.medium], report.channel, report.readings.map(reading => reading.text),
           report.fresh ? report.timing : ['Stale', ...report.timing]];
         for (const lines of cells) {
-          const cell = element('td', lines.length ? '' : '—');
-          cell.append(...lines.map(text => element('div', text)));
+          const cell = element('td', '');
+          const values = element('div', lines.length ? '' : '—');
+          values.append(...lines.map(text => element('div', text)));
+          cell.append(values);
           tr.append(cell);
         }
         labelTableRow(tr, headers);

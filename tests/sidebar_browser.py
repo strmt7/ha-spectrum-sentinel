@@ -2069,7 +2069,11 @@ return root.activeElement === table && target.textContent.includes('relay-north'
   document.documentElement.scrollWidth <= innerWidth + 1 &&
   [...target.cells].every(cell => {
     const header = root.getElementById(cell.headers);
-    return header?.scope === 'col' && getComputedStyle(cell, '::before').content.includes(header.textContent);
+    const label = getComputedStyle(cell, '::before');
+    const words = header.textContent.split(' ').length;
+    return header.scope === 'col' && label.content.includes(header.textContent) &&
+      parseFloat(label.height) <= words * parseFloat(label.lineHeight) + 1 &&
+      cell.scrollWidth <= cell.clientWidth + 1;
   });
 """
 
