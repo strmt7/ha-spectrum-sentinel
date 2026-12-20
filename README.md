@@ -56,6 +56,11 @@ ID. If it stops reporting, the trace and waterfall clear until it returns.
 The status above the chart covers all receivers, including those outside the
 selected trace. Changing the selection never starts a radio or changes alerts.
 
+Select the **Peak frequency** to move the cursor to the highest average
+power in the latest report. Once the receiver has a baseline, the cursor
+shows how far that reading is above or below it in dB. A single difference
+doesn’t tell you whether the increase lasted long enough to trigger an alert.
+
 To read an earlier value, move the **Frequency cursor** and choose a
 **Waterfall report** under Power over time. The dot marks the selected
 row and column. The mean is for your exact frequency bin. A column can

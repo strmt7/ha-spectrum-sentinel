@@ -630,6 +630,10 @@
       .metrics div { min-width: min(92px, 100%); overflow-wrap: anywhere; }
       .metrics dt, .ble-stats dt { font-size: .8rem; color: var(--muted); }
       .metrics dd { font-size: 1.04rem; font-weight: 660; margin: 2px 0 0; }
+      #rf-body .metrics dd { display: flex; align-items: center; min-height: 44px; }
+      #peak-jump { font: inherit; color: var(--wave); text-decoration: underline; text-underline-offset: .2em; padding: 0 4px; background: transparent; border-color: transparent; }
+      #peak-jump:hover { background: var(--wash); }
+      #peak-jump:focus-visible { outline: 2px solid var(--wave); }
       .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; }
       .plot text { fill: currentColor; font-size: 11px; font-variant-numeric: tabular-nums; }
       .gridline { stroke: var(--line); stroke-width: 1; }
@@ -910,7 +914,7 @@
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Measured spectrum</h1><p class="muted">Each point shows the power a receiver measured in one frequency bin.</p></div>
+          <div><h1 id="rf-title">Live spectrum</h1><p class="muted">Each point shows average power in a narrow slice of the band called a bin.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
@@ -924,18 +928,18 @@
           </figure>
         </div>
         <div id="rf-body" hidden>
-          <dl class="metrics numeric"><div><dt>Strongest mean bin</dt><dd id="peak">—</dd></div><div><dt>Frequency</dt><dd id="peak-freq">—</dd></div><div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div><div><dt>Baseline</dt><dd id="baseline-status">—</dd></div></dl>
+          <dl class="metrics numeric"><div><dt>Highest average power</dt><dd id="peak">—</dd></div><div><dt>Peak frequency</dt><dd><button type="button" title="Move the cursor to this frequency" id="peak-jump"><span id="peak-freq">—</span></button></dd></div><div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div><div><dt>Detection</dt><dd id="baseline-status">—</dd></div></dl>
           <div id="baseline-note" role="status" aria-atomic="true"></div>
           <p id="capture-summary" class="muted capture-note"></p>
           <figure>
             <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
-            <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span class="legend"><span class="line-key baseline-key"></span>Baseline, once learned</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
+            <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span id="trace-baseline" class="legend" hidden><span class="line-key baseline-key"></span>Baseline</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
           </figure>
-          <div class="reading"><label for="bin">Frequency cursor <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin"></output></div>
+          <div class="reading"><label for="bin">Frequency cursor <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin" aria-live="off"></output></div>
           <figure class="water">
             <h3>Power over time</h3>
             <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Use the frequency cursor and waterfall report selector to inspect individual bins."></svg>
-            <figcaption><span class="chart-instructions">Newest at top · strongest bin per column · dashed lines mark known gaps</span><span class="legend" id="heat-scale"></span></figcaption>
+            <figcaption><span class="chart-instructions">Newest readings appear at the top. Each column shows its strongest bin. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
           <div id="heat-inspector">
             <label class="control">Waterfall report<select id="heat-report" aria-describedby="heat-reading"></select></label>
@@ -1595,6 +1599,24 @@
     if (row.state === 'disabled') return 'Receiver input is paused. The sender may still be running on its own host.';
   }
 
+  function peakIndex(frame) {
+    return Math.max(0, Math.round((frame.peak_hz - frame.start_hz) / frame.step_hz));
+  }
+
+  function traceBaseline(frame) {
+    const values = frame.baseline_db;
+    return Array.isArray(values) && values.length === frame.values_db.length && values.every(Number.isFinite)
+      ? values : null;
+  }
+
+  function baselineComparison(mean, reference) {
+    if (!Number.isFinite(mean) || !Number.isFinite(reference)) return '';
+    const delta = mean - reference;
+    if (!delta) return ' · at baseline';
+    const amount = Math.abs(delta) < .1 ? 'less than ' + num(.1) : num(Math.abs(delta));
+    return ` · ${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
+  }
+
   const baselineReasons = new Map([
     ['grid', 'The measured frequencies changed.'],
     ['unit', 'The power unit changed.'],
@@ -1892,6 +1914,7 @@
     #evidenceViewer;
     #exportState;
     #lastSource;
+    #traceReference;
     #activity;
     #signals;
     #meshAt;
@@ -1987,6 +2010,14 @@
       });
       this.$('heat-report').addEventListener('change', () => this.#cursor());
       this.$('bin').addEventListener('input', () => this.#cursor());
+      this.$('peak-jump').addEventListener('click', () => {
+        const frame = this.#data?.power;
+        if (!frame || this.$('rf-body').hidden) return;
+        const bin = this.$('bin');
+        bin.value = String(peakIndex(frame));
+        this.#cursor();
+        bin.focus();
+      });
       this.$('peak-toggle').addEventListener('change', () => {
         if (!this.#data?.power || this.$('rf-body').hidden) return;
         this.#trace(this.#data.power);
@@ -2313,6 +2344,7 @@
         const source = sources.find(s => s.id === frame.id);
         this.#text('peak', `${num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', mhz(frame.peak_hz));
+        this.$('peak-jump').setAttribute('aria-label', `Move the cursor to ${mhz(frame.peak_hz)}, the highest average power`);
         this.#text('bin-size', frequencyWidth(frame.step_hz));
         const learning = source?.state === 'learning';
         const target = Number.isSafeInteger(frame.baseline_target) && frame.baseline_target > 0 ? frame.baseline_target : 8;
@@ -2331,7 +2363,7 @@
         bin.max = String(frame.values_db.length - 1);
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
         if (this.#lastSource !== key) {
-          bin.value = String(Math.max(0, Math.round((frame.peak_hz - frame.start_hz) / frame.step_hz)));
+          bin.value = String(peakIndex(frame));
           this.$('heat-report').replaceChildren();
           this.#lastSource = key;
         }
@@ -3510,6 +3542,9 @@
       this.$('heat-report').replaceChildren();
       this.#text('heat-reading', '');
       this.$('bin').removeAttribute('aria-valuetext');
+      this.$('peak-jump').removeAttribute('aria-label');
+      this.#traceReference = null;
+      this.$('trace-baseline').hidden = true;
       this.#lastSource = undefined;
       for (const id of ['cursor-value', 'baseline-note', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
     }
@@ -3534,7 +3569,10 @@
       const chart = this.$('trace');
       const g = geometry(chart, 204, 74);
       const hold = this.$('peak-toggle').checked ? frame.peak_hold_db : null;
-      const all = [...frame.values_db, ...(frame.baseline_db ?? []), ...(hold ?? [])];
+      const baseline = traceBaseline(frame);
+      this.#traceReference = baseline;
+      this.$('trace-baseline').hidden = !baseline;
+      const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
       const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
       const hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 5) * 5 + 5);
       chart.replaceChildren();
@@ -3546,7 +3584,7 @@
         const pos = x((frame.rise_hz - frame.start_hz) / frame.step_hz);
         chart.append(svg('line', { class: 'hot', x1: pos, x2: pos, y1: g.t, y2: g.b }));
       }
-      if (frame.baseline_db) chart.append(svg('path', { class: 'reference', d: pathFor(frame.baseline_db, x, y) }));
+      if (baseline) chart.append(svg('path', { class: 'reference', d: pathFor(baseline, x, y) }));
       if (hold) chart.append(svg('path', { class: 'peak-hold', d: pathFor(hold, x, y) }));
       chart.append(svg('path', { class: 'current', d: pathFor(frame.values_db, x, y) }));
       chart.append(svg('line', { class: 'cursor', y1: g.t, y2: g.b, 'data-axis': `${g.l},${g.r}` }));
@@ -3606,7 +3644,8 @@
       const bin = this.$('bin');
       const i = Number(bin.value);
       const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${num(f.peak_hold_db[i])} ${f.unit}` : '';
-      const text = `${mhz(f.start_hz + f.step_hz * i)} · mean ${num(f.values_db[i])} ${f.unit}${peak}`;
+      const comparison = baselineComparison(f.values_db[i], this.#traceReference?.[i]);
+      const text = `${mhz(f.start_hz + f.step_hz * i)} · mean ${num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
       this.#text('cursor-value', text);
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {

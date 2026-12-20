@@ -2174,6 +2174,57 @@ test('waterfall ages include delay since the last frame and reserve space for th
   assert.equal(Number(trace.dataset.axis.split(',')[0]), Number(ages[0].getAttribute('x')) + 5);
 });
 
+test('peak shortcut compares only the current mean and keeps the selected waterfall report', async t => {
+  const timers = controlTimers(t);
+  let power = { ...frame, baseline_db: [-70, -76, -58, -76.01], peak_hold_db: [-20, -40, -50, -71] };
+  const { root, dom, requests, setViewer } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const input = get('bin');
+  const move = i => {
+    input.value = String(i);
+    input.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(get('cursor-value').textContent, input.getAttribute('aria-valuetext'));
+    return get('cursor-value').textContent;
+  };
+  assert.match(move(0), /mean -73 dBFS · 3 dB below baseline · peak -20 dBFS/);
+  assert.match(move(2), /at baseline/);
+  assert.match(move(3), /less than 0[.,]1 dB above baseline/);
+  const history = get('heat-report');
+  history.value = String(frame.waterfall[0].at);
+  history.dispatchEvent(new dom.window.Event('change'));
+  const calls = requests.length;
+  get('peak-jump').click();
+  assert.equal(requests.length, calls);
+  assert.equal(root.activeElement, input);
+  assert.equal(input.value, '1');
+  assert.match(input.getAttribute('aria-valuetext'), /mean -42 dBFS · 34 dB above baseline/);
+  assert.equal(history.value, String(frame.waterfall[0].at));
+  assert.match(get('heat-reading').textContent, /mean -76 dBFS/);
+  assert.doesNotMatch(get('heat-reading').textContent, /baseline/);
+  power = { ...power, peak_hz: frame.start_hz, peak_db: -30, values_db: [-30, -42, -58, -76] };
+  await timers.advance(1);
+  assert.equal(input.value, '1');
+  get('peak-jump').click();
+  assert.equal(input.value, '0');
+  assert.match(input.getAttribute('aria-valuetext'), /40 dB above baseline/);
+  for (const baseline_db of [null, [-90], [-80, -77, null, -80]]) {
+    power = { ...power, baseline_db };
+    await timers.advance(1);
+    assert.ok(get('trace-baseline').hidden);
+    assert.equal(get('trace').querySelector('.reference'), null);
+    assert.doesNotMatch(move(0), /baseline/);
+  }
+  power = frame;
+  await timers.advance(1);
+  assert.equal(get('trace-baseline').hidden, false);
+  assert.match(move(0), /2 dB above baseline/);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('cursor-value').textContent, '');
+  assert.equal(get('peak-jump').getAttribute('aria-label'), null);
+  assert.ok(get('trace-baseline').hidden);
+});
+
 test('waterfall selection follows report time through new frames and shows expiry without substituting a value', async t => {
   const { poll } = controlTimers(t);
   const old = { ...frame.waterfall[0], missing_before: 2 };
@@ -2243,6 +2294,7 @@ test('waterfall cursor stays in the heat column containing the chosen FFT bin', 
 for (const [page, control, data, target = 'tab-' + page] of [
   ['spectrum', 'receiver', live],
   ['spectrum', 'bin', live],
+  ['spectrum', 'peak-jump', live],
   ['spectrum', 'heat-report', live],
   ['surveys', 'sweep-source', { ...empty, sweep_sources: [{ id: 'rx', state: 'fresh' }] }],
   ['sources', 'wifi-select', live, 'wifi-empty'],

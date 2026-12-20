@@ -997,6 +997,9 @@ the setup and Overview changes to specific menus in 20 projects. On
 Overview, use the activity slider and **Show latest** to compare samples.
 Wi-Fi busy time and noise link directly to their contributing adapters.
 Check the DOM tests and the hosted activity cursor exercise at both widths.
+Live spectrum compares the selected mean with the baseline for that bin.
+The hosted keyboard exercise returns to the peak frequency while keeping
+the historical report pinned. No comparison is applied to an older report.
 The phone capture also checks that the time controls fit on the first screen.
 When external reports are off, Surveys names the switch for administrators
 and clears setup instructions if the viewer loses admin access. Losing a selected receiver keeps

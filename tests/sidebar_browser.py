@@ -1995,6 +1995,39 @@ def exercise(root, session, output):
         raise AssertionError("Waterfall keyboard selection missed the oldest report")
     (output / "waterfall-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: waterfall keyboard reading at 320 CSS pixels and 125% text")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const bin = root.getElementById('bin');
+      bin.value = '0';
+      bin.dispatchEvent(new Event('input'));
+      root.getElementById('peak-jump').focus();
+    """,
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const value = get('cursor-value').textContent;
+      return root.activeElement === get('bin') && get('bin').value === '133' &&
+        value.includes('28.4 dB above baseline') && get('bin').getAttribute('aria-valuetext') === value &&
+        get('heat-report').selectedIndex === 28 && get('heat-reading').textContent.includes('54 s ago') &&
+        !get('heat-reading').textContent.includes('baseline') && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Peak shortcut changed the report or lost the live comparison"
+        )
+    print("PASS: keyboard peak jump and baseline comparison with pinned history")
     if not post(
         "/execute/async",
         {
@@ -2014,6 +2047,7 @@ def exercise(root, session, output):
               note.textContent.includes('power reference changed') &&
               note.textContent.includes('studio starts after 8 comparable reports') &&
               get('baseline-status').textContent === '3 / 8 frames' &&
+              get('trace-baseline').hidden && !get('cursor-value').textContent.includes('baseline') &&
               !!get('trace').querySelector('.current') && !get('trace').querySelector('.reference'));
           });
         });
