@@ -752,6 +752,8 @@ def check_wifi_focus(post, width):
       return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 25 && bounds.bottom <= innerHeight &&
         root.activeElement === filter && filter.value === '2.4 GHz' &&
         bars.map(m => m.value).join() === '13,11' && bars.every(m => m.max === 24) &&
+        bars.map(m => m.previousElementSibling.textContent).join() === 'Radio 0,Radio 8' &&
+        bars.every(m => m.getAttribute('aria-label').startsWith('2.4 GHz · Radio ')) &&
         rows.children.length === 2 && !rows.textContent.includes('5 GHz') &&
         get('wifi-band-summary').textContent.includes('2.4 GHz') &&
         document.documentElement.scrollWidth <= innerWidth + 1;

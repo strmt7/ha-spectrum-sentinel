@@ -2018,6 +2018,10 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   assert.equal(requests.length, count);
   assert.equal(root.activeElement, filter);
   assert.deepEqual(meters('wifi-band-bars'), all.slice(0, 2));
+  const labels = id => [...get(id).querySelectorAll('li > span:first-child')].map(el => el.textContent);
+  assert.deepEqual(labels('wifi-band-bars'), ['Radio 0', 'Radio 7']);
+  assert.deepEqual(labels('overview-wifi-bars'), ['2.4 GHz · Radio 0', '2.4 GHz · Radio 7', '5 GHz · Radio 0']);
+  assert.equal(get('wifi-band-bars').querySelector('meter').getAttribute('aria-label'), '2.4 GHz · Radio 0: 13 of 14');
   assert.deepEqual(meters('overview-wifi-bars'), all);
   assert.equal(get('wifi-hardware-rows').children.length, 2);
   assert.match(get('wifi-hardware-rows').textContent, /11 shared · 2 only on this radio/);

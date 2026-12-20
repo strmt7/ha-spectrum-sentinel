@@ -1050,7 +1050,7 @@
             <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
-                Each bar shows how many listed frequencies the driver hasn’t disabled. Restrictions can overlap. A dash means no count was reported.</figcaption>
+                Bars exclude disabled frequencies. Restrictions can overlap. A dash means the count is unknown.</figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
             <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Local Wi-Fi driver frequency inventory" hidden>
@@ -1245,11 +1245,16 @@
 
   // Keep the count axis fixed across radios, views and filters.
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
-  function inventoryMeters(rows, max, detailed = false) {
+  function inventoryMeters(rows, max, { detailed = false, filtered = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
-      const item = meterRow(`${inventoryBand(row)} · Radio ${row.phy}`, count, max, `${num(count)} of ${num(row.reported)}`);
-      item.querySelector('meter').setAttribute('aria-valuetext', `${num(count)} frequencies, ${inventoryCounts(row)}`);
+      const radio = `Radio ${row.phy}`;
+      const label = `${inventoryBand(row)} · ${radio}`;
+      const detail = `${num(count)} of ${num(row.reported)}`;
+      const item = meterRow(filtered ? radio : label, count, max, detail);
+      const meter = item.querySelector('meter');
+      if (filtered) meter.setAttribute('aria-label', `${label}: ${detail}`);
+      meter.setAttribute('aria-valuetext', `${num(count)} frequencies, ${inventoryCounts(row)}`);
       if (detailed) item.append(element('span', driverLimits(row)));
       return item;
     });
@@ -3198,7 +3203,9 @@
       const maxBars = 12;
       this.$('wifi-band-viz').hidden = !bands.length;
       const max = inventoryScale(all);
-      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(bands.slice(0, maxBars), max, true));
+      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(bands.slice(0, maxBars), max, {
+        detailed: true, filtered: Boolean(this.#wifiBand),
+      }));
       const title = `${this.#wifiBand || 'All bands'} · 0–${num(max)} frequencies`;
       const limit = bands.length > maxBars ? ` · First ${maxBars} of ${num(bands.length)} rows. See the table for all rows.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
