@@ -677,7 +677,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 def pick_history_time(post, width, chart, fraction, expected):
     """Tap a plotted time directly, then use its focused slider with the keyboard."""
-    x, y = post(
+    position = post(
         "/execute/async",
         {
             "script": """
@@ -688,12 +688,21 @@ plot.scrollIntoView({block: 'center', behavior: 'instant'});
 requestAnimationFrame(() => {
   const grid = plot.querySelectorAll('.gridline');
   const box = grid[2].getBoundingClientRect();
-  done([Math.round(box.left + box.width * fraction), Math.round(box.top)]);
+  const x = Math.round(box.left + box.width * fraction), y = Math.round(box.top);
+  const target = root.elementFromPoint(x, y);
+  if (!plot.contains(target)) return done({x, y, box, target: target?.localName});
+  plot.addEventListener('click', event => {
+    plot.dataset.hit = [event.target.localName, event.clientX, event.clientY].join(',');
+  }, {once: true, capture: true});
+  done([x, y]);
 });
 """,
             "args": [chart, fraction],
         },
     )
+    if not isinstance(position, list):
+        raise AssertionError(f"{chart} target obscured at {width}px: {position}")
+    x, y = position
     pointer = "touch" if width == 320 else "mouse"
     post(
         "/actions",
@@ -718,13 +727,21 @@ requestAnimationFrame(() => {
             "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const slider = root.getElementById(arguments[0]);
-return [root.activeElement === slider, slider.value, slider.getAttribute('aria-valuetext')];
+const chart = root.getElementById(arguments[1]);
+return [root.activeElement === slider, slider.value, slider.getAttribute('aria-valuetext'), chart.dataset.hit];
 """,
-            "args": ["trend-cursor" if chart == "trend" else "ble-cursor"],
+            "args": ["trend-cursor" if chart == "trend" else "ble-cursor", chart],
         },
     )
-    if result[:2] != [True, str(expected)] or "Selected" not in result[2]:
-        raise AssertionError(f"{pointer} missed {chart} at {width}px: {result}")
+    if (
+        result[:2] != [True, str(expected)]
+        or "Selected" not in result[2]
+        or not result[3]
+    ):
+        logs = post("/se/log", {"type": "browser"})
+        raise AssertionError(
+            f"{pointer} missed {chart} at {width}px: {result} {logs[:3]}"
+        )
     print(f"PASS: {pointer} selected {chart} at {width} CSS pixels")
     return result[2]
 

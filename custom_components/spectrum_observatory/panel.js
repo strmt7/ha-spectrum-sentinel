@@ -2176,7 +2176,10 @@
       if (!this.#plot || control.disabled || event.button !== 0 || chart.closest('[hidden]')) return;
       const matrix = chart.getScreenCTM();
       if (!matrix) return;
-      const point = matrix.inverse().transformPoint({ x: event.clientX, y: event.clientY });
+      const screen = chart.createSVGPoint();
+      screen.x = event.clientX;
+      screen.y = event.clientY;
+      const point = screen.matrixTransform(matrix.inverse());
       const { rows, x, g } = this.#plot;
       if (!(point.x >= g.l && point.x <= g.r && point.y >= g.t && point.y <= g.b)) return;
       // Checks can be unevenly spaced. Snap to a recorded time, including

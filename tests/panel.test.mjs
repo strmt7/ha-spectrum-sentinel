@@ -1263,9 +1263,12 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   const get = id => root.getElementById(id);
   const chart = get('trend'), slider = get('trend-cursor');
   // Simulate an offset chart at half scale in the DOM fixture.
-  chart.getScreenCTM = () => ({ inverse: () => ({
-    transformPoint: ({ x, y }) => ({ x: (x - 30) * 2, y: (y - 50) * 2 }),
-  }) });
+  chart.getScreenCTM = () => ({ inverse: () => ({ scale: 2, left: 30, top: 50 }) });
+  chart.createSVGPoint = () => ({
+    matrixTransform({ scale, left, top }) {
+      return { x: (this.x - left) * scale, y: (this.y - top) * scale };
+    },
+  });
   const click = (clientX, clientY = 80, button = 0) => chart.dispatchEvent(
     new dom.window.MouseEvent('click', { clientX, clientY, button }));
   click(40);

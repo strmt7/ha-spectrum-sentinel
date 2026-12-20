@@ -1063,7 +1063,9 @@ to inspect the nearest recorded check. Arrow keys move one check at a time.
 **Show latest** resumes live updates. Choosing a gap leaves missing values
 blank or marked unavailable. The [browser checks](../tests/sidebar_browser.py)
 exercise touch at 320 CSS pixels and mouse input at 1360 CSS pixels, then
-continue with the keyboard. Using a completed click keeps the chart usable
+continue with the keyboard. The chart converts screen coordinates with an
+[SVG point](https://developer.mozilla.org/en-US/docs/Web/API/SVGSVGElement/createSVGPoint)
+and the inverse screen transform. Using a completed click keeps the chart usable
 [without dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
 and allows [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html).
 
