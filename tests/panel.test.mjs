@@ -2517,6 +2517,80 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('Wi-Fi table search keeps both scales together and uses exact channel and localized MHz values', async t => {
+  const timers = controlTimers(t);
+  const local = structuredClone(live.wifi_sources[0]);
+  local.id = 'local';
+  const radio = local.interfaces[0];
+  const base = radio.channels[0];
+  const channels = Array.from({ length: 13 }, (_, i) =>
+    ({ ...base, channel: i + 1, frequency_mhz: 2412 + 5 * i }));
+  channels[5].relative_signal = { count: 1, median: 70, strongest: 70 };
+  channels.push({ ...base, channel: 1, band: '6 GHz', frequency_mhz: 5955 },
+    { ...base, channel: null, band: 'Other', frequency_mhz: 915.005 });
+  radio.channels = channels;
+  local.count = 30;
+  const remote = { ...local, id: 'relay' };
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, wifi_sources: [local, remote] }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const field = get('channel-filter');
+  const table = get('wifi-table');
+  const visible = () => [...get('wifi-rows').rows].filter(row => !row.hidden);
+  const search = text => {
+    field.value = text;
+    field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'));
+    return visible();
+  };
+  assert.equal(get('channel-tools').hidden, false);
+  const before = requests.length;
+  field.focus();
+  assert.equal(search('1').length, 2);
+  assert.match(visible()[1].textContent, /6 GHz/);
+  assert.equal(search(' Channel 6 ').length, 2);
+  assert.equal(get('channel-count').textContent, '1 of 15 channels');
+  assert.match(visible()[0].textContent, /dBm/);
+  assert.match(visible()[1].textContent, /70\/100/);
+  assert.equal(search('2,437 MHz').length, 2);
+  assert.equal(search('2437').length, 2);
+  assert.equal(search('915').length, 0);
+  assert.equal(table.hidden, true);
+  assert.match(get('channel-count').textContent, /No matching channels/);
+  assert.equal(get('wifi-channel-bars').childElementCount, 12);
+  assert.equal(requests.length, before);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.equal(search('915,005 MHz').length, 1);
+  assert.equal(search('2.437').length, 2);
+  assert.equal(search('915.005').length, 1);
+  await timers.advance(1);
+  assert.equal(root.activeElement, field);
+  assert.equal(visible().length, 1);
+  table.focus();
+  radio.channels = channels.slice(0, 4);
+  await timers.advance(1);
+  assert.equal(table.hidden, true);
+  assert.equal(root.activeElement, field);
+  get('channel-clear').click();
+  assert.equal(visible().length, 4);
+  assert.equal(root.activeElement, field);
+  search('1');
+  const select = get('wifi-select');
+  select.value = 'relay:wifi0';
+  select.dispatchEvent(new field.ownerDocument.defaultView.Event('change'));
+  assert.equal(field.value, '');
+  assert.equal(get('channel-tools').hidden, true);
+  assert.equal(visible().length, 4);
+  radio.channels = channels;
+  await timers.advance(1);
+  field.focus();
+  search('6');
+  remote.state = 'stale';
+  await timers.advance(1);
+  assert.equal(field.value, '');
+  assert.equal(get('channel-tools').hidden, true);
+  assert.equal(root.activeElement, get('wifi-empty'));
+});
+
 test('Operating channel opens its exact frequency even below the twelve leading channels', async t => {
   const timers = controlTimers(t);
   const local = structuredClone(live.wifi_sources[0]);

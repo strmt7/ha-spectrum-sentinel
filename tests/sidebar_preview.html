@@ -139,6 +139,16 @@
         data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
       }
     }
+    if (mode === 'channel-search') {
+      const [source] = overview.wifi_sources;
+      const more = [40, 48, 52, 56, 60, 64, 100, 104].map(channel => ({
+        ...observations[4], channel, frequency_mhz: 5000 + 5 * channel, count: 2,
+      }));
+      const channels = [...observations, ...more].sort((a, b) => a.frequency_mhz - b.frequency_mhz);
+      const count = channels.reduce((total, row) => total + row.count, 0);
+      data.wifi_sources = [{ ...source, count, interfaces: [{ ...source.interfaces[0], channels }] }];
+      data.trends = [...trends.slice(0, -1), { at: now, wifi: count, ble: 14 }];
+    }
     if (mode === 'wifi-counts') {
       const [source] = overview.wifi_sources;
       const extra = { name: 'Radio 2', state: 'fresh', channels: [observations[4]], survey: [] };

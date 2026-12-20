@@ -1693,6 +1693,67 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+
+def check_channel_search(post, output, root, session):
+    """Use actual keystrokes to find both signal scales in a long channel list."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[arguments.length - 1];
+              document.documentElement.style.fontSize = '125%';
+              const panel = loadFixture('channel-search', true).shadowRoot;
+              requestAnimationFrame(() => {
+                panel.getElementById('tab-sources').click();
+                requestAnimationFrame(() => {
+                  const input = panel.getElementById('channel-filter');
+                  input.focus();
+                  input.scrollIntoView({block:'center', behavior:'instant'});
+                  done(panel.activeElement === input);
+                });
+              });
+            """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError("Wi-Fi channel search unavailable")
+    for keys, expected in (("2437", 2), ("9", 0), ("\ue00c", 15)):
+        for key in keys:
+            press_key(post, key)
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                  const get = id => root.getElementById(id);
+                  const rows = [...get('wifi-rows').rows].filter(row => !row.hidden);
+                  const search = get('channel-filter');
+                  const count = get('channel-count').textContent;
+                  const fits = el => el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
+                  if (rows.length !== arguments[0] || root.activeElement !== search ||
+                      get('wifi-table').hidden !== !rows.length || !fits(document.documentElement) ||
+                      !fits(get('channel-tools')) || !fits(search)) return 'Layout or focus';
+                  if (!rows.length) return count.includes('No matching channels') ? 'ok' : 'Missing empty state';
+                  if (rows.length === 15)
+                    return !search.value && get('channel-clear').hidden && count === '14 channels' ? 'ok' : 'Reset';
+                  if (count !== '1 of 14 channels' || !rows.every(row => row.textContent.includes('Channel 6') &&
+                      [...row.cells].every(fits)) || !rows[0].textContent.includes('9 of 11') ||
+                      !rows[1].textContent.includes('2 of 11')) return 'Incorrect channel or scale';
+                  return 'ok';
+                """,
+                "args": [expected],
+            },
+        )
+        if result != "ok":
+            raise AssertionError(f"Wi-Fi search with {expected} rows: {result}")
+        if expected == 2:
+            (output / "wifi-search-phone.png").write_bytes(
+                screenshot(root, session, 320, 1080)
+            )
+    print("PASS: Wi-Fi channel search and Escape at 320 CSS pixels")
+
+
 WIFI_SIGNALS = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -2913,6 +2974,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
                 screenshot(root, session, 320, 1080)
             )
     print("PASS: keyboard channel details at 320 CSS pixels")
+    check_channel_search(post, output, root, session)
     for scan, name in ((False, "wifi-airtime"), (True, "wifi-channel-scan")):
         result = post("/execute/async", {"script": WIFI_AIRTIME, "args": [scan]})
         if result != "ok":

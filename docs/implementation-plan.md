@@ -1046,6 +1046,14 @@ when the frequency matches exactly. A match below the first 12 appears
 after those channels. The shortcut opens the row and moves focus to it
 without asking for a scan.
 
+When an adapter reports more than 12 channels, search the full table by
+channel number or exact frequency in MHz. Matching channels across bands
+stay visible. The count includes a channel only once if it has both scales.
+The [table search](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines)
+[announces matches](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+without moving focus. Switching adapters or losing all results clears
+the search. No search terms leave the panel.
+
 Wi-Fi links show the [driver’s signal measurements](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
 as [labelled readings](https://design-system.service.gov.uk/components/summary-list/).
 The last packet, beacon average, acknowledgements and receive chains stay

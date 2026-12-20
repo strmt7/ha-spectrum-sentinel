@@ -140,6 +140,7 @@
       const rounded = formatter({ maximumFractionDigits: 1 });
       this.num = value => Number.isFinite(value) ? rounded(value) : '—';
       this.fine = formatter({ maximumFractionDigits: 6 });
+      this.ungrouped = formatter({ maximumFractionDigits: 6, useGrouping: false });
       this.limit = formatter({ maximumFractionDigits: 2 });
       this.busy = formatter({ maximumFractionDigits: 3 });
       // Preserve very small nonzero measurements without expanding them into long runs of zeros.
@@ -1059,15 +1060,15 @@
       #path-groups input { margin: 0; accent-color: var(--wave); }
       #path-groups label:has(:checked) { border-color: var(--wave); background: color-mix(in srgb, var(--wave) 9%, var(--panel)); }
       #path-groups label:has(:focus-visible) { outline: 2px solid var(--wave); outline-offset: 2px; }
-      #path-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
-      #path-tools label { font-size: .88rem; font-weight: 620; text-wrap: balance; }
-      #path-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+      #path-tools, #channel-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
+      #path-tools label, #channel-tools label { font-size: .88rem; font-weight: 620; text-wrap: balance; }
+      #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
       #paths-note { margin-top: 6px; }
-      #path-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
+      #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--muted); border-radius: 8px; background: var(--page); font-size: 1rem; }
-      #path-count { font-size: .86rem; }
-      #path-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
-      #path-clear:hover { text-decoration: underline; }
+      #path-count, #channel-count { font-size: .86rem; }
+      #path-clear, #channel-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
+      #path-clear:hover, #channel-clear:hover { text-decoration: underline; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
       #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
@@ -1415,6 +1416,16 @@
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-scale" class="muted" hidden>A higher score means a stronger signal. Compare scores from the same adapter. Readings in dBm use a different scale.</p>
+          <div id="channel-tools" hidden>
+            <label for="channel-filter">Find a channel or frequency (MHz)</label>
+            <input id="channel-filter" type="text" role="searchbox" maxlength="40" autocomplete="off"
+              inputmode="search" spellcheck="false" autocapitalize="off" placeholder="6 or 2437"
+              aria-controls="wifi-table" aria-describedby="channel-count">
+            <div>
+              <span class="muted" id="channel-count" role="status" aria-atomic="true"></span>
+              <button type="button" id="channel-clear" hidden>Clear search</button>
+            </div>
+          </div>
           <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
             <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Results</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
@@ -1862,6 +1873,8 @@
     return (value < 0 && value > -0.000001 ? '>' + fmt.fine(-0.000001) : fmt.fine(value)) + ' dBm';
   }
 
+  const rankedChannelLimit = 12;
+
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(fmt, sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
@@ -1880,7 +1893,7 @@
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
-            .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, 12);
+            .sort((a, b) => b.count - a.count || a.frequency_mhz - b.frequency_mhz).slice(0, rankedChannelLimit);
         },
       };
     });
@@ -1970,12 +1983,34 @@
     return groups;
   }
 
-  function wifiChannelRows(fmt, row) {
+  const channelTerm = text => text.trim().toLowerCase().replace(/\s+/gu, ' ');
+
+  function channelTerms(fmt, row) {
+    const mhz = row.frequency_mhz;
+    const terms = new Set([String(mhz), fmt.fine(mhz), fmt.ungrouped(mhz)].map(channelTerm));
+    for (const value of [...terms]) {
+      terms.add(value + ' mhz');
+      terms.add(value + 'mhz');
+    }
+    if (row.channel != null) {
+      terms.add(String(row.channel));
+      terms.add(fmt.ungrouped(row.channel));
+      terms.add('channel ' + row.channel);
+    }
+    return terms;
+  }
+
+  function wifiChannelRows(fmt, row, showFrequency) {
     const groups = channelSignals(fmt, row);
     return groups.map(group => {
       const tr = element('tr', '');
       const heading = element('th', channelName(fmt, row));
       heading.scope = 'row';
+      if (showFrequency && row.channel != null) {
+        const frequency = element('div', fmt.fine(row.frequency_mhz) + ' MHz');
+        frequency.className = 'muted';
+        heading.append(frequency);
+      }
       if (groups.length > 1) {
         const scale = element('div', group.scale);
         scale.className = 'muted';
@@ -3015,6 +3050,7 @@
     #sweepSegment;
     #sweepGap = 0;
     #wifiSelection = '';
+    #channelIndex = [];
     #wifiBand = '';
     #risesKey;
     #evidenceViewer;
@@ -3082,6 +3118,20 @@
       }
       this.$('mesh-history-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('mesh-cursor');
+      });
+      const channelFilter = this.$('channel-filter');
+      channelFilter.addEventListener('input', () => this.#filterChannels(true));
+      const clearChannels = () => {
+        channelFilter.value = '';
+        this.#filterChannels(true);
+        channelFilter.focus({ preventScroll: true });
+      };
+      this.$('channel-clear').addEventListener('click', clearChannels);
+      this.$('channel-tools').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || !channelFilter.value) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearChannels();
       });
       const filter = this.$('path-filter');
       filter.addEventListener('input', () => this.#filterPaths(true));
@@ -3677,12 +3727,15 @@
         if (this.$('wifi-link').hidden) return this.$('wifi-title');
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
       }
+      if (this.$('channel-tools').contains(focused) || focused === this.$('wifi-table')) {
+        if (!this.$('channel-tools').hidden) return this.$('channel-filter');
+        return this.$(this.$('wifi-table').hidden ? 'wifi-empty' : 'wifi-table');
+      }
       if (focused === this.$('wifi-current-results')) return this.$('wifi-title');
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
       if (focused === this.$('wifi-select')) {
         return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
       }
-      if (focused === this.$('wifi-table')) return this.$('wifi-empty');
       return null;
     }
 
@@ -4164,7 +4217,6 @@
       this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(this.#fmt, timing) : []));
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
-      this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
       const stamp = stale ? this.#fmt.stamp(observed.measuredAt, this.#fmt.precise, '') : '';
       const cacheMessage = stale ? 'Wi-Fi data is out of date. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
@@ -4192,13 +4244,53 @@
           (current.channel == null ? ' on this frequency' : ' on channel ' + current.channel)
         : '');
       const extra = current && !top.includes(current);
-      const limit = extra ? 'Showing the 12 channels with the most results plus the operating channel. '
-        : rows.length > 12 ? 'Showing the 12 channels with the most results. ' : '';
-      this.#text('wifi-channel-chart-note', (limit ? limit + 'The table lists them all. ' : '') +
+      const limit = rows.length > rankedChannelLimit
+        ? 'Showing the ' + this.#fmt.num(rankedChannelLimit) + ' channels with the most results' +
+          (extra ? ' plus the operating channel. ' : '. ') + 'Search all channels below. ' : '';
+      this.#text('wifi-channel-chart-note', limit +
         'One access point can broadcast several network names. Expand a channel to see signal strength.');
       this.#channelBars(observed?.key, extra ? [...top, current] : top);
       this.$('wifi-channel-viz').hidden = !top.length;
-      this.$('wifi-rows').replaceChildren(...rows.flatMap(row => wifiChannelRows(this.#fmt, row)));
+      this.#channelTable(observed?.key, rows);
+    }
+
+    #channelTable(source, rows) {
+      const tools = this.$('channel-tools');
+      const changed = tools.dataset.source !== (source ?? '');
+      tools.dataset.source = source ?? '';
+      if (changed || !rows.length) this.$('channel-filter').value = '';
+      // Keep search available as the same adapter's saved results fluctuate.
+      tools.hidden = !rows.length || (rows.length <= rankedChannelLimit && (changed || tools.hidden));
+      this.#channelIndex = rows.map(row => ({
+        row,
+        elements: wifiChannelRows(this.#fmt, row, !tools.hidden),
+      }));
+      this.$('wifi-rows').replaceChildren(...this.#channelIndex.flatMap(group => group.elements));
+      this.#filterChannels(changed);
+    }
+
+    #filterChannels(resetScroll) {
+      const input = this.$('channel-filter');
+      const query = channelTerm(input.value);
+      const table = this.$('wifi-table');
+      const total = this.#channelIndex.length;
+      let count = total;
+      // Both scales belong to the same channel and must stay together.
+      if (query || resetScroll) {
+        for (const group of this.#channelIndex) {
+          if (query) group.terms ??= channelTerms(this.#fmt, group.row);
+          const hide = Boolean(query && !group.terms.has(query));
+          if (hide) count--;
+          for (const row of group.elements) if (row.hidden !== hide) row.hidden = hide;
+        }
+      }
+      this.$('channel-clear').hidden = !input.value;
+      this.#text('channel-count', this.$('channel-tools').hidden ? '' :
+        !count ? 'No matching channels. Try a channel number or a frequency in MHz.' :
+        query && total > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(total) + ' channels' :
+        this.#fmt.num(total) + (total === 1 ? ' channel' : ' channels'));
+      table.hidden = !count;
+      if (resetScroll) table.scrollTop = 0;
     }
 
     #channelBars(source, rows) {
