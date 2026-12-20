@@ -777,6 +777,7 @@
       .activity-sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 6%, transparent); }
       .source-roster { padding-block: 20px; }
       #measurements { font-size: .88rem; margin: 8px 0; }
+      #measurement-note { margin-top: 8px; }
       #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; align-items: center; min-height: 44px; }
       #measurements dd { margin: 0; color: var(--muted); font-weight: 620; }
       #measurements dd[data-present="true"] { color: var(--positive); }
@@ -1339,7 +1340,7 @@
               <div><dt>Signal strength</dt><dd id="measure-signal"></dd></div>
               <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
             </dl>
-            <p class="muted">A missing value means there’s no current reading. Your adapter may still support it.</p>
+            <p id="measurement-note" class="muted"></p>
           </aside>
         </div>
         <section class="sheet next-step" aria-labelledby="next-step-title">
@@ -2260,9 +2261,9 @@
       return ['Waiting for Wi-Fi results', 'Home Assistant checks saved results without starting a scan. None are recent enough to show.'];
     }
     if (cache === 'disabled' && ble.state === 'disabled') {
-      return ['Nearby activity is off', 'In Spectrum Observatory settings, turn on Nearby Wi-Fi or Nearby Bluetooth.'];
+      return ['Choose what to track', 'To start the chart, turn on Nearby Wi-Fi or Nearby Bluetooth. You can also use both.', true];
     }
-    if (cache === 'disabled') return ['Local Wi-Fi monitoring is off', 'Turn on Nearby Wi-Fi in Spectrum Observatory settings to use saved results from this host.'];
+    if (cache === 'disabled') return ['Add Wi-Fi to the chart', 'Turn on Nearby Wi-Fi to include saved results from this host.', true];
     if (cache === 'no_interface') return ['No local Wi-Fi interface', 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
     if (cache === 'no_iw') return ['Wi-Fi reader unavailable', 'Home Assistant couldn’t use the Linux driver directly. The fallback tool, iw, is missing.'];
     if (cache === 'unsupported') return ['Local Wi-Fi needs Linux', 'Home Assistant can still display Wi-Fi reports from a relay.'];
@@ -2355,7 +2356,7 @@
       return [recovery.title, recovery.message, 'quiet'];
     }
     if (data.ble.state === 'disabled' && model.localWifi === 'disabled') {
-      return ['Nearby monitoring is off', 'Choose which nearby signals to monitor in Spectrum Observatory settings.', 'quiet'];
+      return ['Nearby monitoring is off', 'Local Wi-Fi and Bluetooth checks are turned off in Spectrum Observatory.', 'quiet'];
     }
     return ['No recent radio readings', 'Check Radio sources to see what Home Assistant can read.', 'quiet'];
   }
@@ -3992,7 +3993,8 @@
     }
 
     #coverageLinks(model, online) {
-      for (const [key, source] of Object.entries(model.measurements)) {
+      const entries = Object.entries(model.measurements);
+      for (const [key, source] of entries) {
         const value = this.$('measure-' + key);
         if (key === 'signal') value.previousElementSibling.textContent = source && scannerSignal(source)
           ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
@@ -4029,6 +4031,12 @@
           }
         };
       }
+      const reported = entries.filter(([, source]) => source).length;
+      this.$('measurements').hidden = online && !reported;
+      this.$('measurement-note').hidden = !online || reported === entries.length;
+      this.#text('measurement-note', reported
+        ? 'A missing reading doesn’t tell you whether your adapter supports it.'
+        : 'No current readings for Wi-Fi busy time, noise, signal strength or live RF power.');
     }
 
     #wifiCounts(rows) {
@@ -4266,7 +4274,17 @@
       }
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
-      const [activityTitle, activityDetail] = activityMessage(online, model, data.ble, cache);
+      const [activityTitle, activityDetail, offerSettings] = activityMessage(online, model, data.ble, cache);
+      // Keep one settings link. When a chart or another preview fills the
+      // activity area, the same action stays accessible in Sources.
+      const inline = offerSettings && !hasChart && !shown.length && !setup.length && !model.radio.length;
+      const link = this.$('overview-wifi-settings');
+      const place = inline ? this.$('trend-empty') : this.$('overview-wifi').parentElement;
+      if (link.parentElement !== place) {
+        const focused = this.shadowRoot.activeElement === link;
+        place.append(link);
+        if (focused) this.$('go-sources').focus({ preventScroll: true });
+      }
       this.#text('trend-empty-title', activityTitle);
       this.#text('trend-empty-detail', activityDetail);
       this.$('go-spectrum').dataset.live = String(hasPower);

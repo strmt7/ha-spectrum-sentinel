@@ -2892,11 +2892,12 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           requestAnimationFrame(() => {
             const link = get('overview-wifi-settings');
             const links = get('page-overview').querySelectorAll('a[href^="/config/"]:not([hidden])');
-            if (links.length !== 1 || link !== links[0] ||
+            if (links.length !== 1 || link !== links[0] || link.parentElement !== get('trend-empty') ||
+                !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
                 !get('trend-empty-detail').textContent.includes('Nearby Wi-Fi')) return done(false);
             link.focus({preventScroll: true});
-            link.scrollIntoView({block:'nearest', behavior:'instant'});
+            window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();
             done(root.activeElement === link && box.top >= 40 && box.bottom <= innerHeight &&
               box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&

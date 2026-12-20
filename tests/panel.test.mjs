@@ -974,6 +974,9 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   const update = async paths => { snapshot.receiver_paths = paths; poll(); await tick(); };
   await tick();
   const link = get('overview-wifi-settings');
+  assert.equal(link.parentElement, get('trend-empty'));
+  assert.equal(get('measurements').hidden, true);
+  assert.match(get('measurement-note').textContent, /No current readings/);
   const setup = get('wifi-settings');
   for (const action of [link, setup]) {
     assert.equal(action.hidden, false);
@@ -981,6 +984,15 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   }
   assert.equal(get('overview-ble-setup').querySelectorAll('a:not([hidden])').length, 0);
   assert.match(get('wifi-empty').textContent, /Nearby Wi-Fi is off/);
+  link.focus();
+  snapshot.trends = [{ at: empty.at, wifi: 0, ble: null }];
+  await update(pathView(local));
+  assert.equal(get('trend-empty').hidden, true);
+  assert.equal(link.parentElement, get('overview-wifi').parentElement);
+  assert.equal(root.activeElement, get('go-sources'));
+  snapshot.trends = [];
+  await update(pathView(local));
+  assert.equal(link.parentElement, get('trend-empty'));
   link.focus();
   await update(pathView(relay));
   assert.equal(root.activeElement, get('go-sources'));
@@ -994,6 +1006,8 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   snapshot.wifi_sources = [{ ...live.wifi_sources[0], id: 'relay' }];
   await update(pathView(local));
   assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
+  assert.equal(link.parentElement, get('overview-wifi').parentElement);
+  assert.equal(get('measurements').hidden, false);
   assert.equal(get('wifi-local-off').hidden, false);
   assert.equal(get('wifi-table').hidden, false);
   assert.equal(get('wifi-empty').hidden, true);
@@ -2119,6 +2133,8 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   const values = () => Array.from(root.querySelectorAll('#measurements dd'), el => el.textContent);
   await tick();
   assert.deepEqual(values(), ['0%', 'No report', 'View signal', 'View spectrum']);
+  assert.equal(root.getElementById('measurements').hidden, false);
+  assert.equal(root.getElementById('measurement-note').hidden, false);
   assert.match(root.querySelector('#measure-busy button').getAttribute('aria-label'), /Wi-Fi busy time, 0%, .*other/);
   root.querySelector('#measure-busy button').click();
   assert.equal(root.querySelector('#wifi-select').value, local.id + ':other');
@@ -2141,6 +2157,8 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   root.querySelector('#refresh').click();
   await tick();
   assert.deepEqual(values(), Array(4).fill('No report'));
+  assert.ok(root.getElementById('measurements').hidden);
+  assert.equal(root.getElementById('measurement-note').hidden, false);
 });
 
 test('Channel details follow partial readings and clear when the frequency cannot be trusted', async t => {
