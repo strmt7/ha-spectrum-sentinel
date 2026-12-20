@@ -997,7 +997,7 @@
       meter::-moz-meter-bar { background: var(--wave); border-radius: 4px; }
       .band-scale { position: relative; display: block; min-width: 0; }
       .band-scale meter { display: block; appearance: none; height: .65rem; border: 0; background: transparent; }
-      .band-scale meter::-webkit-meter-bar { height: 100%; background: transparent; }
+      .band-scale meter::-webkit-meter-bar { background: transparent; }
       #overview-wifi-bars button {
         justify-content: start; padding: 0; border: 0; text-align: start; color: var(--wave);
         font-size: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere;
@@ -1010,11 +1010,19 @@
       }
       .band-scale meter::-webkit-meter-optimum-value { background: var(--positive); border-radius: 2px; }
       .band-scale meter::-moz-meter-bar { background: var(--positive); border-radius: 2px; }
+      /* Browser meter fills vary in height. Size both segments against the same box. */
+      .band-scale::before, .band-scale i {
+        position: absolute; inset-block: 0; border-radius: 2px; pointer-events: none;
+      }
+      .band-scale::before {
+        content: ''; inset-inline-start: 0; width: var(--count-width); background: var(--positive);
+      }
       .band-scale i {
-        position: absolute; inset-block: 0; border-radius: 2px;
+        inset-inline-start: var(--count-width);
         background: repeating-linear-gradient(120deg, var(--muted) 0 2px, transparent 2px 4px);
       }
       @media (forced-colors: active) {
+        .band-scale::before { content: none; }
         .band-scale i { background: none; border: 1px dashed CanvasText; }
       }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
@@ -1740,6 +1748,7 @@
       meter.setAttribute('aria-valuetext', `${fmt.num(count)} ${count === 1 ? 'frequency' : 'frequencies'}, ${inventoryCounts(fmt, row)}`);
       const scale = element('span', '');
       scale.className = 'band-scale';
+      scale.style.setProperty('--count-width', (100 * count / max) + '%');
       meter.replaceWith(scale);
       scale.append(meter);
       // The unlisted part of the shared axis stays blank. Other driver
@@ -1747,7 +1756,6 @@
       if (row.disabled) {
         const disabled = element('i', '');
         disabled.setAttribute('aria-hidden', 'true');
-        disabled.style.insetInlineStart = (100 * count / max) + '%';
         disabled.style.width = (100 * row.disabled / max) + '%';
         scale.append(disabled);
       }

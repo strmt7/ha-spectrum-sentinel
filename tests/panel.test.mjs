@@ -2939,9 +2939,10 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
       assert.equal(meter.value, reported - disabled);
       assert.equal(meter.max, max);
       assert.equal(Boolean(stripes), disabled > 0);
+      const extent = parseFloat(scale.style.getPropertyValue('--count-width'));
+      assert.ok(Math.abs(extent - 100 * meter.value / max) < .001);
       if (!stripes) continue;
       assert.equal(stripes.getAttribute('aria-hidden'), 'true');
-      assert.ok(Math.abs(parseFloat(stripes.style.insetInlineStart) - 100 * meter.value / max) < .001);
       assert.ok(Math.abs(parseFloat(stripes.style.width) - 100 * disabled / max) < .001);
     }
   };
