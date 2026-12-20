@@ -1032,10 +1032,11 @@ uses the visible frequency and label for its accessible name and includes
 the exact durations when available ([WAI meter guidance](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)).
 
 The channel table separates [Linux signal scales](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.cfg80211_signal_type).
-For channels with both dBm and scores out of 100, the access point count
-shows how many contributed to each scale. Each channel has a
-[row header](https://www.w3.org/WAI/tutorials/tables/two-headers/).
-On narrow screens the statistics stack under the channel name.
+A channel with both dBm readings and adapter scores has two rows. Each
+shows its share of the total, median and strongest signal. The channel
+and scale identify the row so each [measurement has its own cell](https://www.w3.org/WAI/tutorials/tables/tips/).
+On narrow screens the statistics stack under the channel name. The chart
+groups the same values under [separate headings](https://design-system.service.gov.uk/components/summary-list/).
 Expand any bar to read the same measurements in place. The
 [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
 stays open across ranking changes for the same source and frequency.

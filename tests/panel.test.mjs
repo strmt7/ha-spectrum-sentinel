@@ -1704,14 +1704,28 @@ test('relative Wi-Fi signal stays on its own scale and expires with the adapter'
   root.querySelector('#refresh').click();
   await tick();
   assert.match(table.textContent, /-57 dBm.*62\/100/s);
-  assert.equal(table.querySelector('.muted').textContent, '1 in dBm · 1 scored');
-  assert.equal(table.querySelectorAll('.muted').length, 1);
+  const rows = [...table.rows];
+  assert.deepEqual(rows.map(row => row.querySelector('th .muted').textContent), ['Signal in dBm', 'Adapter score']);
+  assert.deepEqual(rows.map(row => [...row.cells].slice(1).map(cell => cell.textContent)), [
+    ['1 of 2', '-57 dBm', '-57 dBm'], ['1 of 2', '62/100', '62/100'],
+  ]);
+  const details = root.querySelector('#wifi-channel-bars details');
+  details.open = true;
+  const scales = () => [...details.querySelectorAll('dl')].map(list => [
+    list.getAttribute('aria-label'), ...Array.from(list.querySelectorAll('dd'), value => value.textContent),
+  ]);
+  assert.deepEqual(scales(), [['1 reading in dBm', '-57 dBm', '-57 dBm'], ['1 adapter score', '62/100', '62/100']]);
   channel.median_dbm = -57.25;
   delete channel.relative_signal;
   root.querySelector('#refresh').click();
   await tick();
   assert.match(table.textContent, /-57[.,]25 dBm/);
-  assert.doesNotMatch(table.textContent, /scored|\/100/);
+  assert.doesNotMatch(table.textContent, /score|\/100/);
+  assert.equal(table.rows.length, 1);
+  assert.ok(details.open);
+  assert.equal(scales().length, 1);
+  assert.equal(scales()[0][0], '2 readings in dBm');
+  assert.doesNotMatch(details.textContent, /score|\/100/);
   assert.equal(root.querySelector('#wifi-scale').hidden, true);
   source.state = 'stale';
   root.querySelector('#refresh').click();

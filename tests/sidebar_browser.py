@@ -151,10 +151,14 @@ function verify() {
         !first.textContent.includes('83/100') || first.textContent.includes('dBm')) return fail('Wrong adapter signal scale');
     if (mode !== 'empty') {
       const row = first.nextElementSibling;
-      const split = row.querySelector('td .muted');
-      if (!row.querySelector('th[scope="row"]') || !split || split.textContent !== '9 in dBm · 2 scored' ||
-          !/-68[.,]25 dBm/.test(row.textContent) || !/59[.,]5\\/100/.test(row.textContent) ||
-          getComputedStyle(row.cells[1]).textAlign !== 'end') return fail('Wrong mixed channel readings');
+      const score = row.nextElementSibling;
+      if (!row.querySelector('th[scope="row"]')?.textContent.includes('Channel 6Signal in dBm') ||
+          !score?.querySelector('th[scope="row"]')?.textContent.includes('Channel 6Adapter score') ||
+          row.cells[1].textContent !== '9 of 11' || score.cells[1].textContent !== '2 of 11' ||
+          !/-68[.,]25 dBm/.test(row.cells[2].textContent) || row.cells[3].textContent !== '-49 dBm' ||
+          !/59[.,]5\\/100/.test(score.cells[2].textContent) || score.cells[3].textContent !== '72/100' ||
+          [row,score].some(r => getComputedStyle(r.cells[1]).textAlign !== 'end'))
+        return fail('Wrong mixed channel readings');
     }
     if (mode === 'activity' && !root.querySelector('#wifi-rows').textContent.includes('915.005 MHz'))
       return fail('Wi-Fi frequency offset lost');
@@ -1703,19 +1707,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const rows = [...root.querySelectorAll('#wifi-rows tr')];
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
-  const split = rows[1]?.querySelector('.muted');
-  const count = rows[0]?.cells[1];
+  const mixed = rows.slice(1, 3);
   const singleLine = el => {
     if (!el) return false;
     const style = getComputedStyle(el);
     const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
     return el.clientHeight <= parseFloat(style.lineHeight) + padding + 1;
   };
-  if (root.activeElement !== table || rows.length !== 6 || !fits(table) || !fits(document.documentElement) ||
-      !singleLine(split) || !singleLine(count) ||
+  if (root.activeElement !== table || rows.length !== 7 || !fits(table) || !fits(document.documentElement) ||
+      !singleLine(rows[0]?.cells[1]) || !mixed.every(row =>
+        singleLine(row.querySelector('th .muted')) && singleLine(row.cells[1])) ||
       !rows.every(row => [...row.cells].every(fits)) ||
       getComputedStyle(rows[1].cells[2], '::before').content.indexOf('Median') === -1 ||
-      rows[1].cells[3].getBoundingClientRect().bottom > table.getBoundingClientRect().bottom + 1)
+      rows[2].cells[3].getBoundingClientRect().bottom > table.getBoundingClientRect().bottom + 1)
     return next('Missing or clipped channel measurements');
   next('ok');
 })().catch(err => next(String(err)));
@@ -2859,8 +2863,12 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           if (!item.open) return box.height === 0 ? 'ok' : 'collapsed height ' + box.height;
           if (!box.height || box.bottom > innerHeight || info.scrollWidth > info.clientWidth + 1)
             return 'details bounds ' + [box.height, box.bottom, innerHeight, info.scrollWidth, info.clientWidth];
-          if (!info.textContent.includes('9 in dBm · 2 scored') ||
-              !/-68[.,]25 dBm/.test(info.textContent) || !info.textContent.includes('72/100'))
+          const [power, scores] = info.querySelectorAll('dl');
+          if (power?.getAttribute('aria-label') !== '9 readings in dBm' ||
+              scores?.getAttribute('aria-label') !== '2 adapter scores' ||
+              !/-68[.,]25 dBm/.test(power.textContent) || !scores.textContent.includes('72/100') ||
+              power.textContent.includes('/100') || scores.textContent.includes('dBm') ||
+              [...info.querySelectorAll('p')].some(p => p.textContent !== p.nextElementSibling.getAttribute('aria-label')))
             return 'missing mixed signal readings';
           return 'ok';
         """,

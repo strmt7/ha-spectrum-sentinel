@@ -938,7 +938,7 @@
       #wifi-rows th { position: static; background: transparent; font-weight: 580; }
       #wifi-rows tr:last-child th { border-bottom: 0; }
       #wifi-rows tr:hover { background: var(--wash); }
-      #wifi-rows .muted { font-size: .82rem; }
+      #wifi-rows .muted { font-size: .82rem; font-weight: 500; }
       @container channels (max-width: 32rem) {
         #wifi-table table, #wifi-rows { display: block; }
         #wifi-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -948,7 +948,6 @@
         #wifi-rows td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .5rem; }
         #wifi-rows td::before { content: attr(data-label) / ""; text-align: start; color: var(--muted); }
         #wifi-rows td:first-of-type { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-        #wifi-rows .muted { grid-column: 1 / -1; }
       }
       .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
@@ -982,7 +981,8 @@
       }
       #wifi-channel-bars dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px; margin: 0; }
       #wifi-channel-bars dt { color: var(--muted); }
-      #wifi-channel-bars p { margin: 0 0 6px; text-align: end; color: var(--muted); }
+      #wifi-channel-bars p { margin: 0 0 6px; font-weight: 650; }
+      #wifi-channel-bars dl + p { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
       #wifi-channel-bars dd { margin: 0; text-align: end; }
       #wifi-band-control { margin-top: 12px; }
       #ble-title, #wifi-hardware-title { scroll-margin-block-start: 4rem; }
@@ -1412,7 +1412,7 @@
             <figcaption><div><h3 id="wifi-channel-chart-title">Wi-Fi results by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
-          <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores only if they come from the same adapter.</p>
+          <p id="wifi-scale" class="muted" hidden>A higher score means a stronger signal. Compare scores from the same adapter. Readings in dBm use a different scale.</p>
           <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
             <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Results</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
@@ -1944,45 +1944,51 @@
       Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
   }
 
+  // A channel can contain two independent populations. Keep each count
+  // with its own statistics in both the expanded chart and the table.
   function channelSignals(fmt, row) {
     const relative = relativeSignal(row);
-    const split = relative && relative.count < row.count
-      ? fmt.num(row.count - relative.count) + ' in dBm · ' + fmt.num(relative.count) + ' scored' : '';
-    const values = [['Median', 'median'], ['Strongest', 'strongest']].map(([label, metric]) => {
-      const absolute = row[metric + '_dbm'];
-      const readings = [];
-      if (Number.isFinite(absolute)) readings.push(fmt.metricNumber(absolute) + ' dBm');
-      if (relative) readings.push(fmt.num(relative[metric]) + '/100');
-      return [label, readings.length ? readings : ['—']];
-    });
-    return { split, values };
+    const absoluteCount = row.count - (relative?.count ?? 0);
+    const groups = [];
+    if (!relative || absoluteCount > 0) {
+      const dbm = value => Number.isFinite(value) ? fmt.metricNumber(value) + ' dBm' : '—';
+      groups.push({
+        scale: 'Signal in dBm', count: absoluteCount,
+        title: fmt.num(absoluteCount) + (absoluteCount === 1 ? ' reading in dBm' : ' readings in dBm'),
+        median: dbm(row.median_dbm), strongest: dbm(row.strongest_dbm),
+      });
+    }
+    if (relative) {
+      groups.push({
+        scale: 'Adapter score', count: relative.count,
+        title: fmt.num(relative.count) + (relative.count === 1 ? ' adapter score' : ' adapter scores'),
+        median: fmt.num(relative.median) + '/100', strongest: fmt.num(relative.strongest) + '/100',
+      });
+    }
+    return groups;
   }
 
-  function wifiChannelRow(fmt, row) {
-    const tr = element('tr', '');
-    const heading = element('th', channelName(fmt, row));
-    heading.scope = 'row';
-    tr.append(heading);
-    const cell = (label, text) => {
-      const td = element('td', '');
-      td.dataset.label = label;
-      const value = element('div', text);
-      td.append(value);
-      tr.append(td);
-      return value;
-    };
-    const { split, values } = channelSignals(fmt, row);
-    const total = cell('Results', fmt.num(row.count));
-    if (split) {
-      const note = element('div', split);
-      note.className = 'muted';
-      total.after(note);
-    }
-    for (const [label, [first, second]] of values) {
-      const value = cell(label, first);
-      if (second) value.append(element('div', second));
-    }
-    return tr;
+  function wifiChannelRows(fmt, row) {
+    const groups = channelSignals(fmt, row);
+    return groups.map(group => {
+      const tr = element('tr', '');
+      const heading = element('th', channelName(fmt, row));
+      heading.scope = 'row';
+      if (groups.length > 1) {
+        const scale = element('div', group.scale);
+        scale.className = 'muted';
+        heading.append(scale);
+      }
+      tr.append(heading);
+      const count = fmt.num(group.count) + (groups.length > 1 ? ' of ' + fmt.num(row.count) : '');
+      for (const [label, value] of [['Results', count], ['Median', group.median], ['Strongest', group.strongest]]) {
+        const td = element('td', '');
+        td.dataset.label = label;
+        td.append(element('div', value));
+        tr.append(td);
+      }
+      return tr;
+    });
   }
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
@@ -4165,7 +4171,7 @@
         'One access point can broadcast several network names. Expand a channel to see signal strength.');
       this.#channelBars(observed?.key, top);
       this.$('wifi-channel-viz').hidden = !top.length;
-      this.$('wifi-rows').replaceChildren(...rows.map(row => wifiChannelRow(this.#fmt, row)));
+      this.$('wifi-rows').replaceChildren(...rows.flatMap(row => wifiChannelRows(this.#fmt, row)));
     }
 
     #channelBars(source, rows) {
@@ -4192,16 +4198,15 @@
         meter.setAttribute('aria-hidden', 'true');
         mark.lastElementChild.textContent = this.#fmt.num(row.count);
         summary.replaceChildren(...mark.children);
-        const { split, values } = channelSignals(this.#fmt, row);
         const info = item.querySelector('details > div');
-        const metrics = element('dl', '');
-        metrics.append(...values.flatMap(([label, readings]) => {
-          const value = element('dd', '');
-          value.append(...readings.map(text => element('div', text)));
-          return [element('dt', label), value];
+        const groups = channelSignals(this.#fmt, row);
+        info.replaceChildren(...groups.flatMap(group => {
+          const metrics = element('dl', '');
+          metrics.setAttribute('aria-label', group.title);
+          metrics.append(element('dt', 'Median'), element('dd', group.median),
+            element('dt', 'Strongest'), element('dd', group.strongest));
+          return groups.length > 1 ? [element('p', group.title), metrics] : [metrics];
         }));
-        info.replaceChildren(metrics);
-        if (split) info.prepend(element('p', split));
         return item;
       });
       if (items.length !== list.children.length || items.some((item, index) => item !== list.children[index])) {
