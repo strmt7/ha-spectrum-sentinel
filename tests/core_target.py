@@ -1,6 +1,7 @@
 """Enforce the selected Core compatibility target in every isolated smoke test."""
 
 import os
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -16,4 +17,4 @@ def require_core():
     installed = version("homeassistant")
     if expected not in (FLOOR, STABLE) or installed != expected:
         raise RuntimeError(f"Expected pinned Core {expected}, found {installed}")
-    print(f"Verified Home Assistant Core {installed}", flush=True)
+    print(f"Verified Home Assistant Core {installed}", file=sys.stderr, flush=True)
