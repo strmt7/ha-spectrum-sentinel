@@ -491,7 +491,16 @@ Select a frequency, then choose a timestamp under Power over time.
 Row 1 is newest. The selection follows the measurement timestamp through
 incoming reports. If that timestamp disappears, the reading and dot
 disappear and the selector offers recovery. A receiver, grid or unit
-change restores Follow newest. The live trace continues independently.
+change restores **Follow newest**. The live trace continues independently.
+Press Tab from a pinned report, then Enter on **Show latest**. The report
+picker should regain focus and the frequency should stay put, even if the
+selected report has expired. The shortcut reads the existing history and
+doesn’t ask the receiver for another sample. Compare Grafana's
+[time and refresh controls](https://grafana.com/docs/grafana/latest/visualizations/dashboards/use-dashboards/#common-time-range-controls).
+
+When a clock change or midnight falls between the oldest reading and the
+current check, look for a date and UTC offset. Check the full timestamp
+below the picker on narrow screens. Fractional times include milliseconds.
 
 Use the 512-bin DOM fixture to compare two neighboring bins in a single
 column. The selected mean can be lower than the maximum used for color.

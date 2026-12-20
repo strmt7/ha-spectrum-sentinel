@@ -2923,6 +2923,56 @@ test('peak shortcut compares only the current mean and keeps the selected waterf
   assert.ok(get('trace-baseline').hidden);
 });
 
+test('waterfall keeps the selected instant across a clock change and resumes at the same frequency', async t => {
+  const timers = controlTimers(t);
+  const old = Date.parse('2026-11-01T05:59:59.125Z') / 1000;
+  const at = old + 2;
+  const power = { ...frame, measured_at: at, waterfall: [
+    { ...frame.waterfall[0], at: old }, { ...frame.waterfall[1], at },
+  ] };
+  const { root, setViewer, requests } = mount(t, () => ({ ...live, at, power }), {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  const zone = time_zone => setViewer(adminViewer, true, {
+    locale: { time_zone: 'server', time_format: '24', language: 'en-US' }, config: { time_zone },
+  });
+  zone('America/New_York');
+  await tick();
+  const report = get('heat-report'), latest = get('heat-latest'), time = get('heat-at');
+  assert.ok(latest.disabled);
+  assert.match(report.options[1].textContent, /01:00:01\.125 GMT-5/);
+  assert.match(report.options[2].textContent, /01:59:59\.125 GMT-4/);
+  report.value = String(old);
+  report.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(!latest.disabled && !time.hidden);
+  assert.match(time.textContent, /01:59:59\.125 GMT-4/);
+  assert.equal(time.dateTime, '2026-11-01T05:59:59.125Z');
+  latest.focus();
+  zone('UTC');
+  assert.equal(root.activeElement, latest);
+  assert.equal(report.value, String(old));
+  assert.equal(time.textContent, '05:59:59.125');
+  get('bin').value = '0';
+  get('bin').dispatchEvent(new dom.window.Event('input'));
+  latest.click();
+  assert.equal(root.activeElement, report);
+  assert.equal(report.value, '');
+  assert.equal(get('bin').value, '0');
+  assert.ok(latest.disabled);
+  assert.equal(time.textContent, '06:00:01.125');
+  assert.equal(requests.length, 1);
+  report.value = String(old);
+  report.dispatchEvent(new dom.window.Event('change'));
+  latest.focus();
+  power.unit = 'dB relative';
+  await timers.advance(1);
+  assert.equal(root.activeElement, report);
+  assert.ok(latest.disabled);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(time.textContent, '');
+  assert.equal(time.hasAttribute('datetime'), false);
+  assert.equal(report.options.length, 0);
+});
+
 test('waterfall selection follows report time through new frames and shows expiry without substituting a value', async t => {
   const { poll } = controlTimers(t);
   const old = { ...frame.waterfall[0], missing_before: 2 };
@@ -2956,7 +3006,10 @@ test('waterfall selection follows report time through new frames and shows expir
   assert.match(get('heat-reading').textContent, /left the history/);
   assert.doesNotMatch(get('heat-reading').textContent, /dBFS/);
   assert.equal(get('heat-point').getAttribute('display'), 'none');
-  select('');
+  get('heat-latest').click();
+  assert.equal(root.activeElement, report);
+  assert.equal(report.value, '');
+  assert.ok(get('heat-latest').disabled);
   assert.match(get('heat-reading').textContent, /mean -42/);
   select(frame.measured_at);
   power = { ...power, unit: 'dB relative' };

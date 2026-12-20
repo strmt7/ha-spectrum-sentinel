@@ -168,7 +168,7 @@
       return formatter(new Date(at * 1000));
     }
 
-    surveyClock(first, last, now) {
+    historyClock(first, last, now) {
       const current = this.stamp(now, this.dayAndOffset);
       const dated = this.stamp(first, this.dayAndOffset) !== current || this.stamp(last, this.dayAndOffset) !== current;
       if (dated) return at => this.stamp(at, Number.isInteger(at) ? this.dated : this.precise);
@@ -862,7 +862,13 @@
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
       #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: .86rem; }
-      #heat-reading { flex: 1 1 22ch; overflow-wrap: anywhere; }
+      #heat-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+        gap: 0 8px; border: 0; min-width: 0; flex: 1 1 16rem; font-size: inherit; font-weight: 620; }
+      #heat-report { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; text-align: start; }
+      #heat-latest { grid-column: 2; grid-row: 1; }
+      #heat-inspector .numeric { flex: 2 1 22ch; min-width: 0; overflow-wrap: anywhere; }
+      #heat-at { display: block; margin-bottom: 4px; }
+      #heat-reading span { display: inline-block; max-width: 100%; vertical-align: top; }
       .water h3 { margin-bottom: 5px; }
       figcaption { font-size: .83rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 15px; }
       .legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -1294,12 +1300,19 @@
           <div class="reading"><label for="bin">Frequency cursor <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1"></label><output id="cursor-value" for="bin" aria-live="off"></output></div>
           <figure class="water">
             <h3>Power over time</h3>
-            <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Use the frequency cursor and waterfall report selector to inspect individual bins."></svg>
-            <figcaption><span class="chart-instructions">Newest at the top. Select a color to pin the report and find the strongest bin in that column. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
+            <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Choose a report time and move the frequency cursor to inspect a reading."></svg>
+            <figcaption><span class="chart-instructions">Newest readings are at the top. Select a color to see the strongest bin there. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
           <div id="heat-inspector">
-            <label class="control">Waterfall report<select id="heat-report" aria-describedby="heat-reading"></select></label>
-            <div id="heat-reading" class="numeric"></div>
+            <div id="heat-controls" class="history-time">
+              <label for="heat-report">Report time</label>
+              <select id="heat-report" aria-describedby="heat-at heat-reading"></select>
+              <button id="heat-latest" type="button" disabled>Show latest</button>
+            </div>
+            <div class="numeric">
+              <time id="heat-at" hidden></time>
+              <div id="heat-reading"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -2894,6 +2907,7 @@
     #reviewLabels = [];
     #lastSource;
     #traceReference;
+    #heatClock;
     #activity;
     #signals;
     #meshHistory;
@@ -3015,6 +3029,12 @@
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
       this.$('heat-report').addEventListener('change', () => this.#cursor());
+      this.$('heat-latest').addEventListener('click', () => {
+        const report = this.$('heat-report');
+        report.value = '';
+        this.#cursor();
+        report.focus({ preventScroll: true });
+      });
       this.$('bin').addEventListener('input', () => this.#cursor());
       this.$('page-events').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
@@ -3448,6 +3468,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
@@ -4756,7 +4777,7 @@
       this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
-      const clock = this.#fmt.surveyClock(first, last, this.#data.at);
+      const clock = this.#fmt.historyClock(first, last, this.#data.at);
       const period = first === last ? clock(last) : `${clock(first)} to ${clock(last)}`;
       measurementText(this.$('sweep-time'), [
         `${view.id} · ${surveyName(view.backend)}`, 'Measured ' + period, age(last, this.#data.at, 'Newest sample'),
@@ -4889,6 +4910,9 @@
       this.$('heat-scale').replaceChildren();
       this.$('heat-report').replaceChildren();
       this.#text('heat-reading', '');
+      this.$('heat-latest').disabled = true;
+      this.#heatClock = undefined;
+      this.#heatTime();
       this.$('bin').removeAttribute('aria-valuetext');
       this.$('peak-jump').removeAttribute('aria-label');
       this.#traceReference = null;
@@ -4935,7 +4959,8 @@
       const rows = frame.waterfall.slice().reverse();
       const report = this.$('heat-report');
       const pinned = report.value;
-      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#fmt.time(row.at)}`]);
+      this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at);
+      const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#heatClock(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
       this.#select(report, [['', 'Follow newest'], ...options], pinned);
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
@@ -5026,15 +5051,27 @@
       }
     }
 
+    #heatTime(at) {
+      const time = this.$('heat-at');
+      const text = Number.isFinite(at) ? this.#heatClock(at) : '';
+      // Keep long dates and fractional seconds readable outside the native picker.
+      time.hidden = !text || text === '—' || text === this.#fmt.time(at);
+      this.#text('heat-at', time.hidden ? '' : text);
+      if (time.hidden) time.removeAttribute('datetime');
+      else time.dateTime = new Date(at * 1000).toISOString();
+    }
+
     #inspectHeat(frame, bin, x, column, columns) {
       const pinned = this.$('heat-report').value;
       const rows = frame.waterfall;
       const index = pinned ? rows.findIndex(row => String(row.at) === pinned) : rows.length - 1;
       const point = this.$('heat-point');
       const row = rows[index];
+      this.$('heat-latest').disabled = !pinned;
+      this.#heatTime(row?.at);
       if (!row) {
         point.setAttribute('display', 'none');
-        this.#text('heat-reading', 'This report left the history. Choose another or follow newest.');
+        this.#text('heat-reading', 'This report left the history. Choose another time or select Show latest.');
         return;
       }
       point.setAttribute('cx', x);
@@ -5051,7 +5088,7 @@
         else parts.push(`column max ${this.#fmt.num(highest)} ${frame.unit}`);
       }
       if (row.missing_before) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
-      this.#text('heat-reading', parts.join(' · '));
+      measurementText(this.$('heat-reading'), parts.join(' · '));
     }
 
     #trend(rows) {

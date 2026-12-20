@@ -3142,6 +3142,34 @@ return root.activeElement === root.getElementById('sweep-bin') &&
             "Peak shortcut changed the report or lost the live comparison"
         )
     print("PASS: keyboard peak jump and baseline comparison with pinned history")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('heat-report').focus();
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue004")  # Tab to Show latest.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return root.activeElement === get('heat-report') && get('heat-report').value === '' &&
+  get('heat-latest').disabled && get('bin').value === '133' &&
+  get('heat-reading').textContent.includes('just now') &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Returning to the latest report lost focus or frequency")
+    print("PASS: keyboard return to latest waterfall reading at the selected frequency")
     check_spectrum_picks(post, 320)
     if not post(
         "/execute/async",
