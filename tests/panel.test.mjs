@@ -742,7 +742,7 @@ test('Matter help follows visible fields and restores focus when readings expire
   assert.deepEqual(terms(), ['Node counts','Channel','Frame check failures','Sleepy end device','Reading the totals']);
   assert.match(guide.textContent, /count once.*FCS.*packet loss/);
   const lines = selector => [...root.querySelectorAll(selector + ' .node-reading')].map(el => el.textContent);
-  assert.equal(root.querySelectorAll('#coverage-rows ul.matter-readings > li').length, 3);
+  assert.equal(root.querySelectorAll('#coverage-rows ul.mesh-readings > li').length, 3);
   assert.deepEqual(lines('#coverage-rows'), lines('#mesh-preview'));
   assert.deepEqual(lines('#coverage-rows'), ['Channel 11 2 nodes','Frame check failures 0 1 node','Role · Sleepy end device 1 node']);
   paths = pathView({...thread, family:'matter_wifi', channels:[6], rssi_dbm:[-66,-58]});
@@ -817,7 +817,7 @@ test('mesh preview bounds reports, keeps partial coverage and yields to history'
   await tick();
   const preview = root.querySelector('#mesh-preview');
   assert.equal(preview.childElementCount, 3);
-  assert.match(preview.textContent, /LQI 0.*1 of 2 entries loaded/);
+  assert.match(preview.textContent, /Link quality 0.*1 of 2 entries loaded/);
   assert.match(root.querySelector('#trend-note').textContent, /3 of 5/);
   trends = [{ at: empty.at, wifi: 0, ble: null }];
   root.querySelector('#refresh').click();
@@ -5939,7 +5939,7 @@ test('entry shortcut prioritizes a confirmed failure over pending setup and clea
   assert.equal(requests.length, before);
   assert.equal(root.activeElement, get('paths-table'));
   assert.equal(root.querySelector('[data-mesh-failed]'), get('coverage-rows').children[1]);
-  assert.match(root.querySelector('[data-mesh-failed]').textContent, /LQI.*1 of 2 entries loaded.*Setup failed/);
+  assert.match(root.querySelector('[data-mesh-failed]').textContent, /Link quality.*1 of 2 entries loaded.*Setup failed/);
   get('tab-overview').click();
   const change = async (...rows) => { paths = pathView(...rows); get('refresh').click(); await tick(); };
   await change({...row, entry_states:[['setup_error',2]]});
@@ -6004,7 +6004,7 @@ test('partial mesh coverage keeps loaded values and explains missing entries', a
     coverage: 'partial', loaded: 1, eligible: 2, lqi: [45, 50] };
   const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(row) }));
   await tick();
-  assert.match(root.querySelector('#coverage-rows').textContent, /LQI.*1 of 2 entries loaded/i);
+  assert.match(root.querySelector('#coverage-rows').textContent, /Link quality.*1 of 2 entries loaded/i);
   assert.match(root.querySelector('#overview-mesh').textContent, /partial/i);
 });
 
@@ -6241,7 +6241,7 @@ test('ZHA device roles count distinct contributors across both metrics and clear
                      {...roles, private:1}, {routers:0,end_devices:0,unknown:4}]) {
     await refresh({device_roles:bad});
     for (const view of views) {
-      assert.match(view.textContent, /Cached RSSI/);
+      assert.match(view.textContent, /Signal -86 to -62 dBm/);
       assert.doesNotMatch(view.textContent, /Devices with readings|Unclassified|private/);
     }
   }
@@ -6255,6 +6255,40 @@ test('ZHA device roles count distinct contributors across both metrics and clear
   for (const view of views) assert.doesNotMatch(view.textContent, /Devices with readings|Unclassified/);
 });
 
+test('Zigbee explains only displayed fields and keeps device counts separate from Matter nodes', async t => {
+  const timers = controlTimers(t);
+  const zigbee = {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'reported',
+    lqi:[0,157], lqi_reports:7, rssi_dbm:[-86,-62], rssi_reports:3, tx_power_dbm:0,
+    device_roles:{routers:2,end_devices:5,unknown:1}};
+  const matter = {...zigbee, family:'matter_wifi', rssi_reports:1};
+  let paths = pathView(zigbee, matter);
+  const {root, requests} = mount(t, () => ({...empty,receiver_paths:paths}));
+  await tick();
+  const guide = root.getElementById('zigbee-guide');
+  const terms = () => [...guide.querySelectorAll('dt')].map(term => term.textContent);
+  const summary = guide.querySelector('summary');
+  summary.focus();
+  summary.click();
+  assert.ok(guide.open && !guide.hidden);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(terms(), ['Device counts','Signal','Link quality','Devices with readings','Transmit setting']);
+  assert.match(guide.textContent, /RSSI.*LQI.*once.*power/);
+  assert.doesNotMatch(root.getElementById('matter-guide').textContent, /Device counts|LQI|Transmit setting/);
+  for (const id of ['mesh-preview','coverage-rows']) {
+    assert.deepEqual([...root.getElementById(id).querySelectorAll('.node-reading')].map(el => el.textContent),
+      ['Signal -86 to -62 dBm 3 devices','Link quality 0 to 157 7 devices','Signal -86 to -62 dBm 1 node']);
+  }
+  paths = pathView({...zigbee,lqi:[-1,300],tx_power_dbm:99,rssi_reports:null});
+  await timers.advance(1);
+  assert.deepEqual(terms(), ['Signal']);
+  assert.ok(guide.open && root.getElementById('matter-guide').hidden);
+  paths = pathView(matter);
+  await timers.advance(1);
+  assert.ok(!guide.open && guide.hidden);
+  assert.deepEqual(terms(), []);
+  assert.equal(root.activeElement.id, 'go-sources');
+});
+
 test('ZHA settings stay separate from received signal and survive only current checks', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported', basis: 'cache_check',
     rssi_dbm: [-86, -86], lqi: [0, 157], rssi_reports: 1, lqi_reports: 3, network_channel: 15, tx_power_dbm: 0 };
@@ -6263,7 +6297,7 @@ test('ZHA settings stay separate from received signal and survive only current c
   await tick();
   const preview = root.querySelector('#mesh-preview');
   const evidence = () => root.querySelector('#coverage-rows').textContent;
-  assert.match(preview.textContent, /RSSI -86 dBm.*1 device.*LQI 0 to 157.*3 devices/);
+  assert.match(preview.textContent, /Signal -86 dBm.*1 device.*Link quality 0 to 157.*3 devices/);
   assert.match(preview.textContent, /Network channel 15.*Transmit setting 0 dBm/);
   assert.match(evidence(), /Network channel 15.*Transmit setting 0 dBm/);
   assert.equal(root.querySelector('#measure-power').textContent, 'No report');
@@ -6274,7 +6308,7 @@ test('ZHA settings stay separate from received signal and survive only current c
     assert.equal(preview.hidden, true);
     const setup = root.querySelector('#setup-preview');
     assert.equal(setup.hidden, state !== 'no_data');
-    assert.doesNotMatch(setup.textContent + evidence(), /RSSI -86|LQI 0/);
+    assert.doesNotMatch(setup.textContent + evidence(), /Signal -86|Link quality 0/);
     if (state === 'no_data') assert.match(evidence(), /Network channel 15.*Transmit setting 0 dBm.*No readings/);
     else assert.doesNotMatch(evidence(), /Network channel|Transmit setting/);
   }
@@ -6411,7 +6445,7 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   assert.match(rows.children[2].textContent, /Busy channel errors 0 to 3.*Frame check failures 4/);
   assert.match(rows.children[5].textContent, /Channels 6, 11.*more.*Beacons lost 0.*Beacons received 12/);
   assert.doesNotMatch(rows.children[5].textContent, /RSSI|dBm|%/);
-  assert.match(rows.children[0].textContent, /Zigbee.*RSSI.*dBm.*LQI.*192.*Cache checked 5 s ago/);
+  assert.match(rows.children[0].textContent, /Zigbee.*Signal.*dBm.*Link quality.*192.*Cache checked 5 s ago/);
   assert.match(rows.children[1].textContent, /Z-Wave.*Channel 0.*96 dBm.*Received 0/);
   assert.doesNotMatch(rows.children[1].textContent, /Channel 1|127 dBm/);
   assert.match(rows.children[2].textContent, /Matter · Thread.*Channel 20.*Failed channel checks.*9/);
@@ -6422,7 +6456,7 @@ test('mesh sources show cached units and never imply measured spectrum', async t
   root.querySelector('#refresh').click();
   await tick();
   assert.match(rows.textContent, /Zigbee.*Stale.*Cache checked/);
-  assert.doesNotMatch(rows.textContent, /dBm|LQI/);
+  assert.doesNotMatch(rows.textContent, /dBm|Link quality/);
   setViewer({ id: 'other-viewer', is_admin: false });
   await tick();
   assert.equal(rows.childElementCount, 0);

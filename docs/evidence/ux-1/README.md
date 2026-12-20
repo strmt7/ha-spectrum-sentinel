@@ -68,13 +68,13 @@ Keep the expected observations below out of view.
 
 ## Observer key
 
-- For diagnostics, look for a reported channel or RSSI and the matching
+- For diagnostics, look for a reported channel or signal strength (RSSI) and the matching
   Matter row under Receiver paths. The cache check has an age. The radio
   sample has no known time. A counter range cannot identify the sensor
   or determine its loss rate.
 - For sensors, the report belongs to a Home Assistant sensor. A dBm value
   alone does not establish a spectrum trace or an alarm.
-- For partial coverage, one ZHA entry retains its cached RSSI. The second
+- For partial coverage, one ZHA entry retains its saved signal strength. The second
   has a setup error. Look for the entry count and explicit failure on the
   same row. The count alone cannot distinguish a failure from a retry.
 - For empty input, configuration and supported bands cannot establish

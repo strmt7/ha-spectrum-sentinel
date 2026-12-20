@@ -38,6 +38,13 @@ table reads only integrations that Home Assistant has already loaded:
   not a physical router count or a received signal. No Thread dataset,
   network credentials, or topology is read.[5]
 
+In **How to read Zigbee reports**, **Signal** is the received signal strength
+(RSSI) and **Link quality** is the link quality indicator (LQI). If three
+devices report signal strength and seven report link quality, you may see
+eight devices in the chart. Two devices in this example supplied both
+readings. The chart counts each one once. Compare readings from the same
+radio because [Zigbee implementations calculate link quality differently](https://www.home-assistant.io/integrations/zha/#how-to-interpret-rssi-and-lqi-values).
+
 For Z-Wave, **Saved background signal** groups the reading and the driver's
 estimated average by channel. For example, if Channel 0 shows −89 dBm and
 an estimated average of −94 dBm, the saved reading was 5 dB above the

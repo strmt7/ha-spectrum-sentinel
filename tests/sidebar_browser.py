@@ -393,7 +393,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const row = root.querySelector('#coverage-rows tr');
   if (root.activeElement !== region || !row?.textContent.includes('1 of 2 entries loaded') ||
-      !row.textContent.includes('Setup failed (1)') || !row.textContent.includes('RSSI -77 to -52') ||
+      !row.textContent.includes('Setup failed (1)') || !row.textContent.includes('Signal -77 to -52') ||
       !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
   const zha = row.querySelector('.mesh-action');
   if (zha?.getAttribute('href') !== '/config/integrations/integration/zha' || zha.offsetHeight < 44)
@@ -406,7 +406,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   for (const cell of row.cells) {
     if (!getComputedStyle(cell, '::before').content.includes(cell.dataset.label)) return fail('Missing field label');
   }
-  if (!row.cells[1].textContent.includes('RSSI') || row.cells[1].textContent.includes('Setup failed') ||
+  if (!row.cells[1].textContent.includes('Signal -77 to -52 dBm') || row.cells[1].textContent.includes('Setup failed') ||
       !row.cells[2].textContent.includes('Partial coverage') || !row.cells[2].textContent.includes('Setup failed (1)'))
     return fail('Reading and setup status mixed');
   for (const cell of [row.cells[2], row.cells[3]]) {
@@ -2144,8 +2144,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const box = preview.getBoundingClientRect();
   if (innerWidth !== 320 || box.top < 40 || box.bottom > innerHeight ||
       preview.scrollWidth > preview.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 ||
-      !preview.textContent.includes('RSSI -86 to -62 dBm · 3 devices') ||
-      !preview.textContent.includes('LQI 0 to 157 · 7 devices') ||
+      !preview.textContent.includes('Signal -86 to -62 dBm 3 devices') ||
+      !preview.textContent.includes('Link quality 0 to 157 7 devices') ||
       !preview.textContent.includes('Devices with readings · 8') ||
       [...preview.querySelectorAll('meter')].map(m => m.value + '/' + m.max).join('|') !== '2/8|5/8|1/8' ||
       [...preview.querySelectorAll('.bar-list li')].some(item => {
@@ -2153,7 +2153,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         return label.right > meter.left || meter.right > count.left || count.right > box.right;
       }) ||
       !root.querySelector('#coverage-rows').textContent.includes('Devices with readings · 8') ||
-      !preview.textContent.includes('Coordinator configuration') ||
+      !preview.textContent.includes('Coordinator settings') ||
       !preview.textContent.includes('Network channel 15') || !preview.textContent.includes('Transmit setting 0 dBm') ||
       root.querySelector('#measure-power').textContent !== 'No report') return next('Ambiguous or clipped Zigbee evidence');
   next('ok');
@@ -2213,7 +2213,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 root.querySelector('#go-sources').click();
 const target = root.querySelector('[data-current-mesh]');
 const box = target.getBoundingClientRect();
-const lines = [...target.querySelectorAll('.matter-readings .node-reading')];
+const lines = [...target.querySelectorAll('.mesh-readings .node-reading')];
 const aligned = lines.every(line => {
   const reading = document.createRange();
   reading.selectNodeContents(line.firstChild);
@@ -2579,7 +2579,7 @@ def check_keyboard_path(post, code):
         const valid = {
           A: text.includes('Matter server 1') && text.includes('Cache checked'),
           B: text.includes('HA signal 1') && text.includes('-62 dBm'),
-          C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('RSSI'),
+          C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('Signal -77 to -52 dBm'),
           D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('don’t show channel activity'),
           E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('sender runs separately on the device connected to your receiver'),
         };
@@ -3532,9 +3532,35 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     (output / "zigbee-large-text-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
-    print(
-        "PASS: ZHA diagnostics and coordinator settings at 320 CSS pixels and 125% text"
+    post(
+        "/execute/sync",
+        {
+            "script": "document.querySelector('spectrum-observatory-panel').shadowRoot.getElementById('go-sources').focus()",
+            "args": [],
+        },
     )
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const guide = root.getElementById('zigbee-guide');
+        guide.scrollIntoView({block:'center',behavior:'instant'});
+        return guide.open && root.activeElement === guide.querySelector('summary') &&
+          guide.scrollWidth <= guide.clientWidth + 1 && guide.textContent.includes('LQI') &&
+          guide.textContent.includes('RSSI') && root.getElementById('matter-guide').hidden &&
+          document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Zigbee guide clipped, mixed with Matter or unreachable")
+    (output / "zigbee-guide-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: ZHA diagnostics and keyboard guide at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": CONTROLLER_SETTINGS, "args": []})
     if result != "ok":
         raise AssertionError(result)
@@ -3557,7 +3583,12 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         const overview = groups('#mesh-preview');
         root.getElementById('go-sources').click();
         const report = groups('#coverage-rows');
-        return root.activeElement.id === 'paths-table' && report.length === 3 &&
+        const table = root.getElementById('paths-table');
+        const source = table.querySelector('[data-current-mesh]').getBoundingClientRect();
+        const bounds = table.getBoundingClientRect();
+        return root.activeElement === table && report.length === 3 &&
+          source.height > table.clientHeight && source.top >= Math.max(40, bounds.top) - 1 &&
+          report[0].getBoundingClientRect().bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
           report.every((group, i) => group.textContent === overview[i].textContent &&
             group.scrollWidth <= group.clientWidth + 1 &&
             [...group.querySelectorAll('dd')].every(value => value.scrollWidth <= value.clientWidth + 1)) &&

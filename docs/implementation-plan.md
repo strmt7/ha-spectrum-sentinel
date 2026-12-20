@@ -754,7 +754,10 @@ Overview and Receiver reports use the same Z-Wave channel rows and
 [controller message counts](mesh-diagnostics.md). A channel status takes
 precedence over a conflicting number. An estimated average requires a
 numeric reading for that channel. The browser check compares both views
-at 320 CSS pixels and 125% text size.
+at 320 CSS pixels and 125% text size. For reports taller than the table,
+the shortcut keeps the source and first group visible. Zigbee uses the
+same count layout as Matter with separate units and [reading guides](mesh-diagnostics.md).
+The chart counts distinct devices even when a device supplied both fields.
 
 [Zigbee2MQTT state review](evidence/external-radio/README.md#clock-corrections-and-cached-bridge-data)
 found no per-field measurement time in generic combined state. Skip automatic

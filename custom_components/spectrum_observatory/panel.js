@@ -522,7 +522,6 @@
     const roles = zigbeeRoles(fmt, row);
     return roles ? [roles.heading, ...roles.groups.map(([label, count]) => label + ' ' + fmt.num(count))] : [];
   }
-  const reportingDevices = (fmt, n) => boundedInt(n, 1, 256) ? ' · ' + fmt.num(n) + (n === 1 ? ' device' : ' devices') : '';
   const wifiVersionNames = ['a', 'b', 'g', 'n', 'ac', 'ax', 'ah'];
   const threadRoleNames = [null, 'Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
   function channelCounts(row) {
@@ -547,7 +546,8 @@
     if (row.state !== 'reported') return [];
     const values = [];
     function add(text, count, term) {
-      const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + (count === 1 ? ' node' : ' nodes') : '';
+      const unit = row.family === 'zigbee' ? 'device' : 'node';
+      const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + ' ' + unit + (count === 1 ? '' : 's') : '';
       values.push({ text, nodes, term });
     }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
@@ -559,9 +559,8 @@
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(fmt, row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
       const lqi = rangeText(fmt, row.lqi, 0, 255);
-      if (rssi && row.family === 'zigbee') add(`Cached RSSI ${rssi} dBm` + reportingDevices(fmt, row.rssi_reports));
-      if (rssi && row.family === 'matter_wifi') add(`Signal ${rssi} dBm`, row.rssi_reports, 'signal');
-      if (row.family === 'zigbee' && lqi) add(`LQI ${lqi}` + reportingDevices(fmt, row.lqi_reports));
+      if (rssi) add(`Signal ${rssi} dBm`, row.rssi_reports, 'signal');
+      if (row.family === 'zigbee' && lqi) add('Link quality ' + lqi, row.lqi_reports, 'quality');
       if (row.family === 'matter_wifi') {
         const lost = rangeText(fmt, row.beacons_lost, 0, 0xfffffffe);
         const received = rangeText(fmt, row.beacons_received, 0, 0xfffffffe);
@@ -595,6 +594,22 @@
     }
   }
 
+  function updateGuide(guide, list) {
+    guide.hidden = !list.childElementCount;
+    if (guide.hidden) guide.open = false;
+    guide.querySelector('div').replaceChildren(list);
+  }
+
+  function zigbeeGuide(guide, terms) {
+    const { list, field } = measurementList('link-terms');
+    if (terms.has('nodes')) field('Device counts', 'Each line counts the devices that supplied that reading. A device can appear on both lines.');
+    if (terms.has('signal')) field('Signal', 'Received signal strength (RSSI) can describe just one hop. On the same radio, −60 dBm is stronger than −80 dBm.');
+    if (terms.has('quality')) field('Link quality', 'Radios calculate the link quality indicator (LQI) differently. Compare readings from the same radio over time.');
+    if (terms.has('roles')) field('Devices with readings', 'The chart counts each device once. Routers pass messages along. End devices rely on a parent to do that.');
+    if (terms.has('power')) field('Transmit setting', 'This is the power set on the coordinator. It doesn’t tell you how much power reached a device.');
+    updateGuide(guide, list);
+  }
+
   function matterGuide(guide, terms) {
     const { list, field } = measurementList('link-terms');
     if (terms.has('nodes')) field('Node counts', 'Each line counts the nodes that supplied that reading. A bridge can report several values and count once. Don’t add the counts together.');
@@ -618,9 +633,7 @@
     });
     if (terms.has('wired')) field('Ethernet', 'These nodes reported wired traffic counters. Ethernet gives no radio readings.');
     if (['beacons', 'cca', 'busy', 'fcs'].some(term => terms.has(term))) field('Reading the totals', 'Counters can reset at different times or come from different devices. You can’t use these totals to calculate packet loss.');
-    guide.hidden = !list.childElementCount;
-    if (guide.hidden) guide.open = false;
-    guide.querySelector('div').replaceChildren(list);
+    updateGuide(guide, list);
   }
 
   const meshReadings = (fmt, row) => meshMeasurements(fmt, row).map(({ text, nodes }) =>
@@ -877,8 +890,8 @@
         font-size: .85rem; line-height: 1.4; font-variant-numeric: tabular-nums;
       }
       .controller-report small { display: block; color: var(--muted); font-size: .8rem; margin-block: .35rem; }
-      #matter-guide { scroll-margin-block-start: 3rem; }
-      .matter-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+      .mesh-guide { scroll-margin-block-start: 3rem; }
+      .mesh-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: .85rem; }
       #sensor-preview { overflow-wrap: anywhere; }
@@ -1208,7 +1221,7 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, #matter-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
@@ -1264,7 +1277,7 @@
       .link-counts dd { margin: 0; }
       .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
       #wifi-link-guide { margin-top: 8px; }
-      #wifi-link-guide[open] summary, #matter-guide[open] summary { margin-bottom: 8px; }
+      #wifi-link-guide[open] summary, .mesh-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
@@ -1443,7 +1456,11 @@
             <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
-            <details id="matter-guide" class="muted" hidden>
+            <details id="zigbee-guide" class="muted mesh-guide" hidden>
+              <summary>How to read Zigbee reports</summary>
+              <div></div>
+            </details>
+            <details id="matter-guide" class="muted mesh-guide" hidden>
               <summary>How to read Matter reports</summary>
               <div></div>
             </details>
@@ -4089,7 +4106,7 @@
     }
 
     #readingFocusTarget(focused) {
-      if (this.$('matter-guide').contains(focused) || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
+      if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
@@ -4363,7 +4380,14 @@
         : id === 'paths-table' && target.querySelector('[data-current-signal]');
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter();
       target.focus();
-      if (row) row.scrollIntoView?.({ block: 'center' });
+      if (row) {
+        row.scrollIntoView?.({ block: 'center' });
+        // A report may be taller than its scroll region. Keep its source below the sticky header.
+        const header = target.querySelector('thead')?.offsetHeight ?? 0;
+        const top = target.getBoundingClientRect().top + target.clientTop + header;
+        const clipped = top - row.getBoundingClientRect().top;
+        if (clipped > 0) target.scrollTop -= Math.ceil(clipped);
+      }
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
       if (id === 'ble-title' || id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
     }
@@ -4421,7 +4445,8 @@
       this.#radio(model.reports, model.radio, !hasChart);
       const shown = hasChart || model.radio.length ? [] : mesh.slice(0, 3);
       this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
-      const terms = new Set();
+      const zigbeeTerms = new Set();
+      const matterTerms = new Set();
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
@@ -4429,9 +4454,10 @@
         if (row.family === 'zwave') {
           appendControllerReport(item, this.#fmt, row);
         } else {
-          appendMeshReadings(item, meshMeasurements(this.#fmt, row), terms);
+          appendMeshReadings(item, meshMeasurements(this.#fmt, row), row.family === 'zigbee' ? zigbeeTerms : matterTerms);
           const roles = zigbeeRoles(this.#fmt, row);
           if (roles) {
+            zigbeeTerms.add('roles');
             const { heading, groups, total } = roles;
             const bars = element('ul', '');
             bars.className = 'bar-list';
@@ -4445,7 +4471,8 @@
           }
           const settings = zigbeeSettings(this.#fmt, row);
           if (settings.length) {
-            item.append(element('small', 'Coordinator configuration'),
+            if (boundedInt(row.tx_power_dbm, -10, 20)) zigbeeTerms.add('power');
+            item.append(element('small', 'Coordinator settings'),
               ...settings.map(setting => element('span', setting)));
           }
         }
@@ -4454,7 +4481,8 @@
         this.#appendMeshAction(item, row);
         return item;
       }));
-      matterGuide(this.$('matter-guide'), terms);
+      zigbeeGuide(this.$('zigbee-guide'), zigbeeTerms);
+      matterGuide(this.$('matter-guide'), matterTerms);
       preview.dataset.total = String(mesh.length);
       this.#meshActions(this.$('page-overview'));
       const [title, detail, tone] = signalSummary(this.#fmt, data, model);
@@ -5003,9 +5031,7 @@
         field('Retries and failures', 'A retry is another attempt to send data. A failure means the radio ran out of retries without a reply.');
         field('Driver totals', 'These totals can reset. The counts don’t measure packet loss or signal power.');
       }
-      guide.hidden = !list.childElementCount;
-      if (guide.hidden) guide.open = false;
-      this.$('wifi-link-help').replaceChildren(list);
+      updateGuide(guide, list);
     }
 
     #wifiHardware(hardware, now) {
@@ -5614,17 +5640,20 @@
           if (row.family === 'zwave') {
             evidence.classList.add('controller-report', 'mesh-evidence');
             appendControllerReport(evidence, this.#fmt, row);
-          } else if (['matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
+          } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
             if (readings.length) {
               const list = element('ul', '');
-              list.className = 'matter-readings';
+              list.className = 'mesh-readings';
               list.setAttribute('role', 'list');
               appendMeshReadings(list, readings);
               evidence.classList.add('mesh-evidence');
               evidence.append(list);
             }
-          } else detail = [...meshReadings(this.#fmt, row), ...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].filter(Boolean).join(' · ');
+            if (row.family === 'zigbee') {
+              detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
+            }
+          } else detail = meshReadings(this.#fmt, row).join(' · ');
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
