@@ -326,6 +326,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !row.textContent.includes('Setup failed (1)') || !row.textContent.includes('RSSI -77 to -52') ||
       !row.querySelector('.path-guide')?.getClientRects().length) return fail('Missing coverage guidance');
   if (region.scrollWidth > region.clientWidth + 1) return fail('Receiver table overflows');
+  for (const guide of region.querySelectorAll('.path-guide')) {
+    if (guide.clientWidth < guide.closest('tr').clientWidth * .9 || guide.scrollWidth > guide.clientWidth + 1)
+      return fail('Receiver guidance lost space to the source label');
+  }
   for (const cell of row.cells) {
     if (!getComputedStyle(cell, '::before').content.includes(cell.dataset.label)) return fail('Missing field label');
   }

@@ -856,20 +856,21 @@
           position: absolute; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
-        #coverage-rows tr { padding-block: .6rem; border-bottom: 1px solid var(--line); }
+        #coverage-rows tr { --label-width: 5.15rem; padding-block: .6rem; border-bottom: 1px solid var(--line); }
         #coverage-rows td {
-          position: relative; padding: .25rem .25rem .25rem 5.4rem;
+          position: relative; padding: .25rem; padding-inline-start: calc(.25rem + var(--label-width));
           border: 0; min-height: 1.8rem;
         }
         #coverage-rows td::before {
-          content: attr(data-label) / ""; position: absolute; left: .25rem;
+          content: attr(data-label) / ""; position: absolute; inset-inline-start: .25rem;
           font-weight: 650; color: var(--muted);
         }
-        #coverage-rows td:first-child { font-weight: 650; }
+        #coverage-rows td:first-child { font-weight: 650; padding-inline-start: .25rem; }
+        #coverage-rows td:first-child::before { position: static; display: inline-block; min-width: var(--label-width); }
         #coverage-rows td .muted { font-weight: 400; }
-        #coverage-rows .scanner-row td:nth-child(-n+2) { padding-inline-start: .25rem; }
+        #coverage-rows .path-guide { margin-top: .2rem; }
+        #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
         #coverage-rows .scanner-row td:nth-child(-n+2)::before { position: static; display: block; }
-        #coverage-rows .scanner-row .path-guide { margin-top: .2rem; }
       }
       @container (max-width: 450px) {
         .app-inner { flex-wrap: nowrap; gap: 5px 8px; }

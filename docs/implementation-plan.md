@@ -1044,6 +1044,8 @@ locally. Its placement follows the [Carbon table guidance](https://www.carbondes
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+On phones, the explanation below each source uses the full row. The large-text
+browser check verifies that the field label leaves room for the explanation.
 
 Compare the [check and report times](receiver-paths.md) on Radio sources.
 A new check can still show an older reading. Home Assistant's
