@@ -2245,6 +2245,34 @@ test('a missing Wi-Fi selection never borrows another observer’s readings', as
   assert.equal(get('wifi-observer').textContent, 'relay / wifi0');
 });
 
+test('Wi-Fi choices omit a shared source only while its name is visible above the menu', async t => {
+  const { poll } = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const channel = local.interfaces[0];
+  const timing = { name: 'wifi1', state: 'waiting', channels: [], radio_times_ms: { elapsed: 500, rx: 120 } };
+  const combined = { ...local, backend: 'nl80211', interfaces: [channel, timing] };
+  let sources = [combined];
+  const { root, dom } = mount(t, () => ({ ...empty, wifi_sources: sources }), {}, false, 'sources');
+  await tick();
+  const select = root.getElementById('wifi-select');
+  const choices = () => [...select.options].map(option => option.text);
+  const refresh = async list => { sources = list; poll(); await tick(); };
+  assert.deepEqual(choices(), ['wifi0 · Channels', 'wifi1 · Timing']);
+  select.value = 'Home Assistant:wifi1';
+  select.dispatchEvent(new dom.window.Event('change'));
+  select.focus();
+  await refresh([combined, { ...local, id: 'relay' }]);
+  assert.deepEqual(choices(), ['wifi0 · Home Assistant', 'wifi1 · Home Assistant · Radio timing', 'wifi0 · relay']);
+  assert.equal(select.value, 'Home Assistant:wifi1');
+  assert.equal(root.activeElement, select);
+  await refresh([{ ...local, interfaces: [channel, { ...channel, name: 'wifi2' }] }]);
+  assert.deepEqual(choices(), ['Choose a source', 'wifi0 · Home Assistant', 'wifi2 · Home Assistant']);
+  await refresh([combined]);
+  assert.equal(select.value, 'Home Assistant:wifi1');
+  assert.equal(root.getElementById('wifi-observer').textContent, 'Home Assistant / wifi1');
+  assert.deepEqual(choices(), ['wifi0 · Channels', 'wifi1 · Timing']);
+});
+
 test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };

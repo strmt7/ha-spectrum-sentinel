@@ -4277,12 +4277,17 @@
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
         : missing ? 'Selected source unavailable'
         : stale ? observed.label + ' · Stale' : observed?.label ?? '');
+      // The status above the picker already names the common source.
+      // Keep full labels when a missing selection removes that context.
+      const sharedSource = observers.length > 1 && observed &&
+        observers.every(item => item.name && item.sourceId === observed.sourceId);
       const options = observers.map(item => [
         item.key, [
-          item.option ?? item.label,
+          sharedSource ? item.name : item.option ?? item.label,
           item.state === 'stale' && 'Stale',
-          observers.length > 1 && item.radioTiming && 'Radio timing',
-          item.option && item.state === 'unavailable' && 'Access point list unavailable',
+          observers.length > 1 && item.radioTiming && (sharedSource ? 'Timing' : 'Radio timing'),
+          sharedSource && !item.radioTiming && item.channels.length > 0 && 'Channels',
+          item.option && item.state === 'unavailable' && (sharedSource ? 'List unavailable' : 'Access point list unavailable'),
         ].filter(Boolean).join(' · '),
       ]);
       if (missing) options.unshift(['', 'Choose a source']);
@@ -4301,7 +4306,7 @@
       this.$('wifi-airtime-bars').replaceChildren(...(airtime ? airtimeMarks(this.#fmt, airtime) : []));
       const timing = observed?.radioTiming;
       this.$('wifi-radio').hidden = !timing;
-      this.#text('wifi-radio-note', timing ? this.#fmt.num(timing.elapsed) + ' ms between checks. Times can overlap. Interfaces may share this radio.' : '');
+      this.#text('wifi-radio-note', timing ? this.#fmt.num(timing.elapsed) + ' ms between checks. Times can overlap and include other interfaces on this radio.' : '');
       this.$('wifi-radio-bars').replaceChildren(...(timing ? radioMarks(this.#fmt, timing) : []));
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;

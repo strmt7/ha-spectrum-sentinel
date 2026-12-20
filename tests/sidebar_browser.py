@@ -754,6 +754,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     return next('Missing focus or clipped whole-radio chart');
   if (secondary && root.querySelector('#wifi-observer').textContent !== 'Home Assistant / Radio 2')
     return next('Secondary timing shortcut selected the wrong adapter');
+  if (secondary) {
+    const picker = root.querySelector('#wifi-select');
+    const label = picker.selectedOptions[0].text;
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = getComputedStyle(picker).font;
+    if (label !== 'Radio 2 · Timing' || context.measureText(label).width + 48 > picker.clientWidth)
+      return next('Secondary radio label does not fit the source picker');
+  }
   next('ok');
 })().catch(err => next(String(err)));
 """
