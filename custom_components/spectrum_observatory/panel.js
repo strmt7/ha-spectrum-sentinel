@@ -1074,6 +1074,7 @@
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-band-help:not([open]) > :not(summary) { display: none; }
       #wifi-counts p, #wifi-band-help p { margin: 0 0 8px; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;

@@ -132,7 +132,8 @@ function verify() {
           !antennas.textContent.includes('2 of 3') || !antennas.textContent.includes('2 listed'))
         return fail('Wi-Fi antenna counts missing or clipped');
       const help = root.querySelector('#wifi-band-help summary');
-      if (!visible(help) || help.getBoundingClientRect().height < 44 || visible(root.querySelector('#wifi-comparison')))
+      if (!visible(help) || help.getBoundingClientRect().height < 44) return fail('Wi-Fi help target missing or too small');
+      if (help.parentElement.open || visible(root.querySelector('#wifi-comparison')))
         return fail('Wi-Fi help should start closed');
       help.click();
       const table = root.querySelector('#wifi-hardware-table');
@@ -143,7 +144,7 @@ function verify() {
           !table.textContent.includes('11 shared · 0 only on this radio') ||
           !table.textContent.includes('0 shared · 18 only on this radio')) return fail('Driver details do not fit');
       help.click();
-      if (visible(root.querySelector('#wifi-limit-guide'))) return fail('Wi-Fi help did not close');
+      if (help.parentElement.open || visible(root.querySelector('#wifi-limit-guide'))) return fail('Wi-Fi help did not close');
       const limits = [...table.querySelectorAll('li:last-child dl div')];
       const expected = [
         ['Can’t start transmissions', '8', ''],
