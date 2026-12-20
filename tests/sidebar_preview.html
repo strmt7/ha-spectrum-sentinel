@@ -129,6 +129,12 @@
         data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
       }
     }
+    if (mode === 'stale-wifi') {
+      data.wifi_sources = [...overview.wifi_sources, {
+        id: 'studio-upstairs', state: 'stale', backend: 'nl80211',
+        count: null, interfaces: [], measured_at: now - 61,
+      }];
+    }
     if (mode === 'partial-cache') {
       const [source] = overview.wifi_sources;
       const missing = { name: 'Radio 2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };

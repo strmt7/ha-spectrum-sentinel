@@ -574,6 +574,33 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 })().catch(err => next(String(err)));
 """
 
+WIFI_STALE = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('stale-wifi', true).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const link = get('wifi-stale-link');
+  if (link.hidden || !link.clientWidth || link.scrollWidth > link.clientWidth + 1 ||
+      get('overview-wifi-plot').dataset.kind !== 'channels' || !get('wifi-cache-link').hidden)
+    return next('Stale source hid the healthy Wi-Fi chart or counted as a cache failure');
+  link.click();
+  await frame();
+  get('wifi-select').scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  const status = get('wifi-empty');
+  if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio-upstairs' ||
+      !get('wifi-table').hidden || !get('wifi-radio').hidden || !get('wifi-survey').hidden ||
+      status.hidden || !status.textContent.includes('UTC') || status.scrollWidth > status.clientWidth + 1 ||
+      status.getBoundingClientRect().bottom > innerHeight || get('wifi-title').getBoundingClientRect().top < 40 ||
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+    return next('Stale Wi-Fi report has incorrect focus, retained measurements or clipped status');
+  next('ok');
+})().catch(err => next(String(err)));
+"""
+
 WIFI_REMOVAL = """
 const next = arguments[arguments.length - 1];
 const scenario = {};
@@ -1489,6 +1516,11 @@ def exercise(root, session, output):
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    result = post("/execute/async", {"script": WIFI_STALE, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-stale-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: stale Wi-Fi source beside a working adapter at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_REMOVAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

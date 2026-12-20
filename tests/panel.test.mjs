@@ -1384,6 +1384,88 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
   assert.match(root.querySelector('#wifi-survey').textContent, /busy time not reported.*-89/);
 });
 
+test('expired Wi-Fi sources stay distinct from removed interfaces and healthy caches', async t => {
+  const { poll } = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const relay = { ...local, id: 'studio', backend: 'nl80211', measured_at: empty.at - 60 };
+  const stale = { ...relay, state: 'stale', count: null, interfaces: [] };
+  const legacy = { ...stale, id: 'older', interfaces: [local.interfaces[0], { ...local.interfaces[0], name: 'wifi1' }] };
+  let sources = [local, relay];
+  const { root, dom, requests } = mount(t, () => ({ ...empty, wifi_sources: sources }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('wifi-select');
+  const refresh = async list => { sources = list; poll(); await tick(); };
+  select.value = 'studio:wifi0';
+  select.dispatchEvent(new dom.window.Event('change'));
+  select.focus();
+  await refresh([local, stale, legacy]);
+  assert.equal(root.activeElement, select);
+  assert.equal(select.value, 'studio');
+  assert.match(get('wifi-observer').textContent, /studio.*Stale/);
+  assert.match(get('wifi-empty').textContent, /Last report.*UTC/);
+  assert.ok(get('wifi-channel-viz').hidden && get('wifi-busy-viz').hidden);
+  assert.equal(get('overview-wifi').textContent, '2 access-point reports');
+  const link = get('wifi-stale-link');
+  assert.equal(link.textContent, 'Inspect 2 stale sources');
+  assert.ok(get('wifi-cache-link').hidden);
+  await refresh([local, { ...relay, interfaces: [{ ...relay.interfaces[0], name: 'wifi1' }] }]);
+  assert.equal(select.value, '');
+  assert.match(get('wifi-observer').textContent, /unavailable/);
+  await refresh([local, relay]);
+  assert.equal(select.value, 'studio:wifi0');
+  get('tab-overview').click();
+  await refresh([local, stale]);
+  assert.equal(link.textContent, 'Inspect 1 stale source');
+  const count = requests.length;
+  link.click();
+  assert.equal(root.activeElement.id, 'wifi-title');
+  assert.equal(select.value, 'studio');
+  assert.equal(requests.length, count);
+  await refresh([local, relay]);
+  assert.equal(select.value, 'studio:wifi0');
+  assert.equal(get('wifi-table').hidden, false);
+  get('tab-overview').click();
+  await refresh([local, stale]);
+  link.focus();
+  await refresh([local]);
+  assert.equal(root.activeElement.id, 'go-sources');
+  assert.ok(link.hidden);
+  assert.equal(link.dataset.observer, '');
+  assert.doesNotMatch(get('wifi-empty').textContent, /Last report/);
+});
+
+test('a source returning with several interfaces requires a choice and never claims an unknown time', async t => {
+  const { poll } = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const stale = { id: 'studio', state: 'stale', count: null, interfaces: [] };
+  let report = stale;
+  const { root, dom } = mount(t, () => ({ ...empty, wifi_sources: [local, report] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('wifi-stale-link').click();
+  const select = get('wifi-select');
+  for (const measured_at of [undefined, null, NaN, 1e15]) {
+    report = { ...stale, measured_at };
+    poll();
+    await tick();
+    assert.doesNotMatch(get('wifi-empty').textContent, /Last report|UTC|unknown|NaN/i);
+  }
+  report = { ...local, id: 'studio', interfaces: [
+    local.interfaces[0], { ...local.interfaces[0], name: 'wifi1' },
+  ] };
+  poll();
+  await tick();
+  assert.equal(select.value, '');
+  assert.match(get('wifi-observer').textContent, /Select an interface for studio/);
+  assert.match(get('wifi-empty').textContent, /several interfaces/);
+  assert.ok(get('wifi-table').hidden);
+  select.value = 'studio:wifi1';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('wifi-observer').textContent, 'studio / wifi1');
+  assert.equal(get('wifi-table').hidden, false);
+});
+
 test('a missing Wi-Fi selection never borrows another observer’s readings', async t => {
   const { poll } = controlTimers(t);
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };

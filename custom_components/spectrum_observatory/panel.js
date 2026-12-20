@@ -426,8 +426,8 @@
     ['outside_window', 'Rise outside the time window'],
     ['outside_band', 'Bin center outside the channel'],
   ]);
-  const utcStamp = at => Number.isFinite(at) && Math.abs(at) <= 8640000000000
-    ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : 'Time unknown';
+  const utcStamp = (at, fallback = 'Time unknown') => Number.isFinite(at) && Math.abs(at) <= 8640000000000
+    ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : fallback;
   const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
@@ -726,7 +726,7 @@
       #radio-preview small { color: var(--muted); line-height: 1.4; font-size: .85rem; text-wrap: pretty; }
       #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
       #radio-preview span { max-width: 100%; }
-      #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       .scanner-details { display: grid; gap: .35rem; margin-top: .35rem; text-wrap: pretty; }
@@ -860,7 +860,7 @@
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>Inspect radio timing</button><button id="wifi-cache-link" type="button" hidden></button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span><button id="wifi-radio-link" type="button" hidden>Inspect radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble">Waiting for an update</span><button id="ble-activity-link" type="button" hidden>Inspect scanner activity</button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>Inspect mesh limit</button><button id="mesh-unavailable-link" type="button" hidden>Inspect unavailable cache</button><button id="mesh-entry-link" type="button" hidden>Inspect unloaded entries</button></dd></div>
             </dl>
@@ -1297,8 +1297,10 @@
   function wifiObservers(sources) {
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
       key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
-      ...iface, backend: node.backend, state: node.state === 'stale' ? 'stale' : iface.state,
-    })) : [{ key: node.id, label: node.id, state: node.state, backend: node.backend, channels: [] }]);
+      ...iface, sourceId: node.id, measuredAt: node.measured_at, backend: node.backend,
+      state: node.state === 'stale' ? 'stale' : iface.state,
+    })) : [{ key: node.id, sourceId: node.id, label: node.id, state: node.state,
+      measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
       const survey = ['fresh', 'waiting', 'unavailable'].includes(observed?.state) && observed.survey?.length === 1 ? observed.survey[0] : undefined;
       const measuredBusy = wifiBusy(survey);
@@ -1316,6 +1318,11 @@
     // Only interfaces report individual cache failures. An unavailable source
     // with no interface list cannot tell us how many adapters were affected.
     const unavailableCaches = adapters.filter(item => item.name && item.state === 'unavailable');
+    // Older snapshots can retain several interface rows for one expired source.
+    const staleSources = new Map();
+    for (const item of adapters) {
+      if (item.state === 'stale' && !staleSources.has(item.sourceId)) staleSources.set(item.sourceId, item);
+    }
     const busy = adapters.find(item => item.measuredBusy);
     const noise = adapters.find(item => item.noiseLabel);
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
@@ -1323,7 +1330,26 @@
     const radioSource = adapters.find(item => item.radioTiming);
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource
       ?? adapters.find(item => item.state === 'fresh');
-    return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches };
+    return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches,
+      staleCount: staleSources.size, firstStale: staleSources.values().next().value };
+  }
+
+  function wifiInspection({ adapters, primary }, selection) {
+    if (!selection) return { observed: primary ?? adapters[0] };
+    const exact = adapters.find(item => item.key === selection);
+    if (exact) return { observed: exact };
+
+    // Expiry removes interface rows. Keep the interface pin while displaying
+    // the parent status. Source IDs cannot contain the colon delimiter.
+    const parent = adapters.find(item => !item.name && item.state === 'stale' &&
+      selection.startsWith(item.sourceId + ':'));
+    if (parent) return { observed: parent };
+
+    // A source selected while empty has no interface pin yet. Only resolve
+    // that selection automatically if there is exactly one possible match.
+    const returned = adapters.filter(item => item.sourceId === selection);
+    if (returned.length === 1) return { observed: returned[0], pin: returned[0].key };
+    return { chooseInterface: returned.length > 1 };
   }
 
   function relativeSignal(row) {
@@ -1851,7 +1877,7 @@
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
-      for (const id of ['wifi-cache-link', 'wifi-radio-link']) {
+      for (const id of ['wifi-cache-link', 'wifi-radio-link', 'wifi-stale-link']) {
         this.$(id).addEventListener('click', event => {
           const key = event.currentTarget.dataset.observer;
           if (key) this.#inspectWifi(key);
@@ -2515,6 +2541,9 @@
       const missing = online ? model.observers.unavailableCaches : [];
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
       this.#text('wifi-cache-link', missing.length ? `Inspect ${num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
+      const staleCount = online ? model.observers.staleCount : 0;
+      this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
+      this.#text('wifi-stale-link', staleCount ? 'Inspect ' + num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const stopped = scanners.stopped ? ' · ' + scanners.stopped : '';
       this.#text('overview-ble', online ? bleMessage + (scanners.selection ?? '') + stopped : 'Unavailable');
@@ -2527,6 +2556,7 @@
       for (const [id, visible] of [
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
+        ['wifi-stale-link', staleCount > 0],
         ['wifi-radio-link', Boolean(otherRadio)],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
@@ -2579,19 +2609,21 @@
       }));
     }
 
-    #wifi({ adapters: observers, primary } = wifiObservers(this.#data?.wifi_sources ?? [])) {
-      // Overview follows coverage. An explicit inspection stays on its source,
-      // including when another observer has an interface with the same name.
-      const observed = this.#wifiSelection
-        ? observers.find(item => item.key === this.#wifiSelection)
-        : primary ?? observers[0];
+    #wifi(model = wifiObservers(this.#data?.wifi_sources ?? [])) {
+      const observers = model.adapters;
+      const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
+      if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = !observers.length;
       this.$('wifi-observer').hidden = !observers.length;
-      this.#text('wifi-observer', missing ? 'Selected observer unavailable' : observed?.label ?? '');
+      const stale = observed?.state === 'stale';
+      this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
+        : missing ? 'Selected observer unavailable'
+        : stale ? observed.label + ' · Stale' : observed?.label ?? '');
       const options = observers.map(item => [
         item.key, [
           item.option ?? item.label,
+          item.state === 'stale' && 'Stale',
           observers.length > 1 && item.radioTiming && 'Radio timing',
           item.option && item.state === 'unavailable' && 'Cache unavailable',
         ].filter(Boolean).join(' · '),
@@ -2620,7 +2652,10 @@
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-table').hidden = !rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);
-      const cacheMessage = missing ? 'Choose another observer or wait for the selected one to return.'
+      const stamp = stale ? utcStamp(observed.measuredAt, '') : '';
+      const cacheMessage = stale ? 'Stale Wi-Fi data. ' + (stamp ? 'Last report ' + stamp + '. ' : '') + 'Waiting for a new report.'
+        : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
+        : missing ? 'Choose another observer or wait for the selected one to return.'
         : observed?.state === 'waiting' ? 'No fresh cached access-point data yet. Home Assistant reads existing results without starting a scan.'
         : observed?.state === 'fresh' ? 'This cache report has no access-point counts by channel.'
         : observed?.name && observed.state === 'unavailable'

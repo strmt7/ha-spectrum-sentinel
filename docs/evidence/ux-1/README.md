@@ -172,6 +172,19 @@ receipts](live-recovery-receipts.json) and [focus guidance](wifi-route-receipts.
 These checks cover keyboard operation and the status element. Screen reader
 announcements and first-use behavior still require observation.
 
+Core removes the interface list from an expired report. The dashboard
+still has the source ID and last timestamp. Overview counts each stale
+source once, even with older reports that retain several interfaces.
+The shortcut opens the first stale source and the menu marks all stale
+entries. The last report time is informational. Core controls expiry.
+
+A stale parent status never replaces a saved interface choice. A source
+selected while it has no interfaces can resolve to its sole returning
+interface. If several appear together, the menu asks for a choice.
+The DOM tests exercise both cases, invalid timestamps, missing interfaces
+and focus after recovery. The hosted narrow-screen fixture checks a
+healthy chart alongside a stale relay and a readable UTC timestamp.
+
 When an interface reports an unavailable access-point cache, the Wi-Fi
 summary links to the first affected observer. The menu marks every
 affected option. A survey from the same interface can still provide

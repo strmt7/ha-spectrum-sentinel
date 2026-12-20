@@ -36,6 +36,11 @@ If your selected Wi-Fi observer disappears, **Radio sources** clears its
 readings. Choose another observer or wait for the same source and interface
 name to return. **Overview** continues to show available readings.
 
+**Inspect stale sources** opens the first expired Wi-Fi report. The last
+report time appears in UTC when available. If you were already inspecting
+an interface, its selection survives expiry. If you selected a source while
+it was stale, choose an interface when several return together.
+
 **Live spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded
 measurements. **Events** explains recent changes and offers an evidence export.
