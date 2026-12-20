@@ -652,6 +652,8 @@ const get = id => root.getElementById(id);
   const buttons = [...get('wifi-count-rows').children];
   if (!get('wifi-counts').open || buttons.length !== 2 ||
       !get('signal-detail').textContent.includes('same access point') ||
+      get('wifi-count-host').textContent !== 'Home Assistant' ||
+      buttons.some((button, i) => button.firstElementChild.textContent !== 'Radio ' + (i + 1)) ||
       buttons.reduce((total, b) => total + Number(b.lastElementChild.textContent), 0) !==
         parseInt(get('overview-wifi').textContent, 10)) return next('Inconsistent Wi-Fi totals');
   buttons[1].focus();
@@ -1831,7 +1833,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   range.selectNodeContents(rssi.firstChild);
   if (rssi.firstChild.textContent !== 'Cached RSSI -64 dBm' || range.getClientRects().length !== 1 ||
       range.getBoundingClientRect().right > counts[1].getBoundingClientRect().left ||
-      root.querySelector('#overview-wifi').textContent !== 'No access-point reports') return next('Ambiguous Wi-Fi reading');
+      root.querySelector('#overview-wifi').textContent !== 'No saved Wi-Fi results') return next('Ambiguous Wi-Fi reading');
   action.focus();
   preview.closest('section').scrollIntoView({block:'center',behavior:'instant'});
   await frame();
@@ -2847,7 +2849,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const info = item.querySelector('details > div');
           const box = info.getBoundingClientRect();
           if (root.activeElement !== summary) return 'focus left the channel';
-          if (!summary.getAttribute('aria-label')?.includes('11 access points')) return 'missing count label';
+          if (!summary.getAttribute('aria-label')?.includes('11 results')) return 'missing count label';
           const channel = root.querySelectorAll('#wifi-channel-bars summary')[2].firstElementChild;
           if (channel.clientHeight > parseFloat(getComputedStyle(channel).lineHeight) + 1)
             return 'channel number wrapped';

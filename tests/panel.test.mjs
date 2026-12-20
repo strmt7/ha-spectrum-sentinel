@@ -545,7 +545,7 @@ test('overview leads with observed channels, never with a missing spectrum recei
   assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts addresses seen in the last minute/);
   const plot = root.querySelector('#overview-wifi-plot');
   assert.equal(plot.hidden, false);
-  assert.match(plot.textContent, /Access points by channel.*Channel 1.*2 access points/s);
+  assert.match(plot.textContent, /Wi-Fi results by channel.*Channel 1.*2 results/s);
   assert.equal(plot.querySelector('meter').value, 2);
   assert.equal(plot.querySelectorAll('img').length, 0);
   assert.equal(requests.length, 1);
@@ -730,7 +730,7 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   assert.match(get('signal-status').textContent, /Cached diagnostics/);
   assert.match(get('signal-detail').textContent, /Home Assistant saved these reports/);
   assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
-  assert.equal(get('overview-wifi').textContent, 'No access-point reports');
+  assert.equal(get('overview-wifi').textContent, 'No saved Wi-Fi results');
   assert.deepEqual([...get('mesh-preview').lastElementChild.querySelectorAll('span')].map(el => el.textContent),
     ['Channel 6', 'Cached RSSI -64 dBm']);
   assert.equal(get('trend-empty').hidden, true);
@@ -1782,6 +1782,30 @@ test('Wi-Fi results reconcile by adapter and open the exact source even after re
   assert.equal(get('overview-wifi').textContent, '8 saved Wi-Fi results');
 });
 
+test('Wi-Fi comparisons distinguish matching interface names on different hosts', async t => {
+  const timers = controlTimers(t);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const remote = { ...local, id: 'kitchen' };
+  const snapshot = { ...empty, wifi_sources: [local, remote] };
+  const { root } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  const details = get('wifi-counts');
+  details.open = true;
+  const list = get('wifi-count-rows');
+  assert.ok(get('wifi-count-host').hidden);
+  assert.deepEqual(Array.from(list.children, button => button.firstElementChild.textContent),
+    ['Home Assistant / wifi0', 'kitchen / wifi0']);
+  list.lastElementChild.click();
+  assert.equal(get('wifi-select').value, 'kitchen:wifi0');
+  get('tab-overview').click();
+  remote.state = 'stale';
+  await timers.advance(1);
+  assert.ok(details.hidden);
+  assert.equal(list.childElementCount, 0);
+  assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
+});
+
 test('Overview links only current cache failures and keeps separate surveys and healthy channels', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const lost = { name: 'radio-2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
@@ -2472,7 +2496,7 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   root.querySelector('#go-sources').click();
   const plot = root.querySelector('#wifi-channel-viz');
   assert.equal(plot.hidden, false);
-  assert.match(plot.querySelector('summary').getAttribute('aria-label'), /2\.4 GHz.*Channel 1.*2 access points/s);
+  assert.match(plot.querySelector('summary').getAttribute('aria-label'), /2\.4 GHz.*Channel 1.*2 results/s);
   assert.equal(plot.querySelector('.bar-detail').textContent, '2');
   assert.equal(plot.querySelector('meter').value, 2);
   assert.equal(root.querySelector('#wifi-busy-meter').value, 23.2);
@@ -2657,7 +2681,7 @@ test('Overview leads with available Wi-Fi readings until activity history arrive
   const update = async () => { get('refresh').click(); await tick(); };
   await tick();
   const plot = get('overview-wifi-plot');
-  assert.equal(get('trend-title').textContent, 'Access points by channel');
+  assert.equal(get('trend-title').textContent, 'Wi-Fi results by channel');
   assert.equal(plot.getAttribute('aria-labelledby'), 'trend-title');
   assert.equal(get('overview-wifi-title').hidden, true);
   assert.equal(get('trend-empty').hidden, false);

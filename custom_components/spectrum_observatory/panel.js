@@ -1283,7 +1283,8 @@
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
-                  <p>Two sources can see the same access point. Both results count.</p>
+                  <p>If two sources see the same access point, both results count.</p>
+                  <strong id="wifi-count-host" hidden></strong>
                   <div id="wifi-count-rows"></div>
                 </details>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
@@ -1408,12 +1409,12 @@
           </figure>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
-            <figcaption><div><h3 id="wifi-channel-chart-title">Access points by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
+            <figcaption><div><h3 id="wifi-channel-chart-title">Wi-Fi results by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
             <ul id="wifi-channel-bars" class="bar-list"></ul>
           </figure>
           <p id="wifi-scale" class="muted" hidden>Higher scores mean stronger signals. Compare scores only if they come from the same adapter.</p>
           <div class="scroller" id="wifi-table" role="region" tabindex="0" aria-label="Wi-Fi signal by channel" hidden>
-            <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Access points</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
+            <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Results</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
@@ -1703,7 +1704,7 @@
     (row.channel == null ? fmt.fine(row.frequency_mhz) + ' MHz' : 'Channel ' + row.channel);
   const channelMeter = (fmt, row, maximum) => meterRow(
     channelName(fmt, row),
-    row.count, maximum, `${fmt.num(row.count)} ${row.count === 1 ? 'access point' : 'access points'}`,
+    row.count, maximum, `${fmt.num(row.count)} ${row.count === 1 ? 'result' : 'results'}`,
   );
   function wifiBusy(fmt, survey) {
     const rate = survey?.busy_pct;
@@ -1906,7 +1907,7 @@
     if (adapters.length < 2) return [];
     const remaining = new Map(sources.map(node => [node.id, node.count]));
     const rows = [];
-    for (const { key, sourceId, label, channels } of adapters) {
+    for (const { key, sourceId, label, name, channels } of adapters) {
       if (!remaining.has(sourceId) || !channels.length) continue;
       let count = 0;
       for (const row of channels) {
@@ -1914,7 +1915,7 @@
         count += row.count;
       }
       remaining.set(sourceId, remaining.get(sourceId) - count);
-      rows.push({ key, label, count });
+      rows.push({ key, sourceId, label, name, count });
     }
     return [...remaining.values()].every(value => value === 0) ? rows : [];
   }
@@ -1971,7 +1972,7 @@
       return value;
     };
     const { split, values } = channelSignals(fmt, row);
-    const total = cell('Access points', fmt.num(row.count));
+    const total = cell('Results', fmt.num(row.count));
     if (split) {
       const note = element('div', split);
       note.className = 'muted';
@@ -3806,6 +3807,10 @@
       const details = this.$('wifi-counts');
       const list = this.$('wifi-count-rows');
       const focused = this.shadowRoot.activeElement;
+      const host = rows.length > 1 && rows.every(row => row.name && row.sourceId === rows[0].sourceId)
+        ? rows[0].sourceId : '';
+      this.#text('wifi-count-host', host);
+      this.$('wifi-count-host').hidden = !host;
       if (rows.length < 2) {
         if (details.contains(focused)) this.$('go-sources').focus({ preventScroll: true });
         details.hidden = true;
@@ -3818,14 +3823,15 @@
       this.#text('wifi-count-title', 'Compare ' + this.#fmt.num(rows.length) + ' sources');
       const hadFocus = list.contains(focused);
       const existing = new Map(Array.from(list.children, button => [button.value, button]));
-      for (const [index, { key, label, count }] of rows.entries()) {
+      for (const [index, { key, label, name, count }] of rows.entries()) {
+        const heading = host ? name : label;
         const button = existing.get(key) ?? element('button', '');
         existing.delete(key);
         button.type = 'button';
         button.value = key;
         const value = this.#fmt.num(count);
-        if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== label) {
-          button.replaceChildren(element('span', label), element('strong', value));
+        if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== heading) {
+          button.replaceChildren(element('span', heading), element('strong', value));
           button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
         }
         if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
@@ -3972,7 +3978,7 @@
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
-        : mesh.some(row => row.family === 'matter_wifi') ? 'No access-point reports'
+        : mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results'
         : cache === 'no_recent' ? 'No recent saved results'
         : cache === 'waiting' ? 'Waiting for first check'
         : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
@@ -4147,16 +4153,16 @@
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : missing ? 'Choose another source or wait for this one to return.'
         : observed?.state === 'waiting' ? 'No recent Wi-Fi results.' + (method ? '' : ' Home Assistant waits for updates without starting a scan.')
-        : observed?.state === 'fresh' ? 'This report doesn’t say how many access points are on each channel.'
+        : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'
         : observed?.name && observed.state === 'unavailable'
           ? 'No saved list of nearby access points.'
-        : observed ? `${stateName(observed.state)}. No current cached access-point data.`
+        : observed ? `${stateName(observed.state)}. No recent Wi-Fi results.`
         : 'No Wi-Fi results yet. Check Nearby Wi-Fi in Settings and make sure Home Assistant can see your adapter.';
       this.#text('wifi-empty', cacheMessage);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
       const top = observed?.top ?? [];
-      this.#text('wifi-channel-chart-note', (rows.length > 12 ? 'Showing the 12 channels with the most access points. The table lists them all. ' : '') +
-        'Expand a channel to see signal strength.');
+      this.#text('wifi-channel-chart-note', (rows.length > 12 ? 'Showing the 12 channels with the most results. The table lists them all. ' : '') +
+        'One access point can broadcast several network names. Expand a channel to see signal strength.');
       this.#channelBars(observed?.key, top);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.$('wifi-rows').replaceChildren(...rows.map(row => wifiChannelRow(this.#fmt, row)));
@@ -4249,8 +4255,8 @@
       let kind = '', title = '', note = '', marks = [];
       if (channels.length) {
         kind = 'channels';
-        title = 'Access points by channel';
-        note = `${observer.label} · ${channels.length > 3 ? 'Three channels with the most access points.' : 'From saved scan results.'}`;
+        title = 'Wi-Fi results by channel';
+        note = `${observer.label} · ${channels.length > 3 ? 'Three channels with the most results.' : 'From saved scan results.'}`;
         marks = channels.slice(0, 3).map(row => channelMeter(this.#fmt, row, channels[0].count));
       } else if (survey) {
         kind = 'busy';
