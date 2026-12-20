@@ -517,6 +517,14 @@
       .strip[data-tone='warning'] strong::before { background: var(--alert); }
       #signal-detail, #as-of { font-size: .83rem; }
       #signal-detail { margin-top: 2px; overflow-wrap: anywhere; }
+      :host([data-restricted]) { min-height: 100vh; min-height: 100dvh; }
+      :host([data-restricted]) .strip {
+        display: block; max-width: 32rem; margin: clamp(24px, 12vh, 112px) auto 0;
+        padding: 18px 12px; text-align: center; text-wrap: balance;
+      }
+      :host([data-restricted]) #signal-status { font-size: 1.15rem; line-height: 1.3; }
+      :host([data-restricted]) #signal-status::before { display: none; }
+      :host([data-restricted]) #signal-detail { margin-top: 14px; font-size: .94rem; }
       #receiver-actions, .receiver-watch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
       #receiver-absent { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       #receiver-actions:empty { display: none; }
@@ -2522,6 +2530,7 @@
         for (const id of ['workspaces', 'workspace-body', 'refresh', 'settings-link']) {
           this.$(id).hidden = !viewer;
         }
+        this.toggleAttribute('data-restricted', !viewer);
         if (moveToStatus) status.focus();
         if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
       }
@@ -2704,7 +2713,7 @@
         this.#text('signal-status', 'Administrator access required');
         this.#text('trend-empty-title', 'Activity is hidden');
         this.#text('trend-empty-detail', 'Only Home Assistant administrators can view these readings.');
-        this.#text('signal-detail', 'Sign in with a Home Assistant administrator account to view readings and events.');
+        this.#text('signal-detail', 'To see readings and events, switch to an administrator account in Home Assistant.');
         for (const id of ['rf-empty', 'sweep-empty', 'rises-empty']) this.#text(id, 'Administrator access required');
         return;
       }

@@ -1014,7 +1014,8 @@ tabs with a single sign-in message. Following the [W3C guidance on keyboard
 focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/),
 focus moves from a disappearing control to that message. Restoring access
 returns focus to the selected tab if the message still has focus. Browser
-checks cover Events and Refresh at 320 and 1360 CSS pixels.
+checks cover Events and Refresh at 320 and 1360 CSS pixels, including
+full viewport coverage and clearance around the keyboard focus outline.
 
 On
 Overview, use the activity slider and **Show latest** to compare samples.

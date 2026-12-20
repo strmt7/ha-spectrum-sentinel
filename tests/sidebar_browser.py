@@ -903,11 +903,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const box = status.getBoundingClientRect();
   if (root.activeElement !== status || !status.textContent.includes('Administrator') ||
       box.top < 0 || box.bottom > innerHeight || box.right > innerWidth ||
+      panel.getBoundingClientRect().bottom < innerHeight ||
+      get('signal-detail').getBoundingClientRect().top - box.bottom < 8 ||
       ['refresh','settings-link','workspaces','page-events','readings'].some(id => get(id).getClientRects().length))
     throw Error('Access message or focus missing');
   panel.hass = admin;
   await frame();
-  if (root.activeElement !== get('tab-events') || !get('page-events').getClientRects().length)
+  if (panel.hasAttribute('data-restricted') || root.activeElement !== get('tab-events') ||
+      !get('page-events').getClientRects().length)
     throw Error('Failed to restore Events');
   get('refresh').focus();
   panel.hass = guest;
