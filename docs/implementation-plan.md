@@ -1252,7 +1252,9 @@ when a report replaces a shortcut. Survey times include dates and
 [UTC offsets](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#timezonename)
 when the visible measurements cross a local day or offset boundary, or
 when the current check is on the other side of one. The cursor and
-keyboard readout use the same clock as the selected range.
+keyboard readout use the same clock as the selected range. On phones the
+survey source, measurement period and age each start on a separate line.
+**Full span** includes gaps. **Measured** counts only the covered bandwidth.
 [Live receiver recovery](evidence/ux-1/README.md#live-receiver-recovery)
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.

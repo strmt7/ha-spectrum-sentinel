@@ -1957,6 +1957,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (newest?.textContent !== 'Newest sample 4 s ago') throw Error('Survey age missing');
   ageRange.selectNodeContents(newest);
   if (ageRange.getClientRects().length !== 1) throw Error('Survey sample age split across lines');
+  if (!desktop) {
+    const lines = [...get('time').children];
+    if (lines.length !== 3 || lines.some((line, i) => i &&
+        line.getBoundingClientRect().top < lines[i - 1].getBoundingClientRect().bottom - 1))
+      throw Error('Survey source, time and age need separate lines');
+    if (get('peak').offsetTop !== get('bins').offsetTop)
+      throw Error('Survey peak and bin count need a shared row');
+  }
   for (const id of ['peak', 'reading', 'range']) {
     const units = get(id).querySelectorAll('span');
     if (units.length < 2 || [...units].some(unit => {

@@ -893,6 +893,7 @@
       .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
       .sweep-pickers select { width: 100%; max-width: 23ch; }
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: .88rem; margin-bottom: 8px; overflow-wrap: anywhere; }
+      #sweep-time { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
       #sweep-time span, #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: .86rem; }
@@ -1143,8 +1144,11 @@
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
         .reading output { text-align: start; }
-        #sweep-body .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-        #sweep-body .metrics > div:nth-child(3) { grid-column: 1 / -1; }
+        #sweep-time { display: grid; grid-template-columns: minmax(0, 1fr); }
+        #sweep-body .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+        #sweep-body .metrics > div { grid-column: span 3; min-width: 0; }
+        #sweep-body .metrics > div:nth-child(3) { grid-column: span 4; }
+        #sweep-body .metrics > div:nth-child(4) { grid-column: span 2; }
         #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
@@ -1309,7 +1313,7 @@
           <button id="sweep-newest" type="button" hidden>Follow newest</button>
         </div>
         <div id="sweep-body" hidden>
-          <dl class="metrics numeric"><div><dt>Measured bandwidth</dt><dd id="sweep-width">—</dd></div><div><dt>Span with gaps</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
+          <dl class="metrics numeric"><div><dt>Measured</dt><dd id="sweep-width">—</dd></div><div><dt>Full span</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
           <figure>
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
@@ -4749,7 +4753,9 @@
       this.#text('sweep-coverage', coverage);
       const clock = this.#fmt.surveyClock(first, last, this.#data.at);
       const period = first === last ? clock(last) : `${clock(first)} to ${clock(last)}`;
-      measurementText(this.$('sweep-time'), `${view.id} · ${surveyName(view.backend)} · Measured ${period} · ${age(last, this.#data.at, 'Newest sample')}`);
+      measurementText(this.$('sweep-time'), [
+        `${view.id} · ${surveyName(view.backend)}`, 'Measured ' + period, age(last, this.#data.at, 'Newest sample'),
+      ].join('\n'), '\n');
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
       if (anchor) {
