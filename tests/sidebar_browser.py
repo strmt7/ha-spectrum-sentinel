@@ -1921,10 +1921,15 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     return next('Airtime shortcut lost its adapter or focus');
   const context = document.createElement('canvas').getContext('2d');
   context.font = getComputedStyle(picker).font;
-  if (picker.selectedOptions[0].text !== 'Radio 1 · Airtime' ||
-      [...picker.options].some(option => context.measureText(option.text).width + 48 > picker.clientWidth) ||
-      !root.querySelector('#wifi-empty').textContent.includes('No saved list'))
-    return next('Missing channel measurement label, clipped choice or lost access point status');
+  if (picker.selectedOptions[0].text !== 'Radio 1 · Airtime')
+    return next('Missing airtime label: ' + picker.selectedOptions[0].text);
+  for (const option of picker.options) {
+    const required = context.measureText(option.text).width + 48;
+    if (required > picker.clientWidth)
+      return next(option.text + ' needs ' + required + 'px, picker has ' + picker.clientWidth + 'px');
+  }
+  if (!root.querySelector('#wifi-empty').textContent.includes('No saved list'))
+    return next('Lost access point list status');
   const plot = root.querySelector('#wifi-airtime');
   plot.scrollIntoView({block:'center', behavior:'instant'});
   await frame();

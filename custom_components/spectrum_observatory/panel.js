@@ -1194,6 +1194,7 @@
         #coverage-rows .scanner-row td:nth-child(2)::before { position: static; display: block; }
       }
       @container (max-width: 450px) {
+        #wifi-control, #wifi-select { width: 100%; }
         .app-inner { flex-wrap: nowrap; gap: 5px 8px; }
         .app-inner strong { font-size: .92rem; overflow-wrap: anywhere; }
         .app-actions { flex: none; gap: 2px; }
