@@ -655,7 +655,8 @@ uses the local driver's radio number to open the matching inventory and
 clear old filters. Synthetic native and iw tests cover missing and
 duplicate identities, shared radios and relay isolation. Core checks
 rotation and the browser exercise opens a different number from the
-interface suffix by keyboard.
+interface suffix by keyboard. The return path lists matching local
+interfaces, flags partial updates and opens the chosen interface by keyboard.
 
 **Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
 narrows the band chart, stream tables, limits and antenna counts together.

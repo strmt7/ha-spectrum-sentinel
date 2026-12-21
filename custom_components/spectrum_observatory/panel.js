@@ -1139,6 +1139,9 @@
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
       #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
       #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
+      #wifi-interfaces { margin-top: 14px; }
+      #wifi-interface-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
+      #wifi-interface-list button { min-height: 44px; max-width: 100%; color: var(--wave); overflow-wrap: anywhere; }
       #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
@@ -1748,6 +1751,11 @@
               <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             </div>
             <p id="wifi-phy-status" class="muted subtle" role="status" hidden></p>
+            <div id="wifi-interfaces" role="group" aria-labelledby="wifi-interface-label" hidden>
+              <strong id="wifi-interface-label">Local interfaces</strong>
+              <div id="wifi-interface-list"></div>
+              <p id="wifi-interface-note" class="muted subtle" hidden></p>
+            </div>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
                 <span id="wifi-band-key"></span></figcaption>
@@ -2241,7 +2249,7 @@
     }
   }
 
-  function orderBandRows(list, items) {
+  function orderWifiRows(list, items) {
     const keep = new Set(items);
     for (const child of [...list.children]) if (!keep.has(child)) child.remove();
     items.forEach((item, index) => {
@@ -3875,6 +3883,8 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
+    #localWifiInterfaces = [];
+    #wifiInterfaceTotal;
     #wifiRows = new Map();
     #risesKey;
     #evidenceViewer;
@@ -4089,6 +4099,10 @@
         this.#wifiPhy = currentTarget.dataset.phy;
         this.#wifiBands(this.#data.wifi_hardware);
         this.#inspectSource('wifi-hardware-title');
+      });
+      this.$('wifi-interface-list').addEventListener('click', event => {
+        const button = event.target.closest('button[data-observer]');
+        if (button && event.currentTarget.contains(button)) this.#inspectWifi(button.dataset.observer);
       });
       this.$('wifi-phy-filter').addEventListener('change', event => {
         if (!this.#data?.wifi_hardware) return;
@@ -4551,6 +4565,7 @@
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
+      const interfaceFocus = hadVisibleFocus && this.$('wifi-interface-list').contains(focused);
       const streamFocus = hadVisibleFocus && this.$('wifi-hardware-rows').contains(focused);
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
@@ -4636,11 +4651,11 @@
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
-      if (streamFocus && (!current || current === focused) && online) {
+      if ((streamFocus || interfaceFocus) && (!current || current === focused) && online) {
         const target = focused.isConnected ? focused
           : this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
         if (!target.closest('[hidden]')) {
-          if (current !== target) target.focus({ preventScroll: true });
+          if (current !== target) target.focus({ preventScroll: !interfaceFocus || target === focused });
           if (streamVisible && (target !== focused || !streamControlVisible(target, this.$('wifi-hardware-table')))) {
             target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
           }
@@ -5414,21 +5429,61 @@
       this.#text('wifi-survey-issue', issue);
     }
 
-    #wifiRadioShortcut(observed, observers) {
-      const button = this.$('wifi-view-phy');
+    #wifiRadioShortcut(observed, model) {
       const hardware = this.#data?.wifi_hardware;
+      const local = model.adapters.filter(row => row.sourceId === 'Home Assistant' && row.name);
+      this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
+      this.#localWifiInterfaces = local.filter(row =>
+        ['iw', 'nl80211'].includes(row.backend) &&
+        ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
+        boundedInt(row.local_phy, 0, 0xffffffff) &&
+        model.adapters.filter(other => other.key === row.key).length === 1);
+      const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
-      const linked = observed?.sourceId === 'Home Assistant' && observed.name &&
-        ['iw', 'nl80211'].includes(observed.backend) &&
-        ['fresh', 'waiting', 'unavailable'].includes(observed.state) &&
-        boundedInt(phy, 0, 0xffffffff) &&
-        observers.filter(row => row.key === observed.key).length === 1 &&
+      const linked = this.#localWifiInterfaces.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
           antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)));
+      if (linked && this.shadowRoot.activeElement === button &&
+          (button.dataset.phy !== String(phy) || button.dataset.observer !== observed.key)) {
+        this.$('wifi-title').focus();
+      }
       button.hidden = !linked;
-      if (linked) button.dataset.phy = String(phy);
-      else delete button.dataset.phy;
+      if (linked) {
+        button.dataset.phy = String(phy);
+        button.dataset.observer = observed.key;
+      } else {
+        delete button.dataset.phy;
+        delete button.dataset.observer;
+      }
       this.#text('wifi-view-phy', linked ? 'View Radio ' + phy : '');
+    }
+
+    #wifiInterfaceButtons(ids) {
+      const list = this.$('wifi-interface-list');
+      const previous = [...list.children];
+      const buttons = [];
+      for (const row of this.#localWifiInterfaces) {
+        const phy = String(row.local_phy);
+        if (!ids.has(phy) || (this.#wifiPhy && phy !== this.#wifiPhy)) continue;
+        const button = previous.find(item => item.dataset.observer === row.key && item.dataset.phy === phy)
+          ?? document.createElement('button');
+        button.type = 'button';
+        button.dataset.observer = row.key;
+        button.dataset.phy = phy;
+        button.setAttribute('aria-controls', 'wifi-select wifi-title');
+        const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Radio ' + phy;
+        button.setAttribute('aria-label', 'Open Wi-Fi channels for ' + label);
+        if (button.textContent !== label) button.textContent = label;
+        buttons.push(button);
+      }
+      orderWifiRows(list, buttons);
+      const total = this.#wifiInterfaceTotal;
+      const partial = total && this.#localWifiInterfaces.some(row => ids.has(String(row.local_phy)));
+      this.$('wifi-interfaces').hidden = !buttons.length && !partial;
+      this.$('wifi-interface-note').hidden = !partial;
+      this.#text('wifi-interface-note', partial
+        ? (buttons.length ? '' : 'None listed for this radio. ') + 'This update covers 4 of ' + total + ' local interfaces.'
+        : '');
     }
 
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {
@@ -5459,7 +5514,7 @@
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
-      this.#wifiRadioShortcut(observed, observers);
+      this.#wifiRadioShortcut(observed, model);
       this.#wifiSettings(observed);
       this.#wifiSurvey(observed);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
@@ -5844,6 +5899,7 @@
       else if (this.#wifiPhy && !antennas.length && antennaData.length) note = `Radio ${this.#wifiPhy} didn’t report antenna counts.`;
       this.#text('wifi-phy-status', note);
       this.$('wifi-phy-status').hidden = !note;
+      this.#wifiInterfaceButtons(ids);
       this.#wifiAntennas(antennas);
       return selected;
     }
@@ -5930,7 +5986,7 @@
         if (key) next.set(key, row);
         return row;
       });
-      orderBandRows(this.$('wifi-hardware-rows'), rows.map(row => row.item));
+      orderWifiRows(this.$('wifi-hardware-rows'), rows.map(row => row.item));
       this.#wifiRows = next;
       const hasLimits = rows.some(row => row.hasLimits);
       this.$('wifi-count-missing').hidden = !rows.some(row => row.missingCount);

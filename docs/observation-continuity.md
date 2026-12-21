@@ -796,6 +796,15 @@ interface called `radio-17` can belong to **Radio 8**. The first
 number is an interface index. The second identifies the physical
 radio in Linux. Several interfaces can share one radio.
 
+Under **Local interfaces**, choose an interface to see its channel
+readings. The radio filter narrows this list. The band filter only
+changes the frequency comparison. If Home Assistant checks four of
+six interfaces in one update, the count refers to the whole host.
+Another interface on this radio may appear in the next update.
+Opening a reading uses the current report without querying the driver.
+If the focused interface disappears or moves to another radio, focus
+returns to the radio heading.
+
 Home Assistant adds the optional `local_phy` number to a local interface
 when [Linux reports it](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4802-L4836)
 or the existing `iw dev` listing supplies a valid `phy#` header.

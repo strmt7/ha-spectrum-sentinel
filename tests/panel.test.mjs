@@ -3828,6 +3828,68 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   assert.equal(buttons().length, 0);
 });
 
+test('radio details open only matching local interfaces and keep focus tied to the pair', async t => {
+  const timers = controlTimers(t);
+  const iface = (name, local_phy) => ({name, local_phy, state:'waiting', channels:[], survey:[]});
+  const first = iface('radio-17',8);
+  const second = iface('radio-4',8);
+  const zero = iface('radio-8',0);
+  const unknown = iface('radio-6');
+  const local = {id:'Home Assistant', backend:'iw', state:'waiting', interface_total:6,
+    interfaces:[first,second,zero,unknown]};
+  const relay = {...local, id:'relay', interfaces:[first]};
+  const hardware = {state:'reported', antennas:[{phy:0, available_rx:2},{phy:6, available_rx:1}],
+    bands:[{band:'2.4 GHz', phy:8, low_khz:2412000, high_khz:2484000, reported:14, disabled:0}]};
+  const data = {...empty, wifi_hardware:hardware, wifi_sources:[local,relay]};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('wifi-interface-list');
+  const labels = () => [...list.children].map(item => item.textContent);
+  const filter = value => {
+    get('wifi-phy-filter').value = value;
+    get('wifi-phy-filter').dispatchEvent(new dom.window.Event('change'));
+  };
+  assert.deepEqual(labels(),['radio-17 · Radio 8','radio-4 · Radio 8','radio-8 · Radio 0']);
+  filter('0');
+  assert.deepEqual(labels(),['radio-8']);
+  filter('6');
+  assert.deepEqual(labels(),[]);
+  assert.match(get('wifi-interface-note').textContent,/None listed.*4 of 6/);
+  filter('8');
+  assert.deepEqual(labels(),['radio-17','radio-4']);
+  const button = list.lastElementChild;
+  button.focus();
+  local.interfaces = [second,zero,first,unknown];
+  await timers.advance(1);
+  assert.equal(list.firstElementChild,button);
+  assert.equal(root.activeElement,button);
+  const before = requests.length;
+  button.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.equal(get('wifi-select').value,'Home Assistant:radio-4');
+  get('wifi-view-phy').focus();
+  second.local_phy = 0;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.equal(get('wifi-view-phy').textContent,'View Radio 0');
+  assert.deepEqual(labels(),['radio-17']);
+  list.firstElementChild.focus();
+  local.interfaces = [second,zero,first,first];
+  await timers.advance(1);
+  assert.deepEqual(labels(),[]);
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+  local.interfaces = [first];
+  await timers.advance(1);
+  assert.ok(get('wifi-interface-note').hidden);
+  assert.deepEqual(labels(),['radio-17']);
+  local.state = 'stale';
+  await timers.advance(1);
+  assert.ok(get('wifi-interfaces').hidden);
+  assert.deepEqual(labels(),[]);
+});
+
 test('channel shortcut follows explicit local radio numbers only and resets old filters', async t => {
   const timers = controlTimers(t);
   const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:0};

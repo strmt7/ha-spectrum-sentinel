@@ -3737,6 +3737,51 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Interface shortcut did not focus the matching radio")
     print("PASS: local interface shortcut selected the reported radio by keyboard")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-radio-interfaces', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('go-sources').click();
+        requestAnimationFrame(() => {
+          const filter = get('wifi-phy-filter');
+          filter.value = '8';
+          filter.dispatchEvent(new Event('change'));
+          const buttons = [...get('wifi-interface-list').children];
+          buttons[1]?.focus();
+          buttons[1]?.scrollIntoView({block:'center', behavior:'instant'});
+          done(buttons.map(b => b.textContent).join() === 'radio-17,radio-4' &&
+            root.activeElement === buttons[1] && get('wifi-interface-note').innerText.includes('4 of 6') &&
+            buttons.every(b => b.getBoundingClientRect().right <= innerWidth &&
+              b.getBoundingClientRect().height >= 44 && b.scrollWidth <= b.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Missing or clipped interfaces on the selected radio")
+    (output / "wifi-radio-interfaces-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.getElementById('wifi-title') &&
+        root.getElementById('wifi-select').value === 'Home Assistant:radio-4';
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Radio shortcut did not open the chosen local interface")
+    print("PASS: radio interface selected by keyboard on a shared adapter")
     check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":

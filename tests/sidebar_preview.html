@@ -410,6 +410,11 @@
             modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
         ] };
       }
+      if (mode === 'wifi-radio-interfaces') {
+        scoped.wifi_sources = [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interface_total: 6,
+          interfaces: [[17,8],[4,8],[8,0],[6,undefined]].map(([index, local_phy]) =>
+            ({ name: 'radio-' + index, local_phy, state: 'waiting', channels: [], survey: [] })) }];
+      }
       if (mode === 'wifi-radio-shortcut') {
         scoped.wifi_sources = [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211',
           interfaces: [{ name: 'radio-17', local_phy: 8, state: 'waiting', channels: [], survey: [] }] }];
