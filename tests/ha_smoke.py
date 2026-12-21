@@ -2593,6 +2593,21 @@ async def run(config_dir):
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [1, 0, 0, 1, 0], snapshot
                     assert [
+                        row["channel_map"] for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        [[2412000, False, False, False]],
+                        [[5260000, False, False, True]],
+                        [[5955000, True, True, False]],
+                        [[2412000, False, False, False]],
+                        [
+                            [58320000, False, False, False],
+                            [60480000, False, False, False],
+                        ],
+                    ]
+                    print(
+                        "PASS: per-frequency channel flags reached the admin snapshot"
+                    )
+                    assert [
                         row.get("psd_limits")
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [

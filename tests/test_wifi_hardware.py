@@ -375,6 +375,22 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                 len(enabled[phy] - others),
             )
 
+    def test_channel_map_keeps_disabled_flags_and_exact_gaps_on_each_adapter(self):
+        channels = (
+            PhyChannel(0, 3, 5965001, False, no_ir=True),
+            PhyChannel(0, 1, 5965001, True, radar_required=True),
+            PhyChannel(0, 3, 5985000, False),
+            PhyChannel(2, 1, 5965001, False),
+        )
+        for sequence in (channels, channels[::-1]):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(
+                first["channel_map"],
+                [(5965001, True, True, True), (5985000, False, False, False)],
+            )
+            self.assertEqual(second["channel_map"], [(5965001, False, False, False)])
+            self.assertEqual(first["shared_centers"], 0)
+
     def test_compare_exact_centers_after_merging_every_radio(self):
         channels = (
             PhyChannel(0, 0, 2412000, False, no_ir=True),
@@ -663,6 +679,10 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "2.4 GHz",
                     "low_khz": 2412000,
                     "high_khz": 2437000,
+                    "channel_map": [
+                        (2412000, False, False, False),
+                        (2437000, False, False, False),
+                    ],
                     "shared_centers": 0,
                     "reported": 2,
                     "disabled": 0,
@@ -675,6 +695,10 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "6 GHz",
                     "low_khz": 5955000,
                     "high_khz": 5975000,
+                    "channel_map": [
+                        (5955000, True, False, False),
+                        (5975000, True, False, False),
+                    ],
                     "shared_centers": 0,
                     "reported": 2,
                     "disabled": 2,
@@ -687,6 +711,7 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "band": "Band 12",
                     "low_khz": 7600000,
                     "high_khz": 7600000,
+                    "channel_map": [(7600000, False, False, False)],
                     "shared_centers": 0,
                     "reported": 1,
                     "disabled": 0,

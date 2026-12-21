@@ -76,6 +76,7 @@ class BandSummary(TypedDict):
     disabled: int
     no_ir: int
     radar_required: int
+    channel_map: list[tuple[int, bool, bool, bool]]
     tx_limits: TransmitLimits | None
     shared_centers: NotRequired[int]
     psd_limits: NotRequired[DensityLimits]
@@ -294,6 +295,9 @@ def _summarize(
             "disabled": sum(c.disabled for c in values),
             "no_ir": sum(c.no_ir for c in values),
             "radar_required": sum(c.radar_required for c in values),
+            "channel_map": [
+                (c.frequency_khz, c.disabled, c.no_ir, c.radar_required) for c in values
+            ],
             "tx_limits": None,
         }
         if (

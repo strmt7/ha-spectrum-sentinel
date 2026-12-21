@@ -4024,7 +4024,7 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   const hint = root.querySelector('#wifi-count-missing');
   const restrictions = () => [...flags.querySelectorAll('dl div')].map(pair =>
     [pair.querySelector('dt').textContent, pair.querySelector('dd').textContent]);
-  assert.deepEqual(restrictions(), [['Can’t start transmissions', '—'], ['Require radar detection', '—']]);
+  assert.deepEqual(restrictions(), [['Limits on starting transmissions', '—'], ['Require radar detection', '—']]);
   assert.equal(hint.hidden, false);
   assert.doesNotMatch(inventoryPlot.textContent, /radar detection/);
   for (const [no_ir, radar_required, expected] of [
@@ -4933,6 +4933,67 @@ test('narrow widths count reported centers independently of restrictions and cur
   hardware.state = 'stale';
   await timers.advance(1);
   assert.deepEqual(metrics(),[]);
+});
+
+test('channel maps match exact frequencies across adapters even when filtered and refreshed', async t => {
+  const local = {phy:0,band:'5 GHz',low_khz:5260001,high_khz:5300000,reported:3,
+    disabled:1,no_ir:1,radar_required:1,shared_centers:1,channel_map:[
+      [5260001,false,false,false],[5280000,true,true,true],[5300000,false,false,false]]};
+  const peer = {phy:8,band:'5 GHz',low_khz:5260000,high_khz:5300000,reported:3,
+    disabled:0,no_ir:0,radar_required:0,shared_centers:1,channel_map:[
+      [5260000,false,false,false],[5280000,false,false,false],[5300000,false,false,false]]};
+  const hardware = {state:'reported',bands:[local,peer]};
+  const {root,dom,requests} = mount(t, () => ({...empty,wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const filter = root.getElementById('wifi-phy-filter');
+  filter.value = '0';
+  filter.dispatchEvent(new dom.window.Event('change'));
+  const details = () => root.querySelector('.channel-frequencies');
+  assert.equal(root.querySelectorAll('.channel-frequencies').length,1);
+  const rows = () => [...details().querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(cell => cell.textContent));
+  const before = requests.length;
+  const summary = details().querySelector('summary');
+  assert.equal(details().querySelector('table'),null);
+  const opened = new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+  summary.focus();
+  summary.click();
+  await opened;
+  assert.equal(requests.length,before);
+  assert.deepEqual(rows(),[['5,260.001','Listed'],['5,280','Disabled\nStarting a transmission is restricted\nRadar check required'],
+    ['5,300','Also on adapter 8']]);
+  const refresh = async () => {
+    root.getElementById('refresh').click();
+    await tick();
+    if (details()?.open && !details().querySelector('table')) {
+      await new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+    }
+  };
+  peer.phy = 12;
+  await refresh();
+  assert.equal(root.activeElement,summary);
+  assert.equal(rows()[2][1],'Also on adapter 12');
+  hardware.bands.push({...peer,phy:4,shared_centers:3});
+  peer.shared_centers = 3;
+  await refresh();
+  assert.equal(rows()[2][1],'Also on adapters 4, 12');
+  peer.shared_centers = 2;
+  await refresh();
+  assert.equal(rows()[2][1],'Listed');
+  delete peer.channel_map;
+  await refresh();
+  assert.equal(rows()[2][1],'Listed');
+  const [a,b,c] = local.channel_map;
+  for (const map of [undefined,[],[a,b],[a,null,c],[a,a,c],[a,c,b],[[5260000,false,false,false],b,c],
+      [a,[5280000,true,1,true],c],[a,[5280000,true,false,true],c],[a,[5280000,false,true,true],c]]) {
+    local.channel_map = map;
+    await refresh();
+    assert.equal(details(),null);
+    assert.match(root.getElementById('wifi-hardware-rows').textContent,/3 listed · 1 disabled/);
+  }
+  local.channel_map = [a,b,c];
+  hardware.state = 'stale';
+  await refresh();
+  assert.equal(details(),null);
 });
 
 test('frequency rules keep widths and restrictions on their exact centers through refresh', async t => {

@@ -1269,10 +1269,10 @@
       #wifi-hardware-rows .frequency-details tbody tr:hover { background: var(--wash); }
       #wifi-hardware-rows .frequency-details :is(th, td):not(:first-child) { width: auto; padding-inline-start: 4px; }
       #wifi-hardware-rows .frequency-details tbody th { font-weight: 600; }
-      #wifi-hardware-rows :is(.radar-frequencies, .restriction-frequencies) :is(th, td):nth-child(2) { text-align: start; }
-      #wifi-hardware-rows .restriction-frequencies th:first-child { width: 40%; }
-      #wifi-hardware-rows .restriction-frequencies tbody th { vertical-align: top; }
-      #wifi-hardware-rows .restriction-frequencies td { white-space: pre-line; }
+      #wifi-hardware-rows :is(.radar-frequencies, .restriction-frequencies, .channel-frequencies) :is(th, td):nth-child(2) { text-align: start; }
+      #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) th:first-child { width: 40%; }
+      #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) tbody th { vertical-align: top; }
+      #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) td { white-space: pre-line; }
       @container frequencies (max-width: 15rem) {
         #wifi-hardware-rows .radar-frequencies table { font-size: .75rem; letter-spacing: -.012em; }
       }
@@ -1831,7 +1831,9 @@
             </figure>
             <details id="wifi-band-help" class="muted subtle" hidden>
               <summary>How to read these counts</summary>
-              <p>One frequency can have several restrictions. A radar check may be required even if no radar was detected. Check duration tells you how long the radio must listen. It doesn’t say how much time is left. Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
+              <p>A disabled frequency can still count toward both the radar and transmission restrictions. Linux may limit when a radio can send the first signal, such as a probe or a beacon (NO_IR). Exceptions depend on the radio and its settings.</p>
+              <p>A required radar check doesn’t mean the radio detected radar. The duration tells you how long the radio must listen. It doesn’t count down.</p>
+              <p>Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
               <div id="wifi-band-guide" hidden>
                 <p id="wifi-comparison" hidden>Shared means at least two adapters list the same frequency without marking it disabled.</p>
                 <p id="wifi-limit-guide" hidden>“4 of 18” means the driver gave a power limit for four frequencies. The total excludes disabled frequencies. Actual transmit power can vary.</p>
@@ -2194,6 +2196,67 @@
     // Every shared center must appear on at least one other radio.
     return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
   }
+  function validChannelMap(band) {
+    const rows = band.channel_map;
+    if (!Array.isArray(rows) || rows.length !== band.reported ||
+        !boundedInt(rows.length, 1, 4096) || !boundedInt(band.phy, 0, 0xffffffff)) return false;
+    let previous = 0, disabled = 0, restricted = 0, radar = 0;
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 4 || !boundedInt(row[0], 100000, 100000000) ||
+          row[0] <= previous || typeof row[1] !== 'boolean' || typeof row[2] !== 'boolean' ||
+          typeof row[3] !== 'boolean') return false;
+      previous = row[0];
+      if (row[1]) disabled++;
+      if (row[2]) restricted++;
+      if (row[3]) radar++;
+    }
+    return rows[0][0] === band.low_khz && previous === band.high_khz &&
+      disabled === band.disabled && restricted === band.no_ir && radar === band.radar_required;
+  }
+
+  // Match across the full inventory before filtering to the selected adapter.
+  function channelPeers(bands) {
+    const owners = new Map(), seen = new Set();
+    for (const band of bands) {
+      if (!validChannelMap(band)) return;
+      for (const [khz, disabled] of band.channel_map) {
+        const key = band.phy + '/' + khz;
+        if (seen.has(key) || seen.size >= 4096) return;
+        seen.add(key);
+        if (disabled) continue;
+        if (!owners.has(khz)) owners.set(khz, []);
+        owners.get(khz).push(band.phy);
+      }
+    }
+    for (const ids of owners.values()) ids.sort((a, b) => a - b);
+    const matches = new Map();
+    for (const band of bands) {
+      const byCenter = band.channel_map.map(([khz, disabled]) => disabled ? null : owners.get(khz));
+      if (byCenter.filter(ids => ids?.length > 1).length !== band.shared_centers) return;
+      matches.set(band, byCenter);
+    }
+    return matches;
+  }
+
+  function appendChannelMap(item, fmt, band, peers) {
+    if (!peers && !validChannelMap(band)) return;
+    frequencyDetails(item, 'channel-frequencies', 'All listed frequencies',
+      'The driver can omit restrictions. A listing alone doesn’t mean you can transmit.',
+      [['Driver report']], add => {
+        for (const [index, [khz, disabled, restricted, radar]] of band.channel_map.entries()) {
+          const labels = [];
+          if (disabled) labels.push('Disabled');
+          if (restricted) labels.push('Starting a transmission is restricted');
+          if (radar) labels.push('Radar check required');
+          if (peers?.[index]?.length > 1) {
+            const others = peers[index].filter(id => id !== band.phy);
+            if (others.length) labels.push((others.length === 1 ? 'Also on adapter ' : 'Also on adapters ') + others.join(', '));
+          }
+          add(fmt.shortFreq(khz * 1000), [labels.join('\n') || 'Listed']);
+        }
+      });
+  }
+
   const frequencyRestrictions = [
     ['indoor_only', 'Indoor use only'],
     ['no_4mhz', 'No 4 MHz channels'],
@@ -2624,7 +2687,7 @@
   }
 
   function retainBandControls(previous, item) {
-    for (const selector of ['.radar-frequencies', '.power-frequencies', '.width-frequencies', '.restriction-frequencies']) {
+    for (const selector of ['.channel-frequencies', '.radar-frequencies', '.power-frequencies', '.width-frequencies', '.restriction-frequencies']) {
       const current = previous.querySelector(selector);
       const next = item.querySelector(selector);
       if (!current || !next) continue;
@@ -6568,12 +6631,14 @@
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
+      const peers = compare ? channelPeers(all) : undefined;
       const keys = uniqueBandKeys(bands);
       const next = new Map();
       const rows = bands.map((band, index) => {
         const key = keys[index];
         const previous = this.#wifiRows.get(key);
-        const signature = JSON.stringify([compare, band]);
+        const matches = peers?.get(band);
+        const signature = JSON.stringify([compare, band, matches]);
         if (previous?.signature === signature) {
           next.set(key, previous);
           return previous;
@@ -6592,7 +6657,7 @@
           item.append(element('div', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this adapter`));
         }
         const limits = element('dl', '');
-        for (const [label, count] of [['Can’t start transmissions', band.no_ir], ['Require radar detection', band.radar_required]]) {
+        for (const [label, count] of [['Limits on starting transmissions', band.no_ir], ['Require radar detection', band.radar_required]]) {
           const known = boundedInt(count, 0, band.reported);
           if (!known) missingCount = true;
           limits.append(driverMetric(label, known ? this.#fmt.num(count) : '—'));
@@ -6603,6 +6668,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendChannelMap(item, this.#fmt, band, matches);
         appendPowerCenters(item, this.#fmt, band);
         appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);

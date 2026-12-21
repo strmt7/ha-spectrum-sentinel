@@ -161,7 +161,7 @@ function verify() {
       if (help.parentElement.open || visible(root.querySelector('#wifi-limit-guide'))) return fail('Wi-Fi help did not close');
       const limits = [...table.querySelectorAll('li:last-child dl div')];
       const expected = [
-        ['Can’t start transmissions', '8', ''],
+        ['Limits on starting transmissions', '8', ''],
         ['Require radar detection', '12', ''],
         ['Transmit power limit', '17 to 23 dBm', '16 of 18 frequencies'],
         ['Power spectral density limit', '-5 to 0 dBm', '4 of 18 frequencies'],
@@ -4034,6 +4034,18 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
     for fixture, selector, expected in (
+        (
+            "wifi-map",
+            ".channel-frequencies",
+            [
+                ["5260.001", "Listed"],
+                [
+                    "5280",
+                    "Disabled\nStarting a transmission is restricted\nRadar check required",
+                ],
+                ["5300", "Also on adapter 8"],
+            ],
+        ),
         (
             "wifi-rules",
             ".width-frequencies",

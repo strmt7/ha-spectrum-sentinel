@@ -1312,20 +1312,35 @@ exercise firmware suspend or physical hotplug.
 
 When at least two Linux radios report center frequencies, open **Radio
 sources** and read the band table. **Shared** counts exact centers also
-listed by another radio. **Only on this radio** counts the rest. Both
+listed by another radio. **Only on this adapter** counts the rest. Both
 counts exclude disabled entries. For example, if one radio lists 13
 non-disabled centers and another lists 11 of those, the first adds two
 centers and the second adds none. Either could still provide another
 observation of the same frequency. A third radio listing a shared center
 does not count that center twice in a row.
 
+Open **All listed frequencies** to see the individual entries. “Also on
+adapter 8” means adapter 8 lists that exact center too, even if you
+filtered the view to a different adapter. Disabled entries remain visible
+without peer names. “Listed” alone makes no claim about which transmissions
+are allowed. Linux can restrict how a radio starts transmissions
+([`NO_IR`](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#c.ieee80211_channel_flags)).
+[Exceptions](https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/processing_rules.html)
+can depend on the driver and operating conditions.
+
+The local band snapshot includes `channel_map` rows in ascending order.
+Each row holds the center in kHz followed by three booleans for disabled,
+`no_ir` and radar required. The panel checks the endpoints, counts and
+ordering before showing the list. Peer names also require complete maps
+across adapters and matching shared counts. Older snapshots keep their
+band summaries. Opening the list makes no request to the radio.
+
 The comparison uses the [kernel frequency and offset fields](https://github.com/torvalds/linux/blob/master/include/uapi/linux/nl80211.h)
 in [driver reports](https://github.com/torvalds/linux/blob/master/net/wireless/nl80211.c).
 It merges duplicate entries within each PHY before counting. Different
 driver band numbers can describe the same center, while the same rounded
 MHz value can hide different kHz offsets. The [channel flags](https://docs.kernel.org/driver-api/80211/cfg80211.html)
-still apply. No initiating transmissions and radar restrictions remain
-visible. These numbers say nothing about bandwidth overlap, simultaneous
+still apply. These numbers say nothing about bandwidth overlap, simultaneous
 operation, received power or legal permission to transmit.
 
 The comparison uses only the current inventory. A radio that reports only
