@@ -3824,6 +3824,7 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         get('empty').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         if (get('chart').childElementCount || !get('body').hidden ||
             !get('empty').textContent.includes('attic is out of date') ||
+            !root.querySelector('#signal-detail').textContent.includes('studio has a survey') ||
             get('other').textContent !== 'View studio' || root.activeElement !== get('newest') ||
             get('other').offsetWidth !== get('newest').offsetWidth ||
             get('newest').getBoundingClientRect().bottom > innerHeight ||

@@ -5088,7 +5088,8 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   select.value = '1';
   select.dispatchEvent(new dom.window.Event('change'));
   assert.equal((trace().match(/M/g) ?? []).length, 1);
-  assert.match(root.querySelector('#signal-status').textContent, /No recent radio readings|Recorded survey only/);
+  assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
+  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
 });
 
 test('live power explains the reported scale and preserves narrow bin spacing', async t => {
@@ -5268,7 +5269,8 @@ test('labels SigMF capture power as an imported survey rather than live monitori
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /SigMF recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /portable.*SigMF recording/);
-  assert.match(root.querySelector('#signal-status').textContent, /Recorded survey only/);
+  assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
+  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
 });
 
@@ -5296,13 +5298,14 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
   assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample/);
-  assert.match(root.querySelector('#signal-status').textContent, /Recorded survey only/);
+  assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
+  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
   activity = { wifi_sources: live.wifi_sources, ble: live.ble };
   root.querySelector('#refresh').click();
   await tick();
-  assert.equal(root.querySelector('#signal-status').textContent, 'Recorded survey only');
-  assert.match(root.querySelector('#signal-detail').textContent, /can’t trigger live alerts/);
+  assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
+  assert.match(root.querySelector('#signal-detail').textContent, /Following the newest survey/);
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
@@ -5417,7 +5420,9 @@ test('holds the chosen survey through expiry, eviction and return until explicit
     get('source').value = 'desk';
     get('source').dispatchEvent(new dom.window.Event('change'));
   };
+  assert.equal(root.querySelector('#signal-status').textContent, '2 receivers have recent surveys');
   chooseDesk();
+  assert.match(root.querySelector('#signal-detail').textContent, /desk only/);
   assert.equal(get('reading').textContent, '');
   assert.equal(get('chart').childElementCount, 0);
   await tick();
@@ -5431,6 +5436,7 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.equal(get('bin').getAttribute('aria-valuetext'), null);
   assert.match(get('empty').textContent, /desk is out of date.*It ended on .*2027/);
   assert.equal(get('other').textContent, 'View porch');
+  assert.match(root.querySelector('#signal-detail').textContent, /porch has a survey/);
   assert.equal(get('empty').getAttribute('role'), 'status');
   assert.equal(get('newest').hidden, false);
   get('newest').focus();

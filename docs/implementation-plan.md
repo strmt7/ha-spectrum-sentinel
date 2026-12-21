@@ -1123,7 +1123,9 @@ Scrolling alone leaves the selected view and its readings unchanged.
 
 Live spectrum, Surveys and Events keep their own status when nearby
 Wi-Fi or Bluetooth results arrive. Past events can still be reviewed
-without a current power reading. Live alerts and baseline progress stay
+without a current power reading. The Surveys tab counts receivers with
+recent recordings and explains whether the view follows the newest recording
+or stays on one receiver. Live alerts and baseline progress stay
 visible across views. The [status message guidance](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 informs when to update the existing live region.
 

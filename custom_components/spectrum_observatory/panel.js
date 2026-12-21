@@ -4625,7 +4625,19 @@
           : 'Wi-Fi and Bluetooth activity alone can’t trigger power alerts.', 'quiet'];
       }
       if (!this.$('page-surveys').hidden) {
-        return recordedSurvey(this.#data) ? surveyStatus
+        const fresh = this.#data.sweep_sources?.filter(row => row.state === 'fresh') ?? [];
+        const selected = this.#sweepSource;
+        const count = fresh.length;
+        if (count) {
+          const title = count === 1 ? '1 receiver has a recent survey'
+            : this.#fmt.num(count) + ' receivers have recent surveys';
+          const detail = !selected ? 'Following the newest survey from any receiver.'
+            : fresh.some(row => row.id === selected) ? 'Following ' + selected + ' only.'
+            : count === 1 ? fresh[0].id + ' has a survey. Switch receivers to view it.'
+            : 'Switch receivers to view another survey.';
+          return [title, detail, 'quiet'];
+        }
+        return this.#data.sweep ? surveyStatus
           : ['No recent survey', 'Surveys show recorded power across a range of frequencies.', 'quiet'];
       }
       if (!this.$('page-spectrum').hidden) {
@@ -5965,6 +5977,7 @@
       select.focus({ preventScroll: true });
       this.#selectionRevision++;
       this.#sweepSource = source;
+      this.#showStatus();
       this.#sweepBand = '';
       this.#sweepKey = undefined;
       this.#offerReceiver('survey');
