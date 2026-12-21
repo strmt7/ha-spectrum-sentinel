@@ -1217,10 +1217,9 @@
       #wifi-physical-list li { display: grid; align-content: start; gap: 4px; border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
       #wifi-physical-list small { color: var(--muted); font-size: .9em; }
       #wifi-antennas[tabindex="-1"] { max-height: none; }
-      #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas :is(th, td) { padding-inline: 3px; }
-      #wifi-antennas th:first-child { width: 26%; }
-      #wifi-antennas th:last-child { width: 39%; }
+      #wifi-antennas thead th { overflow-wrap: normal; }
+      #wifi-antennas tbody td { overflow-wrap: anywhere; }
       #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
