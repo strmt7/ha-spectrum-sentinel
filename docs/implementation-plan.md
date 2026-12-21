@@ -642,6 +642,11 @@ can opt into the same bounded managed-link checks as Core. Synthetic
 collector, admission, panel and isolated Core fixtures cover the new
 extension. Physical driver qualification and observed UX-1 remain open.
 
+**Wi-Fi adapter identity.** The [iw fallback](observation-continuity.md#iw-interface-labels)
+checks the interface named in each scan and survey result. A three-adapter
+fixture covers a mixed cache, a survey mismatch and recovery without a
+counter jump. No additional device request is needed.
+
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access

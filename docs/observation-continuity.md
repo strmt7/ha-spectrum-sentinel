@@ -386,6 +386,25 @@ it. This is a source example, not physical qualification. The three
 [reviewed iw versions](evidence/wifi-airtime/channel-times.json) omit
 scan time in `survey.c`. The text reader does not estimate it.
 
+## iw interface labels
+
+The fallback reads the interface name when [iw prints it in a scan result](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-17.0.0_r2/scan.c).
+If any result names another interface, the cache for that request is unavailable.
+A valid survey can still supply noise and busy time. Conversely, a mismatched
+[survey header](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-17.0.0_r2/survey.c)
+clears only that survey and its comparison point. The next valid report starts
+a new interval. Neither path retries or exports the unexpected name.
+
+The three-interface fixture in `tests/test_observations.py` previously counted
+eight results where only four belonged to trustworthy dumps. It now checks
+each adapter through recovery. Output without interface labels still works.
+A matching name alone cannot prove continuity across device replacement.
+The existing index and wireless device checks still govern counter comparisons.
+
+Each survey header ends the previous record. A frequency-free record cannot
+supply counters to the preceding channel. This is a defensive parser check.
+The fallback does not request global statistics.
+
 ## Whole-radio timing
 
 Core adds `NL80211_ATTR_SURVEY_RADIO_STATS` to the existing native
@@ -395,7 +414,7 @@ each implement that filter and encode scan time in `nl80211_send_survey`.
 See [cfg80211](https://docs.kernel.org/driver-api/80211/cfg80211.html),
 [netlink](https://docs.kernel.org/netlink/specs/nl80211.html) and the
 [read receipts](evidence/wifi-airtime/radio-receipts.json). The text
-reader is unchanged. No extra request or active scan runs.
+reader does not request radio statistics. No extra request or active scan runs.
 
 One frequency-free record with matching interface index and no channel
 markers can supply independent millisecond counters. Consecutive readings

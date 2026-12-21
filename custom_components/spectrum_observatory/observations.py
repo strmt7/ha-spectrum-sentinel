@@ -68,17 +68,23 @@ def wifi_channel(frequency: int | float) -> tuple[str, int | None]:
     return "Other", None
 
 
-def parse_wifi_cache(text: str) -> list[dict]:
+def parse_wifi_cache(text: str, *, interface: str | None = None) -> list[dict]:
     """Read timestamped BSS entries. Never return SSIDs, BSSIDs or frame contents."""
-    return _summarize_channels(_iw_records(text))
+    return _summarize_channels(_iw_records(text, interface))
 
 
-def _iw_records(text):
+def _iw_records(text, interface=None):
     freq = signal = age = None
     ambiguous = False
     in_bss = False
     for line in (*text.splitlines(), "BSS end"):
         if line.startswith("BSS "):
+            # iw prints an interface only when the kernel supplied an index.
+            # Reject the entire mismatched dump, including any earlier rows.
+            if interface is not None and "(on " in line:
+                owner, end, suffix = line.partition("(on ")[2].partition(")")
+                if not end or owner != interface or "(on " in suffix:
+                    raise OSError("Wi-Fi cache interface changed")
             if (
                 not ambiguous
                 and freq is not None
@@ -158,14 +164,19 @@ def _wifi_reading(state, interfaces=(), *, backend=None):
     }
 
 
-def _survey(text, previous, *, identity_known=True):
+def _survey(text, previous, *, identity_known=True, interface=None):
     """Use the operating channel only. Reset deltas after counter or channel changes."""
     frequency = noise = None
     times = {}
     selected = False
     for line in text.splitlines():
         line = line.strip()
-        if match := _SURVEY_FREQ.fullmatch(line):
+        if line.startswith("Survey data from"):
+            if interface is not None and line != f"Survey data from {interface}":
+                raise OSError("Wi-Fi survey interface changed")
+            # A new record may have no frequency at all.
+            selected = False
+        elif match := _SURVEY_FREQ.fullmatch(line):
             selected = bool(match[2])
             if selected:
                 if frequency is not None:
@@ -485,7 +496,7 @@ async def _read_iw_cache(run, previous):
     async def read_interface(name):
         try:
             dump = await run("dev", name, "scan", "dump")
-            channels = await asyncio.to_thread(parse_wifi_cache, dump)
+            channels = await asyncio.to_thread(parse_wifi_cache, dump, interface=name)
         except (OSError, TimeoutError):
             channels, state = [], "unavailable"
         else:
@@ -496,6 +507,7 @@ async def _read_iw_cache(run, previous):
                 await run("dev", name, "survey", "dump"),
                 old.get(names[name]),
                 identity_known=names[name] is not None,
+                interface=name,
             )
         except OSError as err:
             issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"

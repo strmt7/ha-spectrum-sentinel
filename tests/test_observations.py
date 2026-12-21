@@ -736,7 +736,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
             if args == ("dev",):
                 return f"Interface wifi0\n ifindex 8\n {identity}\n"
             if args[2] == "scan":
-                return CACHE
+                return CACHE.replace("wireless0", "wifi0")
             return (
                 "frequency: 2412 MHz [in use]\nnoise: -90 dBm\n"
                 f"channel active time: {active} ms\nchannel busy time: 20 ms\n{extra}"
@@ -765,6 +765,89 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     survey[0]["busy_pct"] if survey else "absent", expected
                 )
 
+    async def test_iw_checks_each_adapter_without_mixing_scan_and_survey_identity(self):
+        names = ("wifi0", "usb.1", "phy-2")
+        wrong_scan, wrong_survey = True, True
+        active = 100
+
+        async def run(*args):
+            if args == ("dev",):
+                return "".join(
+                    f"Interface {name}\n ifindex {i}\n wdev 0x{i}\n"
+                    for i, name in enumerate(names, 1)
+                )
+            name = args[1]
+            if args[2] == "scan":
+                text = CACHE.replace("wireless0", name)
+                if wrong_scan and name == names[0]:
+                    return text + CACHE.replace("wireless0", "unexpected")
+                return text
+            header = f"Survey data from {name}\n"
+            record = (
+                header + "frequency: 2412 MHz [in use]\nnoise: -90 dBm\n"
+                f"channel active time: {active} ms\nchannel busy time: {active // 4} ms\n"
+            )
+            if wrong_survey and name == names[1]:
+                return record + "Survey data from unexpected\nfrequency: 5180 MHz\n"
+            return record
+
+        previous = {}
+        for step in range(4):
+            wrong_scan = step == 0
+            wrong_survey = step == 1
+            active += 100
+            result = await read_wifi_cache(run, previous)
+            local, usb, other = result["interfaces"]
+            self.assertEqual(result["count"], 4 if wrong_scan else 6)
+            self.assertEqual(local["state"], "unavailable" if wrong_scan else "fresh")
+            self.assertEqual(bool(local["channels"]), not wrong_scan)
+            for row in (other, local):
+                self.assertEqual(row["survey"][0]["busy_pct"], 25 if step else None)
+            self.assertEqual(usb["state"], "fresh")
+            if wrong_survey:
+                self.assertEqual(usb["survey"], [])
+                self.assertEqual(usb["survey_issue"], "unavailable")
+            elif step == 3:
+                self.assertEqual(usb["survey"][0]["busy_pct"], 25)
+            else:
+                self.assertEqual(usb["survey"][0]["busy_issue"], "baseline")
+            self.assertNotIn("unexpected", json.dumps(result))
+            self.assertNotIn("Private network", json.dumps(result))
+
+    def test_iw_optional_interface_labels_require_an_exact_match(self):
+        for label in (
+            "",
+            "(on wifi.1)",
+            "(on wifi.10)",
+            "(on WIFI.1)",
+            "(on wifi.1",
+            "(on wifi.1)(on wifi.2)",
+        ):
+            text = CACHE.replace("(on wireless0)", label)
+            with self.subTest(label=label):
+                if label in ("", "(on wifi.1)"):
+                    [row] = parse_wifi_cache(text, interface="wifi.1")
+                    self.assertEqual(row["count"], 2)
+                else:
+                    with self.assertRaises(OSError):
+                        parse_wifi_cache(text, interface="wifi.1")
+
+    def test_iw_survey_header_ends_the_previous_channel(self):
+        header = "Survey data from wifi0\n"
+        channel = "frequency: 2412 MHz [in use]\nnoise: -91 dBm\n"
+        global_record = "channel active time: 100 ms\nchannel receive time: 60 ms\n"
+        for text in (
+            header + channel + header + global_record,
+            header + global_record + header + channel,
+            channel,
+        ):
+            with self.subTest(text=text):
+                rows, point = observations._survey(text, None)
+                self.assertEqual(
+                    rows, [{"frequency_mhz": 2412, "noise_dbm": -91, "busy_pct": None}]
+                )
+                self.assertIsNone(point)
+
     async def test_only_reads_interfaces_and_scan_results(self):
         calls = []
 
@@ -773,7 +856,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
             return (
                 "phy#0\n\tInterface wifi0\n\t\ttype managed\n\tInterface --argument\n"
                 if args == ("dev",)
-                else CACHE
+                else CACHE.replace("wireless0", "wifi0")
             )
 
         reading = await read_wifi_cache(run)
@@ -803,7 +886,11 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 return "Interface wifi0\nInterface wifi1\n"
             if args[1] == "wifi0":
                 raise OSError
-            return CACHE.replace("210", "180210").replace("330", "180330")
+            return (
+                CACHE.replace("wireless0", "wifi1")
+                .replace("210", "180210")
+                .replace("330", "180330")
+            )
 
         reading = await read_wifi_cache(run)
         self.assertEqual(
