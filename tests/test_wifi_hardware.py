@@ -320,6 +320,47 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsNone(second["tx_limits"])
 
+    def test_dfs_coverage_excludes_disabled_and_non_radar_centers(self):
+        def channel(mhz, state, ms, *, radar=True, disabled=False, band=1):
+            return PhyChannel(
+                0,
+                band,
+                mhz * 1000,
+                disabled,
+                radar_required=radar,
+                dfs_state=state,
+                cac_ms=ms,
+            )
+
+        rows = (
+            channel(5260, 0, 60000),
+            channel(5260, 0, 60000, band=3),
+            channel(5280, 1, None),
+            channel(5300, 2, 600000),
+            channel(5320, 2, 60000),
+            channel(5320, 1, 60000, band=3),
+            channel(5500, 0, 500, disabled=True),
+            channel(5180, 1, 100, radar=False),
+        )
+        for sequence in (rows, rows[::-1]):
+            (row,) = wifi_hardware._summarize(sequence)
+            self.assertEqual(row["radar_required"], 5)
+            self.assertEqual(
+                row["dfs"],
+                {
+                    "total": 4,
+                    "needs_check": 1,
+                    "unavailable": 1,
+                    "checked": 1,
+                    "check_duration": {"count": 3, "low_ms": 60000, "high_ms": 600000},
+                },
+            )
+        (row,) = wifi_hardware._summarize((channel(5260, None, None), *rows[-2:]))
+        self.assertNotIn("dfs", row)
+        (row,) = wifi_hardware._summarize((channel(5260, None, 60000),))
+        self.assertEqual(row["dfs"]["check_duration"]["count"], 1)
+        self.assertEqual(row["dfs"]["needs_check"], 0)
+
     def test_frequency_restrictions_merge_per_radio_and_skip_disabled_centers(self):
         def row(phy, band, mhz, *flags, disabled=False):
             return PhyChannel(

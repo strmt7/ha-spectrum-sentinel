@@ -3965,6 +3965,42 @@ function reportedLimit(rows, label) {
   return [reading.firstChild.textContent, reading.querySelector('small').textContent];
 }
 
+test('DFS counts preserve unknown states and validate check lengths independently', async t => {
+  const band = { phy: 1, band: '5 GHz', low_khz: 5260000, high_khz: 5320000, reported: 4, disabled: 1,
+    radar_required: 4, no_ir: 2 };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const view = () => root.querySelector('#wifi-hardware-rows .radar-checks');
+  const refresh = async dfs => {
+    band.dfs = dfs;
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  assert.equal(view(), null);
+  const state = {total: 3, needs_check: 1, unavailable: 0, checked: 1};
+  const check_duration = {count: 2, low_ms: 750, high_ms: 60001};
+  await refresh({...state, check_duration});
+  assert.deepEqual([...view().querySelectorAll('dt')].map(e => e.textContent),
+    ['Check required', 'Check passed', 'Status unknown', 'Check duration']);
+  assert.deepEqual(reportedLimit(view(), 'Check duration'), ['750 ms to 60.001 s', '2 of 3 frequencies']);
+  for (const invalid of [{count: 4}, {count: 1}, {low_ms: 0}, {high_ms: 749}, {low_ms: true}]) {
+    await refresh({...state, check_duration: {...check_duration, ...invalid}});
+    assert.match(view().textContent, /Check required/);
+    assert.doesNotMatch(view().textContent, /duration/);
+  }
+  for (const invalid of [{total: 2}, {total: 4}, {unavailable: 2}, {checked: true}, {needs_check: -1}]) {
+    await refresh({...state, ...invalid});
+    assert.equal(view(), null);
+  }
+  await refresh({...state, checked: 3, check_duration});
+  assert.deepEqual([...view().querySelectorAll('dt')].map(e => e.textContent), ['Check duration']);
+  hardware.state = 'stale';
+  await refresh(state);
+  assert.equal(view(), null);
+});
+
 test('radio restrictions count overlapping flags and never infer support from a missing flag', async t => {
   const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
     restrictions: { indoor_only: 2, no_320mhz: 3, no_eht: 1, no_he: true, no_160mhz: 4, no_80mhz: 0, unknown: 2 } };

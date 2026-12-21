@@ -165,6 +165,11 @@ function verify() {
         ['Require radar detection', '12', ''],
         ['Transmit power limit', '17 to 23 dBm', '16 of 18 frequencies'],
         ['Power spectral density limit', '-5 to 0 dBm', '4 of 18 frequencies'],
+        ['Check required', '6', ''],
+        ['Unavailable', '1', ''],
+        ['Check passed', '4', ''],
+        ['Status unknown', '1', ''],
+        ['Check duration', '60 s to 600 s', '10 of 12 frequencies'],
         ['Indoor use only', '4 of 18', ''],
         ['No 80 MHz channels', '3 of 18', ''],
         ['No contiguous 160 MHz', '12 of 18', ''],
@@ -1831,8 +1836,10 @@ def check_wifi_focus(post, width, capture_restrictions=None):
             "script": """
         const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
         const list = root.querySelector('#wifi-hardware-rows .restrictions');
-        if (!list) return false;
-        list.scrollIntoView({block:'center', behavior:'instant'});
+        const checks = root.querySelector('#wifi-hardware-rows .radar-checks');
+        if (!list || !checks || checks.children.length !== 5 ||
+            [...checks.children].some(row => row.scrollWidth > row.clientWidth + 1)) return false;
+        checks.lastElementChild.scrollIntoView({block:'center', behavior:'instant'});
         const headers = [...root.querySelectorAll('#wifi-antennas thead th')];
         if (headers.length !== 3 || !headers.every(header => {
           const range = document.createRange();

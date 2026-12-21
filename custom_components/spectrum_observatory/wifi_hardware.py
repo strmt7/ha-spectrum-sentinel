@@ -28,6 +28,20 @@ class DensityLimits(TypedDict):
     high_dbm: int
 
 
+class CheckDuration(TypedDict):
+    count: int
+    low_ms: int
+    high_ms: int
+
+
+class DfsSummary(TypedDict):
+    total: int
+    needs_check: int
+    unavailable: int
+    checked: int
+    check_duration: NotRequired[CheckDuration]
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -41,6 +55,7 @@ class BandSummary(TypedDict):
     shared_centers: NotRequired[int]
     psd_limits: NotRequired[DensityLimits]
     restrictions: NotRequired[dict[str, int]]
+    dfs: NotRequired[DfsSummary]
 
 
 class HardwareSnapshot(TypedDict):
@@ -72,6 +87,31 @@ def _transmit_limits(channels: list[nl80211.PhyChannel]) -> TransmitLimits | Non
     if not limits:
         return None
     return {"count": len(limits), "low_mbm": min(limits), "high_mbm": max(limits)}
+
+
+def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
+    radar = [c for c in channels if c.radar_required and not c.disabled]
+    counts = Counter(
+        nl80211.DFS_STATES[c.dfs_state]
+        for c in radar
+        if not c.dfs_state_invalid and c.dfs_state is not None
+    )
+    durations = [c.cac_ms for c in radar if not c.cac_invalid and c.cac_ms]
+    if not counts and not durations:
+        return None
+    result: DfsSummary = {
+        "total": len(radar),
+        "needs_check": counts["needs_check"],
+        "unavailable": counts["unavailable"],
+        "checked": counts["checked"],
+    }
+    if durations:
+        result["check_duration"] = {
+            "count": len(durations),
+            "low_ms": min(durations),
+            "high_ms": max(durations),
+        }
+    return result
 
 
 def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
@@ -114,6 +154,8 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             if not channel.disabled
             for flag in channel.restrictions
         )
+        if dfs := _dfs_summary(values):
+            row["dfs"] = dfs
         if restrictions:
             row["restrictions"] = dict(sorted(restrictions.items()))
         if compare:

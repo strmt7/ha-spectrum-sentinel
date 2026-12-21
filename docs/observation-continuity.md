@@ -765,6 +765,31 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Radar checks (DFS)
+
+In **Radio sources**, choose a band under **Local Wi-Fi radios**.
+When the driver reports dynamic frequency selection (DFS) data, you can
+see how many frequencies need a check, are unavailable or have passed
+a check. These counts exclude disabled frequencies. “Status unknown”
+covers any remaining frequencies in that group when only some have a
+reported state. A radio may give only the check duration.
+
+For example, “60 s to 600 s” means the required listening time varies
+across the reported frequencies. It doesn't tell you when a check started
+or when one will finish. The panel reads the last driver report. It
+doesn't listen for radar, initiate checks or authorize transmissions.
+
+The optional `dfs` object records `total` for non-disabled centers with
+the radar flag. The [Linux state values](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L6944-L6954)
+map to `needs_check`, `unavailable` and `checked` counts respectively.
+The optional `check_duration` gives `count`, `low_ms` and `high_ms` for
+positive durations. The [kernel encoder](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L1514-L1532)
+sends state (7), elapsed time in that state (8) and required check time
+(13) separately. Only 7 and 13 contribute to this display. Conflicting
+fragments invalidate the affected field for that center until the next
+inventory. See the [channel fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_channel)
+for the scope of each reading.
+
 ### Other restrictions
 
 “Indoor use only · 4 of 18” means the driver marked four frequencies for

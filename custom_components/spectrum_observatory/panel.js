@@ -1739,7 +1739,7 @@
             </figure>
             <details id="wifi-band-help" class="muted subtle" hidden>
               <summary>How to read these counts</summary>
-              <p>One frequency can have several restrictions. A radar check may be required even if no radar was detected. Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
+              <p>One frequency can have several restrictions. A radar check may be required even if no radar was detected. Check duration tells you how long the radio must listen. It doesn’t say how much time is left. Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
               <div id="wifi-band-guide" hidden>
                 <p id="wifi-comparison" hidden>Shared means at least two radios list the same frequency without marking it disabled.</p>
                 <p id="wifi-limit-guide" hidden>“4 of 18” means the driver gave a power limit for four frequencies. The total excludes disabled frequencies. Actual transmit power can vary.</p>
@@ -2002,6 +2002,35 @@
     ['no_6ghz_afc_client', 'Can’t join 6 GHz AFC access points'],
     ['s1g_no_primary', 'No primary channel below 1 GHz (S1G)'],
   ];
+
+  function appendRadarChecks(item, fmt, band) {
+    const { dfs, reported, disabled, radar_required: radar } = band;
+    if (!dfs || !boundedInt(radar, 1, reported) ||
+        !boundedInt(dfs.total, Math.max(1, radar - disabled), Math.min(radar, reported - disabled))) return;
+    const list = element('dl', '');
+    list.className = 'radar-checks';
+    const states = [['Check required', dfs.needs_check], ['Unavailable', dfs.unavailable],
+      ['Check passed', dfs.checked]];
+    if (states.every(([, n]) => boundedInt(n, 0, dfs.total))) {
+      const known = states.reduce((sum, [, n]) => sum + n, 0);
+      if (known > 0 && known <= dfs.total) {
+        for (const [label, count] of [...states, ['Status unknown', dfs.total - known]]) {
+          if (count) list.append(driverMetric(label, fmt.num(count)));
+        }
+      }
+    }
+    const { count, low_ms: low, high_ms: high } = dfs.check_duration ?? {};
+    if (boundedInt(count, 1, dfs.total) && boundedInt(low, 1, 0xffffffff) &&
+        boundedInt(high, low, 0xffffffff) && (count > 1 || low === high)) {
+      const duration = wifiDuration(fmt, low) + (low === high ? '' : ' to ' + wifiDuration(fmt, high));
+      list.append(driverMetric('Check duration', duration,
+        fmt.num(count) + ' of ' + fmt.num(dfs.total) + (dfs.total === 1 ? ' frequency' : ' frequencies')));
+    }
+    if (list.childElementCount) {
+      item.append(element('h5', 'Radar checks (DFS)'),
+        element('small', 'Last reported status for frequencies that require a radar check. Disabled frequencies are excluded.'), list);
+    }
+  }
 
   function appendRestrictions(item, fmt, band) {
     if (!band.restrictions) return;
@@ -5610,6 +5639,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendRadarChecks(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);
         return item;
       }));

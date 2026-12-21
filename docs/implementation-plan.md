@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Radar checks.** [The band list](observation-continuity.md#radar-checks-dfs)
+shows the last reported DFS state counts and check lengths. The split
+dump, Core and phone fixtures cover missing states, independent duration
+coverage and stale data. No radar check is started.
+
 **Driver restrictions.** [The local band list](observation-continuity.md#wi-fi-driver-restrictions)
 counts 17 more Linux flags for widths, modes, indoor use and client roles.
 Synthetic split dumps, Core snapshots and browser fixtures cover the

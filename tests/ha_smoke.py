@@ -2271,6 +2271,15 @@ async def run(config_dir):
                                         0, 0, 2412000, False, tx_limit_mbm=1750
                                     ),
                                     kernel.PhyChannel(
+                                        0,
+                                        1,
+                                        5260000,
+                                        False,
+                                        radar_required=True,
+                                        dfs_state=0,
+                                        cac_ms=60000,
+                                    ),
+                                    kernel.PhyChannel(
                                         7,
                                         0,
                                         2412000,
@@ -2326,6 +2335,7 @@ async def run(config_dir):
                         {"count": 1, "low_mbm": 1750, "high_mbm": 1750},
                         None,
                         None,
+                        None,
                     ], snapshot
                     assert [
                         (
@@ -2338,26 +2348,51 @@ async def run(config_dir):
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [
                         ("2.4 GHz", 1, 0, 0, 0),
+                        ("5 GHz", 1, 0, 0, 1),
                         ("6 GHz", 1, 1, 1, 0),
                         ("2.4 GHz", 1, 0, 0, 0),
                     ], snapshot
                     assert [
                         row["shared_centers"]
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [1, 0, 1], snapshot
+                    ] == [1, 0, 0, 1], snapshot
                     assert [
                         row.get("psd_limits")
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [None, None, {"count": 1, "low_dbm": -3, "high_dbm": -3}], (
-                        snapshot
-                    )
+                    ] == [
+                        None,
+                        None,
+                        None,
+                        {"count": 1, "low_dbm": -3, "high_dbm": -3},
+                    ], snapshot
                     print(
                         "PASS: regulatory density stayed separate from transmit limits"
                     )
                     assert [
                         row.get("restrictions")
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [None, None, {"no_ht40_minus": 1}]
+                    ] == [None, None, None, {"no_ht40_minus": 1}]
+                    assert [
+                        row.get("dfs") for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        None,
+                        {
+                            "total": 1,
+                            "needs_check": 1,
+                            "checked": 0,
+                            "unavailable": 0,
+                            "check_duration": {
+                                "count": 1,
+                                "low_ms": 60000,
+                                "high_ms": 60000,
+                            },
+                        },
+                        None,
+                        None,
+                    ]
+                    print(
+                        "PASS: DFS status and check length reached the admin snapshot"
+                    )
                     print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot

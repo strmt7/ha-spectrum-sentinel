@@ -44,6 +44,8 @@ _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
+FREQ_DFS_STATE, FREQ_DFS_CAC_TIME = 7, 13
+DFS_STATES = ("needs_check", "unavailable", "checked")
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
 # Explicit restrictions only. Older kernels also have positive width flags
 # (21–25). Their absence must never be treated as a restriction.
@@ -160,6 +162,13 @@ class CacheSnapshot:
     next_offset: int = 0
 
 
+def _merge_reading(left, right, invalid):
+    """Missing fragments are neutral. Conflicts persist until the next dump."""
+    if invalid or (left is not None and right is not None and left != right):
+        return None, True
+    return (left if left is not None else right), False
+
+
 @dataclass(frozen=True, slots=True)
 class PhyChannel:
     phy: int
@@ -173,19 +182,15 @@ class PhyChannel:
     psd_limit_dbm: int | None = None
     psd_limit_invalid: bool = False
     restrictions: frozenset[str] = frozenset()
+    dfs_state: int | None = None
+    dfs_state_invalid: bool = False
+    cac_ms: int | None = None
+    cac_invalid: bool = False
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
         if self.phy != other.phy or self.frequency_khz != other.frequency_khz:
             raise ValueError("Cannot combine distinct PHY frequencies")
-        # Missing fields are normal in split dumps. Once evidence conflicts,
-        # a later fragment cannot make the same center trustworthy again.
-        limits = {self.tx_limit_mbm, other.tx_limit_mbm} - {None}
-        invalid = self.tx_limit_invalid or other.tx_limit_invalid or len(limits) > 1
-        density = {self.psd_limit_dbm, other.psd_limit_dbm} - {None}
-        invalid_psd = (
-            self.psd_limit_invalid or other.psd_limit_invalid or len(density) > 1
-        )
         return PhyChannel(
             self.phy,
             min(self.band, other.band),
@@ -193,11 +198,25 @@ class PhyChannel:
             self.disabled or other.disabled,
             self.no_ir or other.no_ir,
             self.radar_required or other.radar_required,
-            None if invalid else next(iter(limits), None),
-            invalid,
-            None if invalid_psd else next(iter(density), None),
-            invalid_psd,
+            *_merge_reading(
+                self.tx_limit_mbm,
+                other.tx_limit_mbm,
+                self.tx_limit_invalid or other.tx_limit_invalid,
+            ),
+            *_merge_reading(
+                self.psd_limit_dbm,
+                other.psd_limit_dbm,
+                self.psd_limit_invalid or other.psd_limit_invalid,
+            ),
             self.restrictions | other.restrictions,
+            *_merge_reading(
+                self.dfs_state,
+                other.dfs_state,
+                self.dfs_state_invalid or other.dfs_state_invalid,
+            ),
+            *_merge_reading(
+                self.cac_ms, other.cac_ms, self.cac_invalid or other.cac_invalid
+            ),
         )
 
 
@@ -862,7 +881,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
 
 
 def _frequency_fields(raw):
-    """Keep ambiguous optional power data from hiding channel restrictions."""
+    """Keep ambiguous optional measurements from hiding channel restrictions."""
     info = {}
     ambiguous = set()
     restrictions = set()
@@ -872,7 +891,7 @@ def _frequency_fields(raw):
             if not value:
                 restrictions.add(FREQ_RESTRICTIONS[key])
             continue
-        if key in (FREQ_MAX_TX_POWER, FREQ_PSD):
+        if key in (FREQ_MAX_TX_POWER, FREQ_PSD, FREQ_DFS_STATE, FREQ_DFS_CAC_TIME):
             if key in info:
                 ambiguous.add(key)
         elif key in (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS):
@@ -890,7 +909,18 @@ def _frequency_fields(raw):
     density = _scalar(info, FREQ_PSD, _S8)
     if FREQ_PSD in info and density is None:
         ambiguous.add(FREQ_PSD)
+    state = _scalar(info, FREQ_DFS_STATE, _U32)
+    if FREQ_DFS_STATE in info and (state is None or state >= len(DFS_STATES)):
+        ambiguous.add(FREQ_DFS_STATE)
+    # Attribute 8 is elapsed time in a state, not the required check length.
+    cac_ms = _scalar(info, FREQ_DFS_CAC_TIME, _U32)
+    if FREQ_DFS_CAC_TIME in info and not cac_ms:
+        ambiguous.add(FREQ_DFS_CAC_TIME)
     return info, {
+        "dfs_state": None if FREQ_DFS_STATE in ambiguous else state,
+        "dfs_state_invalid": FREQ_DFS_STATE in ambiguous,
+        "cac_ms": None if FREQ_DFS_CAC_TIME in ambiguous else cac_ms,
+        "cac_invalid": FREQ_DFS_CAC_TIME in ambiguous,
         "tx_limit_mbm": None if FREQ_MAX_TX_POWER in ambiguous else limit,
         "tx_limit_invalid": FREQ_MAX_TX_POWER in ambiguous,
         "psd_limit_dbm": None if FREQ_PSD in ambiguous else density,
