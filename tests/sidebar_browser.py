@@ -4370,6 +4370,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const box = button.getBoundingClientRect();
   const copy = root.querySelector('#rises-empty').getBoundingClientRect();
   done(root.activeElement === button && box.height >= 44 && box.bottom <= innerHeight &&
+    root.querySelector('#signal-status').textContent === 'No recent power readings' &&
     box.top - copy.bottom >= 12 && button.textContent === 'View radio sources' &&
     box.left >= 0 && box.right <= innerWidth && root.querySelector('#rises-guide').hidden &&
     root.querySelector('#rises-empty').textContent.includes('External reports are off'));

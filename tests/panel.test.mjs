@@ -240,6 +240,8 @@ test('sleeping performance clock cannot revive an overdue snapshot or export', a
   calls[2].resolve(live);
   await tick();
   assert.equal(root.getElementById('signal-status').textContent, 'Readings unavailable');
+  root.querySelector('#tab-events').click();
+  assert.equal(root.getElementById('signal-status').textContent, 'Readings unavailable');
   assert.equal(deadlines.size, 0);
 });
 
@@ -408,6 +410,27 @@ test('workspace switches retire both old requests and coalesce the latest visibl
   assert.equal(requests[3].view, 'survey');
   calls[3].resolve(empty);
   await tick();
+});
+
+test('tab status separates nearby activity, saved events and live power without extra reads', async t => {
+  const { root, requests } = mount(t, () => ({
+    ...empty, wifi_sources: live.wifi_sources, ble: live.ble, recent_rises: [exportRise],
+  }));
+  const get = id => root.getElementById(id);
+  await tick();
+  get('tab-events').click();
+  assert.equal(get('signal-status').textContent, 'No recent power readings');
+  assert.match(get('signal-detail').textContent, /review past events/);
+  get('tab-sources').click();
+  assert.equal(get('signal-status').textContent, 'Wi-Fi and Bluetooth activity');
+  assert.equal(requests.length, 1);
+  get('tab-spectrum').click();
+  await tick();
+  assert.match(get('signal-detail').textContent, /Live spectrum needs a receiver/);
+  get('tab-surveys').click();
+  await tick();
+  assert.equal(get('signal-status').textContent, 'No recent survey');
+  assert.deepEqual(requests.map(row => row.view), ['summary', 'power', 'survey']);
 });
 
 test('summary workspaces reuse one reply and preserve survey status without bins', async t => {
@@ -5278,8 +5301,8 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   activity = { wifi_sources: live.wifi_sources, ble: live.ble };
   root.querySelector('#refresh').click();
   await tick();
-  assert.equal(root.querySelector('#signal-status').textContent, 'Wi-Fi and Bluetooth activity');
-  assert.match(root.querySelector('#signal-detail').textContent, /Wi-Fi uses saved results.*Bluetooth counts addresses seen in the last minute/);
+  assert.equal(root.querySelector('#signal-status').textContent, 'Recorded survey only');
+  assert.match(root.querySelector('#signal-detail').textContent, /can’t trigger live alerts/);
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
@@ -7320,6 +7343,7 @@ test('empty Events explains coverage changes and only opens receiver details on 
   const { root, requests } = mount(t, () => snapshot, {}, false, 'events');
   const get = id => root.getElementById(id);
   await tick();
+  assert.equal(get('signal-status').textContent, 'No recent power readings');
   const shortcut = get('events-next');
   const notice = get('rises-empty');
   assert.match(notice.textContent, /External reports are off.*spectrum receiver/);
@@ -7344,6 +7368,8 @@ test('empty Events explains coverage changes and only opens receiver details on 
     snapshot = { ...snapshot, ...changes };
     await timers.advance(1);
     assert.match(notice.textContent, text);
+    if (changes.alarm === true) assert.equal(get('signal-status').textContent, 'Sustained power rise');
+    if (changes.alarm === false) assert.equal(get('signal-status').textContent, 'No sustained rise in power');
     assert.equal(root.activeElement, shortcut);
   }
   snapshot = { ...snapshot, recent_rises: [exportRise] };

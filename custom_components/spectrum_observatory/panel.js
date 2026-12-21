@@ -2564,9 +2564,13 @@
     return [title + ' activity', notes.join(' '), 'quiet'];
   }
 
+  function recordedSurvey(data) {
+    return data.sweep || data.sweep_sources?.some(row => row.state === 'fresh');
+  }
+
+  const surveyStatus = ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
+
   function signalSummary(fmt, data, model) {
-    const { hasPower, sensors, mesh, setup } = model;
-    const sensorCount = sensors.length;
     if (data.alarm === true) {
       const elevated = data.power_sources.filter(row => row.state === 'elevated');
       const source = elevated.length === 1 ? elevated[0].id : elevated.length ? `${elevated.length} receivers` : 'A receiver';
@@ -2584,9 +2588,15 @@
       return ['No sustained rise in power', coverage
         ? coverage + ' Each needs recent readings and a baseline.' : limits, 'active'];
     }
-    if (hasPower) return ['Learning the usual power level', 'Alerts start once a receiver has enough readings to compare.', 'quiet'];
+    if (model.hasPower) return ['Learning the usual power level', 'Alerts start once a receiver has enough readings to compare.', 'quiet'];
+    return null;
+  }
+
+  function activitySummary(fmt, data, model) {
+    const { sensors, mesh, setup } = model;
+    const sensorCount = sensors.length;
     if (model.wifi.length || Number.isFinite(model.bleCount)) return nearbySummary(fmt, data, model);
-    if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
+    if (recordedSurvey(data)) return surveyStatus;
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
       return [summary, 'On the same sensor, −60 dBm is stronger than −80 dBm.', 'quiet'];
@@ -3446,6 +3456,7 @@
     #radioOrigin;
     #fmt = new PanelFormat();
     #data;
+    #summaryStatus;
     #active;
     #transport = transportFor();
     #timer;
@@ -3809,6 +3820,7 @@
         if (selected && focus) tab.focus();
       }
       this.#revealTab();
+      this.#showStatus();
       if (name !== 'spectrum') this.#showExample(false);
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
@@ -3960,6 +3972,7 @@
         this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
       }
       readings.hidden = true;
+      this.#summaryStatus = undefined;
       this.#watch();
       this.#text('as-of', '');
       this.$('strip').dataset.tone = 'quiet';
@@ -4596,6 +4609,31 @@
       }));
     }
 
+    #showStatus() {
+      if (!this.#summaryStatus) return;
+      const { power, activity } = this.#summaryStatus;
+      const [title, detail, tone] = power ?? this.#pageStatus(activity);
+      this.#text('signal-status', title);
+      this.#text('signal-detail', detail);
+      this.$('strip').dataset.tone = tone;
+    }
+
+    #pageStatus(activity) {
+      if (!this.$('page-events').hidden) {
+        return ['No recent power readings', this.#data.recent_rises?.length
+          ? 'You can still review past events. New alerts need live readings.'
+          : 'Wi-Fi and Bluetooth activity alone can’t trigger power alerts.', 'quiet'];
+      }
+      if (!this.$('page-surveys').hidden) {
+        return recordedSurvey(this.#data) ? surveyStatus
+          : ['No recent survey', 'Surveys show recorded power across a range of frequencies.', 'quiet'];
+      }
+      if (!this.$('page-spectrum').hidden) {
+        return ['No recent power readings', 'Live spectrum needs a receiver that measures power across frequencies.', 'quiet'];
+      }
+      return activity;
+    }
+
     #overview(data, online, model) {
       const { primary, adapters } = model.observers;
       this.#wifiPreview(primary);
@@ -4650,9 +4688,14 @@
       matterGuide(this.$('matter-guide'), matterTerms);
       preview.dataset.total = String(mesh.length);
       this.#meshActions(this.$('page-overview'));
-      const [title, detail, tone] = signalSummary(this.#fmt, data, model);
-      this.#text('signal-status', title);
-      this.#text('signal-detail', detail);
+      if (online) {
+        const power = signalSummary(this.#fmt, data, model);
+        this.#summaryStatus = { power, activity: power ? null : activitySummary(this.#fmt, data, model) };
+        this.#showStatus();
+      } else {
+        this.#summaryStatus = undefined;
+        this.$('strip').dataset.tone = 'quiet';
+      }
       const [label, target] = wifi.length || hasSurvey ? ['View Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['View Bluetooth', 'ble-title']
         : sensors.length ? ['View signal sensors', 'paths-table']
@@ -4667,7 +4710,6 @@
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
-      this.$('strip').dataset.tone = tone;
       const cache = model.localWifi;
       const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
