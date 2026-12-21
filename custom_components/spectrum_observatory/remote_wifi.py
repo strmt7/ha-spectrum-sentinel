@@ -14,6 +14,7 @@ from .observations import (
     SURVEY_ISSUES,
     WIFI_BACKENDS,
     _wifi_reading,
+    cache_contributors,
     stale_wifi_reading,
     survey_interval,
     valid_duration,
@@ -306,6 +307,7 @@ class _Report:
     deadline: float
     station: dict | None
     epoch: int
+    cache_since: float | None
 
     def expired(self, steady, epoch):
         return steady >= self.deadline or epoch != self.epoch
@@ -409,6 +411,11 @@ class RemoteWifiFeed:
             and state in {"fresh", "waiting"}
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
+        since = None
+        if "cache_since" in data:
+            if state != "fresh":
+                raise ValueError("Cache start requires Wi-Fi results")
+            since = _number(data["cache_since"], 0, at, "cache_since")
         total = _interface_total(data, "interface_total", clean)
         station = _station(data["station"]) if "station" in data else None
         if "station_interface_total" in data:
@@ -443,6 +450,15 @@ class RemoteWifiFeed:
             steady + remaining,
             station,
             epoch,
+            since,
+        )
+
+    def trend_contributors(self, steady, epoch):
+        """Keep continuity metadata private and out of the public snapshot."""
+        return frozenset(
+            (source, record.cache_since, cache_contributors(record.reading))
+            for source, record in self._nodes.items()
+            if record.reading["count"] is not None and not record.expired(steady, epoch)
         )
 
     def count_update(

@@ -3398,6 +3398,7 @@ async def run(config_dir):
                             },
                         ],
                     }
+                    remote["cache_since"] = remote["measured_at"]
                     async with client.post(
                         endpoint, json=remote, headers=auth
                     ) as response:
@@ -3472,6 +3473,36 @@ async def run(config_dir):
                         "PASS: relative Wi-Fi signal survived authenticated upload and snapshot without dBm conversion"
                     )
                     runtime = entry.runtime_data
+                    runtime._record_trend()
+                    # A lost first report after replacement must not hide the change.
+                    start = remote["measured_at"]
+                    for offset, since, changed in (
+                        (1, 0, False),
+                        (3, 2, True),
+                        (4, 2, False),
+                    ):
+                        runtime.remote_wifi.accept(
+                            {
+                                **remote,
+                                "measured_at": start + offset,
+                                "cache_since": start + since,
+                            },
+                            start + offset,
+                            steady_now=time.monotonic(),
+                        )
+                        runtime._record_trend()
+                        current = await ws_call(
+                            admin, next(admin_ids), DOMAIN + "/snapshot", view="summary"
+                        )
+                        assert "cache_since" not in json.dumps(current)
+                        point = current["trends"][-1]
+                        assert point.get("wifi_changed", False) is changed, offset
+                        assert point["wifi"] == sum(
+                            source["count"] or 0 for source in snap["wifi_sources"]
+                        )
+                    print(
+                        "PASS: relay history detected replacement across a missed report without disclosing the marker"
+                    )
                     started.clear()
                     release.clear()
                     link_started.clear()

@@ -3607,7 +3607,7 @@
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
-        describe: row => [`Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (different interfaces)' : ''}`, `Bluetooth addresses: ${count(row.ble)}`],
+        describe: row => [`Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (new series)' : ''}`, `Bluetooth addresses: ${count(row.ble)}`],
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
             const value = this.$('trend-' + key + '-value');
@@ -6302,7 +6302,7 @@
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Choose a sensor number to open its report. Device names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
-        (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when different interfaces report.' : '') +
+        (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();

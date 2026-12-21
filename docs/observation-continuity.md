@@ -516,9 +516,8 @@ index and wireless device ID when available. This catches a replacement
 even if Linux reuses the name and index. These are temporary identifiers
 from the [wireless subsystem](https://docs.kernel.org/driver-api/80211/cfg80211.html).
 They stay in memory and never enter the chart or relay report. The check
-works even if the driver provides no survey. Reused identifiers, incomplete
-driver data and same-name replacements on remote collectors can still hide
-a swap.
+works even if the driver provides no survey. Reused identifiers or
+incomplete driver data can still hide a swap.
 
 When a cache report contains four interfaces and more were listed, its
 optional `interface_total` counts all distinct candidate names or indices,
@@ -533,6 +532,27 @@ The synthetic six-interface tests use device groups of four, one and one.
 Both paths start with interfaces 1, 2, 5 and 6. The native test also checks the
 separate managed link selection. The Core test verifies the summary and
 expiry. No extra reads, active scans or physical qualification are involved.
+
+### When a remote collector changes adapters
+
+A continuously running Wi-Fi collector makes the same comparison on its
+own host. It repeats the first report time for the current group in
+`cache_since`. If a replacement keeps the same name and the first report
+after the swap is lost, the next report still tells Home Assistant to
+start a new line. A restart, suspend, failed delivery, expired check or
+empty cache can also start a new line. A break alone cannot prove a swap.
+
+Only fresh results can carry this optional field. It must be a finite
+Unix time between zero and `measured_at`, inclusive. Home Assistant uses
+it only for comparison. It never sets the age, expiry or order of a
+report and stays out of panel snapshots. One-shot and older collectors
+omit it, so their same-name swaps may go unseen. The v0.16.0 receiver
+ignores this extra top-level field.
+
+The [OpenTelemetry data model](https://opentelemetry.io/docs/specs/otel/metrics/data-model/)
+explains how a lost first sample can obscure a reset. Here the Wi-Fi
+count is a reading for a single report. No rate or value is inferred
+across a gap.
 
 ## Multiple Wi-Fi interfaces
 

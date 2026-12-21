@@ -1,6 +1,7 @@
 """Exercise the actual relay projection with synthetic operating-system replies."""
 
 import json
+import time
 import unittest
 from argparse import Namespace
 from dataclasses import replace
@@ -30,6 +31,43 @@ def report(*rows):
 
 
 class StationAdmission(unittest.TestCase):
+    def test_cache_start_cannot_extend_lifetime_or_consume_a_rejected_timestamp(self):
+        feed = RemoteWifiFeed()
+        data = {
+            **FRAME,
+            "state": "fresh",
+            "interfaces": [
+                {
+                    "name": "test0",
+                    "state": "fresh",
+                    "channels": [
+                        {
+                            "frequency_mhz": 2412,
+                            "count": 1,
+                            "median_dbm": -60,
+                            "strongest_dbm": -60,
+                        }
+                    ],
+                }
+            ],
+        }
+        epoch = wifi_cache.observation_clock.suspend_epoch()
+        feed.accept(data, 100)
+        legacy = feed.trend_contributors(100, epoch)
+        for value in (None, False, [], {}, -1, 102, "99", float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                feed.accept({**data, "measured_at": 101, "cache_since": value}, 101)
+            self.assertEqual(feed.trend_contributors(101, epoch), legacy)
+        with self.assertRaises(ValueError):
+            feed.accept({**FRAME, "measured_at": 101, "cache_since": 100}, 101)
+        feed.accept({**data, "measured_at": 101, "cache_since": 1}, 110)
+        self.assertNotEqual(feed.trend_contributors(110, epoch), legacy)
+        self.assertTrue(feed.trend_contributors(145, epoch))
+        self.assertFalse(feed.trend_contributors(146, epoch))
+        self.assertFalse(feed.trend_contributors(110, epoch + 1))
+        feed.accept({**data, "measured_at": 147}, 147)
+        self.assertEqual(feed.trend_contributors(147, epoch), legacy)
+
     def test_deadlines_include_transit_time_and_bound_future_skew(self):
         for measured, budget in [(61, 1), (100, 40), (105, 40)]:
             feed = RemoteWifiFeed()
@@ -105,6 +143,83 @@ class StationAdmission(unittest.TestCase):
 
 
 class RelayCollection(unittest.IsolatedAsyncioTestCase):
+    async def test_same_name_replacement_survives_a_lost_report_without_sending_ids(
+        self,
+    ):
+        frames = []
+        args = Namespace(source="relay", once=False, interval=15, station_links=False)
+        start = time.monotonic()
+
+        async def run(*args):
+            if args == ("dev",):
+                identity = 0xABCDEF1234 + int(len(frames) >= 2)
+                return f"Interface test0\n ifindex 9\n wdev 0x{identity:x}"
+            if args == ("dev", "test0", "scan", "dump"):
+                return "BSS fixture(on test0)\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
+            self.assertEqual(args, ("dev", "test0", "survey", "dump"))
+            raise PermissionError
+
+        async def wait(_):
+            if len(frames) == 7:
+                raise StopAsyncIteration
+
+        def deliver(frame):
+            frames.append(frame)
+            if len(frames) == 5:
+                raise OSError("no confirmation")
+
+        with (
+            patch.object(wifi_cache, "run_iw", new=run),
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(wifi_cache, "_wait_until", new=wait),
+            patch("sys.stderr"),
+            self.assertRaises(StopAsyncIteration),
+        ):
+            offsets = [0, 15, 30, 45, 60, 75, 120]
+            clock.time.side_effect = [100 + t for t in offsets]
+            clock.monotonic.side_effect = [start + t for t in offsets for _ in range(2)]
+            await wifi_cache.collect(args, deliver)
+        self.assertEqual(
+            [f["cache_since"] for f in frames], [100, 100, 130, 130, 130, 175, 220]
+        )
+        for frame in frames:
+            self.assertEqual(frame["count"], 1)
+            self.assertEqual(frame["interfaces"], frames[0]["interfaces"])
+            self.assertEqual(
+                set(frame),
+                {
+                    "kind",
+                    "source",
+                    "measured_at",
+                    "state",
+                    "interfaces",
+                    "backend",
+                    "count",
+                    "cache_since",
+                },
+            )
+        feed = RemoteWifiFeed()
+        keys = []
+        for i in (0, 1, 3, 5, 6):
+            at = frames[i]["measured_at"]
+            feed.accept(frames[i], at)
+            self.assertNotIn("cache_since", json.dumps(feed.summary(at)))
+            keys.append(
+                feed.trend_contributors(
+                    at, wifi_cache.observation_clock.suspend_epoch()
+                )
+            )
+        self.assertEqual(keys[0], keys[1])
+        self.assertEqual(len(set(keys)), 4)
+        args.once = True
+        with patch.object(wifi_cache, "run_iw", new=run):
+            self.assertEqual(await wifi_cache.collect(args, frames.append), 0)
+        self.assertEqual(frames[-1]["interfaces"], frames[0]["interfaces"])
+        self.assertNotIn("cache_since", frames[-1])
+        for identity in (0xABCDEF1234, 0xABCDEF1235):
+            self.assertNotIn(str(identity), json.dumps(frames))
+            self.assertNotIn(hex(identity), json.dumps(frames))
+
     async def run_once(self, enabled, frames):
         args = Namespace(source="relay", once=True, station_links=enabled)
         with patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE):

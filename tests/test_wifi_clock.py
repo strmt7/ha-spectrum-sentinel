@@ -336,7 +336,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         )
         frames, waits, baselines = [], [], []
 
-        async def cache(run, previous, *, deadline, rotation):
+        async def cache(run, previous, *, deadline, rotation, local_ids):
             baselines.append(dict(previous))
             previous["radio"] = 1
             return CACHE
@@ -475,7 +475,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             station_links=True, interval=20, once=False, source="wifi"
         )
 
-        async def cache(run, previous, *, deadline, rotation):
+        async def cache(run, previous, *, deadline, rotation, local_ids):
             self.assertFalse(previous)
             previous["wlan"] = 123
             if len(frames) == 1:

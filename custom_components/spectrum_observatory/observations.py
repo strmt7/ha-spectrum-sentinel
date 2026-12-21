@@ -340,6 +340,17 @@ def _interface_result(name, state, channels, survey, issue):
     return result
 
 
+def cache_contributors(reading, local_ids=None):
+    """Compare only interfaces contributing results, independent of listing order."""
+    if not reading or reading.get("count") is None:
+        return None
+    return reading.get("backend"), frozenset(
+        (row["name"], local_ids.get(row["name"]) if local_ids else None)
+        for row in reading["interfaces"]
+        if row["channels"]
+    )
+
+
 def _interface_reading(interfaces, backend, total):
     states = {item["state"] for item in interfaces}
     state = next(

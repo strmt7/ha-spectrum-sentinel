@@ -1782,11 +1782,11 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   assert.deepEqual(commands('wifi'), ['M', 'M', 'M', 'L']);
   assert.deepEqual(commands('ble'), ['M', 'L', 'L', 'L']);
   assert.equal(root.querySelectorAll('#trend circle[r="3"]').length, 2);
-  assert.match(root.getElementById('trend-note').textContent, /different interfaces/);
+  assert.match(root.getElementById('trend-note').textContent, /a source changes or starts reporting again/);
   const control = root.getElementById('trend-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
-  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(different interfaces\).*Bluetooth addresses: 0/);
+  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(new series\).*Bluetooth addresses: 0/);
 });
 
 test('activity cursor reads real samples and leaves gaps in each series', async t => {

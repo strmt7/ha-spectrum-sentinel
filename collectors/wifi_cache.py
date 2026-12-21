@@ -10,6 +10,7 @@ from custom_components.spectrum_observatory.measurements import SOURCE_ID
 from custom_components.spectrum_observatory.nl80211 import InterfaceRotation
 from custom_components.spectrum_observatory.observations import (
     WIFI_STALE_S,
+    cache_contributors,
     read_wifi_cache,
     run_iw,
 )
@@ -32,12 +33,16 @@ async def collect(args, output):
     rotation = InterfaceRotation()
     station = WifiLinks() if args.station_links else None
     previous_epoch = None
+    contributors = None
+    since = None
+    valid_until = 0
     while True:
         epoch = observation_clock.suspend_epoch()
         if previous_epoch != epoch:
             previous.clear()
             rotation.interrupt()
             previous_epoch = epoch
+            contributors = None
         start = time.monotonic()
         deadline = start + WIFI_STALE_S
         measured_at = time.time()
@@ -51,9 +56,14 @@ async def collect(args, output):
                 if "interface_total" in report:
                     extra["station_interface_total"] = report["interface_total"]
         data = None
+        local_ids = {}
         if epoch == observation_clock.suspend_epoch():
             data = await read_wifi_cache(
-                run_iw, previous, deadline=deadline, rotation=rotation
+                run_iw,
+                previous,
+                deadline=deadline,
+                rotation=rotation,
+                local_ids=local_ids,
             )
         if (
             data is None
@@ -67,6 +77,20 @@ async def collect(args, output):
                 station.expire()
             data = {"state": "unavailable", "interfaces": []}
             extra.clear()
+        # Repeat the start time so losing the first frame cannot hide a swap.
+        # Neither the comparison keys nor a persistent device ID leave this host.
+        current = cache_contributors(data, local_ids)
+        if current is not None and not args.once:
+            if (
+                since is None
+                or current != contributors
+                or start >= valid_until
+                or measured_at < since
+            ):
+                since = measured_at
+            extra["cache_since"] = since
+        contributors = current
+        valid_until = deadline
         frame = {
             "kind": "wifi_cache",
             "source": args.source,
@@ -78,6 +102,7 @@ async def collect(args, output):
             await asyncio.to_thread(output, frame)
         except OSError as err:
             # The next delivered interval must not start at an unconfirmed frame.
+            contributors = None
             previous.clear()
             rotation.interrupt()
             if station is not None:

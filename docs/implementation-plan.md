@@ -661,8 +661,11 @@ native test checks survey baselines after a gap. The six-interface
 Core fixture checks that a change of group splits Wi-Fi history even
 at equal counts. The same test replaces a wireless device under the same
 name and index. Native cache tests cover private IDs without survey access.
-Panel tests preserve isolated points and the Bluetooth
-line. These fixtures do not qualify physical adapters.
+[Continuous collectors](observation-continuity.md#when-a-remote-collector-changes-adapters)
+now signal a new group without sending driver IDs. The relay and Core
+tests cover a missed first report after a swap, unchanged counts, rejected
+timestamps and expiry. Panel tests preserve isolated points and the
+Bluetooth line. These fixtures do not qualify physical adapters.
 
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery

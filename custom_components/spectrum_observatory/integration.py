@@ -28,6 +28,7 @@ from .nl80211 import InterfaceRotation
 from .observations import (
     WIFI_STALE_S,
     BluetoothCache,
+    cache_contributors,
     read_wifi_cache,
     run_iw,
     stale_wifi_reading,
@@ -354,20 +355,9 @@ class Runtime:
         contributors = None
         if wifi is not None:
             # Keep only the last set locally. History exposes a break, never aliases.
-            contributors = frozenset(
-                (
-                    source["id"],
-                    source.get("backend"),
-                    iface["name"],
-                    self._wifi_ids.get(iface["name"]) if source is self.wifi else None,
-                )
-                for source in (
-                    self._local_wifi(steady),
-                    *self.remote_wifi.summary(steady),
-                )
-                if source is not None and source["count"] is not None
-                for iface in source["interfaces"]
-                if iface["channels"]
+            contributors = (
+                cache_contributors(self._local_wifi(steady), self._wifi_ids),
+                self.remote_wifi.trend_contributors(steady, epoch),
             )
             if (
                 self._wifi_contributors is not None
