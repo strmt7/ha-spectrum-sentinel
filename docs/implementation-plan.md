@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**60 GHz Wi-Fi.** [The band list](observation-continuity.md#60-ghz-wi-fi)
+separates 802.11ay channel numbers, single-block widths and paired
+blocks from operating settings. Synthetic Linux, Core and phone tests
+cover split reports and all 12 width configurations across the suite.
+Physical 60 GHz validation remains open.
+
 **Sub-1 GHz Wi-Fi.** [The channel view](observation-continuity.md#sub-1-ghz-wi-fi)
 preserves precise S1G operating centers and explicitly reported 2 MHz
 primary channels. Linux, relay, Core and phone fixtures cover fractional

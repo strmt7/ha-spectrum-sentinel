@@ -3993,6 +3993,42 @@ function reportedLimit(rows, label) {
   return [reading.firstChild.textContent, reading.querySelector('small').textContent];
 }
 
+test('60 GHz radio capabilities keep single blocks separate from paired widths and live settings', async t => {
+  const band = { phy: 5, band: '60 GHz', low_khz: 58320000, high_khz: 69120000,
+    reported: 6, disabled: 1, no_ir: 0, radar_required: 0 };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const view = () => root.querySelector('#wifi-hardware-rows .edmg');
+  const refresh = async (mask, config) => {
+    band.edmg = {channel_mask:mask, bw_config:config};
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  assert.equal(view(), null);
+  const widths = ['2.16 GHz', '2.16, 4.32 GHz', '2.16, 4.32, 6.48 GHz', '2.16, 4.32, 6.48, 8.64 GHz'];
+  for (let config = 4; config <= 15; config++) {
+    await refresh(37, config);
+    const readings = [...view().querySelectorAll('dd')].map(e => e.textContent);
+    const expected = ['1, 3, 6', widths[(config - 4) % 4]];
+    if (config >= 8) expected.push(config >= 12 ? '2 × 2.16 GHz, 2 × 4.32 GHz' : '2 × 2.16 GHz');
+    assert.deepEqual(readings, expected);
+    assert.ok(root.querySelector('#wifi-tx').hidden);
+  }
+  for (const [mask, config] of [[0, 5], [64, 5], [1, 3], [1, 16], [true, 5], [3, 5.5]]) {
+    await refresh(mask, config);
+    assert.equal(view(), null);
+  }
+  band.band = '5 GHz';
+  await refresh(3, 5);
+  assert.equal(view(), null);
+  band.band = '60 GHz';
+  hardware.state = 'stale';
+  await refresh(3, 5);
+  assert.equal(view(), null);
+});
+
 test('DFS counts preserve unknown states and validate check lengths independently', async t => {
   const band = { phy: 1, band: '5 GHz', low_khz: 5260000, high_khz: 5320000, reported: 4, disabled: 1,
     radar_required: 4, no_ir: 2 };

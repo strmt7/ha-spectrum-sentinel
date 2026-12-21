@@ -2295,8 +2295,11 @@ async def run(config_dir):
                                         no_ir=True,
                                         tx_limit_mbm=2000,
                                     ),
+                                    kernel.PhyChannel(8, 2, 58320000, False),
+                                    kernel.PhyChannel(8, 2, 60480000, False),
                                 ),
                                 (kernel.AntennaCounts(0, 3, 2, 2, None),),
+                                (kernel.EdmgCapability(8, 3, 5),),
                             ),
                         ) as query,
                         patch.object(
@@ -2336,6 +2339,7 @@ async def run(config_dir):
                         None,
                         None,
                         None,
+                        None,
                     ], snapshot
                     assert [
                         (
@@ -2351,11 +2355,12 @@ async def run(config_dir):
                         ("5 GHz", 1, 0, 0, 1),
                         ("6 GHz", 1, 1, 1, 0),
                         ("2.4 GHz", 1, 0, 0, 0),
+                        ("60 GHz", 2, 0, 0, 0),
                     ], snapshot
                     assert [
                         row["shared_centers"]
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [1, 0, 0, 1], snapshot
+                    ] == [1, 0, 0, 1, 0], snapshot
                     assert [
                         row.get("psd_limits")
                         for row in snapshot["wifi_hardware"]["bands"]
@@ -2364,6 +2369,7 @@ async def run(config_dir):
                         None,
                         None,
                         {"count": 1, "low_dbm": -3, "high_dbm": -3},
+                        None,
                     ], snapshot
                     print(
                         "PASS: regulatory density stayed separate from transmit limits"
@@ -2371,7 +2377,7 @@ async def run(config_dir):
                     assert [
                         row.get("restrictions")
                         for row in snapshot["wifi_hardware"]["bands"]
-                    ] == [None, None, None, {"no_ht40_minus": 1}]
+                    ] == [None, None, None, {"no_ht40_minus": 1}, None]
                     assert [
                         row.get("dfs") for row in snapshot["wifi_hardware"]["bands"]
                     ] == [
@@ -2389,7 +2395,14 @@ async def run(config_dir):
                         },
                         None,
                         None,
+                        None,
                     ]
+                    assert [
+                        row.get("edmg") for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [None, None, None, None, {"channel_mask": 3, "bw_config": 5}]
+                    print(
+                        "PASS: EDMG capabilities stayed with the matching 60 GHz radio"
+                    )
                     print(
                         "PASS: DFS status and check length reached the admin snapshot"
                     )

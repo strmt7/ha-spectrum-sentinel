@@ -3389,6 +3389,30 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
             "S1G settings missing, clipped or mixed with previous radio"
         )
     (output / "wifi-s1g-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-edmg', false).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const list = root.querySelector('#wifi-hardware-rows .edmg');
+          if (!list) return done(false);
+          list.scrollIntoView({block:'center', behavior:'instant'});
+          done(list.clientWidth > 0 && [...list.children].every(row => row.scrollWidth <= row.clientWidth + 1) &&
+            [...list.querySelectorAll('dd')].map(e => e.textContent).join('|') ===
+            '1, 2, 3, 4, 5, 6|2.16, 4.32, 6.48, 8.64 GHz|2 × 2.16 GHz, 2 × 4.32 GHz');
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("60 GHz capabilities missing or clipped on phone")
+    (output / "wifi-edmg-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)

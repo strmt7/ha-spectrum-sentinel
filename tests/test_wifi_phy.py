@@ -96,6 +96,49 @@ class PhyWireTests(unittest.TestCase):
                 nl80211.read_phy_inventory(dump=fixture.dump)
             self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
 
+    def test_edmg_band_metadata_survives_split_dumps_without_crossing_radios(self):
+        def capability(mask, config, band=2):
+            return attr(
+                NESTED | band, attr(10, bytes([mask])) + attr(11, bytes([config]))
+            )
+
+        freq = bands(2, (58320, False, 0))
+        cap = capability(15, 5)
+        for replies in (
+            [phy(7, cap), phy(0, capability(63, 15)), phy(7, freq)],
+            [phy(7, freq), phy(7, cap), phy(7, cap), phy(0, capability(63, 15))],
+        ):
+            fixture = PhyFixture(replies)
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(
+                inventory.edmg,
+                (nl80211.EdmgCapability(0, 63, 15), nl80211.EdmgCapability(7, 15, 5)),
+            )
+            self.assertEqual(len(inventory.channels), 1)
+            self.assertEqual(len(fixture.calls), 2)
+        for bad in (
+            capability(0, 5),
+            capability(64, 5),
+            capability(1, 3),
+            capability(1, 16),
+            attr(2, attr(10, b"x")),
+            attr(2, attr(10, b"xx") + attr(11, bytes([5]))),
+            attr(2, attr(10, bytes([1])) * 2 + attr(11, bytes([5]))),
+        ):
+            fixture = PhyFixture([phy(7, bad), phy(7, cap), phy(7, freq)])
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertFalse(inventory.edmg)
+            self.assertEqual(len(inventory.channels), 1)
+        fixture = PhyFixture(
+            [
+                phy(1, capability(15, 5, 1)),
+                phy(7, cap),
+                phy(7, capability(3, 5)),
+                phy(7, cap),
+            ]
+        )
+        self.assertFalse(nl80211.read_phy_inventory(dump=fixture.dump).edmg)
+
     def test_antenna_masks_merge_per_radio_without_assuming_chain_indices(self):
         fragments = [
             phy(4, bands(0, (2412, False, 0))),

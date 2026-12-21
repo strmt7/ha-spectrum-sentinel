@@ -2003,6 +2003,30 @@
     ['s1g_no_primary', 'No primary channel below 1 GHz (S1G)'],
   ];
 
+  function appendEdmg(item, fmt, band) {
+    const { channel_mask: mask, bw_config: config } = band.edmg ?? {};
+    if (band.band !== '60 GHz' || !boundedInt(mask, 1, 63) || !boundedInt(config, 4, 15) ||
+        !boundedInt(band.low_khz, 57000000, 71000000) ||
+        !boundedInt(band.high_khz, band.low_khz, 71000000)) return;
+    const channels = [];
+    for (let bit = 0; bit < 6; bit++) {
+      if (mask & (1 << bit)) channels.push(fmt.num(bit + 1));
+    }
+    // Linux configurations 4–7, 8–11 and 12–15 repeat the single-block
+    // widths, with successive groups adding separate pairs of blocks.
+    const widths = [2.16, 4.32, 6.48, 8.64].slice(0, 1 + config % 4);
+    const list = element('dl', '');
+    list.className = 'edmg';
+    list.append(driverMetric('Channel numbers', channels.join(', ')),
+      driverMetric('Single block', widths.map(n => fmt.fine(n)).join(', ') + ' GHz'));
+    if (config >= 8) {
+      const pairs = config >= 12 ? [2.16, 4.32] : [2.16];
+      list.append(driverMetric('Two blocks', pairs.map(n => '2 × ' + fmt.fine(n) + ' GHz').join(', ')));
+    }
+    item.append(element('h5', '802.11ay (EDMG)'),
+      element('small', 'The driver lists these options even when some channels are disabled. They don’t show the current connection.'), list);
+  }
+
   function appendRadarChecks(item, fmt, band) {
     const { dfs, reported, disabled, radar_required: radar } = band;
     if (!dfs || !boundedInt(radar, 1, reported) ||
@@ -5655,6 +5679,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);
         return item;

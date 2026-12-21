@@ -45,6 +45,8 @@ WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS = 1
+BAND_60GHZ = 2
+BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG = 10, 11
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
 FREQ_DFS_STATE, FREQ_DFS_CAC_TIME = 7, 13
@@ -980,9 +982,18 @@ class AntennaCounts(NamedTuple):
     allowed_tx: int | None
 
 
+class EdmgCapability(NamedTuple):
+    """Band capabilities from GET_WIPHY, independent of operating channels."""
+
+    phy: int
+    channel_mask: int
+    bw_config: int
+
+
 class PhyInventory(NamedTuple):
     channels: tuple[PhyChannel, ...] = ()
     antennas: tuple[AntennaCounts, ...] = ()
+    edmg: tuple[EdmgCapability, ...] = ()
 
 
 def _antenna_counts(phy, masks):
@@ -1029,11 +1040,38 @@ def _phy_fragment(message, radios):
     return phy, root.get(WIPHY_BANDS, b""), generation
 
 
+def _band_frequencies(phy, band, attrs, edmg):
+    """Collect 802.11ay metadata even when frequency rows arrive separately."""
+    frequencies = b""
+    fields = {}
+    for key, raw in _attr_items(attrs):
+        if key == BAND_FREQS:
+            frequencies = raw
+        elif band == BAND_60GHZ and key in (BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG):
+            fields[key] = raw if key not in fields else None
+    if fields:
+        # The kernel emits the pair together. Never splice unrelated fragments.
+        mask = _scalar(fields, BAND_EDMG_CHANNELS, _U8)
+        config = _scalar(fields, BAND_EDMG_BW_CONFIG, _U8)
+        value = None
+        if (
+            mask is not None
+            and 1 <= mask <= 0x3F
+            and config is not None
+            and 4 <= config <= 15
+        ):
+            value = EdmgCapability(phy, mask, config)
+        if edmg.setdefault(phy, value) != value:
+            edmg[phy] = None
+    return frequencies
+
+
 def _phy_inventory(messages):
     """Merge fragments of split dumps without interpreting vendor attributes."""
     channels = {}
     groups = set()
     radios = {}
+    edmg = {}
     # The kernel tags every split fragment with the global radio list
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
@@ -1043,7 +1081,7 @@ def _phy_inventory(messages):
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
         for band, attrs in _attr_items(band_data):
-            frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
+            frequencies = _band_frequencies(phy, band, attrs, edmg)
             for _, raw in _attr_items(frequencies):
                 info, metadata = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
@@ -1077,11 +1115,15 @@ def _phy_inventory(messages):
         for phy, masks in sorted(radios.items())
         if masks.get(ANTENNA_AVAIL_RX) or masks.get(ANTENNA_AVAIL_TX)
     )
-    return PhyInventory(tuple(channels[key] for key in sorted(channels)), antennas)
+    return PhyInventory(
+        tuple(channels[key] for key in sorted(channels)),
+        antennas,
+        tuple(value for _, value in sorted(edmg.items()) if value is not None),
+    )
 
 
 def read_phy_inventory(*, dump=_kernel_dump, deadline=None) -> PhyInventory:
-    """Collect both kinds of driver metadata from one split dump."""
+    """Collect driver metadata from one split dump."""
     request = _requester(dump, 2 * DUMP_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     return (

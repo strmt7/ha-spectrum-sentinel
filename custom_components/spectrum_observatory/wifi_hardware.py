@@ -42,6 +42,11 @@ class DfsSummary(TypedDict):
     check_duration: NotRequired[CheckDuration]
 
 
+class EdmgSummary(TypedDict):
+    channel_mask: int
+    bw_config: int
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -56,6 +61,7 @@ class BandSummary(TypedDict):
     psd_limits: NotRequired[DensityLimits]
     restrictions: NotRequired[dict[str, int]]
     dfs: NotRequired[DfsSummary]
+    edmg: NotRequired[EdmgSummary]
 
 
 class HardwareSnapshot(TypedDict):
@@ -114,7 +120,18 @@ def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
     return result
 
 
-def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
+def _summarize(
+    channels: tuple[nl80211.PhyChannel, ...],
+    edmg: tuple[nl80211.EdmgCapability, ...] = (),
+) -> list[BandSummary]:
+    # A center can occur under multiple driver band IDs. Check the original
+    # band association before the merge selects a representative ID.
+    matching = {
+        c.phy
+        for c in channels
+        if c.band == nl80211.BAND_60GHZ and 57_000_000 <= c.frequency_khz <= 71_000_000
+    }
+    capabilities = {entry.phy: entry for entry in edmg if entry.phy in matching}
     centers = {}
     for channel in channels:
         key = (channel.phy, channel.frequency_khz)
@@ -154,6 +171,9 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             if not channel.disabled
             for flag in channel.restrictions
         )
+        if label == "60 GHz" and phy in capabilities:
+            cap = capabilities[phy]
+            row["edmg"] = {"channel_mask": cap.channel_mask, "bw_config": cap.bw_config}
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
         if restrictions:
@@ -259,7 +279,11 @@ class WifiHardware:
             _read_before_deadline, wifi_interface_flags.read_flags, requested
         )
         self._next_due = started + PHY_REFRESH_S
-        bands = _summarize(inventory.channels) if inventory is not None else []
+        bands = (
+            _summarize(inventory.channels, inventory.edmg)
+            if inventory is not None
+            else []
+        )
         checked = monotonic()
         if interrupted(checked):
             return

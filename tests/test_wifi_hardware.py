@@ -61,6 +61,34 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+    async def test_edmg_options_stay_with_the_matching_radio_and_expire_on_removal(
+        self,
+    ):
+        rows = (
+            PhyChannel(2, 0, 2412000, False),
+            PhyChannel(2, 2, 58320000, True),
+            PhyChannel(2, 1, 58320000, True),
+            PhyChannel(8, 2, 58320000, False),
+        )
+        caps = (wifi_hardware.nl80211.EdmgCapability(2, 15, 5),)
+        self.phy.side_effect = [
+            PhyInventory(rows, edmg=caps),
+            PhyInventory(rows),
+            PhyInventory(rows[:1], edmg=caps),
+        ]
+        for index, expected in enumerate(
+            (
+                [None, {"channel_mask": 15, "bw_config": 5}, None],
+                [None, None, None],
+                [None],
+            )
+        ):
+            self.now = 10 + index * wifi_hardware.PHY_REFRESH_S
+            await self.inventory.async_refresh()
+            snapshot = self.inventory.snapshot(self.now)
+            self.assertEqual([band.get("edmg") for band in snapshot["bands"]], expected)
+        self.assertEqual(self.phy.call_count, 3)
+
     async def test_independent_usb_changes_leave_other_radio_paths_intact(self):
         wifi_hardware.observation_clock.suspend_epoch.boundary = None
         cache = BluetoothCache(enabled=True)

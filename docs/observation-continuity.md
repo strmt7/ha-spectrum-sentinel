@@ -788,6 +788,28 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### 60 GHz Wi-Fi
+
+Under **Radio sources**, select **60 GHz** to see a radio’s 802.11ay
+options when available. A single 4.32 GHz block spans adjacent channels.
+Two 2.16 GHz blocks can be separate. The driver reports these options
+for the whole band. Its channel map can include disabled frequencies.
+The list doesn’t tell you which combination is in use, what is allowed
+at your location or how fast a connection will be.
+
+The optional `edmg` object contains `channel_mask` and `bw_config`.
+[Linux reports both bytes together](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L2395-L2401)
+in [band attributes 10 and 11](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L4625-L4656).
+The low six bits identify channels 1 through 6. The [width codes](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/net/cfg80211.h#L495-L544)
+run from 4 to 15. The panel lists the single-block and paired options
+separately. A [driver example](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/drivers/net/wireless/ath/wil6210/cfg80211.c#L18-L32)
+reports channels 1–4 with code 5, which lists 2.16 and 4.32 GHz.
+
+The [band report and frequency list can arrive separately](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L3326-L3344).
+The integration matches them by physical radio and 60 GHz band in a
+single inventory. Invalid or conflicting capability reports leave the
+frequency list intact. No additional device request is needed.
+
 ### Radar checks (DFS)
 
 In **Radio sources**, choose a band under **Local Wi-Fi radios**.

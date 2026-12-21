@@ -400,6 +400,13 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'wifi-edmg') {
+        scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
+          {phy: 5, band: '60 GHz', low_khz: 58320000, high_khz: 69120000,
+            reported: 6, disabled: 1, no_ir: 1, radar_required: 0,
+            edmg: {channel_mask: 63, bw_config: 15}},
+        ] };
+      }
       if (mode === 'wifi-tx') {
         const [source] = overview.wifi_sources;
         scoped.wifi_sources = [source, {
