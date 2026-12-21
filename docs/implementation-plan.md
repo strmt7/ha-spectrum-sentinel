@@ -1414,7 +1414,12 @@ scanners and gaps. The panel test checks both lines and the slider's
 spoken description. With no scanner list, a Core fixture checks four
 cache reads, one handoff and no invented scanner rows. The signal tests
 also exercise partial lists, optional source failures and the 16-entry
-comparison limit. No extra scan or connection is needed.
+limit for unverified sources. With a complete list, the chart compares
+all contributing scanners up to 128, including those outside the displayed
+group. The Core exercise changes one of 17 contributors while keeping the
+count constant, then keeps the set unchanged across a group rotation.
+The phone exercise checks the contributor count at the selected change.
+No extra scan or connection is needed.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.

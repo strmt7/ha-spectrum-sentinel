@@ -1110,7 +1110,9 @@ def _summarize_bluetooth(
         compare = (
             new_signal
             and interval_sources is not None
-            and len(interval_sources) <= MAX_BLE_SCANNERS
+            # Complete rosters already bound the set to registered keys
+            # plus one unknown. Only unverified sources need a second cap.
+            and (not roster_incomplete or len(interval_sources) <= MAX_BLE_SCANNERS)
         )
         if not registered and not compare:
             continue
@@ -1410,10 +1412,17 @@ class BluetoothCache:
                 report["count"] = None
         # Collapse an oversized set to unknown instead of comparing an arbitrary
         # prefix. Only bounded, per-runtime keys survive this cache pass.
-        if len(sources) > MAX_BLE_SCANNERS:
+        if scanner_state is not None and len(sources) > MAX_BLE_SCANNERS:
             sources = {None}
         keys = frozenset(self._source_key(s) if s else None for s in sources)
-        self._record_interval(report["state"], at, steady, interval, keys)
+        self._record_interval(
+            report["state"],
+            at,
+            steady,
+            interval,
+            keys,
+            complete_roster=scanner_state is None,
+        )
         self._scanners = sorted(
             (
                 (row, latest.get(source))
@@ -1428,7 +1437,9 @@ class BluetoothCache:
         self._report = {**report, "measured_at": at}
         self._checked = steady
 
-    def _record_interval(self, state, at, steady, values, sources=None):
+    def _record_interval(
+        self, state, at, steady, values, sources=None, *, complete_roster=False
+    ):
         """Store one anonymous point or an explicit gap between complete checks."""
         previous = self._checked
         previous_state = self._report["state"]
@@ -1451,6 +1462,8 @@ class BluetoothCache:
         point = {"at": at}
         if values and elapsed <= BLE_INTERVAL_MAX_S and previous_state in _COMPLETE_BLE:
             point.update(count=len(values), **_signal_stats(values))
+            if complete_roster and sources and None not in sources:
+                point["contributing_scanners"] = len(sources)
             # Compare only adjacent signal points. Slots can be reused after removal.
             if (
                 self._history

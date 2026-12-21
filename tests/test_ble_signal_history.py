@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from custom_components.spectrum_observatory.observations import (
     MAX_BLE_RECORDS,
+    MAX_BLE_ROSTER,
     MAX_BLE_SCANNERS,
     BluetoothCache,
 )
@@ -61,7 +62,14 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertTrue(replaced["scanner_changed"])
         self.assertEqual(
             set(replaced),
-            {"at", "count", "median_dbm", "strongest_dbm", "scanner_changed"},
+            {
+                "at",
+                "count",
+                "median_dbm",
+                "strongest_dbm",
+                "scanner_changed",
+                "contributing_scanners",
+            },
         )
         self.assertTrue(
             check(150, [a, c], [(c, 1, -55), (a, 1, -85)])["scanner_changed"]
@@ -73,6 +81,7 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertNotIn("scanner_changed", check(180, [a, c], [(a, 1, -80)]))
         unknown = check(190, [a, c], [(None, 1, -75)])
         self.assertTrue(unknown["scanner_changed"])
+        self.assertNotIn("contributing_scanners", unknown)
         self.assertNotIn("scanner_changed", check(200, [a, c], [(b, 1, -69)]))
         self.assertTrue(check(210, [a, c], [(c, 1, -65)])["scanner_changed"])
 
@@ -86,6 +95,11 @@ class SignalHistoryTests(unittest.TestCase):
             self.assertEqual(self.cache.snapshot(at)["count"], 1)
             self.assertNotIn("private", repr(vars(self.cache)))
             rows = self.cache.signal_history(at)
+            if rows:
+                if roster and len(roster) == 2:
+                    self.assertEqual(rows[-1]["contributing_scanners"], 1)
+                else:
+                    self.assertNotIn("contributing_scanners", rows[-1])
             return rows[-1].get("scanner_changed", False) if rows else False
 
         first = SimpleNamespace(source="private-left")
@@ -124,6 +138,41 @@ class SignalHistoryTests(unittest.TestCase):
             self.assertEqual(self.cache.snapshot(110)["count"], 2)
             self.assertEqual(self.cache.signal_history(110)[0]["median_dbm"], -47)
             self.assertNotIn("selected_dbm", self.cache.scanner_paths(110)[0])
+
+    def test_complete_roster_detects_changes_beyond_the_visible_group(self):
+        roster = [SimpleNamespace(source=f"private-{i}") for i in range(MAX_BLE_ROSTER)]
+
+        def check(at, contributors):
+            records = [
+                SimpleNamespace(time=at - 1, source=item.source, rssi=-55)
+                for item in contributors
+            ]
+            self.cache.record(
+                records,
+                scanners=len(roster),
+                at=1000 + at,
+                steady=at,
+                scanner_inventory=roster if at % 20 else roster[::-1],
+            )
+            points = self.cache.signal_history(at)
+            return points[-1] if points else None
+
+        check(100, [])
+        check(110, roster[:-1])
+        changed = check(120, roster[1:])
+        self.assertTrue(changed.get("scanner_changed"))
+        self.assertEqual(changed["contributing_scanners"], MAX_BLE_ROSTER - 1)
+        same = check(130, reversed(roster[1:]))
+        self.assertNotIn("scanner_changed", same)
+        all_known = check(140, [*roster, roster[0]])
+        self.assertEqual(all_known["count"], MAX_BLE_ROSTER + 1)
+        self.assertEqual(all_known["contributing_scanners"], MAX_BLE_ROSTER)
+        self.assertTrue(all_known["scanner_changed"])
+        mixed = check(150, [*roster, SimpleNamespace(source="unregistered")])
+        self.assertNotIn("contributing_scanners", mixed)
+        self.assertEqual(mixed["count"], MAX_BLE_ROSTER + 1)
+        self.assertTrue(mixed["scanner_changed"])
+        self.assertNotIn("private-", repr(vars(self.cache)))
 
     def test_oversized_source_set_never_compares_an_arbitrary_prefix(self):
         def records(at, count):

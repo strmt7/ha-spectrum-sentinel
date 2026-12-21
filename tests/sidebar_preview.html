@@ -210,6 +210,14 @@
         { at: now - 10 }, { at: now },
       ];
     }
+    if (mode === 'ble-contributors') {
+      data.ble = {...overview.ble,scanners:18,count:51};
+      data.receiver_paths = {version:1,rows:[]};
+      data.ble_signal_history = [-72,-65,-64].map((level,i) => ({
+        at:now-20+i*10,count:17,contributing_scanners:17,median_dbm:level,strongest_dbm:-50,
+        ...(i===1 ? {scanner_changed:true} : {}),
+      }));
+    }
     if (mode === 'ble-groups') {
       data.ble = {...overview.ble,scanners:18,scanner_group:2,scanner_groups:2};
       const base = {kind:'ble_scanner',scope:'ha',basis:'check',at:now-1,check_age_s:1};

@@ -3766,7 +3766,11 @@
 
   function bluetoothReading(fmt, row) {
     if (!row.count) return ['No new reading'];
-    const count = fmt.num(row.count) + (row.count === 1 ? '\u00a0report' : '\u00a0reports');
+    let count = fmt.num(row.count) + (row.count === 1 ? '\u00a0report' : '\u00a0reports');
+    const scanners = row.contributing_scanners;
+    if (boundedInt(scanners, 1, Math.min(128, row.count))) {
+      count += ' from ' + fmt.num(scanners) + (scanners === 1 ? '\u00a0scanner' : '\u00a0scanners');
+    }
     const level = value => fmt.metricNumber(value) + '\u00a0dBm';
     if (row.median_dbm === row.strongest_dbm) {
       return [count, (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm)];

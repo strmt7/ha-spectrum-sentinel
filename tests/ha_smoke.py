@@ -735,6 +735,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             [point] = updated["ble_signal_history"]
             assert point == {
                 "count": 1,
+                "contributing_scanners": 1,
                 "median_dbm": -47,
                 "strongest_dbm": -47,
                 "at": updated["ble"]["measured_at"],
@@ -885,6 +886,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print("PASS: newest Bluetooth signal followed selected scanner replacement")
             assert switched["ble_signal_history"][-1] == {
                 "count": 1,
+                "contributing_scanners": 1,
                 "median_dbm": -37,
                 "strongest_dbm": -37,
                 "at": switched["ble"]["measured_at"],
@@ -1038,6 +1040,33 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert grouped_tx == [(-42, 0)], grouped_tx
             assert len(seen) == 17
             print("PASS: Bluetooth scanner groups covered 17 registrations")
+
+            # Change one contributor without changing the report or scanner count.
+            ident = "02:00:00:00:04:00"
+            extra = BaseHaRemoteScanner(
+                ident, ident, current_mode=BluetoothScanningMode.PASSIVE
+            )
+            registrations.append(manager.async_register_scanner(extra))
+            sources = bluetooth.async_current_scanners(hass)
+            assert len(sources) == 18
+            for batch, selected_sources in enumerate(
+                (sources[:-1], sources[1:], sources[1:])
+            ):
+                for index, scanner in enumerate(selected_sources):
+                    advertise(
+                        scanner,
+                        -61,
+                        beacon_address=f"02:00:00:00:{batch + 5:02X}:{index:02X}",
+                    )
+                runtime._read_bluetooth_cache()
+                snap = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                point = snap["ble_signal_history"][-1]
+                assert point["count"] == point["contributing_scanners"] == 17, point
+                assert point.get("scanner_changed", False) == (batch == 1), point
+                assert "02:00:00:00:" not in json.dumps(snap)
+            print(
+                "PASS: 17 contributing Bluetooth scanners separated a handoff from a group rotation"
+            )
     finally:
         while registrations:
             registrations.pop()()

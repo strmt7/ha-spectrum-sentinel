@@ -63,11 +63,18 @@ is registered. Receiver reports still show the missing or partial list.
 
 A missing or unreadable source leaves the signal and address count intact.
 A complete list takes precedence over unmatched records. Unknown sources
-share one entry. More than 16 distinct entries in one interval make the
-whole set unknown, so the order of records cannot affect the comparison.
-A change between two unknown sets can go unseen. Gaining or losing
-attribution can also break the line. An empty interval resets the
-comparison. History exposes just the optional `scanner_changed` flag.
+share one entry. With a complete list, the set can include all 128
+registered sources and one unknown. The 16 detailed scanner rows can
+rotate without changing that comparison. With an incomplete or unavailable
+list, more than 16 distinct entries make the whole set unknown. No arbitrary
+prefix represents the set. A change between two unknown sets can go unseen.
+Gaining or losing attribution can also break the line. An empty interval
+resets the comparison.
+
+History exposes the optional `scanner_changed` flag and an optional
+`contributing_scanners` count. The latter requires a complete list and a
+registered source for every new usable signal in the interval. History
+contains no scanner identifiers or comparison keys.
 
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |

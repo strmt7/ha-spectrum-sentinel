@@ -84,7 +84,15 @@ compare it with the previous reading. The button appears only when the
 chart still has readings on both sides of an earlier change.
 
 Use the slider or its arrow keys to inspect a check time, report count,
-median and strongest signal. Move to the newest check to follow updates
+median and strongest signal. For example, **19 reports from 17 scanners**
+means Home Assistant selected 19 new signal readings from 17 different
+scanners. A scanner can supply more than one report. The count includes
+scanners outside the group on screen. It describes the time you selected,
+so it can differ from the number connected now. If the scanner list is
+incomplete or a reading has no matching scanner, only the report count
+appears alongside the signal values.
+
+Move to the newest check to follow updates
 again. The chart also resumes following updates when your selected check
 leaves the window. A higher dBm value means a stronger signal.
 Changes in which advertisers or scanners supplied reports can move both

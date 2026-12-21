@@ -4151,6 +4151,39 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-contributors', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('ble-count-link').click();
+        requestAnimationFrame(() => {
+          get('ble-previous').click();
+          const control = get('ble-cursor');
+          const output = get('ble-readout');
+          output.scrollIntoView({block:'center', behavior:'instant'});
+          const box = output.getBoundingClientRect();
+          done(root.activeElement === control && control.value === '1' &&
+            output.textContent.replaceAll(String.fromCharCode(160), ' ').includes('17 reports from 17 scanners') &&
+            output.textContent.includes('Scanner coverage changed') &&
+            output.textContent === control.getAttribute('aria-valuetext') &&
+            box.top >= 40 && box.bottom <= innerHeight && output.scrollWidth <= output.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Bluetooth chart missed a contributor change or clipped its readout"
+        )
+    (output / "bluetooth-contributors-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth chart showed 17 contributors at the selected handoff")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
