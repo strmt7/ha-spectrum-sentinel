@@ -1218,6 +1218,21 @@ No additional request, scan or change to RF alarms is involved.
 
 ## Wi-Fi transmit limits
 
+Under **Wi-Fi channels**, the operating channel can show the adapter’s
+transmit and power spectral density limits below the noise floor.
+**Checked** tells you when Home Assistant read the limits. The
+[survey](https://docs.kernel.org/6.6/driver-api/80211/cfg80211.html#c.survey_info)
+and the adapter inventory update independently. A limit describes
+what the driver reports for that frequency. It doesn’t measure how
+much power the radio is transmitting.
+
+The panel matches the selected local interface to one adapter and
+one non-disabled center in kHz. Only the native Linux reader preserves
+the [survey offset](#linux-frequency-offsets) for this comparison.
+A missing or ambiguous match leaves the survey visible on its own.
+For a band with just one listed frequency, the panel accepts a single
+validated limit. It never substitutes a band range for a missing reading.
+
 On Radio sources, a range of 17 to 23 dBm for 16 of 18 frequencies means
 that 16 centers supplied consistent limits. The range describes the lowest
 and highest of those limits. The other two have no usable limit in this

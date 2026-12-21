@@ -1137,6 +1137,12 @@
       @media (forced-colors: active) { .channel-segments > i { forced-color-adjust: none; color: CanvasText; } }
       #wifi-tx-levels > div { display: grid; gap: 3px; }
       #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
+      #wifi-survey-limits { border-top: 1px solid var(--line); padding-top: 10px; }
+      #wifi-survey-limits h4 { margin: 0; font-size: .9rem; }
+      #wifi-survey-limits dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
+      #wifi-survey-limits dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+      #wifi-survey-limits dt { text-wrap: balance; overflow-wrap: anywhere; }
+      #wifi-survey-limits dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
@@ -1742,6 +1748,11 @@
             </div>
             <p id="wifi-interval" class="muted subtle" hidden></p>
             <div id="wifi-noise" hidden><span id="wifi-noise-label"></span><span id="wifi-noise-value" class="numeric"></span></div>
+            <section id="wifi-survey-limits" aria-labelledby="wifi-survey-limits-title" hidden>
+              <h4 id="wifi-survey-limits-title"></h4>
+              <dl id="wifi-survey-limits-values"></dl>
+              <p class="muted subtle" id="wifi-survey-limits-note"></p>
+            </section>
             <p id="wifi-survey-issue" class="muted subtle" hidden></p>
             <button type="button" id="wifi-current-results" aria-controls="wifi-channel-bars" hidden></button>
           </div>
@@ -2629,6 +2640,38 @@
     if (tx || psd) return { centers, tx, psd };
   }
 
+  function surveyPowerLimits(fmt, hardware, observed, now) {
+    // iw can omit sub-MHz offsets. A rounded survey cannot identify a limit.
+    if (observed.backend !== 'nl80211' || !observed.surveyReading ||
+        !Number.isFinite(hardware?.checked_at) || !Number.isFinite(now) || hardware.checked_at > now) return;
+    const khz = Math.round(observed.surveyReading.frequency_mhz * 1000);
+    let match;
+    for (const band of inventoryRows(hardware)) {
+      if (band.phy !== observed.local_phy || khz < band.low_khz || khz > band.high_khz) continue;
+      const channels = channelIndex(band);
+      if (!channels) return;
+      if (!band.channel_map.some(([center]) => center === khz)) continue;
+      if (match || !channels.enabled.has(khz)) return;
+      match = { band, channels };
+    }
+    if (!match) return;
+    const { band, channels } = match;
+    const details = powerDetails(band, channels);
+    const entry = details?.centers.find(([center]) => center === khz);
+    const rows = [];
+    for (const density of [false, true]) {
+      const range = powerRange(band, density);
+      if (!range) continue;
+      // The inventory omits the per-frequency table for a single center.
+      let value;
+      if (band.reported === 1 && band.power_centers === undefined) value = range.low;
+      else if (entry && (density ? details.psd : details.tx)) value = entry[density ? 2 : 1];
+      if (value != null) rows.push(driverMetric(density ? 'Power spectral density' : 'Transmit',
+        fmt.limit(value / range.scale) + ' dBm'));
+    }
+    if (rows.length) return rows;
+  }
+
   function appendPowerCenters(item, fmt, { centers, tx, psd }) {
     const headings = [];
     if (tx) headings.push(['Transmit', 'dBm']);
@@ -2644,7 +2687,7 @@
       });
   }
 
-  function driverPowerLimit(fmt, row, density, details) {
+  function powerRange(row, density) {
     const { count, low_mbm, high_mbm, low_dbm, high_dbm, lowest, highest } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
       ? [low_dbm, high_dbm, -128, 127, 1, 'Power spectral density limit']
@@ -2652,6 +2695,13 @@
     const total = row.reported - row.disabled;
     if (!boundedInt(count, 1, total) || !boundedInt(low, floor, ceiling) ||
         !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
+    return { count, low, high, scale, label, total, lowest, highest };
+  }
+
+  function driverPowerLimit(fmt, row, density, details) {
+    const rangeInfo = powerRange(row, density);
+    if (!rangeInfo) return null;
+    const { count, low, high, scale, label, total, lowest, highest } = rangeInfo;
     const min = fmt.limit(low / scale);
     const range = low === high ? min : min + ' to ' + fmt.limit(high / scale);
     const metric = driverMetric(label, range + ' dBm', `${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'}`);
@@ -6074,6 +6124,15 @@
       this.$('wifi-noise').hidden = !noise;
       this.#text('wifi-noise-label', noise ? 'Noise floor' : '');
       this.#text('wifi-noise-value', noise ?? '');
+      const hardware = this.#data?.wifi_hardware;
+      const now = this.#data?.at;
+      const limits = this.#localWifiInterfaces.includes(observed)
+        ? surveyPowerLimits(this.#fmt, hardware, observed, now) : undefined;
+      this.$('wifi-survey-limits').hidden = !limits;
+      this.#text('wifi-survey-limits-title', limits ? 'Adapter ' + observed.local_phy + ' power limits' : '');
+      this.$('wifi-survey-limits-values').replaceChildren(...(limits ?? []));
+      this.#text('wifi-survey-limits-note', limits
+        ? age(hardware.checked_at, now, 'Checked') + '. Actual output can vary.' : '');
       this.$('wifi-survey-issue').hidden = !issue;
       this.#text('wifi-survey-issue', issue);
     }

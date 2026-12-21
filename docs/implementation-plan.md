@@ -1220,7 +1220,11 @@ after an incomplete snapshot. The phone exercises use full channel maps
 for power, radar, narrow widths and restrictions.
 
 The Wi-Fi inspector groups busy time, the measured interval and noise floor
-under one frequency. A missing access-point list leaves those readings visible.
+under one frequency. The [operating channel limits](observation-continuity.md#wi-fi-transmit-limits)
+come from a separate local inventory check. The phone exercise shows
+a 6 GHz survey alongside both limits. Tests switch adapters, change
+the center by 1 kHz and check that ambiguous or stale matches disappear.
+A missing access-point list leaves the survey readings visible.
 An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes
 the exact durations when available ([WAI meter guidance](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)).

@@ -4039,6 +4039,38 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('wifi-limits', true).shadowRoot;
+          requestAnimationFrame(() => {
+            root.getElementById('go-sources').click();
+            requestAnimationFrame(() => {
+              const limits = root.getElementById('wifi-survey-limits');
+              const survey = root.getElementById('wifi-survey');
+              survey.scrollIntoView({block:'center', behavior:'instant'});
+              const box = survey.getBoundingClientRect();
+              const rows = [...limits.querySelectorAll('dl > div')];
+              done(!limits.hidden && limits.querySelector('h4').textContent === 'Adapter 2 power limits' &&
+                rows.length === 2 && rows[0].lastElementChild.textContent === '17.5 dBm' &&
+                rows[1].lastElementChild.textContent === '-6 dBm' &&
+                root.getElementById('wifi-noise-value').textContent === '-92 dBm' &&
+                box.top >= 40 && box.bottom <= innerHeight && survey.scrollWidth <= survey.clientWidth + 1 &&
+                rows.every(row => row.firstElementChild.getBoundingClientRect().right <=
+                  row.lastElementChild.getBoundingClientRect().left && row.getBoundingClientRect().right <= innerWidth));
+            });
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Operating channel limits missing or clipped on a phone")
+    (output / "wifi-survey-limits-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: operating channel limits and noise fit together on a phone")
     for fixture, selector, expected in (
         (
             "wifi-map",
