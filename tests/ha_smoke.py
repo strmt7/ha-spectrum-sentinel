@@ -492,6 +492,38 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         await expect_expiry([], time.monotonic() - 39.6, "0", "unavailable")
         assert cache_reads == ["discovery", "count"] * 3
         print("PASS: Bluetooth entity reached zero then unavailable without polling")
+
+        # A cache-only backend can identify its selected source without a roster.
+        runtime.ble.clear()
+        cache_reads.clear()
+        for source in (
+            "private-left",
+            "private-left",
+            "private-right",
+            "private-right",
+        ):
+            fixture.source = source
+            fixture.time = time.monotonic()
+            runtime._read_bluetooth_cache()
+        cached = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert cache_reads == ["discovery", "count"] * 4
+        assert [
+            row.get("scanner_changed", False) for row in cached["ble_signal_history"]
+        ] == [False, True, False]
+        assert cached["ble"]["count"] == 1
+        assert all(
+            value not in json.dumps(cached)
+            for value in (origin, "private-left", "private-right")
+        )
+        [missing] = [
+            row
+            for row in cached["receiver_paths"]["rows"]
+            if row["kind"] == "ble_scanner"
+        ]
+        assert missing["state"] == "unsupported" and missing["source"] is None
+        print(
+            "PASS: cache-only Bluetooth handoff retained signal and kept the scanner list unavailable"
+        )
     runtime.ble.clear()
     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()

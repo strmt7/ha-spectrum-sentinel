@@ -699,7 +699,6 @@ class _Scanner:
     slot: int
     after: float | None
     status: _ScannerStatus
-    fingerprint: bytes
 
 
 def valid_cached_tx(value):
@@ -792,6 +791,7 @@ def _summarize_bluetooth(
     boundary=None,
     groups=None,
     interval_sources=None,
+    roster_incomplete=False,
 ):
     if not scanners:
         return _ble_reading("no_scanner", 0), {}, False, []
@@ -823,30 +823,34 @@ def _summarize_bluetooth(
                 groups.setdefault(seen, []).append(signal)
             else:
                 groups[None].append(signal)
-        scanner = None
-        if registered:
-            source = getattr(info, "source", None)
-            if type(source) is not str or not source:
-                incomplete = True
-            else:
-                scanner = registered.get(source)
-                if (
-                    scanner is not None
-                    and scanner.after is not None
-                    and seen <= scanner.after
-                ):
-                    scanner = None
-                if scanner is not None:
-                    if source in latest:
-                        latest[source].include(seen, signal, info)
-                    else:
-                        latest[source] = _Selection(seen, signal, _cached_tx(info))
+        new_signal = signal is not None and after is not None and seen > after
         if signal is not None:
             values.append(rssi)
-            if after is not None and seen > after:
+            if new_signal:
                 interval.append(rssi)
-                if interval_sources is not None:
-                    interval_sources.add(scanner.fingerprint if scanner else None)
+        compare = (
+            new_signal
+            and interval_sources is not None
+            and len(interval_sources) <= MAX_BLE_SCANNERS
+        )
+        if not registered and not compare:
+            continue
+        source = _scanner_source(info)
+        scanner = registered.get(source)
+        if source is None:
+            incomplete = True
+        if scanner is not None and scanner.after is not None and seen <= scanner.after:
+            scanner = source = None
+        if compare:
+            # A selected source can separate intervals without proving registration.
+            interval_sources.add(
+                source if scanner is not None or roster_incomplete else None
+            )
+        if scanner is not None:
+            if source in latest:
+                latest[source].include(seen, signal, info)
+            else:
+                latest[source] = _Selection(seen, signal, _cached_tx(info))
     return (
         _ble_reading("fresh" if count else "waiting", scanners, count, values),
         latest,
@@ -868,6 +872,17 @@ _SCANNER_ERRORS = (
     TypeError,
     ValueError,
 )
+
+
+def _scanner_source(record):
+    """Read the optional source once, even if a backend is unloading."""
+    try:
+        source = getattr(record, "source", None)
+    except _SCANNER_ERRORS:
+        return None
+    if type(source) is str and 1 <= len(source) <= 128 and source.isprintable():
+        return source
+    return None
 
 
 def _scanner_field(scanner, field, allowed, *, nested=None):
@@ -930,6 +945,9 @@ class BluetoothCache:
             "scanners": None,
         }
 
+    def _source_key(self, source):
+        return blake2b(source.encode(), key=self._alias_key, digest_size=16).digest()
+
     def _inventory(self, inventory, scanners, steady):
         candidates = {}
         seen = set()
@@ -938,16 +956,8 @@ class BluetoothCache:
             if index >= MAX_BLE_SCANNERS:
                 partial = True
                 break
-            try:
-                source = getattr(scanner, "source", None)
-            except _SCANNER_ERRORS:
-                partial = True
-                continue
-            if (
-                type(source) is not str
-                or not 1 <= len(source) <= 128
-                or not source.isprintable()
-            ):
+            source = _scanner_source(scanner)
+            if source is None:
                 partial = True
                 continue
             if source in seen:
@@ -956,15 +966,12 @@ class BluetoothCache:
                 partial = True
                 continue
             seen.add(source)
-            fingerprint = blake2b(
-                source.encode(), key=self._alias_key, digest_size=16
-            ).digest()
             mode = _scanner_field(scanner, "current_mode", BLE_SCAN_MODES)
             kind = _scanner_field(
                 scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
             candidates[source] = (
-                fingerprint,
+                self._source_key(source),
                 _ScannerStatus(
                     mode=mode,
                     requested_mode=_scanner_field(
@@ -995,7 +1002,7 @@ class BluetoothCache:
                     continue
                 aliases[key] = (slot, self._roster_checked)
             slot, after = aliases[key]
-            registered[source] = _Scanner(slot, after, status, key)
+            registered[source] = _Scanner(slot, after, status)
         self._aliases = aliases
         if partial:
             return registered, "partial"
@@ -1048,6 +1055,7 @@ class BluetoothCache:
             boundary=boundary,
             groups=groups,
             interval_sources=sources,
+            roster_incomplete=scanner_state is not None,
         )
         self._expiries = _expiry_schedule(groups) if report["state"] == "fresh" else []
         if (
@@ -1058,7 +1066,12 @@ class BluetoothCache:
             report["window_reset"] = True
             if report["state"] == "waiting":
                 report["count"] = None
-        self._record_interval(report["state"], at, steady, interval, sources)
+        # Collapse an oversized set to unknown instead of comparing an arbitrary
+        # prefix. Only bounded, per-runtime keys survive this cache pass.
+        if len(sources) > MAX_BLE_SCANNERS:
+            sources = {None}
+        keys = frozenset(self._source_key(s) if s else None for s in sources)
+        self._record_interval(report["state"], at, steady, interval, keys)
         self._scanners = sorted(
             ((row, latest.get(source)) for source, row in registered.items()),
             key=lambda item: item[0].slot,

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from custom_components.spectrum_observatory.observations import (
     MAX_BLE_RECORDS,
+    MAX_BLE_SCANNERS,
     BluetoothCache,
 )
 
@@ -74,6 +75,74 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertTrue(unknown["scanner_changed"])
         self.assertNotIn("scanner_changed", check(200, [a, c], [(b, 1, -69)]))
         self.assertTrue(check(210, [a, c], [(c, 1, -65)])["scanner_changed"])
+
+    def test_signal_sources_across_missing_partial_and_recovered_rosters(self):
+        def read(at, source, roster):
+            record = info(at - 1, -65)
+            record.source = source
+            self.cache.record(
+                [record], scanners=2, at=at + 1000, steady=at, scanner_inventory=roster
+            )
+            self.assertEqual(self.cache.snapshot(at)["count"], 1)
+            self.assertNotIn("private", repr(vars(self.cache)))
+            rows = self.cache.signal_history(at)
+            return rows[-1].get("scanner_changed", False) if rows else False
+
+        first = SimpleNamespace(source="private-left")
+        second = SimpleNamespace(source="private-right")
+        both = [first, second]
+        read(100, first.source, both)
+        self.assertFalse(read(110, first.source, both))
+        self.assertFalse(read(120, first.source, None))
+        self.assertTrue(read(130, second.source, [first]))
+        rows = self.cache.scanner_paths(130)
+        self.assertEqual([row["state"] for row in rows], ["no_selected", "partial"])
+        self.assertFalse(read(140, second.source, both))
+        self.assertTrue(read(150, first.source, None))
+        self.assertEqual(self.cache.scanner_paths(150)[0]["state"], "unsupported")
+
+    def test_optional_source_failure_keeps_signal_without_crediting_a_scanner(self):
+        class Removed:
+            time = 109
+            rssi = -42
+            reads = 0
+
+            @property
+            def source(self):
+                self.reads += 1
+                raise RuntimeError("scanner unloaded")
+
+        for inventory in (None, [SimpleNamespace(source="private-scanner")]):
+            self.cache.clear()
+            self.check(100, [])
+            removed = Removed()
+            records = [removed, info(109, -52)]
+            self.cache.record(
+                records, scanners=1, at=1110, steady=110, scanner_inventory=inventory
+            )
+            self.assertEqual(removed.reads, 1)
+            self.assertEqual(self.cache.snapshot(110)["count"], 2)
+            self.assertEqual(self.cache.signal_history(110)[0]["median_dbm"], -47)
+            self.assertNotIn("selected_dbm", self.cache.scanner_paths(110)[0])
+
+    def test_oversized_source_set_never_compares_an_arbitrary_prefix(self):
+        def records(at, count):
+            return [
+                SimpleNamespace(time=at - 1, rssi=-51, source=f"private-{i}")
+                for i in range(count)
+            ]
+
+        cap = MAX_BLE_SCANNERS
+        self.check(100, [], scanners=cap)
+        self.check(110, records(110, cap), scanners=cap)
+        self.assertEqual(len(self.cache._signal_sources), cap)
+        first = self.check(120, records(120, cap + 1), scanners=cap + 1)[-1]
+        self.assertTrue(first["scanner_changed"])
+        self.assertEqual(first["count"], cap + 1)
+        self.assertEqual(self.cache._signal_sources, frozenset({None}))
+        second = self.check(130, reversed(records(130, cap + 1)), scanners=cap + 1)[-1]
+        self.assertNotIn("scanner_changed", second)
+        self.assertNotIn("private", repr(vars(self.cache)))
 
     def test_newest_signal_matches_record_age_despite_ties_and_placeholders(self):
         scanners = [

@@ -56,11 +56,18 @@ count still uses the full set of recent discoveries.
 The comparison uses the [Home Assistant Bluetooth cache and current scanner
 list](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 in the existing pass. Only the previous interval's set of private scanner
-keys is needed. A reused display number cannot hide a new source. Reports
-without a matching scanner share one unknown entry, so a change between
-two unknown sources can go unseen. Gaining or losing attribution can also
-break the line. An empty interval already separates the points and resets
-the comparison. History exposes just the optional `scanner_changed` flag.
+keys is needed. A reused display number cannot hide a new source. If
+Home Assistant cannot list all scanners, the selected record's source
+can still distinguish two intervals. It cannot establish that a scanner
+is registered. Receiver reports still show the missing or partial list.
+
+A missing or unreadable source leaves the signal and address count intact.
+A complete list takes precedence over unmatched records. Unknown sources
+share one entry. More than 16 distinct entries in one interval make the
+whole set unknown, so the order of records cannot affect the comparison.
+A change between two unknown sets can go unseen. Gaining or losing
+attribution can also break the line. An empty interval resets the
+comparison. History exposes just the optional `scanner_changed` flag.
 
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |

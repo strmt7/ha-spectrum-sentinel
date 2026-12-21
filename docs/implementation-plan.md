@@ -1244,7 +1244,10 @@ The Bluetooth chart separates readings when different scanners supply
 the new signals. The Core test replaces a registered proxy while two
 addresses remain visible. The signal tests cover alias reuse, reordered
 scanners and gaps. The panel test checks both lines and the slider's
-spoken description. No extra scan or connection is needed.
+spoken description. With no scanner list, a Core fixture checks four
+cache reads, one handoff and no invented scanner rows. The signal tests
+also exercise partial lists, optional source failures and the 16-entry
+comparison limit. No extra scan or connection is needed.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
