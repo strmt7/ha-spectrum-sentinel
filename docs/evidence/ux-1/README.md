@@ -154,6 +154,10 @@ Overview now chooses the first adapter with usable cached channel counts,
 then falls back to busy time, RX or TX airtime, and finally noise. The first
 three choices support a chart. Noise alone remains a numerical reading.
 The overview count can cover several sources. Each chart names one adapter.
+If a source lists more than four interfaces, the overview shows how many
+were left out on a separate line. When one interface cannot read its saved
+results, the shortcut names it. A repeated name also shows the source ID.
+The phone test checks the separation between the notice and shortcut.
 
 Opening **View Wi-Fi** selects that adapter and focuses the Wi-Fi
 heading. The individual measurement links still open their own sources.

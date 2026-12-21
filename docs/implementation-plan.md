@@ -1346,6 +1346,8 @@ another source has a current reading. [Server connections](evidence/mesh-setup/R
 distinguish missing Matter and Z-Wave JS server connections from generic
 cache failures. [Wi-Fi cache coverage](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 links to affected interfaces while preserving the working observer's chart.
+A single missing result list names the interface and includes the source
+when names repeat. The report limit appears on a separate line.
 When another adapter supplies whole-radio timing, Overview links directly
 to it. The observer list marks all adapters with current timing data.
 [Observer recovery](evidence/ux-1/README.md#multiple-wi-fi-adapters) keeps a

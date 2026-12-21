@@ -723,8 +723,11 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   link.focus();
   link.scrollIntoView({block:'center', behavior:'instant'});
   await new Promise(resolve => requestAnimationFrame(resolve));
-  if (root.activeElement !== link || link.textContent !== 'Check 1 unavailable cache' ||
-      !root.querySelector('#overview-wifi').textContent.includes('saved Wi-Fi results · 2 interfaces left out') ||
+  if (root.activeElement !== link || link.textContent !== 'Check missing results for Radio 2' ||
+      !root.querySelector('#overview-wifi').textContent.includes('saved Wi-Fi results') ||
+      root.querySelector('#overview-wifi-limit').textContent !== '2 interfaces not shown' ||
+      root.querySelector('#overview-wifi-limit').getBoundingClientRect().bottom > link.getBoundingClientRect().top + 1 ||
+      root.querySelector('#overview-wifi-limit').offsetHeight === 0 ||
       !root.querySelector('#overview-wifi-plot').textContent.includes('Radio 1') ||
       ![document.documentElement, link, link.parentElement].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1))
     return next('Partial Wi-Fi coverage lost a report, keyboard focus or mobile fit');
@@ -2021,7 +2024,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     if (required > picker.clientWidth)
       return next(option.text + ' needs ' + required + 'px, picker has ' + picker.clientWidth + 'px');
   }
-  if (!root.querySelector('#wifi-empty').textContent.includes('No saved list'))
+  if (!root.querySelector('#wifi-empty').textContent.includes('couldn’t read the saved Wi-Fi results'))
     return next('Lost access point list status');
   const plot = root.querySelector('#wifi-airtime');
   plot.scrollIntoView({block:'center', behavior:'instant'});
@@ -3108,7 +3111,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             root.querySelector('#wifi-observer').textContent === 'Home Assistant / Radio 2' &&
             root.querySelector('#wifi-method').textContent.includes('Showing 4 of 6 interfaces for Home Assistant.') &&
             !root.querySelector('#wifi-method').hidden &&
-            root.querySelector('#wifi-empty').textContent.includes('No saved list of nearby access points') &&
+            root.querySelector('#wifi-empty').textContent.includes('couldn’t read the saved Wi-Fi results') &&
             root.querySelector('#wifi-survey').textContent.includes('-89') &&
             document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
         """,

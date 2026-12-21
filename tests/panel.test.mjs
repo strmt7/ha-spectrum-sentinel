@@ -2084,7 +2084,9 @@ test('Wi-Fi coverage separates omitted interfaces from failed reads and expires 
   await tick();
   const get = id => root.getElementById(id);
   const refresh = async () => { get('refresh').click(); await tick(); };
-  assert.match(get('overview-wifi').textContent, /3 interfaces left out/);
+  const notice = get('overview-wifi-limit');
+  assert.equal(notice.hidden, false);
+  assert.equal(notice.textContent, '3 interfaces not shown');
   assert.ok(get('wifi-cache-link').hidden);
   assert.match(get('wifi-method').textContent, /Showing 4 of 6 interfaces for Home Assistant/);
   get('wifi-select').value = 'studio:wifi1';
@@ -2092,23 +2094,26 @@ test('Wi-Fi coverage separates omitted interfaces from failed reads and expires 
   assert.match(get('wifi-method').textContent, /Showing 4 of 5 interfaces for studio/);
   a.state = 'stale';
   await refresh();
-  assert.match(get('overview-wifi').textContent, /1 interface left out/);
+  assert.equal(notice.textContent, '1 interface not shown');
   for (const total of [undefined, '5', 4, 6.5, 2 ** 31]) {
     b.interface_total = total;
     await refresh();
-    assert.doesNotMatch(get('overview-wifi').textContent, /left out/);
+    assert.ok(notice.hidden);
+    assert.equal(notice.textContent, '');
     assert.doesNotMatch(get('wifi-method').textContent, /Showing/);
   }
   b.interface_total = 6;
   b.interfaces.pop();
   await refresh();
-  assert.doesNotMatch(get('overview-wifi').textContent, /left out/);
+  assert.ok(notice.hidden);
   b.interfaces.push({ name: 'wifi4', state: 'waiting', channels: [], survey: [] });
   await refresh();
   assert.match(get('wifi-method').textContent, /Showing/);
   setViewer({ id: 'guest', is_admin: false });
   await tick();
   assert.doesNotMatch(get('wifi-method').textContent, /Showing|studio/);
+  assert.ok(notice.hidden);
+  assert.equal(notice.textContent, '');
 });
 
 test('Overview links only current cache failures and keeps separate surveys and healthy channels', async t => {
@@ -2124,7 +2129,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   const select = get('wifi-select');
   const refresh = async () => { get('refresh').click(); await tick(); };
   assert.equal(link.hidden, false);
-  assert.equal(link.textContent, 'Check 2 unavailable caches');
+  assert.equal(link.textContent, 'Check missing results (2 interfaces)');
   assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
   assert.match(get('overview-wifi-plot').textContent, /wifi0/);
   const count = requests.length;
@@ -2132,7 +2137,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   assert.equal(root.activeElement.id, 'wifi-title');
   assert.equal(select.value, 'Home Assistant:radio-2');
   assert.equal([...select.options].filter(o => o.text.includes('Access point list unavailable')).length, 2);
-  assert.match(get('wifi-empty').textContent, /No saved list of nearby access points/);
+  assert.match(get('wifi-empty').textContent, /couldn’t read the saved Wi-Fi results/);
   assert.match(get('wifi-survey').textContent, /-89/);
   get('tab-overview').click();
   get('go-sources').click();
@@ -2141,7 +2146,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   get('tab-overview').click();
   lost.state = 'waiting';
   await refresh();
-  assert.equal(link.textContent, 'Check 1 unavailable cache');
+  assert.equal(link.textContent, 'Check missing results for relay / radio-2');
   link.click();
   assert.equal(select.value, 'relay:radio-2');
   assert.doesNotMatch(get('wifi-empty').textContent, /separately/);
@@ -2583,7 +2588,7 @@ test('Wi-Fi menu distinguishes working surveys even when every saved list failed
   const select = root.getElementById('wifi-select');
   const choices = () => [...select.options].map(option => option.text);
   assert.deepEqual(choices(), ['Radio 0 · Busy time', 'Radio 1 · Noise', 'Radio 2 · Airtime', 'Radio 3 · No list']);
-  assert.match(root.getElementById('wifi-empty').textContent, /No saved list/);
+  assert.match(root.getElementById('wifi-empty').textContent, /couldn’t read the saved Wi-Fi results/);
   source.state = 'stale';
   poll();
   await tick();

@@ -1526,6 +1526,7 @@
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
+                <div id="overview-wifi-limit" hidden></div>
                 <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
@@ -4627,9 +4628,11 @@
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
-      const omitted = model.observers.omitted;
-      const limitNote = omitted ? ' · ' + this.#fmt.num(omitted) + (omitted === 1 ? ' interface left out' : ' interfaces left out') : '';
-      this.#text('overview-wifi', online ? wifiMessage + limitNote : 'Unavailable');
+      this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      const omitted = online ? model.observers.omitted : 0;
+      this.$('overview-wifi-limit').hidden = !omitted;
+      this.#text('overview-wifi-limit', omitted ? this.#fmt.num(omitted) +
+        (omitted === 1 ? ' interface not shown' : ' interfaces not shown') : '');
       this.#text('overview-wifi-settings', data.ble.state === 'disabled'
         ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
@@ -4637,7 +4640,11 @@
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
-      this.#text('wifi-cache-link', missing.length ? `Check ${this.#fmt.num(missing.length)} unavailable ${missing.length === 1 ? 'cache' : 'caches'}` : '');
+      const firstMissing = missing[0];
+      const duplicateName = firstMissing && adapters.some(item => item !== firstMissing && item.name === firstMissing.name);
+      this.#text('wifi-cache-link', missing.length > 1
+        ? 'Check missing results (' + this.#fmt.num(missing.length) + ' interfaces)'
+        : firstMissing ? 'Check missing results for ' + (duplicateName ? firstMissing.label : firstMissing.name) : '');
       const staleCount = online ? model.observers.staleCount : 0;
       this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
@@ -4843,7 +4850,7 @@
         : observed?.state === 'waiting' ? method ? 'No recent results by channel.' : 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.'
         : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'
         : observed?.name && observed.state === 'unavailable'
-          ? 'No saved list of nearby access points.'
+          ? 'This interface couldn’t read the saved Wi-Fi results.'
         : wifiSourceMessage(observed, localState);
       this.#text('wifi-empty', cacheMessage);
       this.#offerWifiChannels(model, rows.length);
