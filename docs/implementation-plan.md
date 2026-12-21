@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi 4 and 5 spatial streams.** [The band view](observation-continuity.md#wi-fi-4-and-5-spatial-streams)
+shows separate receive and send limits without requiring a role report.
+Tests cover the 80 Wi-Fi 4 receive bits, 256 transmit parameter values,
+Wi-Fi 5 map offsets, conflicting fragments, removal, Core and the
+320 CSS pixel phone view.
+
 **Wi-Fi 7 spatial streams.** [The radio details](observation-continuity.md#wi-fi-7-spatial-streams)
 keep Wi-Fi 6 and 7 limits separate. Linux tests cover both 20 MHz formats,
 all 256 receive/send byte values, mixed widths and missing data. The Core

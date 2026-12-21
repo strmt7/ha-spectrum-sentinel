@@ -2019,14 +2019,15 @@
   ];
   const wifiModes = [['he', 'Wi-Fi 6'], ['eht', 'Wi-Fi 7'], ['uhr', 'UHR']];
 
+  function streamRow(rows, label, width, pair, max) {
+    const rx = boundedInt(pair?.rx, 1, max) ? pair.rx : null;
+    const tx = boundedInt(pair?.tx, 1, max) ? pair.tx : null;
+    if (rx || tx) rows.push([label, width, rx, tx]);
+  }
+
   function streamRows(rows, label, limits, widths) {
     if (!limits) return;
-    for (const width of widths) {
-      const pair = limits[width];
-      const rx = boundedInt(pair?.rx, 1, 8) ? pair.rx : null;
-      const tx = boundedInt(pair?.tx, 1, 8) ? pair.tx : null;
-      if (rx || tx) rows.push([label, width, rx, tx]);
-    }
+    for (const width of widths) streamRow(rows, label, width, limits[width], 8);
   }
 
   function appendStreams(item, generation, rows) {
@@ -2034,7 +2035,7 @@
     const details = element('details', '');
     const table = element('table', '');
     const head = table.createTHead().insertRow();
-    for (const label of ['Role', 'Receive', 'Send']) {
+    for (const label of [generation ? 'Role' : 'Mode', 'Receive', 'Send']) {
       const col = element('th', label);
       col.scope = 'col';
       head.append(col);
@@ -2044,13 +2045,18 @@
       const row = body.insertRow();
       const title = element('th', label);
       title.scope = 'row';
-      const range = element('small', width === '40' || width === '80' ? 'Up to ' : '');
-      range.append(element('span', width + ' MHz'));
-      title.append(range);
+      if (width) {
+        const range = element('small', width === '40' || width === '80' ? 'Up to ' : '');
+        range.append(element('span', width + ' MHz'));
+        title.append(range);
+      }
       row.append(title, element('td', rx ?? '—'), element('td', tx ?? '—'));
     }
-    details.append(element('summary', generation + ' spatial streams'),
-      element('small', 'The most streams this radio can receive or send at once for each channel width. A dash means the limit is unknown.'), table);
+    const explanation = generation
+      ? 'The most streams this radio can receive or send at once for each channel width.'
+      : 'The driver lists these stream counts for the band. They can vary with channel width.';
+    details.append(element('summary', generation ? generation + ' spatial streams' : 'Spatial streams by mode'),
+      element('small', explanation + ' A dash means the limit is unknown.'), table);
     item.append(details);
   }
 
@@ -2060,15 +2066,16 @@
     const general = band.band_modes;
     const list = element('dl', '');
     list.className = 'wifi-modes';
-    const he = [], eht = [];
+    const byMode = [], he = [], eht = [];
     const base = band.band === '2.4 GHz' ? ['20', '40'] : ['20', '80', '160'];
     const heWidths = band.band === '2.4 GHz' ? base : [...base, '80+80'];
     const ehtWidths = band.band === '6 GHz' ? [...base, '320'] : base;
     if (band.band !== '6 GHz' && Array.isArray(general) && general.length > 0 && general.length <= 2) {
-      const names = [];
-      if (general.includes('ht')) names.push('Wi-Fi 4');
-      if (general.includes('vht')) names.push('Wi-Fi 5');
-      if (names.length === general.length) list.append(driverMetric('No role listed', names));
+      const modes = [['ht', 'Wi-Fi 4', 4], ['vht', 'Wi-Fi 5', 8]].filter(([key]) => general.includes(key));
+      if (modes.length === general.length) {
+        list.append(driverMetric('No role listed', modes.map(([, label]) => label)));
+        for (const [mode, label, max] of modes) streamRow(byMode, label, null, band.band_streams?.[mode], max);
+      }
     }
     for (const [role, label] of wifiRoles) {
       const modes = roles[role];
@@ -2083,6 +2090,7 @@
     if (list.childElementCount) {
       item.append(element('h5', 'Wi-Fi modes'),
         element('small', 'Your driver reports these modes for this band. Your connection may use a different mode.'), list);
+      appendStreams(item, null, byMode);
       appendStreams(item, 'Wi-Fi 6', he);
       appendStreams(item, 'Wi-Fi 7', eht);
     }

@@ -83,7 +83,11 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
                 eht_streams=(wifi_hardware.nl80211.SpatialStreams("320", 2, None),),
             ),
         )
-        general = (wifi_hardware.nl80211.BandModes(0, 1, ("ht", "vht")),)
+        general = (
+            wifi_hardware.nl80211.BandModes(
+                0, 1, ("ht", "vht"), (wifi_hardware.nl80211.BandStreams("ht", 2, None),)
+            ),
+        )
         self.phy.side_effect = [
             PhyInventory(rows, roles=caps, band_modes=general),
             PhyInventory(rows),
@@ -100,6 +104,12 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 [band.get("band_modes") for band in snapshot["bands"]],
                 [None, ["ht", "vht"], None, None] if index == 0 else [None] * 4,
+            )
+            self.assertEqual(
+                [band.get("band_streams") for band in snapshot["bands"]],
+                [None, {"ht": {"rx": 2, "tx": None}}, None, None]
+                if index == 0
+                else [None] * 4,
             )
             self.assertEqual(
                 [band.get("eht_streams") for band in snapshot["bands"]],

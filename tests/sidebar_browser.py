@@ -3424,6 +3424,35 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-band-streams', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const details = root.querySelector('#wifi-hardware-rows details');
+          if (!details) return done(false);
+          details.querySelector('summary').click();
+          details.scrollIntoView({block:'center', behavior:'instant'});
+          const rows = [...details.querySelectorAll('tr')];
+          done(details.open && rows.map(row => row.textContent).join('|') ===
+            'ModeReceiveSend|Wi-Fi 42—|Wi-Fi 532' && details.scrollWidth <= details.clientWidth + 1 &&
+            [...details.querySelectorAll('td, th, summary')].every(cell =>
+              cell.clientWidth > 0 && cell.scrollWidth <= cell.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Band stream limits missing or clipped on phone")
+    (output / "wifi-band-streams-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-roles', true).shadowRoot;
       requestAnimationFrame(() => {
         root.getElementById('go-sources').click();

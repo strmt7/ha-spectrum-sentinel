@@ -788,6 +788,24 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Wi-Fi 4 and 5 spatial streams
+
+Open **Radio sources** and expand **Spatial streams by mode** under a
+band. If Wi-Fi 4 shows **2** under **Receive** and a dash under **Send**,
+the driver lists two receive streams and leaves the send limit unknown.
+These counts can vary with channel width. The driver reports them for
+the band without specifying a role.
+
+The optional `band_streams` map has `ht` and `vht` entries. Wi-Fi 4 uses
+the [HT receive mask and transmit flags](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/linux/ieee80211-ht.h#L66-L104).
+The reader includes [unequal modulation and index 32](https://github.com/wireshark/wireshark/blob/1facbfc869934c69a06f07ed9a7316d0c1a7ba40/epan/dissectors/packet-ieee80211-radio.c#L207-L246).
+Only a defined, shared transmit set can reuse the receive count.
+Wi-Fi 5 uses [two little-endian rate maps](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/linux/ieee80211-vht.h#L67-L116).
+The reader skips the highest-rate fields and leaves gaps in the supported
+stream counts unresolved. If repeated complete reports disagree about
+one direction, the other direction can still appear. Neither a role
+nor a particular channel width is inferred.
+
 ### Wi-Fi 7 spatial streams
 
 In **Radio sources**, expand **Wi-Fi 7 spatial streams** for a band.

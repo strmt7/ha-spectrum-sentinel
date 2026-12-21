@@ -1010,10 +1010,17 @@ class EdmgCapability(NamedTuple):
     bw_config: int
 
 
+class BandStreams(NamedTuple):
+    mode: str
+    rx: int | None
+    tx: int | None
+
+
 class BandModes(NamedTuple):
     phy: int
     band: int
     modes: tuple[str, ...]
+    streams: tuple[BandStreams, ...] = ()
 
 
 class SpatialStreams(NamedTuple):
@@ -1102,6 +1109,60 @@ def _stream_limit(rate_map):
                 return None  # A gap cannot be represented as a simple range.
             limit += 1
     return limit or None
+
+
+# HT indexes 0–31 use equal modulation. Index 32 is a single stream;
+# 33–76 use unequal modulation. The remaining three bits are reserved.
+_HT_RX_MASKS = tuple(
+    (0xFF << (8 * index)) | ((1 << end) - (1 << start))
+    for index, (start, end) in enumerate(((32, 33), (33, 39), (39, 53), (53, 77)))
+)
+
+
+def _band_streams(mode, fields):
+    if mode == "ht":
+        raw = fields[BAND_HT_MCS]
+        mask = int.from_bytes(raw[:10], "little")
+        rx = max(
+            (i for i, group in enumerate(_HT_RX_MASKS, 1) if mask & group), default=None
+        )
+        params = raw[12]
+        tx = None
+        if params & 1:  # Transmit set defined, either shared or explicitly different.
+            tx = 1 + ((params >> 2) & 3) if params & 2 else rx
+    else:
+        # The intervening and trailing highest-rate words are not stream maps.
+        rx, tx = map(_stream_limit, struct.unpack("<H2xH2x", fields[BAND_VHT_MCS]))
+    return BandStreams(mode, rx, tx)
+
+
+def _record_band_mode(reports, mode, sizes, fields):
+    if not fields.keys() & sizes.keys():
+        return
+    if any(len(fields.get(key) or b"") != size for key, size in sizes.items()):
+        reports[mode] = None
+        return
+    current = _band_streams(mode, fields)
+    previous = reports.get(mode, current)
+    if previous is not None:
+        # Repeated valid reports can agree on the mode but disagree on a limit.
+        reports[mode] = BandStreams(
+            mode,
+            current.rx if previous.rx == current.rx else None,
+            current.tx if previous.tx == current.tx else None,
+        )
+
+
+def _band_modes(band_reports):
+    for (phy, band), reports in sorted(band_reports.items()):
+        entries = [reports[mode] for mode in BAND_MODE_FIELDS if reports.get(mode)]
+        if entries:
+            yield BandModes(
+                phy,
+                band,
+                tuple(entry.mode for entry in entries),
+                tuple(entry for entry in entries if entry.rx or entry.tx),
+            )
 
 
 def _he_streams(band, widths, raw):
@@ -1246,11 +1307,7 @@ def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
         # pairs, or recover a malformed report from a later duplicate.
         reports = band_reports.setdefault((phy, band), {})
         for mode, sizes in BAND_MODE_FIELDS.items():
-            if fields.keys() & sizes.keys():
-                valid = all(
-                    len(fields.get(key) or b"") == size for key, size in sizes.items()
-                )
-                reports[mode] = reports.get(mode, True) and valid
+            _record_band_mode(reports, mode, sizes, fields)
     elif fields:
         # The kernel emits the pair together. Never splice unrelated fragments.
         mask = _scalar(fields, BAND_EDMG_CHANNELS, _U8)
@@ -1328,13 +1385,7 @@ def _phy_inventory(messages):
         tuple(
             entry for _, entries in sorted(role_reports.items()) for entry in entries
         ),
-        tuple(
-            BandModes(
-                phy, band, tuple(mode for mode in BAND_MODE_FIELDS if flags.get(mode))
-            )
-            for (phy, band), flags in sorted(band_reports.items())
-            if any(flags.values())
-        ),
+        tuple(_band_modes(band_reports)),
     )
 
 

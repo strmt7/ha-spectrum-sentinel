@@ -71,6 +71,7 @@ class BandSummary(TypedDict):
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
     band_modes: NotRequired[list[str]]
+    band_streams: NotRequired[dict[str, StreamLimits]]
     modes_by_role: NotRequired[dict[str, list[str]]]
     he_streams: NotRequired[StreamsByRole]
     eht_streams: NotRequired[StreamsByRole]
@@ -146,7 +147,7 @@ def _summarize(
     # band association before the merge selects a representative ID.
     capabilities = {entry.phy: entry for entry in edmg}
     original_bands = set()
-    general = {(m.phy, m.band): m.modes for m in band_modes}
+    general = {(m.phy, m.band): m for m in band_modes}
     role_modes = {}
     he_limits = {}
     eht_limits = {}
@@ -213,7 +214,12 @@ def _summarize(
         band_id = {"2.4 GHz": 0, "4.9 GHz": 1, "5 GHz": 1, "6 GHz": 3}.get(label)
         if (phy, label, band_id) in original_bands:
             if band_options := general.get((phy, band_id)):
-                row["band_modes"] = list(band_options)
+                row["band_modes"] = list(band_options.modes)
+                if band_options.streams:
+                    row["band_streams"] = {
+                        s.mode: StreamLimits(rx=s.rx, tx=s.tx)
+                        for s in band_options.streams
+                    }
             if modes := role_modes.get((phy, band_id)):
                 row["modes_by_role"] = modes
             if streams := he_limits.get((phy, band_id)):

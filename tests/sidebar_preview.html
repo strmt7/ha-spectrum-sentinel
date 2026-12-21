@@ -410,6 +410,13 @@
             modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
         ] };
       }
+      if (mode === 'wifi-band-streams') {
+        scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
+          {phy: 1, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
+            reported: 24, disabled: 4, no_ir: 8, radar_required: 12,
+            band_modes: ['ht', 'vht'], band_streams: {ht: {rx: 2, tx: null}, vht: {rx: 3, tx: 2}}},
+        ] };
+      }
       if (mode === 'wifi-roles') {
         scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
           {phy: 1, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,

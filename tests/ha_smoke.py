@@ -2315,8 +2315,18 @@ async def run(config_dir):
                                     kernel.RoleCapability(0, 1, "ap", ("he",)),
                                 ),
                                 (
-                                    kernel.BandModes(0, 0, ("ht",)),
-                                    kernel.BandModes(0, 1, ("ht", "vht")),
+                                    kernel.BandModes(
+                                        0,
+                                        0,
+                                        ("ht",),
+                                        (kernel.BandStreams("ht", 2, None),),
+                                    ),
+                                    kernel.BandModes(
+                                        0,
+                                        1,
+                                        ("ht", "vht"),
+                                        (kernel.BandStreams("vht", 3, 2),),
+                                    ),
                                 ),
                             ),
                         ) as query,
@@ -2438,6 +2448,17 @@ async def run(config_dir):
                         row.get("band_modes")
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [["ht"], ["ht", "vht"], None, None, None]
+                    assert [
+                        row.get("band_streams")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        {"ht": {"rx": 2, "tx": None}},
+                        {"vht": {"rx": 3, "tx": 2}},
+                        None,
+                        None,
+                        None,
+                    ]
+                    print("PASS: Wi-Fi 4 and 5 stream counts stayed with their bands")
                     assert [
                         row.get("he_streams")
                         for row in snapshot["wifi_hardware"]["bands"]

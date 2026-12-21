@@ -117,7 +117,9 @@ class PhyWireTests(unittest.TestCase):
             inventory.band_modes,
             (
                 nl80211.BandModes(4, 0, ("ht",)),
-                nl80211.BandModes(4, 1, ("ht", "vht")),
+                nl80211.BandModes(
+                    4, 1, ("ht", "vht"), (nl80211.BandStreams("vht", 8, 8),)
+                ),
                 nl80211.BandModes(5, 1, ("ht",)),
             ),
         )
@@ -142,8 +144,81 @@ class PhyWireTests(unittest.TestCase):
                 inventory = nl80211.read_phy_inventory(dump=fixture.dump)
                 self.assertEqual(len(inventory.channels), 1)
                 self.assertEqual(
-                    inventory.band_modes, (nl80211.BandModes(4, 1, expected),)
+                    inventory.band_modes,
+                    (
+                        nl80211.BandModes(
+                            4,
+                            1,
+                            expected,
+                            (nl80211.BandStreams("vht", 8, 8),)
+                            if "vht" in expected
+                            else (),
+                        ),
+                    ),
                 )
+
+    def test_ht_streams_cover_equal_unequal_and_duplicate_modulation(self):
+        for index in range(80):
+            if index < 32:
+                expected = 1 + index // 8
+            elif index == 32:
+                expected = 1
+            elif index < 39:
+                expected = 2
+            elif index < 53:
+                expected = 3
+            elif index < 77:
+                expected = 4
+            else:
+                expected = None
+            raw = bytearray(16)
+            raw[index // 8] = 1 << (index % 8)
+            raw[12] = 1
+            self.assertEqual(
+                nl80211._band_streams("ht", {3: raw}),
+                nl80211.BandStreams("ht", expected, expected),
+                index,
+            )
+
+    def test_ht_transmit_requires_a_defined_set_and_keeps_asymmetric_counts(self):
+        for params in range(256):
+            raw = bytes.fromhex("ff ff") + bytes(10) + bytes([params]) + bytes(3)
+            expected = None
+            if params % 2:
+                expected = (1, 2, 3, 4)[params // 4 % 4] if params % 4 == 3 else 2
+            self.assertEqual(
+                nl80211._band_streams("ht", {3: raw}),
+                nl80211.BandStreams("ht", 2, expected),
+                params,
+            )
+
+    def test_band_streams_keep_independent_maps_and_drop_conflicts_per_direction(self):
+        def report(rx, tx):
+            return attr(7, struct.pack("<4H", rx, 0xFFFF, tx, 0x2000)) + attr(
+                8, bytes(4)
+            )
+
+        ht = attr(3, bytes.fromhex("ff ff") + bytes(10) + bytes([3, 0, 0, 0])) + attr(
+            4, bytes(2)
+        )
+        vht = report(0xFFEA, 0xFFFA)
+        for blocks, rx, tx in (
+            ([vht, vht], 3, 2),
+            ([vht, report(0xFFEA, 0xFFFD), vht], 3, None),
+            ([report(0xFFFF, 0xFFFA)], None, 2),
+            ([report(0xFFCF, 0xFFFA)], None, 2),
+            ([report(0xFFFF, 0xFFFF)], None, None),
+        ):
+            fixture = PhyFixture([phy(4, attr(1, block)) for block in [ht, *blocks]])
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            expected = [nl80211.BandStreams("ht", 2, 1)]
+            if rx or tx:
+                expected.append(nl80211.BandStreams("vht", rx, tx))
+            self.assertEqual(
+                inventory.band_modes,
+                (nl80211.BandModes(4, 1, ("ht", "vht"), tuple(expected)),),
+            )
+            self.assertEqual(len(fixture.calls), 2)
 
     def test_band_roles_remain_scoped_across_split_replies_and_partial_modes(self):
         def read(*blocks):

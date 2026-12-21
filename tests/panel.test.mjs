@@ -4034,6 +4034,35 @@ test('local radio modes are scoped to a role, hide bad rows and expire with inve
   assert.equal(view(), null);
 });
 
+test('band stream counts need matching modes and never imply a role or width', async t => {
+  const band = { phy: 2, band:'5 GHz', low_khz:5180000, high_khz:5825000,
+    reported:24, disabled:0, no_ir:0, radar_required:0, band_modes:['ht','vht'],
+    band_streams:{ht:{rx:2,tx:5},vht:{rx:8,tx:2},he:{rx:4,tx:4}} };
+  const hardware = { state:'reported', bands:[band], checked_at:empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware:hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const rows = () => [...root.querySelectorAll('#wifi-hardware-rows details tr')]
+    .map(row => [...row.cells].map(cell => cell.textContent));
+  const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
+  const head = ['Mode','Receive','Send'];
+  assert.deepEqual(rows(), [head,['Wi-Fi 4','2','—'],['Wi-Fi 5','8','2']]);
+  band.band_modes = ['ht'];
+  await refresh();
+  assert.deepEqual(rows(), [head,['Wi-Fi 4','2','—']]);
+  band.band_modes = ['ht','ht'];
+  await refresh();
+  assert.deepEqual(rows(), []);
+  band.band_modes = ['ht','vht'];
+  band.band = '6 GHz';
+  await refresh();
+  assert.deepEqual(rows(), []);
+  band.band = '5 GHz';
+  hardware.state = 'stale';
+  await refresh();
+  assert.deepEqual(rows(), []);
+});
+
 test('Wi-Fi 7 stream limits require the matching role, generation and band', async t => {
   const limits = {80:{rx:4,tx:2},160:{rx:2,tx:1},320:{rx:1,tx:9},'80+80':{rx:4,tx:4}};
   const band = { phy: 2, band:'6 GHz', low_khz:5955000, high_khz:7115000,
