@@ -2391,9 +2391,9 @@
     });
   }
 
-  function inventoryOptions(fmt, rows) {
+  function inventoryOptions(fmt, rows, selected = '') {
     const names = new Map(rows.map(row => [inventoryKey(row), inventoryBand(fmt, row)]));
-    return names.size > 1 && [...names.values()].every(name => typeof name === 'string' && name.trim())
+    return (names.size > 1 || names.has(selected)) && [...names.values()].every(name => typeof name === 'string' && name.trim())
       ? names : new Map();
   }
 
@@ -4279,18 +4279,17 @@
         const button = event.target.closest('button[data-observer]');
         if (button && event.currentTarget.contains(button)) this.#inspectWifi(button.dataset.observer);
       });
-      this.$('wifi-phy-filter').addEventListener('change', event => {
+      const changeFilter = ({ currentTarget }) => {
         if (!this.#data?.wifi_hardware) return;
+        const focused = this.shadowRoot.activeElement === currentTarget;
         this.#removedPhy = '';
-        this.#wifiPhy = event.target.value;
+        if (currentTarget.id === 'wifi-phy-filter') this.#wifiPhy = currentTarget.value;
+        else this.#wifiBand = currentTarget.value;
         this.#wifiBands(this.#data.wifi_hardware);
-      });
-      this.$('wifi-band-filter').addEventListener('change', event => {
-        if (!this.#data?.wifi_hardware) return;
-        this.#removedPhy = '';
-        this.#wifiBand = event.target.value;
-        this.#wifiBands(this.#data.wifi_hardware);
-      });
+        if (focused && currentTarget.closest('[hidden]')) this.$('wifi-hardware-title').focus();
+      };
+      this.$('wifi-phy-filter').addEventListener('change', changeFilter);
+      this.$('wifi-band-filter').addEventListener('change', changeFilter);
       this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt);
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
@@ -6118,7 +6117,7 @@
     }
 
     #filterWifiRadio({all, antennaData, units, queues}) {
-      // Antenna-only radios are valid choices. Never identify an adapter by row position.
+      // An adapter can report queues, radios or antennas without a frequency list.
       const ids = new Set(antennaData.map(([id]) => id));
       for (const unit of units) ids.add(unit.phy);
       for (const queue of queues) ids.add(queue.phy);
@@ -6126,13 +6125,14 @@
         if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
       }
       if (!ids.size || ids.has(this.#removedPhy)) this.#removedPhy = '';
-      if (this.#wifiPhy && !ids.has(this.#wifiPhy) && ids.size) {
-        this.#removedPhy = this.#wifiPhy;
-        this.#wifiBand = '';
+      if (this.#wifiPhy && !ids.has(this.#wifiPhy)) {
+        this.#removedPhy = ids.size ? this.#wifiPhy : '';
+        this.#wifiPhy = this.#wifiBand = '';
+        this.$('wifi-adapter-queues').open = false;
       }
-      if (ids.size < 2 || !ids.has(this.#wifiPhy)) this.#wifiPhy = '';
       const radios = [...ids].sort((a, b) => Number(a) - Number(b)).map(id => [id, 'Adapter ' + id]);
-      this.$('wifi-phy-control').hidden = ids.size < 2;
+      // Keep an explicit filter visible and reversible even with one option left.
+      this.$('wifi-phy-control').hidden = ids.size < 2 && !this.#wifiPhy;
       this.#select(this.$('wifi-phy-filter'), [['', 'All adapters'], ...radios], this.#wifiPhy);
       const selected = this.#wifiPhy ? all.filter(row => row.phy === Number(this.#wifiPhy)) : all;
       const antennas = this.#wifiPhy ? antennaData.filter(([id]) => id === this.#wifiPhy) : antennaData;
@@ -6169,7 +6169,7 @@
     #wifiBands(hardware, inventory = adapterInventory(this.#fmt, hardware)) {
       const {all} = inventory;
       const selected = this.#filterWifiRadio(inventory);
-      const names = inventoryOptions(this.#fmt, selected);
+      const names = inventoryOptions(this.#fmt, selected, this.#wifiBand);
       if (!names.has(this.#wifiBand)) this.#wifiBand = '';
       this.$('wifi-band-control').hidden = !names.size;
       this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...names], this.#wifiBand);

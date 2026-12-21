@@ -3688,7 +3688,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "script": """
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
-      return get('wifi-phy-filter').value === '8' && get('wifi-band-control').hidden &&
+      return get('wifi-phy-filter').value === '8' && !get('wifi-band-control').hidden &&
+        get('wifi-band-filter').value === '2.4 GHz' && get('wifi-band-filter').options.length === 2 &&
         get('wifi-band-bars').querySelector('meter').value === 11 &&
         get('wifi-antennas').hidden && get('wifi-antenna-rows').rows.length === 0;
     """,
@@ -3792,6 +3793,55 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: adapter queue limits and backlog fit on a narrow phone")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('wifi-adapter-queues', true, scenario).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const get = id => root.getElementById(id);
+      (async () => {
+        await frame();
+        get('go-sources').click();
+        await frame();
+        const radio = get('wifi-phy-filter');
+        const band = get('wifi-band-filter');
+        const box = get('wifi-adapter-queues');
+        radio.value = '0';
+        radio.dispatchEvent(new Event('change'));
+        band.value = '2.4 GHz';
+        band.dispatchEvent(new Event('change'));
+        box.open = true;
+        band.focus();
+        for (const step of ['alone', 'returned', 'removed']) {
+          scenario.step = step;
+          get('refresh').click();
+          await frame();
+          await frame();
+          if (step === 'removed') {
+            if (box.open || radio.value || band.value || root.activeElement !== get('wifi-hardware-title') ||
+                !get('wifi-phy-status').textContent.includes('Adapter 0 is no longer listed'))
+              throw Error('Removed adapter transferred queue details or lost focus');
+            break;
+          }
+          const options = step === 'alone' ? 2 : 3;
+          if (root.activeElement !== band || radio.value !== '0' || band.value !== '2.4 GHz' ||
+              radio.options.length !== options || band.options.length !== options ||
+              !box.open || box.querySelector('h4').textContent !== 'Adapter 0' ||
+              get('wifi-hardware-rows').children.length !== 1)
+            throw Error('Lost a filter or queue at ' + step);
+        }
+        return 'ok';
+      })().then(done, error => done(error.message));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print("PASS: adapter and band filters survived unrelated hardware changes")
     if not post(
         "/execute/async",
         {

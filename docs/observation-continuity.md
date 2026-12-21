@@ -934,7 +934,7 @@ Home Assistant adds the optional `local_phy` number to a local interface
 when [Linux reports it](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4802-L4836)
 or the existing `iw dev` listing supplies a valid `phy#` header.
 The panel shows the shortcut only when the current local inventory
-also lists bands, radios or antennas for that number. The two reports refresh
+also lists bands, radios, antennas or queues for that number. The two reports refresh
 independently. A number can be reused after a hardware change, so it
 isn't a permanent device ID.
 
@@ -946,8 +946,9 @@ omit the local number, and the receiver discards it if supplied.
 
 Open **Radio sources** and choose an **Adapter** to see its frequencies,
 stream counts, power limits and antennas together. The selector appears
-when Home Assistant has reports for at least two local Wi-Fi adapters.
-An adapter can appear with antenna counts alone. Its number comes from
+when Home Assistant lists two or more local Wi-Fi adapters or you've
+selected one. An adapter can appear with only antenna counts or queue
+settings. Its number comes from
 the Linux driver and may change after a restart.
 
 Choose **All adapters** and **Compare by band** to compare adapters.
@@ -955,9 +956,14 @@ The bars use the same scale as Overview. Shared frequency counts still
 include other adapters when you narrow the list. Selecting a band from
 Overview restores **All adapters** for that comparison.
 
-If the selected adapter disappears, the panel returns to **All adapters**.
-It won't select that number again automatically. The filters use the
-current report and never trigger a scan or change a radio setting.
+If you unplug another adapter, your chosen adapter and band stay selected
+as long as the driver still reports them. Choose **All adapters** or
+**All bands** to include new arrivals.
+
+If the selected adapter disappears, the panel closes its queue details
+and returns to **All adapters** and **All bands**. It won't select that
+number again automatically. The filters use the current report and
+never trigger a scan or change a radio setting.
 
 ### Reading stream counts during a refresh
 

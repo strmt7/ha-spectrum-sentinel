@@ -660,6 +660,11 @@ use the existing hardware check. They can show limits even when no
 interface reports a backlog. Only packet counts share a meter with
 their limit. Physical driver coverage and counter accuracy remain unverified.
 
+**Adapter filters.** [The panel](observation-continuity.md#filter-by-adapter)
+keeps a selected adapter and band visible when another device drops out.
+Synthetic refresh tests cover keyboard focus, reconnection and the loss
+of the selected adapter while its queue details are open.
+
 **Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)
 separates Linux adapters from the physical radios they contain. The
 existing driver request can supply multiple ranges and an antenna count

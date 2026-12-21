@@ -3847,7 +3847,10 @@ test('adapter queues keep limits separate from partial and out-of-range readings
   assert.equal(list.querySelector('meter'),null);
   hardware.tx_queues = [a];
   await timers.advance(1);
-  assert.ok(box.open);
+  assert.ok(!box.open && !box.hidden);
+  assert.match(get('wifi-phy-status').textContent,/Adapter 8.*Showing all adapters/);
+  assert.equal(root.activeElement,get('wifi-adapter-queue-title'));
+  box.open = true;
   hardware.state = 'stale';
   await timers.advance(1);
   assert.ok(box.hidden && !box.open);
@@ -4203,6 +4206,54 @@ test('channel shortcut follows explicit local radio numbers only and resets old 
   local.state = 'stale';
   await timers.advance(1);
   assert.ok(jump.hidden);
+});
+
+test('adapter and band filters survive an unrelated unplug and reconnect', async t => {
+  const timers = controlTimers(t);
+  const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:1};
+  const b = {...a,phy:8};
+  const c = {...a,band:'5 GHz',low_khz:5180000,high_khz:5825000,reported:24};
+  const hardware = {state:'reported', bands:[a,b,c], tx_queues:[{phy:0,packet_limit:10},{phy:8,packet_limit:20}]};
+  const {dom,root,requests} = mount(t, () => ({...empty, wifi_hardware:hardware}));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('go-sources').click();
+  const radio = get('wifi-phy-filter');
+  const band = get('wifi-band-filter');
+  const choose = (control, value) => {
+    control.focus();
+    control.value = value;
+    control.dispatchEvent(new dom.window.Event('change'));
+  };
+  choose(radio,'0');
+  choose(band,a.band);
+  get('wifi-adapter-queues').open = true;
+  hardware.tx_queues = hardware.tx_queues.slice(0,1);
+  for (const rows of [[a],[b,c,a]]) {
+    hardware.bands = rows;
+    await timers.advance(1);
+    assert.equal(radio.value,'0');
+    assert.equal(band.value,a.band);
+    assert.ok(!radio.closest('[hidden]') && !band.closest('[hidden]'));
+    assert.equal(root.activeElement,band);
+    assert.equal(get('wifi-hardware-rows').children.length,1);
+    assert.match(get('wifi-band-summary').textContent,/Adapter 0 · 2.4 GHz/);
+    assert.ok(get('wifi-adapter-queues').open);
+  }
+  hardware.bands = [a];
+  await timers.advance(1);
+  const before = requests.length;
+  for (const control of [band,radio]) {
+    choose(control,'');
+    assert.ok(control.closest('[hidden]'));
+    assert.equal(root.activeElement,get('wifi-hardware-title'));
+  }
+  assert.equal(requests.length,before);
+  hardware.bands = [b,c,a];
+  await timers.advance(1);
+  assert.equal(get('wifi-hardware-rows').children.length,3);
+  assert.equal(radio.value,'');
+  assert.equal(band.value,'');
 });
 
 test('radio selection scopes bands and antennas without fetching or rescaling', async t => {

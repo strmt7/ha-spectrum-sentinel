@@ -423,6 +423,13 @@
           {phy:8,backlog_packets:32,packet_limit:128,backlog_bytes:48800,
             memory_limit_bytes:4294967295,quantum_bytes:300,flow_buckets:64},
         ] };
+        if (scenario.step === 'alone' || scenario.step === 'removed') {
+          const hw = scoped.wifi_hardware;
+          const phy = scenario.step === 'alone' ? 0 : 8;
+          hw.bands = hw.bands.filter(row => row.phy === phy && row.band === '2.4 GHz');
+          hw.antennas = hw.antennas.filter(row => row.phy === phy);
+          hw.tx_queues = hw.tx_queues.filter(row => row.phy === phy);
+        }
       }
       if (mode === 'wifi-physical-radios') {
         scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'nl80211',
