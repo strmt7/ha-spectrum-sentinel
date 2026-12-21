@@ -4011,6 +4011,29 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     print("PASS: narrow width counts fit on a phone")
     if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const limits = root.querySelector('#wifi-hardware-rows dl');
+      limits.scrollIntoView({block:'center',behavior:'instant'});
+      const box = limits.getBoundingClientRect();
+      return limits.textContent.includes('Lowest at 2 frequencies') &&
+        limits.textContent.includes('Highest at 902.501 MHz') &&
+        limits.textContent.includes('Highest at 905.5 MHz') &&
+        box.top >= 40 && box.bottom <= innerHeight &&
+        [...limits.querySelectorAll('small')].every(node => node.scrollWidth <= node.clientWidth + 1 &&
+          node.getBoundingClientRect().right <= innerWidth);
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi limit frequencies missing or clipped")
+    (output / "wifi-limit-centers-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
+    if not post(
         "/execute/async",
         {
             "script": """

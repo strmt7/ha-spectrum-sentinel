@@ -4936,6 +4936,27 @@ test('regulatory density uses signed dBm independently of mBm and measured power
   assert.equal(table.textContent, '');
 });
 
+test('Wi-Fi limit locations preserve fractional MHz and reject contradictory endpoints', async t => {
+  const limits = {count:3,low_mbm:-125,high_mbm:0,lowest:{count:2},highest:{khz:902501}};
+  const band = {phy:0,band:'Sub-1 GHz',low_khz:902500,high_khz:927500,reported:4,disabled:1,tx_limits:limits,
+    psd_limits:{count:2,low_dbm:-6,high_dbm:2,lowest:{khz:903500},highest:{khz:905500}}};
+  const hardware = {state:'reported',bands:[band],checked_at:empty.at};
+  const {root} = mount(t, () => ({...empty,wifi_hardware:hardware}));
+  await tick();
+  root.getElementById('go-sources').click();
+  const text = () => root.getElementById('wifi-hardware-rows').textContent;
+  assert.match(text(),/Lowest at 2 frequenciesHighest at 902\.501 MHz/);
+  assert.match(text(),/Lowest at 903\.5 MHzHighest at 905\.5 MHz/);
+  for (const lowest of [{khz:902501},{khz:902499},{khz:927501},{count:3},{count:1},{count:2,khz:902500},undefined]) {
+    band.tx_limits = {...limits,lowest};
+    root.getElementById('refresh').click();
+    await tick();
+    assert.match(text(),/-1\.25 to 0 dBm/);
+    assert.doesNotMatch(text(),/Highest at 902/);
+    assert.match(text(),/Highest at 905\.5 MHz/);
+  }
+});
+
 test('Wi-Fi transmit limits preserve precision, coverage and separation from measured power', async t => {
   const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5320000, reported: 8, disabled: 2 };
   const hardware = { state: 'reported', bands: [band], checked_at: empty.at };

@@ -1218,6 +1218,13 @@ or null when none qualify. The panel divides by 100 for
 [dBm display](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
 Older snapshots can omit the field. Zero is a reported value.
 
+When limits vary, **Lowest at** and **Highest at** identify the frequencies
+at either end of the range. If several share a limit, the panel shows how
+many. For both transmit and density limits, the optional `lowest` and
+`highest` objects carry either one exact center in `khz` or a tied `count`.
+Each adapter and band is compared separately. A uniform limit needs no
+extra labels. The inventory never fills in frequencies between centers.
+
 The parser accepts four-byte values from -10000 to 10000 mBm as a
 defensive implementation bound. This is no statement of legal limits.
 Malformed or duplicate power attributes and contradictory fragments

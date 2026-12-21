@@ -1474,6 +1474,11 @@ shows the number of frequencies the driver lists. A [striped segment](https://ww
 marks disabled frequencies. The remaining axis stays blank. Radar and
 transmission restrictions can overlap, so they stay outside the
 [stacked bars](https://service-manual.ons.gov.uk/data-visualisation/chart-types/stacked-bar-charts).
+The [Wi-Fi limits](observation-continuity.md#wi-fi-transmit-limits) show
+which frequency has the lowest and highest limit, or how many share it.
+Core checks a 60 GHz pair whose higher frequency has the lower limit.
+The phone exercise covers a fractional MHz center and a tie.
+
 Each radio’s [summary list](https://design-system.service.gov.uk/components/summary-list/)
 pairs restrictions with counts and power limits with the number of frequencies
 covered. This keeps details together on [small screens](https://www.w3.org/WAI/tutorials/tables/tips/).

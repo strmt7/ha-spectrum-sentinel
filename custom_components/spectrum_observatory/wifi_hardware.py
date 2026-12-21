@@ -16,13 +16,18 @@ InventoryState = Literal[
 ]
 
 
-class TransmitLimits(TypedDict):
+class LimitLocations(TypedDict, total=False):
+    lowest: dict[str, int]
+    highest: dict[str, int]
+
+
+class TransmitLimits(LimitLocations):
     count: int
     low_mbm: int
     high_mbm: int
 
 
-class DensityLimits(TypedDict):
+class DensityLimits(LimitLocations):
     count: int
     low_dbm: int
     high_dbm: int
@@ -107,15 +112,33 @@ _FREQUENCY_GROUPS = (
 )
 
 
+def _limit_locations(values: dict[int, int]) -> LimitLocations:
+    """Identify a unique center or count ties for each end of a range."""
+    low, high = min(values.values()), max(values.values())
+    if low == high:
+        return {}
+
+    def location(limit: int) -> dict[str, int]:
+        centers = [khz for khz, value in values.items() if value == limit]
+        return {"khz": centers[0]} if len(centers) == 1 else {"count": len(centers)}
+
+    return {"lowest": location(low), "highest": location(high)}
+
+
 def _transmit_limits(channels: list[nl80211.PhyChannel]) -> TransmitLimits | None:
-    limits = [
-        c.tx_limit_mbm
+    limits = {
+        c.frequency_khz: c.tx_limit_mbm
         for c in channels
         if not c.disabled and not c.tx_limit_invalid and c.tx_limit_mbm is not None
-    ]
+    }
     if not limits:
         return None
-    return {"count": len(limits), "low_mbm": min(limits), "high_mbm": max(limits)}
+    return {
+        "count": len(limits),
+        "low_mbm": min(limits.values()),
+        "high_mbm": max(limits.values()),
+        **_limit_locations(limits),
+    }
 
 
 def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
@@ -257,18 +280,19 @@ def _summarize(
             row["shared_centers"] = sum(
                 not c.disabled and owners[c.frequency_khz] > 1 for c in values
             )
-        density = [
-            c.psd_limit_dbm
+        density = {
+            c.frequency_khz: c.psd_limit_dbm
             for c in values
             if not c.disabled
             and not c.psd_limit_invalid
             and c.psd_limit_dbm is not None
-        ]
+        }
         if density:
             row["psd_limits"] = {
                 "count": len(density),
-                "low_dbm": min(density),
-                "high_dbm": max(density),
+                "low_dbm": min(density.values()),
+                "high_dbm": max(density.values()),
+                **_limit_locations(density),
             }
         summaries.append(row)
     return summaries

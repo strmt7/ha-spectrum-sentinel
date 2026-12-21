@@ -340,7 +340,14 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         for sequence in (channels, tuple(reversed(channels))):
             first, second = wifi_hardware._summarize(sequence)
             self.assertEqual(
-                first["psd_limits"], {"count": 2, "low_dbm": -5, "high_dbm": 0}
+                first["psd_limits"],
+                {
+                    "count": 2,
+                    "low_dbm": -5,
+                    "high_dbm": 0,
+                    "lowest": {"khz": 5955000},
+                    "highest": {"khz": 5975000},
+                },
             )
             self.assertIsNone(first["tx_limits"])
             self.assertNotIn("psd_limits", second)
@@ -408,9 +415,32 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             first, second = wifi_hardware._summarize(sequence)
             self.assertEqual(first["reported"], 5)
             self.assertEqual(
-                first["tx_limits"], {"count": 2, "low_mbm": -125, "high_mbm": 0}
+                first["tx_limits"],
+                {
+                    "count": 2,
+                    "low_mbm": -125,
+                    "high_mbm": 0,
+                    "lowest": {"khz": 5220000},
+                    "highest": {"khz": 5200000},
+                },
             )
             self.assertIsNone(second["tx_limits"])
+
+    def test_limit_ties_count_centers_once_and_stay_with_the_adapter(self):
+        channels = (
+            PhyChannel(0, 7, 902501, False, tx_limit_mbm=1000, psd_limit_dbm=1),
+            PhyChannel(0, 7, 903501, False, tx_limit_mbm=1000, psd_limit_dbm=-2),
+            PhyChannel(0, 7, 904501, False, tx_limit_mbm=2000, psd_limit_dbm=1),
+            PhyChannel(1, 7, 904501, False, tx_limit_mbm=1000),
+        )
+        for sequence in (channels, tuple(reversed(channels))):
+            a, b = wifi_hardware._summarize((*sequence, channels[0]))
+            self.assertEqual(a["tx_limits"]["lowest"], {"count": 2})
+            self.assertEqual(a["tx_limits"]["highest"], {"khz": 904501})
+            self.assertEqual(a["psd_limits"]["lowest"], {"khz": 903501})
+            self.assertEqual(a["psd_limits"]["highest"], {"count": 2})
+            self.assertNotIn("lowest", b["tx_limits"])
+            self.assertNotIn("highest", b["tx_limits"])
 
     def test_dfs_coverage_excludes_disabled_and_non_radar_centers(self):
         def channel(mhz, state, ms, *, radar=True, disabled=False, band=1):

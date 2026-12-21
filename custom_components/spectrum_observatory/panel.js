@@ -2370,7 +2370,7 @@
   }
 
   function driverPowerLimit(fmt, row, density = false) {
-    const { count, low_mbm, high_mbm, low_dbm, high_dbm } = (density ? row.psd_limits : row.tx_limits) ?? {};
+    const { count, low_mbm, high_mbm, low_dbm, high_dbm, lowest, highest } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
       ? [low_dbm, high_dbm, -128, 127, 1, 'Power spectral density limit']
       : [low_mbm, high_mbm, -10000, 10000, 100, 'Transmit power limit'];
@@ -2379,7 +2379,20 @@
         !boundedInt(high, low, ceiling) || (count === 1 && low !== high)) return null;
     const min = fmt.limit(low / scale);
     const range = low === high ? min : min + ' to ' + fmt.limit(high / scale);
-    return driverMetric(label, range + ' dBm', `${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'}`);
+    const metric = driverMetric(label, range + ' dBm', `${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'}`);
+    if (low !== high && lowest && highest) {
+      const endpoint = item => {
+        if (item.count === undefined && boundedInt(item.khz, row.low_khz, row.high_khz)) return fmt.mhz(item.khz * 1000);
+        if (item.khz === undefined && boundedInt(item.count, 2, count - 1)) return fmt.num(item.count) + ' frequencies';
+      };
+      const first = endpoint(lowest);
+      const last = endpoint(highest);
+      if (first && last && (lowest.count ?? 1) + (highest.count ?? 1) <= count &&
+          (lowest.khz === undefined || lowest.khz !== highest.khz)) {
+        metric.lastElementChild.append(element('small', 'Lowest at ' + first), element('small', 'Highest at ' + last));
+      }
+    }
+    return metric;
   }
   function driverMetric(label, value, coverage) {
     const pair = element('div', '');

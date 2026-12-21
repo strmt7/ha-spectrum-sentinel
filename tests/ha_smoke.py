@@ -2443,8 +2443,12 @@ async def run(config_dir):
                                         no_ir=True,
                                         tx_limit_mbm=2000,
                                     ),
-                                    kernel.PhyChannel(8, 2, 58320000, False),
-                                    kernel.PhyChannel(8, 2, 60480000, False),
+                                    kernel.PhyChannel(
+                                        8, 2, 58320000, False, tx_limit_mbm=1700
+                                    ),
+                                    kernel.PhyChannel(
+                                        8, 2, 60480000, False, tx_limit_mbm=1200
+                                    ),
                                 ),
                                 (kernel.AntennaCounts(0, 3, 2, 2, None),),
                                 (kernel.EdmgCapability(8, 3, 5),),
@@ -2560,7 +2564,13 @@ async def run(config_dir):
                         None,
                         None,
                         None,
-                        None,
+                        {
+                            "count": 2,
+                            "low_mbm": 1200,
+                            "high_mbm": 1700,
+                            "lowest": {"khz": 60480000},
+                            "highest": {"khz": 58320000},
+                        },
                     ], snapshot
                     assert [
                         (
