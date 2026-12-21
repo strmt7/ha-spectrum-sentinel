@@ -1424,7 +1424,6 @@ class BluetoothCache:
         )
         if group:
             report["scanner_group"], report["scanner_groups"] = group
-            scanner_state = "partial"
         self._scanner_state = scanner_state
         self._report = {**report, "measured_at": at}
         self._checked = steady
@@ -1524,11 +1523,14 @@ class BluetoothCache:
                 if status.scan_state is not None:
                     row["scan_state"] = status.scan_state
             rows.append(row)
-        if self._scanner_state:
+        # A group limits the rows on screen, not source attribution. Keep
+        # the partial marker for clients that do not understand groups.
+        marker = "partial" if "scanner_group" in self._report else self._scanner_state
+        if marker:
             rows.append(
                 {
                     "source": None,
-                    "state": "stale" if stale else self._scanner_state,
+                    "state": "stale" if stale else marker,
                     **stamp,
                 }
             )

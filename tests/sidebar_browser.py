@@ -551,7 +551,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       return next('Scanner details lost the full evidence column');
     if (details.querySelector('strong')?.textContent !== '-54 dBm' ||
         !details.textContent.includes('Received signal -54 dBm') ||
-        !details.textContent.includes('Device TX power 0 dBm Saved value. Update time unknown.'))
+        !details.textContent.includes('Device TX power 0 dBm This saved value may be older than the report.'))
       return next('Received signal or saved device power missing');
     if (!reading.textContent.includes('Requested mode Auto Mode at check Active') ||
         !table.textContent.includes('Requested mode Auto Mode at check Passive'))
@@ -4104,6 +4104,44 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Bluetooth group link missed the scanner")
     print("PASS: Bluetooth scanner group opened by keyboard on a phone")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const link = root.getElementById('ble-tx-link');
+      link.focus();
+      return root.activeElement === link && link.getBoundingClientRect().height >= 44 &&
+        link.scrollWidth <= link.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth TX link clipped on a phone")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const table = root.getElementById('paths-table');
+      const scanner = root.querySelector('[data-scanner-tx]');
+      const box = scanner.querySelector('.scanner-details').getBoundingClientRect();
+      const bounds = table.getBoundingClientRect();
+      return root.activeElement === table && scanner.textContent.includes('BLE scanner 18') &&
+        scanner.textContent.includes('Received signal -68 dBm') &&
+        scanner.textContent.includes('Device TX power 0 dBm') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
+        table.scrollWidth <= table.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth TX shortcut missed the device power reading")
+    (output / "bluetooth-group-tx-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth TX shortcut found the grouped reading on a phone")
     if not post(
         "/execute/async",
         {

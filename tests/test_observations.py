@@ -390,6 +390,39 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertNotIn("private-", repr(vars(cache)))
         self.assertNotIn("scanner_group", cache.snapshot(170))
 
+    def test_grouped_tx_requires_complete_attribution_and_unique_latest_record(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=str(i)) for i in range(17)]
+
+        def read(now, records, inventory=roster):
+            cache.record(
+                records,
+                scanners=17,
+                at=1000 + now,
+                steady=now,
+                scanner_inventory=inventory,
+            )
+            rows = cache.scanner_paths(now)
+            self.assertEqual(rows[-1]["state"], "partial")
+            self.assertNotIn("cached_tx_dbm", cache.snapshot(now))
+            return [
+                (row["source"], row["cached_tx_dbm"])
+                for row in rows
+                if "cached_tx_dbm" in row
+            ]
+
+        first = SimpleNamespace(source="0", time=99, rssi=-51, tx_power=-6)
+        last = SimpleNamespace(source="16", time=99, rssi=-64, tx_power=0)
+        self.assertEqual(read(100, [first, last]), [("BLE scanner 1", -6)])
+        self.assertEqual(read(101, [first, last]), [("BLE scanner 17", 0)])
+        self.assertNotIn("cached_tx_dbm", cache.scanner_paths(141)[0])
+        self.assertEqual(read(142, [first, first]), [])
+        self.assertEqual(read(143, [last, SimpleNamespace(time=140, rssi=-59)]), [])
+        self.assertEqual(read(144, [first], roster[:-1]), [])
+        self.assertEqual(read(145, [first] + [last] * observations.MAX_BLE_RECORDS), [])
+        self.assertEqual(read(146, [last]), [("BLE scanner 17", 0)])
+        self.assertNotIn("cached_tx_dbm", cache.scanner_paths(159.01)[0])
+
     def test_group_replacement_rejects_old_selection(self):
         cache = BluetoothCache(enabled=True)
         roster = [SimpleNamespace(source=str(i)) for i in range(17)]

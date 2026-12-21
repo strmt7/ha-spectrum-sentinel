@@ -1014,6 +1014,9 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     ident, ident, current_mode=BluetoothScanningMode.PASSIVE
                 )
                 registrations.append(manager.async_register_scanner(proxy))
+            grouped_address = "02:00:00:00:02:03"
+            advertise(proxy, -42, beacon_address=grouped_address)
+            grouped_tx = []
             seen = set()
             for group, size in [(1, 16), (2, 1)]:
                 runtime._read_bluetooth_cache()
@@ -1026,6 +1029,13 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert len(labels) == size and seen.isdisjoint(labels)
                 seen.update(labels)
                 assert all(ident not in json.dumps(snap) for ident in extra_ids)
+                assert grouped_address not in json.dumps(snap)
+                grouped_tx.extend(
+                    (row["selected_dbm"], row["cached_tx_dbm"])
+                    for row in scanner_rows(snap)
+                    if row.get("selected_dbm") == -42 and "cached_tx_dbm" in row
+                )
+            assert grouped_tx == [(-42, 0)], grouped_tx
             assert len(seen) == 17
             print("PASS: Bluetooth scanner groups covered 17 registrations")
     finally:

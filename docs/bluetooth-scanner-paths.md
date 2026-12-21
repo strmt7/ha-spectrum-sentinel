@@ -253,6 +253,13 @@ display makes no estimate of path loss, distance, interference or actual
 radiated power. This field never supplies a signal chart, RF measurement,
 alarm, entity or stored event.
 
+In **Bluetooth nearby**, choose **View device TX power** to find a report
+with a saved value. If your search hides every match, the panel clears it
+temporarily. Use **Restore previous filter** to return to your search. The link
+disappears when the displayed group has no such report. A complete scanner
+list can supply power readings even when only one group is on screen.
+The panel still omits totals that require all groups.
+
 The existing [Home Assistant cache](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 supplies an optional integer `tx_power`. [Bleak](https://bleak.readthedocs.io/en/stable/backends/index.html#bleak.backends.scanner.AdvertisementData.tx_power)
 describes the advertiser field. In [habluetooth 7.2.1](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L560-L568)

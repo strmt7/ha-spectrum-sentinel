@@ -1381,6 +1381,8 @@ sidebar count and the absence of both addresses in the response.
 For 17 to 128 unique registrations, [scanner groups](bluetooth-scanner-paths.md#scanner-groups)
 rotate through up to 16 detailed reports per scheduled check. The Core
 exercise checks coverage of 17 synthetic registrations over two checks.
+It also verifies that a 0 dBm [device TX reading](bluetooth-scanner-paths.md#cached-advertiser-tx-power)
+reaches its scanner row exactly once across both groups.
 
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete

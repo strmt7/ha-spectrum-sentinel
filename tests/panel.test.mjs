@@ -7124,7 +7124,7 @@ test('scanner search matches readings and modes without following the report tim
     [pair.querySelector('dt').textContent, ...[...pair.querySelectorAll('dd')].map(node => node.textContent)]);
   assert.deepEqual(values(), [
     ['Requested mode', 'Auto'], ['Mode at check', 'Active'], ['Report received', '37 s ago'],
-    ['Received signal', '-48 dBm'], ['Device TX power', '0 dBm', 'Saved value. Update time unknown.'],
+    ['Received signal', '-48 dBm'], ['Device TX power', '0 dBm', 'This saved value may be older than the report.'],
   ]);
   assert.equal(search('37'), true);
   assert.equal(search('ago'), true);
@@ -7150,7 +7150,7 @@ test('cached advertiser TX stays separate from received signal and live power', 
     await tick();
   };
   await tick();
-  assert.match(get('coverage-rows').textContent, /Device TX power 0 dBm Saved value\. Update time unknown/);
+  assert.match(get('coverage-rows').textContent, /Device TX power 0 dBm This saved value may be older than the report/);
   assert.doesNotMatch(get('coverage-rows').textContent, /Received signal/);
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-signal').textContent, 'No report');
@@ -7325,6 +7325,50 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
+});
+
+test('device TX shortcut follows valid readings as scanner groups change', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const a = {...marker,source:'BLE scanner 17',state:'reported',selected_age_s:2,selected_dbm:-55};
+  const b = {...a,source:'BLE scanner 18',cached_tx_dbm:0};
+  const snapshot = {...empty,ble:{state:'fresh',count:2,scanners:18,scanner_group:2,scanner_groups:2},
+    receiver_paths:pathView(a,b,marker)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  get('ble-count-link').click();
+  const link = get('ble-tx-link');
+  assert.equal(link.hidden,false);
+  const search = get('path-filter');
+  search.value = 'scanner 17';
+  search.dispatchEvent(new dom.window.Event('input'));
+  const before = requests.length;
+  link.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.equal(search.value,'');
+  assert.match(root.querySelector('[data-scanner-tx]').textContent,/BLE scanner 18.*Device TX power 0 dBm/s);
+  get('path-restore').click();
+  assert.equal(search.value,'scanner 17');
+  link.focus();
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(...Array.from({length:16},(_,i) => ({...a,source:'BLE scanner '+(i+1)})),marker);
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  assert.equal(root.activeElement,get('ble-title'));
+  assert.equal(root.querySelector('[data-scanner-tx]'),null);
+  snapshot.ble = {state:'fresh',count:1,scanners:1};
+  snapshot.receiver_paths = pathView({...b,cached_tx_dbm:127});
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  snapshot.receiver_paths = pathView(b);
+  await timers.advance(1);
+  assert.equal(link.hidden,false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(link.hidden);
+  assert.equal(root.querySelector('[data-scanner-tx]'),null);
 });
 
 test('Bluetooth groups show only current scanners and never extrapolate totals', async t => {
