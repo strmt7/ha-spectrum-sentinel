@@ -443,6 +443,10 @@ class Runtime:
                     row = {**row, "inventory_matched": matched}
                     if identity is not None and identity[1] is None:
                         row["inventory_issue"] = "missing_wdev"
+                else:
+                    # Missing, conflicting and malformed PHY numbers are
+                    # indistinguishable here. Never infer one from a WDEV.
+                    row = {**row, "inventory_issue": "unknown_phy"}
                 rows.append(row)
             return {**self.wifi, "interfaces": rows}
         return self.wifi

@@ -537,6 +537,12 @@
               inventory_matched: index !== 17 || !(scenario.replaced || scenario.missingId),
               inventory_issue: index === 17 && scenario.missingId ? 'missing_wdev' : undefined,
               channels:[], survey:[] })) }];
+        if (scenario.unknownPhy) {
+          scoped.wifi_sources[0].interfaces[0] = {
+            name:'radio-17', state:'waiting', inventory_issue:'unknown_phy', channels:[],
+            survey:[{frequency_mhz:5180, noise_dbm:-95, busy_pct:null}],
+          };
+        }
         scoped.wifi_hardware = { ...overview.wifi_hardware, physical_radios: [
           {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1},
           {phy:8, index:0, ranges_khz:[[2400000,2500000]], antennas:2},

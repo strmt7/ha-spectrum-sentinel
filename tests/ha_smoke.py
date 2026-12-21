@@ -1777,7 +1777,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     # Exercise the actual parser and selector choice with synthetic UAPI frames.
     read_snapshot = kernel.read_snapshot
     base = (17 << 32) | 42
-    samples = iter(
+    without_phy = {10, 11}
+    samples = enumerate(
         [
             (base, 100, 30, 18),
             (base, 200, 45, 18),
@@ -1789,6 +1790,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             (base + 2, 700, 140, 40),
             (None, 800, 155, 40),
             (base + 2, 900, 170, 40),
+            (base + 2, 1000, 185, 40),
+            (base + 2, 1100, 200, 40),
+            (base + 2, 1200, 215, 40),
             None,
         ]
     )
@@ -1801,7 +1805,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
 
     def snapshot(*, deadline, offset):
-        sample = next(samples)
+        sample_index, sample = next(samples)
         operations = []
         interface = attr(3, struct.pack("=I", 4))
 
@@ -1824,7 +1828,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                             attr(153, struct.pack("=Q", sample[0]))
                             if sample[0] is not None
                             else b"",
-                            attr(1, struct.pack("=I", 17)),
+                            b""
+                            if sample_index in without_phy
+                            else attr(1, struct.pack("=I", 17)),
                             attr(333, struct.pack("=I", 2)),
                             attr(
                                 265,
@@ -1878,7 +1884,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         ) as read,
     ):
         initial = time.monotonic()
-        for index, offset in enumerate((0, 1, 2, 3, 4, 5, 46, 47, 48, 49, 50)):
+        for index, offset in enumerate(
+            (0, 1, 2, 3, 4, 5, 46, 47, 48, 49, 50, 51, 52, 53)
+        ):
             with (
                 patch.object(
                     observations, "monotonic", return_value=initial + offset
@@ -1902,7 +1910,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 for r in view["receiver_paths"]["rows"]
                 if r["kind"] == "wifi_survey" and r["scope"] == "core"
             ]
-            if index in (5, 10):
+            if index in (5, 13):
                 if index == 5:
                     assert observer["state"] == "stale"
                     assert not runtime.survey_counters
@@ -1912,18 +1920,33 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert broken["name"] == "radio-1" and broken["state"] == "unavailable"
             assert not broken["survey"] and not broken["channels"]
             assert interface["name"] == "radio-4" and observer["state"] == "waiting"
-            assert interface["local_phy"] == 17 and interface["local_radio_mask"] == 2
+            assert broken["inventory_issue"] == "unknown_phy"
             assert "local_radio_mask" not in broken
             assert "inventory_matched" not in broken
             assert str(base) not in json.dumps(observer)
-            assert interface["inventory_matched"] is (index in (1, 3)), interface
+            if index in without_phy:
+                assert interface["inventory_issue"] == "unknown_phy"
+                assert (
+                    "local_phy" not in interface and "local_radio_mask" not in interface
+                )
+                assert "inventory_matched" not in interface
+                assert interface["survey"]
+                if index == 11:
+                    print(
+                        "PASS: missing adapter number preserved independent Wi-Fi readings"
+                    )
+            else:
+                assert (
+                    interface["local_phy"] == 17 and interface["local_radio_mask"] == 2
+                )
+                assert interface["inventory_matched"] is (index in (1, 3)), interface
             if index == 8:
                 assert interface["inventory_issue"] == "missing_wdev"
                 assert interface["survey"] and not paths
                 print(
                     "PASS: missing Wi-Fi device ID kept the survey without linking it"
                 )
-            else:
+            elif index not in without_phy:
                 assert "inventory_issue" not in interface
             if index in (0, 2):
                 inventory = runtime.wifi_hardware
@@ -1969,7 +1992,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 print(
                     "PASS: physical radio permissions reached only the matching local interface"
                 )
-            comparable = index in (1, 7)
+            comparable = index in (1, 7, 11)
             expected_queue = {"backlog_packets": 0}
             if comparable:
                 expected_queue.update(elapsed_ms=1000, drops=100)

@@ -2153,8 +2153,17 @@
   }
 
   function adapterInventory(fmt, hardware) {
-    return {all:inventoryRows(hardware), antennaData:antennaRows(fmt, hardware),
-      units:physicalRadios(hardware), queues:adapterQueues(hardware)};
+    const all = inventoryRows(hardware);
+    const antennaData = antennaRows(fmt, hardware);
+    const units = physicalRadios(hardware);
+    const queues = adapterQueues(hardware);
+    const ids = new Set(antennaData.map(([id]) => id));
+    for (const unit of units) ids.add(unit.phy);
+    for (const queue of queues) ids.add(queue.phy);
+    for (const band of all) {
+      if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
+    }
+    return {all, antennaData, units, queues, ids};
   }
 
   function physicalRadios(hardware) {
@@ -2641,13 +2650,13 @@
     if (tx || psd) return { centers, tx, psd };
   }
 
-  function surveyPowerLimits(fmt, hardware, observed, now) {
+  function surveyPowerLimits(fmt, hardware, observed, now, bands) {
     // iw can omit sub-MHz offsets. A rounded survey cannot identify a limit.
     if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !observed.surveyReading ||
         !Number.isFinite(hardware?.checked_at) || !Number.isFinite(now) || hardware.checked_at > now) return;
     const khz = Math.round(observed.surveyReading.frequency_mhz * 1000);
     let match;
-    for (const band of inventoryRows(hardware)) {
+    for (const band of bands) {
       if (band.phy !== observed.local_phy || khz < band.low_khz || khz > band.high_khz) continue;
       const channels = channelIndex(band);
       if (!channels) return;
@@ -5283,12 +5292,13 @@
         if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
       this.#sweep(data, online);
-      this.#wifi(model.observers, model.localWifi);
+      const inventory = adapterInventory(this.#fmt, data.wifi_hardware);
+      this.#wifi(model.observers, model.localWifi, inventory);
       const localOff = online && model.localWifi === 'disabled';
       this.$('wifi-settings').hidden = !localOff;
       this.$('wifi-local-off').hidden = !localOff || !model.observers.adapters.length;
       this.#wifiLinks(stationReports(data));
-      this.#wifiHardware(data.wifi_hardware, data.at);
+      this.#wifiHardware(data.wifi_hardware, data.at, inventory);
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
       this.#text('ble-status', online ? bluetoothStatus(data.ble) : 'Bluetooth readings are unavailable.');
@@ -6105,7 +6115,7 @@
       }));
     }
 
-    #wifiSurvey(observed) {
+    #wifiSurvey(observed, bands) {
       const survey = observed?.surveyReading;
       const busy = observed?.measuredBusy;
       const noise = observed?.noiseLabel;
@@ -6129,7 +6139,7 @@
       const hardware = this.#data?.wifi_hardware;
       const now = this.#data?.at;
       const limits = this.#localWifiInterfaces.includes(observed)
-        ? surveyPowerLimits(this.#fmt, hardware, observed, now) : undefined;
+        ? surveyPowerLimits(this.#fmt, hardware, observed, now, bands) : undefined;
       this.$('wifi-survey-limits').hidden = !limits;
       this.#text('wifi-survey-limits-title', limits ? 'Adapter ' + observed.local_phy + ' power limits' : '');
       this.$('wifi-survey-limits-values').replaceChildren(...(limits ?? []));
@@ -6139,14 +6149,14 @@
       this.#text('wifi-survey-issue', issue);
     }
 
-    #wifiRadioShortcut(observed, model) {
-      const hardware = this.#data?.wifi_hardware;
+    #wifiRadioShortcut(observed, model, {ids, units}) {
       const local = model.adapters.filter(row => row.sourceId === 'Home Assistant' && row.name);
       this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
       const candidates = local.filter(row =>
         ['iw', 'nl80211'].includes(row.backend) &&
         ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
-        boundedInt(row.local_phy, 0, 0xffffffff) &&
+        (boundedInt(row.local_phy, 0, 0xffffffff) ||
+          (row.backend === 'nl80211' && row.inventory_issue === 'unknown_phy')) &&
         model.adapters.filter(other => other.key === row.key).length === 1);
       // Older reports have no match field. New native reports explicitly
       // distinguish a pending or lost match from a confirmed one.
@@ -6156,19 +6166,21 @@
       this.#unmatchedWifiCount = candidates.length - this.#localWifiInterfaces.length;
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
-      const units = physicalRadios(hardware);
-      const listed = candidates.includes(observed) &&
-        (inventoryRows(hardware).some(row => row.phy === phy) ||
-          antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)) ||
-          units.some(row => row.phy === String(phy)) ||
-          adapterQueues(hardware).some(row => row.phy === String(phy)));
-      const linked = listed && this.#localWifiInterfaces.includes(observed);
-      const pending = listed && !linked;
-      this.$('wifi-match-note').hidden = !pending;
-      this.#text('wifi-match-note', !pending ? '' :
-        observed.inventory_issue === 'missing_wdev'
-          ? 'Linux didn’t report a device ID, so Home Assistant can’t match this interface to an adapter.'
-          : 'Home Assistant hasn’t confirmed which adapter this interface uses.');
+      const linked = this.#localWifiInterfaces.includes(observed) && ids.has(String(phy));
+      let note = '';
+      if (!linked && ids.size && candidates.includes(observed)) {
+        if (observed.inventory_issue === 'unknown_phy') {
+          note = 'Home Assistant couldn’t read the adapter number for this interface.';
+        } else if (observed.inventory_issue === 'missing_wdev') {
+          note = 'Linux didn’t report a device ID, so Home Assistant can’t match this interface to an adapter.';
+        } else if (observed.inventory_matched === true && !ids.has(String(phy))) {
+          note = 'This update has no details for Adapter ' + phy + '.';
+        } else if (observed.inventory_matched !== undefined) {
+          note = 'Home Assistant hasn’t confirmed which adapter this interface uses.';
+        }
+      }
+      this.$('wifi-match-note').hidden = !note;
+      this.#text('wifi-match-note', note);
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
@@ -6232,7 +6244,8 @@
       this.#text('wifi-interface-note', notes.join(' '));
     }
 
-    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {
+    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState,
+        inventory = adapterInventory(this.#fmt, this.#data?.wifi_hardware)) {
       const observers = model.adapters;
       const { observed, chooseInterface, pin, partial, absent } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
@@ -6260,9 +6273,9 @@
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
-      this.#wifiRadioShortcut(observed, model);
+      this.#wifiRadioShortcut(observed, model, inventory);
       this.#wifiSettings(observed);
-      this.#wifiSurvey(observed);
+      this.#wifiSurvey(observed, inventory.all);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);
       this.#wifiQueue(observed);
@@ -6607,7 +6620,7 @@
       updateGuide(guide, list);
     }
 
-    #wifiHardware(hardware, now) {
+    #wifiHardware(hardware, now, inventory) {
       const status = {
         waiting: 'Waiting for the first adapter check.',
         not_reported: 'No local Wi-Fi frequencies were reported by the driver.',
@@ -6616,7 +6629,6 @@
         unsupported: 'Home Assistant needs Linux to read Wi-Fi adapter settings.',
       };
       this.$('wifi-hardware').hidden = !hardware;
-      const inventory = adapterInventory(this.#fmt, hardware);
       const details = inventory.antennaData.length || inventory.units.length || inventory.queues.length;
       this.#text('wifi-hardware-title', details ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
       this.#text('wifi-hardware-status', inventory.all.length || details ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
@@ -6639,14 +6651,7 @@
       }));
     }
 
-    #filterWifiRadio({all, antennaData, units, queues}) {
-      // An adapter can report queues, radios or antennas without a frequency list.
-      const ids = new Set(antennaData.map(([id]) => id));
-      for (const unit of units) ids.add(unit.phy);
-      for (const queue of queues) ids.add(queue.phy);
-      for (const band of all) {
-        if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
-      }
+    #filterWifiRadio({all, antennaData, units, queues, ids}) {
       if (!ids.size || ids.has(this.#removedPhy)) this.#removedPhy = '';
       if (this.#wifiPhy && !ids.has(this.#wifiPhy)) {
         this.#removedPhy = ids.size ? this.#wifiPhy : '';

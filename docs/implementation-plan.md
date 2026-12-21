@@ -1235,6 +1235,11 @@ A Core exercise removes and restores the Linux wireless device ID. The
 survey stays visible and interval counters restart. The panel explains
 why the link is missing and counts unmatched interfaces across the host,
 independently of the adapter filter and the four-interface rotation.
+A second exercise keeps the device ID and removes the adapter number.
+Two consecutive reports can still show interval readings. Restoring the
+number starts a new interval. The panel uses one inventory per update for
+both shortcuts, channel limits and adapter filters. The phone exercise
+keeps the noise reading visible alongside the missing number explanation.
 A missing access-point list leaves the survey readings visible.
 An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes

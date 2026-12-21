@@ -1249,7 +1249,14 @@ permissions or linked power limits. A driver that omits the wireless
 device identifier cannot confirm a match. When a local interface reports
 an adapter number but omits [the wireless device ID](https://docs.kernel.org/netlink/specs/nl80211.html#wdev-u64),
 Core adds `inventory_issue: missing_wdev` so the panel can explain the
-gap. A single [physical adapter](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+gap. If the interface has no usable adapter number, Core reports
+`inventory_issue: unknown_phy` instead. A missing, conflicting or malformed
+number leaves the adapter unknown even when only one adapter is listed.
+Core can still compare successive readings for a stable interface and
+wireless device ID while the number stays absent. A change in the number,
+including its return, starts a new comparison.
+
+A single [physical adapter](https://docs.kernel.org/driver-api/80211/cfg80211.html)
 can have several interfaces. The unmatched count covers the current local
 report across all adapters. Filtering never assigns those interfaces to
 the selected adapter. Older snapshots and `iw`

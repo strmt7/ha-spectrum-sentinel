@@ -3856,6 +3856,41 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   assert.equal(get('go-sources').textContent, 'View data sources');
 });
 
+test('unreadable adapter numbers preserve Wi-Fi readings without guessing from the only radio', async t => {
+  const timers = controlTimers(t);
+  const target = {name:'radio-17',inventory_issue:'unknown_phy',state:'waiting',channels:[],
+    survey:[{frequency_mhz:5180,noise_dbm:-95,busy_pct:null}]};
+  const source = {id:'Home Assistant',backend:'nl80211',state:'waiting',interfaces:[target]};
+  const hardware = {state:'reported',bands:[],antennas:[{phy:0, available_rx:2}]};
+  const {root} = mount(t, () => ({...empty,wifi_sources:[source],wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const note = get('match-note');
+  assert.match(note.textContent,/couldn’t read the adapter number/);
+  assert.match(get('interface-note').textContent,/One local interface/);
+  assert.match(get('noise-value').textContent,/95/);
+  assert.ok(get('view-phy').hidden && get('survey-limits').hidden);
+  assert.equal(get('interface-list').children.length,0);
+  Object.assign(target,{local_phy:8,inventory_matched:true});
+  await timers.advance(1);
+  assert.match(note.textContent,/couldn’t read/);
+  delete target.inventory_issue;
+  await timers.advance(1);
+  assert.equal(note.textContent,'This update has no details for Adapter 8.');
+  assert.ok(get('view-phy').hidden && get('interface-note').hidden);
+  hardware.antennas = [{phy:8,available_rx:1}];
+  await timers.advance(1);
+  assert.ok(note.hidden && !get('view-phy').hidden);
+  assert.equal(get('interface-list').children.length,1);
+  delete target.local_phy;
+  delete target.inventory_matched;
+  target.inventory_issue = 'unknown_phy';
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(note.hidden && get('interfaces').hidden);
+  assert.match(get('noise-value').textContent,/95/);
+});
+
 test('missing Wi-Fi IDs stay separate from confirmed adapters through rotation and filtering', async t => {
   const timers = controlTimers(t);
   const target = {name:'radio-17',local_phy:8,local_radio_mask:1,inventory_matched:false,
