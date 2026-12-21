@@ -3479,6 +3479,36 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     (output / "wifi-streams-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-eht', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const [he, eht] = root.querySelectorAll('#wifi-hardware-rows details');
+          if (!eht) return done(false);
+          const summary = eht.querySelector('summary');
+          summary.click();
+          eht.scrollIntoView({block:'center', behavior:'instant'});
+          const rows = [...eht.querySelectorAll('tbody tr')];
+          done(!he.open && eht.open && summary.textContent === 'Wi-Fi 7 spatial streams' &&
+            rows.length === 4 && rows[2].textContent === 'Client320 MHz21' &&
+            rows[3].textContent === 'Access pointUp to 80 MHz2—' &&
+            eht.scrollWidth <= eht.clientWidth + 1 &&
+            [...eht.querySelectorAll('td, th, summary')].every(cell =>
+              cell.clientWidth > 0 && cell.scrollWidth <= cell.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Wi-Fi 7 stream limits mixed with Wi-Fi 6 or clipped")
+    (output / "wifi-eht-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)

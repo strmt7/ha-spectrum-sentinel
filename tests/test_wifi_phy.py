@@ -198,7 +198,7 @@ class PhyWireTests(unittest.TestCase):
 
     def test_he_limits_follow_each_advertised_width_and_direction(self):
         maps = struct.pack("<6H", 0xFFFA, 0xFFFD, 0xFFFC, 0xFFFF, 0xFFCF, 0xFFEA)
-        stream = nl80211.HeStreams
+        stream = nl80211.SpatialStreams
         for band, widths, expected in (
             (0, 0x1E, (stream("40", 2, 1),)),
             (1, 0, (stream("20", 2, 1),)),
@@ -241,6 +241,66 @@ class PhyWireTests(unittest.TestCase):
             match = pattern.fullmatch(bits)
             expected = len(match[1]) // 2 if match else None
             self.assertEqual(nl80211._stream_limit(word), expected, bits)
+
+    def test_eht_streams_follow_the_band_role_and_wire_format(self):
+        stream = nl80211.SpatialStreams
+        wide = bytes.fromhex("24 12 11 22 21 00 12 11 00")
+        for band, role, he, eht, rates, expected in (
+            (0, 2, 0, 0, bytes.fromhex("42 21 11 00"), (stream("20", 2, 4),)),
+            (1, 3, 0, 0, wide[:3], (stream("20", 4, 2),)),
+            (0, 2, 2, 0, wide[:3], (stream("40", 4, 2),)),
+            (1, 2, 4, 0, wide[:3], (stream("80", 4, 2),)),
+            (1, 2, 12, 0, wide[:6], (stream("80", 4, 2), stream("160", 2, 2))),
+            (
+                3,
+                2,
+                12,
+                2,
+                wide,
+                (stream("80", 4, 2), stream("160", 2, 2), stream("320", 2, 1)),
+            ),
+            (1, 2, 12, 2, wide, (stream("80", 4, 2), stream("160", 2, 2))),
+            (3, 2, 4, 2, wide[:6], (stream("80", 4, 2),)),
+            (3, 2, 8, 0, wide[:3], ()),
+            (0, 2, 4, 0, wide[:3], ()),
+            (1, 2, 2, 0, wide[:3], ()),
+            (3, 2, 4, 0, bytes(3), ()),
+        ):
+            with self.subTest(band=band, role=role, he=he, eht=eht, rates=rates):
+                fields = (
+                    attr(1, attr(role))
+                    + attr(2, bytes(6))
+                    + attr(3, bytes([he]) + bytes(10))
+                    + attr(4, bytes.fromhex("fd ff fe ff") * 3)
+                    + attr(8, bytes(2))
+                    + attr(9, bytes([eht]) + bytes(8))
+                    + attr(10, rates)
+                )
+                fixture = PhyFixture([phy(4, attr(band, attr(9, attr(1, fields))))])
+                (result,) = nl80211.read_phy_inventory(dump=fixture.dump).roles
+                self.assertEqual(result.modes, ("he", "eht"))
+                self.assertEqual(result.eht_streams, expected)
+                self.assertEqual(result.he_streams[0].rx, 1)
+                self.assertEqual(len(fixture.calls), 2)
+
+    def test_eht_rate_groups_preserve_independent_limits_and_skip_invalid_values(self):
+        for value in range(256):
+            rx, tx = value % 16, value // 16
+            pair = nl80211.SpatialStreams(
+                "80", rx if 1 <= rx <= 8 else None, tx if 1 <= tx <= 8 else None
+            )
+            expected = (pair,) if pair.rx or pair.tx else ()
+            for offset in range(3):
+                raw = bytearray(3)
+                raw[offset] = value
+                self.assertEqual(nl80211._eht_streams(1, 4, 0, raw), expected)
+        self.assertEqual(
+            nl80211._eht_streams(3, 12, 0, bytes.fromhex("21 f2 00 29 10 00")),
+            (
+                nl80211.SpatialStreams("80", 2, None),
+                nl80211.SpatialStreams("160", None, 2),
+            ),
+        )
 
     def test_eht_mcs_size_follows_the_advertised_widths(self):
         for first, second, expected in (

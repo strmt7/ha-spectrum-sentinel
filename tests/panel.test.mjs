@@ -4034,6 +4034,36 @@ test('local radio modes are scoped to a role, hide bad rows and expire with inve
   assert.equal(view(), null);
 });
 
+test('Wi-Fi 7 stream limits require the matching role, generation and band', async t => {
+  const limits = {80:{rx:4,tx:2},160:{rx:2,tx:1},320:{rx:1,tx:9},'80+80':{rx:4,tx:4}};
+  const band = { phy: 2, band:'6 GHz', low_khz:5955000, high_khz:7115000,
+    reported:59, disabled:0, no_ir:0, radar_required:0,
+    modes_by_role:{client:['he','eht'],ap:['he'],mesh:['eht']},
+    he_streams:{client:{80:{rx:2,tx:1},320:{rx:4,tx:4}}},
+    eht_streams:{client:limits,ap:limits,mesh:limits} };
+  const hardware = { state:'reported', bands:[band], checked_at:empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware:hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const tables = () => [...root.querySelectorAll('#wifi-hardware-rows details')];
+  const rows = table => [...table.querySelectorAll('tbody tr')].map(tr => tr.textContent);
+  const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
+  const [he, eht] = tables();
+  assert.deepEqual(rows(he), ['ClientUp to 80 MHz21']);
+  assert.deepEqual(rows(eht), ['ClientUp to 80 MHz42','Client160 MHz21','Client320 MHz1—']);
+  band.band = '5 GHz';
+  band.low_khz = 5180000;
+  band.high_khz = 5825000;
+  delete band.he_streams;
+  await refresh();
+  assert.equal(tables().length, 1);
+  assert.equal(tables()[0].querySelector('summary').textContent, 'Wi-Fi 7 spatial streams');
+  assert.deepEqual(rows(tables()[0]), ['ClientUp to 80 MHz42','Client160 MHz21']);
+  hardware.state = 'stale';
+  await refresh();
+  assert.equal(tables().length, 0);
+});
+
 test('Wi-Fi 6 stream limits preserve focus on refresh and clear on adapter removal', async t => {
   const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
     reported: 24, disabled: 4, no_ir: 8, radar_required: 12,

@@ -788,6 +788,28 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Wi-Fi 7 spatial streams
+
+In **Radio sources**, expand **Wi-Fi 7 spatial streams** for a band.
+A radio can support four streams at 80 MHz and two at 320 MHz.
+Each column shows the highest count the driver reports across data
+rates for that width. The two peaks can occur at different rates.
+Your connection may use fewer streams. A missing row means there
+is no usable report for that width.
+
+The optional `eht_streams` map has the same role, width and direction
+keys as `he_streams`. Linux packs [receive and transmit counts](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/linux/ieee80211-eht.h#L47-L112)
+into one byte per rate group. A 20 MHz client uses four groups.
+An access point uses three. For wider channels the reader checks the
+[width slots](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/net/cfg80211.h#L396-L416)
+and only shows 320 MHz on 6 GHz. A missing base slot makes later
+offsets ambiguous. The reader skips those limits.
+
+Each direction is independent. A zero maximum or a value above
+[eight streams](https://github.com/nsnam/ns-3-dev-git/blob/d747b263d64ebbb6be230ca63d34b4337d3db858/src/wifi/model/eht/eht-capabilities.cc#L494-L548)
+leaves that direction unknown. The panel never fills gaps with Wi-Fi 6
+values. It uses the same inventory read for both generations.
+
 ### Wi-Fi 6 spatial streams
 
 In **Radio sources**, find a Wi-Fi band and expand **Wi-Fi 6 spatial

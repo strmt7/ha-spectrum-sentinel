@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi 7 spatial streams.** [The radio details](observation-continuity.md#wi-fi-7-spatial-streams)
+keep Wi-Fi 6 and 7 limits separate. Linux tests cover both 20 MHz formats,
+all 256 receive/send byte values, mixed widths and missing data. The Core
+and phone fixtures check the split by generation. Only a 6 GHz band can
+show a 320 MHz row. This adds no queries or radio operations.
+
 **Wi-Fi 6 spatial streams.** [The radio details](observation-continuity.md#wi-fi-6-spatial-streams)
 show separate receive and send limits per role and channel width. The
 Linux fixtures cover all 65,536 rate maps, asymmetric limits and omitted

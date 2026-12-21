@@ -2307,9 +2307,10 @@ async def run(config_dir):
                                         "client",
                                         ("he", "eht"),
                                         (
-                                            kernel.HeStreams("80", 2, 1),
-                                            kernel.HeStreams("160", 1, None),
+                                            kernel.SpatialStreams("80", 2, 1),
+                                            kernel.SpatialStreams("160", 1, None),
                                         ),
+                                        (kernel.SpatialStreams("80", 4, 2),),
                                     ),
                                     kernel.RoleCapability(0, 1, "ap", ("he",)),
                                 ),
@@ -2455,6 +2456,17 @@ async def run(config_dir):
                     print(
                         "PASS: Wi-Fi 6 stream limits stayed with the matching band, role and direction"
                     )
+                    assert [
+                        row.get("eht_streams")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        None,
+                        {"client": {"80": {"rx": 4, "tx": 2}}},
+                        None,
+                        None,
+                        None,
+                    ]
+                    print("PASS: Wi-Fi 7 streams stayed separate from Wi-Fi 6")
                     print("PASS: Wi-Fi modes stayed with the matching band and role")
                     print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")

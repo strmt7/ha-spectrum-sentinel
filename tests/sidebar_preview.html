@@ -400,6 +400,16 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'wifi-eht') {
+        scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
+          {phy: 3, band: '6 GHz', low_khz: 5955000, high_khz: 7115000,
+            reported: 59, disabled: 4, no_ir: 10, radar_required: 0,
+            he_streams: {client: {80: {rx: 2, tx: 1}}},
+            eht_streams: {client: {80: {rx: 4, tx: 2}, 160: {rx: 2, tx: 2}, 320: {rx: 2, tx: 1}},
+              ap: {80: {rx: 2, tx: null}}},
+            modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
+        ] };
+      }
       if (mode === 'wifi-roles') {
         scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
           {phy: 1, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,

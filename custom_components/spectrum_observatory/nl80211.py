@@ -1016,7 +1016,7 @@ class BandModes(NamedTuple):
     modes: tuple[str, ...]
 
 
-class HeStreams(NamedTuple):
+class SpatialStreams(NamedTuple):
     width: str
     rx: int | None
     tx: int | None
@@ -1027,7 +1027,8 @@ class RoleCapability(NamedTuple):
     band: int
     role: str
     modes: tuple[str, ...]
-    streams: tuple[HeStreams, ...] = ()
+    he_streams: tuple[SpatialStreams, ...] = ()
+    eht_streams: tuple[SpatialStreams, ...] = ()
 
 
 class PhyInventory(NamedTuple):
@@ -1118,7 +1119,41 @@ def _he_streams(band, widths, raw):
     for width, offset in options:
         rx, tx = map(_stream_limit, struct.unpack_from("<HH", raw, offset))
         if rx or tx:
-            limits.append(HeStreams(width, rx, tx))
+            limits.append(SpatialStreams(width, rx, tx))
+    return tuple(limits)
+
+
+def _eht_streams(band, he_phy, eht_phy, raw):
+    """Decode the fixed width slots in Linux's length-checked EHT report."""
+    # A 20 MHz station has four rate groups. APs use three even at 20 MHz.
+    if he_phy & 2:
+        if band != 0:
+            return ()
+        widths = ("40",)
+    elif he_phy & 4:
+        if band == 0:
+            return ()
+        widths = ("80", "160", "320")
+    elif he_phy & 8 or eht_phy & 2:
+        # Without the base slot a shortened report is ambiguous.
+        return ()
+    else:
+        widths = ("20",)
+
+    limits = []
+    for index, width in enumerate(widths):
+        if width == "160" and not he_phy & 8:
+            break
+        if width == "320" and (band != 3 or not eht_phy & 2):
+            break
+        group = raw if len(widths) == 1 else raw[3 * index : 3 * index + 3]
+        rx = max(value & 0x0F for value in group)
+        tx = max(value >> 4 for value in group)
+        # A bad nibble only affects its own direction and width.
+        rx = rx if 1 <= rx <= 8 else None
+        tx = tx if 1 <= tx <= 8 else None
+        if rx or tx:
+            limits.append(SpatialStreams(width, rx, tx))
     return tuple(limits)
 
 
@@ -1150,6 +1185,7 @@ def _role_modes(phy, band, raw):
             continue
         modes = []
         streams = ()
+        eht_streams = ()
         if (
             len(fields.get(HE_MAC, b"")) == 6
             and len(fields.get(HE_PHY, b"")) == 11
@@ -1164,12 +1200,17 @@ def _role_modes(phy, band, raw):
                 == _eht_mcs_size(fields[HE_PHY][0], fields[EHT_PHY][0], roles)
             ):
                 modes.append("eht")
+                eht_streams = _eht_streams(
+                    band, fields[HE_PHY][0], fields[EHT_PHY][0], fields[EHT_MCS]
+                )
         if len(fields.get(UHR_MAC, b"")) == 6 and len(fields.get(UHR_PHY, b"")) == 5:
             modes.append("uhr")
         for role in roles:
             # One role may occur in only one entry of a band report.
             result[role] = (
-                RoleCapability(phy, band, WIFI_ROLES[role], tuple(modes), streams)
+                RoleCapability(
+                    phy, band, WIFI_ROLES[role], tuple(modes), streams, eht_streams
+                )
                 if modes and role not in result
                 else None
             )

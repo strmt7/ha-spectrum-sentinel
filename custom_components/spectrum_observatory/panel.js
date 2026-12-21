@@ -2019,7 +2019,17 @@
   ];
   const wifiModes = [['he', 'Wi-Fi 6'], ['eht', 'Wi-Fi 7'], ['uhr', 'UHR']];
 
-  function appendHeStreams(item, rows) {
+  function streamRows(rows, label, limits, widths) {
+    if (!limits) return;
+    for (const width of widths) {
+      const pair = limits[width];
+      const rx = boundedInt(pair?.rx, 1, 8) ? pair.rx : null;
+      const tx = boundedInt(pair?.tx, 1, 8) ? pair.tx : null;
+      if (rx || tx) rows.push([label, width, rx, tx]);
+    }
+  }
+
+  function appendStreams(item, generation, rows) {
     if (!rows.length) return;
     const details = element('details', '');
     const table = element('table', '');
@@ -2039,8 +2049,8 @@
       title.append(range);
       row.append(title, element('td', rx ?? '—'), element('td', tx ?? '—'));
     }
-    details.append(element('summary', 'Wi-Fi 6 spatial streams'),
-      element('small', 'How many data streams the radio can receive or send at once. A dash means the limit is unknown.'), table);
+    details.append(element('summary', generation + ' spatial streams'),
+      element('small', 'The most streams this radio can receive or send at once for each channel width. A dash means the limit is unknown.'), table);
     item.append(details);
   }
 
@@ -2050,8 +2060,10 @@
     const general = band.band_modes;
     const list = element('dl', '');
     list.className = 'wifi-modes';
-    const rows = [];
-    const widths = band.band === '2.4 GHz' ? ['20', '40'] : ['20', '80', '160', '80+80'];
+    const he = [], eht = [];
+    const base = band.band === '2.4 GHz' ? ['20', '40'] : ['20', '80', '160'];
+    const heWidths = band.band === '2.4 GHz' ? base : [...base, '80+80'];
+    const ehtWidths = band.band === '6 GHz' ? [...base, '320'] : base;
     if (band.band !== '6 GHz' && Array.isArray(general) && general.length > 0 && general.length <= 2) {
       const names = [];
       if (general.includes('ht')) names.push('Wi-Fi 4');
@@ -2065,20 +2077,14 @@
       const names = wifiModes.filter(([key]) => modes.includes(key)).map(([, name]) => name);
       if (names.length !== modes.length) continue;
       list.append(driverMetric(label, names));
-      const limits = band.he_streams?.[role];
-      if (!limits || !modes.includes('he')) continue;
-      for (const width of widths) {
-        const pair = limits[width];
-        const rx = boundedInt(pair?.rx, 1, 8) ? pair.rx : null;
-        const tx = boundedInt(pair?.tx, 1, 8) ? pair.tx : null;
-        if (!rx && !tx) continue;
-        rows.push([label, width, rx, tx]);
-      }
+      if (modes.includes('he')) streamRows(he, label, band.he_streams?.[role], heWidths);
+      if (modes.includes('eht')) streamRows(eht, label, band.eht_streams?.[role], ehtWidths);
     }
     if (list.childElementCount) {
       item.append(element('h5', 'Wi-Fi modes'),
         element('small', 'Your driver reports these modes for this band. Your connection may use a different mode.'), list);
-      appendHeStreams(item, rows);
+      appendStreams(item, 'Wi-Fi 6', he);
+      appendStreams(item, 'Wi-Fi 7', eht);
     }
   }
 
