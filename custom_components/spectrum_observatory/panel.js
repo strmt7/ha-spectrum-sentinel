@@ -1139,7 +1139,7 @@
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
       #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
       #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
-      #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -1675,6 +1675,7 @@
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
+          <button type="button" id="wifi-view-phy" aria-controls="wifi-hardware" hidden></button>
           <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
             <h3 id="wifi-tx-title">Wi-Fi transmit power</h3>
             <div id="wifi-tx-levels"></div>
@@ -4082,6 +4083,13 @@
         this.#wifiBands(this.#data.wifi_hardware);
         this.#inspectSource('wifi-hardware-title');
       });
+      this.$('wifi-view-phy').addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.hidden || !this.#data?.wifi_hardware) return;
+        this.#wifiBand = this.#removedPhy = '';
+        this.#wifiPhy = currentTarget.dataset.phy;
+        this.#wifiBands(this.#data.wifi_hardware);
+        this.#inspectSource('wifi-hardware-title');
+      });
       this.$('wifi-phy-filter').addEventListener('change', event => {
         if (!this.#data?.wifi_hardware) return;
         this.#removedPhy = '';
@@ -4688,7 +4696,7 @@
         if (!this.$('channel-tools').hidden) return this.$('channel-filter');
         return this.$(this.$('wifi-table').hidden ? 'wifi-empty' : 'wifi-table');
       }
-      if (focused === this.$('wifi-alternative') || focused === this.$('wifi-current-results')) return this.$('wifi-title');
+      if (focused === this.$('wifi-view-phy') || focused === this.$('wifi-alternative') || focused === this.$('wifi-current-results')) return this.$('wifi-title');
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
       if (focused === this.$('wifi-select')) {
         return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
@@ -5406,6 +5414,23 @@
       this.#text('wifi-survey-issue', issue);
     }
 
+    #wifiRadioShortcut(observed, observers) {
+      const button = this.$('wifi-view-phy');
+      const hardware = this.#data?.wifi_hardware;
+      const phy = observed?.local_phy;
+      const linked = observed?.sourceId === 'Home Assistant' && observed.name &&
+        ['iw', 'nl80211'].includes(observed.backend) &&
+        ['fresh', 'waiting', 'unavailable'].includes(observed.state) &&
+        boundedInt(phy, 0, 0xffffffff) &&
+        observers.filter(row => row.key === observed.key).length === 1 &&
+        (inventoryRows(hardware).some(row => row.phy === phy) ||
+          antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)));
+      button.hidden = !linked;
+      if (linked) button.dataset.phy = String(phy);
+      else delete button.dataset.phy;
+      this.#text('wifi-view-phy', linked ? 'View Radio ' + phy : '');
+    }
+
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {
       const observers = model.adapters;
       const { observed, chooseInterface, pin, partial, absent } = wifiInspection(model, this.#wifiSelection);
@@ -5434,6 +5459,7 @@
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
+      this.#wifiRadioShortcut(observed, observers);
       this.#wifiSettings(observed);
       this.#wifiSurvey(observed);
       this.#wifiTiming('wifi-airtime', observed?.airtime);

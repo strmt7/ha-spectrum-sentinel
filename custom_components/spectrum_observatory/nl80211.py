@@ -186,6 +186,7 @@ class InterfaceSnapshot:
     survey_issue: str | None = None
     radio_counters: dict[str, int] | None = None
     settings: tuple[LinkSetting, ...] = ()
+    phy: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -900,7 +901,9 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
     selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
-    rows = [(i, devices[i], i in ambiguous, settings.get(i, ())) for i in selected]
+    rows = [
+        (i, devices[i], i in ambiguous, settings.get(i, ()), phys[i]) for i in selected
+    ]
     return rows, len(candidates), following
 
 
@@ -914,7 +917,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), offset=offset
     )
-    for index, wdev, ambiguous, settings in inventory:
+    for index, wdev, ambiguous, settings, phy in inventory:
         if ambiguous:
             snapshots.append(
                 InterfaceSnapshot(index, None, None, survey_issue="unavailable")
@@ -940,7 +943,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
             else:
                 issue = "unavailable"
         snapshots.append(
-            InterfaceSnapshot(index, records, survey, wdev, issue, radio, settings)
+            InterfaceSnapshot(index, records, survey, wdev, issue, radio, settings, phy)
         )
     return CacheSnapshot(snapshots, total, following)
 
@@ -1565,7 +1568,7 @@ def read_station_snapshot(
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), stations_only=True, offset=offset
     )
-    for index, wdev, ambiguous, _ in inventory:
+    for index, wdev, ambiguous, _, _ in inventory:
         if ambiguous:
             links.append(StationLink(index, "ambiguous"))
             continue

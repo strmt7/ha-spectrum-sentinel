@@ -340,8 +340,12 @@ def tx_rows(levels):
     ]
 
 
-def _interface_result(name, state, channels, survey, issue, settings=()):
+def _interface_result(
+    name, state, channels, survey, issue, settings=(), *, local_phy=None
+):
     result = {"name": name, "state": state, "channels": channels, "survey": survey}
+    if local_phy is not None:
+        result["local_phy"] = local_phy
     # A driver can enumerate a link even when both optional reads fail.
     if settings and settings[0].link is not None:
         result["reported_links"] = [s.link for s in settings]
@@ -480,6 +484,7 @@ class _CacheWindow:
     """Stage a selection until the enclosing check passes its deadline."""
 
     offset: int
+    include_phy: bool = False
     following: int | None = None
     contributors: dict[str, tuple[int, int]] = field(default_factory=dict)
 
@@ -521,7 +526,13 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
         interface = _interface_result(
-            name, state, channels, survey, snap.survey_issue, snap.settings
+            name,
+            state,
+            channels,
+            survey,
+            snap.survey_issue,
+            snap.settings,
+            local_phy=snap.phy if window and window.include_phy else None,
         )
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
@@ -604,7 +615,13 @@ def _iw_devices(
     offset: int,
 ) -> tuple[
     list[
-        tuple[str, tuple[str, int, int] | None, bool, tuple[nl80211.LinkSetting, ...]]
+        tuple[
+            str,
+            tuple[str, int, int] | None,
+            bool,
+            tuple[nl80211.LinkSetting, ...],
+            int | None,
+        ]
     ],
     int,
     int,
@@ -667,7 +684,13 @@ def _iw_devices(
         ids = devices[name]
         identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
         selected.append(
-            (name, identity, name in ambiguous, _iw_settings(settings.get(name, ())))
+            (
+                name,
+                identity,
+                name in ambiguous,
+                _iw_settings(settings.get(name, ())),
+                phys[name],
+            )
         )
     return selected, len(devices), following
 
@@ -684,9 +707,15 @@ def _iw_identifier(key: str, value: str) -> int | None:
 
 
 async def read_wifi_cache(
-    run, previous=None, *, deadline=None, rotation=None, local_ids=None
+    run,
+    previous=None,
+    *,
+    deadline=None,
+    rotation=None,
+    local_ids=None,
+    include_phy=False,
 ):
-    """Keep local contributor IDs out of the report, even when survey data is absent."""
+    """Only Core requests the local inventory number. Contributor IDs stay private."""
     if local_ids is not None:
         local_ids.clear()
     if deadline is None:
@@ -713,7 +742,7 @@ async def read_wifi_cache(
         return _wifi_reading("unsupported")
     if expired():
         return _wifi_reading("unavailable")
-    window = _CacheWindow(rotation.offset if rotation else 0)
+    window = _CacheWindow(rotation.offset if rotation else 0, include_phy=include_phy)
     # Choose once. Failure never retries through a second transport.
     if run is run_iw and nl80211.native_available():
         reading = await _read_native_cache(staged, deadline=deadline, window=window)
@@ -753,7 +782,7 @@ async def _read_iw_cache(run, previous, window):
     old = dict(previous)
     previous.clear()
 
-    async def read_interface(name, identity, ambiguous, settings):
+    async def read_interface(name, identity, ambiguous, settings, phy):
         if ambiguous:
             return _interface_result(name, "unavailable", [], [], "unavailable")
         try:
@@ -788,7 +817,15 @@ async def _read_iw_cache(run, previous, window):
             window.contributors[name] = identity[1:]
         if point is not None and identity is not None:
             previous[identity] = point
-        return _interface_result(name, state, channels, survey, issue, settings)
+        return _interface_result(
+            name,
+            state,
+            channels,
+            survey,
+            issue,
+            settings,
+            local_phy=phy if window.include_phy else None,
+        )
 
     interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
     return _interface_reading(interfaces, "iw", total)

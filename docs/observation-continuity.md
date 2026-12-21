@@ -788,6 +788,26 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### From a Wi-Fi interface to its radio
+
+In **Radio sources**, choose a local source under **Wi-Fi channels**.
+Use **View Radio** to see its bands and antennas. For example, an
+interface called `radio-17` can belong to **Radio 8**. The first
+number is an interface index. The second identifies the physical
+radio in Linux. Several interfaces can share one radio.
+
+Home Assistant adds the optional `local_phy` number to a local interface
+when [Linux reports it](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4802-L4836)
+or the existing `iw dev` listing supplies a valid `phy#` header.
+The panel shows the shortcut only when the current local inventory
+also lists bands or antennas for that number. The two reports refresh
+independently. A number can be reused after a hardware change, so it
+isn't a permanent device ID.
+
+The shortcut clears old filters without making a hardware request.
+It disappears for stale, ambiguous or unmatched reports. Relay reports
+omit the local number, and the receiver discards it if supplied.
+
 ### Filter by radio
 
 Open **Radio sources** and choose a **Radio** to see its frequencies,

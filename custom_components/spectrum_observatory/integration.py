@@ -300,6 +300,7 @@ class Runtime:
                     deadline=started + WIFI_STALE_S,
                     rotation=self._cache_rotation,
                     local_ids=local_ids,
+                    include_phy=True,
                 )
             finally:
                 self._wifi_pending = False

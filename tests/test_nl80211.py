@@ -942,6 +942,42 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("secret", repr(reading))
                 self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
 
+    async def test_phy_number_only_reaches_local_reports_from_a_unique_attribute(self):
+        for fields, expected in (
+            (number(1, 0), 0),
+            (number(1, 19), 19),
+            (number(1, 19) + number(1, 20), None),
+            (attr(1, b"x"), None),
+            (b"", None),
+            (number(1, 2) + number(3, 8), None),
+        ):
+            kernel = KernelFixture()
+
+            def dump(*args, extra=fields, fixture=kernel, **kwargs):
+                rows = fixture.dump(*args, **kwargs)
+                return [rows[0] + extra] if args[1] == 5 else rows
+
+            with (
+                self.subTest(fields=fields),
+                patch.object(observations.sys, "platform", "linux"),
+                patch.object(nl80211, "native_available", return_value=True),
+                patch.object(
+                    nl80211,
+                    "read_snapshot",
+                    side_effect=partial(nl80211.read_snapshot, dump=dump),
+                ),
+            ):
+                local = await read_wifi_cache(run_iw, include_phy=True)
+                relay = await read_wifi_cache(run_iw)
+                [row] = local["interfaces"]
+                self.assertEqual(row["name"], "radio-8")
+                self.assertEqual(row.pop("local_phy", None), expected)
+                self.assertEqual(local, relay)
+                self.assertNotIn("private_interface", repr(local))
+                self.assertNotIn("wdev", repr(local))
+                commands = [3, 5] if fields.endswith(number(3, 8)) else [3, 5, 32, 50]
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], commands * 2)
+
     async def test_local_identity_without_survey_never_enters_a_cache_report(self):
         kernel = KernelFixture()
         local_ids = {}

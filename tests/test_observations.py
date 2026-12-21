@@ -891,6 +891,27 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 dict(report, measured_at=146, interfaces=reading["interfaces"][:3]), 146
             )
 
+    async def test_iw_phy_is_local_only_and_never_derived_from_the_interface_name(self):
+        async def run(*args):
+            if args == ("dev",):
+                return (
+                    "phy#0\n Interface wifi4\n Interface wifi5\n"
+                    "phy#4294967296\n Interface wifi1\n"
+                    "phy#9\n Interface wifi2\n Interface wifi2\n"
+                )
+            return ""
+
+        local = await read_wifi_cache(run, include_phy=True)
+        self.assertEqual(
+            {row["name"]: row.get("local_phy") for row in local["interfaces"]},
+            {"wifi4": 0, "wifi5": 0, "wifi1": None, "wifi2": None},
+        )
+        relay = await read_wifi_cache(run)
+        self.assertNotIn("local_phy", repr(relay))
+        feed = RemoteWifiFeed()
+        feed.accept(dict(local, source="relay", measured_at=100), 100)
+        self.assertNotIn("local_phy", repr(feed.summary(100)))
+
     async def test_iw_resolves_conflicts_before_the_query_limit(self):
         calls = []
         listing = "".join(

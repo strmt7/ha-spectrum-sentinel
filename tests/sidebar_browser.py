@@ -3697,6 +3697,46 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Antenna counts crossed radios")
     print("PASS: keyboard radio filter kept antenna and frequency reports together")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-radio-shortcut', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const button = root.getElementById('wifi-view-phy');
+          button.focus();
+          button.scrollIntoView({block:'center', behavior:'instant'});
+          done(root.activeElement === button && button.textContent === 'View Radio 8' &&
+            button.getBoundingClientRect().right <= innerWidth && button.scrollWidth <= button.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Missing or clipped local interface shortcut")
+    (output / "wifi-radio-shortcut-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('wifi-hardware-title') && get('wifi-phy-filter').value === '8' &&
+        get('wifi-hardware-rows').children.length === 1 && get('wifi-band-bars').querySelector('meter').value === 11;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Interface shortcut did not focus the matching radio")
+    print("PASS: local interface shortcut selected the reported radio by keyboard")
     check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":

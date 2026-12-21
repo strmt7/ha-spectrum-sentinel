@@ -650,6 +650,13 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**From interface to radio.** [The interface shortcut](observation-continuity.md#from-a-wi-fi-interface-to-its-radio)
+uses the local driver's radio number to open the matching inventory and
+clear old filters. Synthetic native and iw tests cover missing and
+duplicate identities, shared radios and relay isolation. Core checks
+rotation and the browser exercise opens a different number from the
+interface suffix by keyboard.
+
 **Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
 narrows the band chart, stream tables, limits and antenna counts together.
 The chart keeps its original scale. DOM tests cover radio zero, antenna-only

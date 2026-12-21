@@ -546,7 +546,8 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
-    async def stalled(_run, _counters, *, deadline, rotation, local_ids):
+    async def stalled(_run, _counters, *, deadline, rotation, local_ids, include_phy):
+        assert include_phy
         reads.append("wifi")
         started.set()
         await release.wait()
@@ -1302,7 +1303,10 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
-    async def finish_during_update(_run, _counters, *, deadline, rotation, local_ids):
+    async def finish_during_update(
+        _run, _counters, *, deadline, rotation, local_ids, include_phy
+    ):
+        assert include_phy
         assert hass.config_entries.async_update_entry(
             entry, options={**initial, "use_local_wifi": False}
         )
@@ -1597,6 +1601,13 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     else ["test1", "test3", "test4", "test5"]
                 )
                 assert list(rows) == expected
+                assert [row["local_phy"] for row in rows.values()] == (
+                    [0, 0, 1, 2] if step < 8 else [0, 0, 0, 1]
+                )
+                if step == 9:
+                    print(
+                        "PASS: local Wi-Fi interfaces kept their physical radio numbers across rotation"
+                    )
                 assert rows["test1"]["tx_levels"] == [{"mbm": 125}]
                 assert rows["test1"]["puncturing"] == [
                     {"center_mhz": 5210, "bitmap": 4}
@@ -2576,8 +2587,9 @@ async def run(config_dir):
                         await link_release.wait()
 
                     async def quick_cache(
-                        _run, _counters, *, deadline, rotation, local_ids
+                        _run, _counters, *, deadline, rotation, local_ids, include_phy
                     ):
+                        assert include_phy
                         return {
                             key: prior_wifi[key]
                             for key in ("state", "backend", "interfaces", "count")

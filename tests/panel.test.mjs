@@ -3828,6 +3828,67 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   assert.equal(buttons().length, 0);
 });
 
+test('channel shortcut follows explicit local radio numbers only and resets old filters', async t => {
+  const timers = controlTimers(t);
+  const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:0};
+  const b = {...a, phy:8};
+  const c = {...a, band:'5 GHz', low_khz:5180000, high_khz:5825000};
+  const hardware = {state:'reported', bands:[a,b,c], antennas:[{phy:6, available_rx:2}]};
+  const iface = {name:'radio-8', local_phy:0, state:'waiting', channels:[], survey:[]};
+  const local = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
+  const relay = {...local, id:'relay'};
+  const data = {...empty, wifi_hardware:hardware, wifi_sources:[local]};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const jump = get('wifi-view-phy');
+  const select = (id,value) => {
+    get(id).value = value;
+    get(id).dispatchEvent(new dom.window.Event('change'));
+  };
+  select('wifi-band-filter','5 GHz');
+  assert.equal(jump.textContent, 'View Radio 0');
+  const before = requests.length;
+  jump.click();
+  assert.equal(requests.length, before);
+  assert.equal(get('wifi-phy-filter').value,'0');
+  assert.equal(get('wifi-band-filter').value,'');
+  assert.equal(get('wifi-hardware-rows').children.length,2);
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  data.wifi_sources = [local,relay];
+  await timers.advance(1);
+  select('wifi-select','relay:radio-8');
+  assert.ok(jump.hidden);
+  select('wifi-select','Home Assistant:radio-8');
+  assert.ok(!jump.hidden);
+  jump.focus();
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(jump.hidden);
+  assert.equal(root.activeElement,get('wifi-title'));
+  hardware.state = 'reported';
+  for (const id of [9, '0', null, undefined, -1, false]) {
+    iface.local_phy = id;
+    await timers.advance(1);
+    assert.ok(jump.hidden);
+    assert.equal(jump.dataset.phy, undefined);
+  }
+  iface.local_phy = 6;
+  local.backend = 'iw';
+  await timers.advance(1);
+  jump.click();
+  assert.equal(get('wifi-phy-filter').value,'6');
+  assert.ok(get('wifi-band-viz').hidden);
+  assert.ok(!get('wifi-antennas').hidden);
+  local.interfaces = [iface, {...iface, local_phy:8}];
+  await timers.advance(1);
+  assert.ok(jump.hidden);
+  local.interfaces = [iface];
+  local.state = 'stale';
+  await timers.advance(1);
+  assert.ok(jump.hidden);
+});
+
 test('radio selection scopes bands and antennas without fetching or rescaling', async t => {
   const timers = controlTimers(t);
   const a = { band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000,
