@@ -1912,10 +1912,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert "local_radio_mask" not in broken
             assert "inventory_matched" not in broken
             assert str(base) not in json.dumps(observer)
-            assert interface.get("inventory_matched") is (
-                True if index == 1 else None
-            ), interface
-            if index == 0:
+            assert interface["inventory_matched"] is (index in (1, 3)), interface
+            if index in (0, 2):
                 inventory = runtime.wifi_hardware
                 hardware_module = sys.modules[
                     f"custom_components.{DOMAIN}.wifi_hardware"
@@ -1923,7 +1921,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 inventory._next_due = None
                 with (
                     patch.object(
-                        hardware_module, "monotonic", return_value=initial + 0.5
+                        hardware_module,
+                        "monotonic",
+                        return_value=initial + offset + 0.5,
                     ),
                     patch.object(
                         kernel,
@@ -1944,8 +1944,10 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 ):
                     await inventory.async_refresh()
                 assert (
-                    "inventory_matched"
-                    not in runtime._local_wifi(initial + 0.5)["interfaces"][1]
+                    runtime._local_wifi(initial + offset + 0.5)["interfaces"][1][
+                        "inventory_matched"
+                    ]
+                    is False
                 )
             if index == 2:
                 print(
@@ -1975,6 +1977,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             if index == 3:
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths
+                print("PASS: confirmed adapter match survived a missing survey")
                 continue
             [survey] = interface["survey"]
             assert survey["busy_pct"] is None and survey["noise_dbm"] is None

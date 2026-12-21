@@ -1242,7 +1242,13 @@ A [virtual interface](https://wireless.docs.kernel.org/en/latest/en/users/docume
 can rotate out of that group without losing its match. A missing or
 ambiguous identity, a gap in observations or a replacement breaks the
 match. The panel receives only an optional `inventory_matched` boolean
-for this check. Older snapshots still show surveys and inventory separately.
+for this check. Native reports include it for each local adapter number,
+even when the driver supplies no survey. Until the match is confirmed,
+the interface stays visible without links to or from the adapter, radio
+permissions or linked power limits. A driver that omits the wireless
+device identifier cannot confirm a match. Older snapshots and `iw`
+reports without this field keep their number-based shortcuts and show
+surveys and inventory separately.
 Reuse of all three identifiers between checks can go undetected.
 
 For a band with just one listed frequency, the panel accepts a single

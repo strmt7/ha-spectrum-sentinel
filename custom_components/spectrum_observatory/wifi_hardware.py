@@ -377,7 +377,7 @@ class WifiHardware:
         previous = self._members if continuous else {}
         self._members = {key: previous.get(key) or object() for key in members}
 
-    def matches_survey(
+    def matches_interface(
         self, identity: nl80211.InterfaceIdentity, started: float | None, steady: float
     ) -> bool:
         """Require one continuous interface before and after the inventory read."""

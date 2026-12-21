@@ -3856,6 +3856,62 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   assert.equal(get('go-sources').textContent, 'View data sources');
 });
 
+test('an unconfirmed adapter loses both shortcuts and permissions without hiding the interface', async t => {
+  const timers = controlTimers(t);
+  const target = {name:'radio-17',local_phy:8,local_radio_mask:1,inventory_matched:true,
+    state:'waiting',channels:[],survey:[]};
+  const peer = {...target,name:'radio-4',local_radio_mask:0};
+  const source = {id:'Home Assistant',backend:'nl80211',state:'waiting',interfaces:[target,peer]};
+  const hardware = {state:'reported',bands:[],physical_radios:[{phy:8,index:0,ranges_khz:[]}]};
+  const {root,dom} = mount(t, () => ({...empty,wifi_sources:[source],wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const jump = get('view-phy');
+  const list = get('interface-list');
+  const [first,other] = list.children;
+  assert.equal(jump.textContent,'View Adapter 8');
+  assert.match(first.textContent,/Allowed on Radio 0/);
+  first.focus();
+  target.inventory_matched = false;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('hardware-title'));
+  assert.ok(!first.isConnected);
+  assert.deepEqual([...list.children],[other]);
+  assert.match(other.textContent,/All radios allowed/);
+  assert.equal(get('select').value,'Home Assistant:radio-17');
+  assert.match(get('match-note').textContent,/hasn’t confirmed/);
+  for (const invalid of [false,null,1,'true']) {
+    target.inventory_matched = invalid;
+    await timers.advance(1);
+    assert.ok(jump.hidden && get('allowed').hidden);
+    assert.equal(jump.dataset.phy,undefined);
+    assert.equal(jump.dataset.interface,undefined);
+    assert.equal(get('allowed').textContent,'');
+    assert.equal(list.children.length,1);
+  }
+  target.inventory_matched = true;
+  await timers.advance(1);
+  assert.equal(list.children.length,2);
+  assert.ok(!jump.hidden && get('match-note').hidden);
+  assert.equal(get('match-note').textContent,'');
+  jump.focus();
+  target.inventory_matched = false;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('title'));
+  const select = get('select');
+  select.value = 'Home Assistant:radio-4';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(!jump.hidden && get('match-note').hidden);
+  assert.match(get('allowed').textContent,/All radios allowed/);
+  peer.inventory_matched = false;
+  await timers.advance(1);
+  assert.ok(get('interfaces').hidden);
+  assert.equal(list.children.length,0);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(get('match-note').hidden);
+});
+
 test('allowed radios require current local reports and never borrow a missing bit from another adapter', async t => {
   const timers = controlTimers(t);
   const unit = (phy,index) => ({phy,index,ranges_khz:[]});

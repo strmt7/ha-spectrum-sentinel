@@ -432,15 +432,15 @@ class Runtime:
         ):
             rows = []
             for row in self.wifi["interfaces"]:
-                identity = self._wifi_ids.get(row["name"])
-                if (
-                    row.get("survey")
-                    and identity
-                    and self.wifi_hardware.matches_survey(
-                        identity, self.wifi_checked, steady
+                if "local_phy" in row:
+                    identity = self._wifi_ids.get(row["name"])
+                    matched = (
+                        identity is not None
+                        and self.wifi_hardware.matches_interface(
+                            identity, self.wifi_checked, steady
+                        )
                     )
-                ):
-                    row = {**row, "inventory_matched": True}
+                    row = {**row, "inventory_matched": matched}
                 rows.append(row)
             return {**self.wifi, "interfaces": rows}
         return self.wifi

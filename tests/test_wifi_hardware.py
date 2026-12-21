@@ -61,12 +61,12 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
-    async def test_survey_match_requires_continuity_across_the_inventory_check(self):
+    async def test_interface_match_requires_continuity_across_the_inventory_check(self):
         radio = (4, 101, 0)
         peer = (5, 202, 0)
         replacement = (4, 102, 0)
         observe = self.inventory.observe_interfaces
-        matches = self.inventory.matches_survey
+        matches = self.inventory.matches_interface
         observe({radio, peer}, continuous=False)
         self.assertFalse(matches(radio, 10, 10))
         await self.inventory.async_refresh()
@@ -111,8 +111,8 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             wifi_hardware.asyncio, "to_thread", side_effect=change_interface
         ):
             await self.inventory.async_refresh()
-        self.assertFalse(self.inventory.matches_survey(new, 11, 11))
-        self.assertFalse(self.inventory.matches_survey(old, 11, 11))
+        self.assertFalse(self.inventory.matches_interface(new, 11, 11))
+        self.assertFalse(self.inventory.matches_interface(old, 11, 11))
         self.assertEqual(self.phy.call_count, 1)
 
     async def test_modes_follow_original_phy_and_band_without_aliasing_frequency_groups(

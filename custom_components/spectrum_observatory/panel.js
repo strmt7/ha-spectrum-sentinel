@@ -1731,6 +1731,7 @@
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
+          <p id="wifi-match-note" class="muted capture-note" hidden></p>
           <p id="wifi-allowed" class="muted capture-note" hidden></p>
           <button type="button" id="wifi-view-phy" aria-describedby="wifi-allowed" aria-controls="wifi-hardware" hidden></button>
           <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
@@ -6141,19 +6142,27 @@
       const hardware = this.#data?.wifi_hardware;
       const local = model.adapters.filter(row => row.sourceId === 'Home Assistant' && row.name);
       this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
-      this.#localWifiInterfaces = local.filter(row =>
+      const candidates = local.filter(row =>
         ['iw', 'nl80211'].includes(row.backend) &&
         ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
         boundedInt(row.local_phy, 0, 0xffffffff) &&
         model.adapters.filter(other => other.key === row.key).length === 1);
+      // Older reports have no match field. New native reports explicitly
+      // distinguish a pending or lost match from a confirmed one.
+      this.#localWifiInterfaces = candidates.filter(row =>
+        row.inventory_matched === undefined || row.inventory_matched === true);
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
       const units = physicalRadios(hardware);
-      const linked = this.#localWifiInterfaces.includes(observed) &&
+      const listed = candidates.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
           antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)) ||
           units.some(row => row.phy === String(phy)) ||
           adapterQueues(hardware).some(row => row.phy === String(phy)));
+      const linked = listed && this.#localWifiInterfaces.includes(observed);
+      const pending = listed && !linked;
+      this.$('wifi-match-note').hidden = !pending;
+      this.#text('wifi-match-note', pending ? 'Home Assistant hasn’t confirmed which adapter this interface uses.' : '');
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');

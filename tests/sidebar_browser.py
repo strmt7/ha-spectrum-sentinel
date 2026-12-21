@@ -3826,6 +3826,48 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('wifi-physical-radios', true, scenario).shadowRoot;
+      const get = id => root.getElementById('wifi-' + id);
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        root.getElementById('go-sources').click();
+        await frame();
+        const jump = get('view-phy');
+        jump.focus();
+        if (root.activeElement !== jump) return false;
+        scenario.replaced = true;
+        root.getElementById('refresh').click();
+        await frame();
+        await frame();
+        const note = get('match-note');
+        const box = note.getBoundingClientRect();
+        return root.activeElement === get('title') && jump.hidden && get('allowed').hidden &&
+          !note.hidden && note.textContent.includes('hasn’t confirmed') &&
+          box.top >= 24 && box.bottom <= innerHeight && note.scrollWidth <= note.clientWidth + 1 &&
+          !get('interface-list').textContent.includes('radio-17') &&
+          get('interface-list').textContent.includes('radio-4') &&
+          get('select').value === 'Home Assistant:radio-17';
+      })().then(done, () => done(false));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "A replacement kept its previous adapter shortcut or lost focus"
+        )
+    (output / "wifi-match-pending-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: an unconfirmed interface lost its adapter shortcut and kept keyboard focus in Wi-Fi channels"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-adapter-queues', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
