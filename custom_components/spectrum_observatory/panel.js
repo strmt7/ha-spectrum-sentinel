@@ -2030,10 +2030,12 @@
     for (const width of widths) streamRow(rows, label, width, limits[width], 8);
   }
 
-  function appendStreams(item, generation, rows) {
+  function appendStreams(item, band, generation, rows) {
     if (!rows.length) return;
     const details = element('details', '');
     const table = element('table', '');
+    const title = generation ? generation + ' spatial streams' : 'Streams by mode';
+    table.setAttribute('aria-label', `${title}, ${band.band}, Radio ${band.phy}`);
     const head = table.createTHead().insertRow();
     for (const label of [generation ? 'Role' : 'Mode', 'Receive', 'Send']) {
       const col = element('th', label);
@@ -2043,19 +2045,19 @@
     const body = table.createTBody();
     for (const [label, width, rx, tx] of rows) {
       const row = body.insertRow();
-      const title = element('th', label);
-      title.scope = 'row';
+      const rowHeader = element('th', label);
+      rowHeader.scope = 'row';
       if (width) {
         const range = element('small', width === '40' || width === '80' ? 'Up to ' : '');
         range.append(element('span', width + ' MHz'));
-        title.append(range);
+        rowHeader.append(range);
       }
-      row.append(title, element('td', rx ?? '—'), element('td', tx ?? '—'));
+      row.append(rowHeader, element('td', rx ?? '—'), element('td', tx ?? '—'));
     }
     const explanation = generation
       ? 'The most streams this radio can receive or send at once for each channel width.'
-      : 'The driver lists these stream counts for the band. They can vary with channel width.';
-    details.append(element('summary', generation ? generation + ' spatial streams' : 'Spatial streams by mode'),
+      : 'The number of spatial streams can vary with channel width.';
+    details.append(element('summary', title),
       element('small', explanation + ' A dash means the limit is unknown.'), table);
     item.append(details);
   }
@@ -2090,9 +2092,9 @@
     if (list.childElementCount) {
       item.append(element('h5', 'Wi-Fi modes'),
         element('small', 'Your driver reports these modes for this band. Your connection may use a different mode.'), list);
-      appendStreams(item, null, byMode);
-      appendStreams(item, 'Wi-Fi 6', he);
-      appendStreams(item, 'Wi-Fi 7', eht);
+      appendStreams(item, band, null, byMode);
+      appendStreams(item, band, 'Wi-Fi 6', he);
+      appendStreams(item, band, 'Wi-Fi 7', eht);
     }
   }
 

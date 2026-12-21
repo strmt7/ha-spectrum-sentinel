@@ -4046,6 +4046,8 @@ test('band stream counts need matching modes and never imply a role or width', a
     .map(row => [...row.cells].map(cell => cell.textContent));
   const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
   const head = ['Mode','Receive','Send'];
+  assert.equal(root.querySelector('#wifi-hardware-rows table').getAttribute('aria-label'),
+    'Streams by mode, 5 GHz, Radio 2');
   assert.deepEqual(rows(), [head,['Wi-Fi 4','2','—'],['Wi-Fi 5','8','2']]);
   band.band_modes = ['ht'];
   await refresh();
@@ -4078,6 +4080,8 @@ test('Wi-Fi 7 stream limits require the matching role, generation and band', asy
   const rows = table => [...table.querySelectorAll('tbody tr')].map(tr => tr.textContent);
   const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
   const [he, eht] = tables();
+  assert.deepEqual(tables().map(node => node.querySelector('table').getAttribute('aria-label')),
+    ['Wi-Fi 6 spatial streams, 6 GHz, Radio 2', 'Wi-Fi 7 spatial streams, 6 GHz, Radio 2']);
   assert.deepEqual(rows(he), ['ClientUp to 80 MHz21']);
   assert.deepEqual(rows(eht), ['ClientUp to 80 MHz42','Client160 MHz21','Client320 MHz1—']);
   band.band = '5 GHz';

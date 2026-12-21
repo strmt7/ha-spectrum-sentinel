@@ -3433,7 +3433,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
           details.querySelector('summary').click();
           details.scrollIntoView({block:'center', behavior:'instant'});
           const rows = [...details.querySelectorAll('tr')];
-          done(details.open && rows.map(row => row.textContent).join('|') ===
+          const range = document.createRange();
+          range.selectNodeContents(details.querySelector('summary'));
+          done(details.open && range.getClientRects().length === 1 &&
+            details.querySelector('table').getAttribute('aria-label') === 'Streams by mode, 5 GHz, Radio 1' &&
+            rows.map(row => row.textContent).join('|') ===
             'ModeReceiveSend|Wi-Fi 42—|Wi-Fi 532' && details.scrollWidth <= details.clientWidth + 1 &&
             [...details.querySelectorAll('td, th, summary')].every(cell =>
               cell.clientWidth > 0 && cell.scrollWidth <= cell.clientWidth + 1));

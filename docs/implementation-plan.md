@@ -654,7 +654,8 @@ continue. No additional device request is needed.
 shows separate receive and send limits without requiring a role report.
 Tests cover the 80 Wi-Fi 4 receive bits, 256 transmit parameter values,
 Wi-Fi 5 map offsets, conflicting fragments, removal, Core and the
-320 CSS pixel phone view.
+320 CSS pixel phone view. Each stream table has an accessible name
+that includes its band and radio number.
 
 **Wi-Fi 7 spatial streams.** [The radio details](observation-continuity.md#wi-fi-7-spatial-streams)
 keep Wi-Fi 6 and 7 limits separate. Linux tests cover both 20 MHz formats,

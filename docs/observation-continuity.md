@@ -790,7 +790,7 @@ omit metadata or report different restrictions with another firmware build.
 
 ### Wi-Fi 4 and 5 spatial streams
 
-Open **Radio sources** and expand **Spatial streams by mode** under a
+Open **Radio sources** and expand **Streams by mode** under a
 band. If Wi-Fi 4 shows **2** under **Receive** and a dash under **Send**,
 the driver lists two receive streams and leaves the send limit unknown.
 These counts can vary with channel width. The driver reports them for
