@@ -4784,7 +4784,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Scanner review could not receive focus")
     press_key(post, "\ue007")
-    if not post(
+    review_checks = post(
         "/execute/async",
         {
             "script": """
@@ -4796,20 +4796,25 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       get('refresh').click();
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const back = get('scanner-review-close');
-        done(root.activeElement === back && back.getBoundingClientRect().height >= 44 &&
-          get('path-live').hidden && get('ble-group').textContent.includes('Group 1 of 2') &&
-          held === review.innerText && held.includes('Group 2 of 2') &&
-          held.includes('BLE scanner 17') && held.includes('BLE scanner 18') &&
-          held.includes('Report age at capture') && !held.includes(' ago') &&
-          get('coverage-title').getBoundingClientRect().top >= 40 &&
-          review.getBoundingClientRect().bottom <= innerHeight &&
-          review.scrollWidth <= review.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1);
+        done({
+          focus: root.activeElement === back, touch: back.getBoundingClientRect().height >= 44,
+          hidden: get('path-live').hidden, rotated: get('ble-group').textContent.includes('Group 1 of 2'),
+          stable: held === review.innerText, group: held.includes('Group 2 of 2'),
+          scanners: held.includes('BLE scanner 17') && held.includes('BLE scanner 18'),
+          age: held.includes('Report age at capture') && !held.includes(' ago'),
+          top: get('coverage-title').getBoundingClientRect().top >= 40,
+          bottom: review.getBoundingClientRect().bottom <= innerHeight,
+          width: review.scrollWidth <= review.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
+        });
       }));
     """,
             "args": [],
         },
-    ):
-        raise AssertionError("Held scanner group clipped or changed during rotation")
+    )
+    if not review_checks or not all(review_checks.values()):
+        raise AssertionError(
+            f"Held scanner group failed during rotation: {review_checks}"
+        )
     (output / "scanner-review-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )

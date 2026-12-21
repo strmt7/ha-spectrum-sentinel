@@ -335,7 +335,8 @@
     const columns = rows.map(row => {
       const values = scannerReadings(fmt, row, true);
       return {
-        ...values, adapter: bleTypes.get(row.scanner_type), status: pathState.get(row.state),
+        ...values, adapter: row.scanner_type === 'remote' ? 'Remote' : bleTypes.get(row.scanner_type),
+        status: pathState.get(row.state),
         connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
       };
     });
@@ -366,8 +367,8 @@
       }
     }
     const notes = [];
-    if (missing) notes.push('A dash means no reading is available.');
-    if (columns.every(values => values.received)) notes.push('The scanners may have heard different devices.');
+    if (missing) notes.push('A dash means no reading.');
+    if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
     const comparison = element('div', '');
     comparison.className = 'scanner-comparison';
@@ -1307,7 +1308,7 @@
       }
       .scanner-comparison { grid-column: 1 / -1; max-width: 46rem; min-width: 0; }
       .scanner-comparison table { table-layout: fixed; font-variant-numeric: tabular-nums; }
-      .scanner-comparison :is(th,td) { padding: 8px 3px; vertical-align: middle; }
+      .scanner-comparison :is(th,td) { padding: 6px 2px; vertical-align: middle; line-height: 1.25; }
       .scanner-comparison :is(th,td):not(:first-child) { text-align: center; }
       .scanner-comparison tbody td { font-weight: 550; }
       .scanner-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
@@ -1315,7 +1316,7 @@
       .scanner-comparison th:first-child { width: 36%; }
       .scanner-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
       .scanner-comparison tbody tr:hover { background: var(--wash); }
-      #scanner-review .scanner-comparison p { margin-top: 12px; }
+      #scanner-review .scanner-comparison p { margin: 10px 0 0; line-height: 1.35; }
       #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
       #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
       #scanner-review-open, #scanner-review-close { min-height: 44px; max-width: 100%; }
@@ -7471,7 +7472,7 @@
       this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
       const partial = this.#scannerReviewKind === 'partial' || group?.partial;
       this.#text('scanner-review-time', (partial ? 'Incomplete scanner list. ' : '') +
-        'Captured ' + this.#fmt.stamp(this.#data.at) + '. These readings won’t update.');
+        'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '. Updates paused here.');
       this.$('path-live').hidden = true;
       this.$('scanner-review').hidden = false;
       this.$('scanner-review-close').focus({ preventScroll: true });

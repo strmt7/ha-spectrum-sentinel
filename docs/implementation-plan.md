@@ -1486,7 +1486,9 @@ scanners use a comparison table with [row and column headers](https://www.w3.org
 It shows selected readings from each scanner independently. The 320-pixel
 test pairs a UART adapter with a USB adapter and distinguishes a missing
 reading from zero free slots and 0 dBm. Panel tests cover duplicate aliases,
-an incomplete list and filtering back to one report.
+an incomplete list and filtering back to one report. The rotating phone
+check also verifies that the entire comparison fits with enlarged text
+and reports focus, content and viewport failures separately.
 
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
