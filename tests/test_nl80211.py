@@ -730,6 +730,53 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transmit_settings_use_only_the_existing_interface_reply(self):
+        def link(i, value):
+            data = number(313, i, "B") + attr(6, b"secret")
+            if value is not None:
+                data += number(98, value, "i")
+            return attr(0x8000 | (i + 1), data)
+
+        single = number(98, -125, "i")
+        multi = attr(0x8000 | 312, link(14, 1775) + link(1, None) + link(0, 0))
+        for fields, expected in (
+            (single, [{"mbm": -125}]),
+            (multi, [{"link": 0, "mbm": 0}, {"link": 14, "mbm": 1775}]),
+            (single + multi, None),
+            (single + single, None),
+            (attr(98, b"x"), None),
+            (number(98, 10001), None),
+            (attr(312, link(2, 1) + link(2, 2)), None),
+            (attr(312, link(15, 1)), None),
+            (attr(312, b"x"), None),
+            (attr(312, attr(2, number(313, 0, "B") + single)), None),
+            (attr(312, attr(1, number(313, 0, "B") + single + single)), None),
+        ):
+            kernel = KernelFixture()
+            kernel.permitted = False
+
+            def dump(*args, extra=fields, fixture=kernel, **kwargs):
+                rows = fixture.dump(*args, **kwargs)
+                return [rows[0] + extra] if args[1] == 5 else rows
+
+            with (
+                self.subTest(fields=fields),
+                patch.object(observations.sys, "platform", "linux"),
+                patch.object(nl80211, "native_available", return_value=True),
+                patch.object(
+                    nl80211,
+                    "read_snapshot",
+                    side_effect=partial(nl80211.read_snapshot, dump=dump),
+                ),
+            ):
+                reading = await read_wifi_cache(run_iw)
+                [row] = reading["interfaces"]
+                self.assertEqual(row.get("tx_levels"), expected)
+                self.assertEqual(row["state"], "unavailable")
+                self.assertEqual(row["survey"][0]["noise_dbm"], -95)
+                self.assertNotIn("secret", repr(reading))
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+
     async def test_local_identity_without_survey_never_enters_a_cache_report(self):
         kernel = KernelFixture()
         local_ids = {}
@@ -1122,6 +1169,52 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RelayTests(unittest.TestCase):
+    def test_transmit_level_contract_is_atomic_and_expires_with_its_source(self):
+        feed = RemoteWifiFeed()
+
+        def send(levels, backend="nl80211"):
+            frame = {
+                "source": "desk",
+                "measured_at": 100,
+                "state": "waiting",
+                "backend": backend,
+                "interfaces": [
+                    {
+                        "name": "wifi0",
+                        "state": "waiting",
+                        "channels": [],
+                        "tx_levels": levels,
+                    }
+                ],
+            }
+            feed.accept(frame, 100)
+
+        one = {"mbm": 0}
+        link = {"link": 1, "mbm": -35}
+        for levels in (
+            [],
+            None,
+            [one, link],
+            [link, link],
+            [one, one],
+            [{"mbm": True}],
+            [{"mbm": 10001}],
+            [{"mbm": -10001}],
+            [{"mbm": 1.5}],
+            [{**link, "link": False}],
+            [{**link, "link": 15}],
+            [{**link, "mac": "private"}],
+        ):
+            with self.subTest(levels=levels), self.assertRaises(ValueError):
+                send(levels)
+        with self.assertRaises(ValueError):
+            send([one], None)
+        send([{**link, "link": 14}, link])
+        [row] = feed.summary(100)[0]["interfaces"]
+        self.assertEqual(row["tx_levels"], [link, {**link, "link": 14}])
+        self.assertIsNone(feed.summary(100)[0]["count"])
+        self.assertFalse(feed.summary(145)[0]["interfaces"])
+
     def test_survey_issue_is_backend_specific_optional_and_never_a_measurement(self):
         feed = RemoteWifiFeed()
         interface = {"name": "wifi0", "state": "waiting", "channels": []}

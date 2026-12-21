@@ -1559,6 +1559,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
             if step >= 6:
                 return "".join(
                     f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{99 if i == 4 and step == 9 else i}\n"
+                    f" txpower {i}.25 dBm\n"
                     for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
                 )
             return (
@@ -1595,6 +1596,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     else ["test1", "test3", "test4", "test5"]
                 )
                 assert list(rows) == expected
+                assert rows["test1"]["tx_levels"] == [{"mbm": 125}]
                 point = view["trends"][-1]
                 assert point["wifi"] == 4 and observer["count"] == 4
                 assert point.get("wifi_changed", False) is (step in (8, 9)), step
@@ -3475,6 +3477,10 @@ async def run(config_dir):
                             },
                         ],
                     }
+                    remote["interfaces"][0]["tx_levels"] = [
+                        {"link": 0, "mbm": 0},
+                        {"link": 14, "mbm": -125},
+                    ]
                     remote["cache_since"] = remote["measured_at"]
                     async with client.post(
                         endpoint, json=remote, headers=auth
@@ -3499,6 +3505,10 @@ async def run(config_dir):
                         "PASS: managed link coverage stayed separate from cache coverage"
                     )
                     idle, warming, reporting = remote_snapshot["interfaces"]
+                    assert idle["tx_levels"] == remote["interfaces"][0]["tx_levels"]
+                    print(
+                        "PASS: Wi-Fi transmit levels survived fallback and relay without changing counts"
+                    )
                     [baseline] = warming["survey"]
                     assert (
                         baseline["busy_issue"] == "baseline"

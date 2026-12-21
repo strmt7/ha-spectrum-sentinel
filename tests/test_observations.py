@@ -615,6 +615,44 @@ class BluetoothCheckTests(unittest.TestCase):
 
 
 class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_iw_device_power_is_scoped_without_extra_commands(self):
+        calls = []
+
+        async def run(*args):
+            calls.append(args)
+            if args == ("dev",):
+                return (
+                    "phy#0\nInterface a\n txpower -1.-25 dBm\n"
+                    "Interface b\n MLD with links:\n - link ID  0 link addr private\n"
+                    " txpower 0.00 dBm\n - link ID 14\n txpower 17.75 dBm\n"
+                    "Interface c\n txpower 2.00 dBm\n txpower 3.00 dBm\n"
+                    "Interface d\n txpower 0.-09 dBm\n"
+                )
+            raise PermissionError
+
+        reading = await read_wifi_cache(run)
+        a, b, c, d = reading["interfaces"]
+        self.assertEqual(a["tx_levels"], [{"mbm": -125}])
+        self.assertEqual(
+            b["tx_levels"], [{"link": 0, "mbm": 0}, {"link": 14, "mbm": 1775}]
+        )
+        self.assertNotIn("tx_levels", c)
+        self.assertEqual(d["tx_levels"], [{"mbm": -9}])
+        self.assertNotIn("private", repr(reading))
+        self.assertEqual(len(calls), 9)
+        feed = RemoteWifiFeed()
+        feed.accept({**reading, "source": "relay", "measured_at": 100}, 100)
+        self.assertEqual(feed.summary(100)[0]["interfaces"], reading["interfaces"])
+        for lines in (
+            ["txpower 1.-02 dBm"],
+            ["txpower 101.00 dBm"],
+            ["- link ID  1", "txpower 3.00 dBm"],
+            ["MLD with links:", "- link ID 15", "txpower 3.00 dBm"],
+            ["MLD with links:", "- link ID 1", "txpower 3.00 dBm", "- link ID 1"],
+            ["txpower 2.00 dBm", "MLD with links:", "- link ID 1"],
+        ):
+            self.assertEqual(observations._iw_tx_levels(lines), ())
+
     async def test_iw_errors_do_not_infer_driver_capabilities(self):
         async def run(*args):
             if args == ("dev",):

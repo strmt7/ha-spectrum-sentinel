@@ -2765,6 +2765,56 @@ test('Wi-Fi menu distinguishes working surveys even when every saved list failed
   assert.deepEqual(choices(), source.interfaces.map(item => item.name + ' · Stale'));
 });
 
+test('Wi-Fi transmit levels remain driver settings even without a cache or survey', async t => {
+  const iface = { name: 'wifi0', state: 'unavailable', channels: [], survey: [], tx_levels: [{ mbm: -125 }] };
+  const relay = { id: 'relay', state: 'unavailable', backend: 'iw', interfaces: [iface] };
+  let sources = [relay];
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: sources }));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const link = get('wifi-tx-link');
+  assert.equal(get('signal-status').textContent, 'Wi-Fi transmit power available');
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('measure-signal').textContent, 'No report');
+  assert.equal(get('overview-wifi').textContent, 'Transmit power available');
+  assert.equal(get('go-sources').dataset.observer, 'relay:wifi0');
+  assert.equal(get('wifi-tx-levels').textContent, '-1.25 dBm');
+  assert.equal(get('wifi-tx').hidden, false);
+  assert.match(get('wifi-tx').textContent, /Actual output can vary/);
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  sources = [local, relay];
+  relay.backend = 'nl80211';
+  iface.tx_levels = [{ link: 0, mbm: 0 }, { link: 14, mbm: 1775 }];
+  await refresh();
+  assert.equal(get('wifi-tx').hidden, true);
+  assert.equal(link.textContent, 'View transmit power for relay / wifi0');
+  const before = requests.length;
+  link.click();
+  assert.equal(get('wifi-select').value, 'relay:wifi0');
+  assert.equal(requests.length, before);
+  assert.deepEqual([...get('wifi-tx-levels').children].map(el => el.textContent),
+    ['Link 0 · 0 dBm', 'Link 14 · 17.75 dBm']);
+  assert.ok(get('wifi-radio').hidden && get('wifi-airtime').hidden);
+  for (const bad of [[{ mbm: false }], [{ mbm: 10001 }], [{ mbm: 1.5 }],
+    [{ link: 0, mbm: 0 }, { link: 0, mbm: 100 }], [{ link: 15, mbm: 10 }], [{ mbm: 100 }, { link: 1, mbm: 0 }]]) {
+    iface.tx_levels = bad;
+    await refresh();
+    assert.ok(get('wifi-tx').hidden && link.hidden);
+    assert.equal(get('wifi-tx-levels').textContent, '');
+  }
+  iface.tx_levels = [{ mbm: 0 }];
+  await refresh();
+  get('tab-overview').click();
+  link.focus();
+  relay.state = 'stale';
+  await refresh();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(get('wifi-tx').hidden && link.hidden);
+  assert.equal(get('wifi-tx-levels').textContent, '');
+  assert.equal(link.dataset.observer, '');
+});
+
 test('channel airtime follows the reporting adapter independently of the cache and radio timers', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const make = (id, frequency_mhz, rx) => ({

@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi transmit power.** [Interface and link settings](observation-continuity.md#wi-fi-transmit-power)
+use the existing Linux interface listing. The synthetic native, iw, relay,
+Core and browser checks cover separate multi-link settings, unavailable
+scan results and the distinction between driver settings and measured power.
+Physical output remains unverified.
+
 **Shared Wi-Fi hardware.** [Interface selection](observation-continuity.md#sharing-the-four-interface-limit)
 now prioritizes distinct driver-reported devices. A six-interface fixture
 covers three devices within four slots on both paths. Overview and Wi-Fi

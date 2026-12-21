@@ -380,6 +380,34 @@ time. See the [source checks](evidence/wifi-airtime/channel-times.json).
 Source and synthetic tests cannot establish the accuracy of firmware
 counters on a physical radio.
 
+## Wi-Fi transmit power
+
+Open **Radio sources → Wi-Fi channels** and choose a source. If the driver
+reports transmit power, the panel shows its setting in dBm. Multi-link
+devices can have different settings for each link. A zero is a reading.
+A missing value leaves the setting out. The driver setting cannot tell
+you the radiated power, the received signal, a frequency's regulatory
+limit or the cause of a power rise. It never feeds alerts or counts.
+
+The existing GET_INTERFACE dump carries [signed mBm](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L1981-L1983).
+Linux emits [one interface value](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4104-L4112)
+or [separate link values](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4150-L4190)
+when the [driver](https://docs.kernel.org/6.17/driver-api/80211/cfg80211.html)
+supplies them. The reader uses attributes 98, 312 and 313. It keeps
+[link numbers 0 through 14](https://github.com/torvalds/linux/blob/v6.17/include/linux/ieee80211.h#L5091)
+and discards addresses. The fallback reads `txpower` from the existing
+`iw dev` listing. The [iw 6.17 archive](https://www.kernel.org/pub/software/network/iw/iw-6.17.tar.xz)
+prints signed hundredths separately in `interface.c`. Both paths skip
+ambiguous identities. Neither issues a new request or changes a setting.
+
+Each interface may include `"tx_levels": [{"mbm": 1800}]` or a list
+such as `[{"link": 0, "mbm": 0}, {"link": 14, "mbm": 1775}]`.
+Use one scope per list, unique link numbers and integer values between
+−10000 and 10000 mBm inclusive. This is a validation bound. Divide by
+100 for display. Relays must name their backend (`iw` or `nl80211`).
+The levels expire with the interface report, independently of whether
+the driver provided a saved access point list or a channel survey.
+
 ## Operating-channel scan time
 
 Linux defines `NL80211_SURVEY_INFO_TIME_SCAN` (attribute 9) for either

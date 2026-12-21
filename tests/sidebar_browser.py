@@ -3263,6 +3263,41 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             raise AssertionError(f"{name}: {result}")
         (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const panel = loadFixture('wifi-tx', true).shadowRoot;
+const get = id => panel.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  const link = get('wifi-tx-link');
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (!fits(link) || !link.textContent.includes('studio / Radio 2')) return done('Missing transmit shortcut');
+  link.click();
+  await frame();
+  const box = get('wifi-tx');
+  box.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  if (panel.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio:Radio 2' ||
+      ![box, get('wifi-tx-levels'), document.documentElement].every(fits) ||
+      !box.textContent.includes('Link 0 · 0 dBm') || !box.textContent.includes('Link 14 · 17.75 dBm') ||
+      box.getBoundingClientRect().bottom > innerHeight || box.getBoundingClientRect().top < 40)
+    return done('Missing or clipped Wi-Fi transmit levels');
+  done('ok');
+})().catch(err => done(String(err)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-transmit-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi transmit levels on a secondary adapter at 320 CSS pixels")
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)

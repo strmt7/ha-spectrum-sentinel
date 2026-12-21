@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
-from .nl80211 import MAX_CHAINS
+from .nl80211 import MAX_CHAINS, MAX_MLO_LINKS, valid_tx_level
 from .observations import (
     _IFACE,
     BUSY_ISSUES,
@@ -18,6 +18,7 @@ from .observations import (
     channel_revisions,
     stale_wifi_reading,
     survey_interval,
+    tx_rows,
     valid_duration,
     valid_radio_times,
     wifi_channel,
@@ -64,6 +65,27 @@ def _frequency(row):
     if round(frequency * 1000) / 1000 != frequency:
         raise ValueError("Invalid sub-kHz frequency")
     return frequency
+
+
+def _tx_levels(raw):
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_MLO_LINKS:
+        raise ValueError("Invalid transmit levels")
+    levels = {}
+    for row in raw:
+        if not isinstance(row, dict) or not valid_tx_level(row.get("mbm")):
+            raise ValueError("Invalid transmit level")
+        link = row.get("link")
+        if len(raw) == 1 and set(row) == {"mbm"}:
+            return [{"mbm": row["mbm"]}]
+        if (
+            set(row) != {"link", "mbm"}
+            or type(link) is not int
+            or not 0 <= link < MAX_MLO_LINKS
+            or link in levels
+        ):
+            raise ValueError("Invalid transmit link")
+        levels[link] = row["mbm"]
+    return tx_rows(sorted(levels.items()))
 
 
 def _channels(raw):
@@ -385,6 +407,10 @@ class RemoteWifiFeed:
                 "channels": channels,
                 "survey": survey,
             }
+            if "tx_levels" in item:
+                if backend not in WIFI_BACKENDS:
+                    raise ValueError("Missing transmit level backend")
+                interface["tx_levels"] = _tx_levels(item["tx_levels"])
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
                 if backend != "nl80211" or not valid_radio_times(times):

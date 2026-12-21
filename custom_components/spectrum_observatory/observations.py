@@ -333,8 +333,17 @@ def _survey_reading(reading: nl80211.SurveyCounters, previous, *, identity_known
     return [row], point
 
 
-def _interface_result(name, state, channels, survey, issue):
+def tx_rows(levels):
+    return [
+        {"mbm": value} if link is None else {"link": link, "mbm": value}
+        for link, value in levels
+    ]
+
+
+def _interface_result(name, state, channels, survey, issue, levels=()):
     result = {"name": name, "state": state, "channels": channels, "survey": survey}
+    if levels:
+        result["tx_levels"] = tx_rows(levels)
     if not survey:
         result["survey_issue"] = issue or "no_reading"
     return result
@@ -468,20 +477,58 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
         )
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
-        interface = _interface_result(name, state, channels, survey, snap.survey_issue)
+        interface = _interface_result(
+            name, state, channels, survey, snap.survey_issue, snap.tx_levels
+        )
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
         interfaces.append(interface)
     return _interface_reading(interfaces, "nl80211", snapshots.total)
 
 
+def _iw_tx_levels(lines) -> nl80211.TxLevels:
+    """Parse only iw dev's interface and MLD link headings and signed mBm."""
+    levels = {}
+    seen = set()
+    multi = False
+    link = None
+    for line in lines:
+        if line.startswith("MLD with links"):
+            if multi or levels:
+                return ()
+            multi = True
+        elif line.startswith("- link"):
+            match = re.match(r"- link ID\s+([0-9]{1,2})(?:\s|$)", line)
+            if not multi or not match:
+                return ()
+            link = int(match[1])
+            if link >= nl80211.MAX_MLO_LINKS or link in seen:
+                return ()
+            seen.add(link)
+        else:
+            match = re.fullmatch(r"txpower (-?[0-9]{1,3})\.(-?)([0-9]{2}) dBm", line)
+            if not match or link in levels or (multi and link is None):
+                return ()
+            whole, sign, fraction = match.groups()
+            if sign and int(whole) > 0:
+                return ()
+            magnitude = abs(int(whole)) * 100 + int(fraction)
+            value = -magnitude if sign or whole.startswith("-") else magnitude
+            if nl80211.valid_tx_level(value):
+                levels[link] = value
+    return tuple(sorted(levels.items()))
+
+
 def _iw_devices(
     text: str,
     offset: int,
-) -> tuple[list[tuple[str, tuple[str, int, int] | None, bool]], int, int]:
+) -> tuple[
+    list[tuple[str, tuple[str, int, int] | None, bool, nl80211.TxLevels]], int, int
+]:
     """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
     owners = {}
+    power = {}
     phys = {}
     phy = None
     ambiguous = set()
@@ -507,6 +554,12 @@ def _iw_devices(
                     else:
                         devices[name] = {}
                         phys[name] = phy
+        elif (
+            in_record
+            and name is not None
+            and line.startswith(("txpower", "MLD with links", "- link"))
+        ):
+            power.setdefault(name, []).append(line)
         elif in_record and (match := re.fullmatch(r"(ifindex|wdev)(?:\s+(.*))?", line)):
             key, raw_value = match.groups()
             value = _iw_identifier(key, raw_value or "")
@@ -529,7 +582,9 @@ def _iw_devices(
     for name in names:
         ids = devices[name]
         identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
-        selected.append((name, identity, name in ambiguous))
+        selected.append(
+            (name, identity, name in ambiguous, _iw_tx_levels(power.get(name, ())))
+        )
     return selected, len(devices), following
 
 
@@ -614,7 +669,7 @@ async def _read_iw_cache(run, previous, window):
     old = dict(previous)
     previous.clear()
 
-    async def read_interface(name, identity, ambiguous):
+    async def read_interface(name, identity, ambiguous, levels):
         if ambiguous:
             return _interface_result(name, "unavailable", [], [], "unavailable")
         try:
@@ -649,7 +704,7 @@ async def _read_iw_cache(run, previous, window):
             window.contributors[name] = identity[1:]
         if point is not None and identity is not None:
             previous[identity] = point
-        return _interface_result(name, state, channels, survey, issue)
+        return _interface_result(name, state, channels, survey, issue, levels)
 
     interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
     return _interface_reading(interfaces, "iw", total)
