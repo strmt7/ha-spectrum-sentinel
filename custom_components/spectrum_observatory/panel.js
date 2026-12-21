@@ -2198,29 +2198,38 @@
     // Every shared center must appear on at least one other radio.
     return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
   }
-  function validChannelMap(band) {
+  // A missing map is a legacy snapshot. A supplied but invalid map cannot
+  // establish which centers may have power, width or radar details.
+  function channelIndex(band) {
     const rows = band.channel_map;
+    if (rows === undefined) return;
+    const enabled = new Set(), checks = new Set();
     if (!Array.isArray(rows) || rows.length !== band.reported ||
-        !boundedInt(rows.length, 1, 4096) || !boundedInt(band.phy, 0, 0xffffffff)) return false;
+        !boundedInt(rows.length, 1, 4096) || !boundedInt(band.phy, 0, 0xffffffff)) return null;
     let previous = 0, disabled = 0, restricted = 0, radar = 0;
     for (const row of rows) {
       if (!Array.isArray(row) || row.length !== 4 || !boundedInt(row[0], 100000, 100000000) ||
           row[0] <= previous || typeof row[1] !== 'boolean' || typeof row[2] !== 'boolean' ||
-          typeof row[3] !== 'boolean') return false;
+          typeof row[3] !== 'boolean') return null;
       previous = row[0];
+      if (!row[1]) {
+        enabled.add(row[0]);
+        if (row[3]) checks.add(row[0]);
+      }
       if (row[1]) disabled++;
       if (row[2]) restricted++;
       if (row[3]) radar++;
     }
-    return rows[0][0] === band.low_khz && previous === band.high_khz &&
-      disabled === band.disabled && restricted === band.no_ir && radar === band.radar_required;
+    if (rows[0][0] !== band.low_khz || previous !== band.high_khz ||
+        disabled !== band.disabled || restricted !== band.no_ir || radar !== band.radar_required) return null;
+    return { enabled, checks };
   }
 
   // Match across the full inventory before filtering to the selected adapter.
-  function channelPeers(bands) {
+  function channelPeers(bands, indexes) {
     const owners = new Map(), seen = new Set();
     for (const band of bands) {
-      if (!validChannelMap(band)) return;
+      if (!indexes.get(band)) return;
       for (const [khz, disabled] of band.channel_map) {
         const key = band.phy + '/' + khz;
         if (seen.has(key) || seen.size >= 4096) return;
@@ -2241,7 +2250,6 @@
   }
 
   function appendChannelMap(item, fmt, band, peers) {
-    if (!peers && !validChannelMap(band)) return;
     frequencyDetails(item, 'channel-frequencies', 'All listed frequencies',
       'The driver can omit restrictions. A listing alone doesn’t mean you can transmit.',
       [['Driver report']], add => {
@@ -2428,7 +2436,7 @@
     item.append(details);
   }
 
-  function radarFrequencies(band, states) {
+  function radarFrequencies(band, states, channels) {
     const { centers, total, check_duration: duration } = band.dfs;
     if (!Array.isArray(centers) || centers.length !== total || total > 4096) return;
     let previous = 0, count = 0, low = Infinity, high = 0;
@@ -2436,7 +2444,8 @@
     for (const entry of centers) {
       if (!Array.isArray(entry) || entry.length !== 3) return;
       const [khz, state, ms] = entry;
-      if (!boundedInt(khz, band.low_khz, band.high_khz) || khz <= previous) return;
+      if (!boundedInt(khz, band.low_khz, band.high_khz) || khz <= previous ||
+          (channels && !channels.checks.has(khz))) return;
       previous = khz;
       if (state !== null) {
         if (!boundedInt(state, 0, 2)) return;
@@ -2455,9 +2464,9 @@
     return centers;
   }
 
-  function appendRadarChecks(item, fmt, band) {
+  function appendRadarChecks(item, fmt, band, channels) {
     const { dfs, reported, disabled, radar_required: radar } = band;
-    if (!dfs || !boundedInt(radar, 1, reported) ||
+    if (!dfs || (channels && dfs.total !== channels.checks.size) || !boundedInt(radar, 1, reported) ||
         !boundedInt(dfs.total, Math.max(1, radar - disabled), Math.min(radar, reported - disabled))) return;
     const list = element('dl', '');
     list.className = 'radar-checks';
@@ -2481,7 +2490,8 @@
     if (list.childElementCount) {
       item.append(element('h5', 'Radar checks (DFS)'),
         element('small', 'Last reported status for frequencies that require a radar check. Disabled frequencies are excluded.'), list);
-      const centers = radarFrequencies(band, states);
+      if (channels === null) return;
+      const centers = radarFrequencies(band, states, channels);
       if (!centers) return;
       frequencyDetails(item, 'radar-frequencies', 'Check times by frequency',
         'Time is how long the radio must listen for radar.', [['Status'], ['Time']], add => {
@@ -2498,7 +2508,7 @@
   const narrowWidths = [1, 2, 4, 8, 16];
   const restrictionLabels = new Map(frequencyRestrictions);
 
-  function frequencyRules(band) {
+  function frequencyRules(band, channels) {
     const groups = band.frequency_rules;
     const total = band.reported - band.disabled;
     if (!Array.isArray(groups) || !boundedInt(total, 1, 4096) || !boundedInt(groups.length, 1, total)) return;
@@ -2518,7 +2528,8 @@
         restrictions: frequencyRestrictions.filter(([key]) => flags.includes(key)).map(([, label]) => label),
       };
       for (const khz of centers) {
-        if (!boundedInt(khz, band.low_khz, band.high_khz) || rows.has(khz)) return;
+        if (!boundedInt(khz, band.low_khz, band.high_khz) || rows.has(khz) ||
+            (channels && !channels.enabled.has(khz))) return;
         rows.set(khz, rules);
       }
     }
@@ -2602,19 +2613,23 @@
       matches(limits.lowest, lows, lowAt) && matches(limits.highest, highs, highAt);
   }
 
-  function appendPowerCenters(item, fmt, band) {
+  function powerDetails(band, channels) {
     const centers = band.power_centers;
     if (!Array.isArray(centers) || centers.length !== band.reported - band.disabled ||
         !boundedInt(centers.length, 1, 4096)) return;
     let previous = 0;
     for (const entry of centers) {
       if (!Array.isArray(entry) || entry.length !== 3 ||
-          !boundedInt(entry[0], band.low_khz, band.high_khz) || entry[0] <= previous) return;
+          !boundedInt(entry[0], band.low_khz, band.high_khz) || entry[0] <= previous ||
+          (channels && !channels.enabled.has(entry[0]))) return;
       previous = entry[0];
     }
     const tx = powerColumn(centers, 1, band.tx_limits);
     const psd = powerColumn(centers, 2, band.psd_limits);
-    if (!tx && !psd) return;
+    if (tx || psd) return { centers, tx, psd };
+  }
+
+  function appendPowerCenters(item, fmt, { centers, tx, psd }) {
     const headings = [];
     if (tx) headings.push(['Transmit', 'dBm']);
     if (psd) headings.push(['Density', 'dBm']);
@@ -2629,7 +2644,7 @@
       });
   }
 
-  function driverPowerLimit(fmt, row, density = false) {
+  function driverPowerLimit(fmt, row, density, details) {
     const { count, low_mbm, high_mbm, low_dbm, high_dbm, lowest, highest } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
       ? [low_dbm, high_dbm, -128, 127, 1, 'Power spectral density limit']
@@ -2640,7 +2655,9 @@
     const min = fmt.limit(low / scale);
     const range = low === high ? min : min + ' to ' + fmt.limit(high / scale);
     const metric = driverMetric(label, range + ' dBm', `${fmt.num(count)} of ${fmt.num(total)} ${total === 1 ? 'frequency' : 'frequencies'}`);
-    if (low !== high && lowest && highest) {
+    // Older reports could include extrema without the complete list.
+    const verified = row.channel_map === undefined || (density ? details?.psd : details?.tx);
+    if (verified && low !== high && lowest && highest) {
       const endpoint = item => {
         if (item.count === undefined && boundedInt(item.khz, row.low_khz, row.high_khz)) return fmt.mhz(item.khz * 1000);
         if (item.khz === undefined && boundedInt(item.count, 2, count - 1)) return fmt.num(item.count) + ' frequencies';
@@ -6636,10 +6653,14 @@
       const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
       const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
-      const compare = all.length === hardware?.bands?.length && comparableRadios(all)
+      const comparable = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
+      const mapped = all.some(band => band.channel_map !== undefined);
+      // Single-adapter inventories need an index only when a visible band changes.
+      const indexes = comparable && mapped ? new Map(all.map(band => [band, channelIndex(band)])) : undefined;
+      const peers = indexes && channelPeers(all, indexes);
+      const compare = comparable && (!mapped || !!peers);
       this.$('wifi-comparison').hidden = !compare;
-      const peers = compare ? channelPeers(all) : undefined;
       const keys = uniqueBandKeys(bands);
       const next = new Map();
       const rows = bands.map((band, index) => {
@@ -6672,18 +6693,25 @@
           pair.className = 'channel-count';
           limits.append(pair);
         }
-        for (const limit of [driverPowerLimit(this.#fmt, band), driverPowerLimit(this.#fmt, band, true)]) {
+        const channels = indexes ? indexes.get(band) : channelIndex(band);
+        const power = channels === null ? undefined : powerDetails(band, channels);
+        for (const density of [false, true]) {
+          const limit = driverPowerLimit(this.#fmt, band, density, power);
           if (!limit) continue;
           hasLimits = true;
           limits.append(limit);
         }
         item.append(limits);
-        appendChannelMap(item, this.#fmt, band, matches);
-        appendPowerCenters(item, this.#fmt, band);
+        if (channels === null) {
+          item.append(element('small', 'The channel list is inconsistent. Details for individual frequencies are hidden.'));
+        } else if (channels) {
+          appendChannelMap(item, this.#fmt, band, matches);
+        }
+        if (power) appendPowerCenters(item, this.#fmt, power);
         appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);
-        appendRadarChecks(item, this.#fmt, band);
-        const rules = frequencyRules(band);
+        appendRadarChecks(item, this.#fmt, band, channels);
+        const rules = channels === null ? undefined : frequencyRules(band, channels);
         appendNarrowWidths(item, this.#fmt, band, rules);
         appendRestrictions(item, this.#fmt, band, rules);
         if (previous) retainBandControls(previous.item, item);

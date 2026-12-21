@@ -4983,12 +4983,18 @@ test('channel maps match exact frequencies across adapters even when filtered an
   peer.shared_centers = 3;
   await refresh();
   assert.equal(rows()[2][1],'Also on adapters 4, 12');
+  const inventory = root.getElementById('wifi-hardware-rows');
+  assert.match(inventory.textContent,/1 shared/);
   peer.shared_centers = 2;
   await refresh();
   assert.equal(rows()[2][1],'Listed');
+  assert.doesNotMatch(inventory.textContent,/shared/);
+  assert.equal(root.getElementById('wifi-comparison').hidden,true);
+  peer.shared_centers = 3;
   delete peer.channel_map;
   await refresh();
   assert.equal(rows()[2][1],'Listed');
+  assert.doesNotMatch(inventory.textContent,/shared/);
   const [a,b,c] = local.channel_map;
   for (const map of [undefined,[],[a,b],[a,null,c],[a,a,c],[a,c,b],[[5260000,false,false,false],b,c],
       [a,[5280000,true,1,true],c],[a,[5280000,true,false,true],c],[a,[5280000,false,true,true],c]]) {
@@ -5001,6 +5007,60 @@ test('channel maps match exact frequencies across adapters even when filtered an
   hardware.state = 'stale';
   await refresh();
   assert.equal(details(),null);
+});
+
+test('channel maps bound power, radar checks and restrictions to the exact eligible frequencies', async t => {
+  const map = [[5260000,false,false,true],[5280000,true,false,true],[5300000,false,false,false]];
+  const tx = {count:2,low_mbm:1000,high_mbm:1800,lowest:{khz:5260000},highest:{khz:5300000}};
+  const psd = {count:2,low_dbm:-6,high_dbm:0,lowest:{khz:5300000},highest:{khz:5260000}};
+  const power = [[5260000,1000,0],[5300000,1800,-6]];
+  const dfs = {total:1,needs_check:1,unavailable:0,checked:0,centers:[[5260000,0,60000]],
+    check_duration:{count:1,low_ms:60000,high_ms:60000}};
+  const rules = khz => [{centers_khz:[khz],widths_mhz:[1],restrictions:['indoor_only']}];
+  const base = {phy:8,band:'5 GHz',low_khz:5260000,high_khz:5300000,reported:3,disabled:1,
+    no_ir:0,radar_required:2,channel_map:map,tx_limits:tx,psd_limits:psd,power_centers:power,
+    dfs,width_counts_mhz:{1:1},restrictions:{indoor_only:1},frequency_rules:rules(5300000)};
+  const hardware = {state:'reported',bands:[base]};
+  const {root} = mount(t, () => ({...empty,wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const list = root.getElementById('wifi-hardware-rows');
+  const tables = () => [...list.querySelectorAll('.frequency-details summary')].map(node => node.textContent);
+  const all = ['All listed frequencies','Power limits by frequency','Check times by frequency',
+    'Widths by frequency','Restrictions by frequency'];
+  const refresh = async changes => {
+    hardware.bands = [{...base,...changes}];
+    root.getElementById('refresh').click();
+    await tick();
+    assert.match(list.textContent,/10 to 18 dBm/);
+    assert.match(list.textContent,/Indoor use only1 of 2/);
+  };
+  assert.deepEqual(tables(),all);
+  for (const khz of [5280000,5260001]) {
+    await refresh({power_centers:[[khz,1000,0],power[1]],tx_limits:{...tx,lowest:{khz}},psd_limits:{...psd,highest:{khz}}});
+    assert.deepEqual(tables(),all.filter(name => !name.startsWith('Power')));
+    assert.doesNotMatch(list.textContent,/Lowest at|Highest at/);
+    await refresh({frequency_rules:rules(khz)});
+    assert.deepEqual(tables(),all.slice(0,3));
+  }
+  for (const khz of [5280000,5260001,5300000]) {
+    await refresh({dfs:{...dfs,centers:[[khz,0,60000]]}});
+    assert.deepEqual(tables(),all.filter(name => !name.startsWith('Check')));
+  }
+  await refresh({dfs:{...dfs,total:2,centers:[...dfs.centers,[5300000,null,null]]}});
+  assert.equal(list.querySelector('.radar-checks'),null);
+  await refresh({tx_limits:{...tx,lowest:{khz:5280000}}});
+  assert.doesNotMatch(list.textContent,/Lowest at 5,280/);
+  assert.match(list.textContent,/Lowest at 5,300/);
+  assert.deepEqual(tables(),all);
+  await refresh({channel_map:map.slice(0,2)});
+  assert.deepEqual(tables(),[]);
+  assert.match(list.textContent,/channel list is inconsistent/);
+  assert.doesNotMatch(list.textContent,/Lowest at|Highest at/);
+  await refresh({channel_map:undefined});
+  assert.doesNotMatch(list.textContent,/channel list is inconsistent/);
+  assert.deepEqual(tables(),all.slice(1));
+  await refresh({});
+  assert.deepEqual(tables(),all);
 });
 
 test('frequency rules keep widths and restrictions on their exact centers through refresh', async t => {

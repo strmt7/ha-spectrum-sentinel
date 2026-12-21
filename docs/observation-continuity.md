@@ -1331,9 +1331,22 @@ can depend on the driver and operating conditions.
 The local band snapshot includes `channel_map` rows in ascending order.
 Each row holds the center in kHz followed by three booleans for disabled,
 `no_ir` and radar required. The panel checks the endpoints, counts and
-ordering before showing the list. Peer names also require complete maps
-across adapters and matching shared counts. Older snapshots keep their
-band summaries. Opening the list makes no request to the radio.
+ordering before showing the list. Peer names and shared counts require
+complete maps across adapters and matching totals when any map is present.
+Opening the list makes no request to the radio.
+
+When a map is available, the panel matches frequencies to the exact kHz.
+A center inside the band’s range can still be absent or disabled. In
+either case the panel hides a power or width table that refers to it.
+The same check applies to restrictions. Radar times must match the
+non-disabled centers that require detection, following the
+[Linux channel fields](https://docs.kernel.org/6.12/driver-api/80211/cfg80211.html#c.ieee80211_channel).
+Transmit and density limits are checked separately, so a bad transmit
+limit can leave the density column intact.
+
+An inconsistent channel list hides per-frequency details for that band.
+You can still read the independent band totals. Older reports without
+channel maps retain their original checks and tables.
 
 The comparison uses the [kernel frequency and offset fields](https://github.com/torvalds/linux/blob/master/include/uapi/linux/nl80211.h)
 in [driver reports](https://github.com/torvalds/linux/blob/master/net/wireless/nl80211.c).

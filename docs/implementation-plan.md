@@ -1213,6 +1213,12 @@ suppress peer names. The keyboard exercise checks that overlapping flags
 appear as separate list items. The phone and desktop checks verify that
 the counts stay beside their labels even when a label wraps.
 
+The panel checks each frequency against the [adapter’s channel list](observation-continuity.md#comparing-wi-fi-radios).
+Tests cover disabled entries, a 1 kHz mismatch, a radar time on a
+frequency with no radar requirement, conflicting peer totals and recovery
+after an incomplete snapshot. The phone exercises use full channel maps
+for power, radar, narrow widths and restrictions.
+
 The Wi-Fi inspector groups busy time, the measured interval and noise floor
 under one frequency. A missing access-point list leaves those readings visible.
 An invalid frequency clears all channel measurements together. The meter
