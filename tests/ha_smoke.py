@@ -1559,7 +1559,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
             if step >= 6:
                 return "".join(
                     f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{99 if i == 4 and step == 9 else i}\n"
-                    " channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz\n"
+                    " channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz, punctured: 0x4\n"
                     f" txpower {i}.25 dBm\n"
                     for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
                 )
@@ -1598,6 +1598,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 )
                 assert list(rows) == expected
                 assert rows["test1"]["tx_levels"] == [{"mbm": 125}]
+                assert rows["test1"]["puncturing"] == [
+                    {"center_mhz": 5210, "bitmap": 4}
+                ]
                 assert rows["test1"]["operating_channels"] == [
                     {"frequency_mhz": 5180, "width_mhz": 80}
                 ]
@@ -3485,6 +3488,9 @@ async def run(config_dir):
                         {"link": 0, "mbm": 0},
                         {"link": 14, "mbm": -125},
                     ]
+                    remote["interfaces"][0]["puncturing"] = [
+                        {"link": 14, "center_mhz": 6105, "bitmap": 12}
+                    ]
                     remote["interfaces"][0]["operating_channels"] = [
                         {"link": 14, "frequency_mhz": 5955, "width_mhz": 320}
                     ]
@@ -3512,6 +3518,7 @@ async def run(config_dir):
                         "PASS: managed link coverage stayed separate from cache coverage"
                     )
                     idle, warming, reporting = remote_snapshot["interfaces"]
+                    assert idle["puncturing"] == remote["interfaces"][0]["puncturing"]
                     assert idle["tx_levels"] == remote["interfaces"][0]["tx_levels"]
                     assert (
                         idle["operating_channels"]

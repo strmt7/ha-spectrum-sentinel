@@ -345,6 +345,7 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
     levels = [(s.link, s.mbm) for s in settings if s.mbm is not None]
     if levels:
         result["tx_levels"] = tx_rows(levels)
+    punctures = []
     operating = []
     for setting in settings:
         if setting.frequency is None:
@@ -355,6 +356,14 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
         if setting.width is not None:
             row["width_mhz"] = setting.width
         operating.append(row)
+        if setting.puncturing:
+            center, bitmap = setting.puncturing
+            layout = {"center_mhz": center, "bitmap": bitmap}
+            if setting.link is not None:
+                layout["link"] = setting.link
+            punctures.append(layout)
+    if punctures:
+        result["puncturing"] = punctures
     if operating:
         result["operating_channels"] = operating
     if not survey:
@@ -520,7 +529,17 @@ def _iw_setting(link, fields):
             candidate = label[1] if label[1] == "80+80" else int(label[1])
             if candidate in nl80211.CHANNEL_WIDTHS:
                 width = candidate
-    return nl80211.LinkSetting(link, power, frequency, width)
+    layout = None
+    if width and (
+        suffix := re.fullmatch(
+            r", center1: ([0-9]{1,6}) MHz, punctured: 0x([0-9a-f]{1,4})",
+            channel[match.end() + label.end() :],
+        )
+    ):
+        layout = nl80211.channel_puncturing(
+            frequency, width, int(suffix[1]), int(suffix[2], 16)
+        )
+    return nl80211.LinkSetting(link, power, frequency, width, layout)
 
 
 def _iw_settings(lines):

@@ -1119,6 +1119,10 @@
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
       #wifi-survey, #wifi-tx { display: grid; gap: 8px; }
       #wifi-tx-levels { display: grid; gap: 10px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .channel-segments { display: flex; gap: 2px; height: 12px; margin: 4px 0; direction: ltr; color: var(--wave); }
+      .channel-segments > i { flex: 1; background: currentColor; border-radius: 2px; }
+      .channel-segments > .disabled { border: 1px solid; background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px); }
+      @media (forced-colors: active) { .channel-segments > i { forced-color-adjust: none; color: CanvasText; } }
       #wifi-tx-levels > div { display: grid; gap: 3px; }
       #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
@@ -2148,12 +2152,34 @@
     return values;
   }
 
+  function channelSegments(fmt, channel, layout) {
+    if (!layout) return;
+    const { center_mhz: center, bitmap } = layout;
+    const { frequency_mhz: frequency, width_mhz: width } = channel;
+    if (![80, 160, 320].includes(width) || !boundedInt(center, 100, 100000)) return;
+    const count = width / 20;
+    const start = center - width / 2;
+    const primary = (frequency - start - 10) / 20;
+    if (!boundedInt(bitmap, 1, (1 << count) - 1) || !boundedInt(primary, 0, count - 1) ||
+        (bitmap & (1 << primary)) || start + 10 < 100 || start + width - 10 > 100000) return;
+    const ranges = [];
+    const disabled = Array.from({ length: count }, (_, i) => Boolean(bitmap & (1 << i)));
+    for (let i = 0; i < count; i++) {
+      if (!disabled[i]) continue;
+      const low = start + i * 20;
+      while (disabled[i + 1]) i++;
+      ranges.push(fmt.num(low) + '–' + fmt.num(start + (i + 1) * 20) + ' MHz');
+    }
+    return { disabled, label: 'Disabled: ' + ranges.join(', ') };
+  }
+
   function wifiSettings(fmt, observer) {
     if (!observer.tx_levels && !observer.operating_channels) return;
     if (!['iw', 'nl80211'].includes(observer.backend) ||
         !['fresh', 'waiting', 'unavailable'].includes(observer.state)) return;
     const power = linkValues(observer.tx_levels, row =>
       boundedInt(row.mbm, -10000, 10000) && fmt.fine(row.mbm / 100) + ' dBm');
+    const layouts = linkValues(observer.puncturing, row => row);
     const channels = linkValues(observer.operating_channels, row => {
       const { frequency_mhz: frequency, width_mhz: width } = row;
       if (!Number.isFinite(frequency) || frequency < 100 || frequency > 100000 ||
@@ -2164,7 +2190,7 @@
         if (![1, 2, 4, 5, 8, 10, 16, 20, 40, 80, '80+80', 160, 320].includes(width)) return;
         parts.push('Width ' + (width === '80+80' ? '80 + 80' : fmt.num(width)) + ' MHz');
       }
-      return parts;
+      return { lines: parts, segments: channelSegments(fmt, row, layouts.get(row.link)) };
     });
     if (power.size && channels.size && power.has(undefined) !== channels.has(undefined)) channels.clear();
     const links = [...new Set([...power.keys(), ...channels.keys()])].sort((a, b) => a - b);
@@ -2173,7 +2199,7 @@
       power: power.size > 0, channels: channels.size > 0,
       rows: links.map(link => ({
         title: [link !== undefined && 'Link ' + fmt.num(link), power.get(link)].filter(Boolean).join(' · '),
-        lines: channels.get(link) ?? [],
+        lines: [], ...channels.get(link),
       })),
     };
   }
@@ -5018,10 +5044,21 @@
       if (settings?.channels && observed.backend === 'iw') notes.push('iw shows whole MHz only.');
       this.#text('wifi-tx-note', notes.join(' '));
       this.$('wifi-tx-note').hidden = !notes.length;
-      this.$('wifi-tx-levels').replaceChildren(...(settings?.rows ?? []).map(({ title, lines }) => {
+      this.$('wifi-tx-levels').replaceChildren(...(settings?.rows ?? []).map(({ title, lines, segments }) => {
         const row = element('div', '');
         if (title) row.append(element('strong', title));
         for (const line of lines) row.append(element('span', line));
+        if (segments) {
+          const strip = element('div', '');
+          strip.className = 'channel-segments';
+          strip.setAttribute('aria-hidden', 'true');
+          for (const disabled of segments.disabled) {
+            const segment = element('i', '');
+            if (disabled) segment.className = 'disabled';
+            strip.append(segment);
+          }
+          row.append(strip, element('span', segments.label));
+        }
         return row;
       }));
     }

@@ -389,6 +389,21 @@ centered at 5210 MHz. A width of 80 + 80 MHz means two separate segments.
 These settings do not measure how busy the channel is. The saved results
 and operating-channel survey are separate reads and can differ.
 
+When a radio disables part of a wide channel, the striped blocks show
+which 20 MHz segments it skips, from low to high frequency. The text
+below gives the same ranges. The width still describes the full channel.
+If the radio doesn't report a usable pattern, the panel leaves out the
+diagram. You can't tell from this setting why a segment was disabled.
+
+The optional interface list `puncturing` pairs each `center_mhz` and
+`bitmap` with an operating channel by `link` (omit it for a single
+interface). For example, 5180 MHz on an 80 MHz channel centered at 5210
+with bitmap 8 skips 5230–5250 MHz. Linux [numbers bits from the lowest
+frequency](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L2838-L2841).
+The parser checks [80, 160 and 320 MHz patterns](https://github.com/torvalds/linux/blob/v6.17/net/wireless/chan.c#L108-L166)
+and requires an enabled control segment. Invalid local patterns leave
+the other readings intact. Invalid relay uploads are rejected as a unit.
+
 Linux [reports the control frequency and kHz offset](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4023-L4056)
 in attributes 38 and 290. Attribute 159 selects the [width](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L5162-L5177).
 The [driver's channel definition](https://docs.kernel.org/6.17/driver-api/80211/cfg80211.html#c.ieee80211_channel)

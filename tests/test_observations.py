@@ -625,7 +625,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     "phy#0\nInterface a\n channel 36 (5180 MHz), width: 80+80 MHz, center1: 5210 MHz, center2: 5775 MHz\n txpower -1.-25 dBm\n"
                     "Interface b\n MLD with links:\n - link ID  0 link addr private\n"
                     " channel 1 (2412 MHz), width: 20 MHz (no HT)\n txpower 0.00 dBm\n - link ID 14\n txpower 17.75 dBm\n"
-                    " channel 1 (5955 MHz), width: 320 MHz, center1: 6105 MHz\n"
+                    " channel 1 (5955 MHz), width: 320 MHz, center1: 6105 MHz, punctured: 0xc\n"
                     "Interface c\n channel 0 (915 MHz), width: unknown\n txpower 2.00 dBm\n txpower 3.00 dBm\n"
                     "Interface d\n txpower 0.-09 dBm\n"
                 )
@@ -642,6 +642,9 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 {"link": 0, "frequency_mhz": 2412, "width_mhz": 20},
                 {"link": 14, "frequency_mhz": 5955, "width_mhz": 320},
             ],
+        )
+        self.assertEqual(
+            b["puncturing"], [{"link": 14, "center_mhz": 6105, "bitmap": 12}]
         )
         self.assertEqual(c["operating_channels"], [{"frequency_mhz": 915}])
         self.assertNotIn("operating_channels", d)

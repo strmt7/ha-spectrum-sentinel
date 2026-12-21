@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Disabled Wi-Fi segments.** The [channel view](observation-continuity.md#wi-fi-operating-channels)
+marks each disabled 20 MHz segment and lists its frequency range. The
+parser uses the same interface listing for local and relayed radios.
+Coverage is synthetic. Physical Wi-Fi 7 confirmation remains open.
+
 **Operating channels.** [Control frequency and channel width](observation-continuity.md#wi-fi-operating-channels)
 come from the existing interface report. The panel matches them to transmit
 settings by link ID, including when a link reports only one of the two.

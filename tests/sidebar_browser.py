@@ -3291,6 +3291,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !rows[0].textContent.includes('5,180 MHz') || !rows[0].textContent.includes('80 + 80 MHz') ||
       !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
     return done('Control frequencies or widths misaligned with Wi-Fi links');
+  const strip = rows[1].querySelector('.channel-segments');
+  if (!strip || !fits(strip) || strip.children.length !== 16 ||
+      [...strip.children].map(el => el.className ? 1 : 0).join('') !== '0011000000000000' ||
+      !rows[1].textContent.includes('Disabled: 5,985–6,025 MHz') || rows[0].querySelector('.channel-segments'))
+    return done('Disabled Wi-Fi segments missing or on wrong link');
   box.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   if (panel.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio:Radio 2' ||

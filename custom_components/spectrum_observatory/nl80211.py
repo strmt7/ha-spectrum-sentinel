@@ -26,9 +26,18 @@ IFTYPE_STATION = 2
 WIPHY_TX_POWER_LEVEL, MLO_LINKS, MLO_LINK_ID = 98, 312, 313
 MAX_MLO_LINKS = 15
 WIPHY_FREQ, CHANNEL_WIDTH, WIPHY_FREQ_OFFSET = 38, 159, 290
+CENTER_FREQ1, CENTER_FREQ2, PUNCT_BITMAP = 160, 161, 322
 # nl80211_chan_width enum order. 80+80 consists of two separate segments.
 CHANNEL_WIDTHS = (20, 20, 40, 80, "80+80", 160, 5, 10, 1, 2, 4, 8, 16, 320)
-_SETTING_FIELDS = (WIPHY_TX_POWER_LEVEL, WIPHY_FREQ, WIPHY_FREQ_OFFSET, CHANNEL_WIDTH)
+_SETTING_FIELDS = (
+    WIPHY_TX_POWER_LEVEL,
+    WIPHY_FREQ,
+    WIPHY_FREQ_OFFSET,
+    CHANNEL_WIDTH,
+    CENTER_FREQ1,
+    CENTER_FREQ2,
+    PUNCT_BITMAP,
+)
 WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
@@ -94,6 +103,7 @@ class LinkSetting(NamedTuple):
     mbm: int | None
     frequency: int | float | None
     width: int | str | None
+    puncturing: tuple[int, int] | None = None
 
 
 class SurveyCounters(NamedTuple):
@@ -604,6 +614,63 @@ def valid_tx_level(value):
     return type(value) is int and -10000 <= value <= 10000
 
 
+# cfg80211 valid_puncturing_bitmap (Linux 6.17). Unknown patterns leave
+# the nominal channel intact. Each set bit excludes one 20 MHz segment.
+_PUNCTURES = {
+    80: {1, 2, 4, 8},
+    160: {1, 2, 4, 8, 16, 32, 64, 128, 3, 12, 48, 192},
+    320: {
+        0xC000,
+        0x3000,
+        0xC00,
+        0x300,
+        0xC0,
+        0x30,
+        0xC,
+        3,
+        0xF000,
+        0xF00,
+        0xF0,
+        0xF,
+        0xFC00,
+        0xF300,
+        0xF0C0,
+        0xF030,
+        0xF00C,
+        0xF003,
+        0xC00F,
+        0x300F,
+        0xC0F,
+        0x30F,
+        0xCF,
+        0x3F,
+    },
+}
+
+
+def channel_puncturing(frequency, width, center, bitmap):
+    """Match the control channel to an enabled segment of a contiguous channel."""
+    if (
+        type(center) is not int
+        or type(bitmap) is not int
+        or width not in _PUNCTURES
+        or bitmap not in _PUNCTURES[width]
+        or frequency is None
+    ):
+        return None
+    low = center - width // 2 + 10
+    offset = frequency - low
+    if (
+        low < 100
+        or low + width - 20 > 100000
+        or not 0 <= offset < width
+        or offset % 20
+        or bitmap & (1 << int(offset // 20))
+    ):
+        return None
+    return center, bitmap
+
+
 def _link_setting(index, fields):
     # A duplicate or malformed measurement invalidates only that field.
     info = {}
@@ -612,13 +679,24 @@ def _link_setting(index, fields):
             info[key] = raw if key not in info else None
     power = _scalar(info, WIPHY_TX_POWER_LEVEL, _I32)
     frequency = _center(info, WIPHY_FREQ, WIPHY_FREQ_OFFSET)
-    width = _scalar(info, CHANNEL_WIDTH, _U32)
+    code = _scalar(info, CHANNEL_WIDTH, _U32)
+    width = (
+        CHANNEL_WIDTHS[code]
+        if frequency and code is not None and code < len(CHANNEL_WIDTHS)
+        else None
+    )
     return LinkSetting(
         index,
         power if valid_tx_level(power) else None,
         frequency,
-        CHANNEL_WIDTHS[width]
-        if frequency and width is not None and width < len(CHANNEL_WIDTHS)
+        width,
+        channel_puncturing(
+            frequency,
+            width,
+            _scalar(info, CENTER_FREQ1, _U32),
+            _scalar(info, PUNCT_BITMAP, _U32),
+        )
+        if CENTER_FREQ2 not in info
         else None,
     )
 

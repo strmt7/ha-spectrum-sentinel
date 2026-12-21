@@ -730,6 +730,30 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    def test_puncturing_requires_a_valid_pattern_and_an_enabled_primary(self):
+        for code, width, mask in ((3, 80, 8), (5, 160, 192), (13, 320, 0xC000)):
+            center = 5955 + width // 2 - 10
+            base = number(38, 5955) + number(159, code) + number(160, center)
+            pattern = number(322, mask)
+            for extra in (
+                pattern,
+                pattern * 2,
+                pattern + number(160, center),
+                pattern + number(161, 6000),
+                number(322, 1),
+                number(322, 5),
+                number(322, 65536),
+                attr(322, b"x"),
+            ):
+                with self.subTest(width=width, extra=extra):
+                    setting = nl80211._link_setting(
+                        14, nl80211._attr_items(base + extra)
+                    )
+                    self.assertEqual(setting.width, width)
+                    self.assertEqual(
+                        setting.puncturing, (center, mask) if extra == pattern else None
+                    )
+
     async def test_interface_control_channels_preserve_link_scope_offsets_and_widths(
         self,
     ):
@@ -1232,13 +1256,15 @@ class RelayTests(unittest.TestCase):
     def test_operating_channels_accept_sparse_links_and_reject_mixed_scopes(self):
         feed = RemoteWifiFeed()
 
-        def send(rows, backend="nl80211", levels=None):
+        def send(rows, backend="nl80211", levels=None, layouts=None):
             iface = {
                 "name": "wifi0",
                 "state": "waiting",
                 "channels": [],
                 "operating_channels": rows,
             }
+            if layouts is not None:
+                iface["puncturing"] = layouts
             if levels is not None:
                 iface["tx_levels"] = levels
             feed.accept(
@@ -1280,6 +1306,22 @@ class RelayTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 send(*args)
+        layout = {"link": 14, "center_mhz": 5210, "bitmap": 8}
+        wide = {**link, "width_mhz": 80}
+        for invalid in (
+            [],
+            [layout, layout],
+            [{**layout, "link": 0}],
+            [{**layout, "link": True}],
+            [{**layout, "bitmap": 1}],
+            [{**layout, "center_mhz": 5211}],
+            [{**layout, "extra": 0}],
+            [{**layout, "bitmap": []}],
+        ):
+            with self.assertRaises(ValueError):
+                send([wide, other], layouts=invalid)
+        with self.assertRaises(ValueError):
+            send([link], layouts=[layout])
         send([link, other], levels=[{"mbm": 0, "link": 1}])
         [row] = feed.summary(100)[0]["interfaces"]
         self.assertEqual(row["operating_channels"], [other, link])

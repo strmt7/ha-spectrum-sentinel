@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
-from .nl80211 import CHANNEL_WIDTHS, MAX_CHAINS, MAX_MLO_LINKS, valid_tx_level
+from .nl80211 import (
+    CHANNEL_WIDTHS,
+    MAX_CHAINS,
+    MAX_MLO_LINKS,
+    channel_puncturing,
+    valid_tx_level,
+)
 from .observations import (
     _IFACE,
     BUSY_ISSUES,
@@ -86,6 +92,29 @@ def _tx_levels(raw):
             raise ValueError("Invalid transmit link")
         levels[link] = row["mbm"]
     return tx_rows(sorted(levels.items()))
+
+
+def _puncturing(raw, channels):
+    if not isinstance(raw, list) or not 1 <= len(raw) <= len(channels):
+        raise ValueError("Invalid Wi-Fi puncturing report")
+    remaining = {row.get("link"): row for row in channels}
+    result = []
+    for item in raw:
+        if not isinstance(item, dict) or item.keys() - {"link", "center_mhz", "bitmap"}:
+            raise ValueError("Invalid Wi-Fi puncturing fields")
+        link = item.get("link")
+        if "link" in item and type(link) is not int:
+            raise ValueError("Invalid Wi-Fi puncturing link")
+        row = remaining.pop(link, None)
+        if not row or not channel_puncturing(
+            row["frequency_mhz"],
+            row.get("width_mhz"),
+            item.get("center_mhz"),
+            item.get("bitmap"),
+        ):
+            raise ValueError("Invalid Wi-Fi puncturing pattern")
+        result.append(dict(item))
+    return result
 
 
 def _operating_channels(raw, backend, levels):
@@ -459,6 +488,10 @@ class RemoteWifiFeed:
             if "operating_channels" in item:
                 interface["operating_channels"] = _operating_channels(
                     item["operating_channels"], backend, interface.get("tx_levels")
+                )
+            if "puncturing" in item:
+                interface["puncturing"] = _puncturing(
+                    item["puncturing"], interface.get("operating_channels", [])
                 )
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
