@@ -1141,6 +1141,7 @@
       #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
       #wifi-interfaces { margin-top: 14px; }
       #wifi-interface-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
+      #wifi-interface-list button small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
       #wifi-interface-list button { min-height: 44px; max-width: 100%; color: var(--wave); overflow-wrap: anywhere; }
       #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
@@ -1683,7 +1684,8 @@
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1">Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
-          <button type="button" id="wifi-view-phy" aria-controls="wifi-hardware" hidden></button>
+          <p id="wifi-allowed" class="muted capture-note" hidden></p>
+          <button type="button" id="wifi-view-phy" aria-describedby="wifi-allowed" aria-controls="wifi-hardware" hidden></button>
           <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
             <h3 id="wifi-tx-title">Wi-Fi transmit power</h3>
             <div id="wifi-tx-levels"></div>
@@ -2024,6 +2026,19 @@
       });
     }
     return [...units.values()].filter(Boolean);
+  }
+  function allowedRadios(row, units) {
+    const mask = row.local_radio_mask;
+    if (row.backend !== 'nl80211' || !boundedInt(mask, 0, 0xffffffff)) return '';
+    const radios = units.filter(unit => unit.phy === String(row.local_phy));
+    if (!radios.length) return '';
+    // Zero is explicitly unrestricted. A missing mask has no such meaning.
+    if (!mask) return 'All radios allowed';
+    const allowed = radios.filter(unit => (mask >>> unit.index) & 1).map(unit => unit.index);
+    // The interface and hardware lists refresh independently. Never show a
+    // partial permission list if the driver refers to an unlisted radio.
+    if (allowed.reduce((bits, index) => bits + 2 ** index, 0) !== mask) return '';
+    return (allowed.length === 1 ? 'Allowed on Radio ' : 'Allowed on radios ') + allowed.join(', ');
   }
   function inventoryRows(hardware) {
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
@@ -5483,10 +5498,14 @@
         model.adapters.filter(other => other.key === row.key).length === 1);
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
+      const units = physicalRadios(hardware);
       const linked = this.#localWifiInterfaces.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
           antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)) ||
-          physicalRadios(hardware).some(row => row.phy === String(phy)));
+          units.some(row => row.phy === String(phy)));
+      const permission = linked ? allowedRadios(observed, units) : '';
+      this.$('wifi-allowed').hidden = !permission;
+      this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
       const key = linked ? wifiInterfaceKey(observed) : '';
       if (linked && this.shadowRoot.activeElement === button && button.dataset.interface !== key) {
         this.$('wifi-title').focus();
@@ -5502,7 +5521,7 @@
       this.#text('wifi-view-phy', linked ? 'View Adapter ' + phy : '');
     }
 
-    #wifiInterfaceButtons(ids) {
+    #wifiInterfaceButtons(ids, units) {
       const list = this.$('wifi-interface-list');
       const previous = [...list.children];
       const buttons = [];
@@ -5517,8 +5536,13 @@
         button.dataset.interface = key;
         button.setAttribute('aria-controls', 'wifi-select wifi-title');
         const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Adapter ' + phy;
-        button.setAttribute('aria-label', 'Open Wi-Fi channels for ' + label);
-        if (button.textContent !== label) button.textContent = label;
+        const permission = allowedRadios(row, units);
+        const description = 'Open Wi-Fi channels for ' + label + (permission ? '. ' + permission : '');
+        if (button.getAttribute('aria-label') !== description) {
+          button.setAttribute('aria-label', description);
+          button.textContent = label;
+          if (permission) button.append(element('small', permission));
+        }
         buttons.push(button);
       }
       orderWifiRows(list, buttons);
@@ -5965,7 +5989,7 @@
       else if (this.#wifiPhy && !antennas.length && antennaData.length && !visible.length) note = `Adapter ${this.#wifiPhy} didn’t report antenna counts.`;
       this.#text('wifi-phy-status', note);
       this.$('wifi-phy-status').hidden = !note;
-      this.#wifiInterfaceButtons(ids);
+      this.#wifiInterfaceButtons(ids, visible);
       this.#wifiAntennas(antennas);
       return selected;
     }

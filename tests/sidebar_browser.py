@@ -3712,7 +3712,12 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           filter.dispatchEvent(new Event('change'));
           const list = get('wifi-physical-list');
           list.scrollIntoView({block:'center', behavior:'instant'});
-          done(filter.selectedOptions[0]?.text === 'Adapter 8' && list.children.length === 2 &&
+          const buttons = [...get('wifi-interface-list').children];
+          done(buttons.length === 2 && buttons[0].querySelector('small')?.textContent === 'Allowed on Radio 1' &&
+            buttons[1].querySelector('small')?.textContent === 'All radios allowed' &&
+            buttons.every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth) &&
+            get('wifi-allowed').textContent.startsWith('Allowed on Radio 1.') &&
+            filter.selectedOptions[0]?.text === 'Adapter 8' && list.children.length === 2 &&
             list.querySelectorAll('span').length === 3 && list.textContent.includes('4 antennas') &&
             !list.textContent.includes('Adapter 0') && list.clientHeight > 0 &&
             list.getBoundingClientRect().right <= innerWidth && list.scrollWidth <= list.clientWidth + 1 &&

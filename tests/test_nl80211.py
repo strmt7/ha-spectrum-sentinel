@@ -942,6 +942,49 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("secret", repr(reading))
                 self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
 
+    async def test_radio_permissions_require_one_local_adapter_and_one_u32(self):
+        phy = number(1, 0)
+        mask = number(333, 0x80000001)
+        for fields, expected in (
+            (phy + mask, 0x80000001),
+            (phy + number(333, 0), 0),
+            (phy + number(333, 0xFFFFFFFF), 0xFFFFFFFF),
+            (phy, None),
+            (mask, None),
+            (phy + phy + mask, None),
+            (phy + mask + mask, None),
+            (phy + attr(333, b"x"), None),
+            (phy + number(333, 1, "Q"), None),
+        ):
+            kernel = KernelFixture()
+
+            def dump(*args, extra=fields, fixture=kernel, **kwargs):
+                rows = fixture.dump(*args, **kwargs)
+                return [rows[0] + extra] if args[1] == 5 else rows
+
+            with (
+                self.subTest(fields=fields),
+                patch.object(observations.sys, "platform", "linux"),
+                patch.object(nl80211, "native_available", return_value=True),
+                patch.object(
+                    nl80211,
+                    "read_snapshot",
+                    side_effect=partial(nl80211.read_snapshot, dump=dump),
+                ),
+            ):
+                local = await read_wifi_cache(run_iw, include_phy=True)
+                [row] = local["interfaces"]
+                self.assertEqual(row.get("local_radio_mask"), expected)
+                self.assertEqual(row["survey"][0]["noise_dbm"], -95)
+                relay = await read_wifi_cache(run_iw)
+                self.assertNotIn("local_radio_mask", repr(relay))
+                feed = RemoteWifiFeed()
+                feed.accept(dict(local, source="relay", measured_at=100), 100)
+                self.assertNotIn("local_radio_mask", repr(feed.summary(100)))
+                self.assertEqual(
+                    [cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50] * 2
+                )
+
     async def test_phy_number_only_reaches_local_reports_from_a_unique_attribute(self):
         for fields, expected in (
             (number(1, 0), 0),

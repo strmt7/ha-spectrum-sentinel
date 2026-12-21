@@ -839,6 +839,25 @@ omit that adapter's breakdown. Above 128 radios or 256 ranges overall,
 the optional breakdown is omitted. Independent channel lists and
 adapter antenna counts remain available.
 
+### Which radios an interface can use
+
+Under **Local interfaces**, “Allowed on Radio 1” means the driver lets
+that interface use Radio 1 on this adapter. “All radios allowed” means
+the interface has no radio restriction. Neither label identifies an
+active radio. Select the interface to see its channel readings.
+
+Linux includes [the allowed radio mask](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4824-L4835)
+in some interface reports. Each set bit identifies a radio on the
+same adapter. [Zero explicitly allows all radios](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L3040-L3041).
+Home Assistant keeps this optional value in `local_radio_mask` on
+local native reports only. It adds no requests and changes no settings.
+
+The interface and hardware reports refresh independently. The panel
+omits the label if either report is stale, if no radios are listed for
+the adapter, or if any set bit refers to a missing radio. A missing,
+malformed or duplicate mask leaves other readings available. The panel
+never infers permission from a link number or frequency range.
+
 ### From a Wi-Fi interface to its adapter
 
 In **Radio sources**, choose a local source under **Wi-Fi channels**.

@@ -121,7 +121,7 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
-WIPHY_RADIOS = 331
+WIPHY_RADIOS, VIF_RADIO_MASK = 331, 333
 RADIO_INDEX, RADIO_RANGE, RADIO_ANTENNAS = 1, 2, 4
 RANGE_START, RANGE_END = 1, 2
 MAX_RADIOS = 128
@@ -191,6 +191,7 @@ class InterfaceSnapshot:
     radio_counters: dict[str, int] | None = None
     settings: tuple[LinkSetting, ...] = ()
     phy: int | None = None
+    radio_mask: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -855,18 +856,29 @@ def _interface_settings(fields):
     return tuple(settings[i] for i in sorted(settings))
 
 
+class _Interface(NamedTuple):
+    index: int
+    wdev: int | None
+    ambiguous: bool
+    settings: tuple[LinkSetting, ...]
+    phy: int | None
+    radio_mask: int | None
+
+
 def _interface_inventory(messages, *, stations_only=False, offset=0):
     """Resolve selectors across all roles before applying the query limit."""
     devices = {}
     phys = {}
     stations = set()
     settings = {}
+    radio_masks = {}
     ambiguous = set()
     claims = Counter()
     for message in messages:
         if len(message) < _GENL.size or message[0] != NEW_INTERFACE:
             raise OSError(errno.EPROTO, "Unexpected interface reply")
         indexes, identities, roles, radios = [], [], [], []
+        masks = []
         fields = []
         for key, raw in _attr_items(memoryview(message)[_GENL.size :]):
             if key == IFINDEX:
@@ -875,6 +887,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
                 identities.append(_decode_scalar(raw, _U64))
             elif key == WIPHY:
                 radios.append(_decode_scalar(raw, _U32))
+            elif key == VIF_RADIO_MASK and not stations_only:
+                masks.append(_decode_scalar(raw, _U32))
             elif key == IFTYPE:
                 roles.append(_decode_scalar(raw, _U32))
             elif not stations_only and (key in _SETTING_FIELDS or key == MLO_LINKS):
@@ -895,6 +909,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
                 ambiguous.add(index)
             devices[index] = identities[0] if identities else None
             phys[index] = radios[0] if len(radios) == 1 else None
+            if phys[index] is not None and len(masks) == 1:
+                radio_masks[index] = masks[0]
             if fields and len(indexes) == 1:
                 settings[index] = _interface_settings(fields)
 
@@ -906,7 +922,15 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
     rows = [
-        (i, devices[i], i in ambiguous, settings.get(i, ()), phys[i]) for i in selected
+        _Interface(
+            i,
+            devices[i],
+            i in ambiguous,
+            settings.get(i, ()),
+            phys[i],
+            radio_masks.get(i),
+        )
+        for i in selected
     ]
     return rows, len(candidates), following
 
@@ -921,8 +945,9 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), offset=offset
     )
-    for index, wdev, ambiguous, settings, phy in inventory:
-        if ambiguous:
+    for device in inventory:
+        index, wdev = device.index, device.wdev
+        if device.ambiguous:
             snapshots.append(
                 InterfaceSnapshot(index, None, None, survey_issue="unavailable")
             )
@@ -947,7 +972,17 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
             else:
                 issue = "unavailable"
         snapshots.append(
-            InterfaceSnapshot(index, records, survey, wdev, issue, radio, settings, phy)
+            InterfaceSnapshot(
+                index,
+                records,
+                survey,
+                wdev,
+                issue,
+                radio,
+                device.settings,
+                device.phy,
+                device.radio_mask,
+            )
         )
     return CacheSnapshot(snapshots, total, following)
 
@@ -1632,8 +1667,9 @@ def read_station_snapshot(
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), stations_only=True, offset=offset
     )
-    for index, wdev, ambiguous, _, phy in inventory:
-        if ambiguous:
+    for device in inventory:
+        index, wdev = device.index, device.wdev
+        if device.ambiguous:
             links.append(StationLink(index, "ambiguous"))
             continue
         try:
@@ -1645,7 +1681,9 @@ def read_station_snapshot(
             elif peers:
                 ((peer, frequency_khz),) = peers
                 response = request(family, GET_STATION, index, peer=peer)
-                link = _station_link(response, index, wdev, peer, frequency_khz, phy)
+                link = _station_link(
+                    response, index, wdev, peer, frequency_khz, device.phy
+                )
                 after = _associated_bss(
                     request(family, GET_SCAN, index, wdev=wdev), index, wdev
                 )

@@ -1718,7 +1718,13 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                     if sample is None
                     else [
                         message(7, attr(3, struct.pack("=I", 1)), attr(153, b"bad")),
-                        message(7, interface, attr(153, struct.pack("=Q", sample[0]))),
+                        message(
+                            7,
+                            interface,
+                            attr(153, struct.pack("=Q", sample[0])),
+                            attr(1, struct.pack("=I", 17)),
+                            attr(333, struct.pack("=I", 2)),
+                        ),
                     ]
                 )
             identity, active, local, extension = sample
@@ -1795,6 +1801,12 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert broken["name"] == "radio-1" and broken["state"] == "unavailable"
             assert not broken["survey"] and not broken["channels"]
             assert interface["name"] == "radio-4" and observer["state"] == "waiting"
+            assert interface["local_phy"] == 17 and interface["local_radio_mask"] == 2
+            assert "local_radio_mask" not in broken
+            if index == 0:
+                print(
+                    "PASS: physical radio permissions reached only the matching local interface"
+                )
             comparable = index in (1, 7)
             assert interface.get("radio_times_ms") == (
                 {"elapsed": 1000, "rx": 50, "scan": 0} if comparable else None

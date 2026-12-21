@@ -3678,6 +3678,63 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   assert.equal(get('go-sources').textContent, 'View data sources');
 });
 
+test('allowed radios require current local reports and never borrow a missing bit from another adapter', async t => {
+  const timers = controlTimers(t);
+  const unit = (phy,index) => ({phy,index,ranges_khz:[]});
+  const hardware = {state:'reported', bands:[], physical_radios:[unit(8,0),unit(8,31),unit(9,1)]};
+  const iface = {name:'radio-4', local_phy:8, local_radio_mask:0x80000001, state:'waiting', channels:[], survey:[]};
+  const local = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
+  const data = {...empty, wifi_hardware:hardware, wifi_sources:[local,{...local,id:'relay'}]};
+  const {root,dom} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const select = get('wifi-select');
+  const note = get('wifi-allowed');
+  const button = get('wifi-interface-list').firstElementChild;
+  const caption = () => button.querySelector('small')?.textContent;
+  assert.equal(caption(),'Allowed on radios 0, 31');
+  assert.match(note.textContent,/Allowed on radios 0, 31/);
+  select.value = 'relay:radio-4';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(note.hidden);
+  button.click();
+  assert.equal(select.value,'Home Assistant:radio-4');
+  assert.ok(!note.hidden);
+  button.focus();
+  for (const mask of [3,0x100000000,-1,1.5,true,'1',null,undefined]) {
+    iface.local_radio_mask = mask;
+    await timers.advance(1);
+    assert.equal(root.activeElement,button);
+    assert.equal(caption(),undefined);
+    assert.ok(note.hidden);
+    assert.doesNotMatch(button.getAttribute('aria-label'), /allowed/i);
+  }
+  iface.local_radio_mask = 0;
+  await timers.advance(1);
+  assert.equal(caption(),'All radios allowed');
+  iface.local_radio_mask = 0x80000000;
+  await timers.advance(1);
+  assert.equal(caption(),'Allowed on Radio 31');
+  assert.match(button.getAttribute('aria-label'),/Allowed on Radio 31/);
+  hardware.physical_radios.pop();
+  hardware.physical_radios.pop();
+  await timers.advance(1);
+  assert.equal(caption(),undefined);
+  assert.ok(note.hidden);
+  iface.local_radio_mask = 1;
+  local.backend = 'iw';
+  await timers.advance(1);
+  assert.ok(note.hidden);
+  local.backend = 'nl80211';
+  await timers.advance(1);
+  assert.match(note.textContent,/Allowed on Radio 0/);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(note.hidden);
+  assert.equal(note.textContent,'');
+  assert.equal(get('wifi-interface-list').children.length,0);
+});
+
 test('physical radio ranges stay with their adapter even without channel or antenna tables', async t => {
   const timers = controlTimers(t);
   const a = {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1};

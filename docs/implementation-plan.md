@@ -654,7 +654,9 @@ continue. No additional device request is needed.
 separates Linux adapters from the physical radios they contain. The
 existing driver request can supply multiple ranges and an antenna count
 per radio. Wire, Core and phone fixtures cover independent indices and
-sparse reports. Physical multi-radio testing remains open.
+sparse reports. [Interface permissions](observation-continuity.md#which-radios-an-interface-can-use)
+come from the local driver and only appear alongside a matching adapter
+inventory. Physical multi-radio testing remains open.
 
 **From interface to adapter.** [The interface shortcut](observation-continuity.md#from-a-wi-fi-interface-to-its-adapter)
 uses the local driver's adapter number to open the matching inventory and

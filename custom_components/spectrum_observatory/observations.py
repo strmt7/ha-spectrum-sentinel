@@ -552,6 +552,8 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
             snap.settings,
             local_phy=snap.phy if window and window.include_phy else None,
         )
+        if "local_phy" in interface and snap.radio_mask is not None:
+            interface["local_radio_mask"] = snap.radio_mask
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
         interfaces.append(interface)
