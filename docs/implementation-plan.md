@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Shared Wi-Fi hardware.** [Interface selection](observation-continuity.md#sharing-the-four-interface-limit)
+now prioritizes distinct driver-reported devices. A six-interface fixture
+covers three devices within four slots on both paths. Overview and Wi-Fi
+show when the cache report leaves interfaces out.
+
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access

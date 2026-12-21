@@ -106,6 +106,12 @@ class InterfaceSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class CacheSnapshot:
+    interfaces: list[InterfaceSnapshot]
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
 class PhyChannel:
     phy: int
     band: int
@@ -527,21 +533,41 @@ def _find_family(request):
     return None
 
 
+def select_interfaces(phys, ambiguous):
+    """Cover distinct PHYs first, then unknowns, then additional interfaces."""
+    depth = Counter()
+    ranks = {}
+    for key, phy in phys.items():
+        # Missing PHY metadata cannot establish that two interfaces share one.
+        if key in ambiguous:
+            ranks[key] = (2, 0)
+        elif phy is None:
+            ranks[key] = (1, 0)
+        else:
+            ranks[key] = (0 if not depth[phy] else 1, depth[phy])
+            depth[phy] += 1
+    chosen = set(sorted(phys, key=ranks.__getitem__)[:MAX_INTERFACES])
+    return [key for key in phys if key in chosen]
+
+
 def _interface_inventory(messages, *, stations_only=False):
     """Resolve selectors across all roles before applying the query limit."""
     devices = {}
+    phys = {}
     stations = set()
     ambiguous = set()
     claims = Counter()
     for message in messages:
         if len(message) < _GENL.size or message[0] != NEW_INTERFACE:
             raise OSError(errno.EPROTO, "Unexpected interface reply")
-        indexes, identities, roles = [], [], []
+        indexes, identities, roles, radios = [], [], [], []
         for key, raw in _attr_items(memoryview(message)[_GENL.size :]):
             if key == IFINDEX:
                 indexes.append(_decode_scalar(raw, _U32))
             elif key == WDEV:
                 identities.append(_decode_scalar(raw, _U64))
+            elif key == WIPHY:
+                radios.append(_decode_scalar(raw, _U32))
             elif key == IFTYPE:
                 roles.append(_decode_scalar(raw, _U32))
 
@@ -559,24 +585,25 @@ def _interface_inventory(messages, *, stations_only=False):
             if index in devices:
                 ambiguous.add(index)
             devices[index] = identities[0] if identities else None
+            phys[index] = radios[0] if len(radios) == 1 else None
 
     ambiguous.update(
         index for index, identity in devices.items() if claims[identity] > 1
     )
     candidates = stations if stations_only else devices.keys()
-    # Invalid rows must not crowd healthy radios out of the bounded report.
-    selected = sorted(candidates, key=lambda i: (i in ambiguous, i))[:MAX_INTERFACES]
-    return [(i, devices[i], i in ambiguous) for i in sorted(selected)]
+    selected = select_interfaces({i: phys[i] for i in sorted(candidates)}, ambiguous)
+    return [(i, devices[i], i in ambiguous) for i in selected], len(candidates)
 
 
-def read_snapshot(*, dump=_kernel_dump, deadline=None):
+def read_snapshot(*, dump=_kernel_dump, deadline=None) -> CacheSnapshot:
     """Return cached readings and optional survey counters, without opening radios."""
     request = _requester(dump, TOTAL_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     if family is None:
-        return []
+        return CacheSnapshot([], 0)
     snapshots = []
-    for index, wdev, ambiguous in _interface_inventory(request(family, GET_INTERFACE)):
+    inventory, total = _interface_inventory(request(family, GET_INTERFACE))
+    for index, wdev, ambiguous in inventory:
         if ambiguous:
             snapshots.append(
                 InterfaceSnapshot(index, None, None, survey_issue="unavailable")
@@ -602,7 +629,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None):
             else:
                 issue = "unavailable"
         snapshots.append(InterfaceSnapshot(index, records, survey, wdev, issue, radio))
-    return snapshots
+    return CacheSnapshot(snapshots, total)
 
 
 def _frequency_fields(raw):
@@ -903,9 +930,10 @@ def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink
     if family is None:
         return ()
     links = []
-    for index, wdev, ambiguous in _interface_inventory(
+    inventory, _ = _interface_inventory(
         request(family, GET_INTERFACE), stations_only=True
-    ):
+    )
+    for index, wdev, ambiguous in inventory:
         if ambiguous:
             links.append(StationLink(index, "ambiguous"))
             continue

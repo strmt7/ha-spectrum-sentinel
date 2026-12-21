@@ -154,14 +154,25 @@ def _summarize_channels(records):
     return rows
 
 
-def _wifi_reading(state, interfaces=(), *, backend=None):
+def _wifi_reading(state, interfaces=(), *, backend=None, total=None):
     visible = [row for interface in interfaces for row in interface["channels"]]
     return {
         "state": state,
         "backend": backend,
         "interfaces": list(interfaces),
+        **(
+            {"interface_total": total}
+            if total is not None and total > len(interfaces)
+            else {}
+        ),
         "count": sum(row["count"] for row in visible) if visible else None,
     }
+
+
+def stale_wifi_reading(reading):
+    stale = {**reading, "state": "stale", "interfaces": [], "count": None}
+    stale.pop("interface_total", None)
+    return stale
 
 
 def _survey(text, previous, *, identity_known=True, interface=None):
@@ -329,12 +340,12 @@ def _interface_result(name, state, channels, survey, issue):
     return result
 
 
-def _interface_reading(interfaces, backend):
+def _interface_reading(interfaces, backend, total):
     states = {item["state"] for item in interfaces}
     state = next(
         (s for s in ("fresh", "waiting", "unavailable") if s in states), "no_interface"
     )
-    return _wifi_reading(state, interfaces, backend=backend)
+    return _wifi_reading(state, interfaces, backend=backend, total=total)
 
 
 def valid_radio_times(times):
@@ -386,7 +397,7 @@ async def _read_native_cache(previous, *, deadline=None):
     except OSError:
         return _wifi_reading("unavailable", backend="nl80211")
     interfaces = []
-    for snap in snapshots:
+    for snap in snapshots.interfaces:
         name = f"radio-{snap.index}"
         channels = _summarize_channels(snap.records or ())
         state = (
@@ -410,19 +421,27 @@ async def _read_native_cache(previous, *, deadline=None):
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
         interfaces.append(interface)
-    return _interface_reading(interfaces, "nl80211")
+    return _interface_reading(interfaces, "nl80211", snapshots.total)
 
 
-def _iw_devices(text: str) -> list[tuple[str, tuple[str, int, int] | None, bool]]:
+def _iw_devices(
+    text: str,
+) -> tuple[list[tuple[str, tuple[str, int, int] | None, bool]], int]:
     """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
     owners = {}
+    phys = {}
+    phy = None
     ambiguous = set()
     name = None
     in_record = False
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("phy#"):
+            match = re.fullmatch(r"phy#([0-9]{1,10})", line)
+            phy = int(match[1]) if match else None
+            if phy is not None and phy > 0xFFFFFFFF:
+                phy = None
             in_record = False
         elif line.startswith(("Interface ", "Unnamed/non-netdev interface")):
             in_record = True
@@ -435,6 +454,7 @@ def _iw_devices(text: str) -> list[tuple[str, tuple[str, int, int] | None, bool]
                         ambiguous.add(name)
                     else:
                         devices[name] = {}
+                        phys[name] = phy
         elif in_record and (match := re.fullmatch(r"(ifindex|wdev)(?:\s+(.*))?", line)):
             key, raw_value = match.groups()
             value = _iw_identifier(key, raw_value or "")
@@ -452,17 +472,12 @@ def _iw_devices(text: str) -> list[tuple[str, tuple[str, int, int] | None, bool]
                     ambiguous.add(name)
                 devices[name][key] = value
 
-    # Let healthy adapters use the query budget first. Keep display order
-    # stable when a conflict appears and disappears.
-    chosen = set(sorted(devices, key=lambda n: n in ambiguous)[:MAX_INTERFACES])
     selected = []
-    for name in devices:
-        if name not in chosen:
-            continue
+    for name in nl80211.select_interfaces(phys, ambiguous):
         ids = devices[name]
         identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
         selected.append((name, identity, name in ambiguous))
-    return selected
+    return selected, len(devices)
 
 
 def _iw_identifier(key: str, value: str) -> int | None:
@@ -519,7 +534,7 @@ async def _read_iw_cache(run, previous):
     except (OSError, TimeoutError):
         previous.clear()
         return _wifi_reading("unavailable", backend="iw")
-    devices = await asyncio.to_thread(_iw_devices, text)
+    devices, total = await asyncio.to_thread(_iw_devices, text)
     if not devices:
         previous.clear()
         return _wifi_reading("no_interface", backend="iw")
@@ -562,7 +577,7 @@ async def _read_iw_cache(run, previous):
         return _interface_result(name, state, channels, survey, issue)
 
     interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
-    return _interface_reading(interfaces, "iw")
+    return _interface_reading(interfaces, "iw", total)
 
 
 async def run_iw(*args):

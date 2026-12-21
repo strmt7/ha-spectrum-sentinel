@@ -497,7 +497,7 @@ class NetlinkTests(unittest.TestCase):
                 return [rows[0] + number(153, 70)]
             return rows
 
-        [row] = nl80211.read_snapshot(dump=dump)
+        [row] = nl80211.read_snapshot(dump=dump).interfaces
         self.assertIsNone(row.records)
         self.assertIsNone(row.survey)
         self.assertEqual(row.survey_issue, "unavailable")
@@ -524,7 +524,7 @@ class NetlinkTests(unittest.TestCase):
                 return broken + rows if args[1] == 5 else rows
 
             with self.subTest(broken=broken):
-                rows = nl80211.read_snapshot(dump=dump)
+                rows = nl80211.read_snapshot(dump=dump).interfaces
                 self.assertEqual([row.index for row in rows], expected)
                 self.assertEqual(rows[-1].index, 8)
                 self.assertTrue(rows[-1].records)
@@ -545,7 +545,7 @@ class NetlinkTests(unittest.TestCase):
                     return [rows[0] + number(3, 9) + number(3, 8)]
                 return rows
 
-            [row] = nl80211.read_snapshot(dump=dump)
+            [row] = nl80211.read_snapshot(dump=dump).interfaces
             self.assertEqual(row.records is None, cmd == 32)
             self.assertEqual(row.survey is None, cmd == 50)
 
@@ -620,7 +620,7 @@ class NetlinkTests(unittest.TestCase):
                 rows.append(genl(51, attr(84, number(1, 5180) + attr(3))))
             return rows
 
-        [snap] = nl80211.read_snapshot(dump=dump)
+        [snap] = nl80211.read_snapshot(dump=dump).interfaces
         self.assertIsNone(snap.survey)
         self.assertTrue(snap.records)
 
@@ -639,13 +639,13 @@ class NetlinkTests(unittest.TestCase):
                     clock.monotonic.return_value = 40
                 return kernel.dump(family, cmd, index, deadline, **kwargs)
 
-            [snap] = nl80211.read_snapshot(dump=dump, deadline=40)
+            [snap] = nl80211.read_snapshot(dump=dump, deadline=40).interfaces
             self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32])
             self.assertEqual(snap.survey_issue, "timeout")
 
     def test_only_queries_registered_family_interfaces_and_cached_records(self):
         kernel = KernelFixture()
-        snapshots = nl80211.read_snapshot(dump=kernel.dump)
+        snapshots = nl80211.read_snapshot(dump=kernel.dump).interfaces
         self.assertEqual(
             kernel.calls,
             [(16, 3, None), (FAMILY, 5, None), (FAMILY, 32, 8), (FAMILY, 50, 8)],
@@ -665,13 +665,13 @@ class NetlinkTests(unittest.TestCase):
             operations.append((family, cmd, ifindex))
             return [genl(1, number(1, 16, "H"), attr(2, b"nlctrl\0"))]
 
-        self.assertEqual(nl80211.read_snapshot(dump=dump), [])
+        self.assertEqual(nl80211.read_snapshot(dump=dump).interfaces, [])
         self.assertEqual(operations, [(16, 3, None)])
 
     def test_denied_scan_dump_does_not_hide_available_survey(self):
         kernel = KernelFixture()
         kernel.permitted = False
-        snapshots = nl80211.read_snapshot(dump=kernel.dump)
+        snapshots = nl80211.read_snapshot(dump=kernel.dump).interfaces
         self.assertIsNone(snapshots[0].records)
         self.assertEqual(snapshots[0].survey[1], -95)
 
@@ -686,7 +686,7 @@ class NetlinkTests(unittest.TestCase):
                 return [*rows, rows[0] + number(nl80211.WDEV, 71, "Q")]
             return rows
 
-        [reading] = nl80211.read_snapshot(dump=dump)
+        [reading] = nl80211.read_snapshot(dump=dump).interfaces
         self.assertIsNone(reading.records)
         self.assertIsNone(reading.survey)
         self.assertEqual(len(kernel.calls), 4)
@@ -730,6 +730,58 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_and_managed_links_share_the_phy_limit(self):
+        calls = []
+
+        def dump(family, cmd, index, deadline, *, wdev=None):
+            if cmd == 3:
+                return KernelFixture().dump(family, cmd, index, deadline)
+            if cmd == 5:
+                return [
+                    genl(
+                        7,
+                        number(3, i),
+                        number(1, phy),
+                        number(5, 2),
+                        number(153, i, "Q"),
+                    )
+                    for i, phy in reversed(list(enumerate((0, 0, 0, 0, 1, 2), 1)))
+                ]
+            self.assertIn(cmd, (32, 50))
+            self.assertEqual(index, wdev)
+            calls.append((cmd, index))
+            return []
+
+        expected = [1, 2, 5, 6]
+        with patch.object(
+            nl80211,
+            "read_snapshot",
+            side_effect=partial(nl80211.read_snapshot, dump=dump),
+        ):
+            result = await observations._read_native_cache({})
+        self.assertEqual(result["interface_total"], 6)
+        self.assertEqual(
+            [row["name"] for row in result["interfaces"]],
+            [f"radio-{i}" for i in expected],
+        )
+        self.assertEqual(calls, [(cmd, i) for i in expected for cmd in (32, 50)])
+        calls.clear()
+        links = nl80211.read_station_links(dump=dump)
+        self.assertEqual([link.index for link in links], expected)
+        self.assertEqual(calls, [(32, i) for i in expected])
+
+    def test_partial_phy_metadata_never_groups_unknown_adapters(self):
+        phys = {1: 0, 2: 0, 3: None, 4: None, 5: 1, 6: 2}
+        self.assertEqual(nl80211.select_interfaces(phys, set()), [1, 3, 5, 6])
+        self.assertEqual(nl80211.select_interfaces(phys, {1, 6}), [2, 3, 4, 5])
+        self.assertEqual(
+            nl80211.select_interfaces(dict.fromkeys(phys), set()), [1, 2, 3, 4]
+        )
+        self.assertEqual(
+            nl80211.select_interfaces({1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, set()),
+            [1, 2, 4, 5],
+        )
+
     async def test_radio_only_without_cache_access_tracks_consecutive_samples(self):
         kernel = KernelFixture()
         kernel.permitted = False

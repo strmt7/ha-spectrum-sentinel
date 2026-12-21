@@ -1480,11 +1480,17 @@ async def check_wifi_entity_expiry(hass, entry, integration):
 
 
 async def check_iw_identity(runtime, admin, ids, integration):
-    """Drive fallback identity loss through the real Core summary."""
+    """Drive fallback identity loss and shared PHYs through the Core summary."""
+    observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
     calls = []
 
     async def listing(*args):
         if args == ("dev",):
+            if step == 6:
+                return "".join(
+                    f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{i}\n"
+                    for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
+                )
             return (
                 "Interface test0\n ifindex 1\n wdev 0x7\n"
                 "Interface test1\n ifindex 2\n wdev 0x100000007\n"
@@ -1501,7 +1507,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
         )
 
     with patch.object(integration, "run_iw", new=listing):
-        for step in range(1, 6):
+        for step in range(1, 7):
             conflict = step == 3
             calls.clear()
             await runtime.async_refresh()
@@ -1509,6 +1515,15 @@ async def check_iw_identity(runtime, admin, ids, integration):
             [observer] = view["wifi_sources"]
             assert observer["backend"] == "iw" and "0x100000007" not in json.dumps(view)
             rows = {row["name"]: row for row in observer["interfaces"]}
+            if step == 6:
+                assert observer["interface_total"] == 6
+                assert list(rows) == ["test1", "test2", "test5", "test6"]
+                assert sorted(calls) == sorted(list(rows) * 2)
+                assert "interface_total" not in runtime._local_wifi(
+                    runtime.wifi_checked + observations.WIFI_STALE_S
+                )
+                break
+            assert "interface_total" not in observer
             assert calls.count("test1") == 2
             assert rows["test1"]["survey"][0]["busy_pct"] == (None if step == 1 else 25)
             if conflict:
@@ -1522,9 +1537,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     assert survey["busy_issue"] == "baseline"
                 else:
                     assert survey["busy_pct"] == 25
-    print(
-        "PASS: iw skipped a conflicting adapter and restarted only its survey interval"
-    )
+    print("PASS: iw isolated a conflict and covered three PHYs in four slots")
 
 
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):

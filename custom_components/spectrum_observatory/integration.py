@@ -24,7 +24,13 @@ from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
 from .mesh_observations import MeshCache
-from .observations import WIFI_STALE_S, BluetoothCache, read_wifi_cache, run_iw
+from .observations import (
+    WIFI_STALE_S,
+    BluetoothCache,
+    read_wifi_cache,
+    run_iw,
+    stale_wifi_reading,
+)
 from .power import PowerFeed, PowerRise
 from .radio_telemetry import DecisionContext, RadioTelemetry
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverWatch
@@ -371,7 +377,7 @@ class Runtime:
     def _local_wifi(self, steady):
         deadline = self._wifi_deadline(observation_clock.suspend_epoch())
         if self.wifi is not None and (deadline is None or steady >= deadline):
-            return {**self.wifi, "state": "stale", "interfaces": [], "count": None}
+            return stale_wifi_reading(self.wifi)
         return self.wifi
 
     def wifi_count_update(self, steady: float) -> tuple[int | None, float | None]:

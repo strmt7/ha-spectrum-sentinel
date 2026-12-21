@@ -2185,6 +2185,13 @@
 
   // Pure snapshot projection shared by the overview and adapter inspector.
   function wifiObservers(fmt, sources) {
+    const limited = new Map();
+    for (const node of sources) {
+      if (node.state !== 'stale' && node.interfaces?.length === 4 && boundedInt(node.interface_total, 5, 0x7fffffff)) {
+        limited.set(node.id, node.interface_total);
+      }
+    }
+    const omitted = [...limited.values()].reduce((sum, total) => sum + total - 4, 0);
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
       key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
       ...iface, sourceId: node.id, measuredAt: node.measured_at, backend: node.backend,
@@ -2220,7 +2227,7 @@
     const radioSource = adapters.find(item => item.radioTiming);
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource
       ?? adapters.find(item => item.state === 'fresh');
-    return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches,
+    return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches, limited, omitted,
       staleCount: staleSources.size, firstStale: staleSources.values().next().value };
   }
 
@@ -4620,7 +4627,9 @@
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
-      this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
+      const omitted = model.observers.omitted;
+      const limitNote = omitted ? ' · ' + this.#fmt.num(omitted) + (omitted === 1 ? ' interface left out' : ' interfaces left out') : '';
+      this.#text('overview-wifi', online ? wifiMessage + limitNote : 'Unavailable');
       this.#text('overview-wifi-settings', data.ble.state === 'disabled'
         ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
@@ -4817,8 +4826,10 @@
       const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime;
       const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
         : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
-      this.$('wifi-method').hidden = !method;
-      this.#text('wifi-method', method);
+      const total = model.limited.get(observed?.sourceId);
+      const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + observed.sourceId + '.' : '';
+      this.$('wifi-method').hidden = !method && !coverage;
+      this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
       this.#wifiSurvey(observed);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);

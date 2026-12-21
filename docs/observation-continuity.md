@@ -482,6 +482,37 @@ guarantee an atomic snapshot or detect reuse of both identifiers.
 `tests/ha_smoke.py` checks the same transition through Core's WebSocket
 snapshot, including the absence of stale survey evidence.
 
+## Sharing the four-interface limit
+
+One [Linux wireless device](https://docs.kernel.org/7.3/driver-api/80211/cfg80211.html)
+can have [several virtual interfaces](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html).
+A bridge host might list four interfaces on its first adapter before listing
+the next two adapters. Taking the first four would miss both.
+
+The native reader uses the WIPHY attribute. The fallback uses the
+[phy heading](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-17.0.0_r2/interface.c)
+in the existing listing. Each selects one valid interface per known device
+first. Interfaces with unknown grouping come next, then a second interface
+per device before a third. Conflicting identities have lowest priority and
+never trigger queries. Selected rows retain their original listing order
+for iw and index order for native reads. The managed link reader applies
+the same rule within its own station list. The four-slot cap still applies
+to each reader. Selection is stable, so a fifth device may remain unseen.
+
+When a cache report contains four interfaces and more were listed, its
+optional `interface_total` counts all distinct candidate names or indices,
+including unavailable entries. It says nothing about how many radios exist,
+which interfaces are active or how many station links were checked. Relays
+accept an integer from 5 through 2147483647 only alongside four entries.
+Expiry clears the total. Older reports without it give no evidence of omitted
+interfaces. The overview adds the known omissions across current sources.
+The Wi-Fi view gives the selected source's figures.
+
+The synthetic six-interface tests use device groups of four, one and one.
+Both paths select interfaces 1, 2, 5 and 6. The native test also checks the
+separate managed link selection. The Core test verifies the summary and
+expiry. No extra reads, active scans or physical qualification are involved.
+
 ## Multiple Wi-Fi interfaces
 
 The native cache and station readers check the entire interface list

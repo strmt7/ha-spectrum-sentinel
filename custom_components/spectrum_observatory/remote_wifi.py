@@ -14,6 +14,7 @@ from .observations import (
     SURVEY_ISSUES,
     WIFI_BACKENDS,
     _wifi_reading,
+    stale_wifi_reading,
     survey_interval,
     valid_duration,
     valid_radio_times,
@@ -298,7 +299,7 @@ class _Report:
 
     def snapshot(self, steady, epoch):
         if self.expired(steady, epoch):
-            return {**self.reading, "state": "stale", "count": None, "interfaces": []}
+            return stale_wifi_reading(self.reading)
         if self.station is None:
             return self.reading
         station = (
@@ -395,6 +396,13 @@ class RemoteWifiFeed:
             and state in {"fresh", "waiting"}
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
+        total = data.get("interface_total")
+        if "interface_total" in data and (
+            type(total) is not int
+            or len(clean) != MAX_INTERFACES
+            or not MAX_INTERFACES < total <= 0x7FFFFFFF
+        ):
+            raise ValueError("Invalid Wi-Fi interface total")
         station = _station(data["station"]) if "station" in data else None
         epoch = observation_clock.suspend_epoch()
         if old is None and len(self._nodes) >= MAX_SOURCES:
@@ -417,7 +425,7 @@ class RemoteWifiFeed:
             {
                 "id": source,
                 "measured_at": at,
-                **_wifi_reading(state, clean, backend=backend),
+                **_wifi_reading(state, clean, backend=backend, total=total),
             },
             steady + remaining,
             station,

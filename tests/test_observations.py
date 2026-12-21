@@ -702,7 +702,9 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                             ]
                         )
                         with patch.object(
-                            nl80211, "read_snapshot", return_value=snaps
+                            nl80211,
+                            "read_snapshot",
+                            return_value=nl80211.CacheSnapshot(snaps, len(snaps)),
                         ) as read:
                             reading = await observations._read_native_cache(counters)
                             read.assert_called_once_with(deadline=None)
@@ -764,6 +766,39 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     survey[0]["busy_pct"] if survey else "absent", expected
                 )
+
+    async def test_iw_prioritizes_different_phys_and_relays_partial_coverage(self):
+        calls = []
+
+        async def run(*args):
+            if args == ("dev",):
+                return "".join(
+                    f"phy#{phy}\nInterface wifi{i}\n ifindex {i}\n wdev 0x{i}\n"
+                    for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
+                )
+            calls.append(args[1])
+            return ""
+
+        reading = await read_wifi_cache(run)
+        names = ["wifi1", "wifi2", "wifi5", "wifi6"]
+        self.assertEqual(reading["interface_total"], 6)
+        self.assertEqual([row["name"] for row in reading["interfaces"]], names)
+        self.assertCountEqual(calls, names * 2)
+        feed = RemoteWifiFeed()
+        report = dict(reading, source="relay", measured_at=100)
+        feed.accept(report, 100)
+        self.assertEqual(feed.summary(100)[0]["interface_total"], 6)
+        self.assertNotIn("interface_total", feed.summary(145)[0])
+        for total in (None, True, 4, 5.5, "6", 2**31):
+            with (
+                self.subTest(total=total),
+                self.assertRaisesRegex(ValueError, "interface total"),
+            ):
+                feed.accept(dict(report, measured_at=146, interface_total=total), 146)
+        with self.assertRaisesRegex(ValueError, "interface total"):
+            feed.accept(
+                dict(report, measured_at=146, interfaces=reading["interfaces"][:3]), 146
+            )
 
     async def test_iw_resolves_conflicts_before_the_query_limit(self):
         calls = []

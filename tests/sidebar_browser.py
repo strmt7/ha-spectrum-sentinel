@@ -724,7 +724,7 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   link.scrollIntoView({block:'center', behavior:'instant'});
   await new Promise(resolve => requestAnimationFrame(resolve));
   if (root.activeElement !== link || link.textContent !== 'Check 1 unavailable cache' ||
-      !root.querySelector('#overview-wifi').textContent.includes('saved Wi-Fi results') ||
+      !root.querySelector('#overview-wifi').textContent.includes('saved Wi-Fi results · 2 interfaces left out') ||
       !root.querySelector('#overview-wifi-plot').textContent.includes('Radio 1') ||
       ![document.documentElement, link, link.parentElement].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1))
     return next('Partial Wi-Fi coverage lost a report, keyboard focus or mobile fit');
@@ -3106,6 +3106,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
           return root.activeElement?.id === 'wifi-title' &&
             root.querySelector('#wifi-observer').textContent === 'Home Assistant / Radio 2' &&
+            root.querySelector('#wifi-method').textContent.includes('Showing 4 of 6 interfaces for Home Assistant.') &&
+            !root.querySelector('#wifi-method').hidden &&
             root.querySelector('#wifi-empty').textContent.includes('No saved list of nearby access points') &&
             root.querySelector('#wifi-survey').textContent.includes('-89') &&
             document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;

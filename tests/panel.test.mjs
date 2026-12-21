@@ -2075,6 +2075,42 @@ test('Wi-Fi comparisons distinguish matching interface names on different hosts'
   assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
 });
 
+test('Wi-Fi coverage separates omitted interfaces from failed reads and expires per source', async t => {
+  const make = (id, total) => ({ id, backend: 'iw', state: 'waiting', interface_total: total,
+    interfaces: [1, 2, 3, 4].map(i => ({ name: 'wifi' + i, state: 'waiting', channels: [], survey: [] })) });
+  const a = make('Home Assistant', 6);
+  const b = make('studio', 5);
+  const { root, setViewer } = mount(t, () => ({ ...empty, wifi_sources: [a, b] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  assert.match(get('overview-wifi').textContent, /3 interfaces left out/);
+  assert.ok(get('wifi-cache-link').hidden);
+  assert.match(get('wifi-method').textContent, /Showing 4 of 6 interfaces for Home Assistant/);
+  get('wifi-select').value = 'studio:wifi1';
+  get('wifi-select').dispatchEvent(new root.ownerDocument.defaultView.Event('change'));
+  assert.match(get('wifi-method').textContent, /Showing 4 of 5 interfaces for studio/);
+  a.state = 'stale';
+  await refresh();
+  assert.match(get('overview-wifi').textContent, /1 interface left out/);
+  for (const total of [undefined, '5', 4, 6.5, 2 ** 31]) {
+    b.interface_total = total;
+    await refresh();
+    assert.doesNotMatch(get('overview-wifi').textContent, /left out/);
+    assert.doesNotMatch(get('wifi-method').textContent, /Showing/);
+  }
+  b.interface_total = 6;
+  b.interfaces.pop();
+  await refresh();
+  assert.doesNotMatch(get('overview-wifi').textContent, /left out/);
+  b.interfaces.push({ name: 'wifi4', state: 'waiting', channels: [], survey: [] });
+  await refresh();
+  assert.match(get('wifi-method').textContent, /Showing/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.doesNotMatch(get('wifi-method').textContent, /Showing|studio/);
+});
+
 test('Overview links only current cache failures and keeps separate surveys and healthy channels', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const lost = { name: 'radio-2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };

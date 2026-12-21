@@ -114,15 +114,18 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
                 clock.return_value = now + 40
             elif now == 150:
                 epoch.return_value += 1
-            return [
-                nl80211.InterfaceSnapshot(
-                    4,
-                    (),
-                    nl80211.SurveyCounters(2412, -90, now * 100, now * 25),
-                    7,
-                    radio_counters={"rx": now * 5},
-                )
-            ]
+            return nl80211.CacheSnapshot(
+                [
+                    nl80211.InterfaceSnapshot(
+                        4,
+                        (),
+                        nl80211.SurveyCounters(2412, -90, now * 100, now * 25),
+                        7,
+                        radio_counters={"rx": now * 5},
+                    )
+                ],
+                1,
+            )
 
         with (
             patch.object(nl80211, "native_available", return_value=True),
