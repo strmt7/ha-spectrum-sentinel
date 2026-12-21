@@ -3456,6 +3456,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         details.scrollIntoView({block:'center', behavior:'instant'});
         const rows = [...details.querySelectorAll('tbody tr')];
         const headings = [...details.querySelectorAll('thead th')];
+        const widths = [...details.querySelectorAll('tbody th small span')];
         const singleLine = cell => {
           const range = document.createRange();
           range.selectNodeContents(cell);
@@ -3463,6 +3464,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         };
         done(details.open && rows.length === 4 && details.scrollWidth <= details.clientWidth + 1 &&
           headings.length === 3 && headings.every(singleLine) &&
+          widths.length === rows.length && widths.every(singleLine) &&
           rows[0].textContent === 'ClientUp to 80 MHz21' &&
           rows[3].textContent === 'Wi-Fi Direct client80+80 MHz1—' &&
           [...details.querySelectorAll('td, th, summary')].every(cell =>

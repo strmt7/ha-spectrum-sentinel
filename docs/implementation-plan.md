@@ -655,7 +655,7 @@ show separate receive and send limits per role and channel width. The
 Linux fixtures cover all 65,536 rate maps, asymmetric limits and omitted
 widths. Core checks the snapshot, the panel test keeps focus between
 identical polls and the 320 CSS pixel browser fixture checks that the
-column headings each fit on one line at 125% text size.
+column headings and each number with its MHz unit stay together at 125% text size.
 
 **Wi-Fi modes by role.** [The band list](observation-continuity.md#wi-fi-modes-by-role)
 separates client, access point, mesh and peer-to-peer reports. The

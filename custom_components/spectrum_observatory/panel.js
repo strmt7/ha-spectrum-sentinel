@@ -1225,8 +1225,9 @@
       #wifi-hardware-rows summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #wifi-hardware-rows table { font-variant-numeric: tabular-nums; }
       #wifi-hardware-rows :is(th, td) { padding: 7px 2px; position: static; background: transparent; }
-      #wifi-hardware-rows :is(th, td):not(:first-child) { width: 25%; text-align: end; padding-inline-start: 10px; }
+      #wifi-hardware-rows :is(th, td):not(:first-child) { width: 1%; text-align: end; padding-inline-start: 10px; }
       #wifi-hardware-rows thead th { overflow-wrap: normal; }
+      #wifi-hardware-rows small span { white-space: nowrap; }
       #wifi-hardware-rows tbody th { font-weight: 500; }
       #wifi-hardware-rows tr:last-child th[scope="row"] { border: 0; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
@@ -2033,7 +2034,9 @@
       const row = body.insertRow();
       const title = element('th', label);
       title.scope = 'row';
-      title.append(element('small', width + ' MHz'));
+      const range = element('small', width === '40' || width === '80' ? 'Up to ' : '');
+      range.append(element('span', width + ' MHz'));
+      title.append(range);
       row.append(title, element('td', rx ?? '—'), element('td', tx ?? '—'));
     }
     details.append(element('summary', 'Wi-Fi 6 spatial streams'),
@@ -2069,8 +2072,7 @@
         const rx = boundedInt(pair?.rx, 1, 8) ? pair.rx : null;
         const tx = boundedInt(pair?.tx, 1, 8) ? pair.tx : null;
         if (!rx && !tx) continue;
-        const range = width === '40' || width === '80' ? 'Up to ' + width : width;
-        rows.push([label, range, rx, tx]);
+        rows.push([label, width, rx, tx]);
       }
     }
     if (list.childElementCount) {
