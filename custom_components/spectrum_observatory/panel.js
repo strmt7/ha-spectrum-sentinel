@@ -1327,7 +1327,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-tx-link, #ble-group-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-adapter-queues summary, #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
@@ -1886,6 +1886,7 @@
               <div id="ble-activity" hidden></div>
               <div id="ble-connections" hidden></div>
             </dl>
+            <button type="button" id="ble-reported-link" aria-controls="paths-table" hidden></button>
             <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View device TX power</button>
             <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
@@ -3481,15 +3482,26 @@
     const selected = rows.filter(row => row.state === 'reported').length;
     const total = fmt.num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
     const selection = 'Home Assistant used reports from ' + fmt.num(selected) + ' of ' + total;
-    const summary = { selection, tx };
-    // Report each total only when all registrations supply that field.
-    if (rows.every(row => scanStates.has(row.scan_state))) {
+    // A complete registration list can still contain different capabilities.
+    // Keep individual readings reachable without inferring any missing flags.
+    const activity = rows.filter(row => scanStates.has(row.scan_state));
+    const known = rows.filter(scannerSlots);
+    const summary = { selection, tx, slots: known.length > 0 };
+    if (activity.length && activity.length < rows.length) {
+      summary.activityLink = 'View activity for ' + fmt.num(activity.length) + ' of ' + total;
+    }
+    if (activity.length === rows.length) {
       const scanning = rows.filter(row => row.scan_state === 'scanning').length;
-      summary.idle = scanning === 0;
+      summary.noneScanning = scanning === 0;
       if (scanning < rows.length) {
         summary.stopped = scanning ? fmt.num(scanning) + ' of ' + fmt.num(rows.length) + ' scanning at last check' : 'None scanning at last check';
       }
       const paused = rows.filter(row => row.scan_state === 'connecting').length;
+      if (summary.noneScanning && paused) {
+        summary.pause = paused === rows.length
+          ? (paused === 1 ? 'The scanner paused' : 'All scanners paused') + ' while connecting.'
+          : (paused === 1 ? 'One scanner' : fmt.num(paused) + ' scanners') + ' paused while connecting.';
+      }
       summary.activity = {
         value: fmt.num(scanning) + ' of ' + fmt.num(rows.length),
         note: paused ? fmt.num(paused) + ' paused while connecting' : '',
@@ -3497,7 +3509,6 @@
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
       const supported = rows.filter(row => row.connectable);
-      const known = supported.filter(scannerSlots);
       let note = supported.length ? 'Free slots aren’t shown.' : '';
       if (known.length) {
         const coverage = fmt.num(known.length) + ' of ' + fmt.num(supported.length);
@@ -3507,11 +3518,12 @@
           : supported.length === 1
             ? fmt.num(known[0].free_slots) + ' of ' + fmt.num(known[0].connection_slots) + ' slots free at last check.'
             : fmt.num(available) + ' of ' + fmt.num(supported.length) + ' had a free slot at last check.';
-        summary.slots = true;
       }
       summary.connections = {
         value: fmt.num(supported.length) + ' of ' + fmt.num(rows.length), note,
       };
+    } else if (known.length) {
+      summary.slotLink = 'View connection slots for ' + fmt.num(known.length) + ' of ' + total;
     }
     return summary;
   }
@@ -3605,17 +3617,19 @@
   function nearbySummary(fmt, data, model) {
     const wifi = model.wifi.length > 0;
     const bluetooth = Number.isFinite(model.bleCount);
-    const idle = bluetooth && model.scanners.idle;
+    const noneScanning = bluetooth && model.scanners.noneScanning;
+    const pause = model.scanners.pause;
+    const status = 'No Bluetooth scanning at last check';
     const period = rebuildingBluetooth(data.ble) ? 'since the last reset' : 'in the last minute';
-    if (!wifi && idle) {
-      if (model.bleCount === 0) return ['Bluetooth scanners idle at last check', 'No Bluetooth addresses seen ' + period + '.', 'quiet'];
-      return ['Recent Bluetooth reports', 'All scanners were idle at the last check. Saved reports stay visible until they expire.', 'quiet'];
+    if (!wifi && noneScanning) {
+      if (model.bleCount === 0) return [status, [pause, 'No Bluetooth addresses seen ' + period + '.'].filter(Boolean).join(' '), 'quiet'];
+      return ['Recent Bluetooth reports', (pause || 'No scans were in progress at the last check.') + ' Saved reports stay visible until they expire.', 'quiet'];
     }
-    const title = wifi && bluetooth && !idle ? 'Wi-Fi and Bluetooth' : wifi ? 'Wi-Fi' : 'Bluetooth';
-    if ((wifi && model.wifiCount === 0) || (bluetooth && !idle && model.bleCount === 0)) {
+    const title = wifi && bluetooth && !noneScanning ? 'Wi-Fi and Bluetooth' : wifi ? 'Wi-Fi' : 'Bluetooth';
+    if ((wifi && model.wifiCount === 0) || (bluetooth && !noneScanning && model.bleCount === 0)) {
       const counts = [];
       if (wifi) counts.push(wifiResultCount(fmt, model.wifiCount));
-      if (idle) counts.push('Bluetooth scanners idle at last check');
+      if (noneScanning) counts.push(status);
       else if (bluetooth) counts.push(addressCount(fmt, model.bleCount) + ' ' + period);
       return [title + ' counts', counts.join(' · '), 'quiet'];
     }
@@ -3623,8 +3637,10 @@
     if (wifi) notes.push(model.wifi.length > 1 || model.contributions.length > 1
       ? 'Wi-Fi results can include the same access point more than once.'
       : 'Wi-Fi uses saved results.');
-    if (idle) notes.push('Bluetooth scanners were idle at the last check.');
-    else if (bluetooth) notes.push('Bluetooth counts addresses seen ' + period + '.');
+    if (noneScanning) {
+      notes.push(status + '.');
+      if (pause) notes.push(pause);
+    } else if (bluetooth) notes.push('Bluetooth counts addresses seen ' + period + '.');
     return [title + ' activity', notes.join(' '), 'quiet'];
   }
 
@@ -3678,7 +3694,7 @@
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
-    if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
+    if (model.scanners.noneScanning) return ['No Bluetooth scanning at last check', model.scanners.pause || 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.queueOnly) return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
     if (model.radioDetails) return ['Wi-Fi adapter found', 'The driver listed individual radios without a channel list.', 'quiet'];
@@ -4673,6 +4689,9 @@
       this.$('ble-group-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-group');
       });
+      this.$('ble-reported-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('scanner-activity');
+      });
       this.$('ble-slots-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-slots');
       });
@@ -5394,7 +5413,7 @@
     }
 
     #readingFocusTarget(focused) {
-      if (['ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
+      if (['ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
@@ -5720,10 +5739,11 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const target = this.$(mesh || ['scanner-signal', 'scanner-stopped', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id) ? 'paths-table' : id);
+      const target = this.$(mesh || ['scanner-signal', 'scanner-stopped', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id) ? 'paths-table' : id);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-stopped' ? preferredReport(target, '[data-scanner-stopped]')
+        : id === 'scanner-activity' ? preferredReport(target, '[data-scanner-stopped]') ?? preferredReport(target, '[data-scanner-activity]')
         : id === 'scanner-tx' ? preferredReport(target, '[data-scanner-tx]')
         : id === 'scanner-group' ? preferredReport(target, '[data-scanner-group]')
         : id === 'scanner-slots' ? preferredReport(target, '[data-scanner-slots="free"]') ?? preferredReport(target, '[data-scanner-slots]')
@@ -5894,7 +5914,7 @@
         : model.radio.length ? ['View radio details', 'radio-table']
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
-        : model.scanners.idle ? ['View Bluetooth', 'ble-title']
+        : model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
         : model.queueOnly ? ['View adapter queues', 'wifi-adapter-queue-title']
         : model.radioDetails ? ['View Wi-Fi radios', 'wifi-hardware-title']
         : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
@@ -5966,7 +5986,10 @@
       this.#text('ble-group', group?.note || '');
       this.#text('ble-group-link', group?.partial ? 'View scanner details' : 'View this group');
       this.$('ble-tx-link').hidden = !scanners.tx;
+      this.$('ble-reported-link').hidden = !scanners.activityLink;
+      this.#text('ble-reported-link', scanners.activityLink || '');
       this.$('ble-slots-link').hidden = !scanners.slots;
+      this.#text('ble-slots-link', scanners.slotLink || 'View connection slots');
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
         ['ble-activity', 'Scanning at last check', scanners.activity],
@@ -7396,6 +7419,8 @@
           tr.className = 'scanner-row';
           if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
+          if (row.scope === 'ha' && row.source && ['reported', 'no_selected'].includes(row.state) &&
+              scanStates.has(row.scan_state)) tr.dataset.scannerActivity = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';

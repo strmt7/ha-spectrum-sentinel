@@ -4407,6 +4407,60 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "bluetooth-free-slots-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-mixed-scanners', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('ble-count-link').click();
+        requestAnimationFrame(() => {
+          const activity = get('ble-reported-link');
+          const slots = get('ble-slots-link');
+          activity.focus();
+          get('ble-title').scrollIntoView({block:'start'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          done(root.activeElement === activity && get('scanner-summary').hidden &&
+            get('ble-activity-link').hidden && [activity,slots].every(link => {
+              const box = link.getBoundingClientRect();
+              return link.innerText.includes('1 of 2 scanners') && box.height >= 44 &&
+                box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+                link.scrollWidth <= link.clientWidth + 1;
+            }));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Mixed Bluetooth scanner links clipped or showed totals")
+    (output / "bluetooth-mixed-scanners-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const table = root.getElementById('paths-table');
+      const paused = table.querySelector('[data-scanner-activity]');
+      const box = paused.querySelector('.scanner-details').getBoundingClientRect();
+      const bounds = table.getBoundingClientRect();
+      return root.activeElement === table && paused.textContent.includes('USB adapter') &&
+        paused.textContent.includes('Paused while connecting') &&
+        !paused.hasAttribute('data-scanner-slots') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Mixed scanner shortcut missed the paused USB adapter")
+    print(
+        "PASS: mixed Bluetooth scanner reports kept individual activity and slot links"
+    )
     print("PASS: Bluetooth slot shortcut opened the available scanner by keyboard")
     if not post(
         "/execute/async",

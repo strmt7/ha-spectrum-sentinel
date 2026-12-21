@@ -1449,7 +1449,12 @@ from the number that support connections. Each count requires complete
 data for that field. [Free connection slots](bluetooth-scanner-paths.md#bluetooth-connection-slots)
 come from a separate optional reading on each connectable scanner.
 The summary counts scanners with room only when all of them report
-capacity. Synthetic checks cover mixed adapters and proxies.
+capacity. With a complete scanner list, missing activity or connection
+flags leave shortcuts to the individual readings that are available.
+The phone test opens a paused USB scanner by keyboard while only a
+remote scanner reports free slots. The panel test checks filter recovery,
+loss of access and the difference between a connection pause and a missing
+activity flag.
 
 The Bluetooth chart draws a single line when every measured check has
 the same median and strongest signal. A gap stays empty. The selected

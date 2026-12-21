@@ -239,8 +239,11 @@ advertisements while all slots are in use.
 
 Each adapter or proxy has its own limit. A free slot doesn't guarantee
 that the scanner can reach your device. When only some scanners report
-counts, the summary shows how many supplied them. An incomplete list
-hides the summary and shortcut. Individual reports remain available.
+counts, the summary shows how many supplied them. With a complete list
+but missing connection flags, **View connection slots for 1 of 2 scanners**
+means one scanner supplied counts. You can still open that scanner's
+report. An incomplete list hides the summary and shortcut. Individual
+reports remain available.
 
 During the existing bounded Bluetooth check the integration reads
 [scanner diagnostics](https://contributors.home-assistant.io/core/integrations/bluetooth/)
@@ -306,15 +309,24 @@ TX and RSSI labels. Physical accuracy remains unqualified.
 The administrator's Overview separates two questions. Which scanners
 supplied the cached records Home Assistant selected? Which ones were
 scanning at the last check? The answers can differ even when both counts
-are the same. **Inspect scanner activity** opens the first scanner that
+are the same. **View scanner activity** opens a scanner that
 was not scanning. The signal shortcut still opens the scanner supplying
 the displayed reading. Both use the same snapshot.
 
-The shortcut appears only when the roster and activity fields are complete
+The Overview shortcut appears only when the roster and activity fields are complete
 and at least one scanner was not scanning. Missing selections alone never
 trigger it. After recovery, focus returns to the main inspection action
 if the disappearing shortcut had focus. A single check cannot establish a
 hardware fault. No action on this panel starts or restarts scanning.
+
+If every scanner is listed but only some report activity, open
+**Radio sources → Bluetooth nearby**. For example, **View activity for
+1 of 2 scanners** means one scanner reported its state. It could be
+scanning, paused while connecting or not scanning. The shortcut prefers
+a scanner that paused or stopped. Home Assistant can [receive advertisements
+without connection support](https://contributors.home-assistant.io/core/integrations/bluetooth/#connectable-and-non-connectable),
+so the scanner with a [free slot](https://esphome.io/components/bluetooth_proxy/)
+may be a different one.
 
 The [hosted browser test](../tests/sidebar_browser.py) uses Enter at 320 CSS
 pixels to inspect a USB scanner paused while connecting. A remote scanner
