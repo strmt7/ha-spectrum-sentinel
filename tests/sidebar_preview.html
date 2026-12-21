@@ -433,6 +433,14 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'ble-groups' && scenario.firstGroup) {
+        scoped.ble = {...data.ble,scanner_group:1};
+        const [scanner,,marker] = data.receiver_paths.rows;
+        scoped.receiver_paths = {version:1,rows:[
+          ...Array.from({length:16},(_,i) => ({...scanner,source:'BLE scanner '+(i+1),state:'no_selected',selected_age_s:undefined})),
+          marker,
+        ]};
+      }
       if (mode === 'wifi-eht') {
         scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
           {phy: 3, band: '6 GHz', low_khz: 5955000, high_khz: 7115000,

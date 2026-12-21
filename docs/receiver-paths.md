@@ -12,6 +12,16 @@ Search by name, reading or status. For example, `ZHA failed` finds
 reports with both words. Searching for `wifi` also finds “Wi-Fi”.
 The search skips help text and changing ages.
 
+To find **BLE scanner 1**, start with `scanner 1`. This skips scanner 17
+even when it has one free slot. Add another word, such as `scanner 1 USB`,
+to narrow the results. The number refers to the current Home Assistant
+session and can be reused after a scanner leaves.
+
+When [scanner groups](bluetooth-scanner-paths.md#scanner-groups) rotate,
+leave your search in place. It runs again on each update. An empty result
+in one group doesn’t tell you whether the scanner is online. If a number
+is missing across a full cycle, clear the filter to check the latest list.
+
 If you have several types of sources, choose one to narrow the list.
 The numbers beside the names show how many reports match your search
 in each group. Choose **All** to see matches across sources without

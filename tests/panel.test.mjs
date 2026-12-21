@@ -7403,6 +7403,67 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   assert.equal(root.querySelector('[data-scanner-tx]'),null);
 });
 
+test('numbered scanner searches follow the exact alias across rotating reports', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const scanner = n => ({...marker,source:'BLE scanner '+n,state:'reported',selected_age_s:2,
+    scanner_type:n === 1 ? 'usb' : 'remote',selected_dbm:-61,connectable:true,connection_slots:3,free_slots:1});
+  const first = Array.from({length:16},(_,i) => scanner(i+1));
+  const snapshot = {...empty,ble:{state:'fresh',count:1,scanners:18,scanner_group:2,scanner_groups:2},
+    receiver_paths:pathView(scanner(17),scanner(18),marker)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const search = get('path-filter');
+  const status = get('path-count');
+  const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden);
+  const type = value => {
+    search.value = value;
+    search.dispatchEvent(new dom.window.Event('input'));
+  };
+  await tick();
+  get('tab-sources').click();
+  search.focus();
+  const before = requests.length;
+  type('scanner 1');
+  assert.equal(visible().length,0);
+  assert.match(status.textContent,/next scanner group/);
+  assert.equal(requests.length,before);
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(...first,marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement,search);
+  assert.equal(search.value,'scanner 1');
+  assert.equal(visible().length,1);
+  assert.match(visible()[0].textContent,/USB adapter/);
+  assert.match(get('paths-note').textContent,/Bluetooth · Group 1 of 2/);
+  assert.doesNotMatch(status.textContent,/next scanner group/);
+  for (const query of ['BLE scanner 1','  Bluetooth   scanner  1 USB','scanner 1 -61']) {
+    type(query);
+    assert.equal(visible().length,1);
+    assert.match(visible()[0].textContent,/USB adapter/);
+  }
+  type('scanner 1 remote');
+  assert.equal(visible().length,0);
+  assert.doesNotMatch(status.textContent,/next scanner group/);
+  type('scanner 1');
+  get('paths-table').focus();
+  snapshot.ble.scanner_group = 2;
+  snapshot.receiver_paths = pathView(scanner(17),scanner(18),marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement,search);
+  assert.match(status.textContent,/next scanner group/);
+  type('scanner 129');
+  assert.doesNotMatch(status.textContent,/next scanner group/);
+  type('scanner 1');
+  snapshot.ble = {state:'fresh',count:1,scanners:18,scanner_identified:2,scanner_partial_group:1};
+  await timers.advance(1);
+  assert.doesNotMatch(status.textContent,/next scanner group/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(search.value,'');
+  assert.equal(status.textContent,'');
+});
+
 test('partial Bluetooth groups distinguish unavailable scanners from the current page', async t => {
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
   const row = {...marker,source:'BLE scanner 17',state:'reported',selected_age_s:2,scan_state:'scanning'};

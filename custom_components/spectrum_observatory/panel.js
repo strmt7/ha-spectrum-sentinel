@@ -1987,7 +1987,23 @@
     return table.querySelector(selector + ':not([hidden])') ?? table.querySelector(selector);
   }
 
-  function pathMatches(row, terms) {
+  function pathQuery(text) {
+    const terms = pathSearchText(text).split(/\s+/).filter(Boolean);
+    const start = ['bluetooth', 'ble'].includes(terms[0]) ? 1 : 0;
+    const number = terms[start + 1];
+    if (terms[start] !== 'scanner' || !/^[1-9]\d*$/.test(number)) return { terms };
+    return { terms, scanner: 'BLE scanner ' + number, number: Number(number), rest: terms.slice(start + 2) };
+  }
+
+  function pathMatches(row, query) {
+    let { terms } = query;
+    if (query.scanner && row.dataset.pathKind === 'ble_scanner') {
+      // A scanner number belongs to its label. Signal and slot values
+      // must never turn a different scanner into a match.
+      if (row.dataset.scannerAlias !== query.scanner) return false;
+      terms = query.rest;
+      if (!terms.length) return true;
+    }
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
       for (const node of cell.childNodes) {
@@ -3044,7 +3060,7 @@
     const note = partial
       ? count + '.' + (groups > 1 ? ' Showing ' + fmt.num(expected) + ' in group ' + fmt.num(number) + ' of ' + fmt.num(groups) + '.' : '')
       : label + ' · ' + count + '. The next check shows another group.';
-    return { label, count, note, partial };
+    return { label, count, note, partial, rotating: groups > 1 };
   }
 
   function scannerSummary(fmt, ble, paths) {
@@ -4107,6 +4123,7 @@
   class SpectrumPanel extends HTMLElement {
     #hass;
     #pathCounts = new Map();
+    #pathScannerGroup;
     #previousPathFilter;
     #radioOrigin;
     #fmt = new PanelFormat();
@@ -6808,14 +6825,18 @@
       }
       const selected = groups.querySelector(':checked').value;
       const kinds = pathGroups.get(selected);
-      const terms = pathSearchText(filter.value).split(/\s+/).filter(Boolean);
+      const query = pathQuery(filter.value);
+      const { terms } = query;
+      const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
+      let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
       const matches = terms.length ? new Map() : this.#pathCounts;
       let total = terms.length ? 0 : rows.length;
       // Count matches before narrowing by source so people can see where else to look.
       if (kinds || terms.length || resetScroll) {
         for (const row of rows) {
           const kind = row.dataset.pathKind;
-          const found = !terms.length || pathMatches(row, terms);
+          if (waitingForScanner && row.dataset.scannerAlias === query.scanner) waitingForScanner = false;
+          const found = !terms.length || pathMatches(row, query);
           if (terms.length && found) {
             matches.set(kind, (matches.get(kind) ?? 0) + 1);
             total++;
@@ -6848,11 +6869,14 @@
       if (groups.hidden && groups.contains(this.shadowRoot.activeElement)) filter.focus();
       this.$('path-tools').hidden = !rows.length;
       this.$('path-clear').hidden = !filter.value && !kinds;
-      this.#text('path-count', !rows.length ? '' : !total ? 'No reports match. Try a different search.'
+      this.#text('path-count', !rows.length ? ''
+        : !total && waitingForScanner ? 'No match in this group. Your search will check the next scanner group.'
+        : !total ? 'No reports match. Try a different search.'
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
       if (this.#previousPathFilter) notes.push('Press Escape in the table to restore your filter.');
+      if (rotating && (count || !waitingForScanner)) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
@@ -6927,6 +6951,7 @@
         if (row.kind === 'ha_signal') detail = validSignal ? this.#fmt.dbm(row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
+          if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
@@ -7001,6 +7026,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      this.#pathScannerGroup = group;
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();

@@ -1310,6 +1310,10 @@ locally. Its placement follows the [Carbon table guidance](https://www.carbondes
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+A search starting with `scanner 1` matches the whole Bluetooth scanner
+number. The 320-pixel keyboard exercise starts with scanners 17 and 18,
+then checks that scanner 1 appears alone after a group change, with
+the search and keyboard focus intact.
 If a shortcut clears the filter, **Restore previous filter** brings back
 the search and source type. The panel applies them to the latest reports.
 The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)

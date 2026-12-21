@@ -4216,6 +4216,77 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('ble-groups', true, scenario).shadowRoot;
+      const get = id => root.getElementById(id);
+      get('refresh').addEventListener('click', () => { scenario.firstGroup = true; }, {capture:true,once:true});
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          get('path-filter').focus();
+          done(root.activeElement === get('path-filter'));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Scanner search could not receive focus")
+    for key in "scanner 1":
+        press_key(post, key)
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const status = root.getElementById('path-count');
+      status.scrollIntoView({block:'center', behavior:'instant'});
+      return root.getElementById('paths-table').hidden &&
+        status.textContent.includes('next scanner group') &&
+        status.scrollWidth <= status.clientWidth + 1 &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Scanner 1 matched scanner 17 or the rotation notice clipped"
+        )
+    (output / "scanner-search-wait-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const rows = root.querySelectorAll('#coverage-rows tr:not([hidden])');
+        get('path-count').scrollIntoView({block:'center', behavior:'instant'});
+        done(root.activeElement === get('path-filter') && get('path-filter').value === 'scanner 1' &&
+          rows.length === 1 && rows[0].dataset.scannerAlias === 'BLE scanner 1' &&
+          get('paths-note').textContent.includes('Group 1 of 2') &&
+          !get('paths-table').hidden && get('paths-table').scrollWidth <= get('paths-table').clientWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Scanner search lost the query, focus or exact report after rotation"
+        )
+    (output / "scanner-search-match-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: scanner search followed the exact number through a group change")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
