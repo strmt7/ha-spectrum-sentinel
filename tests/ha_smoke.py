@@ -497,7 +497,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
-    async def stalled(_run, _counters, *, deadline, rotation):
+    async def stalled(_run, _counters, *, deadline, rotation, local_ids):
         reads.append("wifi")
         started.set()
         await release.wait()
@@ -1232,7 +1232,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
-    async def finish_during_update(_run, _counters, *, deadline, rotation):
+    async def finish_during_update(_run, _counters, *, deadline, rotation, local_ids):
         assert hass.config_entries.async_update_entry(
             entry, options={**initial, "use_local_wifi": False}
         )
@@ -1488,7 +1488,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
         if args == ("dev",):
             if step >= 6:
                 return "".join(
-                    f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{i}\n"
+                    f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{99 if i == 4 and step == 9 else i}\n"
                     for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
                 )
             return (
@@ -1527,13 +1527,17 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 assert list(rows) == expected
                 point = view["trends"][-1]
                 assert point["wifi"] == 4 and observer["count"] == 4
-                assert point.get("wifi_changed", False) is (step == 8)
+                assert point.get("wifi_changed", False) is (step in (8, 9)), step
                 assert "test" not in json.dumps(point)
                 if step == 8:
                     assert rows["test3"]["survey"][0]["busy_issue"] == "baseline"
                     assert rows["test1"]["survey"][0]["busy_pct"] == 25
                 if step == 9:
+                    # Same name, interface index and count, new wireless device.
                     assert rows["test3"]["survey"][0]["busy_pct"] == 25
+                    assert rows["test4"]["survey"][0]["busy_issue"] == "baseline"
+                    assert "0x99" not in json.dumps(view)
+                    assert set(point) == {"wifi", "ble", "at", "wifi_changed"}
                 assert sorted(calls) == sorted(list(rows) * 2)
                 assert "interface_total" not in runtime._local_wifi(
                     runtime.wifi_checked + observations.WIFI_STALE_S
@@ -1554,7 +1558,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 else:
                     assert survey["busy_pct"] == 25
     print(
-        "PASS: iw isolated a conflict, rotated six interfaces and marked a Wi-Fi history break"
+        "PASS: iw isolated a conflict, rotated six interfaces and detected same-name device replacement"
     )
 
 
@@ -2344,7 +2348,9 @@ async def run(config_dir):
                         link_started.set()
                         await link_release.wait()
 
-                    async def quick_cache(_run, _counters, *, deadline, rotation):
+                    async def quick_cache(
+                        _run, _counters, *, deadline, rotation, local_ids
+                    ):
                         return {
                             key: prior_wifi[key]
                             for key in ("state", "backend", "interfaces", "count")

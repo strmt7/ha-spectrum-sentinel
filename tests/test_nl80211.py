@@ -730,6 +730,41 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_identity_without_survey_never_enters_a_cache_report(self):
+        kernel = KernelFixture()
+        local_ids = {}
+        previous = {}
+
+        def dump(*args, **kwargs):
+            if args[1] == 50:
+                raise PermissionError
+            return kernel.dump(*args, **kwargs)
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            for identity in (2**40 + 1, 2**40 + 2, None):
+                kernel.wdev = identity
+                reading = await observations.read_wifi_cache(
+                    observations.run_iw, previous, local_ids=local_ids
+                )
+                self.assertEqual(reading["count"], 2)
+                self.assertEqual(
+                    local_ids, {"radio-8": (8, identity)} if identity else {}
+                )
+                self.assertFalse(previous)
+                if identity is not None:
+                    self.assertNotIn(str(identity), str(reading))
+                self.assertEqual(
+                    reading, await observations.read_wifi_cache(observations.run_iw)
+                )
+
     async def test_native_cache_rotates_in_pairs_and_restarts_absent_surveys(self):
         rotation = nl80211.InterfaceRotation()
         previous = {}

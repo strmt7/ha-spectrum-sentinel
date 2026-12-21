@@ -509,8 +509,16 @@ can change the total even when the nearby networks stay the same. In Nearby
 activity, the Wi-Fi line breaks when a source, reader or interface name
 contributing results changes, even if the total stays the same. The chart
 keeps both readings and leaves Bluetooth alone. History stores only an
-optional `wifi_changed` flag for this comparison. Reusing the same names
-can hide a hardware swap.
+optional `wifi_changed` flag for this comparison.
+
+On Home Assistant's own host, both readers also compare the interface
+index and wireless device ID when available. This catches a replacement
+even if Linux reuses the name and index. These are temporary identifiers
+from the [wireless subsystem](https://docs.kernel.org/driver-api/80211/cfg80211.html).
+They stay in memory and never enter the chart or relay report. The check
+works even if the driver provides no survey. Reused identifiers, incomplete
+driver data and same-name replacements on remote collectors can still hide
+a swap.
 
 When a cache report contains four interfaces and more were listed, its
 optional `interface_total` counts all distinct candidate names or indices,

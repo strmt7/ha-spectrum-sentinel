@@ -201,10 +201,14 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             if args == ("dev",):
                 return "Interface test0\n ifindex 4\n wdev 0x7"
             clock.return_value = 50
-            return ""
+            return "BSS fixture(on test0)\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
 
+        local_ids = {"old": (1, 2)}
         with patch.object(observations, "monotonic", return_value=10) as clock:
-            result = await observations.read_wifi_cache(run, previous)
+            result = await observations.read_wifi_cache(
+                run, previous, local_ids=local_ids
+            )
+        self.assertEqual(local_ids, {})
         self.assertEqual(calls, [("dev",), ("dev", "test0", "scan", "dump")])
         self.assertFalse(previous)
         self.assertEqual(result["state"], "unavailable")

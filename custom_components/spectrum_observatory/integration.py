@@ -99,6 +99,7 @@ class Runtime:
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
         self.survey_counters = {}
         self._cache_rotation = InterfaceRotation()
+        self._wifi_ids = {}
         self._wifi_contributors = None
         self.ble = BluetoothCache(enabled=bool(self.options.get(BLE)))
         self._trend_epoch = self.wifi_epoch
@@ -287,17 +288,21 @@ class Runtime:
             if epoch != self.wifi_epoch:
                 self.survey_counters.clear()
                 self._cache_rotation.interrupt()
+            # Keep the current report and its IDs together during overlapping ticks.
+            local_ids = {}
             try:
                 cache = await read_wifi_cache(
                     run_iw,
                     self.survey_counters,
                     deadline=started + WIFI_STALE_S,
                     rotation=self._cache_rotation,
+                    local_ids=local_ids,
                 )
             finally:
                 self._wifi_pending = False
             if not self.active:
                 return
+            self._wifi_ids = local_ids
             self.wifi = {
                 "id": "Home Assistant",
                 **cache,
@@ -350,7 +355,12 @@ class Runtime:
         if wifi is not None:
             # Keep only the last set locally. History exposes a break, never aliases.
             contributors = frozenset(
-                (source["id"], source.get("backend"), iface["name"])
+                (
+                    source["id"],
+                    source.get("backend"),
+                    iface["name"],
+                    self._wifi_ids.get(iface["name"]) if source is self.wifi else None,
+                )
                 for source in (
                     self._local_wifi(steady),
                     *self.remote_wifi.summary(steady),

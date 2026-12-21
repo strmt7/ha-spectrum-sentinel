@@ -6,7 +6,7 @@ import re
 import sys
 from bisect import bisect_left
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import blake2b
 from heapq import heappush, heappushpop
 from math import floor, inf, nextafter
@@ -395,6 +395,7 @@ class _CacheWindow:
 
     offset: int
     following: int | None = None
+    contributors: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 async def _read_native_cache(previous, *, deadline=None, window=None):
@@ -422,6 +423,8 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
             else "waiting"
         )
         key = (snap.index, snap.wdev)
+        if window is not None and channels and snap.wdev is not None:
+            window.contributors[name] = key
         survey, counts = (
             _survey_reading(
                 snap.survey, old.get(key), identity_known=snap.wdev is not None
@@ -507,8 +510,12 @@ def _iw_identifier(key: str, value: str) -> int | None:
     return None
 
 
-async def read_wifi_cache(run, previous=None, *, deadline=None, rotation=None):
-    """Commit survey baselines only for a complete, current cache check."""
+async def read_wifi_cache(
+    run, previous=None, *, deadline=None, rotation=None, local_ids=None
+):
+    """Keep local contributor IDs out of the report, even when survey data is absent."""
+    if local_ids is not None:
+        local_ids.clear()
     if deadline is None:
         deadline = monotonic() + WIFI_STALE_S
     epoch = observation_clock.suspend_epoch()
@@ -549,6 +556,8 @@ async def read_wifi_cache(run, previous=None, *, deadline=None, rotation=None):
         )
     if previous is not None:
         previous.update(staged)
+    if local_ids is not None:
+        local_ids.update(window.contributors)
     return reading
 
 
@@ -602,6 +611,8 @@ async def _read_iw_cache(run, previous, window):
         ):
             issue = "imprecise_frequency"
             survey, point = [], None
+        if channels and identity is not None:
+            window.contributors[name] = identity[1:]
         if point is not None and identity is not None:
             previous[identity] = point
         return _interface_result(name, state, channels, survey, issue)
