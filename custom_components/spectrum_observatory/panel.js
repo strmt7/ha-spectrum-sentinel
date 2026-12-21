@@ -1289,7 +1289,7 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
@@ -1722,6 +1722,11 @@
           <section id="wifi-queue" class="channel-plot" aria-labelledby="wifi-queue-title" hidden>
             <h3 id="wifi-queue-title">Transmit queue</h3>
             <div id="wifi-queue-readings"></div>
+            <details id="wifi-queue-more" hidden>
+              <summary>More queue counters</summary>
+              <dl id="wifi-queue-extra"></dl>
+              <p class="muted subtle" id="wifi-queue-hint"></p>
+            </details>
             <p class="muted subtle" id="wifi-queue-note" hidden></p>
           </section>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
@@ -2564,7 +2569,10 @@
   const queueGauges = [['backlog_packets', 'Packets waiting'], ['backlog_bytes', 'Bytes waiting']];
   const queueChanges = [
     ['dequeued_packets', 'Packets leaving queue'], ['dequeued_bytes', 'Bytes leaving queue'],
-    ['drops', 'Packets dropped'], ['overlimit', 'Queue overflow drops'],
+    ['drops', 'Packets dropped'],
+  ];
+  const queueExtras = [
+    ['overlimit', 'Queue overflow drops'],
     ['ecn_marks', 'Congestion marks'], ['flows', 'New flows'], ['collisions', 'Flow hash collisions'],
   ];
   function transmitQueue(observer) {
@@ -2575,11 +2583,17 @@
       .map(([key, label]) => [label, stats[key]]);
     const waiting = readings(queueGauges);
     const changes = readings(queueChanges);
-    const size = waiting.length + changes.length;
-    if (!size || Object.keys(stats).length !== size + Number(Boolean(changes.length)) ||
-        ![...waiting, ...changes].every(([, value]) => boundedInt(value, 0, 0xffffffff))) return;
-    if (changes.length && !boundedInt(stats.elapsed_ms, 1, 39999)) return;
-    return { waiting, changes, elapsed: stats.elapsed_ms };
+    const extra = readings(queueExtras);
+    const interval = changes.length + extra.length > 0;
+    const rows = [...waiting, ...changes, ...extra];
+    if (!rows.length || Object.keys(stats).length !== rows.length + Number(interval) ||
+        !rows.every(([, value]) => boundedInt(value, 0, 0xffffffff))) return;
+    if (interval && !boundedInt(stats.elapsed_ms, 1, 39999)) return;
+    const hints = [];
+    if ('overlimit' in stats && 'drops' in stats) hints.push('Drop counts can overlap. Don’t add them together.');
+    if ('ecn_marks' in stats) hints.push('A congestion mark asks the sender to slow down.');
+    if ('collisions' in stats) hints.push('A hash collision means two flows mapped to the same queue bucket. It doesn’t indicate radio interference.');
+    return { waiting, changes, extra, hint: hints.join(' '), elapsed: stats.elapsed_ms };
   }
 
   function radioTiming(observer) {
@@ -4386,6 +4400,7 @@
         this.#sweepBand = '';
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
+        this.$('wifi-queue-more').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
         this.#lastSource = undefined;
@@ -4777,6 +4792,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
@@ -5459,27 +5475,35 @@
       this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
     }
 
-    #wifiQueue(queue) {
+    #wifiQueue(observed) {
+      const queue = observed?.queue;
       this.$('wifi-queue').hidden = !queue;
       const body = this.$('wifi-queue-readings');
-      body.replaceChildren();
+      const more = this.$('wifi-queue-more');
+      const key = queue ? wifiInterfaceKey(observed) : '';
+      if (key !== more.dataset.source || !queue?.extra.length) more.open = false;
+      more.dataset.source = key;
+      more.hidden = !queue?.extra.length;
+      const rows = readings => readings.map(([label, value]) => {
+        const row = element('div', '');
+        row.append(element('dt', label), element('dd', this.#fmt.num(value)));
+        return row;
+      });
       const group = (title, readings) => {
+        body.append(element('h4', title));
         if (!readings.length) return;
         const list = element('dl', '');
-        for (const [label, value] of readings) {
-          const row = element('div', '');
-          row.append(element('dt', label), element('dd', this.#fmt.num(value)));
-          list.append(row);
-        }
-        body.append(element('h4', title), list);
+        list.append(...rows(readings));
+        body.append(list);
       };
-      if (queue) {
-        group('At last check', queue.waiting);
-        if (queue.changes.length) group('Between checks · ' + wifiDuration(this.#fmt, queue.elapsed), queue.changes);
-      }
+      body.replaceChildren();
+      if (queue?.waiting.length) group('At last check', queue.waiting);
+      if (queue?.elapsed) group('Between checks · ' + wifiDuration(this.#fmt, queue.elapsed), queue.changes);
+      this.$('wifi-queue-extra').replaceChildren(...rows(queue?.extra ?? []));
+      this.#text('wifi-queue-hint', queue?.hint ?? '');
+      this.$('wifi-queue-hint').hidden = !queue?.hint;
       this.$('wifi-queue-note').hidden = !queue?.changes.length;
-      this.#text('wifi-queue-note', queue?.changes.length
-        ? 'Leaving the queue doesn’t guarantee delivery. A drop here can happen before a packet reaches the radio.' : '');
+      this.#text('wifi-queue-note', queue?.changes.length ? 'Leaving the queue doesn’t guarantee delivery.' : '');
     }
 
     #wifiTiming(id, reading) {
@@ -5652,7 +5676,7 @@
       this.#wifiSurvey(observed);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);
-      this.#wifiQueue(observed?.queue);
+      this.#wifiQueue(observed);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);

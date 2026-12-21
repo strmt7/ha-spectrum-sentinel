@@ -469,7 +469,9 @@ shows changes over the displayed interval. A queue can be empty now
 even if it dropped packets earlier.
 
 A packet leaving the queue may still fail to reach the receiver.
-Overflow drops and other drop counters can overlap, so don't add them.
+Open **More queue counters** for overflow drops, congestion marks and
+flow statistics when available. Overflow drops and other drop counters
+can overlap, so don't add them.
 Congestion marks indicate that packets were marked to signal congestion.
 Flow hash collisions happen when the queue assigns traffic flows to the
 same bucket. They tell you nothing about signals colliding over the air.

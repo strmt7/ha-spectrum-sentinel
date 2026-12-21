@@ -653,7 +653,8 @@ continue. No additional device request is needed.
 **Transmit queues.** [The interface view](observation-continuity.md#wi-fi-transmit-queues)
 separates the current backlog from counter changes between checks.
 Local and relayed native reports use the same fields. Tests cover gaps,
-resets, replacement, partial reports, Core and the narrow phone view.
+resets, replacement, partial reports, Core and keyboard access to extra
+counters on a narrow phone.
 Physical driver coverage and counter accuracy remain unverified.
 
 **Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)

@@ -3753,9 +3753,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         requestAnimationFrame(() => {
           const box = get('wifi-queue');
           box.scrollIntoView({block:'center', behavior:'instant'});
-          const values = [...box.querySelectorAll('dd')];
-          done(!box.hidden && box.getBoundingClientRect().height > 0 &&
-            box.querySelectorAll('h4').length === 2 && values.length === 9 &&
+          const values = [...get('wifi-queue-readings').querySelectorAll('dd')];
+          const more = get('wifi-queue-more');
+          more.querySelector('summary').focus();
+          done(!more.open && !more.hidden && !box.hidden && box.getBoundingClientRect().height > 0 &&
+            box.querySelectorAll('h4').length === 2 && values.length === 5 &&
             values[3].textContent.replace(/[^0-9]/g, '') === '4294967295' &&
             values.every(value => {
               const label = value.previousElementSibling.getBoundingClientRect();
@@ -3772,6 +3774,33 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "Wi-Fi transmit queue groups or numbers overlap on a phone"
         )
     (output / "wifi-queue-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const more = root.getElementById('wifi-queue-more');
+      const box = root.getElementById('wifi-queue');
+      box.scrollIntoView({block:'center', behavior:'instant'});
+      const values = [...more.querySelectorAll('dd')];
+      return more.open && root.activeElement === more.querySelector('summary') &&
+        values.length === 4 && values.every(value => {
+          const label = value.previousElementSibling.getBoundingClientRect();
+          const rect = value.getBoundingClientRect();
+          return rect.width > 0 && rect.right <= innerWidth &&
+            (rect.top >= label.bottom || rect.left >= label.right);
+        }) && box.scrollWidth <= box.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Extra transmit queue counters overlapped or did not open by keyboard"
+        )
+    (output / "wifi-queue-expanded-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     print("PASS: transmit queue backlog and interval counts fit on a narrow phone")
     result = post(
         "/execute/async",

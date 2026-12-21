@@ -3023,12 +3023,27 @@ test('transmit queues separate waiting packets from changes and clear on expiry'
   assert.equal(get('wifi-select').selectedOptions[0].text,'radio-2 · Queue');
   assert.equal(requests.length,before);
   assert.deepEqual([...body.querySelectorAll('h4')].map(e => e.textContent),['At last check','Between checks · 1.25 s']);
-  assert.deepEqual([...body.querySelectorAll('dd')].map(e => e.textContent),['0','0','15','4','1']);
+  assert.deepEqual([...body.querySelectorAll('dd')].map(e => e.textContent),['0','0','15','4']);
+  const more = get('wifi-queue-more');
+  const summary = more.querySelector('summary');
+  assert.ok(!more.hidden && !more.open);
+  assert.equal(get('wifi-queue-extra').textContent,'Queue overflow drops1');
+  assert.match(get('wifi-queue-hint').textContent,/overlap/);
+  summary.focus();
+  summary.click();
+  iface.tx_queue.overlimit = 2;
+  await timers.advance(1);
+  assert.ok(more.open);
+  assert.equal(root.activeElement,summary);
+  assert.equal(get('wifi-queue-extra').textContent,'Queue overflow drops2');
   assert.match(get('wifi-queue-note').textContent,/delivery/);
   iface.tx_queue = {backlog_packets:0};
   await timers.advance(1);
   assert.equal(body.textContent,'At last checkPackets waiting0');
   assert.ok(get('wifi-queue-note').hidden);
+  assert.ok(more.hidden && !more.open);
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.equal(get('wifi-queue-extra').textContent,'');
   for (const bad of [{drops:2},{elapsed_ms:0,drops:1},{elapsed_ms:40000,drops:1},{backlog_packets:-1},
       {backlog_bytes:true},{elapsed_ms:1},{backlog_bytes:2**32},{backlog_packets:1,unknown:3},null]) {
     iface.tx_queue = bad;
