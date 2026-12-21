@@ -342,6 +342,114 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual(cache.scanner_paths(106)[1]["selected_age_s"], 7)
         self.assertEqual(cache.scanner_paths(106)[1]["source"], "BLE scanner 2")
 
+    def test_scanner_groups_keep_aliases_and_signal_across_reordering(self):
+        cache = BluetoothCache(enabled=True)
+        calls = []
+        roster = [
+            SimpleNamespace(
+                source=f"private-{i}",
+                connectable=True,
+                get_allocations=lambda i=i: (
+                    calls.append(i) or SimpleNamespace(slots=64, free=i)
+                ),
+            )
+            for i in range(33)
+        ]
+        for now, group in [(100, 1), (110, 2), (120, 3), (130, 1)]:
+            calls.clear()
+            cache.record(
+                [SimpleNamespace(time=now - 1, rssi=-50, source=roster[-1].source)],
+                scanners=len(roster),
+                at=now + 1000,
+                steady=now,
+                scanner_inventory=roster if now % 20 == 0 else roster[::-1],
+            )
+            report = cache.snapshot(now)
+            self.assertEqual(
+                (report["scanner_group"], report["scanner_groups"], report["count"]),
+                (group, 3, 1),
+            )
+            rows = cache.scanner_paths(now)
+            expected = list(range(33))[(group - 1) * 16 : group * 16]
+            self.assertEqual(calls, expected)
+            self.assertEqual(
+                [(r["source"], r["free_slots"], r["state"]) for r in rows[:-1]],
+                [
+                    (
+                        f"BLE scanner {i + 1}",
+                        i,
+                        "reported" if i == 32 else "no_selected",
+                    )
+                    for i in expected
+                ],
+            )
+            self.assertEqual((rows[-1]["source"], rows[-1]["state"]), (None, "partial"))
+        points = cache.signal_history(130)
+        self.assertEqual(len(points), 3)
+        self.assertFalse(any(p.get("scanner_changed") for p in points))
+        self.assertNotIn("private-", repr(vars(cache)))
+        self.assertNotIn("scanner_group", cache.snapshot(170))
+
+    def test_group_replacement_rejects_old_selection(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=str(i)) for i in range(17)]
+        for now in [100, 110, 120, 130]:
+            if now == 110:
+                roster[-1] = SimpleNamespace(source="replacement")
+            cache.record(
+                [
+                    SimpleNamespace(
+                        time=99 if now <= 110 else now - 1,
+                        rssi=-55,
+                        source=roster[-1].source,
+                    )
+                ],
+                scanners=17,
+                at=now + 1000,
+                steady=now,
+                scanner_inventory=roster,
+            )
+            if now in (110, 130):
+                row, marker = cache.scanner_paths(now)
+                self.assertEqual(row["source"], "BLE scanner 17")
+                self.assertEqual(
+                    row["state"], "no_selected" if now == 110 else "reported"
+                )
+                self.assertEqual(marker["state"], "partial")
+
+    def test_scanner_group_limits_and_ambiguous_lists(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=str(i)) for i in range(129)]
+        for group in range(1, 9):
+            cache.record(
+                [],
+                scanners=128,
+                at=1000 + group,
+                steady=group,
+                scanner_inventory=roster[:128],
+            )
+            self.assertEqual(cache.snapshot(group)["scanner_group"], group)
+            self.assertEqual(
+                cache.scanner_paths(group)[-2]["source"], f"BLE scanner {group * 16}"
+            )
+        for now, (items, count) in enumerate(
+            [
+                (roster, 129),
+                (iter(roster), 128),
+                (roster[:18], 17),
+                (roster[:16] + roster[:1], 17),
+            ],
+            10,
+        ):
+            cache.record(
+                [], scanners=count, at=1000 + now, steady=now, scanner_inventory=items
+            )
+            self.assertNotIn("scanner_group", cache.snapshot(now))
+            rows = cache.scanner_paths(now)
+            self.assertLessEqual(len(rows), 17)
+            self.assertEqual(rows[-1]["state"], "partial")
+        self.assertNotIn("BLE scanner 1", [row["source"] for row in rows])
+
     def test_partial_rosters_reserve_aliases_until_confirmed_removal(self):
         cache = BluetoothCache(enabled=True)
         a, b, c, d = [SimpleNamespace(source=f"private-{i}") for i in range(4)]

@@ -29,22 +29,35 @@ can differ from the mode at check time. The newest record must be at most 60 sec
 use elapsed monotonic time, consistent with the timestamp Home Assistant
 converts to wall time for its own Bluetooth WebSocket.[4]
 
-The existing Bluetooth poll processes up to 16 scanners and 2,048 cached
-records, with one extra item from each iterator to recognize truncation. That
-bounds our work, not Home Assistant's allocation for its scanner list. It
-does not traverse individual scanner device caches or subscribe to
-advertisements. The integration keeps bounded, runtime-only aliases. It exports
-no scanner or advertiser addresses, names, payloads, or private identifiers.
-A complete roster check can confirm removal. An incomplete roster hides
-omitted rows without treating them as removals. A retained cache entry from
-before the last complete roster check does not count for a newly listed
-scanner. Aliases can be reused after confirmed removal and do not identify
-hardware across sessions.
+## Scanner groups
 
-During a partial check, missing aliases remain reserved. If all 16 slots
-are reserved, newly observed scanners can remain unnamed until a complete
-check. Duplicate source entries cannot claim a record. If one adapter cannot
-supply optional mode or type information, the other readings stay visible.
+With 17 to 128 registered scanners, **View this group** opens the reports
+for up to 16 scanners. Each scheduled check moves to the next group. A
+stable list of 17 takes two checks to cover, even if Home Assistant changes
+the order. The Bluetooth address count still uses the shared cache. The
+panel leaves out totals for scan activity and connection slots while only
+one group is visible.
+
+Grouping requires a list or tuple of unique, usable sources that agrees
+with Home Assistant's scanner count. The integration checks identities
+across that list, but reads optional details for at most 16 scanners per
+poll. Larger lists, mismatched counts and streams keep the 16-scanner
+limit with one extra item to detect truncation. An incomplete list can
+leave scanners out of view. A duplicate within the checked identities
+cannot claim a reading. Missing optional fields affect only that scanner.
+
+The poll processes up to 2,048 cached records and checks for one more.
+These limits apply to the integration's work. Home Assistant builds its
+own list. The integration never walks individual scanner device caches or
+subscribes to advertisements. It exports no scanner or advertiser
+addresses, names, payloads or private identifiers.
+
+Only a complete list can confirm removal. Missing scanners keep their
+anonymous numbers during an incomplete check, which can leave new scanners
+unnamed. Numbers can be reused after confirmed removal and across restarts.
+A new scanner cannot claim a record from before the last complete check.
+A change of group alone does not break the signal chart.
+
 The administrator overview summarizes how many registered scanners supplied
 selected records only when attribution is complete. A missing selection
 does not measure reception quality. See the [compatibility matrix](evidence/device-compatibility/README.md#what-changed-in-this-repository).

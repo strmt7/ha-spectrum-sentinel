@@ -1006,6 +1006,28 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 print(
                     "PASS: Bluetooth scanner handoff split signal history and preserved the address count"
                 )
+            extra_ids = []
+            for i in range(17 - len(bluetooth.async_current_scanners(hass))):
+                ident = f"02:00:00:00:03:{i:02X}"
+                extra_ids.append(ident)
+                proxy = BaseHaRemoteScanner(
+                    ident, ident, current_mode=BluetoothScanningMode.PASSIVE
+                )
+                registrations.append(manager.async_register_scanner(proxy))
+            seen = set()
+            for group, size in [(1, 16), (2, 1)]:
+                runtime._read_bluetooth_cache()
+                snap = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert (
+                    snap["ble"]["scanner_group"],
+                    snap["ble"]["scanner_groups"],
+                ) == (group, 2)
+                labels = {row["source"] for row in scanner_rows(snap) if row["source"]}
+                assert len(labels) == size and seen.isdisjoint(labels)
+                seen.update(labels)
+                assert all(ident not in json.dumps(snap) for ident in extra_ids)
+            assert len(seen) == 17
+            print("PASS: Bluetooth scanner groups covered 17 registrations")
     finally:
         while registrations:
             registrations.pop()()

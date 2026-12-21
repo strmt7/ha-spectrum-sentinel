@@ -1378,6 +1378,10 @@ The [Core exercise](../tests/ha_smoke.py) repeats a report and sends the
 same name and payload under a second address. It checks the sensor, the
 sidebar count and the absence of both addresses in the response.
 
+For 17 to 128 unique registrations, [scanner groups](bluetooth-scanner-paths.md#scanner-groups)
+rotate through up to 16 detailed reports per scheduled check. The Core
+exercise checks coverage of 17 synthetic registrations over two checks.
+
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete
 data for that field. [Free connection slots](bluetooth-scanner-paths.md#bluetooth-connection-slots)

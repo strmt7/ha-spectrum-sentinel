@@ -4064,6 +4064,51 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-groups', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('ble-count-link').click();
+        requestAnimationFrame(() => {
+          const link = get('ble-group-link');
+          link.focus();
+          link.scrollIntoView({block:'center', behavior:'instant'});
+          const rect = link.getBoundingClientRect();
+          done(root.activeElement === link && rect.height >= 44 && rect.left >= 0 &&
+            rect.right <= innerWidth && link.scrollWidth <= link.clientWidth + 1 &&
+            get('ble-group').textContent.includes('Group 2 of 2') &&
+            get('ble-group').scrollWidth <= get('ble-group').clientWidth + 1 &&
+            get('scanner-summary').hidden);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth group summary or link clipped on a phone")
+    (output / "bluetooth-groups-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const table = root.getElementById('paths-table');
+      const scanner = root.querySelector('[data-scanner-group]');
+      return root.activeElement === table && scanner.textContent.includes('BLE scanner 17') &&
+        table.scrollWidth <= table.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth group link missed the scanner")
+    print("PASS: Bluetooth scanner group opened by keyboard on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

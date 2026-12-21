@@ -7327,6 +7327,48 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
 });
 
+test('Bluetooth groups show only current scanners and never extrapolate totals', async t => {
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 17',state:'reported',scan_state:'scanning',connectable:true};
+  const ble = {state:'fresh',count:1,scanners:17,scanner_group:2,scanner_groups:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root,requests} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async (changes,...rows) => {
+    snapshot.ble = {...ble,...changes};
+    snapshot.receiver_paths = pathView(...rows);
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.equal(get('ble-selection').textContent,'Showing 1 of 17 scanners');
+  get('ble-count-link').click();
+  const link = get('ble-group-link');
+  assert.match(get('ble-group').textContent,/Group 2 of 2/);
+  assert.ok(get('scanner-summary').hidden);
+  assert.equal(link.hidden,false);
+  const before = requests.length;
+  link.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.match(get('coverage-rows').textContent,/BLE scanner 17.*Group 2 of 2/s);
+  const first = Array.from({length:16},(_,i) => ({...row,source:'BLE scanner '+(i+1)}));
+  await refresh({scanner_group:1},...first,marker);
+  assert.equal(get('ble-selection').textContent,'Showing 16 of 17 scanners');
+  assert.ok(get('scanner-summary').hidden);
+  await refresh({scanner_group:1},...Array(16).fill(row),marker);
+  assert.ok(link.hidden);
+  await refresh({},row);
+  assert.ok(link.hidden);
+  await refresh({scanner_groups:3},row,marker);
+  assert.ok(link.hidden);
+  await refresh({},row,marker);
+  assert.equal(link.hidden,false);
+  await refresh({state:'stale'},row,marker);
+  assert.ok(link.hidden);
+  assert.equal(get('ble-group').textContent,'');
+});
+
 test('Bluetooth slot counts stay with the scanner and never imply shared capacity', async t => {
   const full = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',source:'BLE scanner 1',
     connectable:true,connection_slots:3,free_slots:0};

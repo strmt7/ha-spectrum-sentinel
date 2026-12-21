@@ -28,6 +28,7 @@ BLE_INTERVAL_MAX_S = 20
 _COMPLETE_BLE = ("fresh", "waiting")
 MAX_BLE_RECORDS = 2048
 MAX_BLE_SCANNERS = 16
+MAX_BLE_ROSTER = 128
 MAX_INTERFACES = nl80211.MAX_INTERFACES
 WIFI_BACKENDS = ("iw", "nl80211")
 _COMMON_SURVEY_ISSUES = frozenset({"timeout", "unavailable", "no_reading"})
@@ -967,7 +968,7 @@ class _ScannerStatus:
 class _Scanner:
     slot: int
     after: float | None
-    status: _ScannerStatus
+    status: _ScannerStatus | None
 
 
 def valid_cached_tx(value):
@@ -1124,7 +1125,7 @@ def _summarize_bluetooth(
             interval_sources.add(
                 source if scanner is not None or roster_incomplete else None
             )
-        if scanner is not None:
+        if scanner is not None and scanner.status is not None:
             if source in latest:
                 latest[source].include(seen, signal, info)
             else:
@@ -1227,6 +1228,21 @@ def _scan_state(scanner):
     return "scanning" if scanning else "not_scanning"
 
 
+def _scanner_status(scanner):
+    """Read optional diagnostics only for this check's group."""
+    connectable = _scanner_flag(scanner, "connectable")
+    return _ScannerStatus(
+        mode=_scanner_field(scanner, "current_mode", BLE_SCAN_MODES),
+        requested_mode=_scanner_field(scanner, "requested_mode", BLE_SCAN_MODES),
+        scanner_type=_scanner_field(
+            scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
+        ),
+        connectable=connectable,
+        slots=_scanner_slots(scanner) if connectable else None,
+        scan_state=_scan_state(scanner),
+    )
+
+
 class BluetoothCache:
     """Keep an aggregate and anonymous scanner diagnostics, never scanner objects."""
 
@@ -1243,6 +1259,7 @@ class BluetoothCache:
         self._history = deque(maxlen=BLE_HISTORY_ROWS)
         self._signal_sources = None
         self._roster_checked: float | None = None
+        self._next_group = 0
         self._aliases: dict[bytes, tuple[int, float | None]] = {}
         self._scanners: list[tuple[_Scanner, _Selection | None]] = []
         self._scanner_state: str | None = None
@@ -1257,11 +1274,21 @@ class BluetoothCache:
         return blake2b(source.encode(), key=self._alias_key, digest_size=16).digest()
 
     def _inventory(self, inventory, scanners, steady):
+        # Home Assistant supplies a materialized list. Only extend the identity
+        # pass for a bounded list whose length agrees with the separate count.
+        rotate = (
+            type(inventory) in (list, tuple)
+            and MAX_BLE_SCANNERS < len(inventory) == scanners <= MAX_BLE_ROSTER
+        )
+        limit = len(inventory) if rotate else MAX_BLE_SCANNERS
+        if rotate:
+            inventory = tuple(inventory)
         candidates = {}
+        statuses = {}
         seen = set()
         partial = False
         for index, scanner in enumerate(inventory):
-            if index >= MAX_BLE_SCANNERS:
+            if index >= limit:
                 partial = True
                 break
             source = _scanner_source(scanner)
@@ -1269,55 +1296,58 @@ class BluetoothCache:
                 partial = True
                 continue
             if source in seen:
-                # A selected record cannot distinguish duplicate registrations.
                 candidates.pop(source, None)
                 partial = True
                 continue
             seen.add(source)
-            mode = _scanner_field(scanner, "current_mode", BLE_SCAN_MODES)
-            kind = _scanner_field(
-                scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
-            )
-            connectable = _scanner_flag(scanner, "connectable")
-            candidates[source] = (
-                self._source_key(source),
-                _ScannerStatus(
-                    mode=mode,
-                    requested_mode=_scanner_field(
-                        scanner, "requested_mode", BLE_SCAN_MODES
-                    ),
-                    scanner_type=kind,
-                    connectable=connectable,
-                    slots=_scanner_slots(scanner) if connectable else None,
-                    scan_state=_scan_state(scanner),
-                ),
-            )
+            candidates[source] = (self._source_key(source), index)
+            if not rotate:
+                # A streaming provider can reuse its object on the next step.
+                statuses[source] = _scanner_status(scanner)
 
         partial = partial or len(candidates) != scanners
-        # A partial roster cannot release absent aliases. Reserve them even
-        # when doing so leaves no room to identify a newly observed proxy.
+        # Never release missing aliases on an incomplete roster.
         keys = {key for key, _ in candidates.values()}
         aliases = {
             key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
         occupied = {slot for slot, _ in aliases.values()}
-        slots = iter(
-            slot for slot in range(1, MAX_BLE_SCANNERS + 1) if slot not in occupied
-        )
-        registered = {}
-        for source, (key, status) in candidates.items():
+        capacity = MAX_BLE_SCANNERS if partial else limit
+        slots = iter(slot for slot in range(1, capacity + 1) if slot not in occupied)
+        members = {}
+        for source, (key, index) in candidates.items():
             if key not in aliases:
                 slot = next(slots, None)
                 if slot is None:
                     continue
                 aliases[key] = (slot, self._roster_checked)
             slot, after = aliases[key]
-            registered[source] = _Scanner(slot, after, status)
+            members[source] = (slot, after, index)
+
+        group = None
+        if rotate:
+            # Sort by anonymous slot, not the manager's enumeration order.
+            ordered = sorted(members, key=lambda source: members[source][0])
+            start = 0
+            if not partial:
+                groups = (len(ordered) + MAX_BLE_SCANNERS - 1) // MAX_BLE_SCANNERS
+                number = self._next_group % groups
+                start = number * MAX_BLE_SCANNERS
+                group = (number + 1, groups)
+            for source in ordered[start : start + MAX_BLE_SCANNERS]:
+                statuses[source] = _scanner_status(inventory[members[source][2]])
+
+        # Off-page identities still participate in signal continuity and
+        # replacement checks, without retaining any scanner object.
+        registered = {
+            source: _Scanner(slot, after, statuses.get(source))
+            for source, (slot, after, _) in members.items()
+        }
         self._aliases = aliases
-        if partial:
-            return registered, "partial"
-        self._roster_checked = steady
-        return registered, None
+        if not partial:
+            self._roster_checked = steady
+            self._next_group = group[0] % group[1] if group else 0
+        return registered, "partial" if partial else None, group
 
     def _begin_check(self):
         epoch = observation_clock.suspend_epoch()
@@ -1341,7 +1371,9 @@ class BluetoothCache:
             return
         boundary = self._begin_check()
         registered = {}
+        group = None
         if not scanners:
+            self._next_group = 0
             self._aliases.clear()
             self._roster_checked = steady
             scanner_state = None
@@ -1349,7 +1381,7 @@ class BluetoothCache:
             scanner_state = scanner_state or "unsupported"
         else:
             try:
-                registered, scanner_state = self._inventory(
+                registered, scanner_state, group = self._inventory(
                     scanner_inventory, scanners, steady
                 )
             except _SCANNER_ERRORS:
@@ -1383,9 +1415,16 @@ class BluetoothCache:
         keys = frozenset(self._source_key(s) if s else None for s in sources)
         self._record_interval(report["state"], at, steady, interval, keys)
         self._scanners = sorted(
-            ((row, latest.get(source)) for source, row in registered.items()),
+            (
+                (row, latest.get(source))
+                for source, row in registered.items()
+                if row.status is not None
+            ),
             key=lambda item: item[0].slot,
         )
+        if group:
+            report["scanner_group"], report["scanner_groups"] = group
+            scanner_state = "partial"
         self._scanner_state = scanner_state
         self._report = {**report, "measured_at": at}
         self._checked = steady
