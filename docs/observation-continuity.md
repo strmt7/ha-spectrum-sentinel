@@ -1241,12 +1241,18 @@ It tracks the complete listing before choosing the four interfaces to read.
 A [virtual interface](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html)
 can rotate out of that group without losing its match. A missing or
 ambiguous identity, a gap in observations or a replacement breaks the
-match. The panel receives only an optional `inventory_matched` boolean
-for this check. Native reports include it for each local adapter number,
+match. The panel receives an `inventory_matched` boolean without the
+private identifier. Native reports include it for each local adapter number,
 even when the driver supplies no survey. Until the match is confirmed,
 the interface stays visible without links to or from the adapter, radio
 permissions or linked power limits. A driver that omits the wireless
-device identifier cannot confirm a match. Older snapshots and `iw`
+device identifier cannot confirm a match. When a local interface reports
+an adapter number but omits [the wireless device ID](https://docs.kernel.org/netlink/specs/nl80211.html#wdev-u64),
+Core adds `inventory_issue: missing_wdev` so the panel can explain the
+gap. A single [physical adapter](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+can have several interfaces. The unmatched count covers the current local
+report across all adapters. Filtering never assigns those interfaces to
+the selected adapter. Older snapshots and `iw`
 reports without this field keep their number-based shortcuts and show
 surveys and inventory separately.
 Reuse of all three identifiers between checks can go undetected.

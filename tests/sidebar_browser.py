@@ -3846,6 +3846,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         return root.activeElement === get('title') && jump.hidden && get('allowed').hidden &&
           !note.hidden && note.textContent.includes('hasn’t confirmed') &&
           box.top >= 24 && box.bottom <= innerHeight && note.scrollWidth <= note.clientWidth + 1 &&
+          get('interface-note').innerText.includes('One local interface') &&
           !get('interface-list').textContent.includes('radio-17') &&
           get('interface-list').textContent.includes('radio-4') &&
           get('select').value === 'Home Assistant:radio-17';
@@ -3858,6 +3859,35 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "A replacement kept its previous adapter shortcut or lost focus"
         )
     (output / "wifi-match-pending-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-physical-radios', false, {missingId:true}).shadowRoot;
+      const get = id => root.getElementById('wifi-' + id);
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          get('title').scrollIntoView({block:'start'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          const note = get('match-note');
+          const summary = get('interface-note');
+          done(note.innerText.includes('Linux didn’t report a device ID') &&
+            note.getBoundingClientRect().bottom <= innerHeight &&
+            note.scrollWidth <= note.clientWidth + 1 && get('view-phy').hidden &&
+            summary.innerText.includes('One local interface') &&
+            summary.scrollWidth <= summary.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing Wi-Fi identifier explanation did not fit")
+    (output / "wifi-missing-id-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
     print(

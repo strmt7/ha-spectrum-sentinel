@@ -534,7 +534,9 @@
         scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'nl80211',
           interfaces: [[17,8,2],[4,8,0],[7,0,1]].map(([index, local_phy, local_radio_mask]) =>
             ({ name:'radio-' + index, state:'waiting', local_phy, local_radio_mask,
-              inventory_matched: index !== 17 || !scenario.replaced, channels:[], survey:[] })) }];
+              inventory_matched: index !== 17 || !(scenario.replaced || scenario.missingId),
+              inventory_issue: index === 17 && scenario.missingId ? 'missing_wdev' : undefined,
+              channels:[], survey:[] })) }];
         scoped.wifi_hardware = { ...overview.wifi_hardware, physical_radios: [
           {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1},
           {phy:8, index:0, ranges_khz:[[2400000,2500000]], antennas:2},

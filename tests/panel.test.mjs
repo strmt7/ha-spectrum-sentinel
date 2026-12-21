@@ -3856,6 +3856,41 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   assert.equal(get('go-sources').textContent, 'View data sources');
 });
 
+test('missing Wi-Fi IDs stay separate from confirmed adapters through rotation and filtering', async t => {
+  const timers = controlTimers(t);
+  const target = {name:'radio-17',local_phy:8,local_radio_mask:1,inventory_matched:false,
+    inventory_issue:'missing_wdev',state:'waiting',channels:[],survey:[]};
+  const peers = [1,2,3].map(i => ({name:'radio-' + i,local_phy:0,inventory_matched:true,
+    state:'waiting',channels:[],survey:[]}));
+  const source = {id:'Home Assistant',backend:'nl80211',state:'waiting',interface_total:7,interfaces:[target,...peers]};
+  const relay = {...source,id:'elsewhere',interfaces:[target]};
+  const hardware = {state:'reported',bands:[],physical_radios:[0,8].map(phy => ({phy,index:0,ranges_khz:[]}))};
+  const {root,dom} = mount(t, () => ({...empty,wifi_sources:[source,relay],wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const note = get('interface-note');
+  assert.match(get('match-note').textContent,/Linux didn’t report a device ID/);
+  assert.match(note.textContent,/^One local interface has no confirmed adapter.*4 of 7/);
+  const filter = get('phy-filter');
+  filter.value = '8';
+  filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('interface-list').children.length,0);
+  assert.match(note.textContent,/^No confirmed matches for this adapter.*One local interface.*4 of 7/);
+  assert.doesNotMatch(note.textContent,/radio-17|None listed/);
+  target.inventory_matched = true;
+  await timers.advance(1);
+  assert.ok(get('view-phy').hidden && get('allowed').hidden);
+  delete target.inventory_issue;
+  await timers.advance(1);
+  assert.equal(get('interface-list').children.length,1);
+  assert.equal(note.textContent,'This update covers 4 of 7 local interfaces.');
+  assert.ok(get('match-note').hidden && !get('view-phy').hidden);
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.ok(get('interfaces').hidden && get('match-note').hidden);
+  assert.equal(note.textContent,'');
+});
+
 test('an unconfirmed adapter loses both shortcuts and permissions without hiding the interface', async t => {
   const timers = controlTimers(t);
   const target = {name:'radio-17',local_phy:8,local_radio_mask:1,inventory_matched:true,
@@ -3905,7 +3940,8 @@ test('an unconfirmed adapter loses both shortcuts and permissions without hiding
   assert.match(get('allowed').textContent,/All radios allowed/);
   peer.inventory_matched = false;
   await timers.advance(1);
-  assert.ok(get('interfaces').hidden);
+  assert.ok(!get('interfaces').hidden);
+  assert.equal(get('interface-note').textContent,'2 local interfaces have no confirmed adapter.');
   assert.equal(list.children.length,0);
   hardware.state = 'stale';
   await timers.advance(1);

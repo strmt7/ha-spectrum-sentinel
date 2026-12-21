@@ -1787,6 +1787,8 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             (base + 2, 500, 110, 40),
             (base + 2, 600, 125, 40),
             (base + 2, 700, 140, 40),
+            (None, 800, 155, 40),
+            (base + 2, 900, 170, 40),
             None,
         ]
     )
@@ -1819,7 +1821,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                         message(
                             7,
                             interface,
-                            attr(153, struct.pack("=Q", sample[0])),
+                            attr(153, struct.pack("=Q", sample[0]))
+                            if sample[0] is not None
+                            else b"",
                             attr(1, struct.pack("=I", 17)),
                             attr(333, struct.pack("=I", 2)),
                             attr(
@@ -1874,7 +1878,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         ) as read,
     ):
         initial = time.monotonic()
-        for index, offset in enumerate((0, 1, 2, 3, 4, 5, 46, 47, 48)):
+        for index, offset in enumerate((0, 1, 2, 3, 4, 5, 46, 47, 48, 49, 50)):
             with (
                 patch.object(
                     observations, "monotonic", return_value=initial + offset
@@ -1898,7 +1902,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 for r in view["receiver_paths"]["rows"]
                 if r["kind"] == "wifi_survey" and r["scope"] == "core"
             ]
-            if index in (5, 8):
+            if index in (5, 10):
                 if index == 5:
                     assert observer["state"] == "stale"
                     assert not runtime.survey_counters
@@ -1913,6 +1917,14 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert "inventory_matched" not in broken
             assert str(base) not in json.dumps(observer)
             assert interface["inventory_matched"] is (index in (1, 3)), interface
+            if index == 8:
+                assert interface["inventory_issue"] == "missing_wdev"
+                assert interface["survey"] and not paths
+                print(
+                    "PASS: missing Wi-Fi device ID kept the survey without linking it"
+                )
+            else:
+                assert "inventory_issue" not in interface
             if index in (0, 2):
                 inventory = runtime.wifi_hardware
                 hardware_module = sys.modules[

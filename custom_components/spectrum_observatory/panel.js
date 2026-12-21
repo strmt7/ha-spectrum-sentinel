@@ -4511,6 +4511,7 @@
     #bandChoice;
     #localWifiInterfaces = [];
     #wifiInterfaceTotal;
+    #unmatchedWifiCount = 0;
     #wifiRows = new Map();
     #risesKey;
     #evidenceViewer;
@@ -6150,7 +6151,9 @@
       // Older reports have no match field. New native reports explicitly
       // distinguish a pending or lost match from a confirmed one.
       this.#localWifiInterfaces = candidates.filter(row =>
-        row.inventory_matched === undefined || row.inventory_matched === true);
+        row.inventory_issue === undefined &&
+        (row.inventory_matched === undefined || row.inventory_matched === true));
+      this.#unmatchedWifiCount = candidates.length - this.#localWifiInterfaces.length;
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
       const units = physicalRadios(hardware);
@@ -6162,7 +6165,10 @@
       const linked = listed && this.#localWifiInterfaces.includes(observed);
       const pending = listed && !linked;
       this.$('wifi-match-note').hidden = !pending;
-      this.#text('wifi-match-note', pending ? 'Home Assistant hasn’t confirmed which adapter this interface uses.' : '');
+      this.#text('wifi-match-note', !pending ? '' :
+        observed.inventory_issue === 'missing_wdev'
+          ? 'Linux didn’t report a device ID, so Home Assistant can’t match this interface to an adapter.'
+          : 'Home Assistant hasn’t confirmed which adapter this interface uses.');
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
@@ -6207,12 +6213,23 @@
       }
       orderWifiRows(list, buttons);
       const total = this.#wifiInterfaceTotal;
-      const partial = total && this.#localWifiInterfaces.some(row => ids.has(String(row.local_phy)));
-      this.$('wifi-interfaces').hidden = !buttons.length && !partial;
-      this.$('wifi-interface-note').hidden = !partial;
-      this.#text('wifi-interface-note', partial
-        ? (buttons.length ? '' : 'None listed for this adapter. ') + 'This update covers 4 of ' + total + ' local interfaces.'
-        : '');
+      const unmatched = ids.size ? this.#unmatchedWifiCount : 0;
+      const notes = [];
+      if (unmatched) {
+        // This count covers the host. An unconfirmed number cannot place
+        // an interface under a specific adapter, even with a filter set.
+        if (this.#wifiPhy && !buttons.length) notes.push('No confirmed matches for this adapter.');
+        notes.push(unmatched === 1
+          ? 'One local interface has no confirmed adapter.'
+          : unmatched + ' local interfaces have no confirmed adapter.');
+      }
+      if (total && (unmatched || this.#localWifiInterfaces.some(row => ids.has(String(row.local_phy))))) {
+        if (!buttons.length && !unmatched) notes.push('None listed for this adapter.');
+        notes.push('This update covers 4 of ' + total + ' local interfaces.');
+      }
+      this.$('wifi-interfaces').hidden = !buttons.length && !notes.length;
+      this.$('wifi-interface-note').hidden = !notes.length;
+      this.#text('wifi-interface-note', notes.join(' '));
     }
 
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {

@@ -1231,6 +1231,10 @@ It checks that the replacement cannot inherit the previous power match.
 The same check protects both adapter shortcuts and the list of allowed
 radios, even without survey readings. If the shortcut has keyboard focus
 when it disappears, focus moves to the Wi-Fi channels heading.
+A Core exercise removes and restores the Linux wireless device ID. The
+survey stays visible and interval counters restart. The panel explains
+why the link is missing and counts unmatched interfaces across the host,
+independently of the adapter filter and the four-interface rotation.
 A missing access-point list leaves the survey readings visible.
 An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes
