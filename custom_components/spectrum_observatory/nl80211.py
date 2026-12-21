@@ -27,6 +27,7 @@ WIPHY_TX_POWER_LEVEL, MLO_LINKS, MLO_LINK_ID = 98, 312, 313
 MAX_MLO_LINKS = 15
 WIPHY_FREQ, CHANNEL_WIDTH, WIPHY_FREQ_OFFSET = 38, 159, 290
 CENTER_FREQ1, CENTER_FREQ2, PUNCT_BITMAP = 160, 161, 322
+CENTER_FREQ1_OFFSET, S1G_PRIMARY_2MHZ = 291, 345
 # nl80211_chan_width enum order. 80+80 consists of two separate segments.
 CHANNEL_WIDTHS = (20, 20, 40, 80, "80+80", 160, 5, 10, 1, 2, 4, 8, 16, 320)
 _SETTING_FIELDS = (
@@ -35,6 +36,8 @@ _SETTING_FIELDS = (
     WIPHY_FREQ_OFFSET,
     CHANNEL_WIDTH,
     CENTER_FREQ1,
+    CENTER_FREQ1_OFFSET,
+    S1G_PRIMARY_2MHZ,
     CENTER_FREQ2,
     PUNCT_BITMAP,
 )
@@ -119,6 +122,13 @@ class RelativeSignal:
     value: int
 
 
+class S1gChannel(NamedTuple):
+    """An operating center with optional evidence of a two-MHz primary."""
+
+    center_khz: int
+    primary_2mhz: bool
+
+
 class LinkSetting(NamedTuple):
     """One interface or MLO link. Frequency is the control channel in MHz."""
 
@@ -128,6 +138,7 @@ class LinkSetting(NamedTuple):
     width: int | str | None
     puncturing: tuple[int, int] | None = None
     centers: tuple[int, ...] = ()
+    s1g: S1gChannel | None = None
 
 
 class SurveyCounters(NamedTuple):
@@ -727,6 +738,29 @@ def channel_puncturing(frequency, width, center, bitmap):
     return center, bitmap
 
 
+def s1g_channel(frequency, width, center_khz, primary_2mhz):
+    """Check that the reported control frequency selects a 1 MHz subchannel."""
+    if (
+        frequency is None
+        or width not in (1, 2, 4, 8, 16)
+        or type(center_khz) is not int
+        or type(primary_2mhz) is not bool
+        or (primary_2mhz and width == 1)
+    ):
+        return None
+    half = width * 500
+    start = center_khz - half
+    offset = round(frequency * 1000) - start
+    if (
+        start < 100_000
+        or center_khz + half > 1_000_000
+        or not 0 <= offset < 2 * half
+        or offset % 1000 != 500
+    ):
+        return None
+    return S1gChannel(center_khz, primary_2mhz)
+
+
 def _link_setting(index, fields):
     # A duplicate or malformed measurement invalidates only that field.
     info = {}
@@ -741,9 +775,17 @@ def _link_setting(index, fields):
         if frequency and code is not None and code < len(CHANNEL_WIDTHS)
         else None
     )
-    centers = (_scalar(info, CENTER_FREQ1, _U32),)
+    center = _center(info, CENTER_FREQ1, CENTER_FREQ1_OFFSET)
+    centers = (center,)
+    s1g = None
     if CENTER_FREQ2 in info:
         centers += (_scalar(info, CENTER_FREQ2, _U32),)
+    elif center is not None and PUNCT_BITMAP not in info:
+        # Legacy encoders omit the fractional center even when nonzero.
+        # Require explicit offset or the newer S1G primary flag.
+        primary = info.get(S1G_PRIMARY_2MHZ) == b""
+        if CENTER_FREQ1_OFFSET in info or primary:
+            s1g = s1g_channel(frequency, width, round(center * 1000), primary)
     return LinkSetting(
         index,
         power if valid_tx_level(power) else None,
@@ -755,6 +797,7 @@ def _link_setting(index, fields):
         if len(centers) == 1
         else None,
         channel_centers(frequency, width, centers),
+        s1g,
     )
 
 

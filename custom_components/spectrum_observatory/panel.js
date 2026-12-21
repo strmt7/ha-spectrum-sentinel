@@ -2258,12 +2258,27 @@
     return { disabled, label: 'Disabled: ' + ranges.join(', ') };
   }
 
+  function s1gSettings(fmt, frequency, width, layout) {
+    if (!layout || ![1, 2, 4, 8, 16].includes(width)) return [];
+    const center = layout.center_khz;
+    const half = width * 500;
+    if (!boundedInt(center, 100000 + half, 1000000 - half) ||
+        (Object.hasOwn(layout, 'primary_2mhz') && (layout.primary_2mhz !== true || width === 1))) return [];
+    const offset = Math.round(frequency * 1000) - (center - half);
+    if (offset < 0 || offset >= 2 * half || offset % 1000 !== 500) return [];
+    const lines = ['Channel center ' + fmt.fine(center / 1000) + ' MHz',
+      fmt.fine((center - half) / 1000) + '–' + fmt.fine((center + half) / 1000) + ' MHz'];
+    if (layout.primary_2mhz) lines.push('Primary channel 2 MHz');
+    return lines;
+  }
+
   function wifiSettings(fmt, observer) {
     if (!observer.tx_levels && !observer.operating_channels && !observer.reported_links) return;
     if (!['iw', 'nl80211'].includes(observer.backend) ||
         !['fresh', 'waiting', 'unavailable'].includes(observer.state)) return;
     const power = linkValues(observer.tx_levels, row =>
       boundedInt(row.mbm, -10000, 10000) && fmt.fine(row.mbm / 100) + ' dBm');
+    const narrow = linkValues(observer.backend === 'nl80211' && observer.s1g_channels, row => row);
     const centers = linkValues(observer.channel_centers, row => row.centers_mhz);
     const layouts = linkValues(observer.puncturing, row => row);
     const channels = linkValues(observer.operating_channels, row => {
@@ -2280,6 +2295,7 @@
       const segments = channelSegments(fmt, row, layout);
       const values = segments ? [layout.center_mhz] : centers.get(row.link);
       parts.push(...channelRanges(fmt, frequency, width, values));
+      if (narrow.size) parts.push(...s1gSettings(fmt, frequency, width, narrow.get(row.link)));
       return { lines: parts, segments };
     });
     if (power.size && channels.size && power.has(undefined) !== channels.has(undefined)) channels.clear();

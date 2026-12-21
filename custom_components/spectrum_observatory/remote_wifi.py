@@ -12,6 +12,7 @@ from .nl80211 import (
     MAX_MLO_LINKS,
     channel_centers,
     channel_puncturing,
+    s1g_channel,
     valid_tx_level,
 )
 from .observations import (
@@ -111,12 +112,12 @@ def _reported_links(raw, backend, interface):
     return sorted(raw)
 
 
-def _channel_layouts(item, interface):
-    """Accept at most one layout per reported operating link across both lists."""
+def _channel_layouts(item, interface, backend):
+    """Accept at most one layout per reported operating link across all lists."""
     remaining = {
         row.get("link"): row for row in interface.get("operating_channels", [])
     }
-    for field in ("puncturing", "channel_centers"):
+    for field in ("puncturing", "channel_centers", "s1g_channels"):
         if field not in item:
             continue
         raw = item[field]
@@ -132,7 +133,21 @@ def _channel_layouts(item, interface):
             if not row:
                 raise ValueError("Missing or repeated Wi-Fi channel layout link")
             frequency, width = row["frequency_mhz"], row.get("width_mhz")
-            if field == "puncturing":
+            if field == "s1g_channels":
+                if (
+                    backend != "nl80211"
+                    or layout.keys() - {"link", "center_khz", "primary_2mhz"}
+                    or ("primary_2mhz" in layout and layout["primary_2mhz"] is not True)
+                    or not s1g_channel(
+                        frequency,
+                        width,
+                        layout.get("center_khz"),
+                        layout.get("primary_2mhz", False),
+                    )
+                ):
+                    raise ValueError("Invalid S1G channel")
+                result.append(dict(layout))
+            elif field == "puncturing":
                 if layout.keys() - {
                     "link",
                     "center_mhz",
@@ -530,7 +545,7 @@ class RemoteWifiFeed:
                 interface["reported_links"] = _reported_links(
                     item["reported_links"], backend, interface
                 )
-            _channel_layouts(item, interface)
+            _channel_layouts(item, interface, backend)
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
                 if backend != "nl80211" or not valid_radio_times(times):

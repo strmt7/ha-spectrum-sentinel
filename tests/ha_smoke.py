@@ -3533,6 +3533,12 @@ async def run(config_dir):
                         {"link": 0, "mbm": 0},
                         {"link": 14, "mbm": -125},
                     ]
+                    remote["interfaces"][1]["operating_channels"] = [
+                        {"frequency_mhz": 914, "width_mhz": 4}
+                    ]
+                    remote["interfaces"][1]["s1g_channels"] = [
+                        {"center_khz": 915500, "primary_2mhz": True}
+                    ]
                     remote["interfaces"][0]["reported_links"] = [0, 7, 14]
                     remote["interfaces"][0]["puncturing"] = [
                         {"link": 14, "center_mhz": 6105, "bitmap": 12}
@@ -3568,6 +3574,13 @@ async def run(config_dir):
                         "PASS: managed link coverage stayed separate from cache coverage"
                     )
                     idle, warming, reporting = remote_snapshot["interfaces"]
+                    assert (
+                        warming["s1g_channels"]
+                        == remote["interfaces"][1]["s1g_channels"]
+                    )
+                    print(
+                        "PASS: S1G operating center and primary width survived the relay"
+                    )
                     assert (
                         idle["channel_centers"]
                         == remote["interfaces"][0]["channel_centers"]

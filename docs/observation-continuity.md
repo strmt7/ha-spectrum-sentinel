@@ -437,6 +437,29 @@ A single interface record has no link ID. Multi-link records use unique
 can cover different links. The panel joins them by number and clears
 both when the source expires. Older reports without these fields still work.
 
+### Sub-1 GHz Wi-Fi
+
+A radio can use a 4 MHz channel centered at 915.5 MHz while its control
+frequency is 914 MHz. The panel shows the full 913.5–917.5 MHz range.
+When the driver identifies a 2 MHz primary channel within that range,
+the panel lists its width separately. These are nominal settings. They
+don't measure how much of the channel a transmission occupies.
+
+[Linux 6.17](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4023-L4056)
+reports the control offset but can omit the operating center offset.
+The [newer encoder](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4748-L4787)
+reports a nonzero center offset (291) and the [2 MHz primary flag](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L3103-L3105)
+(345). Without either field the integration leaves out the S1G range.
+It also leaves it out for whole-MHz `iw` listings.
+
+The optional native `s1g_channels` list pairs each integer `center_khz`
+with an operating channel by link ID, or omits `link` for an interface
+reading. Each entry needs a width of 1, 2, 4, 8 or 16 MHz and a control
+frequency at the center of a 1 MHz segment inside the range. The optional
+`primary_2mhz` flag can only be true and requires at least 2 MHz of
+operating width. Each link can have only one layout across
+`s1g_channels`, `channel_centers` and `puncturing`.
+
 ## Wi-Fi transmit power
 
 Open **Radio sources → Wi-Fi channels** and choose a source. If the driver

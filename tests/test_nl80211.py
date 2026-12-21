@@ -730,6 +730,51 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    def test_s1g_centers_require_precision_and_a_matching_control_subchannel(self):
+        def read(code, extra, frequency=914, offset=0):
+            fields = (
+                number(38, frequency)
+                + number(290, offset)
+                + number(159, code)
+                + number(160, 915)
+                + extra
+            )
+            setting = nl80211._link_setting(None, nl80211._attr_items(fields))
+            self.assertEqual(setting.width, nl80211.CHANNEL_WIDTHS[code])
+            return observations._interface_result(
+                "wifi0", "waiting", [], [], None, (setting,)
+            )
+
+        primary = attr(345, b"")
+        half = number(291, 500)
+        self.assertEqual(
+            read(10, half + primary)["s1g_channels"],
+            [{"center_khz": 915500, "primary_2mhz": True}],
+        )
+        self.assertEqual(
+            read(10, primary, 913, 500)["s1g_channels"],
+            [{"center_khz": 915000, "primary_2mhz": True}],
+        )
+        self.assertNotIn("s1g_channels", read(10, b"", 913, 500))
+        for code, width in enumerate((1, 2, 4, 8, 16), 8):
+            for i in range(width):
+                khz = 915005 - width * 500 + i * 1000 + 500
+                row = read(code, number(291, 5), *divmod(khz, 1000))
+                self.assertEqual(row["s1g_channels"], [{"center_khz": 915005}])
+        for extra in (
+            half + half,
+            number(291, 1000),
+            half + number(161, 917),
+            half + number(322, 1),
+            number(291, 499),
+        ):
+            self.assertNotIn("s1g_channels", read(10, extra))
+        self.assertNotIn("s1g_channels", read(8, half + primary, 915, 500))
+        for bad in (primary + primary, attr(345, b"x")):
+            self.assertEqual(
+                read(10, half + bad)["s1g_channels"], [{"center_khz": 915500}]
+            )
+
     def test_channel_centers_follow_control_block_and_ignore_ambiguous_values(self):
         for width in (40, 80, 160, 320):
             for i in range(width // 20):
@@ -1338,6 +1383,48 @@ class RelayTests(unittest.TestCase):
         ):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 read([0], **settings)
+
+    def test_s1g_relay_binds_layout_to_native_operating_channel(self):
+        def send(rows, backend="nl80211"):
+            iface = {
+                "name": "wifi0",
+                "state": "waiting",
+                "channels": [],
+                "operating_channels": [
+                    {"frequency_mhz": 914, "width_mhz": 4, "link": 3}
+                ],
+                "s1g_channels": rows,
+            }
+            feed = RemoteWifiFeed()
+            feed.accept(
+                {
+                    "source": "desk",
+                    "measured_at": 100,
+                    "state": "waiting",
+                    "backend": backend,
+                    "interfaces": [iface],
+                },
+                100,
+            )
+            return feed.summary(100)[0]["interfaces"][0]["s1g_channels"]
+
+        valid = {"link": 3, "center_khz": 915500, "primary_2mhz": True}
+        self.assertEqual(send([valid]), [valid])
+        for invalid in (
+            {"link": 0},
+            {"center_khz": 915501},
+            {"center_khz": 915500.0},
+            {"center_khz": []},
+            {"primary_2mhz": 1},
+            {"primary_2mhz": False},
+            {"extra": 0},
+        ):
+            with self.assertRaises(ValueError):
+                send([{**valid, **invalid}])
+        with self.assertRaises(ValueError):
+            send([valid], "iw")
+        with self.assertRaises(ValueError):
+            send([valid, valid])
 
     def test_operating_channels_accept_sparse_links_and_reject_mixed_scopes(self):
         feed = RemoteWifiFeed()

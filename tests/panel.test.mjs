@@ -2802,6 +2802,34 @@ test('Wi-Fi keeps links with no settings visible without promising a power or ch
   assert.equal(get('wifi-links-missing').textContent, '');
 });
 
+test('sub-1 GHz layouts preserve kHz precision without guessing the primary width', async t => {
+  const row = {link: 3, frequency_mhz: 913.505, width_mhz: 4};
+  const layout = {link: 3, center_khz: 915005};
+  const iface = {name: 'wifi0', state: 'waiting', channels: [], survey: [],
+    operating_channels: [row], s1g_channels: [layout]};
+  const relay = {id: 'desk', state: 'waiting', backend: 'nl80211', interfaces: [iface]};
+  const {root} = mount(t, () => ({...empty, wifi_sources: [relay]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  get('wifi-tx-link').click();
+  const text = () => get('wifi-tx-levels').textContent;
+  assert.match(text(), /Channel center 915.005 MHz913.005–917.005 MHz$/);
+  layout.primary_2mhz = true;
+  await refresh();
+  assert.match(text(), /Primary channel 2 MHz$/);
+  for (const invalid of [{link: 0}, {center_khz: 915006}, {center_khz: 915005.1}, {primary_2mhz: 1}]) {
+    iface.s1g_channels = [{...layout, ...invalid}];
+    await refresh();
+    assert.match(text(), /Width 4 MHz$/);
+  }
+  row.frequency_mhz = 914;
+  iface.s1g_channels = [{...layout, center_khz: 915500}];
+  relay.backend = 'iw';
+  await refresh();
+  assert.match(text(), /Width 4 MHz$/);
+});
+
 test('Wi-Fi settings pair sparse links by ID and keep control frequency separate from survey power', async t => {
   const iface = { name: 'wifi0', state: 'waiting', channels: [], survey: [],
     operating_channels: [{ frequency_mhz: 915 }] };

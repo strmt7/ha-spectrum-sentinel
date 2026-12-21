@@ -350,6 +350,7 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
         result["tx_levels"] = tx_rows(levels)
     centers = []
     punctures = []
+    s1g = []
     operating = []
     for setting in settings:
         if setting.frequency is None:
@@ -360,7 +361,14 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
         if setting.width is not None:
             row["width_mhz"] = setting.width
         operating.append(row)
-        if setting.puncturing:
+        if setting.s1g:
+            narrow = {"center_khz": setting.s1g.center_khz}
+            if setting.s1g.primary_2mhz:
+                narrow["primary_2mhz"] = True
+            if setting.link is not None:
+                narrow["link"] = setting.link
+            s1g.append(narrow)
+        elif setting.puncturing:
             center, bitmap = setting.puncturing
             layout = {"center_mhz": center, "bitmap": bitmap}
             if setting.link is not None:
@@ -371,6 +379,8 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
             if setting.link is not None:
                 block["link"] = setting.link
             centers.append(block)
+    if s1g:
+        result["s1g_channels"] = s1g
     if centers:
         result["channel_centers"] = centers
     if punctures:

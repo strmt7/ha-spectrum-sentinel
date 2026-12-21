@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Sub-1 GHz Wi-Fi.** [The channel view](observation-continuity.md#sub-1-ghz-wi-fi)
+preserves precise S1G operating centers and explicitly reported 2 MHz
+primary channels. Linux, relay, Core and phone fixtures cover fractional
+frequencies and older reports. Physical radio qualification remains open.
+
 **Radar checks.** [The band list](observation-continuity.md#radar-checks-dfs)
 shows the last reported DFS state counts and check lengths. The split
 dump, Core and phone fixtures cover missing states, independent duration

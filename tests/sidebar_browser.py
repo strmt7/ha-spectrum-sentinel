@@ -3361,6 +3361,34 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi transmit levels on a secondary adapter at 320 CSS pixels")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const picker = root.getElementById('wifi-select');
+      picker.value = 'studio:Radio 3';
+      picker.dispatchEvent(new Event('change'));
+      requestAnimationFrame(() => {
+        const box = root.getElementById('wifi-tx');
+        box.scrollIntoView({block:'center', behavior:'instant'});
+        const lines = [...root.querySelectorAll('#wifi-tx-levels span')];
+        done(!box.hidden && box.clientWidth > 0 && lines.length === 5 &&
+          lines.every(line => line.clientWidth > 0 && line.scrollWidth <= line.clientWidth + 1) &&
+          lines.map(line => line.textContent).join('|') ===
+          'Control frequency 914 MHz|Width 4 MHz|Channel center 915.5 MHz|913.5–917.5 MHz|Primary channel 2 MHz' &&
+          !box.textContent.includes('dBm') && root.getElementById('wifi-links-missing').hidden);
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError(
+            "S1G settings missing, clipped or mixed with previous radio"
+        )
+    (output / "wifi-s1g-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)
