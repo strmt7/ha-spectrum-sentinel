@@ -7787,6 +7787,47 @@ test('expired evidence requests share the panel transport limit with refresh', a
   assert.equal(deadlines.size, 0);
 });
 
+test('managed link coverage belongs to each current report, independent of cache limits', async t => {
+  const report = total => ({
+    state: 'checked', checked_at: empty.at, interface_total: total,
+    links: [1, 2, 3, 4].map(i => ({ id: 'radio-' + i, state: 'no_association' })),
+  });
+  const local = report(9);
+  const remote = { id: 'garage', state: 'waiting', interface_total: 17,
+    interfaces: [1, 2, 3, 4].map(i => ({ name: 'wifi' + i, state: 'waiting', channels: [], survey: [] })),
+    station: report(7) };
+  const { root, setViewer } = mount(t, () => ({ ...empty, wifi_link: local, wifi_sources: [remote] }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const status = get('wifi-link-status');
+  assert.match(status.textContent, /Home Assistant shows 4 of 9 managed interfaces.*garage shows 4 of 7 managed interfaces/);
+  assert.match(get('overview-wifi-limit').textContent, /13 interfaces not shown/);
+  local.state = 'stale';
+  await refresh();
+  assert.doesNotMatch(status.textContent, /4 of 9/);
+  assert.match(status.textContent, /garage shows 4 of 7/);
+  for (const total of [undefined, '5', 4, 5.2, 2 ** 31]) {
+    remote.station.interface_total = total;
+    await refresh();
+    assert.doesNotMatch(status.textContent, /managed interfaces/);
+  }
+  remote.station = report(6);
+  remote.station.links.pop();
+  await refresh();
+  assert.doesNotMatch(status.textContent, /4 of/);
+  remote.station = report(8);
+  remote.state = 'stale';
+  await refresh();
+  assert.doesNotMatch(status.textContent, /garage/);
+  remote.state = 'waiting';
+  await refresh();
+  assert.match(status.textContent, /garage shows 4 of 8/);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.doesNotMatch(status.textContent, /garage|4 of/);
+});
+
 test('relay station identity, time, shortcut and expiry stay separate from the local adapter and cache', async t => {
   const local = { state: 'checked', checked_at: empty.at, links: [{ id: 'radio-3', state: 'no_association' }] };
   const relay = { id: 'studio', state: 'no_interface', interfaces: [], measured_at: empty.at - 9,

@@ -5082,8 +5082,15 @@
         unsupported: 'Linux required.', stale: 'Check expired.',
       };
       const notices = reports.map(({ relay, report }) => {
-        if (relay) return report.state === 'checked' ? '' : 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.');
-        return report.state === 'checked' ? 'Linux driver checked at ' + this.#fmt.time(report.checked_at) + '.' : messages[report.state];
+        if (report.state !== 'checked') {
+          return relay ? 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.') : messages[report.state];
+        }
+        const partial = report.links?.length === 4 && boundedInt(report.interface_total, 5, 0x7fffffff);
+        const timing = relay ? '' : 'Checked at ' + this.#fmt.time(report.checked_at) + '.';
+        if (!partial) return timing;
+        const source = relay || 'Home Assistant';
+        const coverage = source + ' shows 4 of ' + this.#fmt.num(report.interface_total) + ' managed interfaces.';
+        return timing ? coverage + ' ' + timing : coverage;
       }).filter(Boolean);
       status.hidden = !notices.length && rows.length > 0;
       this.#text('wifi-link-status', notices.join(' '));

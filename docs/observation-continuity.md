@@ -497,7 +497,9 @@ per device before a third. Conflicting identities have lowest priority and
 never trigger queries. Selected rows retain their original listing order
 for iw and index order for native reads. The managed link reader applies
 the same rule within its own station list. The four-slot cap still applies
-to each reader. Selection is stable, so a fifth device may remain unseen.
+to each reader. The cache keeps a stable selection, so a fifth device may
+remain unseen there. [Managed links](local-wifi-links.md#more-than-four-managed-interfaces)
+rotate separately and leave the cache counts alone.
 
 When a cache report contains four interfaces and more were listed, its
 optional `interface_total` counts all distinct candidate names or indices,

@@ -185,12 +185,14 @@
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
         trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] },
-        wifi_link: { state: 'checked', checked_at: now - 7, links: [
+        wifi_link: { state: 'checked', checked_at: now - 7, interface_total: 7, links: [
           { id: 'radio-1', state: 'no_association' },
           { id: 'radio-3', state: 'reported', interval_reason: 'no_counters',
             inactive_ms: 824, beacon_avg_dbm: -70, ack_dbm: -63, ack_avg_dbm: -66, chains: [
             { index: 0, signal_dbm: -64, signal_avg_dbm: -68 }, { index: 3, signal_avg_dbm: -75 },
           ] },
+          { id: 'radio-5', state: 'no_metrics' },
+          { id: 'radio-7', state: 'no_association' },
         ] },
       });
     }

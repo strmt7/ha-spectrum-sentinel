@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from custom_components.spectrum_observatory import wifi_link
-from custom_components.spectrum_observatory.nl80211 import StationLink
+from custom_components.spectrum_observatory.nl80211 import StationLink, StationSnapshot
 
 IDENTITY = bytes(range(16))
 FIRST = StationLink(8, "reported", 2_437_000, -64, -68, 21, 4, IDENTITY)
@@ -44,15 +44,18 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wifi_link, "time", side_effect=[100, 120]),
             patch.object(
                 wifi_link.nl80211,
-                "read_station_links",
-                side_effect=[(FIRST,), (newer,)],
+                "read_station_snapshot",
+                side_effect=[
+                    StationSnapshot((FIRST,), 1),
+                    StationSnapshot((newer,), 1),
+                ],
             ) as query,
         ):
             await source.async_refresh()
             [initial] = source.snapshot(11)["links"]
             self.assertIsNone(initial["window_s"])
             await source.async_refresh()
-            query.assert_called_once_with(deadline=50)
+            query.assert_called_once_with(offset=0, deadline=50)
             await source.async_refresh()
         self.assertEqual(
             source.snapshot(31),
@@ -94,8 +97,11 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
                 with (
                     patch.object(
                         wifi_link.nl80211,
-                        "read_station_links",
-                        side_effect=[(FIRST,), (next_read,)],
+                        "read_station_snapshot",
+                        side_effect=[
+                            StationSnapshot((FIRST,), 1),
+                            StationSnapshot((next_read,), 1),
+                        ],
                     ),
                     patch.object(
                         wifi_link, "monotonic", side_effect=[10, 10, 11, 30, 30, 31]
@@ -116,11 +122,11 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 wifi_link.nl80211,
-                "read_station_links",
+                "read_station_snapshot",
                 side_effect=[
-                    (FIRST,),
+                    StationSnapshot((FIRST,), 1),
                     PermissionError(errno.EPERM, "fixture denied"),
-                    (expected,),
+                    StationSnapshot((expected,), 1),
                 ],
             ),
             patch.object(
@@ -136,6 +142,34 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(row["retry_delta"])
 
     @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_failed_inventory_and_shrink_do_not_skip_a_group(self):
+        source = wifi_link.WifiLinks()
+        group = StationSnapshot(
+            tuple(replace(FIRST, index=i) for i in range(1, 5)), 6, 4
+        )
+        single = StationSnapshot((FIRST,), 1)
+        with (
+            patch.object(wifi_link, "monotonic") as clock,
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                side_effect=[group, PermissionError(), group, group, single, group],
+            ) as query,
+        ):
+            for step, offset in enumerate((0, 0, 0, 0, 4, 0)):
+                clock.return_value = step * 20
+                report = await source.async_refresh()
+                self.assertEqual(query.call_args.kwargs["offset"], offset)
+                if step in (1, 4):
+                    self.assertNotIn("interface_total", report)
+                else:
+                    self.assertEqual(report["interface_total"], 6)
+                if step == 2:
+                    self.assertTrue(
+                        all(row["retry_delta"] is None for row in report["links"])
+                    )
+
+    @patch.object(wifi_link.sys, "platform", "linux")
     async def test_optional_details_do_not_carry_over_to_next_driver_check(self):
         source = wifi_link.WifiLinks()
         extra = {
@@ -147,8 +181,11 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 wifi_link.nl80211,
-                "read_station_links",
-                side_effect=[(replace(FIRST, **extra),), (FIRST,)],
+                "read_station_snapshot",
+                side_effect=[
+                    StationSnapshot((replace(FIRST, **extra),), 1),
+                    StationSnapshot((FIRST,), 1),
+                ],
             ),
             patch.object(wifi_link, "monotonic", side_effect=[10, 10, 11, 30, 30, 31]),
         ):
@@ -165,7 +202,7 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
     async def test_non_linux_does_not_try_netlink(self):
         source = wifi_link.WifiLinks()
         with (
-            patch.object(wifi_link.nl80211, "read_station_links") as query,
+            patch.object(wifi_link.nl80211, "read_station_snapshot") as query,
             patch.object(wifi_link, "monotonic", side_effect=[10, 11]),
         ):
             await source.async_refresh()

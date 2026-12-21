@@ -614,6 +614,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!missing || missing.colSpan !== 2 || missing.headers !== 'link-signal link-counters' ||
       !root.querySelector('#ble-stats').hidden || !root.querySelector('#ble-status').textContent.includes('No scanners found'))
     return next('Missing connection or scanner state was replaced by placeholder readings');
+  const coverage = root.querySelector('#wifi-link-status');
+  if (coverage.hidden || !coverage.textContent.includes('Home Assistant shows 4 of 7 managed interfaces.') ||
+      coverage.scrollWidth > coverage.clientWidth + 1)
+    return next('Partial link coverage is missing or clipped');
   if (root.activeElement !== region || !row.textContent.includes('Chain 3 average -75 dBm') ||
       !row.textContent.includes('Chain 0 latest -64 dBm') ||
       !row.textContent.includes('Idle at check: 824 ms') || !row.textContent.includes('Beacon average -70 dBm') ||

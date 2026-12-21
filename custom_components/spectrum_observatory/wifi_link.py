@@ -70,13 +70,13 @@ def _station_details(link: nl80211.StationLink) -> dict:
     return details
 
 
-def _read_station(requested, deadline):
+def _read_station(requested, deadline, offset):
     """Measure worker dispatch separately from the event loop request."""
     started = monotonic()
     if not requested <= started < deadline:
         return started, None
     try:
-        return started, nl80211.read_station_links(deadline=deadline)
+        return started, nl80211.read_station_snapshot(deadline=deadline, offset=offset)
     except OSError:
         return started, None
 
@@ -89,6 +89,8 @@ class WifiLinks:
         self._epoch = observation_clock.suspend_epoch()
         self._expires: float | None = None
         self._checked: float | None = None
+        self._offset = 0
+        self._repeat = False
         self._previous: dict[int, nl80211.StationLink] = {}
         self.report = {"state": "waiting", "checked_at": None, "links": []}
 
@@ -104,6 +106,7 @@ class WifiLinks:
     def discard_baseline(self) -> None:
         """Forget undelivered counters without shortening the worker cooldown."""
         self._previous.clear()
+        self._repeat = False
 
     def snapshot(self, steady: float) -> dict:
         if (
@@ -132,15 +135,18 @@ class WifiLinks:
         self._next_due = now + LINK_REFRESH_S
         epoch = observation_clock.suspend_epoch()
         links = ()
+        result = None
         if sys.platform != "linux":
             state = "unsupported"
         else:
-            started, result = await asyncio.to_thread(_read_station, now, limit)
+            started, result = await asyncio.to_thread(
+                _read_station, now, limit, self._offset
+            )
             self._next_due = started + LINK_REFRESH_S
             if result is None:
                 state = "unavailable"
             else:
-                links = result
+                links = result.links
                 state = "checked" if links else "no_interface"
         checked = monotonic()
         if epoch != observation_clock.suspend_epoch() or not now <= checked < limit:
@@ -154,6 +160,18 @@ class WifiLinks:
             or checked >= self._expires
             else checked - self._checked
         )
+        # Repeat each group once so its second check can yield counter deltas.
+        # Rotate even at slow relay cadences. Freshness gates deltas separately.
+        if state != "checked" or result is None:
+            self._repeat = False
+        elif result.total <= nl80211.MAX_INTERFACES:
+            self._offset = 0
+            self._repeat = False
+        elif self._repeat:
+            self._offset = result.next_offset
+            self._repeat = False
+        else:
+            self._repeat = True
         self._epoch = epoch
         rows = []
         for link in links:
@@ -183,4 +201,6 @@ class WifiLinks:
             link.index: link for link in links if link.state == "reported"
         }
         self.report = {"state": state, "checked_at": time(), "links": rows}
+        if links and result is not None and result.total > len(rows):
+            self.report["interface_total"] = result.total
         return self.report

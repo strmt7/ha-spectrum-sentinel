@@ -2070,26 +2070,29 @@ async def run(config_dir):
                     link_reader._next_due = None
                     with patch.object(
                         kernel,
-                        "read_station_links",
-                        return_value=(
-                            kernel.StationLink(
-                                3,
-                                "reported",
-                                2_437_000,
-                                -63,
-                                -66,
-                                41,
-                                0,
-                                bytes(range(16)),
-                                (
-                                    kernel.ChainSignal(0, -62, -65),
-                                    kernel.ChainSignal(3, None, -71),
+                        "read_station_snapshot",
+                        return_value=kernel.StationSnapshot(
+                            (
+                                kernel.StationLink(
+                                    3,
+                                    "reported",
+                                    2_437_000,
+                                    -63,
+                                    -66,
+                                    41,
+                                    0,
+                                    bytes(range(16)),
+                                    (
+                                        kernel.ChainSignal(0, -62, -65),
+                                        kernel.ChainSignal(3, None, -71),
+                                    ),
+                                    inactive_ms=0,
+                                    beacon_avg_dbm=-72,
+                                    ack_dbm=-68,
+                                    ack_avg_dbm=-69,
                                 ),
-                                inactive_ms=0,
-                                beacon_avg_dbm=-72,
-                                ack_dbm=-68,
-                                ack_avg_dbm=-69,
                             ),
+                            1,
                         ),
                     ) as read_links:
                         # Exercise the link reader without scheduling a cache refresh
@@ -2098,7 +2101,7 @@ async def run(config_dir):
                         await link_reader.async_refresh()
                         assert earliest <= link_reader._expires <= time.monotonic() + 40
                         read_links.assert_called_once_with(
-                            deadline=link_reader._expires
+                            deadline=link_reader._expires, offset=0
                         )
                     own_link = await ws_call(
                         admin, next(admin_ids), DOMAIN + "/snapshot"
@@ -3301,6 +3304,7 @@ async def run(config_dir):
                     remote = {
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
+                        "station_interface_total": 7,
                         "station": {
                             "state": "checked",
                             "links": [
@@ -3310,7 +3314,10 @@ async def run(config_dir):
                                     "ack_avg_dbm": -72,
                                     "inactive_ms": 0,
                                     "interval_reason": "no_counters",
-                                }
+                                },
+                                {"id": "radio-4", "state": "no_association"},
+                                {"id": "radio-5", "state": "no_metrics"},
+                                {"id": "radio-6", "state": "unavailable"},
                             ],
                         },
                         "measured_at": time.time(),
@@ -3381,7 +3388,14 @@ async def run(config_dir):
                         if row["id"] == "remote-wifi"
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
-                    assert remote_snapshot["station"] == remote["station"]
+                    assert remote_snapshot["station"] == {
+                        **remote["station"],
+                        "interface_total": 7,
+                    }
+                    assert "interface_total" not in remote_snapshot
+                    print(
+                        "PASS: managed link coverage stayed separate from cache coverage"
+                    )
                     idle, warming, reporting = remote_snapshot["interfaces"]
                     [baseline] = warming["survey"]
                     assert (

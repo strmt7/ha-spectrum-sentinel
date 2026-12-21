@@ -203,7 +203,9 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE),
             patch.object(wifi_link, "monotonic", side_effect=[1, 5, 6, 25, 25, 26]),
             patch.object(
-                wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
             ) as reader,
             patch.object(
                 wifi_cache.asyncio,
@@ -236,7 +238,9 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=[0, 40, 41, 59, 60, 61, 80, 101, 101, 142],
             ),
             patch.object(
-                wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
             ) as reader,
         ):
             self.assertEqual((await source.async_refresh())["state"], "unavailable")
@@ -255,15 +259,17 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(wifi_link, "monotonic", side_effect=[5, 39, 40, 59, 59, 60]),
             patch.object(
-                wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
             ) as read,
         ):
             first = await source.async_refresh(deadline=40)
-            read.assert_called_once_with(deadline=40)
+            read.assert_called_once_with(offset=0, deadline=40)
             self.assertEqual(source.next_due, 59)
             self.assertEqual(first["links"], [])
             second = await source.async_refresh(deadline=120)
-            read.assert_called_with(deadline=99)
+            read.assert_called_with(offset=0, deadline=99)
             self.assertIsNone(second["links"][0]["retry_delta"])
             self.assertEqual(second["links"][0]["interval_reason"], "baseline")
 
@@ -281,7 +287,9 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
                     side_effect=[0, 10, 11, 30, 30, end, 55, 55, 56],
                 ),
                 patch.object(
-                    wifi_link.nl80211, "read_station_links", return_value=(LINK,)
+                    wifi_link.nl80211,
+                    "read_station_snapshot",
+                    return_value=nl80211.StationSnapshot((LINK,), 1),
                 ),
             ):
                 source = wifi_link.WifiLinks()
@@ -327,7 +335,11 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 wifi_link, "monotonic", side_effect=[0, 5, 6, 25, 25, 26, 45, 45, 46]
             ),
-            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
+            ),
             patch.object(wifi_cache, "read_wifi_cache", side_effect=cache),
             patch.object(wifi_cache, "_wait_until", side_effect=wait),
             patch("sys.stderr"),
@@ -359,7 +371,11 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21, 40, 40, 41]
             ),
-            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
+            ),
         ):
             source = wifi_link.WifiLinks()
             await source.async_refresh()
@@ -379,7 +395,11 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(wifi_cache, "time") as clock,
             patch.object(wifi_link, "monotonic", side_effect=[10, 10, 49]),
-            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
+            ),
             patch.object(observations, "monotonic", return_value=50),
             patch.object(nl80211, "native_available", return_value=True),
             patch.object(nl80211, "read_snapshot", return_value=[]) as driver,
@@ -411,7 +431,11 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(observation_clock, "suspend_epoch", return_value=0) as epoch,
             patch.object(wifi_cache, "time") as clock,
             patch.object(wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21]),
-            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
+            ),
             patch.object(wifi_cache, "read_wifi_cache", return_value=CACHE),
             patch.object(wifi_cache, "_wait_until", side_effect=wait),
             self.assertRaises(StopAsyncIteration),
@@ -448,7 +472,11 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 wifi_link, "monotonic", side_effect=[0, 0, 1, 20, 20, 21, 40, 40, 41]
             ),
-            patch.object(wifi_link.nl80211, "read_station_links", return_value=(LINK,)),
+            patch.object(
+                wifi_link.nl80211,
+                "read_station_snapshot",
+                return_value=nl80211.StationSnapshot((LINK,), 1),
+            ),
             patch.object(wifi_cache, "read_wifi_cache", side_effect=cache),
             patch.object(wifi_cache, "_wait_until", side_effect=wake),
             self.assertRaises(StopAsyncIteration),

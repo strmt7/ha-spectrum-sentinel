@@ -44,6 +44,9 @@ async def collect(args, output):
             report = await station.async_refresh(deadline=deadline)
             if report is not None:
                 extra["station"] = {key: report[key] for key in ("state", "links")}
+                # Older receivers require exactly two keys inside station.
+                if "interface_total" in report:
+                    extra["station_interface_total"] = report["interface_total"]
         data = None
         if epoch == observation_clock.suspend_epoch():
             data = await read_wifi_cache(run_iw, previous, deadline=deadline)

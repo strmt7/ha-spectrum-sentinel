@@ -4,9 +4,11 @@ import errno
 import struct
 import time
 import unittest
+from collections import Counter
+from functools import partial
 from unittest.mock import MagicMock, patch
 
-from custom_components.spectrum_observatory import nl80211
+from custom_components.spectrum_observatory import nl80211, wifi_link
 
 FAMILY = 42
 INDEX = 8
@@ -77,6 +79,103 @@ class Kernel:
                 raise self.reply
             return self.reply
         raise AssertionError(self.calls)
+
+
+class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_paired_checks_reach_every_managed_interface_at_both_cadences(self):
+        calls = []
+
+        def query(family, cmd, index, deadline, *, peer=None, wdev=None):
+            calls.append((cmd, index))
+            if cmd == 3:
+                return [message(1, n(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
+            if cmd == 5:
+                return [interface(i, 2, i) for i in range(9, 0, -1)] + [
+                    interface(10, 3, 10)
+                ]
+            if cmd == 32:
+                self.assertEqual(wdev, index)
+                return [bss(index=index, wdev=index)]
+            self.assertEqual((cmd, peer), (17, PEER))
+            return [station(index=index)]
+
+        read = partial(nl80211.read_station_snapshot, dump=query)
+        for cadence in (20, 45):
+            source = wifi_link.WifiLinks()
+            with (
+                self.subTest(cadence=cadence),
+                patch.object(nl80211, "read_station_snapshot", side_effect=read),
+                patch.object(nl80211, "time") as kernel_time,
+                patch.object(
+                    wifi_link, "monotonic", new=kernel_time.monotonic
+                ) as clock,
+            ):
+                previous = set()
+                for step, expected in enumerate(
+                    ([1, 2, 3, 4], [5, 6, 7, 8], [1, 2, 3, 9], [4, 5, 6, 7])
+                ):
+                    for repeat in range(2):
+                        calls.clear()
+                        clock.return_value = (step * 2 + repeat) * cadence
+                        report = await source.async_refresh()
+                        self.assertEqual(report["interface_total"], 9)
+                        self.assertEqual(
+                            [r["id"] for r in report["links"]],
+                            [f"radio-{i}" for i in expected],
+                        )
+                        self.assertEqual(
+                            calls,
+                            [(3, None), (5, None)]
+                            + [(cmd, i) for i in expected for cmd in (32, 17, 32)],
+                        )
+                        for i, row in zip(expected, report["links"], strict=True):
+                            self.assertEqual(
+                                row["retry_delta"],
+                                0 if i in previous and cadence == 20 else None,
+                            )
+                        previous = set(expected)
+                        self.assertIsNone(await source.async_refresh())
+                        self.assertEqual(len(calls), 14)
+                self.assertNotIn(
+                    "interface_total", source.snapshot(clock.return_value + 40)
+                )
+
+    def test_equal_coverage_across_mixed_phy_sizes_and_non_multiple_limits(self):
+        for size in (*range(5, 34), 64, 127, 128):
+            with self.subTest(size=size):
+                phys = {i: None if i % 5 == 0 else i % 3 for i in range(size)}
+                phys[-1] = 4
+                counts = Counter()
+                offset = 0
+                for _ in range(size):
+                    group, offset = nl80211._interface_window(phys, {-1}, offset)
+                    self.assertEqual(len(set(group)), 4)
+                    self.assertNotIn(-1, group)
+                    counts.update(group)
+                self.assertEqual(offset, 0)
+                self.assertEqual(counts, {i: 4 for i in range(size)})
+
+    def test_conflicts_never_rotate_into_healthy_slots(self):
+        kernel = Kernel()
+        kernel.interfaces = [interface(i, 2, i) for i in range(1, 8)] + [
+            interface(8, 3, 1)
+        ]
+
+        def query(family, cmd, index, deadline, **kwargs):
+            if cmd in (3, 5):
+                return kernel.query(family, cmd, index, deadline)
+            self.assertEqual(cmd, 32)
+            return []
+
+        for offset, expected in (
+            (0, [2, 3, 4, 5]),
+            (4, [2, 3, 6, 7]),
+            (8, [2, 3, 4, 5]),
+        ):
+            snapshot = nl80211.read_station_snapshot(dump=query, offset=offset)
+            self.assertEqual(snapshot.total, 7)
+            self.assertEqual([row.index for row in snapshot.links], expected)
 
 
 class StationTests(unittest.TestCase):

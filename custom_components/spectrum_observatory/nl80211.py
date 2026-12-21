@@ -533,7 +533,7 @@ def _find_family(request):
     return None
 
 
-def select_interfaces(phys, ambiguous):
+def _interface_window(phys, ambiguous, offset):
     """Cover distinct PHYs first, then unknowns, then additional interfaces."""
     depth = Counter()
     ranks = {}
@@ -546,11 +546,26 @@ def select_interfaces(phys, ambiguous):
         else:
             ranks[key] = (0 if not depth[phy] else 1, depth[phy])
             depth[phy] += 1
-    chosen = set(sorted(phys, key=ranks.__getitem__)[:MAX_INTERFACES])
-    return [key for key in phys if key in chosen]
+    ranked = sorted(phys, key=ranks.__getitem__)
+    eligible = sum(key not in ambiguous for key in ranked)
+    # Only rotate queryable entries. Fill a short final window from the
+    # beginning, without displacing healthy interfaces with conflicting ones.
+    if eligible <= MAX_INTERFACES:
+        chosen = set(ranked[:MAX_INTERFACES])
+        following = 0
+    else:
+        if not 0 <= offset < eligible:
+            offset = 0
+        chosen = {ranked[(offset + i) % eligible] for i in range(MAX_INTERFACES)}
+        following = (offset + MAX_INTERFACES) % eligible
+    return [key for key in phys if key in chosen], following
 
 
-def _interface_inventory(messages, *, stations_only=False):
+def select_interfaces(phys, ambiguous):
+    return _interface_window(phys, ambiguous, 0)[0]
+
+
+def _interface_inventory(messages, *, stations_only=False, offset=0):
     """Resolve selectors across all roles before applying the query limit."""
     devices = {}
     phys = {}
@@ -591,8 +606,11 @@ def _interface_inventory(messages, *, stations_only=False):
         index for index, identity in devices.items() if claims[identity] > 1
     )
     candidates = stations if stations_only else devices.keys()
-    selected = select_interfaces({i: phys[i] for i in sorted(candidates)}, ambiguous)
-    return [(i, devices[i], i in ambiguous) for i in selected], len(candidates)
+    selected, following = _interface_window(
+        {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
+    )
+    rows = [(i, devices[i], i in ambiguous) for i in selected]
+    return rows, len(candidates), following
 
 
 def read_snapshot(*, dump=_kernel_dump, deadline=None) -> CacheSnapshot:
@@ -602,7 +620,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None) -> CacheSnapshot:
     if family is None:
         return CacheSnapshot([], 0)
     snapshots = []
-    inventory, total = _interface_inventory(request(family, GET_INTERFACE))
+    inventory, total, _ = _interface_inventory(request(family, GET_INTERFACE))
     for index, wdev, ambiguous in inventory:
         if ambiguous:
             snapshots.append(
@@ -923,15 +941,29 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
     )
 
 
+@dataclass(frozen=True, slots=True)
+class StationSnapshot:
+    links: tuple[StationLink, ...]
+    total: int
+    next_offset: int = 0
+
+
 def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink, ...]:
+    """Return the first window for callers making a single check."""
+    return read_station_snapshot(dump=dump, deadline=deadline).links
+
+
+def read_station_snapshot(
+    *, dump=_kernel_dump, deadline=None, offset=0
+) -> StationSnapshot:
     """Query only the single cached associated AP of managed interfaces."""
     request = _requester(dump, TOTAL_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     if family is None:
-        return ()
+        return StationSnapshot((), 0)
     links = []
-    inventory, _ = _interface_inventory(
-        request(family, GET_INTERFACE), stations_only=True
+    inventory, total, following = _interface_inventory(
+        request(family, GET_INTERFACE), stations_only=True, offset=offset
     )
     for index, wdev, ambiguous in inventory:
         if ambiguous:
@@ -959,4 +991,4 @@ def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink
         except OSError:
             link = StationLink(index, "unavailable")
         links.append(link)
-    return tuple(links)
+    return StationSnapshot(tuple(links), total, following)

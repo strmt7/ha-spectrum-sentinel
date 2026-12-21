@@ -270,6 +270,19 @@ def _station_row(row):
     return {"id": name, "state": state, **metrics}
 
 
+def _interface_total(data, key, rows):
+    if key not in data:
+        return None
+    total = data[key]
+    if (
+        type(total) is not int
+        or len(rows) != MAX_INTERFACES
+        or not MAX_INTERFACES < total <= 0x7FFFFFFF
+    ):
+        raise ValueError("Invalid Wi-Fi interface total")
+    return total
+
+
 def _station(raw):
     if not isinstance(raw, dict) or raw.keys() != {"state", "links"}:
         raise ValueError("Invalid station report")
@@ -396,14 +409,14 @@ class RemoteWifiFeed:
             and state in {"fresh", "waiting"}
         ):
             raise ValueError("Wi-Fi source status is inconsistent")
-        total = data.get("interface_total")
-        if "interface_total" in data and (
-            type(total) is not int
-            or len(clean) != MAX_INTERFACES
-            or not MAX_INTERFACES < total <= 0x7FFFFFFF
-        ):
-            raise ValueError("Invalid Wi-Fi interface total")
+        total = _interface_total(data, "interface_total", clean)
         station = _station(data["station"]) if "station" in data else None
+        if "station_interface_total" in data:
+            if station is None:
+                raise ValueError("Missing station report")
+            station["interface_total"] = _interface_total(
+                data, "station_interface_total", station["links"]
+            )
         epoch = observation_clock.suspend_epoch()
         if old is None and len(self._nodes) >= MAX_SOURCES:
             oldest = min(

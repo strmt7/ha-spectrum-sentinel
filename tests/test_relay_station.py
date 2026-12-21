@@ -8,7 +8,11 @@ from unittest.mock import patch
 
 from collectors import wifi_cache
 from custom_components.spectrum_observatory import wifi_link
-from custom_components.spectrum_observatory.nl80211 import ChainSignal, StationLink
+from custom_components.spectrum_observatory.nl80211 import (
+    ChainSignal,
+    StationLink,
+    StationSnapshot,
+)
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
 CACHE = {"state": "no_interface", "interfaces": []}
@@ -107,10 +111,39 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await wifi_cache.collect(args, frames.append), 0)
 
     @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_station_coverage_round_trip_is_independent_of_cache_coverage(self):
+        frames = []
+        links = tuple(StationLink(i, "no_association") for i in range(1, 5))
+        with patch.object(
+            wifi_link.nl80211,
+            "read_station_snapshot",
+            return_value=StationSnapshot(links, 7, 4),
+        ):
+            await self.run_once(True, frames)
+        [frame] = frames
+        self.assertEqual(set(frame["station"]), {"state", "links"})
+        self.assertEqual(frame["station_interface_total"], 7)
+        self.assertNotIn("interface_total", frame)
+        feed = RemoteWifiFeed()
+        now = frame["measured_at"]
+        feed.accept(frame, now)
+        self.assertEqual(feed.summary(now)[0]["station"]["interface_total"], 7)
+        self.assertNotIn("interface_total", feed.summary(now + 40)[0]["station"])
+        for total in (None, True, 4, 5.5, "6", 2**31):
+            with self.subTest(total=total), self.assertRaises(ValueError):
+                feed.accept(
+                    dict(frame, measured_at=now + 41, station_interface_total=total),
+                    now + 41,
+                )
+        for partial in (FRAME, report(ROW)):
+            with self.assertRaises(ValueError):
+                RemoteWifiFeed().accept(dict(partial, station_interface_total=7), 100)
+
+    @patch.object(wifi_link.sys, "platform", "linux")
     async def test_no_default_access_and_failed_driver_leaves_cache_intact(self):
         frames = []
         with patch.object(
-            wifi_link.nl80211, "read_station_links", side_effect=PermissionError
+            wifi_link.nl80211, "read_station_snapshot", side_effect=PermissionError
         ) as reader:
             await self.run_once(False, frames)
             reader.assert_not_called()
@@ -122,7 +155,7 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
                 clock.time.return_value = 100
                 clock.monotonic.return_value = 10
                 await self.run_once(True, frames)
-            reader.assert_called_once_with(deadline=50)
+            reader.assert_called_once_with(offset=0, deadline=50)
         feed = RemoteWifiFeed()
         feed.accept(frames[1], frames[1]["measured_at"])
         [row] = feed.summary(frames[1]["measured_at"])
@@ -159,8 +192,11 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             patch.object(wifi_link, "monotonic", side_effect=[1, 1, 2, 20, 21, 21, 22]),
             patch.object(
                 wifi_link.nl80211,
-                "read_station_links",
-                side_effect=[(first,), (second,)],
+                "read_station_snapshot",
+                side_effect=[
+                    StationSnapshot((first,), 1),
+                    StationSnapshot((second,), 1),
+                ],
             ) as reader,
             self.assertRaises(StopAsyncIteration),
         ):

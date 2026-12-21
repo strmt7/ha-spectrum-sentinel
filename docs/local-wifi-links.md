@@ -51,6 +51,29 @@ Verification covers the Linux wire contract with synthetic frames and the
 admin snapshot in isolated Home Assistant. Actual metrics depend on the
 connected adapter, driver and Core's permissions.
 
+## More than four managed interfaces
+
+If the link table shows four of seven interfaces, you are seeing one
+group. Home Assistant checks that group twice before moving on. This gives
+the second check a chance to show how the counters changed. The table shows
+only the latest group. A row can leave the table even when its connection
+is fine. The saved Wi-Fi results use a separate list and do not rotate.
+
+Each check uses the current inventory. [Device selection](observation-continuity.md#sharing-the-four-interface-limit)
+puts distinct devices first. The reader passes over conflicting identities
+and wraps around to fill the last group. With nine eligible interfaces in
+a stable order the groups start at positions 1, 5, 9, then 4. Each group
+uses the same four slots and the same deadline. A skipped refresh does
+nothing. A failed inventory breaks the pair without advancing it. A change
+in the list can change the next group. One check cannot cover every link.
+
+A longer relay interval still moves through the list. Once the comparison
+expires there is no delta, even for an interface that stayed in view.
+The synthetic driver tests in `tests/test_wifi_station.py` check both
+20-second and 45-second intervals, including the exact requests, as well
+as equal selection across 32 inventory sizes. They do not measure radio
+performance.
+
 ## Linux relays
 
 When Core cannot see a Linux adapter directly, the optional Wi-Fi collector
@@ -148,7 +171,15 @@ visibility across a simulated suspend. These tests do not suspend a host.
 }
 ```
 
-Add this member to a Wi-Fi cache frame. Only `checked` includes rows
+When the report lists four managed interfaces from a larger inventory, the
+collector adds `station_interface_total` at the top level of the cache frame.
+It counts managed candidates including unavailable entries. It is independent
+of the cache's `interface_total`. Both totals accept integers from 5 through
+2147483647 only alongside their own four rows. The station object on the
+wire still contains just `state` and `links`. Core displays the optional total
+inside the station summary as `interface_total` until the link check expires.
+
+Add the station member to a Wi-Fi cache frame. Only `checked` includes rows
 (one to four unique aliases). Other states are `unavailable`, `unsupported`
 and `no_interface`, with an empty list. A radio alias uses the positive
 Linux interface index on that host. It can be reused after device removal.
