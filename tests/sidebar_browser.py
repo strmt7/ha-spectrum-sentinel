@@ -3715,7 +3715,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const buttons = [...get('wifi-interface-list').children];
           done(buttons.length === 2 && buttons[0].querySelector('small')?.textContent === 'Allowed on Radio 1' &&
             buttons[1].querySelector('small')?.textContent === 'All radios allowed' &&
-            buttons.every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth) &&
+            buttons.every(b => {
+              const name = document.createRange();
+              name.selectNodeContents(b.firstChild);
+              const caption = b.querySelector('small').getBoundingClientRect();
+              return b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth &&
+                caption.top >= name.getBoundingClientRect().bottom + 2 && caption.bottom <= b.getBoundingClientRect().bottom;
+            }) &&
             get('wifi-allowed').textContent.startsWith('Allowed on Radio 1.') &&
             filter.selectedOptions[0]?.text === 'Adapter 8' && list.children.length === 2 &&
             list.querySelectorAll('span').length === 3 && list.textContent.includes('4 antennas') &&

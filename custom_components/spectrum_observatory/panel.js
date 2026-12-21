@@ -1141,7 +1141,8 @@
       #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
       #wifi-interfaces { margin-top: 14px; }
       #wifi-interface-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
-      #wifi-interface-list button small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
+      #wifi-interface-list button:has(small) { flex: 1 1 10rem; flex-direction: column; align-items: flex-start; text-align: start; gap: 4px; }
+      #wifi-interface-list button small { color: var(--muted); font-weight: 400; }
       #wifi-interface-list button { min-height: 44px; max-width: 100%; color: var(--wave); overflow-wrap: anywhere; }
       #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
