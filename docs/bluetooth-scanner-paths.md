@@ -123,9 +123,15 @@ packet.[1][2] The first check establishes a starting point. Each subsequent
 check reuses the same pass over those records and counts usable signal values
 with timestamps after the previous check and up to and including this check.
 A retained record can still contribute to the last-minute count without
-making another chart point. We exclude `-127` and `0` from signal statistics
-because scanner software can report missing strength this way.[2] Those
-records still count as discoveries. No address is needed for the chart.
+making another chart point. No address is needed for the chart.
+
+A scanner can hear a device without measuring signal strength.
+[Bluetooth LE advertising reports](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-60/out/en/host-controller-interface/host-controller-interface-functional-specification.html)
+use `0x7F` (127) for unavailable RSSI in both standard and extended reports
+(sections 7.7.65.2 and 7.7.65.13). [Zephyr uses the same code](https://docs.zephyrproject.org/latest/doxygen/html/group__bt__gap__defines.html#ga64b5c5e429dadf1e875984f69cd399dc).
+The address still counts, and the device can still report transmit power.
+We also leave `-127` and `0` out of signal statistics because some
+scanner software uses those values for missing readings.[2]
 
 If Home Assistant saw 14 addresses and only nine had signal strength,
 **Bluetooth nearby** shows both numbers. The median and strongest values
@@ -391,7 +397,7 @@ cover partial attribution, viewer changes and an idle roster with recent records
 In **Receiver reports**, an administrator can see the RSSI in dBm next to the
 age of a scanner's newest eligible Home Assistant record. If multiple
 selected records have that same timestamp, the strongest usable value
-wins regardless of iteration order. A newer placeholder (0 or −127)
+wins regardless of iteration order. A newer placeholder (0, −127 or 127)
 supersedes older values. The panel omits the signal when only placeholders
 remain at the newest timestamp, attribution is incomplete, the cache pass
 is truncated, the record ages past 60 seconds or the check expires.

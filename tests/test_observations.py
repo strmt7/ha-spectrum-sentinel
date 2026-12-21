@@ -146,12 +146,27 @@ class ObservationsTests(unittest.TestCase):
         for frequency, result in expected.items():
             self.assertEqual(wifi_channel(frequency), result)
 
+    def test_bluetooth_le_rssi_octets_distinguish_discovery_from_signal(self):
+        for raw in range(256):
+            dbm = int.from_bytes(bytes([raw]), signed=True)
+            reading = bluetooth_summary(
+                [SimpleNamespace(time=99, rssi=dbm)], scanners=1, now=100
+            )
+            with self.subTest(raw=raw, dbm=dbm):
+                discovered = -127 <= dbm <= 20 or raw == 0x7F
+                measured = -126 <= dbm <= 20 and dbm != 0
+                self.assertEqual(reading["count"], int(discovered))
+                self.assertEqual(reading["signal_count"], int(measured))
+                self.assertEqual(reading["state"], "fresh" if discovered else "waiting")
+                for key in ("median_dbm", "strongest_dbm"):
+                    self.assertEqual(reading[key], dbm if measured else None)
+
     def test_bluetooth_rejects_stale_entries_and_invalid_rssi(self):
         infos = [
             SimpleNamespace(time=99, rssi=-40, address="private-1"),
             SimpleNamespace(time=87, rssi=-60, address="private-2"),
             SimpleNamespace(time=1, rssi=-8, address="private-3"),
-            SimpleNamespace(time=95, rssi=127, address="private-4"),
+            SimpleNamespace(time=95, rssi=126, address="private-4"),
         ]
         self.assertEqual(
             bluetooth_summary(infos, scanners=2, now=100),

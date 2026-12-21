@@ -3429,6 +3429,9 @@
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
+  const missingBluetoothStrength = ble => ble.state === 'fresh' &&
+    boundedInt(ble.count, 1, 2048) && ble.signal_count === 0;
+
   function bluetoothStatus(ble) {
     if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count.';
     switch (ble.state) {
@@ -7992,11 +7995,12 @@
       const current = ble.state === 'fresh';
       const waiting = ble.state === 'waiting';
       const showScanners = current || waiting || ble.state === 'partial';
+      const hasSignal = current && !missingBluetoothStrength(ble);
       const readings = [
         ['ble-count', current || (waiting && ble.count === 0) ? ble.count : null],
         ['ble-scanners', showScanners ? ble.scanners : null],
-        ['ble-median', current ? ble.median_dbm : null, ' dBm'],
-        ['ble-peak', current ? ble.strongest_dbm : null, ' dBm'],
+        ['ble-median', hasSignal ? ble.median_dbm : null, ' dBm'],
+        ['ble-peak', hasSignal ? ble.strongest_dbm : null, ' dBm'],
       ];
       let visible = false;
       for (const [id, value, unit = ''] of readings) {
@@ -8010,8 +8014,8 @@
       const partial = current && boundedInt(ble.count, 1, 2048) && boundedInt(ble.signal_count, 0, ble.count - 1);
       coverage.hidden = !partial;
       coverage.textContent = !partial ? '' : ble.signal_count === 0
-        ? 'No signal strength was reported.'
-        : 'Signal strength was available for ' + this.#fmt.num(ble.signal_count) + ' of ' + this.#fmt.num(ble.count) + ' addresses.';
+        ? (ble.count === 1 ? 'No signal reading for this address.' : 'No signal readings for these addresses.')
+        : 'Signal readings for ' + this.#fmt.num(ble.signal_count) + ' of ' + this.#fmt.num(ble.count) + ' addresses.';
     }
 
     #bluetoothHistory() {
@@ -8019,13 +8023,14 @@
       const readings = rows.filter(row => row.count);
       const note = this.$('ble-history-note');
       this.$('ble-history').hidden = !readings.length;
-      note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
+      note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state) ||
+        (!readings.length && missingBluetoothStrength(this.#data.ble));
       note.textContent = note.hidden ? '' : readings.length
         ? (readings.some(row => row.scanner_changed === true)
             ? 'Lines break when scanner coverage changes or a reading is missing.'
             : 'Higher values mean stronger signals. Gaps mark missing readings.') +
           (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
-        : 'Waiting for a new signal reading. A device can appear in the count without reporting signal strength.';
+        : 'Waiting for a new signal reading.';
       if (!readings.length) return this.#signals.clear();
       const weakest = Math.min(...readings.map(row => row.median_dbm));
       const strongest = Math.max(...readings.map(row => row.strongest_dbm));

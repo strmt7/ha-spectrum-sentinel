@@ -1129,16 +1129,17 @@ def _summarize_bluetooth(
         ):
             continue
         # A selected discovery can outlive the backend that supplied its RSSI.
-        rssi = _optional_ble_field(info, "rssi")
-        if rssi is not None and not (
-            isinstance(rssi, (int, float))
-            and not isinstance(rssi, bool)
-            and -127 <= rssi <= 20
-        ):
-            continue
+        signal = _optional_ble_field(info, "rssi")
+        if signal is not None:
+            if not isinstance(signal, (int, float)) or isinstance(signal, bool):
+                continue
+            # LE advertising reports use 0x7F for unavailable RSSI. Some
+            # proxies also use -127 or 0. Keep the discovery and TX metadata.
+            if signal in (-127, 0, 0x7F):
+                signal = None
+            elif not -127 <= signal <= 20:
+                continue
         count += 1
-        # A proxy can report a discovery without supplying usable RSSI.
-        signal = rssi if rssi not in (-127, 0) else None
         if groups is not None:
             if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S):
                 groups.setdefault(seen, []).append(signal)
@@ -1146,9 +1147,9 @@ def _summarize_bluetooth(
                 groups[None].append(signal)
         new_signal = signal is not None and after is not None and seen > after
         if signal is not None:
-            values.append(rssi)
+            values.append(signal)
             if new_signal:
-                interval.append(rssi)
+                interval.append(signal)
         compare = (
             new_signal
             and interval_sources is not None

@@ -3207,6 +3207,36 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         screenshot(root, session, 320, 1080)
     )
     print("PASS: shorter Bluetooth observation window at 320 CSS pixels")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+            const next = arguments[arguments.length - 1];
+            const root = loadFixture('ble-no-strength', true).shadowRoot;
+            const get = id => root.getElementById(id);
+            get('tab-sources').click();
+            requestAnimationFrame(() => {
+              const link = get('ble-tx-link');
+              const note = get('ble-signal-coverage');
+              link.focus();
+              link.scrollIntoView({block:'center', behavior:'instant'});
+              requestAnimationFrame(() => next(
+                get('ble-count').textContent === '1' && !note.hidden &&
+                note.textContent.includes('No signal reading for this address') &&
+                note.scrollWidth <= note.clientWidth + 1 &&
+                get('ble-median').parentElement.hidden && get('ble-peak').parentElement.hidden &&
+                get('ble-history').hidden && get('ble-history-note').hidden &&
+                root.activeElement === link && document.documentElement.scrollWidth <= innerWidth + 1));
+            });
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth count or TX power lost without RSSI")
+    (output / "bluetooth-no-strength-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth without RSSI kept TX power and a single explanation")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)

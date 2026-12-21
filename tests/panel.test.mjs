@@ -1719,7 +1719,20 @@ test('Bluetooth separates the number of addresses from usable signal readings', 
   await tick();
   assert.equal(get('ble-median').parentElement.hidden, true);
   assert.equal(get('ble-count').textContent, '4');
-  assert.match(note.textContent, /No signal strength/);
+  assert.equal(get('ble-peak').parentElement.hidden, true);
+  assert.equal(note.textContent, 'No signal readings for these addresses.');
+  assert.equal(get('ble-history-note').hidden, true);
+  snapshot.ble = { ...snapshot.ble, count: 1 };
+  snapshot.ble_signal_history = [
+    { at: empty.at - 70, count: 1, median_dbm: -66, strongest_dbm: -66 },
+    { at: empty.at },
+  ];
+  get('refresh').click();
+  await tick();
+  assert.equal(note.textContent, 'No signal reading for this address.');
+  assert.equal(get('ble-history').hidden, false);
+  assert.equal(get('ble-history-note').hidden, false);
+  assert.equal(get('ble-peak').parentElement.hidden, true);
   for (const signal_count of [undefined, 4, 5, -1, 1.5, true]) {
     snapshot.ble = { ...live.ble, signal_count };
     get('refresh').click();

@@ -1473,9 +1473,15 @@ and gives a shared value once.
 
 [Bluetooth nearby](bluetooth-scanner-paths.md) shows how many addresses
 supplied usable signal readings. Core tests retain the address sensor
-when RSSI disappears. The dense expiry test checks both totals, the
+when RSSI disappears. Tests cover every LE RSSI byte. With `0x7F`, the
+Core fixture keeps the address count and advertiser TX power, drops the
+previous scanner signal and leaves a gap in the chart.
+The dense expiry test checks both totals, the
 median and the strongest signal at 640 points. Hosted Chrome checks
-partial coverage at phone and desktop widths.
+partial coverage at phone and desktop widths. The 320-pixel phone check
+also keeps the TX shortcut when the scanner reports no signal strength.
+One message explains the missing reading. Older chart points keep their
+own timestamps.
 
 The Bluetooth chart separates readings when different scanners supply
 the new signals. The Core test replaces a registered proxy while two

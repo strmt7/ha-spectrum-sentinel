@@ -565,6 +565,27 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         assert scanner["selected_dbm"] == -63 and scanner["connectable"] is False
         assert "scan_state" not in scanner and origin not in json.dumps(degraded)
         assert hass.states.get(sensor).state == "1"
+        fixture.time = time.monotonic()
+        fixture.rssi = 0x7F
+        fixture.tx_power = -8
+        await refresh()
+        unmeasured = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert hass.states.get(sensor).state == "1"
+        assert unmeasured["ble"]["count"] == 1
+        assert unmeasured["ble"]["signal_count"] == 0
+        assert set(unmeasured["ble_signal_history"][-1]) == {"at"}
+        [scanner] = [
+            row
+            for row in unmeasured["receiver_paths"]["rows"]
+            if row["kind"] == "ble_scanner"
+        ]
+        assert scanner["cached_tx_dbm"] == -8 and "selected_dbm" not in scanner
+        assert origin not in json.dumps(unmeasured)
+        print(
+            "PASS: LE unavailable RSSI kept the address sensor and advertiser TX power"
+        )
+        fixture.rssi = -63
+        del fixture.tx_power
         for method in (
             "async_current_scanners",
             "async_discovered_service_info",

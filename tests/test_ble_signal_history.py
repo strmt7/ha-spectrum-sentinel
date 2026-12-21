@@ -313,7 +313,7 @@ class SignalHistoryTests(unittest.TestCase):
         records = [
             info(
                 40 + ((i * 197) % 481) / 8,
-                (0, -127, -53.25, -101, -68, -99.5, 1)[i % 7],
+                (0, -127, 127, -53.25, -101, -68, -99.5, 1)[i % 8],
             )
             for i in range(MAX_BLE_RECORDS)
         ]
@@ -323,7 +323,7 @@ class SignalHistoryTests(unittest.TestCase):
             for delta in (0, 0.001):
                 now = 100 + step / 8 + delta
                 current = [r.rssi for r in records if r.time >= now - 60]
-                signals = [v for v in current if v not in (0, -127)]
+                signals = [v for v in current if v not in (0, -127, 127)]
                 actual = self.cache.snapshot(now)
                 self.assertEqual(actual["count"], len(current))
                 self.assertEqual(actual["signal_count"], len(signals))
@@ -385,6 +385,28 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertEqual(
             self.check(130, [info(129, -64), info(130, -69)])[-1]["median_dbm"], -66.5
         )
+
+    def test_unavailable_le_rssi_supersedes_older_signal_but_keeps_tx(self):
+        scanner = SimpleNamespace(source="private-scanner")
+        older = info(99, -61)
+        newer = info(101, 0x7F)
+        newer.tx_power = -8
+        self.check(100, [older])
+        for now, records in enumerate(([older, newer], [newer, older]), 102):
+            self.cache.record(
+                records,
+                scanners=1,
+                steady=now,
+                at=1000 + now,
+                scanner_inventory=[scanner],
+            )
+            [row] = self.cache.scanner_paths(now)
+            self.assertEqual(row["selected_age_s"], now - 101)
+            self.assertNotIn("selected_dbm", row)
+            self.assertEqual(row["cached_tx_dbm"], -8)
+            self.assertEqual(self.cache.snapshot(now)["count"], 2)
+            self.assertEqual(self.cache.snapshot(now)["median_dbm"], -61)
+            self.assertEqual(self.cache.signal_history(now)[-1], {"at": 1000 + now})
 
     def test_invalid_missing_or_ambiguous_proxy_values_do_not_draw_a_signal(self):
         self.check(100, [])
