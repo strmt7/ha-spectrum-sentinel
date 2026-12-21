@@ -1240,6 +1240,8 @@ Two consecutive reports can still show interval readings. Restoring the
 number starts a new interval. The panel uses one inventory per update for
 both shortcuts, channel limits and adapter filters. The phone exercise
 keeps the noise reading visible alongside the missing number explanation.
+The empty list message names the missing access point signals so it can
+appear beside a valid channel reading without suggesting the channel is quiet.
 A missing access-point list leaves the survey readings visible.
 An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes

@@ -3886,7 +3886,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
               const noise = get('noise-value');
               const survey = issue !== 'unknownPhy' || (noise.innerText.includes('95') &&
                 noise.getBoundingClientRect().height > 0 && noise.getBoundingClientRect().bottom <= innerHeight);
+              const empty = get('empty');
               done(survey && note.innerText.includes(message) &&
+                empty.innerText.includes('nearby access points') && empty.scrollWidth <= empty.clientWidth + 1 &&
                 note.getBoundingClientRect().bottom <= innerHeight &&
                 note.scrollWidth <= note.clientWidth + 1 && get('view-phy').hidden &&
                 summary.innerText.includes('One local interface') &&

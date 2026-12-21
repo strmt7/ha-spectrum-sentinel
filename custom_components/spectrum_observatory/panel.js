@@ -6287,8 +6287,9 @@
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
         : partial ? 'Readings will return here if this interface appears again. You can also choose another source.'
         : missing ? 'Choose another source or wait for this one to return.'
-        : observed?.state === 'waiting' ? method ? 'No recent results by channel.' : 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.'
-        : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'
+        : observed?.state === 'waiting' ? 'No recent signal readings for nearby access points.' +
+          (method ? '' : ' Home Assistant waits for updates without starting a scan.')
+        : observed?.state === 'fresh' ? 'This source didn’t include signal readings for nearby access points.'
         : observed?.name && observed.state === 'unavailable'
           ? 'This interface couldn’t read the saved Wi-Fi results.'
         : wifiSourceMessage(observed, localState);

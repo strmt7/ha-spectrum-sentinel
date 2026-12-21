@@ -2084,7 +2084,7 @@ test('a missing access-point cache does not discredit a current Wi-Fi survey', a
   assert.match(survey.querySelector('li').textContent, /2,?412 MHz/);
   assert.equal(survey.querySelector('meter').max, 100);
   assert.equal(survey.querySelector('meter').value, 23.2);
-  assert.match(root.querySelector('#wifi-empty').textContent, /No recent Wi-Fi results.*without starting a scan/i);
+  assert.match(root.querySelector('#wifi-empty').textContent, /No recent signal readings for nearby access points.*without starting a scan/i);
 });
 
 test('survey and overview keep a kilohertz offset below the normal display precision', async t => {
@@ -3867,6 +3867,7 @@ test('unreadable adapter numbers preserve Wi-Fi readings without guessing from t
   const get = id => root.getElementById('wifi-' + id);
   const note = get('match-note');
   assert.match(note.textContent,/couldn’t read the adapter number/);
+  assert.match(get('empty').textContent,/nearby access points/);
   assert.match(get('interface-note').textContent,/One local interface/);
   assert.match(get('noise-value').textContent,/95/);
   assert.ok(get('view-phy').hidden && get('survey-limits').hidden);
@@ -5518,7 +5519,7 @@ test('labels direct kernel collection without presenting missing cache as a clea
   const { root } = mount(t, () => snapshot);
   await tick();
   assert.match(root.querySelector('#wifi-method').textContent, /Linux Wi-Fi driver.*without requesting a scan/i);
-  assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent results by channel.');
+  assert.equal(root.querySelector('#wifi-empty').textContent, 'No recent signal readings for nearby access points.');
   assert.equal(root.querySelector('#wifi-table').hidden, true);
 });
 
@@ -5543,7 +5544,7 @@ test('shows driver frequencies even with an empty cache, without implying RF cov
   await tick();
   assert.match(status.textContent, /^Time unknown\./);
   assert.match(root.querySelector('#wifi-hardware-rows').textContent, /6 GHz.*9.*9/);
-  assert.match(root.querySelector('#wifi-empty').textContent, /no recent results by channel/i);
+  assert.match(root.querySelector('#wifi-empty').textContent, /no recent signal readings for nearby access points/i);
   assert.equal(root.querySelector('#wifi-table').hidden, true);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.match(root.querySelector('#signal-detail').textContent, /settings don’t show channel activity.*transmit/);
