@@ -531,10 +531,13 @@
         }
       }
       if (mode === 'wifi-interface-groups') {
-        scoped.wifi_hardware = { state:'unavailable', bands:[] };
+        scoped.wifi_hardware = scenario.partial ? {
+          state:'reported', checked_at:now - 4, bands:[],
+          physical_radios:[{phy:0, index:0, ranges_khz:[[5150000,5895000]]}],
+        } : { state:'unavailable', bands:[] };
         scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'iw',
           interfaces: [0,8,0].map((local_phy, index) => ({
-            name:'wifi' + index, local_phy, inventory_matched:false, state:'waiting', channels:[],
+            name:'wifi' + index, local_phy, inventory_matched:!!scenario.partial, state:'waiting', channels:[],
             tx_levels:[{mbm:1250 + index * 100}], operating_channels:[{frequency_mhz:5180,width_mhz:80}],
           })) }];
       }

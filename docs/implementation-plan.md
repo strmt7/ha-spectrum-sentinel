@@ -1233,9 +1233,12 @@ radios, even without survey readings. If the shortcut has keyboard focus
 when it disappears, focus moves to the Wi-Fi channels heading.
 A fallback exercise follows six `iw` interfaces across the four query
 slots. Replacing a device or moving it to another adapter breaks the match.
-If no hardware list is available, the Source menu groups local interfaces
-by the adapter numbers in the current report. The phone exercise selects
-a second interface on Adapter 0 and checks its own transmit power.
+The Source menu groups confirmed local interfaces by adapter. Without a
+hardware list it uses the adapter numbers in the current interface report.
+The phone exercises select a second interface on Adapter 0 and open a
+confirmed interface on Adapter 8 when only Adapter 0 reports radio details.
+Panel tests keep keyboard focus as the details return and verify that two
+adapters sharing a frequency cannot share one adapter’s power limit.
 A Core exercise removes and restores the Linux wireless device ID. The
 survey stays visible and interval counters restart. The panel explains
 why the link is missing and counts unmatched interfaces across the host,

@@ -2816,6 +2816,76 @@ test('a missing Wi-Fi selection never borrows another observer’s readings', as
   assert.equal(get('wifi-observer').textContent, 'relay / wifi0');
 });
 
+test('a partial inventory keeps confirmed interfaces reachable without borrowing radio data', async t => {
+  const timers = controlTimers(t);
+  const iface = (name, local_phy) => ({name, local_phy, state:'waiting', inventory_matched:true,
+    local_radio_mask:1, channels:[], survey:[{frequency_mhz:5180,noise_dbm:-90,busy_pct:null}]});
+  const first = iface('wifi1',0), other = iface('wifi2',8), sibling = iface('wifi3',0);
+  const local = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[first,other,sibling]};
+  const unit = phy => ({phy,index:0,ranges_khz:[]});
+  const hardware = {state:'reported',checked_at:empty.at-4,physical_radios:[unit(0)],
+    bands:[{phy:0,band:'5 GHz',low_khz:5180000,high_khz:5180000,reported:1,disabled:0,
+      no_ir:0,radar_required:0,tx_limits:{count:1,low_mbm:1700,high_mbm:1700},
+      channel_map:[[5180000,false,false,false]]}]};
+  const {root,dom,requests} = mount(t, () => ({...empty,wifi_sources:[local],wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const select = get('select');
+  const list = get('interface-list');
+  const [a,b,c] = list.children;
+  assert.equal(list.children.length,3);
+  assert.ok(!get('survey-limits').hidden);
+  assert.match(get('survey-limits-values').textContent,/17 dBm/);
+  assert.match(a.textContent,/wifi1 · Adapter 0.*Allowed on Radio 0/);
+  assert.match(c.textContent,/wifi3 · Adapter 0/);
+  assert.match(b.getAttribute('aria-label'),/wifi2 · Adapter 8.*No adapter details/);
+  assert.match(get('hardware-status').textContent,/checked local adapters/);
+  assert.deepEqual([...select.options].map(row => row.parentElement.label),['Adapter 0','Adapter 0','Adapter 8']);
+  const before = requests.length;
+  b.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('title'));
+  assert.equal(select.value,'Home Assistant:wifi2');
+  assert.match(get('noise-value').textContent,/90/);
+  assert.match(get('match-note').textContent,/no details for Adapter 8/);
+  assert.ok(get('view-phy').hidden && get('allowed').hidden && get('survey-limits').hidden);
+  assert.deepEqual([...get('phy-filter').options].map(option => option.value),['','0']);
+  b.focus();
+  const option = select.selectedOptions[0];
+  hardware.physical_radios.push(unit(8));
+  await timers.advance(1);
+  assert.equal(root.activeElement,b);
+  assert.equal(select.selectedOptions[0],option);
+  assert.match(b.textContent,/Allowed on Radio 0/);
+  assert.equal(get('view-phy').textContent,'View Adapter 8');
+  assert.ok(get('match-note').hidden && get('survey-limits').hidden);
+  hardware.physical_radios.pop();
+  await timers.advance(1);
+  assert.equal(root.activeElement,b);
+  assert.match(b.textContent,/No adapter details/);
+  assert.ok(get('allowed').hidden);
+  hardware.physical_radios.push(unit(10));
+  await timers.advance(1);
+  assert.ok(!get('phy-control').hidden);
+  get('phy-filter').focus();
+  get('phy-filter').value = '0';
+  get('phy-filter').dispatchEvent(new dom.window.Event('change'));
+  assert.equal(list.children.length,2);
+  assert.doesNotMatch(list.textContent,/wifi2/);
+  get('phy-filter').value = '';
+  get('phy-filter').dispatchEvent(new dom.window.Event('change'));
+  list.children[1].focus();
+  other.inventory_matched = false;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('hardware-title'));
+  assert.equal(list.children.length,2);
+  assert.match(get('interface-note').textContent,/One local interface/);
+  delete other.inventory_matched;
+  await timers.advance(1);
+  assert.equal(list.children.length,2);
+  assert.ok(get('interface-note').hidden);
+});
+
 test('a current interface list groups siblings without an inventory and keeps relays separate', async t => {
   const timers = controlTimers(t);
   const iface = (name, local_phy) => ({name, local_phy, state:'waiting', inventory_matched:false, channels:[]});

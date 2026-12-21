@@ -3234,25 +3234,43 @@
     }
   }
 
-  function localWifiCandidates(adapters) {
-    return adapters.filter(row =>
+  function localWifiInterfaces({adapters, limited}, ids) {
+    const candidates = adapters.filter(row =>
       row.sourceId === 'Home Assistant' && row.name &&
       ['iw', 'nl80211'].includes(row.backend) &&
       ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
       (boundedInt(row.local_phy, 0, 0xffffffff) || row.inventory_issue === 'unknown_phy') &&
       adapters.filter(other => other.key === row.key).length === 1);
+    const grouped = new Set();
+    const linked = new Set();
+    const rows = [];
+    let unmatched = 0;
+    for (const row of candidates) {
+      // A current listing can group siblings without a separate inventory.
+      // Only a confirmed identity may bridge gaps in a partial inventory.
+      const confirmed = row.inventory_issue === undefined && row.inventory_matched === true;
+      if (confirmed || (!ids.size && row.inventory_issue !== 'unknown_phy')) grouped.add(row);
+      if (!ids.size) continue;
+      const legacy = row.inventory_issue === undefined && row.inventory_matched === undefined;
+      if (!confirmed && !legacy) {
+        unmatched++;
+        continue;
+      }
+      if (ids.has(String(row.local_phy))) linked.add(row);
+      else if (legacy) continue;
+      rows.push(row);
+    }
+    return { candidates, grouped, linked, rows, unmatched, total: limited.get('Home Assistant') };
   }
 
-  // A single interface listing can identify siblings even when no separate
-  // hardware inventory is available. It cannot authorize hardware shortcuts.
-  function wifiSourceChoices(observers, local, observed, missing, inventory) {
+  function wifiSourceChoices(observers, local, observed, missing) {
     const grouped = !observed || observers.some(row => row.sourceId !== observed.sourceId);
     const multiple = observers.length > 1 || missing;
     const groups = new Map();
     let label = observed?.label ?? '';
     for (const row of observers) {
       const choice = wifiChoice(row, grouped, multiple);
-      if (!inventory.ids.size && local.includes(row) && row.inventory_issue !== 'unknown_phy') {
+      if (local.grouped.has(row)) {
         const adapter = 'Adapter ' + row.local_phy;
         if (row === observed) label = row.sourceId + ' / ' + adapter + ' / ' + row.name;
         if (multiple) choice[2] = grouped ? row.sourceId + ' · ' + adapter : adapter;
@@ -4548,9 +4566,7 @@
     #removedPhy = '';
     #wifiBand = '';
     #bandChoice;
-    #localWifiInterfaces = [];
-    #wifiInterfaceTotal;
-    #unmatchedWifiCount = 0;
+    #localWifiInterfaces;
     #wifiRows = new Map();
     #risesKey;
     #evidenceViewer;
@@ -6168,7 +6184,7 @@
       this.#text('wifi-noise-value', noise ?? '');
       const hardware = this.#data?.wifi_hardware;
       const now = this.#data?.at;
-      const limits = this.#localWifiInterfaces.includes(observed)
+      const limits = this.#localWifiInterfaces.linked.has(observed)
         ? surveyPowerLimits(this.#fmt, hardware, observed, now, bands) : undefined;
       this.$('wifi-survey-limits').hidden = !limits;
       this.#text('wifi-survey-limits-title', limits ? 'Adapter ' + observed.local_phy + ' power limits' : '');
@@ -6179,16 +6195,11 @@
       this.#text('wifi-survey-issue', issue);
     }
 
-    #wifiRadioShortcut(observed, candidates, {ids, units}) {
-      // Older reports have no match field. New native reports explicitly
-      // distinguish a pending or lost match from a confirmed one.
-      this.#localWifiInterfaces = candidates.filter(row =>
-        row.inventory_issue === undefined &&
-        (row.inventory_matched === undefined || row.inventory_matched === true));
-      this.#unmatchedWifiCount = candidates.length - this.#localWifiInterfaces.length;
+    #wifiRadioShortcut(observed, {ids, units}) {
+      const {candidates, linked: matches} = this.#localWifiInterfaces;
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
-      const linked = this.#localWifiInterfaces.includes(observed) && ids.has(String(phy));
+      const linked = matches.has(observed);
       let note = '';
       if (!linked && ids.size && candidates.includes(observed)) {
         if (observed.inventory_issue === 'unknown_phy') {
@@ -6227,9 +6238,11 @@
       const list = this.$('wifi-interface-list');
       const previous = [...list.children];
       const buttons = [];
-      for (const row of this.#localWifiInterfaces) {
+      const {rows, linked, unmatched, total} = this.#localWifiInterfaces;
+      const showAdapter = !this.#wifiPhy && (ids.size > 1 || rows.length !== linked.size);
+      for (const row of rows) {
         const phy = String(row.local_phy);
-        if (!ids.has(phy) || (this.#wifiPhy && phy !== this.#wifiPhy)) continue;
+        if (this.#wifiPhy && phy !== this.#wifiPhy) continue;
         const key = wifiInterfaceKey(row);
         const button = previous.find(item => item.dataset.interface === key)
           ?? document.createElement('button');
@@ -6237,19 +6250,17 @@
         button.dataset.observer = row.key;
         button.dataset.interface = key;
         button.setAttribute('aria-controls', 'wifi-select wifi-title');
-        const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Adapter ' + phy;
-        const permission = allowedRadios(row, units);
-        const description = 'Open Wi-Fi channels for ' + label + (permission ? '. ' + permission : '');
+        const label = showAdapter ? row.name + ' · Adapter ' + phy : row.name;
+        const detail = linked.has(row) ? allowedRadios(row, units) : 'No adapter details';
+        const description = 'Open Wi-Fi channels for ' + label + (detail ? '. ' + detail : '');
         if (button.getAttribute('aria-label') !== description) {
           button.setAttribute('aria-label', description);
           button.textContent = label;
-          if (permission) button.append(element('small', permission));
+          if (detail) button.append(element('small', detail));
         }
         buttons.push(button);
       }
       orderWifiRows(list, buttons);
-      const total = this.#wifiInterfaceTotal;
-      const unmatched = ids.size ? this.#unmatchedWifiCount : 0;
       const notes = [];
       if (unmatched) {
         // This count covers the host. An unconfirmed number cannot place
@@ -6259,7 +6270,7 @@
           ? 'One local interface has no confirmed adapter.'
           : unmatched + ' local interfaces have no confirmed adapter.');
       }
-      if (total && (unmatched || this.#localWifiInterfaces.some(row => ids.has(String(row.local_phy))))) {
+      if (total && (unmatched || rows.length)) {
         if (!buttons.length && !unmatched) notes.push('None listed for this adapter.');
         notes.push('This update covers 4 of ' + total + ' local interfaces.');
       }
@@ -6275,8 +6286,8 @@
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
-      const local = localWifiCandidates(observers);
-      const {label, options} = wifiSourceChoices(observers, local, observed, missing, inventory);
+      this.#localWifiInterfaces = localWifiInterfaces(model, inventory.ids);
+      const {label, options} = wifiSourceChoices(observers, this.#localWifiInterfaces, observed, missing);
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
@@ -6296,8 +6307,7 @@
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
-      this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
-      this.#wifiRadioShortcut(observed, local, inventory);
+      this.#wifiRadioShortcut(observed, inventory);
       this.#wifiSettings(observed);
       this.#wifiSurvey(observed, inventory.all);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
@@ -6655,8 +6665,11 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       const details = inventory.antennaData.length || inventory.units.length || inventory.queues.length;
-      this.#text('wifi-hardware-title', details ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
-      this.#text('wifi-hardware-status', inventory.all.length || details ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      const {rows, linked} = this.#localWifiInterfaces;
+      const multiple = inventory.ids.size > 1 || rows.length > linked.size;
+      this.#text('wifi-hardware-title', details || multiple ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
+      const checked = multiple ? 'Home Assistant checked local adapters' : 'Home Assistant checked the adapter';
+      this.#text('wifi-hardware-status', inventory.all.length || details ? `${age(hardware.checked_at, now, checked)}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
       this.#wifiBands(hardware, inventory);
     }
 

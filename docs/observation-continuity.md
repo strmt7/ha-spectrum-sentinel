@@ -945,12 +945,18 @@ also lists bands, radios, antennas or queues for that number. The two reports re
 independently. A number can be reused after a hardware change, so it
 isn't a permanent device ID.
 
-When the separate hardware report has no adapter numbers, **Source**
-[groups related choices](https://www.w3.org/WAI/tutorials/forms/grouping/)
-by the numbers in the current local interface list. The selected interface
-shows its adapter above the menu. This works even when `iw dev` is the
-only listing available. Relays keep their source names. These groups
-never supply limits, permissions or links to a separate hardware report.
+**Source** [groups related choices](https://www.w3.org/WAI/tutorials/forms/grouping/)
+by confirmed adapter number. If the hardware report lists no adapters,
+it can still group interfaces from the same local listing, including
+`iw dev`. Relays keep their source names. A menu group alone never
+supplies limits, permissions or links to a separate hardware report.
+
+When only some adapters report hardware details, **Local interfaces**
+keeps confirmed interfaces from the others under **All adapters**.
+Select one marked **No adapter details** to open its own readings. The
+adapter filter only offers adapters with hardware details. Choosing a
+specific adapter hides interfaces from every other adapter. If details
+return for the same interface, its button [keeps keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
 
 The shortcut clears old filters without making a hardware request.
 It disappears for stale, ambiguous or unmatched reports. Relay reports

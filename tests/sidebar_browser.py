@@ -3898,6 +3898,44 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi interfaces grouped by adapter without a hardware inventory")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-interface-groups', false, {partial:true}).shadowRoot;
+      const get = id => root.getElementById('wifi-' + id);
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const list = get('interface-list');
+          const button = list.children[1];
+          if (!button) return done(false);
+          button.click();
+          const menu = get('select');
+          const opened = root.activeElement === get('title') && menu.value === 'Home Assistant:wifi1' &&
+            menu.selectedOptions[0].parentElement.label === 'Adapter 8' &&
+            get('tx-levels').innerText.includes('13.5') && get('view-phy').hidden &&
+            get('match-note').innerText.includes('no details for Adapter 8');
+          button.focus();
+          get('hardware-title').scrollIntoView({block:'start'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          done(opened && root.activeElement === button && list.children.length === 3 &&
+            button.innerText.includes('No adapter details') && button.getBoundingClientRect().bottom <= innerHeight &&
+            [button,list,document.documentElement].every(el => el.scrollWidth <= el.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("A partial Wi-Fi inventory hid or mislabeled an interface")
+    (output / "wifi-partial-inventory-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: a partial Wi-Fi inventory kept independent interface readings on a phone"
+    )
     for issue, message, filename in (
         ("missingId", "Linux didn’t report a device ID", "wifi-missing-id-phone.png"),
         (
