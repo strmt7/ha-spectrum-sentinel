@@ -814,28 +814,53 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
-### From a Wi-Fi interface to its radio
+### Physical radios inside an adapter
+
+In **Radio sources**, open **Local Wi-Fi adapters**. If the driver
+describes the radios separately, **Radios by adapter** shows each one
+with its frequency ranges and connected antenna count when available.
+For example, Adapter 8 might have a 2.4 GHz radio and a second radio
+covering two separate ranges. Radio 0 on Adapter 8 and Radio 0 on
+Adapter 3 are different radios. A Wi-Fi link number is separate again.
+
+These are hardware limits. A range can include disabled frequencies.
+It doesn't identify the active radio or establish which ranges work
+at the same time. Without a breakdown we leave the list out. We cannot
+infer a radio count from the number of bands, interfaces or links.
+
+The existing split inventory reads
+[the Linux radio list](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L2974-L3054).
+The optional admin field `wifi_hardware.physical_radios` keeps each
+adapter and radio index together. It preserves [separate ranges in kHz](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L9043-L9087)
+and counts the bits in a nonzero antenna mask. It never adds antenna
+counts across radios. Each adapter accepts up to 32 slots with 16
+distinct ranges per radio. A broken list or conflicting fragments
+omit that adapter's breakdown. Above 128 radios or 256 ranges overall,
+the optional breakdown is omitted. Independent channel lists and
+adapter antenna counts remain available.
+
+### From a Wi-Fi interface to its adapter
 
 In **Radio sources**, choose a local source under **Wi-Fi channels**.
-Use **View Radio** to see its bands and antennas. For example, an
-interface called `radio-17` can belong to **Radio 8**. The first
-number is an interface index. The second identifies the physical
-radio in Linux. Several interfaces can share one radio.
+Use **View Adapter** to see its bands and antennas. For example, an
+interface called `radio-17` can belong to **Adapter 8**. The first
+number is an interface index. The second identifies the Linux
+wireless device (wiphy). Several interfaces can share one adapter.
 
 Under **Local interfaces**, choose an interface to see its channel
-readings. The radio filter narrows this list. The band filter only
+readings. The adapter filter narrows this list. The band filter only
 changes the frequency comparison. If Home Assistant checks four of
 six interfaces in one update, the count refers to the whole host.
-Another interface on this radio may appear in the next update.
+Another interface on this adapter may appear in the next update.
 Opening a reading uses the current report without querying the driver.
-If the focused interface disappears or moves to another radio, focus
-returns to the radio heading.
+If the focused interface disappears or moves to another adapter, focus
+returns to the adapter heading.
 
 Home Assistant adds the optional `local_phy` number to a local interface
 when [Linux reports it](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4802-L4836)
 or the existing `iw dev` listing supplies a valid `phy#` header.
 The panel shows the shortcut only when the current local inventory
-also lists bands or antennas for that number. The two reports refresh
+also lists bands, radios or antennas for that number. The two reports refresh
 independently. A number can be reused after a hardware change, so it
 isn't a permanent device ID.
 
@@ -843,20 +868,20 @@ The shortcut clears old filters without making a hardware request.
 It disappears for stale, ambiguous or unmatched reports. Relay reports
 omit the local number, and the receiver discards it if supplied.
 
-### Filter by radio
+### Filter by adapter
 
-Open **Radio sources** and choose a **Radio** to see its frequencies,
+Open **Radio sources** and choose an **Adapter** to see its frequencies,
 stream counts, power limits and antennas together. The selector appears
-when Home Assistant has reports for at least two local Wi-Fi radios.
-A radio can appear with antenna counts alone. Its number comes from
+when Home Assistant has reports for at least two local Wi-Fi adapters.
+An adapter can appear with antenna counts alone. Its number comes from
 the Linux driver and may change after a restart.
 
-Choose **All radios** and **Compare by band** to compare adapters.
+Choose **All adapters** and **Compare by band** to compare adapters.
 The bars use the same scale as Overview. Shared frequency counts still
-include other radios when you narrow the list. Selecting a band from
-Overview restores **All radios** for that comparison.
+include other adapters when you narrow the list. Selecting a band from
+Overview restores **All adapters** for that comparison.
 
-If the selected radio disappears, the panel returns to **All radios**.
+If the selected adapter disappears, the panel returns to **All adapters**.
 It won't select that number again automatically. The filters use the
 current report and never trigger a scan or change a radio setting.
 
@@ -928,7 +953,7 @@ the row disappears. This uses the existing inventory read.
 
 ### Wi-Fi modes by role
 
-Open **Radio sources** and choose a band under **Local Wi-Fi radios**.
+Open **Radio sources** and choose a band under **Local Wi-Fi adapters**.
 A radio might list Wi-Fi 6 and Wi-Fi 7 as a client but only Wi-Fi 6 as
 an access point. The table shows what the driver reports for each role.
 It can't tell you which mode your connection uses or whether two roles
@@ -982,7 +1007,7 @@ frequency list intact. No additional device request is needed.
 
 ### Radar checks (DFS)
 
-In **Radio sources**, choose a band under **Local Wi-Fi radios**.
+In **Radio sources**, choose a band under **Local Wi-Fi adapters**.
 When the driver reports dynamic frequency selection (DFS) data, you can
 see how many frequencies need a check, are unavailable or have passed
 a check. These counts exclude disabled frequencies. “Status unknown”
@@ -1208,8 +1233,8 @@ it is a nonempty subset of the available mask. Empty, malformed,
 duplicate or conflicting fields cannot establish a count. An ambiguous
 selection leaves independent availability intact.
 
-Only counts and the existing radio index reach the optional
-`wifi_hardware.antennas` list. At most 128 radios are accepted per dump.
+Only counts and the existing adapter index reach the optional
+`wifi_hardware.antennas` list. At most 128 adapters are accepted per dump.
 Expiry and detected suspend clear the list. There are no new kernel
 requests, antenna changes, scans or effects on RF alarms.
 

@@ -73,6 +73,66 @@ class PhyWireTests(unittest.TestCase):
         center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
         return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
 
+    def test_physical_radios_keep_repeated_ranges_and_adapter_local_indices(self):
+        def span(lo, hi):
+            return attr(NESTED | 2, u32(1, lo) + u32(2, hi))
+
+        def unit(i, *fields):
+            return attr(NESTED | i, u32(1, i) + b"".join(fields))
+
+        def report(adapter, *units):
+            return genl(3, u32(1, adapter), attr(NESTED | 331, b"".join(units)))
+
+        low = span(2400000, 2500000)
+        high = span(5150000, 5895000)
+        other = span(5925000, 7125000)
+        first = unit(0, low, u32(4, 0x80000001), attr(3, b"ignored"))
+        second = unit(1, other, high, high, span(99, 2), u32(4, 0))
+        data = report(8, second, first)
+        bands_only = phy(8, bands(0, (2412, False, 0)))
+        kernel = PhyFixture([data, bands_only, data, report(0, unit(0, u32(4, 15)))])
+        inventory = nl80211.read_phy_inventory(dump=kernel.dump)
+        self.assertEqual(kernel.calls, [(16, 3, None), (FAMILY, 1, None)])
+        self.assertEqual(len(inventory.channels), 1)
+        self.assertEqual(
+            inventory.physical_radios,
+            (
+                (0, 0, (), 4),
+                (8, 0, ((2400000, 2500000),), 2),
+                (8, 1, ((5150000, 5895000), (5925000, 7125000)), None),
+            ),
+        )
+        for broken in (
+            report(8, first, first),
+            report(8, unit(1, u32(1, 0))),
+            report(8, attr(0, u32(1, 1))),
+            report(8, unit(32)),
+            report(8, b"bad"),
+            report(8, unit(0, *(span(i, i + 1) for i in range(17)))),
+        ):
+            with self.subTest(broken=broken):
+                result = nl80211._phy_inventory([bands_only, broken])
+                self.assertEqual(result.channels, inventory.channels)
+                self.assertFalse(result.physical_radios)
+        conflict = nl80211._phy_inventory(
+            [data, report(8, second), data, report(0, first)]
+        )
+        self.assertEqual(conflict.physical_radios, ((0, 0, ((2400000, 2500000),), 2),))
+        for count, ranges in ((129, 1), (17, 16)):
+            rows = [
+                report(
+                    i // 32,
+                    *(
+                        unit(j, *(span(k, k + 1) for k in range(ranges)))
+                        for j in range(min(32, count - i))
+                    ),
+                )
+                for i in range(0, count, 32)
+            ]
+            result = nl80211._phy_inventory([bands_only, *rows])
+            self.assertFalse(result.physical_radios)
+            self.assertEqual(result.channels, inventory.channels)
+
     def test_radio_list_generation_covers_all_fragments_and_resets_per_dump(self):
         onboard = phy(0, bands(1, (5180, False, 0)))
         usb = phy(7, bands(0, (2412, False, 0)))

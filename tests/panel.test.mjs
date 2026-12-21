@@ -3678,6 +3678,48 @@ test('antenna-only inventory stays separate from chain signals and expires witho
   assert.equal(get('go-sources').textContent, 'View data sources');
 });
 
+test('physical radio ranges stay with their adapter even without channel or antenna tables', async t => {
+  const timers = controlTimers(t);
+  const a = {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1};
+  const b = {phy:8, index:0, ranges_khz:[[2400000,2500000]], antennas:2};
+  const c = {phy:8, index:1, ranges_khz:[[5150000,5895000],[5925000,7125000]], antennas:null};
+  const hardware = {state:'reported', bands:[], physical_radios:[a,b,c]};
+  const data = {...empty, wifi_hardware:hardware, receiver_paths:pathView()};
+  const {root,dom,requests} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const action = get('go-sources');
+  const list = get('wifi-physical-list');
+  const filter = get('wifi-phy-filter');
+  const before = requests.length;
+  assert.equal(action.textContent,'View Wi-Fi radios');
+  action.click();
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+  assert.equal(list.children.length,3);
+  assert.match(list.firstElementChild.textContent,/Adapter 0 · Radio 0.*902\.5 – 928 MHz1 antenna$/);
+  filter.value = '8';
+  filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,before);
+  assert.equal(list.children.length,2);
+  assert.match(list.textContent,/Adapter 8 · Radio 0.*2 antennasAdapter 8 · Radio 1/);
+  assert.equal(list.lastElementChild.querySelectorAll('span').length,2);
+  assert.ok(get('wifi-hardware-table').hidden);
+  assert.match(get('wifi-phy-status').textContent,/No channel list/);
+  hardware.physical_radios = [a,b,b,{...c,ranges_khz:[[9,8],[0,true]],antennas:33}];
+  await timers.advance(1);
+  assert.equal(list.children.length,1);
+  assert.match(list.textContent,/Radio 1No frequency range reported$/);
+  hardware.physical_radios = [a];
+  await timers.advance(1);
+  assert.ok(filter.closest('[hidden]'));
+  assert.match(get('wifi-phy-status').textContent,/Adapter 8.*all adapters/);
+  assert.equal(list.children.length,1);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(get('wifi-physical').hidden);
+  assert.equal(list.children.length,0);
+});
+
 test('inventory-only overview leads to the local driver and yields to readings', async t => {
   const hardware = { state:'reported', bands:[{phy:0,band:'5 GHz',low_khz:5180000,high_khz:5180000,reported:1,disabled:1}] };
   let snapshot = {...empty, wifi_hardware:hardware, receiver_paths:pathView()};
@@ -3850,7 +3892,7 @@ test('radio details open only matching local interfaces and keep focus tied to t
     get('wifi-phy-filter').value = value;
     get('wifi-phy-filter').dispatchEvent(new dom.window.Event('change'));
   };
-  assert.deepEqual(labels(),['radio-17 · Radio 8','radio-4 · Radio 8','radio-8 · Radio 0']);
+  assert.deepEqual(labels(),['radio-17 · Adapter 8','radio-4 · Adapter 8','radio-8 · Adapter 0']);
   filter('0');
   assert.deepEqual(labels(),['radio-8']);
   filter('6');
@@ -3873,7 +3915,7 @@ test('radio details open only matching local interfaces and keep focus tied to t
   second.local_phy = 0;
   await timers.advance(1);
   assert.equal(root.activeElement,get('wifi-title'));
-  assert.equal(get('wifi-view-phy').textContent,'View Radio 0');
+  assert.equal(get('wifi-view-phy').textContent,'View Adapter 0');
   assert.deepEqual(labels(),['radio-17']);
   list.firstElementChild.focus();
   local.interfaces = [second,zero,first,first];
@@ -3945,7 +3987,7 @@ test('channel shortcut follows explicit local radio numbers only and resets old 
     get(id).dispatchEvent(new dom.window.Event('change'));
   };
   select('wifi-band-filter','5 GHz');
-  assert.equal(jump.textContent, 'View Radio 0');
+  assert.equal(jump.textContent, 'View Adapter 0');
   const before = requests.length;
   jump.click();
   assert.equal(requests.length, before);
@@ -4010,27 +4052,27 @@ test('radio selection scopes bands and antennas without fetching or rescaling', 
     el.dispatchEvent(new dom.window.Event('change'));
   };
   const before = requests.length;
-  assert.deepEqual([...radio.options].map(opt => opt.text), ['All radios','Radio 0','Radio 7','Radio 12']);
+  assert.deepEqual([...radio.options].map(opt => opt.text), ['All adapters','Adapter 0','Adapter 7','Adapter 12']);
   radio.focus();
   select(radio, '0');
   assert.equal(antennas.rows.length, 1);
   assert.equal(antennas.rows[0].cells[0].textContent, '0');
   assert.equal(rows.children.length, 2);
-  assert.match(rows.textContent, /11 shared · 2 only on this radio/);
+  assert.match(rows.textContent, /11 shared · 2 only on this adapter/);
   select(band, '5 GHz');
   assert.equal(rows.children.length, 1);
-  assert.match(get('wifi-band-summary').textContent, /Radio 0 · 5 GHz/);
+  assert.match(get('wifi-band-summary').textContent, /Adapter 0 · 5 GHz/);
   select(radio, '7');
   assert.equal(band.value, '');
   assert.equal(get('wifi-band-control').hidden, true);
   assert.equal(get('wifi-band-bars').querySelector('meter').max, 24);
   assert.equal(antennas.rows.length, 0);
-  assert.match(note.textContent, /Radio 7.*antenna/);
+  assert.match(note.textContent, /Adapter 7.*antenna/);
   select(radio, '12');
   assert.equal(get('wifi-band-viz').hidden, true);
   assert.equal(rows.children.length, 0);
   assert.equal(antennas.rows[0].cells[0].textContent, '12');
-  assert.match(note.textContent, /Radio 12 reports antennas only/);
+  assert.match(note.textContent, /Adapter 12 reports antennas only/);
   assert.equal(requests.length, before);
   hardware.bands = [c,b,a];
   await timers.advance(1);
@@ -4040,7 +4082,7 @@ test('radio selection scopes bands and antennas without fetching or rescaling', 
   await timers.advance(1);
   assert.equal(radio.value, '');
   assert.equal(rows.children.length, 3);
-  assert.match(note.textContent, /Radio 12.*Showing all radios/);
+  assert.match(note.textContent, /Adapter 12.*Showing all adapters/);
   select(radio, '7');
   get('tab-overview').click();
   get('overview-wifi-bars').querySelector('button[data-radio="0"]').click();
@@ -4052,7 +4094,7 @@ test('radio selection scopes bands and antennas without fetching or rescaling', 
   await timers.advance(1);
   assert.equal(get('wifi-phy-control').hidden, true);
   assert.equal(root.activeElement, get('wifi-hardware-title'));
-  assert.match(note.textContent, /Radio 7.*Showing all radios/);
+  assert.match(note.textContent, /Adapter 7.*Showing all adapters/);
   hardware.bands = [a,b,c];
   await timers.advance(1);
   assert.equal(note.hidden, true);
@@ -4117,12 +4159,12 @@ test('Wi-Fi frequency counts share a scale across radios, views and band filters
   assert.deepEqual(meters('wifi-band-bars'), all.slice(0, 2));
   checkSegments('wifi-band-bars', [a, b], 24);
   const labels = id => [...get(id).querySelectorAll('li > span:first-child')].map(el => el.textContent);
-  assert.deepEqual(labels('wifi-band-bars'), ['Radio 0', 'Radio 7']);
-  assert.deepEqual(labels('overview-wifi-bars'), ['2.4 GHz · Radio 0', '2.4 GHz · Radio 7', '5 GHz · Radio 0']);
-  assert.equal(get('wifi-band-bars').querySelector('meter').getAttribute('aria-label'), '2.4 GHz · Radio 0: 13 of 14');
+  assert.deepEqual(labels('wifi-band-bars'), ['Adapter 0', 'Adapter 7']);
+  assert.deepEqual(labels('overview-wifi-bars'), ['2.4 GHz · Adapter 0', '2.4 GHz · Adapter 7', '5 GHz · Adapter 0']);
+  assert.equal(get('wifi-band-bars').querySelector('meter').getAttribute('aria-label'), '2.4 GHz · Adapter 0: 13 of 14');
   assert.deepEqual(meters('overview-wifi-bars'), all);
   assert.equal(get('wifi-hardware-rows').children.length, 2);
-  assert.match(get('wifi-hardware-rows').textContent, /11 shared · 2 only on this radio/);
+  assert.match(get('wifi-hardware-rows').textContent, /11 shared · 2 only on this adapter/);
   assert.doesNotMatch(get('wifi-hardware-rows').textContent, /5 GHz/);
   hardware.bands = [c, b, a];
   await timers.advance(1);
@@ -4206,8 +4248,8 @@ test('Wi-Fi compares only complete current multi-radio center counts', async t =
   assert.equal(caption.hidden, false);
   assert.equal(root.getElementById('wifi-band-guide').hidden, false);
   assert.equal(root.getElementById('wifi-limit-guide').hidden, true);
-  assert.match(rows.textContent, /11 shared · 2 only on this radio/);
-  assert.match(rows.textContent, /11 shared · 0 only on this radio/);
+  assert.match(rows.textContent, /11 shared · 2 only on this adapter/);
+  assert.match(rows.textContent, /11 shared · 0 only on this adapter/);
   for (const change of [{phy: 0}, {shared_centers: undefined}, {shared_centers: 10}, {shared_centers: 12},
     {shared_centers: -1}, {shared_centers: true}, {shared_centers: '11'}]) {
     hardware.bands = [base, {...second, ...change}];
@@ -4289,7 +4331,7 @@ test('band stream counts need matching modes and never imply a role or width', a
   const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
   const head = ['Mode','Receive','Send'];
   assert.equal(root.querySelector('#wifi-hardware-rows table').getAttribute('aria-label'),
-    'Streams by mode, 5 GHz, Radio 2');
+    'Streams by mode, 5 GHz, Adapter 2');
   assert.deepEqual(rows(), [head,['Wi-Fi 4','2','—'],['Wi-Fi 5','8','2']]);
   band.band_modes = ['ht'];
   await refresh();
@@ -4323,7 +4365,7 @@ test('Wi-Fi 7 stream limits require the matching role, generation and band', asy
   const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
   const [he, eht] = tables();
   assert.deepEqual(tables().map(node => node.querySelector('table').getAttribute('aria-label')),
-    ['Wi-Fi 6 spatial streams, 6 GHz, Radio 2', 'Wi-Fi 7 spatial streams, 6 GHz, Radio 2']);
+    ['Wi-Fi 6 spatial streams, 6 GHz, Adapter 2', 'Wi-Fi 7 spatial streams, 6 GHz, Adapter 2']);
   assert.deepEqual(rows(he), ['ClientUp to 80 MHz21']);
   assert.deepEqual(rows(eht), ['ClientUp to 80 MHz42','Client160 MHz21','Client320 MHz1—']);
   band.band = '5 GHz';

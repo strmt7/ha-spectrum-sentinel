@@ -410,6 +410,13 @@
             modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
         ] };
       }
+      if (mode === 'wifi-physical-radios') {
+        scoped.wifi_hardware = { ...overview.wifi_hardware, physical_radios: [
+          {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1},
+          {phy:8, index:0, ranges_khz:[[2400000,2500000]], antennas:2},
+          {phy:8, index:1, ranges_khz:[[5150000,5895000],[5925000,7125000]], antennas:4},
+        ] };
+      }
       if (mode === 'wifi-radio-interfaces') {
         scoped.wifi_sources = [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', interface_total: 6,
           interfaces: [[17,8],[4,8],[8,0],[6,undefined]].map(([index, local_phy]) =>

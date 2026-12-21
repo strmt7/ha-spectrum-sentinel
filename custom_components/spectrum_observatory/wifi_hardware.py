@@ -77,10 +77,18 @@ class BandSummary(TypedDict):
     eht_streams: NotRequired[StreamsByRole]
 
 
+class RadioSummary(TypedDict):
+    phy: int
+    index: int
+    ranges_khz: list[list[int]]
+    antennas: int | None
+
+
 class HardwareSnapshot(TypedDict):
     state: InventoryState
     checked_at: float | None
     bands: list[BandSummary]
+    physical_radios: NotRequired[list[RadioSummary]]
     antennas: NotRequired[list[dict[str, int | None]]]
     interfaces: wifi_interface_flags.FlagReport
 
@@ -346,7 +354,11 @@ class WifiHardware:
             return
         state: InventoryState = "unavailable"
         if inventory is not None:
-            state = "reported" if bands or inventory.antennas else "not_reported"
+            state = (
+                "reported"
+                if bands or inventory.antennas or inventory.physical_radios
+                else "not_reported"
+            )
         self._checked = checked
         self._epoch = epoch
         self.report = {
@@ -357,5 +369,15 @@ class WifiHardware:
             if interfaces is not None
             else {"state": "unavailable", "counts": None},
         }
+        if inventory is not None and inventory.physical_radios:
+            self.report["physical_radios"] = [
+                RadioSummary(
+                    phy=row.phy,
+                    index=row.index,
+                    antennas=row.antennas,
+                    ranges_khz=[list(pair) for pair in row.ranges_khz],
+                )
+                for row in inventory.physical_radios
+            ]
         if inventory is not None and inventory.antennas:
             self.report["antennas"] = [row._asdict() for row in inventory.antennas]

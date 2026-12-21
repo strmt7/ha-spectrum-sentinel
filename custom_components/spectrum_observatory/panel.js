@@ -1210,6 +1210,12 @@
       #scanner-summary dd { margin: 0; font-weight: 650; }
       #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
       .coverage { margin-top: 16px; }
+      #wifi-physical { margin-top: 16px; }
+      #wifi-physical-list { display: grid; gap: 0 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin: 8px 0; max-height: 22rem; overflow: auto; padding: 0; list-style: none; }
+      #wifi-physical-list[tabindex="-1"] { max-height: none; }
+      #wifi-physical-title { margin: 0; font-size: inherit; }
+      #wifi-physical-list li { display: grid; align-content: start; gap: 4px; border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+      #wifi-physical-list small { color: var(--muted); font-size: .9em; }
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
       #wifi-antennas :is(th, td) { padding-inline: 3px; }
@@ -1747,7 +1753,7 @@
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <div id="wifi-inventory-filters">
-              <label id="wifi-phy-control" class="control" hidden>Radio<select id="wifi-phy-filter" aria-describedby="wifi-phy-status"></select></label>
+              <label id="wifi-phy-control" class="control" hidden>Adapter<select id="wifi-phy-filter" aria-describedby="wifi-phy-status"></select></label>
               <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
             </div>
             <p id="wifi-phy-status" class="muted subtle" role="status" hidden></p>
@@ -1756,6 +1762,11 @@
               <div id="wifi-interface-list"></div>
               <p id="wifi-interface-note" class="muted subtle" hidden></p>
             </div>
+            <section id="wifi-physical" aria-labelledby="wifi-physical-title" hidden>
+              <h4 id="wifi-physical-title">Radios by adapter</h4>
+              <ul id="wifi-physical-list" aria-labelledby="wifi-physical-title"></ul>
+              <p class="muted subtle">These ranges describe the hardware. Some channels may be disabled.</p>
+            </section>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
                 <span id="wifi-band-key"></span></figcaption>
@@ -1765,17 +1776,17 @@
               <summary>How to read these counts</summary>
               <p>One frequency can have several restrictions. A radar check may be required even if no radar was detected. Check duration tells you how long the radio must listen. It doesn’t say how much time is left. Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
               <div id="wifi-band-guide" hidden>
-                <p id="wifi-comparison" hidden>Shared means at least two radios list the same frequency without marking it disabled.</p>
+                <p id="wifi-comparison" hidden>Shared means at least two adapters list the same frequency without marking it disabled.</p>
                 <p id="wifi-limit-guide" hidden>“4 of 18” means the driver gave a power limit for four frequencies. The total excludes disabled frequencies. Actual transmit power can vary.</p>
               </div>
             </details>
-            <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Wi-Fi frequencies and limits by radio" hidden>
+            <div class="scroller" id="wifi-hardware-table" role="region" aria-label="Wi-Fi frequencies and limits by adapter" hidden>
               <p id="wifi-count-missing" class="muted" hidden>A dash means the count is unknown.</p>
               <ul id="wifi-hardware-rows" role="list"></ul>
             </div>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
               <table><caption>Local antennas. “2 of 3” means the driver allows two of three antennas. “2 listed” means it gave only the total.</caption>
-                <thead><tr><th scope="col">Radio</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
+                <thead><tr><th scope="col">Adapter</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
                 <tbody id="wifi-antenna-rows"></tbody>
               </table>
             </div>
@@ -1991,6 +2002,30 @@
     }
     return [...radios.values()].filter(Boolean);
   }
+  function physicalRadios(hardware) {
+    const rows = hardware?.physical_radios;
+    if (hardware?.state !== 'reported' || !Array.isArray(rows) || rows.length > 128) return [];
+    const units = new Map();
+    let ranges = 0;
+    for (const row of rows) {
+      if (!boundedInt(row?.phy, 0, 0xffffffff) || !boundedInt(row.index, 0, 31)) continue;
+      const key = row.phy + '/' + row.index;
+      const spans = row.ranges_khz;
+      if (units.has(key) || !Array.isArray(spans) || spans.length > 16) {
+        units.set(key, null);
+        continue;
+      }
+      ranges += spans.length;
+      if (ranges > 256) return [];
+      units.set(key, {
+        phy: String(row.phy), index: row.index,
+        antennas: boundedInt(row.antennas, 1, 32) ? row.antennas : null,
+        spans: spans.filter(pair => Array.isArray(pair) && pair.length === 2 &&
+          boundedInt(pair[0], 0, 0xffffffff) && boundedInt(pair[1], pair[0] + 1, 0xffffffff)),
+      });
+    }
+    return [...units.values()].filter(Boolean);
+  }
   function inventoryRows(hardware) {
     if (hardware?.state !== 'reported' || !Array.isArray(hardware.bands)) return [];
     return hardware.bands.filter(row => Number.isSafeInteger(row?.reported) && row.reported > 0 && boundedInt(row.disabled, 0, row.reported));
@@ -2051,7 +2086,7 @@
     const table = element('table', '');
     details.dataset.streams = generation ?? 'band';
     const title = generation ? generation + ' spatial streams' : 'Streams by mode';
-    table.setAttribute('aria-label', `${title}, ${band.band}, Radio ${band.phy}`);
+    table.setAttribute('aria-label', `${title}, ${band.band}, Adapter ${band.phy}`);
     const head = table.createTHead().insertRow();
     for (const label of [generation ? 'Role' : 'Mode', 'Receive', 'Send']) {
       const col = element('th', label);
@@ -2071,7 +2106,7 @@
       row.append(rowHeader, element('td', rx ?? '—'), element('td', tx ?? '—'));
     }
     const explanation = generation
-      ? 'The most streams this radio can receive or send at once for each channel width.'
+      ? 'The most streams this adapter can receive or send at once for each channel width.'
       : 'The number of spatial streams can vary with channel width.';
     details.append(element('summary', title),
       element('small', explanation + ' A dash means the limit is unknown.'), table);
@@ -2135,7 +2170,7 @@
       list.append(driverMetric('Two blocks', pairs.map(n => '2 × ' + fmt.fine(n) + ' GHz')));
     }
     item.append(element('h5', '802.11ay (EDMG)'),
-      element('small', 'These are the radio’s capabilities. The list can include disabled channels.'), list);
+      element('small', 'These are the adapter’s capabilities. The list can include disabled channels.'), list);
   }
 
   function appendRadarChecks(item, fmt, band) {
@@ -2274,7 +2309,7 @@
   function inventoryMeters(fmt, rows, max, { filtered = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
-      const radio = `Radio ${row.phy}`;
+      const radio = `Adapter ${row.phy}`;
       const label = `${inventoryBand(fmt, row)} · ${radio}`;
       const detail = `${fmt.num(count)} of ${fmt.num(row.reported)}`;
       const item = meterRow(filtered ? radio : label, count, max, detail);
@@ -2896,10 +2931,11 @@
       power,
     };
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
-    const antennaOnly = !hasBands && antennaRows(fmt, data.wifi_hardware).length > 0;
-    const hasInventory = hasBands || antennaOnly;
+    const radioDetails = !hasBands && physicalRadios(data.wifi_hardware).length > 0;
+    const antennaOnly = !hasBands && !radioDetails && antennaRows(fmt, data.wifi_hardware).length > 0;
+    const hasInventory = hasBands || radioDetails || antennaOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, antennaOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, radioDetails, antennaOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -3012,6 +3048,7 @@
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
+    if (model.radioDetails) return ['Wi-Fi adapter found', 'The driver listed individual radios without a channel list.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
     if (model.observers.settingsSource && !model.observers.settingsSource.settings.power) {
       return ['Wi-Fi channel settings available', 'The driver reports which channel the adapter is using.', 'quiet'];
@@ -5184,6 +5221,7 @@
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
         : model.scanners.idle ? ['View Bluetooth', 'ble-title']
+        : model.radioDetails ? ['View Wi-Fi radios', 'wifi-hardware-title']
         : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
         : model.hasInventory ? ['View Wi-Fi bands', 'wifi-hardware-title']
         : ['View data sources', 'coverage-title'];
@@ -5448,7 +5486,8 @@
       const phy = observed?.local_phy;
       const linked = this.#localWifiInterfaces.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
-          antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)));
+          antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)) ||
+          physicalRadios(hardware).some(row => row.phy === String(phy)));
       const key = linked ? wifiInterfaceKey(observed) : '';
       if (linked && this.shadowRoot.activeElement === button && button.dataset.interface !== key) {
         this.$('wifi-title').focus();
@@ -5461,7 +5500,7 @@
         delete button.dataset.phy;
         delete button.dataset.interface;
       }
-      this.#text('wifi-view-phy', linked ? 'View Radio ' + phy : '');
+      this.#text('wifi-view-phy', linked ? 'View Adapter ' + phy : '');
     }
 
     #wifiInterfaceButtons(ids) {
@@ -5478,7 +5517,7 @@
         button.dataset.observer = row.key;
         button.dataset.interface = key;
         button.setAttribute('aria-controls', 'wifi-select wifi-title');
-        const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Radio ' + phy;
+        const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Adapter ' + phy;
         button.setAttribute('aria-label', 'Open Wi-Fi channels for ' + label);
         if (button.textContent !== label) button.textContent = label;
         buttons.push(button);
@@ -5489,7 +5528,7 @@
       this.$('wifi-interfaces').hidden = !buttons.length && !partial;
       this.$('wifi-interface-note').hidden = !partial;
       this.#text('wifi-interface-note', partial
-        ? (buttons.length ? '' : 'None listed for this radio. ') + 'This update covers 4 of ' + total + ' local interfaces.'
+        ? (buttons.length ? '' : 'None listed for this adapter. ') + 'This update covers 4 of ' + total + ' local interfaces.'
         : '');
     }
 
@@ -5877,15 +5916,33 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       const antennas = antennaRows(this.#fmt, hardware);
-      this.#text('wifi-hardware-title', antennas.length ? 'Local Wi-Fi radios' : 'Local Wi-Fi bands');
+      const units = physicalRadios(hardware);
+      this.#text('wifi-hardware-title', antennas.length || units.length ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
       const bands = inventoryRows(hardware);
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
-      this.#wifiBands(hardware, bands, antennas);
+      this.#text('wifi-hardware-status', bands.length || antennas.length || units.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#wifiBands(hardware, bands, antennas, units);
     }
 
-    #filterWifiRadio(all, antennaData) {
+    #wifiPhysicalRadios(rows) {
+      this.$('wifi-physical').hidden = !rows.length;
+      const list = this.$('wifi-physical-list');
+      list.tabIndex = rows.length > 2 || rows.some(row => row.spans.length > 3) ? 0 : -1;
+      list.replaceChildren(...rows.map(({ phy, index, spans, antennas }) => {
+        const item = element('li', '');
+        item.append(element('strong', 'Adapter ' + phy + ' · Radio ' + index));
+        for (const [low, high] of spans) {
+          item.append(element('span', this.#fmt.shortFreq(low * 1000) + ' – ' + this.#fmt.mhz(high * 1000)));
+        }
+        if (!spans.length) item.append(element('span', 'No frequency range reported'));
+        if (antennas) item.append(element('small', antennas === 1 ? '1 antenna' : antennas + ' antennas'));
+        return item;
+      }));
+    }
+
+    #filterWifiRadio(all, antennaData, units) {
       // Antenna-only radios are valid choices. Never identify an adapter by row position.
       const ids = new Set(antennaData.map(([id]) => id));
+      for (const unit of units) ids.add(unit.phy);
       for (const band of all) {
         if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
       }
@@ -5895,15 +5952,18 @@
         this.#wifiBand = '';
       }
       if (ids.size < 2 || !ids.has(this.#wifiPhy)) this.#wifiPhy = '';
-      const radios = [...ids].sort((a, b) => Number(a) - Number(b)).map(id => [id, 'Radio ' + id]);
+      const radios = [...ids].sort((a, b) => Number(a) - Number(b)).map(id => [id, 'Adapter ' + id]);
       this.$('wifi-phy-control').hidden = ids.size < 2;
-      this.#select(this.$('wifi-phy-filter'), [['', 'All radios'], ...radios], this.#wifiPhy);
+      this.#select(this.$('wifi-phy-filter'), [['', 'All adapters'], ...radios], this.#wifiPhy);
       const selected = this.#wifiPhy ? all.filter(row => row.phy === Number(this.#wifiPhy)) : all;
       const antennas = this.#wifiPhy ? antennaData.filter(([id]) => id === this.#wifiPhy) : antennaData;
+      const visible = this.#wifiPhy ? units.filter(row => row.phy === this.#wifiPhy) : units;
+      this.#wifiPhysicalRadios(visible);
       let note = '';
-      if (this.#removedPhy) note = `Radio ${this.#removedPhy} is no longer listed. Showing all radios.`;
-      else if (this.#wifiPhy && !selected.length) note = `Radio ${this.#wifiPhy} reports antennas only.`;
-      else if (this.#wifiPhy && !antennas.length && antennaData.length) note = `Radio ${this.#wifiPhy} didn’t report antenna counts.`;
+      if (this.#removedPhy) note = `Adapter ${this.#removedPhy} is no longer listed. Showing all adapters.`;
+      else if (this.#wifiPhy && !selected.length && visible.length) note = 'No channel list for this adapter.';
+      else if (this.#wifiPhy && !selected.length) note = `Adapter ${this.#wifiPhy} reports antennas only.`;
+      else if (this.#wifiPhy && !antennas.length && antennaData.length && !visible.length) note = `Adapter ${this.#wifiPhy} didn’t report antenna counts.`;
       this.#text('wifi-phy-status', note);
       this.$('wifi-phy-status').hidden = !note;
       this.#wifiInterfaceButtons(ids);
@@ -5922,8 +5982,8 @@
       }));
     }
 
-    #wifiBands(hardware, all = inventoryRows(hardware), antennaData = antennaRows(this.#fmt, hardware)) {
-      const selected = this.#filterWifiRadio(all, antennaData);
+    #wifiBands(hardware, all = inventoryRows(hardware), antennaData = antennaRows(this.#fmt, hardware), units = physicalRadios(hardware)) {
+      const selected = this.#filterWifiRadio(all, antennaData, units);
       const names = inventoryOptions(this.#fmt, selected);
       if (!names.has(this.#wifiBand)) this.#wifiBand = '';
       this.$('wifi-band-control').hidden = !names.size;
@@ -5942,7 +6002,7 @@
       this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
         filtered: Boolean(this.#wifiBand),
       }));
-      const scope = this.#wifiPhy ? 'Radio ' + this.#wifiPhy + ' · ' : '';
+      const scope = this.#wifiPhy ? 'Adapter ' + this.#wifiPhy + ' · ' : '';
       const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
       const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
@@ -5965,12 +6025,12 @@
         const low = this.#fmt.mhz(band.low_khz * 1000);
         const high = this.#fmt.mhz(band.high_khz * 1000);
         const span = band.low_khz === band.high_khz ? low : `${low} – ${high}`;
-        const heading = element('h4', `${band.band} · Radio ${band.phy}`);
+        const heading = element('h4', `${band.band} · Adapter ${band.phy}`);
         heading.append(element('span', span));
         item.append(heading, element('div', inventoryCounts(this.#fmt, band)));
         const total = band.reported - band.disabled;
         if (compare && total) {
-          item.append(element('div', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this radio`));
+          item.append(element('div', `${this.#fmt.num(band.shared_centers)} shared · ${this.#fmt.num(total - band.shared_centers)} only on this adapter`));
         }
         const limits = element('dl', '');
         for (const [label, count] of [['Can’t start transmissions', band.no_ir], ['Require radar detection', band.radar_required]]) {

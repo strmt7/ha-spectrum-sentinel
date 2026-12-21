@@ -154,9 +154,9 @@ function verify() {
       if (!visible(table) || table.scrollWidth > table.clientWidth + 1 || table.scrollHeight > table.clientHeight + 1 ||
           !visible(root.querySelector('#wifi-comparison')) ||
           !visible(root.querySelector('#wifi-limit-guide')) ||
-          !table.textContent.includes('11 shared · 2 only on this radio') ||
-          !table.textContent.includes('11 shared · 0 only on this radio') ||
-          !table.textContent.includes('0 shared · 18 only on this radio')) return fail('Driver details do not fit');
+          !table.textContent.includes('11 shared · 2 only on this adapter') ||
+          !table.textContent.includes('11 shared · 0 only on this adapter') ||
+          !table.textContent.includes('0 shared · 18 only on this adapter')) return fail('Driver details do not fit');
       help.click();
       if (help.parentElement.open || visible(root.querySelector('#wifi-limit-guide'))) return fail('Wi-Fi help did not close');
       const limits = [...table.querySelectorAll('li:last-child dl div')];
@@ -1924,10 +1924,10 @@ def check_wifi_focus(post, width, capture_restrictions=None):
       return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 25 && bounds.bottom <= innerHeight &&
         root.activeElement === filter && filter.value === '2.4 GHz' &&
         bars.map(m => m.value).join() === '13,11' && bars.every(m => m.max === 24) &&
-        bars.map(m => m.closest('li').firstElementChild.textContent).join() === 'Radio 0,Radio 8' &&
+        bars.map(m => m.closest('li').firstElementChild.textContent).join() === 'Adapter 0,Adapter 8' &&
         !bars[1].nextElementSibling && bars[0].nextElementSibling &&
         get('wifi-band-key').textContent.includes('disabled frequencies') &&
-        bars.every(m => m.getAttribute('aria-label').startsWith('2.4 GHz · Radio ')) &&
+        bars.every(m => m.getAttribute('aria-label').startsWith('2.4 GHz · Adapter ')) &&
         rows.children.length === 2 && !rows.textContent.includes('5 GHz') &&
         get('wifi-band-summary').textContent.includes('2.4 GHz') &&
         document.documentElement.scrollWidth <= innerWidth + 1;
@@ -3436,7 +3436,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
           const range = document.createRange();
           range.selectNodeContents(details.querySelector('summary'));
           done(details.open && range.getClientRects().length === 1 &&
-            details.querySelector('table').getAttribute('aria-label') === 'Streams by mode, 5 GHz, Radio 1' &&
+            details.querySelector('table').getAttribute('aria-label') === 'Streams by mode, 5 GHz, Adapter 1' &&
             rows.map(row => row.textContent).join('|') ===
             'ModeReceiveSend|Wi-Fi 42—|Wi-Fi 532' && details.scrollWidth <= details.clientWidth + 1 &&
             [...details.querySelectorAll('td, th, summary')].every(cell =>
@@ -3697,6 +3697,39 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Antenna counts crossed radios")
     print("PASS: keyboard radio filter kept antenna and frequency reports together")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-physical-radios', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('go-sources').click();
+        requestAnimationFrame(() => {
+          const filter = get('wifi-phy-filter');
+          filter.value = '8';
+          filter.dispatchEvent(new Event('change'));
+          const list = get('wifi-physical-list');
+          list.scrollIntoView({block:'center', behavior:'instant'});
+          done(filter.selectedOptions[0]?.text === 'Adapter 8' && list.children.length === 2 &&
+            list.querySelectorAll('span').length === 3 && list.textContent.includes('4 antennas') &&
+            !list.textContent.includes('Adapter 0') && list.clientHeight > 0 &&
+            list.getBoundingClientRect().right <= innerWidth && list.scrollWidth <= list.clientWidth + 1 &&
+            list.scrollHeight <= list.clientHeight + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Physical radios crossed adapters or lost a frequency range"
+        )
+    (output / "wifi-physical-radios-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: physical radios and their frequency ranges fit on a narrow phone")
     result = post(
         "/execute/async",
         {
@@ -3709,7 +3742,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const button = root.getElementById('wifi-view-phy');
           button.focus();
           button.scrollIntoView({block:'center', behavior:'instant'});
-          done(root.activeElement === button && button.textContent === 'View Radio 8' &&
+          done(root.activeElement === button && button.textContent === 'View Adapter 8' &&
             button.getBoundingClientRect().right <= innerWidth && button.scrollWidth <= button.clientWidth + 1);
         });
       });

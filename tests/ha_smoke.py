@@ -2349,6 +2349,17 @@ async def run(config_dir):
                                         (kernel.BandStreams("vht", 3, 2),),
                                     ),
                                 ),
+                                physical_radios=(
+                                    kernel.PhysicalRadio(
+                                        0, 0, ((2400000, 2500000),), 2
+                                    ),
+                                    kernel.PhysicalRadio(
+                                        0,
+                                        1,
+                                        ((5150000, 5895000), (5925000, 7125000)),
+                                        None,
+                                    ),
+                                ),
                             ),
                         ) as query,
                         patch.object(
@@ -2369,6 +2380,23 @@ async def run(config_dir):
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
                     assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
+                    assert snapshot["wifi_hardware"]["physical_radios"] == [
+                        {
+                            "phy": 0,
+                            "index": 0,
+                            "ranges_khz": [[2400000, 2500000]],
+                            "antennas": 2,
+                        },
+                        {
+                            "phy": 0,
+                            "index": 1,
+                            "ranges_khz": [[5150000, 5895000], [5925000, 7125000]],
+                            "antennas": None,
+                        },
+                    ]
+                    print(
+                        "PASS: physical radios and separate ranges reached the admin snapshot"
+                    )
                     assert snapshot["wifi_hardware"]["antennas"] == [
                         {
                             "phy": 0,

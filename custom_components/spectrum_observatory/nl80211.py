@@ -121,7 +121,11 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
+WIPHY_RADIOS = 331
+RADIO_INDEX, RADIO_RANGE, RADIO_ANTENNAS = 1, 2, 4
+RANGE_START, RANGE_END = 1, 2
 MAX_RADIOS = 128
+MAX_RADIO_RANGES = 256
 MAX_PHY_BANDS = 128
 MAX_PHY_CHANNELS = 4096
 MAX_DATAGRAM = 64 * 1024
@@ -1041,12 +1045,55 @@ class RoleCapability(NamedTuple):
     eht_streams: tuple[SpatialStreams, ...] = ()
 
 
+class PhysicalRadio(NamedTuple):
+    phy: int
+    index: int
+    ranges_khz: tuple[tuple[int, int], ...]
+    antennas: int | None
+
+
+def _physical_radios(phy, payload):
+    """GET_WIPHY uses zero-based slots and repeats the range attribute."""
+    rows = {}
+    try:
+        for slot, raw in _attr_items(payload):
+            if slot >= 32 or slot in rows:
+                return ()
+            fields = _unique_fields(raw, (RADIO_INDEX,))
+            if not fields or _scalar(fields, RADIO_INDEX, _U32) != slot:
+                return ()
+            masks = []
+            ranges = set()
+            for key, value in _attr_items(raw):
+                if key == RADIO_ANTENNAS:
+                    masks.append(_decode_scalar(value, _U32))
+                elif key == RADIO_RANGE:
+                    pair = _unique_fields(value, (RANGE_START, RANGE_END))
+                    if not pair:
+                        continue
+                    low = _scalar(pair, RANGE_START, _U32)
+                    high = _scalar(pair, RANGE_END, _U32)
+                    if low is not None and high is not None and low < high:
+                        ranges.add((low, high))
+                        if len(ranges) > 16:
+                            return ()
+            mask = masks[0] if len(masks) == 1 else None
+            rows[slot] = PhysicalRadio(
+                phy, slot, tuple(sorted(ranges)), mask.bit_count() if mask else None
+            )
+    except OSError:
+        # Keep the adapter's independent band and antenna data.
+        return ()
+    return tuple(rows[i] for i in sorted(rows))
+
+
 class PhyInventory(NamedTuple):
     channels: tuple[PhyChannel, ...] = ()
     antennas: tuple[AntennaCounts, ...] = ()
     edmg: tuple[EdmgCapability, ...] = ()
     roles: tuple[RoleCapability, ...] = ()
     band_modes: tuple[BandModes, ...] = ()
+    physical_radios: tuple[PhysicalRadio, ...] = ()
 
 
 def _antenna_counts(phy, masks):
@@ -1063,7 +1110,7 @@ def _antenna_counts(phy, masks):
     return AntennaCounts(phy, *rx, *tx)
 
 
-def _phy_fragment(message, radios):
+def _phy_fragment(message, radios, physical):
     if len(message) < _GENL.size or message[0] != NEW_WIPHY:
         raise OSError(errno.EPROTO, "Unexpected PHY response")
     root = {}
@@ -1072,6 +1119,8 @@ def _phy_fragment(message, radios):
             if key in root:
                 raise OSError(errno.EPROTO, "Ambiguous PHY fragment")
             root[key] = value
+        elif key == WIPHY_RADIOS:
+            root[key] = value if key not in root else b""
         elif key in _ANTENNA_FIELDS:
             # Duplicate values within one message are ambiguous.
             root[key] = value if key not in root else None
@@ -1084,6 +1133,10 @@ def _phy_fragment(message, radios):
     masks = radios.setdefault(phy, {})
     if len(radios) > MAX_RADIOS:
         raise OSError(errno.E2BIG, "PHY radio limit exceeded")
+    if WIPHY_RADIOS in root:
+        rows = _physical_radios(phy, root[WIPHY_RADIOS])
+        if physical.setdefault(phy, rows) != rows:
+            physical[phy] = ()
     for key in _ANTENNA_FIELDS:
         if key in root:
             mask = _scalar(root, key, _U32)
@@ -1333,6 +1386,7 @@ def _phy_inventory(messages):
     channels = {}
     groups = set()
     radios = {}
+    physical = {}
     edmg = {}
     role_reports = {}
     band_reports = {}
@@ -1340,7 +1394,7 @@ def _phy_inventory(messages):
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
     for index, message in enumerate(messages):
-        phy, band_data, current = _phy_fragment(message, radios)
+        phy, band_data, current = _phy_fragment(message, radios, physical)
         if index and current != generation:
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
@@ -1381,6 +1435,12 @@ def _phy_inventory(messages):
         for phy, masks in sorted(radios.items())
         if masks.get(ANTENNA_AVAIL_RX) or masks.get(ANTENNA_AVAIL_TX)
     )
+    units = tuple(row for _, rows in sorted(physical.items()) for row in rows)
+    if (
+        len(units) > MAX_RADIOS
+        or sum(len(row.ranges_khz) for row in units) > MAX_RADIO_RANGES
+    ):
+        units = ()
     return PhyInventory(
         tuple(channels[key] for key in sorted(channels)),
         antennas,
@@ -1389,6 +1449,7 @@ def _phy_inventory(messages):
             entry for _, entries in sorted(role_reports.items()) for entry in entries
         ),
         tuple(_band_modes(band_reports)),
+        units,
     )
 
 

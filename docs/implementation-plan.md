@@ -650,8 +650,14 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
-**From interface to radio.** [The interface shortcut](observation-continuity.md#from-a-wi-fi-interface-to-its-radio)
-uses the local driver's radio number to open the matching inventory and
+**Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)
+separates Linux adapters from the physical radios they contain. The
+existing driver request can supply multiple ranges and an antenna count
+per radio. Wire, Core and phone fixtures cover independent indices and
+sparse reports. Physical multi-radio testing remains open.
+
+**From interface to adapter.** [The interface shortcut](observation-continuity.md#from-a-wi-fi-interface-to-its-adapter)
+uses the local driver's adapter number to open the matching inventory and
 clear old filters. Synthetic native and iw tests cover missing and
 duplicate identities, shared radios and relay isolation. Core checks
 rotation and the browser exercise opens a different number from the
@@ -659,15 +665,15 @@ interface suffix by keyboard. The return path lists matching local
 interfaces, flags partial updates and opens the chosen interface by keyboard.
 [Replacement checks](observation-continuity.md#when-an-interface-name-is-reused)
 also cover shortcuts when the driver reports no saved networks.
-A change in the reported physical radio restarts survey, whole-radio
+A change in the reported adapter number restarts survey, whole-radio
 and station comparisons. Core checks that unaffected interfaces continue
 reporting. Relay history follows the change without exporting radio numbers.
 
-**Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
+**Filter by adapter.** [The adapter selector](observation-continuity.md#filter-by-adapter)
 narrows the band chart, stream tables, limits and antenna counts together.
-The chart keeps its original scale. DOM tests cover radio zero, antenna-only
+The chart keeps its original scale. DOM tests cover adapter zero, antenna-only
 reports, removal, account changes and Overview shortcuts. The phone exercise
-uses the keyboard to switch between two radios while a band is selected.
+uses the keyboard to switch between two adapters while a band is selected.
 
 **Reading a stream table during refresh.** The panel keeps open tables
 with the same radio, band and mode when another radio changes or the

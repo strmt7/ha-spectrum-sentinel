@@ -653,6 +653,35 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inventory.snapshot(135)["state"], "stale")
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
+    async def test_physical_radio_only_report_expires_with_the_inventory(self):
+        inventory = wifi_hardware.WifiHardware()
+        unit = wifi_hardware.nl80211.PhysicalRadio(7, 0, ((902000, 928000),), 2)
+        with (
+            patch.object(
+                wifi_hardware.nl80211,
+                "read_phy_inventory",
+                return_value=PhyInventory(physical_radios=(unit,)),
+            ) as probe,
+            patch.object(
+                wifi_interface_flags,
+                "read_flags",
+                return_value={"state": "no_interface", "counts": None},
+            ),
+            patch.object(wifi_hardware, "monotonic", return_value=10),
+        ):
+            await inventory.async_refresh()
+            await inventory.async_refresh()
+            probe.assert_called_once_with(deadline=70)
+        report = inventory.snapshot(11)
+        self.assertEqual(report["state"], "reported")
+        self.assertEqual(report["bands"], [])
+        self.assertEqual(
+            report["physical_radios"],
+            [{"phy": 7, "index": 0, "ranges_khz": [[902000, 928000]], "antennas": 2}],
+        )
+        self.assertNotIn("physical_radios", inventory.snapshot(131))
+
+    @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_antenna_only_driver_preserves_empty_frequency_inventory(self):
         inventory = wifi_hardware.WifiHardware()
         with (
