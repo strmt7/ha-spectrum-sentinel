@@ -73,6 +73,7 @@ class BandSummary(TypedDict):
     tx_limits: TransmitLimits | None
     shared_centers: NotRequired[int]
     psd_limits: NotRequired[DensityLimits]
+    power_centers: NotRequired[list[tuple[int, int | None, int | None]]]
     restrictions: NotRequired[dict[str, int]]
     width_counts_mhz: NotRequired[dict[str, int]]
     dfs: NotRequired[DfsSummary]
@@ -126,20 +127,35 @@ def _limit_locations(values: dict[int, int]) -> LimitLocations:
     return {"lowest": location(low), "highest": location(high)}
 
 
-def _transmit_limits(channels: list[nl80211.PhyChannel]) -> TransmitLimits | None:
-    limits = {
-        c.frequency_khz: c.tx_limit_mbm
+def _power_limits(row: BandSummary, channels: list[nl80211.PhyChannel]) -> None:
+    """Derive both ranges from the same merged, ordered frequency list."""
+    centers = [
+        (
+            c.frequency_khz,
+            None if c.tx_limit_invalid else c.tx_limit_mbm,
+            None if c.psd_limit_invalid else c.psd_limit_dbm,
+        )
         for c in channels
-        if not c.disabled and not c.tx_limit_invalid and c.tx_limit_mbm is not None
-    }
-    if not limits:
-        return None
-    return {
-        "count": len(limits),
-        "low_mbm": min(limits.values()),
-        "high_mbm": max(limits.values()),
-        **_limit_locations(limits),
-    }
+        if not c.disabled
+    ]
+    limits = {khz: tx for khz, tx, _ in centers if tx is not None}
+    density = {khz: psd for khz, _, psd in centers if psd is not None}
+    if limits:
+        row["tx_limits"] = {
+            "count": len(limits),
+            "low_mbm": min(limits.values()),
+            "high_mbm": max(limits.values()),
+            **_limit_locations(limits),
+        }
+    if density:
+        row["psd_limits"] = {
+            "count": len(density),
+            "low_dbm": min(density.values()),
+            "high_dbm": max(density.values()),
+            **_limit_locations(density),
+        }
+    if (limits or density) and row["reported"] > 1:
+        row["power_centers"] = centers
 
 
 def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
@@ -238,7 +254,7 @@ def _summarize(
             "disabled": sum(c.disabled for c in values),
             "no_ir": sum(c.no_ir for c in values),
             "radar_required": sum(c.radar_required for c in values),
-            "tx_limits": _transmit_limits(values),
+            "tx_limits": None,
         }
         restrictions = Counter(
             flag
@@ -289,20 +305,7 @@ def _summarize(
             row["shared_centers"] = sum(
                 not c.disabled and owners[c.frequency_khz] > 1 for c in values
             )
-        density = {
-            c.frequency_khz: c.psd_limit_dbm
-            for c in values
-            if not c.disabled
-            and not c.psd_limit_invalid
-            and c.psd_limit_dbm is not None
-        }
-        if density:
-            row["psd_limits"] = {
-                "count": len(density),
-                "low_dbm": min(density.values()),
-                "high_dbm": max(density.values()),
-                **_limit_locations(density),
-            }
+        _power_limits(row, values)
         summaries.append(row)
     return summaries
 

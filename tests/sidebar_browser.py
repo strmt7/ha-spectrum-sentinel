@@ -4033,52 +4033,73 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
-    if not post(
-        "/execute/async",
-        {
-            "script": """
-      const done = arguments[arguments.length - 1];
-      const root = loadFixture('wifi-radar', true).shadowRoot;
-      requestAnimationFrame(() => {
-        root.getElementById('go-sources').click();
-        requestAnimationFrame(() => {
-          const summary = root.querySelector('.radar-frequencies summary');
-          if (!summary) return done(false);
-          summary.focus();
-          done(root.activeElement === summary && summary.getBoundingClientRect().height >= 44);
-        });
-      });
-    """,
-            "args": [],
-        },
+    for fixture, selector, expected in (
+        (
+            "wifi-radar",
+            ".radar-frequencies",
+            ["260.001 MHz", "Duration unknown", "600 s", "Status unknown"],
+        ),
+        (
+            "wifi-limits",
+            ".power-frequencies",
+            [
+                "Transmit 12 dBm",
+                "Transmit 17.5 dBmDensity -6 dBm",
+                "Transmit unknownDensity 0 dBm",
+                "Density unknown",
+            ],
+        ),
     ):
-        raise AssertionError("Radar check details not keyboard accessible")
-    press_key(post, "\ue007")
-    if not post(
-        "/execute/async",
-        {
-            "script": """
-      const done = arguments[arguments.length - 1];
-      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-      const details = root.querySelector('.radar-frequencies');
-      const inspect = () => requestAnimationFrame(() => {
-        details.scrollIntoView({block:'center',behavior:'instant'});
-        const box = details.getBoundingClientRect();
-        const rows = [...details.querySelectorAll('dl > div')];
-        done(details.open && rows.length === 4 && rows[0].textContent.includes('260.001 MHz') &&
-          rows[1].textContent.includes('Duration unknown') && rows[2].textContent.includes('600 s') &&
-          rows[3].textContent.includes('Status unknown') && box.top >= 40 && box.bottom <= innerHeight &&
-          rows.every(row => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= innerWidth));
-      });
-      if (details.querySelector('dl')) inspect();
-      else details.addEventListener('toggle', inspect, {once:true});
-    """,
-            "args": [],
-        },
-    ):
-        raise AssertionError("Radar frequency details missing or clipped on a phone")
-    (output / "wifi-radar-phone.png").write_bytes(screenshot(root, session, 320, 1080))
-    print("PASS: radar states and check lengths opened by keyboard on a phone")
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture(arguments[0], true).shadowRoot;
+          requestAnimationFrame(() => {
+            root.getElementById('go-sources').click();
+            requestAnimationFrame(() => {
+              const summary = root.querySelector(arguments[1] + ' summary');
+              if (!summary) return done(false);
+              summary.focus();
+              done(root.activeElement === summary && summary.getBoundingClientRect().height >= 44);
+            });
+          });
+        """,
+                "args": [fixture, selector],
+            },
+        ):
+            raise AssertionError(f"{fixture} details not keyboard accessible")
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+          const done = arguments[arguments.length - 1];
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const details = root.querySelector(arguments[0]);
+          const expected = arguments[1];
+          const inspect = () => requestAnimationFrame(() => {
+            details.scrollIntoView({block:'center',behavior:'instant'});
+            const box = details.getBoundingClientRect();
+            const rows = [...details.querySelectorAll('dl > div')];
+            done(details.open && rows.length === expected.length &&
+              rows.every((row,i) => row.textContent.includes(expected[i])) && box.top >= 40 && box.bottom <= innerHeight &&
+              rows.every(row => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= innerWidth));
+          });
+          if (details.querySelector('dl')) inspect();
+          else details.addEventListener('toggle', inspect, {once:true});
+        """,
+                "args": [selector, expected],
+            },
+        ):
+            raise AssertionError(
+                f"{fixture} frequency details missing or clipped on a phone"
+            )
+        (output / f"{fixture}-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        )
+        print(f"PASS: {fixture} frequency details opened by keyboard on a phone")
     if not post(
         "/execute/async",
         {

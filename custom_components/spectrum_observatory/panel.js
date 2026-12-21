@@ -2305,6 +2305,19 @@
       element('small', 'These are the adapter’s capabilities. The list can include disabled channels.'), list);
   }
 
+  function frequencyDetails(item, name, title, note, populate) {
+    const details = element('details', '');
+    details.className = name;
+    details.append(element('summary', title));
+    details.addEventListener('toggle', () => {
+      if (!details.isConnected || !details.open || details.querySelector('dl')) return;
+      const readings = element('dl', '');
+      populate(readings);
+      details.append(element('small', note), readings);
+    });
+    item.append(details);
+  }
+
   function radarFrequencies(band, states) {
     const { centers, total, check_duration: duration } = band.dfs;
     if (!Array.isArray(centers) || centers.length !== total || total > 4096) return;
@@ -2360,20 +2373,14 @@
         element('small', 'Last reported status for frequencies that require a radar check. Disabled frequencies are excluded.'), list);
       const centers = radarFrequencies(band, states);
       if (!centers) return;
-      const details = element('details', '');
-      details.className = 'radar-frequencies';
-      details.append(element('summary', 'Check times by frequency'));
-      details.addEventListener('toggle', () => {
-        if (!details.isConnected || !details.open || details.querySelector('dl')) return;
-        const readings = element('dl', '');
-        for (const [khz, state, ms] of centers) {
-          const status = state === null ? 'Status unknown' : states[state][0];
-          readings.append(driverMetric(fmt.mhz(khz * 1000), status,
-            ms === null ? 'Duration unknown' : wifiDuration(fmt, ms)));
-        }
-        details.append(element('small', 'Each duration shows how long the radio must listen for radar.'), readings);
-      });
-      item.append(details);
+      frequencyDetails(item, 'radar-frequencies', 'Check times by frequency',
+        'Each duration shows how long the radio must listen for radar.', readings => {
+          for (const [khz, state, ms] of centers) {
+            const status = state === null ? 'Status unknown' : states[state][0];
+            readings.append(driverMetric(fmt.mhz(khz * 1000), status,
+              ms === null ? 'Duration unknown' : wifiDuration(fmt, ms)));
+          }
+        });
     }
   }
 
@@ -2410,6 +2417,52 @@
       item.append(element('h5', 'Other restrictions'),
         element('small', 'Counts exclude disabled frequencies. A frequency can appear in more than one row.'), list);
     }
+  }
+
+  function powerColumn(centers, column, limits) {
+    if (!limits) return false;
+    const [low, high, floor, ceiling] = column === 1
+      ? [limits.low_mbm, limits.high_mbm, -10000, 10000]
+      : [limits.low_dbm, limits.high_dbm, -128, 127];
+    if (!boundedInt(low, floor, ceiling) || !boundedInt(high, low, ceiling)) return false;
+    let count = 0, lows = 0, highs = 0, lowAt, highAt;
+    for (const entry of centers) {
+      const value = entry[column];
+      if (value === null) continue;
+      if (!boundedInt(value, low, high)) return false;
+      count++;
+      if (value === low) { lows++; lowAt = entry[0]; }
+      if (value === high) { highs++; highAt = entry[0]; }
+    }
+    const matches = (location, n, khz) => location === undefined || (n === 1
+      ? location?.khz === khz && location.count === undefined
+      : location?.count === n && location.khz === undefined);
+    return count === limits.count && lows > 0 && highs > 0 &&
+      matches(limits.lowest, lows, lowAt) && matches(limits.highest, highs, highAt);
+  }
+
+  function appendPowerCenters(item, fmt, band) {
+    const centers = band.power_centers;
+    if (!Array.isArray(centers) || centers.length !== band.reported - band.disabled ||
+        !boundedInt(centers.length, 1, 4096)) return;
+    let previous = 0;
+    for (const entry of centers) {
+      if (!Array.isArray(entry) || entry.length !== 3 ||
+          !boundedInt(entry[0], band.low_khz, band.high_khz) || entry[0] <= previous) return;
+      previous = entry[0];
+    }
+    const tx = powerColumn(centers, 1, band.tx_limits);
+    const psd = powerColumn(centers, 2, band.psd_limits);
+    if (!tx && !psd) return;
+    const limit = (label, value, scale) => label + (value === null ? ' unknown' : ' ' + fmt.limit(value / scale) + ' dBm');
+    frequencyDetails(item, 'power-frequencies', 'Power limits by frequency',
+      'The driver lists these limits for enabled frequencies. Actual output can differ.', readings => {
+        for (const [khz, power, density] of centers) {
+          const transmit = tx && limit('Transmit', power, 100);
+          const spectral = psd && limit('Density', density, 1);
+          readings.append(driverMetric(fmt.mhz(khz * 1000), transmit || spectral, tx && spectral));
+        }
+      });
   }
 
   function driverPowerLimit(fmt, row, density = false) {
@@ -2478,11 +2531,12 @@
   }
 
   function retainBandControls(previous, item) {
-    const radar = previous.querySelector('.radar-frequencies');
-    const updatedRadar = item.querySelector('.radar-frequencies');
-    if (radar && updatedRadar) {
-      updatedRadar.firstElementChild.replaceWith(radar.firstElementChild);
-      updatedRadar.open = radar.open;
+    for (const selector of ['.radar-frequencies', '.power-frequencies']) {
+      const current = previous.querySelector(selector);
+      const next = item.querySelector(selector);
+      if (!current || !next) continue;
+      next.firstElementChild.replaceWith(current.firstElementChild);
+      next.open = current.open;
     }
     const controls = new Map([...previous.querySelectorAll('details[data-streams]')]
       .map(details => [details.dataset.streams, details]));
@@ -6456,6 +6510,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendPowerCenters(item, this.#fmt, band);
         appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);

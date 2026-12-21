@@ -2605,6 +2605,13 @@ async def run(config_dir):
                     print(
                         "PASS: regulatory density stayed separate from transmit limits"
                     )
+                    assert snapshot["wifi_hardware"]["bands"][-1]["power_centers"] == [
+                        [58320000, 1700, None],
+                        [60480000, 1200, None],
+                    ]
+                    print(
+                        "PASS: per-frequency transmit limits reached the panel snapshot"
+                    )
                     assert [
                         row.get("width_counts_mhz")
                         for row in snapshot["wifi_hardware"]["bands"]

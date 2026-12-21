@@ -4982,6 +4982,57 @@ test('regulatory density uses signed dBm independently of mBm and measured power
   assert.equal(table.textContent, '');
 });
 
+test('frequency limits separate transmit and density, retain focus and drop stale data', async t => {
+  const limits = {count:3,low_mbm:-125,high_mbm:1900,lowest:{khz:5180001},highest:{khz:5240000}};
+  const centers = [[5180001,-125,null],[5200000,0,-6],[5220000,null,0],[5240000,1900,null]];
+  const band = {phy:0,band:'5 GHz',low_khz:5180001,high_khz:5260000,reported:5,disabled:1,
+    tx_limits:limits,psd_limits:{count:2,low_dbm:-6,high_dbm:0},power_centers:centers};
+  const hardware = {state:'reported',bands:[band],checked_at:empty.at};
+  const {root,requests} = mount(t, () => ({...empty,wifi_hardware:hardware}));
+  await tick();
+  root.getElementById('go-sources').click();
+  const details = () => root.querySelector('.power-frequencies');
+  const refresh = async entries => {
+    band.power_centers = entries;
+    root.getElementById('refresh').click();
+    await tick();
+    if (details()?.open && !details().querySelector('dl')) {
+      await new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+    }
+  };
+  const summary = details().querySelector('summary');
+  const before = requests.length;
+  assert.equal(details().querySelector('dl'),null);
+  const opened = new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+  summary.focus();
+  summary.click();
+  await opened;
+  assert.equal(requests.length,before);
+  const values = () => [...details().querySelectorAll('dd')].map(node => node.textContent);
+  assert.deepEqual(values(),['Transmit -1.25 dBmDensity unknown','Transmit 0 dBmDensity -6 dBm',
+    'Transmit unknownDensity 0 dBm','Transmit 19 dBmDensity unknown']);
+  const [a,b,c,d] = centers;
+  await refresh([a,[5200000,250,-6],c,d]);
+  assert.equal(root.activeElement,summary);
+  assert.equal(values()[1],'Transmit 2.5 dBmDensity -6 dBm');
+  await refresh([a,[5200000,5000,-6],c,d]);
+  assert.doesNotMatch(details().textContent,/Transmit/);
+  assert.equal(values()[1],'Density -6 dBm');
+  await refresh([a,b,[5220000,null,false],d]);
+  assert.equal(values()[1],'Transmit 0 dBm');
+  assert.doesNotMatch(details().textContent,/Density/);
+  for (const invalid of [undefined, [a,b,c], [a,b,b,d], [b,a,c,d], [[1,-125,null],b,c,d]]) {
+    await refresh(invalid);
+    assert.equal(details(),null);
+    assert.match(root.getElementById('wifi-hardware-rows').textContent,/-1.25 to 19 dBm/);
+  }
+  await refresh(centers);
+  assert.equal(details().open,false);
+  hardware.state = 'stale';
+  await refresh(centers);
+  assert.equal(details(),null);
+});
+
 test('Wi-Fi limit locations preserve fractional MHz and reject contradictory endpoints', async t => {
   const limits = {count:3,low_mbm:-125,high_mbm:0,lowest:{count:2},highest:{khz:902501}};
   const band = {phy:0,band:'Sub-1 GHz',low_khz:902500,high_khz:927500,reported:4,disabled:1,tx_limits:limits,

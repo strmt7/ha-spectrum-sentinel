@@ -458,6 +458,14 @@
               dequeued_packets:805, dequeued_bytes:4294967295, drops:2, overlimit:0,
               ecn_marks:0, flows:21, collisions:1}}] }];
       }
+      if (mode === 'wifi-limits') {
+        scoped.wifi_hardware = {state:'reported',checked_at:now-4,bands:[
+          {phy:2,band:'6 GHz',low_khz:5955000,high_khz:6015000,reported:4,disabled:0,no_ir:0,radar_required:0,
+            tx_limits:{count:3,low_mbm:1200,high_mbm:2000,lowest:{khz:5955000},highest:{khz:6015000}},
+            psd_limits:{count:2,low_dbm:-6,high_dbm:0},
+            power_centers:[[5955000,1200,null],[5975000,1750,-6],[5995000,null,0],[6015000,2000,null]]},
+        ]};
+      }
       if (mode === 'wifi-radar') {
         scoped.wifi_hardware = {state:'reported',checked_at:now-4,bands:[
           {phy:2,band:'5 GHz',low_khz:5260001,high_khz:5320000,reported:4,disabled:0,no_ir:0,radar_required:4,

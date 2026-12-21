@@ -1480,6 +1480,9 @@ The [Wi-Fi limits](observation-continuity.md#wi-fi-transmit-limits) show
 which frequency has the lowest and highest limit, or how many share it.
 Core checks a 60 GHz pair whose higher frequency has the lower limit.
 The phone exercise covers a fractional MHz center and a tie.
+**Power limits by frequency** shows the intermediate values and gaps.
+The Core exercise checks the frequency order in the snapshot. The phone
+exercise opens a 6 GHz example with a keyboard and checks both fields.
 
 Each radio’s [summary list](https://design-system.service.gov.uk/components/summary-list/)
 pairs restrictions with counts and power limits with the number of frequencies

@@ -426,6 +426,37 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsNone(second["tx_limits"])
 
+    def test_power_centers_keep_independent_conflicts_and_missing_limits(self):
+        def channel(khz, tx, psd, *, disabled=False, phy=0):
+            return PhyChannel(phy, 1, khz, disabled, tx_limit_mbm=tx, psd_limit_dbm=psd)
+
+        rows = (
+            channel(5180001, 0, -6),
+            channel(5180001, 0, -5),
+            channel(5200000, 1900, 0),
+            channel(5200000, 2000, 0),
+            channel(5220000, None, None),
+            channel(5240000, -125, 2),
+            channel(5260000, 2500, 3),
+            channel(5260000, None, None, disabled=True),
+            channel(5240000, 2100, 1, phy=1),
+        )
+        for sequence in (rows, rows[::-1]):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(
+                first["power_centers"],
+                [
+                    (5180001, 0, None),
+                    (5200000, None, 0),
+                    (5220000, None, None),
+                    (5240000, -125, 2),
+                ],
+            )
+            self.assertEqual(first["tx_limits"]["count"], 2)
+            self.assertEqual(first["psd_limits"]["count"], 2)
+            self.assertNotIn("power_centers", second)
+            self.assertEqual(second["tx_limits"]["low_mbm"], 2100)
+
     def test_limit_ties_count_centers_once_and_stay_with_the_adapter(self):
         channels = (
             PhyChannel(0, 7, 902501, False, tx_limit_mbm=1000, psd_limit_dbm=1),
