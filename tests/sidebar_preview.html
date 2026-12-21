@@ -423,6 +423,11 @@
           {phy:8,backlog_packets:32,packet_limit:128,backlog_bytes:48800,
             memory_limit_bytes:4294967295,quantum_bytes:300,flow_buckets:64},
         ] };
+        if (scenario.step === 'lost-band') {
+          scoped.wifi_hardware.bands = scoped.wifi_hardware.bands
+            .filter(row => row.phy !== 0 || row.band !== '2.4 GHz')
+            .map(row => ({...row, shared_centers:0}));
+        }
         if (scenario.step === 'alone' || scenario.step === 'removed') {
           const hw = scoped.wifi_hardware;
           const phy = scenario.step === 'alone' ? 0 : 8;

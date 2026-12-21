@@ -1143,13 +1143,15 @@
       #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
       #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
-      #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
+      #wifi-band-status:empty { margin: 0; }
+      #wifi-band-other { min-height: 44px; }
+      #wifi-band-other, #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
       #wifi-interfaces { margin-top: 14px; }
       #wifi-interface-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
       #wifi-interface-list button:has(small) { flex: 1 1 10rem; flex-direction: column; align-items: flex-start; text-align: start; gap: 4px; }
       #wifi-interface-list button small { color: var(--muted); font-weight: 400; }
       #wifi-interface-list button { min-height: 44px; max-width: 100%; color: var(--wave); overflow-wrap: anywhere; }
-      #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-band-other, #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -1775,9 +1777,11 @@
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <div id="wifi-inventory-filters">
               <label id="wifi-phy-control" class="control" hidden>Adapter<select id="wifi-phy-filter" aria-describedby="wifi-phy-status"></select></label>
-              <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
+              <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-status wifi-band-summary"></select></label>
             </div>
             <p id="wifi-phy-status" class="muted subtle" role="status" hidden></p>
+            <p id="wifi-band-status" class="muted subtle" role="status" aria-atomic="true"></p>
+            <button type="button" id="wifi-band-other" aria-controls="wifi-phy-filter wifi-band-filter" hidden></button>
             <div id="wifi-interfaces" role="group" aria-labelledby="wifi-interface-label" hidden>
               <strong id="wifi-interface-label">Local interfaces</strong>
               <div id="wifi-interface-list"></div>
@@ -4058,6 +4062,7 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
+    #bandChoice;
     #localWifiInterfaces = [];
     #wifiInterfaceTotal;
     #wifiRows = new Map();
@@ -4268,8 +4273,16 @@
         this.#wifiBands(this.#data.wifi_hardware);
         this.#inspectSource('wifi-hardware-title');
       });
+      this.$('wifi-band-other').addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.hidden || !this.#bandChoice || !this.#data?.wifi_hardware) return;
+        this.#wifiPhy = this.#removedPhy = '';
+        this.#wifiBand = inventoryKey(this.#bandChoice);
+        this.#wifiBands(this.#data.wifi_hardware);
+        this.$('wifi-band-filter').focus();
+      });
       this.$('wifi-view-phy').addEventListener('click', ({ currentTarget }) => {
         if (currentTarget.hidden || !this.#data?.wifi_hardware) return;
+        this.#bandChoice = undefined;
         this.#wifiBand = this.#removedPhy = '';
         this.#wifiPhy = currentTarget.dataset.phy;
         this.#wifiBands(this.#data.wifi_hardware);
@@ -4283,6 +4296,7 @@
         if (!this.#data?.wifi_hardware) return;
         const focused = this.shadowRoot.activeElement === currentTarget;
         this.#removedPhy = '';
+        if (!this.#wifiBand || currentTarget.id === 'wifi-band-filter') this.#bandChoice = undefined;
         if (currentTarget.id === 'wifi-phy-filter') this.#wifiPhy = currentTarget.value;
         else this.#wifiBand = currentTarget.value;
         this.#wifiBands(this.#data.wifi_hardware);
@@ -4470,6 +4484,7 @@
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
+        this.#bandChoice = undefined;
         this.#lastSource = undefined;
       }
       this.#evidenceViewer = viewer;
@@ -6128,6 +6143,7 @@
       if (this.#wifiPhy && !ids.has(this.#wifiPhy)) {
         this.#removedPhy = ids.size ? this.#wifiPhy : '';
         this.#wifiPhy = this.#wifiBand = '';
+        this.#bandChoice = undefined;
         this.$('wifi-adapter-queues').open = false;
       }
       const radios = [...ids].sort((a, b) => Number(a) - Number(b)).map(id => [id, 'Adapter ' + id]);
@@ -6166,11 +6182,34 @@
       }));
     }
 
+    #bandStatus(all, selected) {
+      // Keep just the label and exact center needed to explain a lost selection.
+      // Never restore a filter automatically when the band reappears.
+      if (this.#wifiBand) {
+        const {band, low_khz, high_khz} = selected.find(row => inventoryKey(row) === this.#wifiBand);
+        this.#bandChoice = {band, low_khz, high_khz};
+      } else if (this.#bandChoice && (!all.length ||
+          selected.some(row => inventoryKey(row) === inventoryKey(this.#bandChoice)))) {
+        this.#bandChoice = undefined;
+      }
+      const missing = !this.#wifiBand && this.#bandChoice;
+      const label = missing && inventoryBand(this.#fmt, missing);
+      const source = this.#wifiPhy ? 'Adapter ' + this.#wifiPhy : 'The latest report';
+      const fallback = !missing || !selected.length ? '' : selected.length === 1
+        ? ' Showing ' + inventoryBand(this.#fmt, selected[0]) + '.' : ' Showing all bands.';
+      this.#text('wifi-band-status', missing ? source + ' doesn’t list ' + label + '.' + fallback : '');
+      const elsewhere = missing && this.#wifiPhy && all.some(row =>
+        boundedInt(row.phy, 0, 0xffffffff) && inventoryKey(row) === inventoryKey(missing));
+      this.$('wifi-band-other').hidden = !elsewhere;
+      this.#text('wifi-band-other', elsewhere ? 'Show ' + label + ' across adapters' : '');
+    }
+
     #wifiBands(hardware, inventory = adapterInventory(this.#fmt, hardware)) {
       const {all} = inventory;
       const selected = this.#filterWifiRadio(inventory);
       const names = inventoryOptions(this.#fmt, selected, this.#wifiBand);
       if (!names.has(this.#wifiBand)) this.#wifiBand = '';
+      this.#bandStatus(all, selected);
       this.$('wifi-band-control').hidden = !names.size;
       this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...names], this.#wifiBand);
       const bands = this.#wifiBand ? selected.filter(row => inventoryKey(row) === this.#wifiBand) : selected;

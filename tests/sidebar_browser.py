@@ -3842,6 +3842,68 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if result != "ok":
         raise AssertionError(result)
     print("PASS: adapter and band filters survived unrelated hardware changes")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('wifi-adapter-queues', true, scenario).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const get = id => root.getElementById(id);
+      (async () => {
+        await frame();
+        get('go-sources').click();
+        await frame();
+        for (const [id, value] of [['wifi-phy-filter','0'],['wifi-band-filter','2.4 GHz']]) {
+          get(id).value = value;
+          get(id).dispatchEvent(new Event('change'));
+        }
+        get('wifi-band-filter').focus();
+        scenario.step = 'lost-band';
+        get('refresh').click();
+        await frame();
+        await frame();
+        const link = get('wifi-band-other');
+        if (root.activeElement !== get('wifi-hardware-title') ||
+            get('wifi-phy-filter').value !== '0' || !get('wifi-band-control').hidden ||
+            !get('wifi-band-status').textContent.includes('2.4 GHz. Showing 5 GHz.') || link.hidden)
+          throw Error('Missing band fallback changed adapter or lost focus');
+        link.focus();
+        link.scrollIntoView({block:'center', behavior:'instant'});
+        const rect = link.getBoundingClientRect();
+        if (root.activeElement !== link || rect.height < 44 || rect.left < 0 ||
+            rect.right > innerWidth || link.scrollWidth > link.clientWidth + 1)
+          throw Error('Missing band action clipped or hard to reach');
+        return 'ok';
+      })().then(done, error => done(error.message));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    (output / "wifi-missing-band-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('wifi-band-filter') &&
+        get('wifi-band-filter').value === '2.4 GHz' && !get('wifi-phy-filter').value &&
+        get('wifi-hardware-rows').children.length === 1 &&
+        get('wifi-band-bars').textContent.includes('Adapter 8') &&
+        get('wifi-band-other').hidden && !get('wifi-band-status').textContent;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing band action selected the wrong adapter or band")
+    print("PASS: missing band opened across adapters by keyboard")
     if not post(
         "/execute/async",
         {

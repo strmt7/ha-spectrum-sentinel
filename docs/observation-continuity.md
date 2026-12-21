@@ -960,6 +960,13 @@ If you unplug another adapter, your chosen adapter and band stay selected
 as long as the driver still reports them. Choose **All adapters** or
 **All bands** to include new arrivals.
 
+If the driver stops listing the selected band, the panel names it and
+shows the remaining bands. For example, if only another adapter lists
+2.4 GHz, choose **Show 2.4 GHz across adapters** to find it. For an
+unmapped frequency, the driver band number and exact center must both
+match. A missing band doesn't prove that the hardware lacks support.
+The panel won't reapply the filter if the band returns.
+
 If the selected adapter disappears, the panel closes its queue details
 and returns to **All adapters** and **All bands**. It won't select that
 number again automatically. The filters use the current report and

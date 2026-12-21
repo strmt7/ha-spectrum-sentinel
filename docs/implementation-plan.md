@@ -663,7 +663,9 @@ their limit. Physical driver coverage and counter accuracy remain unverified.
 **Adapter filters.** [The panel](observation-continuity.md#filter-by-adapter)
 keeps a selected adapter and band visible when another device drops out.
 Synthetic refresh tests cover keyboard focus, reconnection and the loss
-of the selected adapter while its queue details are open.
+of the selected adapter while its queue details are open. A driver can
+also stop reporting one band. The panel names the missing band and
+offers to find it on other adapters in the same report.
 
 **Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)
 separates Linux adapters from the physical radios they contain. The
