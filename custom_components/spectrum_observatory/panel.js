@@ -293,6 +293,12 @@
     return { list, field };
   }
 
+  function scannerSlots(row) {
+    return row.scope === 'ha' && row.source && row.connectable === true &&
+      ['reported', 'no_selected', 'partial'].includes(row.state) &&
+      boundedInt(row.connection_slots, 1, 0xffffffff) && boundedInt(row.free_slots, 0, row.connection_slots);
+  }
+
   function scannerDetails(fmt, row) {
     const { list, field } = measurementList('scanner-details');
     if (!row.source) return list;
@@ -301,6 +307,7 @@
     field('Activity', scanStates.get(row.scan_state));
     if (typeof row.connectable === 'boolean') {
       field('Connections', row.connectable ? 'Supported' : 'Advertisements only');
+      if (scannerSlots(row)) field('Free slots at last check', fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots));
     }
     if (selectedScanner(row)) {
       field('Report received', age(0, row.selected_age_s)).className = 'report-age';
@@ -1292,7 +1299,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-adapter-queues summary, #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
@@ -1841,6 +1848,7 @@
               <div id="ble-activity" hidden></div>
               <div id="ble-connections" hidden></div>
             </dl>
+            <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">New signals (dBm)</h3>
@@ -3028,10 +3036,21 @@
       };
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
-      const count = rows.filter(row => row.connectable).length;
+      const supported = rows.filter(row => row.connectable);
+      const known = supported.filter(scannerSlots);
+      let note = supported.length ? 'Free slots aren’t shown.' : '';
+      if (known.length) {
+        const coverage = fmt.num(known.length) + ' of ' + fmt.num(supported.length);
+        const available = known.filter(row => row.free_slots > 0).length;
+        note = known.length < supported.length
+          ? 'Slot counts reported by ' + coverage + ' connection-capable scanners.'
+          : supported.length === 1
+            ? fmt.num(known[0].free_slots) + ' of ' + fmt.num(known[0].connection_slots) + ' slots free at last check.'
+            : fmt.num(available) + ' of ' + fmt.num(supported.length) + ' had a free slot at last check.';
+        summary.slots = true;
+      }
       summary.connections = {
-        value: fmt.num(count) + ' of ' + fmt.num(rows.length),
-        note: count ? 'Free slots aren’t shown.' : '',
+        value: fmt.num(supported.length) + ' of ' + fmt.num(rows.length), note,
       };
     }
     return summary;
@@ -4183,6 +4202,9 @@
       this.$('ble-count-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('ble-title');
       });
+      this.$('ble-slots-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('scanner-slots');
+      });
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
@@ -4892,6 +4914,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('ble-slots-link')) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
@@ -5217,10 +5240,11 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
+      const target = this.$(mesh || ['scanner-signal', 'scanner-stopped', 'scanner-slots'].includes(id) ? 'paths-table' : id);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-stopped' ? target.querySelector('[data-scanner-stopped]')
+        : id === 'scanner-slots' ? target.querySelector('[data-scanner-slots="free"]') ?? target.querySelector('[data-scanner-slots]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
         : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
@@ -5454,6 +5478,7 @@
       this.#text('ble-summary', showCount ? '' : online ? bleMessage : 'Unavailable');
       this.#text('ble-selection', scanners.selection || '');
       this.#text('ble-stopped', scanners.stopped || '');
+      this.$('ble-slots-link').hidden = !scanners.slots;
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
         ['ble-activity', 'Scanning at last check', scanners.activity],
@@ -6822,6 +6847,7 @@
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             if (scannerSignal(row)) tr.dataset.scannerSignal = '';
+            if (scannerSlots(row)) tr.dataset.scannerSlots = row.free_slots ? 'free' : 'full';
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
             else if (type) evidence.append(' · ' + type);

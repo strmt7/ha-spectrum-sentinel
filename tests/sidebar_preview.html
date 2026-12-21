@@ -210,6 +210,14 @@
         { at: now - 10 }, { at: now },
       ];
     }
+    if (mode === 'ble-slots') {
+      data.receiver_paths = {version:1, rows:overview.receiver_paths.rows.map(row =>
+        row.kind === 'ble_scanner' ? {
+          ...row, connectable:true, scan_state:'scanning',
+          connection_slots:row.scanner_type === 'usb' ? 4 : 3,
+          free_slots:row.scanner_type === 'usb' ? 2 : 0,
+        } : row)};
+    }
     if (mode === 'ble-reset') {
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null,

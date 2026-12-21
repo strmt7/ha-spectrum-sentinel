@@ -762,7 +762,14 @@ async def check_scanner_selection(hass, admin, ids, entry):
             # Only the list is shortened. The selected advertisement and
             # scanner count still come from the isolated manager.
             newcomer_id = "02:00:00:00:01:03"
-            newcomer = BaseHaRemoteScanner(
+
+            class SlotScanner(BaseHaRemoteScanner):
+                def get_allocations(self):
+                    return SimpleNamespace(
+                        slots=3, free=0, allocated=["private-slot-address"]
+                    )
+
+            newcomer = SlotScanner(
                 newcomer_id,
                 newcomer_id,
                 connectable=True,
@@ -797,6 +804,10 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert newcomer_id not in json.dumps(restored)
             assert first["connectable"] is False and second["connectable"] is False
             assert third["connectable"] is True
+            assert (third["connection_slots"], third["free_slots"]) == (3, 0)
+            assert "private-slot-address" not in json.dumps(restored)
+            assert "free_slots" not in restored["ble"]
+            print("PASS: scanner slot counts excluded connected addresses")
             assert "connectable" not in restored["ble"]
             print(
                 "PASS: scanner connection support stayed separate from scanning mode and selected advertisements"
@@ -905,6 +916,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert not stale["trends"] and not stale["ble_signal_history"]
                 assert stale["ble"]["state"] == "stale"
                 assert scanner_rows(stale)[0]["state"] == "stale"
+                assert all("free_slots" not in row for row in scanner_rows(stale))
                 assert "connectable" not in scanner_rows(stale)[0]
                 assert "scan_state" not in scanner_rows(stale)[0]
                 assert "requested_mode" not in scanner_rows(stale)[0]

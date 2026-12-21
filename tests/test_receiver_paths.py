@@ -527,6 +527,41 @@ class ReceiverPathTests(unittest.TestCase):
             self.assertEqual(row["state"], "stale")
             self.assertFalse({"mode", "scanner_type", "selected_age_s"} & row.keys())
 
+    def test_connection_slots_require_a_current_connectable_scanner_and_valid_pair(
+        self,
+    ):
+        row = dict(
+            source="BLE scanner 1",
+            state="no_selected",
+            at=NOW,
+            check_age_s=0,
+            connectable=True,
+            connection_slots=3,
+            free_slots=0,
+            allocated=["private"],
+        )
+
+        def project(**extra):
+            data = index(result(ble_scanners=({**row, **extra},)))
+            return data["ble_scanner", "ha", extra.get("source", row["source"])]
+
+        self.assertEqual(project()["free_slots"], 0)
+        self.assertEqual(project(state="partial")["connection_slots"], 3)
+        self.assertNotIn("allocated", project())
+        for extra in (
+            dict(source=None),
+            dict(connectable=False),
+            dict(connectable=1),
+            dict(state="stale"),
+            dict(free_slots=4),
+            dict(connection_slots=0),
+            dict(free_slots=None),
+            dict(free_slots=True),
+        ):
+            self.assertFalse(
+                {"connection_slots", "free_slots"} & project(**extra).keys()
+            )
+
     def test_scanner_rows_project_only_known_context_and_are_not_rf_paths(self):
         diagnostic = {
             "source": "BLE scanner 1",

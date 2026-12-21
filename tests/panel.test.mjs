@@ -7227,6 +7227,53 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
 });
 
+test('Bluetooth slot counts stay with the scanner and never imply shared capacity', async t => {
+  const full = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',source:'BLE scanner 1',
+    connectable:true,connection_slots:3,free_slots:0};
+  const free = {...full,source:'BLE scanner 2',state:'no_selected',connection_slots:4,free_slots:2};
+  const snapshot = {...empty,ble:{state:'fresh',count:1,scanners:2},receiver_paths:pathView(full,free)};
+  const {root,requests,setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async (a,b) => {
+    snapshot.receiver_paths = pathView(a,b);
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  get('ble-count-link').click();
+  const link = get('ble-slots-link');
+  const summary = get('ble-connections');
+  const rows = get('coverage-rows');
+  assert.match(summary.textContent,/1 of 2 had a free slot at last check/);
+  assert.match(rows.children[0].textContent,/Free slots at last check 0 of 3/);
+  assert.match(rows.children[1].textContent,/Free slots at last check 2 of 4/);
+  const before = requests.length;
+  link.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.equal(rows.children[1].dataset.scannerSlots,'free');
+  await refresh(full,{...free,free_slots:5});
+  assert.match(summary.textContent,/Slot counts reported by 1 of 2/);
+  assert.doesNotMatch(rows.children[1].textContent,/Free slots/);
+  await refresh(full,{...free,connectable:false});
+  assert.match(summary.textContent,/0 of 3 slots free at last check/);
+  assert.doesNotMatch(rows.children[1].textContent,/Free slots/);
+  link.focus();
+  await refresh({...full,connection_slots:0},{...free,free_slots:false});
+  assert.ok(link.hidden);
+  assert.equal(root.activeElement,get('ble-title'));
+  assert.doesNotMatch(rows.textContent,/Free slots/);
+  await refresh({...full,state:'stale'},free);
+  assert.ok(link.hidden);
+  assert.doesNotMatch(rows.children[0].textContent,/Free slots/);
+  await refresh(full,free);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(link.hidden);
+  assert.equal(summary.textContent,'');
+  assert.equal(rows.childElementCount,0);
+});
+
 test('Bluetooth connection support is independent of scanning mode, selection and free slots', async t => {
   const active = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', connectable: false};
   const passive = {...active, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', connectable: true};

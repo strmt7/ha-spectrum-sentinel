@@ -9,6 +9,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from hashlib import blake2b
 from heapq import heappush, heappushpop
+from inspect import iscoroutine, iscoroutinefunction
 from math import floor, inf, nextafter
 from secrets import token_bytes
 from statistics import median
@@ -959,6 +960,7 @@ class _ScannerStatus:
     scanner_type: str | None
     connectable: bool | None
     scan_state: str | None
+    slots: tuple[int, int] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1181,6 +1183,36 @@ def _scanner_flag(scanner, field):
     return value if type(value) is bool else None
 
 
+def valid_slot_counts(total, free):
+    """Zero capacity means no allocation report. Zero free slots is meaningful."""
+    return (
+        type(total) is int
+        and type(free) is int
+        and 0 <= free <= total
+        and 0 < total <= 0xFFFFFFFF
+    )
+
+
+def _scanner_slots(scanner):
+    """Copy only counts from the synchronous scanner diagnostics API."""
+    try:
+        read = getattr(scanner, "get_allocations", None)
+        if not callable(read) or iscoroutinefunction(read):
+            return None
+        allocation = read()
+        if iscoroutine(allocation):
+            allocation.close()
+            return None
+        if allocation is None:
+            return None
+        total, free = allocation.slots, allocation.free
+    except Exception:
+        # A third-party scanner can raise its own errors. Keep other readings
+        # and don't log exception text that may contain connected addresses.
+        return None
+    return (total, free) if valid_slot_counts(total, free) else None
+
+
 def _scan_state(scanner):
     """Report a connection pause only when both manager fields agree."""
     scanning = _scanner_flag(scanner, "scanning")
@@ -1246,6 +1278,7 @@ class BluetoothCache:
             kind = _scanner_field(
                 scanner, "details", ("usb", "uart", "remote"), nested="scanner_type"
             )
+            connectable = _scanner_flag(scanner, "connectable")
             candidates[source] = (
                 self._source_key(source),
                 _ScannerStatus(
@@ -1254,7 +1287,8 @@ class BluetoothCache:
                         scanner, "requested_mode", BLE_SCAN_MODES
                     ),
                     scanner_type=kind,
-                    connectable=_scanner_flag(scanner, "connectable"),
+                    connectable=connectable,
+                    slots=_scanner_slots(scanner) if connectable else None,
                     scan_state=_scan_state(scanner),
                 ),
             )
@@ -1446,6 +1480,8 @@ class BluetoothCache:
                     row["scanner_type"] = status.scanner_type
                 if status.connectable is not None:
                     row["connectable"] = status.connectable
+                if status.slots is not None:
+                    row["connection_slots"], row["free_slots"] = status.slots
                 if status.scan_state is not None:
                     row["scan_state"] = status.scan_state
             rows.append(row)

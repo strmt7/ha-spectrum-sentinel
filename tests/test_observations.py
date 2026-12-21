@@ -494,6 +494,92 @@ class BluetoothCheckTests(unittest.TestCase):
                 self.assertEqual(cache.snapshot(now)["count"], 1)
         self.assertNotIn("scan_state", cache.scanner_paths(now + 40)[0])
 
+    def test_scanner_slots_use_only_current_anonymous_counts(self):
+        cache = BluetoothCache(enabled=True)
+        calls = []
+
+        class Allocation:
+            slots = 3
+            free = 0
+
+            @property
+            def allocated(self):
+                raise AssertionError("Connected addresses must not be read")
+
+        allocation = Allocation()
+
+        def read():
+            calls.append(1)
+            return allocation
+
+        scanner = SimpleNamespace(
+            source="private", connectable=True, get_allocations=read
+        )
+
+        def check(now):
+            cache.record(
+                [], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+            )
+            [row] = cache.scanner_paths(now)
+            self.assertNotIn("free_slots", cache.snapshot(now))
+            return row.get("connection_slots"), row.get("free_slots")
+
+        self.assertEqual(check(100), (3, 0))
+        self.assertEqual(cache.scanner_paths(101)[0]["free_slots"], 0)
+        self.assertEqual(calls, [1])
+        self.assertNotIn("connection_slots", cache.scanner_paths(140)[0])
+        allocation.free = 3
+        self.assertEqual(check(141), (3, 3))
+        for now, (allocation.slots, allocation.free) in enumerate(
+            ((0, 0), (1, 2), (4, -1), (True, 0), (4, False), (4, 1.0), (2**32, 1)), 142
+        ):
+            self.assertEqual(check(now), (None, None))
+        scanner.connectable = False
+        calls.clear()
+        self.assertEqual(check(150), (None, None))
+        self.assertEqual(calls, [])
+
+    def test_broken_slot_provider_preserves_other_scanners_and_signals(self):
+        class ProxyOffline(Exception):
+            pass
+
+        def broken():
+            raise ProxyOffline("unloaded")
+
+        async def unsupported():
+            raise AssertionError("Only synchronous diagnostics are supported")
+
+        cache = BluetoothCache(enabled=True)
+        left = SimpleNamespace(source="left", connectable=True)
+        right = SimpleNamespace(
+            source="right",
+            connectable=True,
+            get_allocations=lambda: SimpleNamespace(slots=4, free=2),
+        )
+        for now, read in enumerate(
+            (
+                broken,
+                unsupported,
+                lambda: unsupported(),
+                lambda: None,
+                lambda: object(),
+            ),
+            100,
+        ):
+            left.get_allocations = read
+            cache.record(
+                [SimpleNamespace(time=now, rssi=-55, source="left")],
+                scanners=2,
+                at=now,
+                steady=now,
+                scanner_inventory=[left, right],
+            )
+            first, second = cache.scanner_paths(now)
+            self.assertEqual(first["selected_dbm"], -55)
+            self.assertTrue(first["connectable"])
+            self.assertNotIn("free_slots", first)
+            self.assertEqual(second["free_slots"], 2)
+
     def test_scanner_capability_requires_a_current_boolean_registration(self):
         cache = BluetoothCache(enabled=True)
         scanner = SimpleNamespace(source="fixture", current_mode="passive")

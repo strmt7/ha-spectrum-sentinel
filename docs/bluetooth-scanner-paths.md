@@ -182,8 +182,9 @@ signal history continue to work without it.
 [Scanning mode](https://www.home-assistant.io/integrations/bluetooth/)
 and [connection support](https://contributors.home-assistant.io/core/integrations/bluetooth/#connectable-and-non-connectable)
 are independent. For example, [ESPHome proxies](https://esphome.io/components/bluetooth_proxy/)
-configure GATT connections separately from active scanning. No slot query,
-connection attempt, mode change or additional cache pass is performed.
+configure GATT connections separately from active scanning. Checking
+connection support and slot counts requires no connection attempt,
+mode change or additional pass through the discovery cache.
 
 The [habluetooth 7.2.1 source distribution](https://pypi.org/project/habluetooth/7.2.1/)
 matched SHA-256 `be759a6e968d847146ff0c1d0b1ec0fa121f41ebf70a84db53e0c750c40ae3f1`.
@@ -194,6 +195,36 @@ The [isolated Core fixture](../tests/ha_smoke.py) uses two advertisement-only
 scanners and a third connectable registration. [Dashboard tests](../tests/panel.test.mjs)
 exercise mixed modes, incomplete lists, zero support and loss of admin access.
 These checks do not qualify physical adapters or establish connection success.
+
+## Bluetooth connection slots
+
+In **Radio sources → Bluetooth nearby**, select **View connection slots**
+to open the first scanner that reported a free slot. If none reported
+a free slot, the shortcut opens the first scanner with a count.
+**Free slots at last check** shows how many connections that scanner
+could still accept at the time of the check. For example, **0 of 3**
+means all three slots were occupied. A scanner can still hear
+advertisements while all slots are in use.
+
+Each adapter or proxy has its own limit. A free slot doesn't guarantee
+that the scanner can reach your device. When only some scanners report
+counts, the summary shows how many supplied them. An incomplete list
+hides the summary and shortcut. Individual reports remain available.
+
+During the existing bounded Bluetooth check the integration reads
+[scanner diagnostics](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+only for slot counts on connectable registrations. The optional
+[synchronous method](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L202-L216)
+can return no data. [Bleak scanners](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/scanner_bleak.py#L300-L304)
+use the slot manager. [Management scanners](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/scanner_mgmt.py#L342-L356)
+track their own connections. A [zero limit means unknown](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L2402-L2415).
+
+Only the integer pair `connection_slots` and `free_slots` reaches the
+admin scanner row. The total must be positive, and free slots must
+fall between zero and the total. Both values expire with scanner
+metadata after 40 seconds or a timing gap. The integration never reads
+the allocation's device list or reserves a slot. These counts have
+no effect on the signal chart, sensors or alarms.
 
 ## Cached advertiser TX power
 

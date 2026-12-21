@@ -1378,7 +1378,10 @@ sidebar count and the absence of both addresses in the response.
 
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete
-data for that field. Connection support says nothing about free slots.
+data for that field. [Free connection slots](bluetooth-scanner-paths.md#bluetooth-connection-slots)
+come from a separate optional reading on each connectable scanner.
+The summary counts scanners with room only when all of them report
+capacity. Synthetic checks cover mixed adapters and proxies.
 
 The Bluetooth chart draws a single line when every measured check has
 the same median and strongest signal. A gap stays empty. The selected

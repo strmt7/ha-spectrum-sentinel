@@ -3942,6 +3942,59 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-slots', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('ble-count-link').click();
+        requestAnimationFrame(() => {
+          const link = get('ble-slots-link');
+          link.focus();
+          link.scrollIntoView({block:'center', behavior:'instant'});
+          const rect = link.getBoundingClientRect();
+          done(root.activeElement === link && rect.height >= 44 && rect.left >= 0 &&
+            rect.right <= innerWidth && link.scrollWidth <= link.clientWidth + 1 &&
+            get('ble-connections').textContent.includes('1 of 2 had a free slot at last check.') &&
+            [...get('scanner-summary').querySelectorAll('dd')].every(cell => cell.scrollWidth <= cell.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth slot summary or link clipped on a phone")
+    (output / "bluetooth-slots-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const table = root.getElementById('paths-table');
+      const free = root.querySelector('[data-scanner-slots="free"]');
+      const full = root.querySelector('[data-scanner-slots="full"]');
+      const box = free.querySelector('.scanner-details').getBoundingClientRect();
+      const bounds = table.getBoundingClientRect();
+      return root.activeElement === table && free.textContent.includes('USB adapter') &&
+        free.textContent.includes('Free slots at last check 2 of 4') &&
+        full.textContent.includes('Free slots at last check 0 of 3') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
+        table.scrollWidth <= table.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth slot link missed the scanner with capacity")
+    (output / "bluetooth-free-slots-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth slot shortcut opened the available scanner by keyboard")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
