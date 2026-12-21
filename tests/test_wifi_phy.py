@@ -1,6 +1,7 @@
 """Synthetic nl80211 PHY inventory replies; no hardware scan is performed."""
 
 import errno
+import re
 import struct
 import time
 import unittest
@@ -230,6 +231,16 @@ class PhyWireTests(unittest.TestCase):
         self.assertIsNone(nl80211._stream_limit(0xFFFF))
         self.assertIsNone(nl80211._stream_limit(0xFFCC))
         self.assertEqual(nl80211._he_streams(1, 28, bytes([255]) * 12), ())
+
+    def test_all_he_rate_maps_match_the_contiguous_stream_encoding(self):
+        # Read from the most significant end, opposite to the decoder.
+        # Unsupported counts (11) must all precede the supported suffix.
+        pattern = re.compile(r"(?:11)*((?:00|01|10)+)")
+        for word in range(1 << 16):
+            bits = f"{word:016b}"
+            match = pattern.fullmatch(bits)
+            expected = len(match[1]) // 2 if match else None
+            self.assertEqual(nl80211._stream_limit(word), expected, bits)
 
     def test_eht_mcs_size_follows_the_advertised_widths(self):
         for first, second, expected in (

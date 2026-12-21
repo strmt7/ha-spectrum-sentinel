@@ -3455,7 +3455,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       requestAnimationFrame(() => {
         details.scrollIntoView({block:'center', behavior:'instant'});
         const rows = [...details.querySelectorAll('tbody tr')];
-        done(details.open && rows.length === 4 &&
+        const headings = [...details.querySelectorAll('thead th')];
+        const singleLine = cell => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return range.getClientRects().length === 1;
+        };
+        done(details.open && rows.length === 4 && details.scrollWidth <= details.clientWidth + 1 &&
+          headings.length === 3 && headings.every(singleLine) &&
           rows[0].textContent === 'ClientUp to 80 MHz21' &&
           rows[3].textContent === 'Wi-Fi Direct client80+80 MHz1—' &&
           [...details.querySelectorAll('td, th, summary')].every(cell =>

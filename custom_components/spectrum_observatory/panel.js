@@ -1223,9 +1223,10 @@
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
       #wifi-hardware-rows :is(.edmg, .wifi-modes) dd span { display: inline-block; max-width: 100%; }
       #wifi-hardware-rows summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
-      #wifi-hardware-rows table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+      #wifi-hardware-rows table { font-variant-numeric: tabular-nums; }
       #wifi-hardware-rows :is(th, td) { padding: 7px 2px; position: static; background: transparent; }
-      #wifi-hardware-rows :is(th, td):not(:first-child) { width: 28%; text-align: end; }
+      #wifi-hardware-rows :is(th, td):not(:first-child) { width: 25%; text-align: end; padding-inline-start: 10px; }
+      #wifi-hardware-rows thead th { overflow-wrap: normal; }
       #wifi-hardware-rows tbody th { font-weight: 500; }
       #wifi-hardware-rows tr:last-child th[scope="row"] { border: 0; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
