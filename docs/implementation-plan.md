@@ -1537,7 +1537,12 @@ limit for unverified sources. With a complete list, the chart compares
 all contributing scanners up to 128, including those outside the displayed
 group. The Core exercise changes one of 17 contributors while keeping the
 count constant, then keeps the set unchanged across a group rotation.
-The phone exercise checks the contributor count at the selected change.
+The phone exercise checks the contributor count at the selected change
+and unmatched reports one interval earlier. With a complete scanner list,
+a point with unmatched signals carries `unmatched_reports` in place of
+`contributing_scanners`. The Core fixture removes a proxy between cache
+and roster reads. Two of three readings lose their match and all three
+still contribute to the signal statistics.
 No extra scan or connection is needed.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time

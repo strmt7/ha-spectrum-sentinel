@@ -4655,6 +4655,30 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth chart showed 17 contributors at the selected handoff")
+    press_key(post, "\ue012")  # Left, before the handoff
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const control = root.getElementById('ble-cursor');
+      const output = root.getElementById('ble-readout');
+      const text = output.textContent.replaceAll(String.fromCharCode(160), ' ');
+      return control.value === '0' && text.includes('17 reports') &&
+        text.includes('2 without a matching scanner') && !text.includes('from 17 scanners') &&
+        output.textContent === control.getAttribute('aria-valuetext') &&
+        output.scrollWidth <= output.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Bluetooth chart lost the unmatched reports before a handoff"
+        )
+    (output / "bluetooth-unmatched-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Bluetooth chart distinguished unmatched reports from scanner counts")
     if not post(
         "/execute/async",
         {

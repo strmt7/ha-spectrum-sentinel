@@ -139,6 +139,51 @@ class SignalHistoryTests(unittest.TestCase):
             self.assertEqual(self.cache.signal_history(110)[0]["median_dbm"], -47)
             self.assertNotIn("selected_dbm", self.cache.scanner_paths(110)[0])
 
+    def test_unmatched_reports_count_new_signals_not_distinct_sources(self):
+        local = SimpleNamespace(source="private-local")
+        old = SimpleNamespace(source="private-removed")
+
+        def read(at, roster, records):
+            self.cache.record(
+                records, scanners=2, at=1000 + at, steady=at, scanner_inventory=roster
+            )
+            points = self.cache.signal_history(at)
+            return points[-1] if points else None
+
+        def signal(source, at, dbm=-50):
+            return SimpleNamespace(time=at, rssi=dbm, source=source)
+
+        read(100, [local, old], [])
+        new = SimpleNamespace(source="private-new")
+        mixed = read(
+            110,
+            [new, local],
+            [
+                signal(local.source, 109),
+                signal(old.source, 109),
+                signal(old.source, 108),
+                signal(None, 107),
+                signal(new.source, 106),
+                signal(old.source, 99),
+                signal(None, 109, 127),
+            ],
+        )
+        self.assertEqual((mixed["count"], mixed["unmatched_reports"]), (5, 3))
+        self.assertNotIn("contributing_scanners", mixed)
+        unknown = read(120, [local, new], [signal(None, 119)])
+        self.assertEqual(unknown["unmatched_reports"], 1)
+        self.assertTrue(unknown["scanner_changed"])
+        for roster in ([local], None, [local, local]):
+            point = read(130, roster, [signal(None, 129)])
+            self.assertNotIn("unmatched_reports", point)
+            self.assertNotIn("contributing_scanners", point)
+            self.cache.clear()
+            read(120, [local, new], [])
+        known = read(130, [new, local], [signal(local.source, 129)])
+        self.assertEqual(known["contributing_scanners"], 1)
+        self.assertNotIn("unmatched_reports", known)
+        self.assertNotIn("private-", repr(vars(self.cache)))
+
     def test_complete_roster_detects_changes_beyond_the_visible_group(self):
         roster = [SimpleNamespace(source=f"private-{i}") for i in range(MAX_BLE_ROSTER)]
 
@@ -171,6 +216,7 @@ class SignalHistoryTests(unittest.TestCase):
         mixed = check(150, [*roster, SimpleNamespace(source="unregistered")])
         self.assertNotIn("contributing_scanners", mixed)
         self.assertEqual(mixed["count"], MAX_BLE_ROSTER + 1)
+        self.assertEqual(mixed["unmatched_reports"], 1)
         self.assertTrue(mixed["scanner_changed"])
         self.assertNotIn("private-", repr(vars(self.cache)))
 

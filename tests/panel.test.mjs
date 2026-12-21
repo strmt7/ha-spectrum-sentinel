@@ -1425,6 +1425,31 @@ test('Bluetooth readings use scanner counts from the selected interval only', as
   assert.match(output.textContent,/130\sreports from 128\sscanners/);
 });
 
+test('Bluetooth identifies unmatched reports only for the selected signal interval', async t => {
+  const timers = controlTimers(t);
+  const point = {at:empty.at,count:5,unmatched_reports:3,median_dbm:-55,strongest_dbm:-40};
+  const snapshot = {...empty,ble:live.ble,ble_signal_history:[
+    {...point,at:empty.at-10,count:1,unmatched_reports:1,strongest_dbm:-55},point,
+  ]};
+  const {root,dom} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const control = root.getElementById('ble-cursor');
+  const output = root.getElementById('ble-readout');
+  assert.match(output.textContent,/5\sreports.*3\swithout a matching scanner/);
+  assert.equal(control.getAttribute('aria-valuetext'),output.textContent);
+  control.value='0';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(output.textContent,/1\sreport.*No matching scanner/);
+  assert.equal(control.getAttribute('aria-valuetext'),output.textContent);
+  root.getElementById('ble-latest').click();
+  for (const extra of [{contributing_scanners:1}, ...[0,6,-1,true,1.2,'1',null,undefined].map(unmatched_reports => ({unmatched_reports}))]) {
+    Object.assign(point,{contributing_scanners:undefined},extra);
+    await timers.advance(1);
+    assert.doesNotMatch(output.textContent,/scanner/);
+    assert.match(output.textContent,/Median -55/);
+  }
+});
+
 test('Bluetooth keeps adjacent signals separate when scanner coverage changes', async t => {
   const snapshot = { ...empty, ble: live.ble, ble_signal_history: [
     { at: empty.at - 20, count: 2, median_dbm: -70, strongest_dbm: -61 },

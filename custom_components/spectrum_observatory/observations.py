@@ -5,7 +5,7 @@ import os
 import re
 import sys
 from bisect import bisect_left
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from hashlib import blake2b
 from heapq import heappush, heappushpop
@@ -1201,9 +1201,8 @@ def _summarize_bluetooth(
             scanner = source = None
         if compare:
             # A selected source can separate intervals without proving registration.
-            interval_sources.add(
-                source if scanner is not None or roster_incomplete else None
-            )
+            key = source if scanner is not None or roster_incomplete else None
+            interval_sources[key] += 1
         if scanner is not None and scanner.status is not None:
             if source in latest:
                 latest[source].include(seen, signal, tx_dbm)
@@ -1453,7 +1452,7 @@ class BluetoothCache:
             except _BluetoothReadError:
                 scanner_state = "unavailable"
         groups = {None: []}
-        sources = set()
+        sources = Counter()
         try:
             report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
                 infos,
@@ -1481,7 +1480,7 @@ class BluetoothCache:
         # Collapse an oversized set to unknown instead of comparing an arbitrary
         # prefix. Only bounded, per-runtime keys survive this cache pass.
         if scanner_state is not None and len(sources) > MAX_BLE_SCANNERS:
-            sources = {None}
+            sources = Counter({None: len(interval)})
         keys = frozenset(self._source_key(s) if s else None for s in sources)
         self._record_interval(
             report["state"],
@@ -1490,6 +1489,7 @@ class BluetoothCache:
             interval,
             keys,
             complete_roster=scanner_state is None,
+            unmatched=sources[None],
         )
         self._scanners = sorted(
             (
@@ -1506,7 +1506,15 @@ class BluetoothCache:
         self._checked = steady
 
     def _record_interval(
-        self, state, at, steady, values, sources=None, *, complete_roster=False
+        self,
+        state,
+        at,
+        steady,
+        values,
+        sources=None,
+        *,
+        complete_roster=False,
+        unmatched=0,
     ):
         """Store one anonymous point or an explicit gap between complete checks."""
         previous = self._checked
@@ -1530,8 +1538,11 @@ class BluetoothCache:
         point = {"at": at}
         if values and elapsed <= BLE_INTERVAL_MAX_S and previous_state in _COMPLETE_BLE:
             point.update(count=len(values), **_signal_stats(values))
-            if complete_roster and sources and None not in sources:
-                point["contributing_scanners"] = len(sources)
+            if complete_roster and sources:
+                if unmatched:
+                    point["unmatched_reports"] = unmatched
+                else:
+                    point["contributing_scanners"] = len(sources)
             # Compare only adjacent signal points. Slots can be reused after removal.
             if (
                 self._history

@@ -165,9 +165,15 @@ median and strongest signal. For example, **19 reports from 17 scanners**
 means Home Assistant selected 19 new signal readings from 17 different
 scanners. A scanner can supply more than one report. The count includes
 scanners outside the group on screen. It describes the time you selected,
-so it can differ from the number connected now. If the scanner list is
-incomplete or a reading has no matching scanner, only the report count
-appears alongside the signal values.
+so it can differ from the number connected now.
+
+**2 without a matching scanner** means two reports couldn’t be linked
+to a registered scanner. Both could have come from the same adapter.
+For example, a proxy can disconnect between the discovery check and
+the [scanner list check](https://contributors.home-assistant.io/core/integrations/bluetooth/#inspect-scanners).
+The chart still includes both signal readings. **No matching scanner**
+means none of the reports could be linked. If the list itself is incomplete,
+only the report count appears alongside the signal values.
 
 Move to the newest check to follow updates
 again. The chart also resumes following updates when your selected check

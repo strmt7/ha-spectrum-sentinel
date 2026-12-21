@@ -4414,14 +4414,20 @@
     if (!row.count) return ['No new reading'];
     let count = fmt.num(row.count) + (row.count === 1 ? '\u00a0report' : '\u00a0reports');
     const scanners = row.contributing_scanners;
-    if (boundedInt(scanners, 1, Math.min(128, row.count))) {
+    const unmatched = row.unmatched_reports;
+    if (unmatched === undefined && boundedInt(scanners, 1, Math.min(128, row.count))) {
       count += ' from ' + fmt.num(scanners) + (scanners === 1 ? '\u00a0scanner' : '\u00a0scanners');
+    }
+    const reports = [count];
+    if (scanners === undefined && boundedInt(unmatched, 1, row.count)) {
+      reports.push(unmatched === row.count ? 'No matching scanner'
+        : fmt.num(unmatched) + '\u00a0without a matching scanner');
     }
     const level = value => fmt.metricNumber(value) + '\u00a0dBm';
     if (row.median_dbm === row.strongest_dbm) {
-      return [count, (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm)];
+      return [...reports, (row.count === 1 ? '' : 'Median and strongest ') + level(row.median_dbm)];
     }
-    return [count, 'Median ' + level(row.median_dbm), 'Strongest ' + level(row.strongest_dbm)];
+    return [...reports, 'Median ' + level(row.median_dbm), 'Strongest ' + level(row.strongest_dbm)];
   }
 
   // The selection follows a check timestamp, never an index in a moving window.

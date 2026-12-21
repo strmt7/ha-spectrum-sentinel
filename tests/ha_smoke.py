@@ -1181,6 +1181,30 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: one missing registration kept all 17 remaining scanners in rotation"
             )
+
+            # Capture real Core discoveries, then remove the proxy before
+            # the integration can read the registration count and list.
+            advertise(extra, -53, beacon_address="02:00:00:00:08:01")
+            advertise(extra, -63, beacon_address="02:00:00:00:08:02")
+            advertise(proxy, -73, beacon_address="02:00:00:00:08:03")
+            discoveries = tuple(
+                bluetooth.async_discovered_service_info(hass, connectable=False)
+            )
+            registrations.pop()()
+            assert len(bluetooth.async_current_scanners(hass)) == 17
+            with patch.object(
+                bluetooth, "async_discovered_service_info", return_value=discoveries
+            ):
+                runtime._read_bluetooth_cache()
+            removed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            point = removed["ble_signal_history"][-1]
+            assert point["count"] == 3 and point["unmatched_reports"] == 2, point
+            assert point["median_dbm"] == -63 and point["strongest_dbm"] == -53, point
+            assert "contributing_scanners" not in point
+            assert "02:00:00:00:" not in json.dumps(removed)
+            print(
+                "PASS: proxy removal preserved three signals and identified two unmatched reports"
+            )
     finally:
         while registrations:
             registrations.pop()()

@@ -222,7 +222,8 @@
       data.ble = {...overview.ble,scanners:18,count:51};
       data.receiver_paths = {version:1,rows:[]};
       data.ble_signal_history = [-72,-65,-64].map((level,i) => ({
-        at:now-20+i*10,count:17,contributing_scanners:17,median_dbm:level,strongest_dbm:-50,
+        at:now-20+i*10,count:17,median_dbm:level,strongest_dbm:-50,
+        ...(i===0 ? {unmatched_reports:2} : {contributing_scanners:17}),
         ...(i===1 ? {scanner_changed:true} : {}),
       }));
     }
