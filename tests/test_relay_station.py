@@ -52,7 +52,10 @@ class StationAdmission(unittest.TestCase):
             ],
         }
         epoch = wifi_cache.observation_clock.suspend_epoch()
+        data["interfaces"][0]["channel_revision"] = 9999
         feed.accept(data, 100)
+        initial = feed.summary(100)[0]["interfaces"][0]["channel_revision"]
+        self.assertNotEqual(initial, 9999)
         legacy = feed.trend_contributors(100, epoch)
         for value in (None, False, [], {}, -1, 102, "99", float("nan"), float("inf")):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -62,11 +65,19 @@ class StationAdmission(unittest.TestCase):
             feed.accept({**FRAME, "measured_at": 101, "cache_since": 100}, 101)
         feed.accept({**data, "measured_at": 101, "cache_since": 1}, 110)
         self.assertNotEqual(feed.trend_contributors(110, epoch), legacy)
+        self.assertNotEqual(
+            feed.summary(110)[0]["interfaces"][0]["channel_revision"], initial
+        )
         self.assertTrue(feed.trend_contributors(145, epoch))
         self.assertFalse(feed.trend_contributors(146, epoch))
         self.assertFalse(feed.trend_contributors(110, epoch + 1))
         feed.accept({**data, "measured_at": 147}, 147)
         self.assertEqual(feed.trend_contributors(147, epoch), legacy)
+        last = feed.summary(147)[0]["interfaces"][0]["channel_revision"]
+        feed.accept({**data, "measured_at": 192}, 192)
+        self.assertNotEqual(
+            feed.summary(192)[0]["interfaces"][0]["channel_revision"], last
+        )
 
     def test_deadlines_include_transit_time_and_bound_future_skew(self):
         for measured, budget in [(61, 1), (100, 40), (105, 40)]:
@@ -200,10 +211,12 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             )
         feed = RemoteWifiFeed()
         keys = []
+        revisions = []
         for i in (0, 1, 3, 5, 6):
             at = frames[i]["measured_at"]
             feed.accept(frames[i], at)
             self.assertNotIn("cache_since", json.dumps(feed.summary(at)))
+            revisions.append(feed.summary(at)[0]["interfaces"][0]["channel_revision"])
             keys.append(
                 feed.trend_contributors(
                     at, wifi_cache.observation_clock.suspend_epoch()
@@ -211,6 +224,8 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(keys[0], keys[1])
         self.assertEqual(len(set(keys)), 4)
+        self.assertEqual(revisions[0], revisions[1])
+        self.assertEqual(len(set(revisions)), 4)
         args.once = True
         with patch.object(wifi_cache, "run_iw", new=run):
             self.assertEqual(await wifi_cache.collect(args, frames.append), 0)

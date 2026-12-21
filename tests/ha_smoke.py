@@ -1600,6 +1600,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 assert point.get("wifi_changed", False) is (step in (8, 9)), step
                 assert "test" not in json.dumps(point)
                 if step == 8:
+                    prior = {
+                        name: row["channel_revision"] for name, row in rows.items()
+                    }
                     assert rows["test3"]["survey"][0]["busy_issue"] == "baseline"
                     assert rows["test1"]["survey"][0]["busy_pct"] == 25
                 if step == 9:
@@ -1607,6 +1610,10 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     assert rows["test3"]["survey"][0]["busy_pct"] == 25
                     assert rows["test4"]["survey"][0]["busy_issue"] == "baseline"
                     assert "0x99" not in json.dumps(view)
+                    for name, row in rows.items():
+                        assert (row["channel_revision"] != prior[name]) is (
+                            name == "test4"
+                        )
                     assert set(point) == {"wifi", "ble", "at", "wifi_changed"}
                 assert sorted(calls) == sorted(list(rows) * 2)
                 assert "interface_total" not in runtime._local_wifi(
@@ -3546,6 +3553,8 @@ async def run(config_dir):
                     runtime._record_trend()
                     # A lost first report after replacement must not hide the change.
                     start = remote["measured_at"]
+                    revision = reporting["channel_revision"]
+                    assert "channel_revision" not in idle
                     for offset, since, changed in (
                         (1, 0, False),
                         (3, 2, True),
@@ -3565,6 +3574,14 @@ async def run(config_dir):
                             admin, next(admin_ids), DOMAIN + "/snapshot", view="summary"
                         )
                         assert "cache_since" not in json.dumps(current)
+                        updated = next(
+                            row
+                            for row in current["wifi_sources"]
+                            if row["id"] == "remote-wifi"
+                        )
+                        latest = updated["interfaces"][2]["channel_revision"]
+                        assert (revision != latest) is changed
+                        revision = latest
                         point = current["trends"][-1]
                         assert point.get("wifi_changed", False) is changed, offset
                         assert point["wifi"] == sum(

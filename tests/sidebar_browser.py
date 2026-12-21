@@ -2040,6 +2040,45 @@ def check_channel_search(post, output, root, session):
                 screenshot(root, session, 320, 1080)
             )
     print("PASS: Wi-Fi channel search and Escape at 320 CSS pixels")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const scenario = {revision: 1};
+const panel = loadFixture('channel-search', true, scenario).shadowRoot;
+const get = id => panel.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await frame();
+  get('tab-sources').click();
+  const search = get('channel-filter');
+  search.value = '2437';
+  search.dispatchEvent(new Event('input'));
+  const first = () => get('wifi-channel-bars').querySelector('details');
+  first().open = true;
+  const summary = first().querySelector('summary');
+  summary.focus();
+  get('refresh').click();
+  await frame();
+  if (panel.activeElement !== summary || !first().open || search.value !== '2437')
+    return done('Ordinary update lost channel state');
+  scenario.revision = 3;
+  get('refresh').click();
+  await frame();
+  const title = get('wifi-title');
+  if (panel.activeElement !== title || title.getBoundingClientRect().bottom > innerHeight ||
+      first().open || search.value || get('channel-count').textContent !== '14 channels')
+    return done('Replacement retained the previous filter or lost focus');
+  done('ok');
+})().catch(err => done(String(err)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print("PASS: same-name Wi-Fi replacement reset channel state and restored focus")
 
 
 WIFI_SIGNALS = """

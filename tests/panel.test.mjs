@@ -3175,6 +3175,52 @@ test('Wi-Fi draws cached channel counts and measured busy time on separate scale
   assert.equal(root.querySelector('#wifi-busy-meter').max, 100);
 });
 
+test('channel state survives ordinary updates but resets on same-name cache replacement', async t => {
+  const timers = controlTimers(t);
+  const local = structuredClone(live.wifi_sources[0]);
+  const radio = local.interfaces[0];
+  const base = radio.channels[0];
+  radio.channels = Array.from({ length: 13 }, (_, i) =>
+    ({ ...base, channel: i + 1, frequency_mhz: 2412 + 5 * i }));
+  radio.channel_revision = 7;
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [local] }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const field = get('channel-filter');
+  const table = get('wifi-table');
+  const first = () => get('wifi-channel-bars').querySelector('details');
+  const expand = () => {
+    field.value = '6';
+    field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'));
+    first().open = true;
+    first().querySelector('summary').focus();
+    table.scrollTop = 42;
+  };
+  expand();
+  await timers.advance(1);
+  assert.equal(first().open, true);
+  assert.equal(field.value, '6');
+  assert.equal(table.scrollTop, 42);
+  radio.channel_revision = 9;
+  await timers.advance(1);
+  assert.equal(first().open, false);
+  assert.equal(field.value, '');
+  assert.equal(table.scrollTop, 0);
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(get('channel-count').textContent, '13 channels');
+  expand();
+  delete radio.channel_revision;
+  await timers.advance(1);
+  assert.equal(first().open, false);
+  expand();
+  await timers.advance(1);
+  assert.equal(first().open, true);
+  local.backend = local.backend === 'iw' ? 'nl80211' : 'iw';
+  await timers.advance(1);
+  assert.equal(field.value, '');
+  assert.equal(first().open, false);
+});
+
 test('Wi-Fi table search keeps both scales together and uses exact channel and localized MHz values', async t => {
   const timers = controlTimers(t);
   const local = structuredClone(live.wifi_sources[0]);

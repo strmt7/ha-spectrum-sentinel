@@ -555,6 +555,24 @@ Both paths start with interfaces 1, 2, 5 and 6. The native test also checks the
 separate managed link selection. The Core test verifies the summary and
 expiry. No extra reads, active scans or physical qualification are involved.
 
+### When an interface name is reused
+
+A channel search or [expanded row](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)
+can hide results after a replacement. Home Assistant assigns a local
+`channel_revision` number to each nonempty channel list. The panel
+[resets that view](https://react.dev/learn/preserving-and-resetting-state#option-2-resetting-state-with-a-key)
+when the revision or reader changes. The selected interface name stays
+in place. Ordinary count changes and reordering preserve the search.
+
+The number is meaningful only within one running integration. Local
+checks compare the previous interface index and wireless device ID when
+available. A relay's cache start applies to its entire group. If that
+changes, all of its channel lists start over. Expiry and missing lists
+also break continuity. Home Assistant ignores revision numbers supplied
+by senders. The panel never receives the private comparison keys.
+Older snapshots still work by name and reader. A swap without a change
+in any available marker can go undetected.
+
 ### When a remote collector changes adapters
 
 A continuously running Wi-Fi collector makes the same comparison on its

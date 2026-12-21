@@ -40,6 +40,36 @@ BSS 00:11:22:aa:bb:dd(on wireless0)
 
 
 class ObservationsTests(unittest.TestCase):
+    def test_channel_revision_tracks_individual_interfaces_without_driver_ids(self):
+        def read(names, backend="iw"):
+            return {
+                "backend": backend,
+                "interfaces": [
+                    {"name": name, "channels": parse_wifi_cache(CACHE)}
+                    for name in names
+                ],
+            }
+
+        def versions(reading):
+            return [row["channel_revision"] for row in reading["interfaces"]]
+
+        ids = {"a": (1, 12345678), "b": (2, 23456789)}
+        updated = {**ids, "b": (2, 34567890)}
+        raw = read("ab")
+        project = observations.channel_revisions
+        first = project(raw, None, 1, ids=ids)
+        self.assertNotIn("channel_revision", json.dumps(raw))
+        second = project(read("ba"), first, 2, ids=updated, previous_ids=ids)
+        self.assertEqual(versions(second), [2, 1])
+        self.assertEqual(versions(first), [1, 1])
+        self.assertNotIn("34567890", json.dumps(second))
+        third = project(read("a"), second, 3, ids={}, previous_ids=updated)
+        self.assertEqual(versions(third), [3])
+        fourth = project(read("ab"), third, 4, ids={}, previous_ids={})
+        self.assertEqual(versions(fourth), [3, 4])
+        self.assertEqual(versions(project(read("ab", "nl80211"), fourth, 5)), [5, 5])
+        self.assertEqual(versions(project(read("ab"), read(""), 6)), [6, 6])
+
     def test_collects_fresh_access_point_counts_without_identifiers(self):
         rows = parse_wifi_cache(CACHE)
         self.assertEqual(

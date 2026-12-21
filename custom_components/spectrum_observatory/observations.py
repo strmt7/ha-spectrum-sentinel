@@ -340,6 +340,29 @@ def _interface_result(name, state, channels, survey, issue):
     return result
 
 
+def channel_revisions(reading, previous, revision, *, ids=None, previous_ids=None):
+    """Keep panel state only for uninterrupted channel lists from the same reader."""
+    if not reading.get("interfaces"):
+        return reading
+    previous_ids = previous_ids or {}
+    prior = {}
+    if previous and previous.get("backend") == reading.get("backend"):
+        prior = {
+            row["name"]: row["channel_revision"]
+            for row in previous["interfaces"]
+            if "channel_revision" in row
+        }
+    interfaces = []
+    for row in reading["interfaces"]:
+        if row["channels"]:
+            name = row["name"]
+            same = ids is None or ids.get(name) == previous_ids.get(name)
+            current = prior.get(name, revision) if same else revision
+            row = {**row, "channel_revision": current}
+        interfaces.append(row)
+    return {**reading, "interfaces": interfaces}
+
+
 def cache_contributors(reading, local_ids=None):
     """Compare only interfaces contributing results, independent of listing order."""
     if not reading or reading.get("count") is None:

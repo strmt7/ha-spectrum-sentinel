@@ -15,6 +15,7 @@ from .observations import (
     WIFI_BACKENDS,
     _wifi_reading,
     cache_contributors,
+    channel_revisions,
     stale_wifi_reading,
     survey_interval,
     valid_duration,
@@ -331,6 +332,7 @@ class RemoteWifiFeed:
     def __init__(self):
         self._retired = RetiredSources()
         self._nodes: dict[str, _Report] = {}
+        self._channel_revision = 0
 
     def accept(self, data, now, *, steady_now=None):
         steady = now if steady_now is None else steady_now
@@ -441,12 +443,17 @@ class RemoteWifiFeed:
             self._retired.replace(
                 source, oldest, self._nodes.pop(oldest).reading["measured_at"]
             )
+        previous = None
+        if old and not old.expired(steady, epoch) and old.cache_since == since:
+            previous = old.reading
+        self._channel_revision += 1
+        reading = channel_revisions(
+            _wifi_reading(state, clean, backend=backend, total=total),
+            previous,
+            self._channel_revision,
+        )
         self._nodes[source] = _Report(
-            {
-                "id": source,
-                "measured_at": at,
-                **_wifi_reading(state, clean, backend=backend, total=total),
-            },
+            {"id": source, "measured_at": at, **reading},
             steady + remaining,
             station,
             epoch,

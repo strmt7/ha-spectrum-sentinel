@@ -29,6 +29,7 @@ from .observations import (
     WIFI_STALE_S,
     BluetoothCache,
     cache_contributors,
+    channel_revisions,
     read_wifi_cache,
     run_iw,
     stale_wifi_reading,
@@ -101,6 +102,7 @@ class Runtime:
         self.survey_counters = {}
         self._cache_rotation = InterfaceRotation()
         self._wifi_ids = {}
+        self._channel_revision = 0
         self._wifi_contributors = None
         self.ble = BluetoothCache(enabled=bool(self.options.get(BLE)))
         self._trend_epoch = self.wifi_epoch
@@ -303,6 +305,14 @@ class Runtime:
                 self._wifi_pending = False
             if not self.active:
                 return
+            self._channel_revision += 1
+            cache = channel_revisions(
+                cache,
+                self._local_wifi(time.monotonic()),
+                self._channel_revision,
+                ids=local_ids,
+                previous_ids=self._wifi_ids,
+            )
             self._wifi_ids = local_ids
             self.wifi = {
                 "id": "Home Assistant",

@@ -397,6 +397,10 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'channel-search' && scenario.revision) {
+        const [source] = data.wifi_sources;
+        scoped.wifi_sources = [{ ...source, interfaces: [{ ...source.interfaces[0], channel_revision: scenario.revision }] }];
+      }
       if (mode === 'wifi-focus') {
         if (scenario.step === 'restored') scoped.wifi_sources = [...overview.wifi_sources, { ...overview.wifi_sources[0], id: 'relay' }];
         if (scenario.step === 'stale') scoped.wifi_sources = [{ id: 'Home Assistant', state: 'stale', count: null, interfaces: [] }];

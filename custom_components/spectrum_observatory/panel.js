@@ -5014,9 +5014,13 @@
           (extra ? ' plus the operating channel. ' : '. ') + 'Search all channels below. ' : '';
       this.#text('wifi-channel-chart-note', limit +
         'One access point can broadcast several network names. Expand a channel to see signal strength.');
-      this.#channelBars(observed?.key, extra ? [...top, current] : top);
+      // Keep the user's selection by name, but scope local view state to this cache.
+      const revision = boundedInt(observed?.channel_revision, 1, Number.MAX_SAFE_INTEGER)
+        ? observed.channel_revision : null;
+      const cache = observed && JSON.stringify([observed.key, observed.backend, revision]);
+      this.#channelBars(cache, extra ? [...top, current] : top);
       this.$('wifi-channel-viz').hidden = !top.length;
-      this.#channelTable(observed?.key, rows);
+      this.#channelTable(cache, rows);
     }
 
     #channelTable(source, rows) {

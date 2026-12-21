@@ -660,7 +660,9 @@ rotates in pairs within the same polling budget. The nine-interface
 native test checks survey baselines after a gap. The six-interface
 Core fixture checks that a change of group splits Wi-Fi history even
 at equal counts. The same test replaces a wireless device under the same
-name and index. Native cache tests cover private IDs without survey access.
+name and index. [Channel view revisions](observation-continuity.md#when-an-interface-name-is-reused)
+reset searches and expanded rows for a replaced adapter while keeping
+the other local adapters' revisions unchanged. Native cache tests cover private IDs without survey access.
 [Continuous collectors](observation-continuity.md#when-a-remote-collector-changes-adapters)
 now signal a new group without sending driver IDs. The relay and Core
 tests cover a missed first report after a swap, unchanged counts, rejected
