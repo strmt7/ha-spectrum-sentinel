@@ -417,6 +417,13 @@
               dequeued_packets:805, dequeued_bytes:4294967295, drops:2, overlimit:0,
               ecn_marks:0, flows:21, collisions:1}}] }];
       }
+      if (mode === 'wifi-narrow-widths') {
+        scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands:[
+          {phy:8, band:'Sub-1 GHz', low_khz:902500, high_khz:927500, reported:26, disabled:2,
+            no_ir:0, radar_required:0, width_counts_mhz:{1:24,2:12,4:6,8:3,16:1},
+            restrictions:{s1g_no_primary:4}},
+        ]};
+      }
       if (mode === 'wifi-adapter-queues') {
         scoped.wifi_hardware = { ...overview.wifi_hardware, tx_queues:[
           {phy:0,packet_limit:256},

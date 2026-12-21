@@ -3909,6 +3909,39 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-narrow-widths', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const widths = root.querySelector('#wifi-hardware-rows .narrow-widths');
+          if (!widths) return done(false);
+          widths.scrollIntoView({block:'center', behavior:'instant'});
+          const values = [...widths.querySelectorAll('dd')];
+          done(values.length === 5 && values[0].textContent === '24 of 24' &&
+            values[4].textContent === '1 of 24' && values.every(value => {
+              const label = value.previousElementSibling.getBoundingClientRect();
+              const rect = value.getBoundingClientRect();
+              return rect.height > 0 && label.left >= 0 && rect.right <= innerWidth &&
+                label.right <= rect.left;
+            }) && widths.scrollWidth <= widths.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Narrow channel widths or frequency counts clipped on a phone"
+        )
+    (output / "wifi-narrow-widths-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: narrow width counts fit on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

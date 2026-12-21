@@ -584,6 +584,28 @@ class PhyWireTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 nl80211.read_phy_inventory(dump=PhyFixture(replies).dump)
 
+    def test_narrow_width_flags_are_positive_and_merge_by_center(self):
+        def report(offset, *flags):
+            center = attr(NESTED | 1, u32(1, 915) + u32(20, offset) + b"".join(flags))
+            return phy(8, attr(NESTED | 4, attr(NESTED | 1, center)))
+
+        for code, width in enumerate((1, 2, 4, 8, 16), 21):
+            with self.subTest(width=width):
+                kernel = PhyFixture(
+                    [
+                        report(500, attr(code), attr(code)),
+                        report(500, attr(38)),
+                        report(0, attr(code, b"x"), attr(35)),
+                    ]
+                )
+                whole, half = nl80211.read_phy_channels(dump=kernel.dump)
+                self.assertEqual(kernel.calls, [(16, 3, None), (FAMILY, 1, None)])
+                self.assertEqual(whole.widths_mhz, frozenset())
+                self.assertEqual(whole.restrictions, {"no_4mhz"})
+                self.assertEqual(half.frequency_khz, 915500)
+                self.assertEqual(half.widths_mhz, {width})
+                self.assertEqual(half.restrictions, {"s1g_no_primary"})
+
     def test_restrictions_use_explicit_empty_flags_and_survive_split_replies(self):
         expected = {
             9: "no_ht40_minus",

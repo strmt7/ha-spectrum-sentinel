@@ -1117,6 +1117,28 @@ fragments invalidate the affected field for that center until the next
 inventory. See the [channel fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_channel)
 for the scope of each reading.
 
+### Narrow channel widths
+
+In **Radio sources**, open the local Wi-Fi band list. Under **Channel
+widths reported by the driver**, “2 MHz · 12 of 24” means the driver
+listed 2 MHz on twelve of the 24 frequencies it didn't disable. One
+frequency can list several widths. For the width in use, check
+**Wi-Fi channels**. A missing row doesn't rule out a width.
+
+The existing Linux adapter query can include positive flags for 1, 2,
+4, 8 and 16 MHz. See the [6.12 encoder](https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/wireless/nl80211.c#L1180-L1194)
+and [6.17 encoder](https://github.com/torvalds/linux/blob/e5f0a698b34ed76002dc5cff3804a61c80233a7a/net/wireless/nl80211.c#L1222-L1236).
+The [6.18 encoder](https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/net/wireless/nl80211.c#L1308-L1316)
+reports explicit restrictions for 4, 8 and 16 MHz instead. Spectrum
+Sentinel reads the flags it receives without checking the kernel
+version or vendor.
+
+The optional band field `width_counts_mhz` maps each reported width
+to a count of distinct centers. The reader accepts empty flags 21–25
+and merges split reports by adapter and exact frequency in kHz.
+A matching restriction takes precedence at that center. The numbers
+don't establish permission to transmit or measure occupied bandwidth.
+
 ### Other restrictions
 
 “Indoor use only · 4 of 18” means the driver marked four frequencies for

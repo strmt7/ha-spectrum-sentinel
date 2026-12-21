@@ -68,6 +68,7 @@ class BandSummary(TypedDict):
     shared_centers: NotRequired[int]
     psd_limits: NotRequired[DensityLimits]
     restrictions: NotRequired[dict[str, int]]
+    width_counts_mhz: NotRequired[dict[str, int]]
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
     band_modes: NotRequired[list[str]]
@@ -237,6 +238,19 @@ def _summarize(
                 row["eht_streams"] = streams
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
+        # Resolve contradictory reports per exact center before counting.
+        # Another center in the same band can still advertise that width.
+        widths = Counter(
+            width
+            for channel in values
+            if not channel.disabled
+            for width in channel.widths_mhz
+            if f"no_{width}mhz" not in channel.restrictions
+        )
+        if widths:
+            row["width_counts_mhz"] = {
+                str(width): widths[width] for width in sorted(widths)
+            }
         if restrictions:
             row["restrictions"] = dict(sorted(restrictions.items()))
         if compare:

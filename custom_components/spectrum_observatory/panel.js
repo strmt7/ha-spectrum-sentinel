@@ -2302,6 +2302,24 @@
     }
   }
 
+  function appendNarrowWidths(item, fmt, band) {
+    const counts = band.width_counts_mhz;
+    if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return;
+    const total = band.reported - band.disabled;
+    const list = element('dl', '');
+    list.className = 'narrow-widths';
+    for (const width of [1, 2, 4, 8, 16]) {
+      const count = counts[width];
+      const excluded = band.restrictions?.['no_' + width + 'mhz'] ?? 0;
+      if (!boundedInt(excluded, 0, total) || !boundedInt(count, 1, total - excluded)) continue;
+      list.append(driverMetric(width + ' MHz', fmt.num(count) + ' of ' + fmt.num(total)));
+    }
+    if (list.childElementCount) {
+      item.append(element('h5', 'Channel widths reported by the driver'),
+        element('small', 'Each row counts frequencies that list this width. Disabled frequencies don’t count. The current width may differ.'), list);
+    }
+  }
+
   function appendRestrictions(item, fmt, band) {
     if (!band.restrictions) return;
     const total = band.reported - band.disabled;
@@ -6271,6 +6289,7 @@
         appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);
+        appendNarrowWidths(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);
         if (previous) retainStreamControls(previous.item, item);
         const row = { item, signature, missingCount, hasLimits };

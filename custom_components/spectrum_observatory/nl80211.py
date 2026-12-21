@@ -72,8 +72,9 @@ FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
 FREQ_DFS_STATE, FREQ_DFS_CAC_TIME = 7, 13
 DFS_STATES = ("needs_check", "unavailable", "checked")
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
-# Explicit restrictions only. Older kernels also have positive width flags
-# (21–25). Their absence must never be treated as a restriction.
+# Older kernels advertise narrow widths with positive flags. Missing flags
+# carry no information. Newer kernels can explicitly rule out 4/8/16 MHz.
+FREQ_WIDTHS_MHZ = {21: 1, 22: 2, 23: 4, 24: 8, 25: 16}
 FREQ_RESTRICTIONS = {
     9: "no_ht40_minus",
     10: "no_ht40_plus",
@@ -245,6 +246,7 @@ class PhyChannel:
     dfs_state_invalid: bool = False
     cac_ms: int | None = None
     cac_invalid: bool = False
+    widths_mhz: frozenset[int] = frozenset()
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
@@ -276,6 +278,7 @@ class PhyChannel:
             *_merge_reading(
                 self.cac_ms, other.cac_ms, self.cac_invalid or other.cac_invalid
             ),
+            self.widths_mhz | other.widths_mhz,
         )
 
 
@@ -1041,7 +1044,12 @@ def _frequency_fields(raw):
     info = {}
     ambiguous = set()
     restrictions = set()
+    widths = set()
     for key, value in _attr_items(raw):
+        if key in FREQ_WIDTHS_MHZ:
+            if not value:
+                widths.add(FREQ_WIDTHS_MHZ[key])
+            continue
         if key in FREQ_RESTRICTIONS:
             # Empty NLA_FLAGs are idempotent. Ignore data-bearing extensions.
             if not value:
@@ -1082,6 +1090,7 @@ def _frequency_fields(raw):
         "psd_limit_dbm": None if FREQ_PSD in ambiguous else density,
         "psd_limit_invalid": FREQ_PSD in ambiguous,
         "restrictions": frozenset(restrictions),
+        "widths_mhz": frozenset(widths),
     }
 
 

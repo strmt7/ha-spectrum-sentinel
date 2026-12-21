@@ -744,6 +744,11 @@ shows the last reported DFS state counts and check lengths. The split
 dump, Core and phone fixtures cover missing states, independent duration
 coverage and stale data. No radar check is started.
 
+**Narrow channel widths.** [The band list](observation-continuity.md#narrow-channel-widths)
+counts explicit 1, 2, 4, 8 and 16 MHz reports per adapter. These use
+the existing Linux inventory and stay separate from the operating
+width. Driver coverage beyond the synthetic tests is unverified.
+
 **Driver restrictions.** [The local band list](observation-continuity.md#wi-fi-driver-restrictions)
 counts 17 more Linux flags for widths, modes, indoor use and client roles.
 Synthetic split dumps, Core snapshots and browser fixtures cover the

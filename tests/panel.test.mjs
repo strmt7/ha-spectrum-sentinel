@@ -4828,6 +4828,31 @@ test('DFS counts preserve unknown states and validate check lengths independentl
   assert.equal(view(), null);
 });
 
+test('narrow widths count reported centers independently of restrictions and current width', async t => {
+  const timers = controlTimers(t);
+  const band = {phy:8, band:'Sub-1 GHz', low_khz:902500, high_khz:927500, reported:5, disabled:1,
+    width_counts_mhz:{1:4,2:2,4:2,8:1,16:1,32:3}, restrictions:{no_4mhz:2,no_8mhz:4}};
+  const hardware = {state:'reported', bands:[band]};
+  const {root} = mount(t, () => ({...empty, wifi_hardware:hardware}));
+  await tick();
+  root.getElementById('go-sources').click();
+  const table = root.getElementById('wifi-hardware-rows');
+  const metrics = () => [...table.querySelectorAll('.narrow-widths div')].map(row =>
+    [row.firstElementChild.textContent, row.lastElementChild.textContent]);
+  assert.deepEqual(metrics(), [['1 MHz','4 of 4'],['2 MHz','2 of 4'],['4 MHz','2 of 4'],['16 MHz','1 of 4']]);
+  assert.match(table.querySelector('.restrictions').textContent,/No 8 MHz channels4 of 4/);
+  for (const counts of [undefined, [0,1], {1:0,2:true,4:'2',8:1,16:5}, {1:1.5,2:-1}]) {
+    band.width_counts_mhz = counts;
+    await timers.advance(1);
+    assert.deepEqual(metrics(),[]);
+    assert.doesNotMatch(table.textContent,/Channel widths reported/);
+  }
+  band.width_counts_mhz = {1:1};
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.deepEqual(metrics(),[]);
+});
+
 test('radio restrictions count overlapping flags and never infer support from a missing flag', async t => {
   const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
     restrictions: { indoor_only: 2, no_320mhz: 3, no_eht: 1, no_he: true, no_160mhz: 4, no_80mhz: 0, unknown: 2 } };

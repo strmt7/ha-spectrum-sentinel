@@ -2337,6 +2337,7 @@ async def run(config_dir):
                                         False,
                                         psd_limit_dbm=-3,
                                         restrictions=frozenset({"no_ht40_minus"}),
+                                        widths_mhz=frozenset({1, 4}),
                                     ),
                                     kernel.PhyChannel(
                                         0,
@@ -2498,6 +2499,11 @@ async def run(config_dir):
                     print(
                         "PASS: regulatory density stayed separate from transmit limits"
                     )
+                    assert [
+                        row.get("width_counts_mhz")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [None, None, None, {"1": 1, "4": 1}, None]
+                    print("PASS: narrow width counts reached the admin snapshot")
                     assert [
                         row.get("restrictions")
                         for row in snapshot["wifi_hardware"]["bands"]

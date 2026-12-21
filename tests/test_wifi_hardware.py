@@ -453,6 +453,37 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["dfs"]["check_duration"]["count"], 1)
         self.assertEqual(row["dfs"]["needs_check"], 0)
 
+    def test_width_counts_exclude_conflicts_and_disabled_centers_independently(self):
+        def row(phy, band, khz, *widths, disabled=False, flags=()):
+            return PhyChannel(
+                phy,
+                band,
+                khz,
+                disabled,
+                widths_mhz=frozenset(widths),
+                restrictions=frozenset(flags),
+            )
+
+        channels = (
+            row(0, 4, 915000, 1, 2, 4, 8, 16),
+            row(0, 9, 915000, 1, flags=("no_4mhz", "no_8mhz", "no_16mhz")),
+            row(0, 4, 915500, 1, 4, 8),
+            row(0, 4, 916500, 16),
+            row(0, 9, 916500, disabled=True),
+            row(8, 4, 915000, 16),
+            row(9, 4, 915000, flags=("no_4mhz",)),
+        )
+        for rows in (channels, channels[::-1]):
+            first, second, negative_only = wifi_hardware._summarize(rows)
+            self.assertEqual(
+                first["width_counts_mhz"], {"1": 2, "2": 1, "4": 1, "8": 1}
+            )
+            self.assertEqual(
+                first["restrictions"], {"no_4mhz": 1, "no_8mhz": 1, "no_16mhz": 1}
+            )
+            self.assertEqual(second["width_counts_mhz"], {"16": 1})
+            self.assertNotIn("width_counts_mhz", negative_only)
+
     def test_frequency_restrictions_merge_per_radio_and_skip_disabled_centers(self):
         def row(phy, band, mhz, *flags, disabled=False):
             return PhyChannel(
