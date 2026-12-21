@@ -765,6 +765,107 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     survey[0]["busy_pct"] if survey else "absent", expected
                 )
 
+    async def test_iw_resolves_conflicts_before_the_query_limit(self):
+        calls = []
+        listing = "".join(
+            f"Interface wifi{i}\n ifindex {i}\n wdev 0x{i}\n" for i in range(1, 7)
+        )
+
+        async def run(*args):
+            if args == ("dev",):
+                return listing + conflict
+            calls.append(args[1:])
+            return ""
+
+        for conflict, excluded in (
+            ("Interface extra\n ifindex 1\n wdev 0x02\n", {1, 2}),
+            ("Unnamed/non-netdev interface\n wdev 0x0001\n", {1}),
+            ("Interface --ignored\n wdev 0x2\n", {2}),
+            ("Interface wifi3\n ifindex 5\n", {3, 5}),
+            ("Interface extra\n wdev 0x1\n wdev 0x4\n", {1, 4}),
+        ):
+            with self.subTest(conflict=conflict):
+                calls.clear()
+                result = await read_wifi_cache(run)
+                expected = [f"wifi{i}" for i in range(1, 7) if i not in excluded][:4]
+                self.assertEqual(
+                    [row["name"] for row in result["interfaces"]], expected
+                )
+                self.assertCountEqual(
+                    calls,
+                    [
+                        (name, kind, "dump")
+                        for name in expected
+                        for kind in ("scan", "survey")
+                    ],
+                )
+
+    async def test_iw_conflict_stops_only_affected_reads_and_breaks_continuity(self):
+        calls = []
+        previous = {}
+        feed = RemoteWifiFeed()
+
+        async def run(*args):
+            if args == ("dev",):
+                return (
+                    "phy#0\n Interface home\n ifindex 1\n wdev 0xa\n"
+                    "phy#1\n Interface usb\n ifindex 2\n wdev 0x10000000a\n"
+                    "Interface old\n ifindex 3\n" + extra
+                )
+            calls.append(args[1])
+            if args[2] == "scan":
+                return ""
+            return (
+                "frequency: 5180 MHz [in use]\nnoise: -90 dBm\n"
+                f"channel active time: {now * 4} ms\nchannel busy time: {now} ms\n"
+            )
+
+        for now in range(1000, 1005):
+            calls.clear()
+            extra = (
+                "Unnamed/non-netdev interface\n wdev 0x000A\n" if now == 1002 else ""
+            )
+            result = await read_wifi_cache(run, previous)
+            feed.accept(dict(result, source="relay", measured_at=now), now)
+            [remote] = feed.summary(now)
+            self.assertEqual(remote["interfaces"], result["interfaces"])
+            rows = {row["name"]: row for row in remote["interfaces"]}
+            self.assertEqual(list(rows), ["home", "usb", "old"])
+            self.assertEqual(rows["old"]["survey"][0]["busy_issue"], "unknown_identity")
+            self.assertEqual(
+                rows["usb"]["survey"][0]["busy_pct"], 25 if now > 1000 else None
+            )
+            if extra:
+                self.assertNotIn("home", calls)
+                self.assertEqual(rows["home"]["state"], "unavailable")
+                self.assertEqual(rows["home"]["survey_issue"], "unavailable")
+                self.assertEqual(len(previous), 1)
+            else:
+                [survey] = rows["home"]["survey"]
+                if now in (1000, 1003):
+                    self.assertEqual(survey["busy_issue"], "baseline")
+                else:
+                    self.assertEqual(survey["busy_pct"], 25)
+            self.assertNotIn("0x10000000a", json.dumps(result))
+
+    async def test_iw_malformed_identity_is_not_a_legacy_adapter(self):
+        async def run(*args):
+            self.assertEqual(args, ("dev",))
+            return "Interface test0\n" + fields
+
+        for fields in (
+            "ifindex 0",
+            "ifindex 2147483648",
+            "ifindex 2\nifindex 9",
+            "wdev",
+            "wdev invalid",
+            "wdev 0x1 more",
+            "wdev 0x10000000000000000",
+        ):
+            with self.subTest(fields=fields):
+                result = await read_wifi_cache(run)
+                self.assertEqual(result["state"], "unavailable")
+
     async def test_iw_checks_each_adapter_without_mixing_scan_and_survey_identity(self):
         names = ("wifi0", "usb.1", "phy-2")
         wrong_scan, wrong_survey = True, True

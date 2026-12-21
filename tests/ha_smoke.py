@@ -1479,6 +1479,54 @@ async def check_wifi_entity_expiry(hass, entry, integration):
     print("PASS: Wi-Fi entity expired local and relay counts without polling")
 
 
+async def check_iw_identity(runtime, admin, ids, integration):
+    """Drive fallback identity loss through the real Core summary."""
+    calls = []
+
+    async def listing(*args):
+        if args == ("dev",):
+            return (
+                "Interface test0\n ifindex 1\n wdev 0x7\n"
+                "Interface test1\n ifindex 2\n wdev 0x100000007\n"
+                + ("Unnamed/non-netdev interface\n wdev 0x07\n" if conflict else "")
+            )
+        _, name, kind, action = args
+        assert action == "dump" and kind in ("scan", "survey")
+        calls.append(name)
+        if kind == "scan":
+            return ""
+        return (
+            f"Survey data from {name}\nfrequency: 5180 MHz [in use]\n"
+            f"channel active time: {step * 100} ms\nchannel busy time: {step * 25} ms\n"
+        )
+
+    with patch.object(integration, "run_iw", new=listing):
+        for step in range(1, 6):
+            conflict = step == 3
+            calls.clear()
+            await runtime.async_refresh()
+            view = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+            [observer] = view["wifi_sources"]
+            assert observer["backend"] == "iw" and "0x100000007" not in json.dumps(view)
+            rows = {row["name"]: row for row in observer["interfaces"]}
+            assert calls.count("test1") == 2
+            assert rows["test1"]["survey"][0]["busy_pct"] == (None if step == 1 else 25)
+            if conflict:
+                assert "test0" not in calls
+                assert rows["test0"]["state"] == "unavailable"
+                assert not rows["test0"]["survey"]
+            else:
+                assert calls.count("test0") == 2
+                [survey] = rows["test0"]["survey"]
+                if step in (1, 4):
+                    assert survey["busy_issue"] == "baseline"
+                else:
+                    assert survey["busy_pct"] == 25
+    print(
+        "PASS: iw skipped a conflicting adapter and restarted only its survey interval"
+    )
+
+
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     """Run Core's own observer without an uploader, host command or radio."""
     observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
@@ -2245,6 +2293,7 @@ async def run(config_dir):
                     )
                     if previous_refresh := runtime.refresh_task:
                         await asyncio.wait_for(previous_refresh, 9)
+                    await check_iw_identity(runtime, admin, admin_ids, integration)
                     await check_local_channel_times(
                         runtime, admin, admin_ids, integration, kernel
                     )

@@ -645,7 +645,10 @@ extension. Physical driver qualification and observed UX-1 remain open.
 **Wi-Fi adapter identity.** The [iw fallback](observation-continuity.md#iw-interface-labels)
 checks the interface named in each scan and survey result. A three-adapter
 fixture covers a mixed cache, a survey mismatch and recovery without a
-counter jump. No additional device request is needed.
+counter jump. The [full interface check](observation-continuity.md#multiple-wi-fi-interfaces)
+also catches duplicate identifiers outside the four-adapter limit. Isolated
+Core tests check that the affected adapter starts over while other readings
+continue. No additional device request is needed.
 
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery

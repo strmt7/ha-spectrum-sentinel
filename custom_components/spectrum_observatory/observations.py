@@ -413,34 +413,67 @@ async def _read_native_cache(previous, *, deadline=None):
     return _interface_reading(interfaces, "nl80211")
 
 
-def _iw_devices(text):
-    """Use the existing dev listing to distinguish recycled interface names."""
+def _iw_devices(text: str) -> list[tuple[str, tuple[str, int, int] | None, bool]]:
+    """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
+    owners = {}
+    ambiguous = set()
     name = None
+    in_record = False
     for raw in text.splitlines():
         line = raw.strip()
-        if line.startswith(("Interface ", "phy#", "Unnamed/non-netdev interface")):
+        if line.startswith("phy#"):
+            in_record = False
+        elif line.startswith(("Interface ", "Unnamed/non-netdev interface")):
+            in_record = True
             name = None
             if line.startswith("Interface "):
                 candidate = line.removeprefix("Interface ").strip()
                 if _IFACE.fullmatch(candidate):
-                    if candidate in devices:
-                        devices[candidate] = None
-                    elif len(devices) < MAX_INTERFACES:
-                        name = candidate
+                    name = candidate
+                    if name in devices:
+                        ambiguous.add(name)
+                    else:
                         devices[name] = {}
-        elif name and (match := re.fullmatch(r"(ifindex|wdev)\s+(\S+)", line)):
-            key, value = match.groups()
-            pattern = r"[1-9]\d{0,9}" if key == "ifindex" else r"0x[0-9a-fA-F]{1,16}"
-            if key in devices[name] or not re.fullmatch(pattern, value):
-                devices[name] = None
-                name = None
+        elif in_record and (match := re.fullmatch(r"(ifindex|wdev)(?:\s+(.*))?", line)):
+            key, raw_value = match.groups()
+            value = _iw_identifier(key, raw_value or "")
+            if value is None:
+                if name is not None:
+                    ambiguous.add(name)
+                continue
+            claim = (key, value)
+            if claim in owners:
+                ambiguous.update((name, owners[claim]))
             else:
+                owners[claim] = name
+            if name is not None:
+                if key in devices[name]:
+                    ambiguous.add(name)
                 devices[name][key] = value
-    return {
-        name: (name, ids["ifindex"], ids["wdev"]) if ids and len(ids) == 2 else None
-        for name, ids in devices.items()
-    }
+
+    # Let healthy adapters use the query budget first. Keep display order
+    # stable when a conflict appears and disappears.
+    chosen = set(sorted(devices, key=lambda n: n in ambiguous)[:MAX_INTERFACES])
+    selected = []
+    for name in devices:
+        if name not in chosen:
+            continue
+        ids = devices[name]
+        identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
+        selected.append((name, identity, name in ambiguous))
+    return selected
+
+
+def _iw_identifier(key: str, value: str) -> int | None:
+    if key == "ifindex":
+        if re.fullmatch(r"[1-9][0-9]{0,9}", value):
+            index = int(value)
+            if index <= 0x7FFFFFFF:
+                return index
+    elif re.fullmatch(r"0x[0-9a-fA-F]{1,16}", value):
+        return int(value, 16)
+    return None
 
 
 async def read_wifi_cache(run, previous=None, *, deadline=None):
@@ -486,14 +519,16 @@ async def _read_iw_cache(run, previous):
     except (OSError, TimeoutError):
         previous.clear()
         return _wifi_reading("unavailable", backend="iw")
-    names = _iw_devices(text)
-    if not names:
+    devices = await asyncio.to_thread(_iw_devices, text)
+    if not devices:
         previous.clear()
         return _wifi_reading("no_interface", backend="iw")
     old = dict(previous)
     previous.clear()
 
-    async def read_interface(name):
+    async def read_interface(name, identity, ambiguous):
+        if ambiguous:
+            return _interface_result(name, "unavailable", [], [], "unavailable")
         try:
             dump = await run("dev", name, "scan", "dump")
             channels = await asyncio.to_thread(parse_wifi_cache, dump, interface=name)
@@ -505,8 +540,8 @@ async def _read_iw_cache(run, previous):
         try:
             survey, point = _survey(
                 await run("dev", name, "survey", "dump"),
-                old.get(names[name]),
-                identity_known=names[name] is not None,
+                old.get(identity),
+                identity_known=identity is not None,
                 interface=name,
             )
         except OSError as err:
@@ -522,11 +557,11 @@ async def _read_iw_cache(run, previous):
         ):
             issue = "imprecise_frequency"
             survey, point = [], None
-        if point is not None and names[name] is not None:
-            previous[names[name]] = point
+        if point is not None and identity is not None:
+            previous[identity] = point
         return _interface_result(name, state, channels, survey, issue)
 
-    interfaces = await asyncio.gather(*(read_interface(name) for name in names))
+    interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
     return _interface_reading(interfaces, "iw")
 
 

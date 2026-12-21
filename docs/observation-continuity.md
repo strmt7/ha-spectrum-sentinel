@@ -498,6 +498,22 @@ station readings. An interrupted survey history starts a new baseline
 when the conflict disappears. No identity fields are added to the panel.
 Duplicate fields in a cached association cannot select a peer for lookup.
 
+The `iw` fallback checks the complete bounded `dev` listing in a worker.
+The [older](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-14.0.0_r54/interface.c)
+and [newer](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-17.0.0_r2/interface.c)
+interface printers both identify unnamed devices and print wireless IDs in
+hexadecimal. The parser compares all 64 bits, so `0x07` and `0x7` agree
+while `0x100000007` is distinct. Unnamed devices and names that cannot be
+queried still count when checking for conflicts.
+
+A repeated name, conflicting index or wireless ID, or malformed identity
+field stops both cache and survey reads for the affected interface. If the
+driver omits a field, current readings remain available but busy time needs
+a complete identity across two checks. At most four interfaces appear, in
+listing order, with healthy adapters getting priority for those places.
+The relay test and Core summary test follow a conflict through recovery.
+Neither uses a live radio.
+
 The Linux [interface specification](https://docs.kernel.org/netlink/specs/nl80211.html#get-interface)
 and [wireless device structure](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.wireless_dev)
 describe the interface and wireless device. In the
