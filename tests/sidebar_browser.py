@@ -4184,6 +4184,38 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-partial-group', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('ble-count-link').click();
+        requestAnimationFrame(() => {
+          const note = get('ble-group');
+          const link = get('ble-group-link');
+          link.focus();
+          link.scrollIntoView({block:'center', behavior:'instant'});
+          done(root.activeElement === link && note.textContent.includes('17 of 18 scanners') &&
+            note.textContent.includes('Showing 1 in group 2 of 2') &&
+            get('coverage-rows').textContent.includes('Partial check') &&
+            note.getBoundingClientRect().top >= 40 && link.getBoundingClientRect().height >= 44 &&
+            [link,note].every(node => node.scrollWidth <= node.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Incomplete Bluetooth groups missing or clipped")
+    (output / "bluetooth-partial-group-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: partial Bluetooth groups separated visible and available scanners on a phone"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

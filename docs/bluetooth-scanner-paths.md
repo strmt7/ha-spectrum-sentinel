@@ -38,13 +38,21 @@ the order. The Bluetooth address count still uses the shared cache. The
 panel leaves out totals for scan activity and connection slots while only
 one group is visible.
 
-Grouping requires a list or tuple of unique, usable sources that agrees
-with Home Assistant's scanner count. The integration checks identities
-across that list, but reads optional details for at most 16 scanners per
-poll. Larger lists, mismatched counts and streams keep the 16-scanner
-limit with one extra item to detect truncation. An incomplete list can
-leave scanners out of view. A duplicate within the checked identities
-cannot claim a reading. Missing optional fields affect only that scanner.
+If you see **Details available for 17 of 18 scanners**, one registration
+couldn’t be identified. Choose **View scanner details** to inspect the
+current group. With 17 identifiable scanners, the first group shows 16
+and the second shows one. **Partial check** stays visible until Home
+Assistant supplies a complete list. A missing registration alone doesn’t
+mean an adapter is offline.
+
+The integration checks identities across a list or tuple of up to 128
+entries and reads optional details for at most 16 scanners per poll.
+[Home Assistant warns that scanner properties can be missing](https://contributors.home-assistant.io/core/integrations/bluetooth/).
+An unreadable or duplicate source cannot claim a reading. Other unique
+registrations keep rotating even if the scanner count disagrees with
+the list length. In that case the panel omits the coverage count.
+Larger lists and streams keep the 16-scanner limit with one extra item
+to detect truncation. Missing optional fields affect only that scanner.
 
 The poll processes up to 2,048 cached records and checks for one more.
 These limits apply to the integration's work. Home Assistant builds its

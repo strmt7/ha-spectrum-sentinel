@@ -1276,11 +1276,11 @@ class BluetoothCache:
         return blake2b(source.encode(), key=self._alias_key, digest_size=16).digest()
 
     def _inventory(self, inventory, scanners, steady):
-        # Home Assistant supplies a materialized list. Only extend the identity
-        # pass for a bounded list whose length agrees with the separate count.
+        # A bounded, materialized list can rotate even during registration
+        # changes. The independent count still gates claims of completeness.
         rotate = (
             type(inventory) in (list, tuple)
-            and MAX_BLE_SCANNERS < len(inventory) == scanners <= MAX_BLE_ROSTER
+            and MAX_BLE_SCANNERS < len(inventory) <= MAX_BLE_ROSTER
         )
         limit = len(inventory) if rotate else MAX_BLE_SCANNERS
         if rotate:
@@ -1314,7 +1314,7 @@ class BluetoothCache:
             key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
         occupied = {slot for slot, _ in aliases.values()}
-        capacity = MAX_BLE_SCANNERS if partial else limit
+        capacity = MAX_BLE_ROSTER if rotate and partial else limit
         slots = iter(slot for slot in range(1, capacity + 1) if slot not in occupied)
         members = {}
         for source, (key, index) in candidates.items():
@@ -1326,16 +1326,24 @@ class BluetoothCache:
             slot, after = aliases[key]
             members[source] = (slot, after, index)
 
-        group = None
-        if rotate:
+        group = {}
+        next_group = 0
+        if rotate and members:
             # Sort by anonymous slot, not the manager's enumeration order.
             ordered = sorted(members, key=lambda source: members[source][0])
-            start = 0
+            groups = (len(ordered) + MAX_BLE_SCANNERS - 1) // MAX_BLE_SCANNERS
+            number = self._next_group % groups
+            start = number * MAX_BLE_SCANNERS
+            next_group = (number + 1) % groups
             if not partial:
-                groups = (len(ordered) + MAX_BLE_SCANNERS - 1) // MAX_BLE_SCANNERS
-                number = self._next_group % groups
-                start = number * MAX_BLE_SCANNERS
-                group = (number + 1, groups)
+                group = {"scanner_group": number + 1, "scanner_groups": groups}
+            elif scanners == limit:
+                # Older panels must still see an incomplete check. Never
+                # publish a denominator when the roster and count disagree.
+                group = {
+                    "scanner_partial_group": number + 1,
+                    "scanner_identified": len(ordered),
+                }
             for source in ordered[start : start + MAX_BLE_SCANNERS]:
                 statuses[source] = _scanner_status(inventory[members[source][2]])
 
@@ -1348,7 +1356,8 @@ class BluetoothCache:
         self._aliases = aliases
         if not partial:
             self._roster_checked = steady
-            self._next_group = group[0] % group[1] if group else 0
+        if rotate or not partial:
+            self._next_group = next_group
         return registered, "partial" if partial else None, group
 
     def _begin_check(self):
@@ -1432,7 +1441,7 @@ class BluetoothCache:
             key=lambda item: item[0].slot,
         )
         if group:
-            report["scanner_group"], report["scanner_groups"] = group
+            report.update(group)
         self._scanner_state = scanner_state
         self._report = {**report, "measured_at": at}
         self._checked = steady

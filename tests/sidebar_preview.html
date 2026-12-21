@@ -218,6 +218,14 @@
         ...(i===1 ? {scanner_changed:true} : {}),
       }));
     }
+    if (mode === 'ble-partial-group') {
+      data.ble = {...overview.ble,scanners:18,scanner_identified:17,scanner_partial_group:2};
+      const base = {kind:'ble_scanner',scope:'ha',basis:'check',at:now-1,check_age_s:1};
+      data.receiver_paths = {version:1,rows:[
+        {...base,source:'BLE scanner 17',state:'reported',selected_age_s:3,selected_dbm:-68,scanner_type:'remote'},
+        {...base,source:null,state:'partial'},
+      ]};
+    }
     if (mode === 'ble-groups') {
       data.ble = {...overview.ble,scanners:18,scanner_group:2,scanner_groups:2};
       const base = {kind:'ble_scanner',scope:'ha',basis:'check',at:now-1,check_age_s:1};

@@ -3021,20 +3021,30 @@
     ['reported', 'no_selected'].includes(row.state) && ['not_scanning', 'connecting'].includes(row.scan_state);
 
   function scannerGroup(fmt, ble, rows) {
-    const { scanners, scanner_group: number, scanner_groups: groups } = ble;
-    if (!boundedInt(scanners, 17, 128) || groups !== Math.ceil(scanners / 16) ||
-        !boundedInt(number, 1, groups)) return;
-    const expected = Math.min(16, scanners - (number - 1) * 16);
+    const { scanners, scanner_identified: identified, scanner_partial_group: partialGroup } = ble;
+    if (!boundedInt(scanners, 17, 128)) return;
+    const partial = identified !== undefined || partialGroup !== undefined;
+    if (partial && (!boundedInt(identified, 1, scanners - 1) ||
+        ble.scanner_group !== undefined || ble.scanner_groups !== undefined)) return;
+    const total = partial ? identified : scanners;
+    const groups = Math.ceil(total / 16);
+    const number = partial ? partialGroup : ble.scanner_group;
+    if (!boundedInt(number, 1, groups) || (!partial && ble.scanner_groups !== groups)) return;
+    const expected = Math.min(16, total - (number - 1) * 16);
     const named = rows.filter(row => row.source !== null);
     if (rows.length !== expected + 1 || named.length !== expected ||
         !rows.some(row => row.source === null && row.state === 'partial') ||
         new Set(named.map(row => row.source)).size !== expected ||
         named.some(row => !['reported', 'no_selected', 'partial'].includes(row.state) ||
           !/^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source))) return;
-    return {
-      label: 'Group ' + fmt.num(number) + ' of ' + fmt.num(groups),
-      count: 'Showing ' + fmt.num(expected) + ' of ' + fmt.num(scanners) + ' scanners',
-    };
+    const label = 'Group ' + fmt.num(number) + ' of ' + fmt.num(groups);
+    const count = partial
+      ? 'Details available for ' + fmt.num(total) + ' of ' + fmt.num(scanners) + ' scanners'
+      : 'Showing ' + fmt.num(expected) + ' of ' + fmt.num(scanners) + ' scanners';
+    const note = partial
+      ? count + '.' + (groups > 1 ? ' Showing ' + fmt.num(expected) + ' in group ' + fmt.num(number) + ' of ' + fmt.num(groups) + '.' : '')
+      : label + ' · ' + count + '. The next check shows another group.';
+    return { label, count, note, partial };
   }
 
   function scannerSummary(fmt, ble, paths) {
@@ -3043,7 +3053,7 @@
     if (!rows.length) return {};
     const group = scannerGroup(fmt, ble, rows);
     const tx = ble.state === 'fresh' && rows.some(scannerTx);
-    if (group) return { selection: group.count, group, tx };
+    if (group) return { selection: group.count, group, tx: !group.partial && tx };
     if (ble.state === 'partial' || rows.length !== ble.scanners ||
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: 'Scanner check incomplete' };
@@ -5531,7 +5541,8 @@
       const group = scanners.group;
       this.$('ble-group-link').hidden = !group;
       this.$('ble-group').hidden = !group;
-      this.#text('ble-group', group ? group.label + ' · ' + group.count + '. The next check shows another group.' : '');
+      this.#text('ble-group', group?.note || '');
+      this.#text('ble-group-link', group?.partial ? 'View scanner details' : 'View this group');
       this.$('ble-tx-link').hidden = !scanners.tx;
       this.$('ble-slots-link').hidden = !scanners.slots;
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
@@ -6969,7 +6980,7 @@
         const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
           : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
         const status = element('td', invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown');
-        if (group && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
+        if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
           status.textContent = group.label;
         }
         if (row.kind === 'mesh_cache') {

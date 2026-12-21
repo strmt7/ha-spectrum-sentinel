@@ -483,6 +483,86 @@ class BluetoothCheckTests(unittest.TestCase):
             self.assertEqual(rows[-1]["state"], "partial")
         self.assertNotIn("BLE scanner 1", [row["source"] for row in rows])
 
+    def test_partial_groups_rotate_healthy_scanners_and_keep_missing_aliases(self):
+        cache = BluetoothCache(enabled=True)
+        calls = []
+        roster = [
+            SimpleNamespace(
+                source=f"private-{i}",
+                connectable=True,
+                get_allocations=lambda i=i: (
+                    calls.append(i) or SimpleNamespace(slots=64, free=i)
+                ),
+            )
+            for i in range(19)
+        ]
+
+        class Removed:
+            @property
+            def source(self):
+                raise OSError("removed")
+
+        def check(now, items, count=18):
+            calls.clear()
+            cache.record(
+                [
+                    SimpleNamespace(
+                        time=now - 1, source=roster[16].source, rssi=-55, tx_power=0
+                    )
+                ],
+                scanners=count,
+                at=1000 + now,
+                steady=now,
+                scanner_inventory=items,
+            )
+            rows = cache.scanner_paths(now)
+            self.assertLessEqual(len(calls), 16)
+            return cache.snapshot(now), rows
+
+        incomplete = [*roster[:17], Removed()]
+        check(100, incomplete)
+        report, rows = check(110, incomplete[::-1])
+        self.assertEqual(calls, [16])
+        self.assertEqual(report["scanner_identified"], 17)
+        self.assertEqual(report["scanner_partial_group"], 2)
+        self.assertNotIn("scanner_group", report)
+        self.assertEqual(rows[0]["source"], "BLE scanner 17")
+        self.assertEqual(rows[0]["selected_dbm"], -55)
+        self.assertNotIn("cached_tx_dbm", rows[0])
+        self.assertEqual(rows[-1]["state"], "partial")
+        self.assertNotIn("contributing_scanners", cache.signal_history(110)[-1])
+
+        # Two copies of a registration cannot claim either details or a selection.
+        duplicate = [*roster[:18], roster[0]]
+        check(120, duplicate, 19)
+        self.assertEqual(calls, list(range(1, 17)))
+        report, rows = check(130, duplicate, 19)
+        self.assertEqual(calls, [17])
+        self.assertEqual(rows[0]["source"], "BLE scanner 18")
+        self.assertEqual(report["scanner_identified"], 17)
+        report, rows = check(140, roster[:18])
+        self.assertEqual(rows[0]["source"], "BLE scanner 1")
+        self.assertNotIn("scanner_identified", report)
+        report, rows = check(150, roster[:18])
+        self.assertEqual(rows[0]["cached_tx_dbm"], 0)
+        self.assertEqual(report["scanner_group"], 2)
+        self.assertNotIn("private-", repr(vars(cache)))
+
+    def test_mismatched_list_rotates_without_claiming_an_identified_total(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=str(i)) for i in range(18)]
+        labels = set()
+        for now in (100, 110):
+            cache.record(
+                [], scanners=19, at=now + 1000, steady=now, scanner_inventory=roster
+            )
+            self.assertNotIn("scanner_identified", cache.snapshot(now))
+            self.assertNotIn("scanner_group", cache.snapshot(now))
+            rows = cache.scanner_paths(now)
+            self.assertEqual(rows[-1]["state"], "partial")
+            labels.update(row["source"] for row in rows[:-1])
+        self.assertEqual(len(labels), 18)
+
     def test_partial_rosters_reserve_aliases_until_confirmed_removal(self):
         cache = BluetoothCache(enabled=True)
         a, b, c, d = [SimpleNamespace(source=f"private-{i}") for i in range(4)]

@@ -7403,6 +7403,43 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   assert.equal(root.querySelector('[data-scanner-tx]'),null);
 });
 
+test('partial Bluetooth groups distinguish unavailable scanners from the current page', async t => {
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 17',state:'reported',selected_age_s:2,scan_state:'scanning'};
+  const ble = {state:'fresh',count:1,scanners:18,scanner_identified:17,scanner_partial_group:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root,requests} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const refresh = async changes => {
+    snapshot.ble = {...ble,...changes};
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  get('ble-count-link').click();
+  assert.equal(get('ble-selection').textContent,'Details available for 17 of 18 scanners');
+  assert.match(get('ble-group').textContent,/Showing 1 in group 2 of 2/);
+  assert.ok(get('scanner-summary').hidden);
+  assert.match(get('coverage-rows').textContent,/Partial check/);
+  const link = get('ble-group-link');
+  assert.equal(link.textContent,'View scanner details');
+  const before = requests.length;
+  link.click();
+  assert.equal(requests.length,before);
+  assert.equal(root.activeElement,get('paths-table'));
+  for (const changes of [{scanner_identified:18},{scanner_identified:'17'},{scanner_group:2},
+    {scanner_partial_group:1},{scanner_partial_group:3},{scanner_identified:0}]) {
+    await refresh(changes);
+    assert.ok(link.hidden);
+    assert.equal(get('ble-selection').textContent,'Scanner check incomplete');
+  }
+  await refresh({scanner_identified:1,scanner_partial_group:1});
+  assert.equal(get('ble-group').textContent,'Details available for 1 of 18 scanners.');
+  await refresh({scanner_identified:undefined,scanner_partial_group:undefined,scanners:17,scanner_group:2,scanner_groups:2});
+  assert.equal(link.textContent,'View this group');
+  assert.doesNotMatch(get('coverage-rows').textContent,/Partial check/);
+});
+
 test('Bluetooth groups show only current scanners and never extrapolate totals', async t => {
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
   const row = {...marker,source:'BLE scanner 17',state:'reported',scan_state:'scanning',connectable:true};

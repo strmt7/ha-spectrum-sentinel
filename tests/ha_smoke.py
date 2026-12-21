@@ -1067,6 +1067,29 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: 17 contributing Bluetooth scanners separated a handoff from a group rotation"
             )
+            # Simulate one unavailable registration in the manager's list.
+            # The other 17 proxies and discovery cache still belong to Core.
+            partial_labels = set()
+            with patch.object(
+                bluetooth, "async_current_scanners", return_value=[*sources[:-1], None]
+            ):
+                for _ in range(2):
+                    runtime._read_bluetooth_cache()
+                    snap = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                    assert snap["ble"]["scanner_identified"] == 17
+                    assert "scanner_group" not in snap["ble"]
+                    rows = scanner_rows(snap)
+                    assert rows[-1]["source"] is None and rows[-1]["state"] == "partial"
+                    assert all("cached_tx_dbm" not in row for row in rows)
+                    partial_labels.update(row["source"] for row in rows[:-1])
+            assert len(partial_labels) == 17
+            runtime._read_bluetooth_cache()
+            restored = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert "scanner_identified" not in restored["ble"]
+            assert restored["ble"]["scanner_groups"] == 2
+            print(
+                "PASS: one missing registration kept all 17 remaining scanners in rotation"
+            )
     finally:
         while registrations:
             registrations.pop()()
