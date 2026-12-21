@@ -3286,6 +3286,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       context.measureText(selected.text).width + 48 > picker.clientWidth)
     return done('Transmit power label clipped or missing source');
   const box = get('wifi-tx');
+  const rows = [...get('wifi-tx-levels').children];
+  if (rows.length !== 2 || !rows.every(fits) ||
+      !rows[0].textContent.includes('5,180 MHz') || !rows[0].textContent.includes('80 + 80 MHz') ||
+      !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
+    return done('Control frequencies or widths misaligned with Wi-Fi links');
   box.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   if (panel.activeElement !== get('wifi-title') || get('wifi-select').value !== 'studio:Radio 2' ||

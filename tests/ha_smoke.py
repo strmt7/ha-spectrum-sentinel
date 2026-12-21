@@ -1559,6 +1559,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
             if step >= 6:
                 return "".join(
                     f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{99 if i == 4 and step == 9 else i}\n"
+                    " channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz\n"
                     f" txpower {i}.25 dBm\n"
                     for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
                 )
@@ -1597,6 +1598,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 )
                 assert list(rows) == expected
                 assert rows["test1"]["tx_levels"] == [{"mbm": 125}]
+                assert rows["test1"]["operating_channels"] == [
+                    {"frequency_mhz": 5180, "width_mhz": 80}
+                ]
                 point = view["trends"][-1]
                 assert point["wifi"] == 4 and observer["count"] == 4
                 assert point.get("wifi_changed", False) is (step in (8, 9)), step
@@ -3481,6 +3485,9 @@ async def run(config_dir):
                         {"link": 0, "mbm": 0},
                         {"link": 14, "mbm": -125},
                     ]
+                    remote["interfaces"][0]["operating_channels"] = [
+                        {"link": 14, "frequency_mhz": 5955, "width_mhz": 320}
+                    ]
                     remote["cache_since"] = remote["measured_at"]
                     async with client.post(
                         endpoint, json=remote, headers=auth
@@ -3506,6 +3513,13 @@ async def run(config_dir):
                     )
                     idle, warming, reporting = remote_snapshot["interfaces"]
                     assert idle["tx_levels"] == remote["interfaces"][0]["tx_levels"]
+                    assert (
+                        idle["operating_channels"]
+                        == remote["interfaces"][0]["operating_channels"]
+                    )
+                    print(
+                        "PASS: per-link control channel survived relay independently of survey frequency"
+                    )
                     print(
                         "PASS: Wi-Fi transmit levels survived fallback and relay without changing counts"
                     )

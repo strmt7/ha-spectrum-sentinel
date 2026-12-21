@@ -2772,6 +2772,51 @@ test('Wi-Fi menu distinguishes working surveys even when every saved list failed
   assert.deepEqual(choices(), source.interfaces.map(item => item.name + ' · Stale'));
 });
 
+test('Wi-Fi settings pair sparse links by ID and keep control frequency separate from survey power', async t => {
+  const iface = { name: 'wifi0', state: 'waiting', channels: [], survey: [],
+    operating_channels: [{ frequency_mhz: 915 }] };
+  const relay = { id: 'relay', state: 'waiting', backend: 'iw', interfaces: [iface] };
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [relay] }));
+  const get = id => root.getElementById(id);
+  const rows = () => [...get('wifi-tx-levels').children].map(el => el.textContent);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  assert.equal(get('signal-status').textContent, 'Wi-Fi channel settings available');
+  assert.equal(get('wifi-tx-link').textContent, 'View channel settings for relay / wifi0');
+  const before = requests.length;
+  get('wifi-tx-link').click();
+  assert.equal(requests.length, before);
+  assert.deepEqual(rows(), ['Control frequency 915 MHz']);
+  assert.match(get('wifi-tx-note').textContent, /whole MHz only/);
+  assert.doesNotMatch(get('wifi-tx').textContent, /dBm|power/i);
+  assert.equal(get('measure-power').textContent, 'No report');
+  iface.operating_channels = [{ frequency_mhz: 915.005 }];
+  await refresh();
+  assert.ok(get('wifi-tx').hidden);
+  relay.backend = 'nl80211';
+  iface.survey = [{frequency_mhz: 2412, noise_dbm: -89}];
+  iface.tx_levels = [{ link: 14, mbm: 1775 }, { link: 0, mbm: 0 }];
+  const a = { link: 1, frequency_mhz: 915.005, width_mhz: 1 };
+  const b = { link: 14, frequency_mhz: 5180, width_mhz: '80+80' };
+  iface.operating_channels = [b, a];
+  await refresh();
+  assert.deepEqual(rows(), ['Link 0 · 0 dBm', 'Link 1Control frequency 915.005 MHzWidth 1 MHz',
+    'Link 14 · 17.75 dBmControl frequency 5,180 MHzWidth 80 + 80 MHz']);
+  assert.match(get('wifi-frequency').textContent, /2,412 MHz/);
+  assert.doesNotMatch(get('wifi-tx-note').textContent, /whole MHz/);
+  for (const bad of [[a, a], [{...b, link: 15}], [{...a, frequency_mhz: 915.0001}],
+    [{...b, width_mhz: 240}], [{frequency_mhz: 2412}]]) {
+    iface.operating_channels = bad;
+    await refresh();
+    assert.deepEqual(rows(), ['Link 0 · 0 dBm', 'Link 14 · 17.75 dBm']);
+  }
+  iface.operating_channels = [a];
+  relay.state = 'stale';
+  await refresh();
+  assert.ok(get('wifi-tx').hidden && get('wifi-tx-link').hidden);
+  assert.deepEqual(rows(), []);
+});
+
 test('Wi-Fi transmit levels remain driver settings even without a cache or survey', async t => {
   const iface = { name: 'wifi0', state: 'unavailable', channels: [], survey: [], tx_levels: [{ mbm: -125 }] };
   const relay = { id: 'relay', state: 'unavailable', backend: 'iw', interfaces: [iface] };
@@ -2789,13 +2834,17 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   assert.equal(get('wifi-tx-levels').textContent, '-1.25 dBm');
   assert.equal(get('wifi-tx').hidden, false);
   assert.match(get('wifi-tx').textContent, /Actual output can vary/);
-  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const local = structuredClone(live.wifi_sources[0]);
+  local.id = 'Home Assistant';
+  local.backend = 'nl80211';
+  local.interfaces[0].operating_channels = [{ frequency_mhz: 2412 }];
   sources = [local, relay];
   relay.backend = 'nl80211';
   iface.tx_levels = [{ link: 0, mbm: 0 }, { link: 14, mbm: 1775 }];
   await refresh();
-  assert.equal(get('wifi-tx').hidden, true);
+  assert.deepEqual([...get('wifi-tx-levels').children].map(el => el.textContent), ['Control frequency 2,412 MHz']);
   assert.equal(link.textContent, 'View transmit power for relay / wifi0');
+  delete local.interfaces[0].operating_channels;
   const before = requests.length;
   link.click();
   assert.equal(get('wifi-select').value, 'relay:wifi0');

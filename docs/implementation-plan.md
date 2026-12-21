@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Operating channels.** [Control frequency and channel width](observation-continuity.md#wi-fi-operating-channels)
+come from the existing interface report. The panel matches them to transmit
+settings by link ID, including when a link reports only one of the two.
+The Linux, relay and browser fixtures cover sparse links and split channels.
+
 **Wi-Fi transmit power.** [Interface and link settings](observation-continuity.md#wi-fi-transmit-power)
 use the existing Linux interface listing. The synthetic native, iw, relay,
 Core and browser checks cover separate multi-link settings, unavailable

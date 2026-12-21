@@ -340,10 +340,23 @@ def tx_rows(levels):
     ]
 
 
-def _interface_result(name, state, channels, survey, issue, levels=()):
+def _interface_result(name, state, channels, survey, issue, settings=()):
     result = {"name": name, "state": state, "channels": channels, "survey": survey}
+    levels = [(s.link, s.mbm) for s in settings if s.mbm is not None]
     if levels:
         result["tx_levels"] = tx_rows(levels)
+    operating = []
+    for setting in settings:
+        if setting.frequency is None:
+            continue
+        row = {"frequency_mhz": setting.frequency}
+        if setting.link is not None:
+            row["link"] = setting.link
+        if setting.width is not None:
+            row["width_mhz"] = setting.width
+        operating.append(row)
+    if operating:
+        result["operating_channels"] = operating
     if not survey:
         result["survey_issue"] = issue or "no_reading"
     return result
@@ -478,7 +491,7 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
         if counts is not None and snap.wdev is not None:
             previous[key] = counts
         interface = _interface_result(
-            name, state, channels, survey, snap.survey_issue, snap.tx_levels
+            name, state, channels, survey, snap.survey_issue, snap.settings
         )
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
@@ -486,49 +499,75 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
     return _interface_reading(interfaces, "nl80211", snapshots.total)
 
 
-def _iw_tx_levels(lines) -> nl80211.TxLevels:
-    """Parse only iw dev's interface and MLD link headings and signed mBm."""
-    levels = {}
-    seen = set()
-    multi = False
+def _iw_setting(link, fields):
+    power = frequency = width = None
+    level = fields.get("txpower") or ""
+    if match := re.fullmatch(r"txpower (-?[0-9]{1,3})\.(-?)([0-9]{2}) dBm", level):
+        whole, sign, fraction = match.groups()
+        magnitude = abs(int(whole)) * 100 + int(fraction)
+        value = -magnitude if sign or whole.startswith("-") else magnitude
+        if not (sign and int(whole) > 0) and nl80211.valid_tx_level(value):
+            power = value
+    channel = fields.get("channel") or ""
+    match = re.match(r"channel -?[0-9]+ \(([0-9]{1,6}) MHz\)(?=,| |$)", channel)
+    if match:
+        frequency = nl80211.center_mhz(int(match[1]), 0)
+        if frequency and (
+            label := re.match(
+                r", width: (80\+80|[0-9]{1,3}) MHz(?=,| |$)", channel[match.end() :]
+            )
+        ):
+            candidate = label[1] if label[1] == "80+80" else int(label[1])
+            if candidate in nl80211.CHANNEL_WIDTHS:
+                width = candidate
+    return nl80211.LinkSetting(link, power, frequency, width)
+
+
+def _iw_settings(lines):
+    """Keep control-channel settings separate from center1, center2 and surveys."""
+    records = {None: {}}
     link = None
     for line in lines:
         if line.startswith("MLD with links"):
-            if multi or levels:
+            if records != {None: {}}:
                 return ()
-            multi = True
+            records.clear()
         elif line.startswith("- link"):
             match = re.match(r"- link ID\s+([0-9]{1,2})(?:\s|$)", line)
-            if not multi or not match:
+            if None in records or not match:
                 return ()
             link = int(match[1])
-            if link >= nl80211.MAX_MLO_LINKS or link in seen:
+            if link >= nl80211.MAX_MLO_LINKS or link in records:
                 return ()
-            seen.add(link)
+            records[link] = {}
+        elif link in records:
+            key = line.split(" ", 1)[0]
+            fields = records[link]
+            fields[key] = line if key not in fields else None
         else:
-            match = re.fullmatch(r"txpower (-?[0-9]{1,3})\.(-?)([0-9]{2}) dBm", line)
-            if not match or link in levels or (multi and link is None):
-                return ()
-            whole, sign, fraction = match.groups()
-            if sign and int(whole) > 0:
-                return ()
-            magnitude = abs(int(whole)) * 100 + int(fraction)
-            value = -magnitude if sign or whole.startswith("-") else magnitude
-            if nl80211.valid_tx_level(value):
-                levels[link] = value
-    return tuple(sorted(levels.items()))
+            return ()
+    return tuple(
+        setting
+        for i in sorted(records)
+        if (setting := _iw_setting(i, records[i])).mbm is not None
+        or setting.frequency is not None
+    )
 
 
 def _iw_devices(
     text: str,
     offset: int,
 ) -> tuple[
-    list[tuple[str, tuple[str, int, int] | None, bool, nl80211.TxLevels]], int, int
+    list[
+        tuple[str, tuple[str, int, int] | None, bool, tuple[nl80211.LinkSetting, ...]]
+    ],
+    int,
+    int,
 ]:
     """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
     owners = {}
-    power = {}
+    settings = {}
     phys = {}
     phy = None
     ambiguous = set()
@@ -557,9 +596,9 @@ def _iw_devices(
         elif (
             in_record
             and name is not None
-            and line.startswith(("txpower", "MLD with links", "- link"))
+            and line.startswith(("txpower", "channel ", "MLD with links", "- link"))
         ):
-            power.setdefault(name, []).append(line)
+            settings.setdefault(name, []).append(line)
         elif in_record and (match := re.fullmatch(r"(ifindex|wdev)(?:\s+(.*))?", line)):
             key, raw_value = match.groups()
             value = _iw_identifier(key, raw_value or "")
@@ -583,7 +622,7 @@ def _iw_devices(
         ids = devices[name]
         identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
         selected.append(
-            (name, identity, name in ambiguous, _iw_tx_levels(power.get(name, ())))
+            (name, identity, name in ambiguous, _iw_settings(settings.get(name, ())))
         )
     return selected, len(devices), following
 
@@ -669,7 +708,7 @@ async def _read_iw_cache(run, previous, window):
     old = dict(previous)
     previous.clear()
 
-    async def read_interface(name, identity, ambiguous, levels):
+    async def read_interface(name, identity, ambiguous, settings):
         if ambiguous:
             return _interface_result(name, "unavailable", [], [], "unavailable")
         try:
@@ -704,7 +743,7 @@ async def _read_iw_cache(run, previous, window):
             window.contributors[name] = identity[1:]
         if point is not None and identity is not None:
             previous[identity] = point
-        return _interface_result(name, state, channels, survey, issue, levels)
+        return _interface_result(name, state, channels, survey, issue, settings)
 
     interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
     return _interface_reading(interfaces, "iw", total)

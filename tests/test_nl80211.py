@@ -730,6 +730,66 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_interface_control_channels_preserve_link_scope_offsets_and_widths(
+        self,
+    ):
+        def link(i, fields):
+            return attr(0x8000 | (i + 1), number(313, i, "B") + fields)
+
+        level = number(98, -125, "i")
+        channel = (
+            number(38, 5180) + number(159, 4) + number(160, 5210) + number(161, 5775)
+        )
+        split = {"frequency_mhz": 5180, "width_mhz": "80+80"}
+        precise = number(38, 915) + number(290, 5) + number(159, 8)
+        mlo = attr(
+            0x8000 | 312,
+            link(14, channel + level) + link(1, precise) + link(0, number(98, 0)),
+        )
+        for fields, expected, power in (
+            (
+                mlo,
+                [
+                    {"link": 1, "frequency_mhz": 915.005, "width_mhz": 1},
+                    {"link": 14, **split},
+                ],
+                [{"link": 0, "mbm": 0}, {"link": 14, "mbm": -125}],
+            ),
+            (channel, [split], None),
+            (channel + number(159, 4), [{"frequency_mhz": 5180}], None),
+            (channel + level + level, [split], None),
+            (channel + number(38, 5180) + level, None, [{"mbm": -125}]),
+            (precise + number(290, 2), None, None),
+            (number(38, 5955) + number(159, 99), [{"frequency_mhz": 5955}], None),
+            (channel + mlo, None, None),
+            (attr(312, link(1, channel) + link(1, precise)), None, None),
+        ):
+            kernel = KernelFixture()
+
+            def dump(*args, extra=fields, fixture=kernel, **kwargs):
+                rows = fixture.dump(*args, **kwargs)
+                return [rows[0] + extra] if args[1] == 5 else rows
+
+            with (
+                self.subTest(fields=fields),
+                patch.object(
+                    nl80211,
+                    "read_snapshot",
+                    side_effect=partial(nl80211.read_snapshot, dump=dump),
+                ),
+            ):
+                reading = await observations._read_native_cache({})
+                [row] = reading["interfaces"]
+                self.assertEqual(row.get("operating_channels"), expected)
+                self.assertEqual(row.get("tx_levels"), power)
+                self.assertEqual(row["survey"][0]["frequency_mhz"], 2412)
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+        for code, width in enumerate(
+            (20, 20, 40, 80, "80+80", 160, 5, 10, 1, 2, 4, 8, 16, 320)
+        ):
+            fields = nl80211._attr_items(number(38, 5955) + number(159, code))
+            self.assertEqual(nl80211._link_setting(None, fields).width, width)
+
     async def test_transmit_settings_use_only_the_existing_interface_reply(self):
         def link(i, value):
             data = number(313, i, "B") + attr(6, b"secret")
@@ -1169,6 +1229,62 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RelayTests(unittest.TestCase):
+    def test_operating_channels_accept_sparse_links_and_reject_mixed_scopes(self):
+        feed = RemoteWifiFeed()
+
+        def send(rows, backend="nl80211", levels=None):
+            iface = {
+                "name": "wifi0",
+                "state": "waiting",
+                "channels": [],
+                "operating_channels": rows,
+            }
+            if levels is not None:
+                iface["tx_levels"] = levels
+            feed.accept(
+                {
+                    "source": "desk",
+                    "measured_at": 100,
+                    "state": "waiting",
+                    "backend": backend,
+                    "interfaces": [iface],
+                },
+                100,
+            )
+
+        one = {"frequency_mhz": 5180, "width_mhz": "80+80"}
+        other = {"frequency_mhz": 915.005, "width_mhz": 1, "link": 0}
+        link = {**one, "link": 14}
+        for rows in (
+            [],
+            None,
+            [one, link],
+            [link, link],
+            [one, one],
+            [{**link, "link": True}],
+            [{**link, "link": 15}],
+            [{**one, "frequency_mhz": 915.0001}],
+            [{**one, "mac": "private"}],
+            *[
+                [{**one, "width_mhz": width}]
+                for width in (0, True, 80.0, "160", 640, None)
+            ],
+        ):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                send(rows)
+        for args in (
+            ([one], None),
+            ([other], "iw"),
+            ([one], "iw", [{"mbm": 0, "link": 0}]),
+            ([link], "nl80211", [{"mbm": 0}]),
+        ):
+            with self.assertRaises(ValueError):
+                send(*args)
+        send([link, other], levels=[{"mbm": 0, "link": 1}])
+        [row] = feed.summary(100)[0]["interfaces"]
+        self.assertEqual(row["operating_channels"], [other, link])
+        self.assertFalse(feed.summary(145)[0]["interfaces"])
+
     def test_transmit_level_contract_is_atomic_and_expires_with_its_source(self):
         feed = RemoteWifiFeed()
 

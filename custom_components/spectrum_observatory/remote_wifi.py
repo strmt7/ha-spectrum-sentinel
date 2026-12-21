@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
-from .nl80211 import MAX_CHAINS, MAX_MLO_LINKS, valid_tx_level
+from .nl80211 import CHANNEL_WIDTHS, MAX_CHAINS, MAX_MLO_LINKS, valid_tx_level
 from .observations import (
     _IFACE,
     BUSY_ISSUES,
@@ -86,6 +86,51 @@ def _tx_levels(raw):
             raise ValueError("Invalid transmit link")
         levels[link] = row["mbm"]
     return tx_rows(sorted(levels.items()))
+
+
+def _operating_channels(raw, backend, levels):
+    if (
+        backend not in WIFI_BACKENDS
+        or not isinstance(raw, list)
+        or not 1 <= len(raw) <= MAX_MLO_LINKS
+    ):
+        raise ValueError("Invalid operating channel report")
+    linked = "link" in levels[0] if levels else len(raw) > 1
+    rows = {}
+    for item in raw:
+        if not isinstance(item, dict) or item.keys() - {
+            "link",
+            "frequency_mhz",
+            "width_mhz",
+        }:
+            raise ValueError("Invalid operating channel")
+        frequency = _frequency(item)
+        if backend == "iw" and type(frequency) is not int:
+            raise ValueError("Invalid iw channel precision")
+        row = {"frequency_mhz": frequency}
+        if "width_mhz" in item:
+            width = item["width_mhz"]
+            if width != "80+80" and (
+                type(width) is not int or width not in CHANNEL_WIDTHS
+            ):
+                raise ValueError("Invalid channel width")
+            row["width_mhz"] = width
+        if "link" in item:
+            link = item["link"]
+            if (
+                (levels and not linked)
+                or type(link) is not int
+                or not 0 <= link < MAX_MLO_LINKS
+                or link in rows
+            ):
+                raise ValueError("Invalid operating link")
+            row["link"] = link
+            rows[link] = row
+        elif linked or len(raw) != 1:
+            raise ValueError("Mixed operating channel scopes")
+        else:
+            return [row]
+    return [rows[link] for link in sorted(rows)]
 
 
 def _channels(raw):
@@ -411,6 +456,10 @@ class RemoteWifiFeed:
                 if backend not in WIFI_BACKENDS:
                     raise ValueError("Missing transmit level backend")
                 interface["tx_levels"] = _tx_levels(item["tx_levels"])
+            if "operating_channels" in item:
+                interface["operating_channels"] = _operating_channels(
+                    item["operating_channels"], backend, interface.get("tx_levels")
+                )
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
                 if backend != "nl80211" or not valid_radio_times(times):

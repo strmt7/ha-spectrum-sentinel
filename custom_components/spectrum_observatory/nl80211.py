@@ -25,7 +25,10 @@ IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
 IFTYPE_STATION = 2
 WIPHY_TX_POWER_LEVEL, MLO_LINKS, MLO_LINK_ID = 98, 312, 313
 MAX_MLO_LINKS = 15
-TxLevels = tuple[tuple[int | None, int], ...]
+WIPHY_FREQ, CHANNEL_WIDTH, WIPHY_FREQ_OFFSET = 38, 159, 290
+# nl80211_chan_width enum order. 80+80 consists of two separate segments.
+CHANNEL_WIDTHS = (20, 20, 40, 80, "80+80", 160, 5, 10, 1, 2, 4, 8, 16, 320)
+_SETTING_FIELDS = (WIPHY_TX_POWER_LEVEL, WIPHY_FREQ, WIPHY_FREQ_OFFSET, CHANNEL_WIDTH)
 WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
@@ -84,6 +87,15 @@ class RelativeSignal:
     value: int
 
 
+class LinkSetting(NamedTuple):
+    """One interface or MLO link. Frequency is the control channel in MHz."""
+
+    link: int | None
+    mbm: int | None
+    frequency: int | float | None
+    width: int | str | None
+
+
 class SurveyCounters(NamedTuple):
     """Operating channel and independently optional cumulative milliseconds."""
 
@@ -106,7 +118,7 @@ class InterfaceSnapshot:
     wdev: int | None = field(default=None, repr=False)
     survey_issue: str | None = None
     radio_counters: dict[str, int] | None = None
-    tx_levels: TxLevels = ()
+    settings: tuple[LinkSetting, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -592,37 +604,50 @@ def valid_tx_level(value):
     return type(value) is int and -10000 <= value <= 10000
 
 
-def _tx_levels(fields) -> TxLevels:
-    """Read either interface or MLO link levels. Never flatten links into a radio."""
+def _link_setting(index, fields):
+    # A duplicate or malformed measurement invalidates only that field.
+    info = {}
+    for key, raw in fields:
+        if key in _SETTING_FIELDS:
+            info[key] = raw if key not in info else None
+    power = _scalar(info, WIPHY_TX_POWER_LEVEL, _I32)
+    frequency = _center(info, WIPHY_FREQ, WIPHY_FREQ_OFFSET)
+    width = _scalar(info, CHANNEL_WIDTH, _U32)
+    return LinkSetting(
+        index,
+        power if valid_tx_level(power) else None,
+        frequency,
+        CHANNEL_WIDTHS[width]
+        if frequency and width is not None and width < len(CHANNEL_WIDTHS)
+        else None,
+    )
+
+
+def _interface_settings(fields):
+    nested = [raw for key, raw in fields if key == MLO_LINKS]
+    if not nested:
+        return (_link_setting(None, fields),)
     if len(fields) != 1:
         return ()
-    key, raw = fields[0]
-    if key == WIPHY_TX_POWER_LEVEL:
-        value = _decode_scalar(raw, _I32)
-        return ((None, value),) if valid_tx_level(value) else ()
-    levels = []
-    seen = set()
+    settings = {}
     try:
-        for slot, link in _attr_items(raw):
-            info = _unique_fields(link, (MLO_LINK_ID, WIPHY_TX_POWER_LEVEL))
+        for slot, link in _attr_items(nested[0]):
+            info = _unique_fields(link, (MLO_LINK_ID,))
             if not info:
                 return ()
             index = _scalar(info, MLO_LINK_ID, _U8)
             if (
                 index is None
                 or index >= MAX_MLO_LINKS
-                or index in seen
+                or index in settings
                 or slot != index + 1
             ):
                 return ()
-            seen.add(index)
-            value = _scalar(info, WIPHY_TX_POWER_LEVEL, _I32)
-            if valid_tx_level(value):
-                levels.append((index, value))
+            settings[index] = _link_setting(index, _attr_items(link))
     except OSError:
         # A malformed optional link list must not discard the interface.
         return ()
-    return tuple(sorted(levels))
+    return tuple(settings[i] for i in sorted(settings))
 
 
 def _interface_inventory(messages, *, stations_only=False, offset=0):
@@ -630,14 +655,14 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
     devices = {}
     phys = {}
     stations = set()
-    levels = {}
+    settings = {}
     ambiguous = set()
     claims = Counter()
     for message in messages:
         if len(message) < _GENL.size or message[0] != NEW_INTERFACE:
             raise OSError(errno.EPROTO, "Unexpected interface reply")
         indexes, identities, roles, radios = [], [], [], []
-        power = []
+        fields = []
         for key, raw in _attr_items(memoryview(message)[_GENL.size :]):
             if key == IFINDEX:
                 indexes.append(_decode_scalar(raw, _U32))
@@ -647,8 +672,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
                 radios.append(_decode_scalar(raw, _U32))
             elif key == IFTYPE:
                 roles.append(_decode_scalar(raw, _U32))
-            elif not stations_only and key in (WIPHY_TX_POWER_LEVEL, MLO_LINKS):
-                power.append((key, raw))
+            elif not stations_only and (key in _SETTING_FIELDS or key == MLO_LINKS):
+                fields.append((key, raw))
 
         # A wireless device without a network interface can still claim
         # a WDEV. It cannot be queried by this reader.
@@ -665,8 +690,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
                 ambiguous.add(index)
             devices[index] = identities[0] if identities else None
             phys[index] = radios[0] if len(radios) == 1 else None
-            if power and len(indexes) == 1:
-                levels[index] = _tx_levels(power)
+            if fields and len(indexes) == 1:
+                settings[index] = _interface_settings(fields)
 
     ambiguous.update(
         index for index, identity in devices.items() if claims[identity] > 1
@@ -675,7 +700,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
     selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
-    rows = [(i, devices[i], i in ambiguous, levels.get(i, ())) for i in selected]
+    rows = [(i, devices[i], i in ambiguous, settings.get(i, ())) for i in selected]
     return rows, len(candidates), following
 
 
@@ -689,7 +714,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), offset=offset
     )
-    for index, wdev, ambiguous, levels in inventory:
+    for index, wdev, ambiguous, settings in inventory:
         if ambiguous:
             snapshots.append(
                 InterfaceSnapshot(index, None, None, survey_issue="unavailable")
@@ -715,7 +740,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
             else:
                 issue = "unavailable"
         snapshots.append(
-            InterfaceSnapshot(index, records, survey, wdev, issue, radio, levels)
+            InterfaceSnapshot(index, records, survey, wdev, issue, radio, settings)
         )
     return CacheSnapshot(snapshots, total, following)
 

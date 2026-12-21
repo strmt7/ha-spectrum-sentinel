@@ -380,6 +380,33 @@ time. See the [source checks](evidence/wifi-airtime/channel-times.json).
 Source and synthetic tests cannot establish the accuracy of firmware
 counters on a physical radio.
 
+## Wi-Fi operating channels
+
+In **Radio sources → Wi-Fi channels**, select an interface to see its
+control frequency and channel width when the driver supplies them.
+For example, a control frequency of 5180 MHz can belong to a wider channel
+centered at 5210 MHz. A width of 80 + 80 MHz means two separate segments.
+These settings do not measure how busy the channel is. The saved results
+and operating-channel survey are separate reads and can differ.
+
+Linux [reports the control frequency and kHz offset](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4023-L4056)
+in attributes 38 and 290. Attribute 159 selects the [width](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L5162-L5177).
+The [driver's channel definition](https://docs.kernel.org/6.17/driver-api/80211/cfg80211.html#c.ieee80211_channel)
+distinguishes the MHz and kHz fields. The fallback reads the MHz value in
+parentheses from `iw dev`. The [iw 6.17 printer](https://www.kernel.org/pub/software/network/iw/iw-6.17.tar.xz)
+omits fractional offsets and can print an unknown width. The panel marks
+whole-MHz precision and omits unavailable widths. Neither path substitutes
+a center frequency, a survey result or a scan entry.
+
+The optional interface field `operating_channels` accepts one to 15
+records. Each carries `frequency_mhz` at 100–100000 MHz, to the nearest
+kHz for native readings and whole MHz for iw. Optional `width_mhz` is
+1, 2, 4, 5, 8, 10, 16, 20, 40, 80, 160, 320 or the string `"80+80"`.
+A single interface record has no link ID. Multi-link records use unique
+`link` numbers 0–14. Transmit and channel lists use the same scope but
+can cover different links. The panel joins them by number and clears
+both when the source expires. Older reports without these fields still work.
+
 ## Wi-Fi transmit power
 
 Open **Radio sources → Wi-Fi channels** and choose a source. If the driver
