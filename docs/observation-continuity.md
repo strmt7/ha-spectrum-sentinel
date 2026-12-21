@@ -1108,6 +1108,12 @@ a check. These counts exclude disabled frequencies. “Status unknown”
 covers any remaining frequencies in that group when only some have a
 reported state. A radio may give only the check duration.
 
+Open **Check times by frequency** to see each frequency’s last status
+and required listening time. A duration can still appear when the state
+is unknown. If two reports disagree about the duration at one frequency,
+the panel keeps its status and shows **Duration unknown**. The list
+updates while open and uses the existing inventory.
+
 For example, “60 s to 600 s” means the required listening time varies
 across the reported frequencies. It doesn't tell you when a check started
 or when one will finish. The panel reads the last driver report. It
@@ -1116,6 +1122,11 @@ doesn't listen for radar, initiate checks or authorize transmissions.
 The optional `dfs` object records `total` for non-disabled centers with
 the radar flag. The [Linux state values](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L6944-L6954)
 map to `needs_check`, `unavailable` and `checked` counts respectively.
+The optional `centers` list contains one ordered triple per included
+frequency, with the center in kHz, the Linux state number and the required
+duration in milliseconds. Either of the last two fields can be null.
+The panel verifies the list against the counts and duration range.
+An older summary without this list still works.
 The optional `check_duration` gives `count`, `low_ms` and `high_ms` for
 positive durations. The [kernel encoder](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L1514-L1532)
 sends state (7), elapsed time in that state (8) and required check time

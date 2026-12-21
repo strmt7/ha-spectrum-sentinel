@@ -2621,6 +2621,7 @@ async def run(config_dir):
                         {
                             "total": 1,
                             "needs_check": 1,
+                            "centers": [[5260000, 0, 60000]],
                             "checked": 0,
                             "unavailable": 0,
                             "check_duration": {

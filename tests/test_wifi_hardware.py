@@ -475,6 +475,12 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
                     "unavailable": 1,
                     "checked": 1,
                     "check_duration": {"count": 3, "low_ms": 60000, "high_ms": 600000},
+                    "centers": [
+                        (5260000, 0, 60000),
+                        (5280000, 1, None),
+                        (5300000, 2, 600000),
+                        (5320000, None, 60000),
+                    ],
                 },
             )
         (row,) = wifi_hardware._summarize((channel(5260, None, None), *rows[-2:]))
@@ -482,6 +488,25 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         (row,) = wifi_hardware._summarize((channel(5260, None, 60000),))
         self.assertEqual(row["dfs"]["check_duration"]["count"], 1)
         self.assertEqual(row["dfs"]["needs_check"], 0)
+        self.assertEqual(row["dfs"]["centers"], [(5260000, None, 60000)])
+
+    def test_radar_duration_conflict_does_not_change_state_or_another_radio(self):
+        rows = (
+            PhyChannel(
+                0, 1, 5260001, False, radar_required=True, dfs_state=0, cac_ms=60000
+            ),
+            PhyChannel(
+                0, 1, 5260001, False, radar_required=True, dfs_state=0, cac_ms=600000
+            ),
+            PhyChannel(
+                1, 1, 5260001, False, radar_required=True, dfs_state=2, cac_ms=60000
+            ),
+        )
+        for sequence in (rows, rows[::-1]):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(first["dfs"]["centers"], [(5260001, 0, None)])
+            self.assertNotIn("check_duration", first["dfs"])
+            self.assertEqual(second["dfs"]["centers"], [(5260001, 2, 60000)])
 
     def test_width_counts_exclude_conflicts_and_disabled_centers_independently(self):
         def row(phy, band, khz, *widths, disabled=False, flags=()):

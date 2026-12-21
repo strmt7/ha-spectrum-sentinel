@@ -742,7 +742,9 @@ frequencies and older reports. Physical radio qualification remains open.
 **Radar checks.** [The band list](observation-continuity.md#radar-checks-dfs)
 shows the last reported DFS state counts and check lengths. The split
 dump, Core and phone fixtures cover missing states, independent duration
-coverage and stale data. No radar check is started.
+coverage and stale data. **Check times by frequency** pairs the last
+state and required listening time for each center. A keyboard exercise
+opens the list on a 320-pixel phone. No radar check is started.
 
 **Narrow channel widths.** [The band list](observation-continuity.md#narrow-channel-widths)
 counts explicit 1, 2, 4, 8 and 16 MHz reports per adapter. These use

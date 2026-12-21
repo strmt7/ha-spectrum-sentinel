@@ -4824,6 +4824,52 @@ test('60 GHz radio capabilities keep single blocks separate from paired widths a
   assert.equal(view(), null);
 });
 
+test('radar frequencies follow one adapter and reject inconsistent check details', async t => {
+  const dfs = {total:3,needs_check:1,unavailable:1,checked:0,
+    check_duration:{count:2,low_ms:750,high_ms:60001},
+    centers:[[5260001,0,750],[5280000,1,null],[5300000,null,60001]]};
+  const band = {phy:1,band:'5 GHz',low_khz:5260000,high_khz:5320000,reported:4,disabled:1,radar_required:4,no_ir:1,dfs};
+  const hardware = {state:'reported',bands:[band],checked_at:empty.at};
+  const {root,requests} = mount(t, () => ({...empty,wifi_hardware:hardware}));
+  await tick();
+  const get = id => root.getElementById(id);
+  get('go-sources').click();
+  const details = () => root.querySelector('.radar-frequencies');
+  const refresh = async centers => {
+    band.dfs = {...dfs,centers};
+    get('refresh').click();
+    await tick();
+    if (details()?.open && !details().querySelector('dl')) {
+      await new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+    }
+  };
+  const summary = details().querySelector('summary');
+  const before = requests.length;
+  assert.equal(details().querySelector('dl'),null);
+  summary.focus();
+  const opened = new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
+  summary.click();
+  await opened;
+  assert.equal(requests.length,before);
+  assert.match(details().textContent,/5,260\.001 MHzCheck required750 ms.*5,280 MHzUnavailableDuration unknown.*5,300 MHzStatus unknown60\.001 s/);
+  const [a,b,c] = dfs.centers;
+  await refresh([[a[0],1,750],[b[0],0,null],c]);
+  assert.equal(root.activeElement,summary);
+  assert.ok(details().open);
+  assert.match(details().textContent,/5,260\.001 MHzUnavailable750 ms/);
+  for (const centers of [undefined, [a,b], [b,a,c], [a,a,c], [[1,0,750],b,c],
+    [[a[0],2,750],b,c], [a,b,[c[0],null,60000]], [a,b,[c[0],null,false]]]) {
+    await refresh(centers);
+    assert.equal(details(),null);
+    assert.match(root.querySelector('.radar-checks').textContent,/750 ms to 60\.001 s/);
+  }
+  await refresh(dfs.centers);
+  assert.equal(details().open,false);
+  hardware.state = 'stale';
+  await refresh(dfs.centers);
+  assert.equal(details(),null);
+});
+
 test('DFS counts preserve unknown states and validate check lengths independently', async t => {
   const band = { phy: 1, band: '5 GHz', low_khz: 5260000, high_khz: 5320000, reported: 4, disabled: 1,
     radar_required: 4, no_ir: 2 };

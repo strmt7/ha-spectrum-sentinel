@@ -2305,6 +2305,33 @@
       element('small', 'These are the adapter’s capabilities. The list can include disabled channels.'), list);
   }
 
+  function radarFrequencies(band, states) {
+    const { centers, total, check_duration: duration } = band.dfs;
+    if (!Array.isArray(centers) || centers.length !== total || total > 4096) return;
+    let previous = 0, count = 0, low = Infinity, high = 0;
+    const counts = [0, 0, 0];
+    for (const entry of centers) {
+      if (!Array.isArray(entry) || entry.length !== 3) return;
+      const [khz, state, ms] = entry;
+      if (!boundedInt(khz, band.low_khz, band.high_khz) || khz <= previous) return;
+      previous = khz;
+      if (state !== null) {
+        if (!boundedInt(state, 0, 2)) return;
+        counts[state]++;
+      }
+      if (ms !== null) {
+        if (!boundedInt(ms, 1, 0xffffffff)) return;
+        count++;
+        low = Math.min(low, ms);
+        high = Math.max(high, ms);
+      }
+    }
+    if (states.some(([, n], i) => n !== counts[i])) return;
+    if (count ? duration?.count !== count || duration.low_ms !== low || duration.high_ms !== high
+      : duration !== undefined) return;
+    return centers;
+  }
+
   function appendRadarChecks(item, fmt, band) {
     const { dfs, reported, disabled, radar_required: radar } = band;
     if (!dfs || !boundedInt(radar, 1, reported) ||
@@ -2331,6 +2358,22 @@
     if (list.childElementCount) {
       item.append(element('h5', 'Radar checks (DFS)'),
         element('small', 'Last reported status for frequencies that require a radar check. Disabled frequencies are excluded.'), list);
+      const centers = radarFrequencies(band, states);
+      if (!centers) return;
+      const details = element('details', '');
+      details.className = 'radar-frequencies';
+      details.append(element('summary', 'Check times by frequency'));
+      details.addEventListener('toggle', () => {
+        if (!details.isConnected || !details.open || details.querySelector('dl')) return;
+        const readings = element('dl', '');
+        for (const [khz, state, ms] of centers) {
+          const status = state === null ? 'Status unknown' : states[state][0];
+          readings.append(driverMetric(fmt.mhz(khz * 1000), status,
+            ms === null ? 'Duration unknown' : wifiDuration(fmt, ms)));
+        }
+        details.append(element('small', 'Each duration shows how long the radio must listen for radar.'), readings);
+      });
+      item.append(details);
     }
   }
 
@@ -2434,7 +2477,13 @@
     return keys.map(key => duplicates.has(key) ? null : key);
   }
 
-  function retainStreamControls(previous, item) {
+  function retainBandControls(previous, item) {
+    const radar = previous.querySelector('.radar-frequencies');
+    const updatedRadar = item.querySelector('.radar-frequencies');
+    if (radar && updatedRadar) {
+      updatedRadar.firstElementChild.replaceWith(radar.firstElementChild);
+      updatedRadar.open = radar.open;
+    }
     const controls = new Map([...previous.querySelectorAll('details[data-streams]')]
       .map(details => [details.dataset.streams, details]));
     for (const next of item.querySelectorAll('details[data-streams]')) {
@@ -6412,7 +6461,7 @@
         appendRadarChecks(item, this.#fmt, band);
         appendNarrowWidths(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);
-        if (previous) retainStreamControls(previous.item, item);
+        if (previous) retainBandControls(previous.item, item);
         const row = { item, signature, missingCount, hasLimits };
         if (key) next.set(key, row);
         return row;

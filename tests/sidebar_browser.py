@@ -4038,6 +4038,52 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-radar', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const summary = root.querySelector('.radar-frequencies summary');
+          if (!summary) return done(false);
+          summary.focus();
+          done(root.activeElement === summary && summary.getBoundingClientRect().height >= 44);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Radar check details not keyboard accessible")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const details = root.querySelector('.radar-frequencies');
+      const inspect = () => requestAnimationFrame(() => {
+        details.scrollIntoView({block:'center',behavior:'instant'});
+        const box = details.getBoundingClientRect();
+        const rows = [...details.querySelectorAll('dl > div')];
+        done(details.open && rows.length === 4 && rows[0].textContent.includes('260.001 MHz') &&
+          rows[1].textContent.includes('Duration unknown') && rows[2].textContent.includes('600 s') &&
+          rows[3].textContent.includes('Status unknown') && box.top >= 40 && box.bottom <= innerHeight &&
+          rows.every(row => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= innerWidth));
+      });
+      if (details.querySelector('dl')) inspect();
+      else details.addEventListener('toggle', inspect, {once:true});
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Radar frequency details missing or clipped on a phone")
+    (output / "wifi-radar-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: radar states and check lengths opened by keyboard on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('ble-slots', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
