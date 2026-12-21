@@ -626,6 +626,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     "Interface b\n MLD with links:\n - link ID  0 link addr private\n"
                     " channel 1 (2412 MHz), width: 20 MHz (no HT)\n txpower 0.00 dBm\n - link ID 14\n txpower 17.75 dBm\n"
                     " channel 1 (5955 MHz), width: 320 MHz, center1: 6105 MHz, punctured: 0xc\n"
+                    " - link ID  7 link addr private\n"
                     "Interface c\n channel 0 (915 MHz), width: unknown\n txpower 2.00 dBm\n txpower 3.00 dBm\n"
                     "Interface d\n txpower 0.-09 dBm\n"
                 )
@@ -650,6 +651,9 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("channel_centers", b)
         self.assertEqual(c["operating_channels"], [{"frequency_mhz": 915}])
         self.assertNotIn("operating_channels", d)
+        self.assertEqual(b["reported_links"], [0, 7, 14])
+        self.assertNotIn("private", str(reading))
+        self.assertNotIn("reported_links", a)
         self.assertEqual(a["tx_levels"], [{"mbm": -125}])
         self.assertEqual(
             b["tx_levels"], [{"link": 0, "mbm": 0}, {"link": 14, "mbm": 1775}]

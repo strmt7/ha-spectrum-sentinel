@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi links without readings.** [The panel](observation-continuity.md#wi-fi-transmit-power)
+keeps the IDs of links listed without a channel or transmit level. The
+native, iw, relay, Core and browser fixtures exercise partial reports.
+An empty link list cannot establish the state of a connection.
+
 **Wi-Fi frequency ranges.** [Channel settings](observation-continuity.md#wi-fi-operating-channels)
 show both parts of an 80 + 80 MHz channel in control-first order. The
 native, iw, relay, Core and phone fixtures cover block boundaries and

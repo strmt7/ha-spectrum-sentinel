@@ -3488,6 +3488,7 @@ async def run(config_dir):
                         {"link": 0, "mbm": 0},
                         {"link": 14, "mbm": -125},
                     ]
+                    remote["interfaces"][0]["reported_links"] = [0, 7, 14]
                     remote["interfaces"][0]["puncturing"] = [
                         {"link": 14, "center_mhz": 6105, "bitmap": 12}
                     ]
@@ -3527,6 +3528,7 @@ async def run(config_dir):
                         == remote["interfaces"][0]["channel_centers"]
                     )
                     assert idle["puncturing"] == remote["interfaces"][0]["puncturing"]
+                    assert idle["reported_links"] == [0, 7, 14]
                     assert idle["tx_levels"] == remote["interfaces"][0]["tx_levels"]
                     assert (
                         idle["operating_channels"]

@@ -446,6 +446,17 @@ A missing value leaves the setting out. The driver setting cannot tell
 you the radiated power, the received signal, a frequency's regulatory
 limit or the cause of a power rise. It never feeds alerts or counts.
 
+If the driver lists a link but gives neither its channel nor its transmit
+power, the panel still shows the link number. For example, “No settings
+reported for link 7” means the driver listed link 7. It doesn't tell you
+whether that link is carrying traffic.
+
+The optional interface field `reported_links` lists one to 15 unique
+integers from 0 to 14. It follows the [driver's link list](https://docs.kernel.org/6.17/driver-api/80211/cfg80211.html#c.wireless_dev)
+and keeps no link addresses. When present, it must include every link
+in `operating_channels` and `tx_levels`. Older reports without the list
+still show their settings. The panel never fills gaps in link numbering.
+
 The existing GET_INTERFACE dump carries [signed mBm](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L1981-L1983).
 Linux emits [one interface value](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4104-L4112)
 or [separate link values](https://github.com/torvalds/linux/blob/v6.17/net/wireless/nl80211.c#L4150-L4190)

@@ -342,6 +342,9 @@ def tx_rows(levels):
 
 def _interface_result(name, state, channels, survey, issue, settings=()):
     result = {"name": name, "state": state, "channels": channels, "survey": survey}
+    # A driver can enumerate a link even when both optional reads fail.
+    if settings and settings[0].link is not None:
+        result["reported_links"] = [s.link for s in settings]
     levels = [(s.link, s.mbm) for s in settings if s.mbm is not None]
     if levels:
         result["tx_levels"] = tx_rows(levels)
@@ -578,11 +581,11 @@ def _iw_settings(lines):
             fields[key] = line if key not in fields else None
         else:
             return ()
+    settings = (_iw_setting(i, records[i]) for i in sorted(records))
     return tuple(
-        setting
-        for i in sorted(records)
-        if (setting := _iw_setting(i, records[i])).mbm is not None
-        or setting.frequency is not None
+        s
+        for s in settings
+        if s.link is not None or s.mbm is not None or s.frequency is not None
     )
 
 

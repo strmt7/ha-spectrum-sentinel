@@ -95,6 +95,22 @@ def _tx_levels(raw):
     return tx_rows(sorted(levels.items()))
 
 
+def _reported_links(raw, backend, interface):
+    """Preserve enumerated link IDs independently of optional radio settings."""
+    if (
+        backend not in WIFI_BACKENDS
+        or not isinstance(raw, list)
+        or not 1 <= len(raw) <= MAX_MLO_LINKS
+        or any(type(i) is not int or not 0 <= i < MAX_MLO_LINKS for i in raw)
+        or len(set(raw)) != len(raw)
+    ):
+        raise ValueError("Invalid Wi-Fi link list")
+    for field in ("operating_channels", "tx_levels"):
+        if any(row.get("link") not in raw for row in interface.get(field, ())):
+            raise ValueError("Wi-Fi setting outside reported links")
+    return sorted(raw)
+
+
 def _channel_layouts(item, interface):
     """Accept at most one layout per reported operating link across both lists."""
     remaining = {
@@ -509,6 +525,10 @@ class RemoteWifiFeed:
             if "operating_channels" in item:
                 interface["operating_channels"] = _operating_channels(
                     item["operating_channels"], backend, interface.get("tx_levels")
+                )
+            if "reported_links" in item:
+                interface["reported_links"] = _reported_links(
+                    item["reported_links"], backend, interface
                 )
             _channel_layouts(item, interface)
             if "radio_times_ms" in item:

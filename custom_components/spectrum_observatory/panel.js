@@ -1662,6 +1662,7 @@
           <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
             <h3 id="wifi-tx-title">Wi-Fi transmit power</h3>
             <div id="wifi-tx-levels"></div>
+            <p id="wifi-links-missing" hidden></p>
             <p class="muted subtle" id="wifi-tx-note"></p>
           </section>
           <div id="wifi-survey" class="channel-plot" hidden>
@@ -2187,7 +2188,7 @@
   }
 
   function wifiSettings(fmt, observer) {
-    if (!observer.tx_levels && !observer.operating_channels) return;
+    if (!observer.tx_levels && !observer.operating_channels && !observer.reported_links) return;
     if (!['iw', 'nl80211'].includes(observer.backend) ||
         !['fresh', 'waiting', 'unavailable'].includes(observer.state)) return;
     const power = linkValues(observer.tx_levels, row =>
@@ -2212,8 +2213,15 @@
     });
     if (power.size && channels.size && power.has(undefined) !== channels.has(undefined)) channels.clear();
     const links = [...new Set([...power.keys(), ...channels.keys()])].sort((a, b) => a - b);
-    if (!links.length) return;
+    const ids = observer.reported_links;
+    const valid = Array.isArray(ids) && ids.length > 0 && ids.length <= 15 &&
+      ids.every(id => boundedInt(id, 0, 14)) && new Set(ids).size === ids.length &&
+      links.every(id => ids.includes(id));
+    const missing = valid ? ids.filter(id => !links.includes(id)).sort((a, b) => a - b) : [];
+    if (!links.length && !missing.length) return;
     return {
+      missing: missing.length ? 'No settings reported for ' + (missing.length === 1 ? 'link ' : 'links ') +
+        missing.map(id => fmt.num(id)).join(', ') + '.' : '',
       power: power.size > 0, channels: channels.size > 0,
       rows: links.map(link => ({
         title: [link !== undefined && 'Link ' + fmt.num(link), power.get(link)].filter(Boolean).join(' · '),
@@ -2341,7 +2349,7 @@
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
     // The preview and its shortcut share one choice, independent of the inspector.
     const radioSource = adapters.find(item => item.radioTiming);
-    const settingsSource = adapters.find(item => item.settings?.power) ?? adapters.find(item => item.settings);
+    const settingsSource = adapters.find(item => item.settings?.power) ?? adapters.find(item => item.settings?.channels);
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource ?? settingsSource
       ?? adapters.find(item => item.state === 'fresh');
     return { adapters, primary, surveySource, radioSource, settingsSource, busy, noise, unavailableCaches, limited, omitted,
@@ -2398,6 +2406,7 @@
       : item.noiseLabel ? 'Noise'
       : item.settings?.power ? 'TX power'
       : item.settings?.channels ? 'Channel'
+      : item.settings?.missing ? 'Links'
       : item.state === 'unavailable' ? 'No list' : '';
     const label = reading ? item.name + ' · ' + reading : item.name;
     const detail = [
@@ -4892,7 +4901,7 @@
       const secondary = online ? adapters.filter(item => item !== primary) : [];
       const showPower = model.observers.settingsSource?.settings.power;
       const tx = this.#wifiTarget('wifi-tx-link', online
-        ? adapters.filter(item => showPower ? item.settings?.power : item.settings) : []);
+        ? adapters.filter(item => showPower ? item.settings?.power : item.settings?.channels) : []);
       const action = tx?.settings.power ? 'View transmit power for ' : 'View channel settings for ';
       this.#text('wifi-tx-link', tx ? action + tx.label : '');
       const otherRadio = this.#wifiTarget('wifi-radio-link', secondary.filter(item => item.radioTiming));
@@ -5056,7 +5065,10 @@
       this.$('wifi-tx').hidden = !settings;
       this.#text('wifi-tx-title', settings?.channels
         ? settings.power ? 'Channel and transmit power' : 'Wi-Fi channel settings'
-        : 'Wi-Fi transmit power');
+        : settings?.power ? 'Wi-Fi transmit power' : 'Wi-Fi links');
+      this.#text('wifi-links-missing', settings?.missing ?? '');
+      this.$('wifi-links-missing').hidden = !settings?.missing;
+      this.$('wifi-tx-levels').hidden = !settings?.rows.length;
       const notes = [];
       if (settings?.power) notes.push('The driver reports the transmit setting. Actual output can vary.');
       if (settings?.channels && observed.backend === 'iw') notes.push('iw shows whole MHz only.');

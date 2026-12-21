@@ -3291,6 +3291,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !rows[0].textContent.includes('5,180 MHz') || !rows[0].textContent.includes('80 + 80 MHz') ||
       !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
     return done('Control frequencies or widths misaligned with Wi-Fi links');
+  const missing = get('wifi-links-missing');
+  if (!fits(missing) || missing.textContent !== 'No settings reported for link 7.')
+    return done('Missing Wi-Fi link omitted or misidentified');
   if (!rows[0].textContent.includes('5,170–5,250 MHz5,735–5,815 MHz') ||
       !rows[1].textContent.includes('5,945–6,265 MHz') ||
       rows[1].textContent.includes('5,735–5,815 MHz')) return done('Wrong Wi-Fi block boundaries');

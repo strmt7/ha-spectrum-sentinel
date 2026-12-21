@@ -2772,6 +2772,35 @@ test('Wi-Fi menu distinguishes working surveys even when every saved list failed
   assert.deepEqual(choices(), source.interfaces.map(item => item.name + ' · Stale'));
 });
 
+test('Wi-Fi keeps links with no settings visible without promising a power or channel reading', async t => {
+  const iface = {name: 'wifi0', state: 'waiting', channels: [], survey: [], reported_links: [14, 0, 7]};
+  const relay = {id: 'desk', state: 'waiting', backend: 'iw', interfaces: [iface]};
+  const {root} = mount(t, () => ({...empty, wifi_sources: [relay]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  assert.equal(get('wifi-tx-title').textContent, 'Wi-Fi links');
+  assert.equal(get('wifi-links-missing').textContent, 'No settings reported for links 0, 7, 14.');
+  assert.ok(get('wifi-tx-link').hidden && get('wifi-tx-levels').hidden);
+  assert.doesNotMatch(get('signal-status').textContent, /channel settings|transmit power/i);
+  iface.tx_levels = [{link: 0, mbm: 0}];
+  iface.operating_channels = [{link: 14, frequency_mhz: 5955}];
+  await refresh();
+  assert.equal(get('wifi-links-missing').textContent, 'No settings reported for link 7.');
+  assert.equal(get('wifi-tx-levels').children.length, 2);
+  for (const ids of [undefined, [0, 0, 7, 14], [0, 7], [0, 14, 15], [0, 14, true], [0, 14]]) {
+    iface.reported_links = ids;
+    await refresh();
+    assert.ok(get('wifi-links-missing').hidden);
+    assert.equal(get('wifi-tx-levels').children.length, 2);
+  }
+  iface.reported_links = [0, 7, 14];
+  relay.state = 'stale';
+  await refresh();
+  assert.ok(get('wifi-tx').hidden);
+  assert.equal(get('wifi-links-missing').textContent, '');
+});
+
 test('Wi-Fi settings pair sparse links by ID and keep control frequency separate from survey power', async t => {
   const iface = { name: 'wifi0', state: 'waiting', channels: [], survey: [],
     operating_channels: [{ frequency_mhz: 915 }] };

@@ -786,7 +786,10 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         precise = number(38, 915) + number(290, 5) + number(159, 8)
         mlo = attr(
             0x8000 | 312,
-            link(14, channel + level) + link(1, precise) + link(0, number(98, 0)),
+            link(14, channel + level)
+            + link(1, precise)
+            + link(7, attr(6, b"secret"))
+            + link(0, number(98, 0)),
         )
         for fields, expected, power in (
             (
@@ -823,6 +826,10 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 reading = await observations._read_native_cache({})
                 [row] = reading["interfaces"]
                 self.assertEqual(row.get("operating_channels"), expected)
+                self.assertEqual(
+                    row.get("reported_links"), [0, 1, 7, 14] if fields == mlo else None
+                )
+                self.assertNotIn("secret", str(row))
                 if fields == mlo:
                     self.assertEqual(
                         row["channel_centers"],
@@ -1282,6 +1289,56 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RelayTests(unittest.TestCase):
+    def test_link_inventory_survives_without_settings_and_rejects_mismatches(self):
+        def read(ids, backend="nl80211", **settings):
+            feed = RemoteWifiFeed()
+            iface = {
+                "name": "wifi0",
+                "state": "waiting",
+                "channels": [],
+                "reported_links": ids,
+                **settings,
+            }
+            feed.accept(
+                {
+                    "source": "desk",
+                    "measured_at": 100,
+                    "state": "waiting",
+                    "backend": backend,
+                    "interfaces": [iface],
+                },
+                100,
+            )
+            return feed.summary(100)[0]["interfaces"][0]
+
+        for backend in ("iw", "nl80211"):
+            self.assertEqual(read([14, 0, 7], backend)["reported_links"], [0, 7, 14])
+            self.assertEqual(
+                read(list(range(15)), backend)["reported_links"], list(range(15))
+            )
+        for ids in (
+            None,
+            [],
+            "1",
+            [False],
+            [[]],
+            [1.0],
+            [-1],
+            [15],
+            [1, 1],
+            list(range(16)),
+        ):
+            with self.subTest(ids=ids), self.assertRaises(ValueError):
+                read(ids)
+        for settings in (
+            {"backend": None},
+            {"tx_levels": [{"mbm": 0}]},
+            {"tx_levels": [{"mbm": 0, "link": 1}]},
+            {"operating_channels": [{"frequency_mhz": 2412, "link": 14}]},
+        ):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                read([0], **settings)
+
     def test_operating_channels_accept_sparse_links_and_reject_mixed_scopes(self):
         feed = RemoteWifiFeed()
 
