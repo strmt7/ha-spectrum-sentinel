@@ -1481,6 +1481,13 @@ loss, page visibility and continued polling. The 320-pixel keyboard test
 opens the second group, rotates to the first in the background and checks
 that Escape restores live reports and focus.
 
+Review also works with a single scanner or a small list. Two matching
+scanners use a comparison table with [row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/).
+It shows selected readings from each scanner independently. The 320-pixel
+test pairs a UART adapter with a USB adapter and distinguishes a missing
+reading from zero free slots and 0 dBm. Panel tests cover duplicate aliases,
+an incomplete list and filtering back to one report.
+
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
 a failed scanner list leaves the advertiser count available and that

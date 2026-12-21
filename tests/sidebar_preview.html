@@ -252,6 +252,15 @@
           : {...row, connectable:true, connection_slots:3, free_slots:2};
       })};
     }
+    if (mode === 'ble-local-pair') {
+      data.receiver_paths = {version:1,rows:overview.receiver_paths.rows.map(row => {
+        if (row.kind !== 'ble_scanner') return row;
+        return row.scanner_type === 'usb'
+          ? {...row,connectable:false,scan_state:'scanning'}
+          : {...row,scanner_type:'uart',mode:'active',connectable:true,connection_slots:3,free_slots:0,
+              scan_state:'scanning',selected_dbm:-55,cached_tx_dbm:0};
+      })};
+    }
     if (mode === 'ble-slots') {
       data.receiver_paths = {version:1, rows:overview.receiver_paths.rows.map(row =>
         row.kind === 'ble_scanner' ? {

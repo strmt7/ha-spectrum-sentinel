@@ -4835,6 +4835,54 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-local-pair', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          const open = get('scanner-review-open');
+          open.focus();
+          done(root.activeElement === open && open.textContent === 'Compare scanners' &&
+            open.getBoundingClientRect().height >= 44 && open.scrollWidth <= open.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Two local Bluetooth adapters could not be compared")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const table = get('scanner-review-rows').querySelector('table');
+      const readings = Object.fromEntries([...table.tBodies[0].rows].map(row =>
+        [row.querySelector('th[scope="row"]').textContent, [...row.cells].slice(1).map(cell => cell.textContent).join('|')]));
+      return root.activeElement === get('scanner-review-close') &&
+        table.querySelectorAll('th[scope="col"]').length === 3 &&
+        readings.Adapter === 'UART adapter|USB adapter' && readings['Free slots'] === '0 of 3|—' &&
+        readings['Device TX power'] === '0 dBm|—' && readings['Received signal'] === '-55 dBm|—' &&
+        [...table.querySelectorAll('th,td')].every(cell => cell.scrollWidth <= cell.clientWidth + 1) &&
+        table.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Scanner comparison clipped or mixed up the two adapters")
+    (output / "scanner-comparison-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: UART and USB scanner comparison kept zeros and missing measurements distinct"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

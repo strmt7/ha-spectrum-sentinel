@@ -54,8 +54,20 @@ can have different connection limits.
 
 ### Read a group before it changes
 
-When reports rotate, choose **Review scanners** under **Receiver reports**.
-The review holds the scanners that match your search, up to 16. The time
+Under **Receiver reports**, search for the scanners you want to inspect.
+With two matches, choose **Compare scanners** to read their settings and
+measurements side by side. With one match, choose **Review scanner**.
+With more than two, **Review scanners** shows a separate summary for each
+match. The review holds up to 16 scanners from the current list or group.
+
+For example, a UART adapter can report **0 of 3** free slots while a USB
+adapter reports no count. The dash in the USB column means there’s no
+reading. Zero is also a valid transmit power in dBm. The two scanners can
+report different advertisers, so a stronger signal alone can’t tell you
+which adapter performs better. A USB connection alone doesn't tell you
+whether the radio is built in or plugged into an external port.
+
+The time
 at the top tells you when Home Assistant supplied the snapshot. **Report
 age at capture** tells you how old a selected report was then. A slot
 that was free at that time may be occupied now.
@@ -64,7 +76,7 @@ Choose **Back to live reports** or press Escape to return to the latest
 group with your filter intact. If your scanner is in another group, the
 search will keep checking as the groups change. Live updates continue
 throughout. The review stays in this panel only. Leaving the workspace,
-hiding the page, losing access or losing the rotating list clears it.
+hiding the page, losing access or losing the scanner list clears it.
 
 ### Incomplete groups
 

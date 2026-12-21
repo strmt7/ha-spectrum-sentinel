@@ -8083,6 +8083,87 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   assert.equal(root.querySelector('[data-scanner-tx]'),null);
 });
 
+test('two local Bluetooth adapters compare cached readings without treating missing values as zero', async t => {
+  const timers = controlTimers(t);
+  const local = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'reported',selected_age_s:2,scanner_type:'uart',connectable:true,
+    connection_slots:3,free_slots:0,scan_state:'scanning',selected_dbm:-55,cached_tx_dbm:0};
+  const usb = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 2',
+    state:'no_selected',scanner_type:'usb',connectable:false,mode:'passive',selected_dbm:-12,cached_tx_dbm:3};
+  const snapshot = {...empty,ble:{state:'fresh',count:3,scanners:2},receiver_paths:pathView(local,usb)};
+  const {root,requests,dom} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const open = get('scanner-review-open');
+  assert.equal(open.hidden,false);
+  assert.equal(open.textContent,'Compare scanners');
+  const before = requests.length;
+  open.click();
+  assert.equal(requests.length,before);
+  const table = get('scanner-review-rows').querySelector('table');
+  assert.ok(table);
+  assert.deepEqual([...table.querySelectorAll('th[scope="col"]')].map(th => th.textContent),
+    ['Reading','BLE scanner 1','BLE scanner 2']);
+  const values = Object.fromEntries([...table.tBodies[0].rows].map(row =>
+    [row.querySelector('th[scope="row"]').textContent,[...row.cells].slice(1).map(cell => cell.textContent)]));
+  assert.deepEqual(values.Adapter,['UART adapter','USB adapter']);
+  assert.deepEqual(values['Can connect'],['Yes','No']);
+  assert.deepEqual(values['Free slots'],['0 of 3','—']);
+  assert.deepEqual(values['Received signal'],['-55 dBm','—']);
+  assert.deepEqual(values['Device TX power'],['0 dBm','—']);
+  assert.deepEqual(values['Mode at check'],['—','Passive']);
+  assert.deepEqual(values['Report age at capture'],['2 s','—']);
+  assert.ok(!('Requested mode' in values));
+  assert.match(get('scanner-review').textContent,/older than/);
+  assert.doesNotMatch(get('scanner-review').textContent,/Group|3 dBm|-12 dBm/);
+  snapshot.receiver_paths = pathView({...local,free_slots:2},usb);
+  await timers.advance(1);
+  assert.match(table.textContent,/0 of 3/);
+  get('scanner-review-close').click();
+  assert.equal(root.activeElement,open);
+  assert.match(get('coverage-rows').textContent,/2 of 3/);
+  const filter = get('path-filter');
+  filter.value = 'USB';
+  filter.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(open.textContent,'Review scanner');
+  open.click();
+  assert.doesNotMatch(get('scanner-review').textContent,/UART|Group/);
+  assert.match(get('scanner-review').textContent,/USB adapter/);
+  snapshot.receiver_paths = pathView(local,local);
+  await timers.advance(1);
+  assert.ok(open.hidden && get('scanner-review').hidden);
+  assert.equal(get('scanner-review-rows').childElementCount,0);
+});
+
+test('scanner review rejects stale, ambiguous, malformed and unbounded scanner lists', async t => {
+  const timers = controlTimers(t);
+  const row = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected'};
+  const snapshot = {...empty,ble:{state:'waiting',count:0,scanners:1},receiver_paths:pathView(row)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const open = root.getElementById('scanner-review-open');
+  assert.equal(open.hidden,false);
+  for (const patch of [{source:'private'},{source:'BLE scanner 129'},{state:'stale'},{scope:'relay'}]) {
+    snapshot.receiver_paths = pathView({...row,...patch});
+    await timers.advance(1);
+    assert.ok(open.hidden);
+  }
+  snapshot.receiver_paths = pathView(row);
+  snapshot.ble.scanner_group = 1;
+  await timers.advance(1);
+  assert.ok(open.hidden);
+  delete snapshot.ble.scanner_group;
+  snapshot.ble.scanners = 17;
+  snapshot.receiver_paths = pathView(...Array.from({length:17},(_,i) => ({...row,source:'BLE scanner '+(i+1)})));
+  await timers.advance(1);
+  assert.ok(open.hidden);
+  snapshot.receiver_paths = pathView(row,{...row,source:null,state:'partial'});
+  await timers.advance(1);
+  assert.equal(open.hidden,false);
+  open.click();
+  assert.match(root.getElementById('scanner-review').textContent,/Incomplete scanner list/);
+});
+
 test('reviewing a filtered scanner group holds only matching reports while live polling continues', async t => {
   const timers = controlTimers(t);
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};

@@ -299,28 +299,85 @@
       boundedInt(row.connection_slots, 1, 0xffffffff) && boundedInt(row.free_slots, 0, row.connection_slots);
   }
 
+  function scannerReadings(fmt, row, review) {
+    return {
+      requested: bleModes.get(row.requested_mode),
+      mode: bleModes.get(row.mode),
+      activity: scanStates.get(row.scan_state),
+      connectable: typeof row.connectable === 'boolean' ? row.connectable : undefined,
+      slots: scannerSlots(row) ? fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots) : undefined,
+      received: selectedScanner(row)
+        ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
+      signal: scannerSignal(row) ? fmt.dbm(row.selected_dbm) : undefined,
+      tx: scannerTx(row) ? fmt.dbm(row.cached_tx_dbm) : undefined,
+    };
+  }
+
   function scannerDetails(fmt, row, review = false) {
     const { list, field } = measurementList('scanner-details');
     if (!row.source) return list;
-    field('Requested mode', bleModes.get(row.requested_mode));
-    field('Mode at check', bleModes.get(row.mode));
-    field('Activity', scanStates.get(row.scan_state));
-    if (typeof row.connectable === 'boolean') {
-      field('Connections', row.connectable ? 'Supported' : 'Advertisements only');
-      if (scannerSlots(row)) field('Free slots at last check', fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots));
-    }
-    if (selectedScanner(row)) {
-      const received = review
-        ? field('Report age at capture', fmt.duration(row.selected_age_s))
-        : field('Report received', age(0, row.selected_age_s));
-      received.className = 'report-age';
-      if (scannerSignal(row)) field('Received signal', element('strong', fmt.dbm(row.selected_dbm)));
-      if (scannerTx(row)) {
-        const tx = field('Device TX power', fmt.dbm(row.cached_tx_dbm));
-        tx.append(' ', element('dd', 'This saved value may be older than the report.'));
-      }
+    const values = scannerReadings(fmt, row, review);
+    field('Requested mode', values.requested);
+    field('Mode at check', values.mode);
+    field('Activity', values.activity);
+    if (values.connectable !== undefined) field('Connections', values.connectable ? 'Supported' : 'Advertisements only');
+    field('Free slots at last check', values.slots);
+    if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
+    if (values.signal) field('Received signal', element('strong', values.signal));
+    if (values.tx) {
+      const tx = field('Device TX power', values.tx);
+      tx.append(' ', element('dd', 'This saved value may be older than the report.'));
     }
     return list;
+  }
+
+  function scannerComparison(fmt, rows) {
+    const columns = rows.map(row => {
+      const values = scannerReadings(fmt, row, true);
+      return {
+        ...values, adapter: bleTypes.get(row.scanner_type), status: pathState.get(row.state),
+        connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
+      };
+    });
+    const table = element('table', '');
+    table.setAttribute('aria-labelledby', 'scanner-review-title');
+    const header = table.createTHead().insertRow();
+    for (const name of ['Reading', ...rows.map(row => row.source)]) {
+      header.append(Object.assign(element('th', name), { scope: 'col' }));
+    }
+    const body = table.createTBody();
+    let missing = false;
+    for (const [key, title] of [
+      ['adapter', 'Adapter'], ['requested', 'Requested mode'], ['mode', 'Mode at check'],
+      ['activity', 'Activity'], ['connections', 'Can connect'], ['slots', 'Free slots'],
+      ['status', 'Report'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
+    ]) {
+      if (!columns.some(values => values[key])) continue;
+      const line = body.insertRow();
+      line.append(Object.assign(element('th', title), { scope: 'row' }));
+      for (const values of columns) {
+        const cell = line.insertCell();
+        cell.textContent = values[key] ?? '—';
+        if (!values[key]) {
+          missing = true;
+          cell.setAttribute('aria-label', 'Unavailable');
+          cell.className = 'muted';
+        }
+      }
+    }
+    const notes = [];
+    if (missing) notes.push('A dash means no reading is available.');
+    if (columns.every(values => values.received)) notes.push('The scanners may have heard different devices.');
+    if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
+    const comparison = element('div', '');
+    comparison.className = 'scanner-comparison';
+    comparison.append(table);
+    if (notes.length) {
+      const note = element('p', notes.join(' '));
+      note.className = 'muted subtle';
+      comparison.append(note);
+    }
+    return comparison;
   }
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote Bluetooth scanner']]);
   const meshNames = new Map([
@@ -1248,6 +1305,17 @@
         display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
         gap: 16px 24px; margin-top: 16px;
       }
+      .scanner-comparison { grid-column: 1 / -1; max-width: 46rem; min-width: 0; }
+      .scanner-comparison table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+      .scanner-comparison :is(th,td) { padding: 8px 3px; vertical-align: middle; }
+      .scanner-comparison :is(th,td):not(:first-child) { text-align: center; }
+      .scanner-comparison tbody td { font-weight: 550; }
+      .scanner-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
+      .scanner-comparison thead th { color: var(--wave); }
+      .scanner-comparison th:first-child { width: 36%; }
+      .scanner-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
+      .scanner-comparison tbody tr:hover { background: var(--wash); }
+      #scanner-review .scanner-comparison p { margin-top: 12px; }
       #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
       #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
       #scanner-review-open, #scanner-review-close { min-height: 44px; max-width: 100%; }
@@ -3495,15 +3563,18 @@
     ['reported', 'no_selected', 'partial'].includes(row.state) && scanStates.has(row.scan_state);
   const scannerStopped = row => scannerActivity(row) && row.scan_state !== 'scanning';
 
+  function validScannerNames(rows) {
+    return rows.length <= 16 && new Set(rows.map(row => row.source)).size === rows.length &&
+      rows.every(row => typeof row.source === 'string' && /^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source));
+  }
+
   function scannerSubset(rows) {
     // Exactly one anonymous partial marker accompanies up to 16 named rows.
     if (rows.length < 2 || rows.length > 17 ||
         !rows.some(row => row.source === null && row.state === 'partial')) return;
     const named = rows.filter(row => row.source !== null);
-    if (named.length !== rows.length - 1 ||
-        new Set(named.map(row => row.source)).size !== named.length ||
-        named.some(row => typeof row.source !== 'string' || !['reported', 'no_selected', 'partial'].includes(row.state) ||
-          !/^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source))) return;
+    if (named.length !== rows.length - 1 || !validScannerNames(named) ||
+        named.some(row => !['reported', 'no_selected', 'partial'].includes(row.state))) return;
     return named;
   }
 
@@ -3544,16 +3615,16 @@
         return reported ? fmt.num(reported) + ' of ' + fmt.num(group.size) : undefined;
       };
       return {
-        selection: group.count, group, tx: !group.partial && tx,
+        selection: group.count, group, review: 'group', tx: !group.partial && tx,
         activityCoverage: coverage(scannerActivity), slotCoverage: coverage(scannerSlots),
       };
     }
-    if (subset && Number.isSafeInteger(ble.scanners) && ble.scanners > 0 &&
-        [ble.scanner_group, ble.scanner_groups, ble.scanner_identified, ble.scanner_partial_group]
-          .every(value => value === undefined)) {
+    const ungrouped = [ble.scanner_group, ble.scanner_groups, ble.scanner_identified, ble.scanner_partial_group]
+      .every(value => value === undefined);
+    if (ungrouped && subset && Number.isSafeInteger(ble.scanners) && ble.scanners > 0) {
       // The manager's count and roster may disagree. Offer direct links only.
       return {
-        selection: 'Scanner check incomplete', incomplete: true,
+        selection: 'Scanner check incomplete', incomplete: true, review: 'partial',
         hasActivity: subset.some(scannerActivity), slots: subset.some(scannerSlots),
       };
     }
@@ -3568,6 +3639,7 @@
     const activity = rows.filter(scannerActivity);
     const known = rows.filter(scannerSlots);
     const summary = { selection, tx, slots: known.length > 0 };
+    if (ungrouped && validScannerNames(rows)) summary.review = 'list';
     if (activity.length && activity.length < rows.length) {
       summary.activityCoverage = fmt.num(activity.length) + ' of ' + fmt.num(rows.length);
     }
@@ -4626,6 +4698,7 @@
     #hass;
     #pathCounts = new Map();
     #pathScannerGroup;
+    #scannerReviewKind;
     #previousPathFilter;
     #radioOrigin;
     #fmt = new PanelFormat();
@@ -5487,7 +5560,7 @@
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
-      this.#receiverPaths(model.paths, model.radio, data.at, online, online && model.scanners.group);
+      this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {});
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
@@ -7370,27 +7443,35 @@
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
+    #visibleScanners() {
+      return new Set(Array.from(this.$('coverage-rows').querySelectorAll('[data-review-scanner]:not([hidden])'),
+        row => row.dataset.scannerAlias));
+    }
+
     #reviewScanners() {
       const group = this.#pathScannerGroup;
-      if (!group?.rotating || this.$('scanner-review-open').closest('[hidden]') ||
+      if (!this.#scannerReviewKind || this.$('scanner-review-open').closest('[hidden]') ||
           !this.#evidenceViewer || !this.#lastSnapshot) return;
       if (overdue(this.#lastSnapshot)) return this.#holdReadings();
-      const visible = new Set(Array.from(this.$('coverage-rows').querySelectorAll('[data-scanner-group]:not([hidden])'),
-        row => row.dataset.scannerAlias));
+      const visible = this.#visibleScanners();
       const rows = receiverRows(this.#data.receiver_paths)?.filter(row =>
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
       if (!rows?.length || rows.length > 16) return;
       // Keep only the formatted diagnostics. The live table continues to rotate.
-      this.$('scanner-review-rows').replaceChildren(...rows.map(row => {
+      const items = rows.length === 2 ? [scannerComparison(this.#fmt, rows)] : rows.map(row => {
         const card = element('article', '');
         const description = [bleTypes.get(row.scanner_type), pathState.get(row.state)].filter(Boolean);
         const status = element('p', description.join(' · '));
         status.className = 'muted subtle';
         card.append(element('h4', row.source), status, scannerDetails(this.#fmt, row, true));
         return card;
-      }));
-      this.#text('scanner-review-title', 'Scanner review · ' + group.label);
-      this.#text('scanner-review-time', 'Captured ' + this.#fmt.stamp(this.#data.at) + '. These readings won’t update.');
+      });
+      this.$('scanner-review-rows').replaceChildren(...items);
+      const title = rows.length === 2 ? 'Scanner comparison' : 'Scanner review';
+      this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
+      const partial = this.#scannerReviewKind === 'partial' || group?.partial;
+      this.#text('scanner-review-time', (partial ? 'Incomplete scanner list. ' : '') +
+        'Captured ' + this.#fmt.stamp(this.#data.at) + '. These readings won’t update.');
       this.$('path-live').hidden = true;
       this.$('scanner-review').hidden = false;
       this.$('scanner-review-close').focus({ preventScroll: true });
@@ -7506,12 +7587,14 @@
       this.$('paths-note').hidden = !notes.length;
       this.#meshActions(table);
       table.hidden = !count;
-      this.$('scanner-review-open').hidden = !rotating || !count || !this.#fmt.stamp(this.#data.at, this.#fmt.dated, '') ||
-        !table.querySelector('[data-scanner-group]:not([hidden])');
+      const available = this.#scannerReviewKind && count ? this.#visibleScanners().size : 0;
+      this.$('scanner-review-open').hidden = !available;
+      this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
+        : available === 1 ? 'Review scanner' : 'Review scanners');
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #receiverPaths(paths, radio, now, online, group) {
+    #receiverPaths(paths, radio, now, online, { group, review }) {
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -7576,6 +7659,7 @@
           if (scannerActivity(row)) tr.dataset.scannerActivity = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
+            if (review && row.source && row.scope === 'ha') tr.dataset.reviewScanner = '';
             if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
             if (scannerTx(row)) tr.dataset.scannerTx = '';
             if (scannerSignal(row)) tr.dataset.scannerSignal = '';
@@ -7647,7 +7731,11 @@
         labelTableRow(tr, headers);
         return tr;
       }));
-      if (!online || !group?.rotating || !this.#fmt.stamp(now, this.#fmt.dated, '')) this.#closeScannerReview();
+      const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
+      if (!kind || kind !== this.#scannerReviewKind || group?.rotating !== this.#pathScannerGroup?.rotating) {
+        this.#closeScannerReview();
+      }
+      this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
