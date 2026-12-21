@@ -4935,6 +4935,13 @@ test('narrow widths count reported centers independently of restrictions and cur
   assert.deepEqual(metrics(),[]);
 });
 
+function frequencyCells(details) {
+  return [...details.querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => {
+    const labels = cell.querySelectorAll('ul > li');
+    return labels.length ? [...labels].map(label => label.textContent) : cell.textContent;
+  }));
+}
+
 test('channel maps match exact frequencies across adapters even when filtered and refreshed', async t => {
   const local = {phy:0,band:'5 GHz',low_khz:5260001,high_khz:5300000,reported:3,
     disabled:1,no_ir:1,radar_required:1,shared_centers:1,channel_map:[
@@ -4950,7 +4957,7 @@ test('channel maps match exact frequencies across adapters even when filtered an
   filter.dispatchEvent(new dom.window.Event('change'));
   const details = () => root.querySelector('.channel-frequencies');
   assert.equal(root.querySelectorAll('.channel-frequencies').length,1);
-  const rows = () => [...details().querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(cell => cell.textContent));
+  const rows = () => frequencyCells(details());
   const before = requests.length;
   const summary = details().querySelector('summary');
   assert.equal(details().querySelector('table'),null);
@@ -4959,7 +4966,7 @@ test('channel maps match exact frequencies across adapters even when filtered an
   summary.click();
   await opened;
   assert.equal(requests.length,before);
-  assert.deepEqual(rows(),[['5,260.001','Listed'],['5,280','Disabled\nStarting a transmission is restricted\nRadar check required'],
+  assert.deepEqual(rows(),[['5,260.001','Listed'],['5,280',['Disabled','Starting a transmission is restricted','Radar check required']],
     ['5,300','Also on adapter 8']]);
   const refresh = async () => {
     root.getElementById('refresh').click();
@@ -5006,7 +5013,7 @@ test('frequency rules keep widths and restrictions on their exact centers throug
   root.getElementById('go-sources').click();
   const widths = () => root.querySelector('.width-frequencies');
   const limits = () => root.querySelector('.restriction-frequencies');
-  const rows = details => [...details.querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+  const rows = frequencyCells;
   const before = requests.length;
   for (const details of [widths(),limits()]) {
     assert.equal(details.querySelector('table'),null);
@@ -5016,7 +5023,7 @@ test('frequency rules keep widths and restrictions on their exact centers throug
   }
   assert.equal(requests.length,before);
   assert.deepEqual(rows(widths()),[['902.501','1, 4'],['915.5','1'],['927.5','1, 4']]);
-  assert.deepEqual(rows(limits()),[['915.5','No 4 MHz channels\nNo 8 MHz channels']]);
+  assert.deepEqual(rows(limits()),[['915.5',['No 4 MHz channels','No 8 MHz channels']]]);
   const summary = limits().querySelector('summary');
   summary.focus();
   const refresh = async groups => {
@@ -5031,7 +5038,7 @@ test('frequency rules keep widths and restrictions on their exact centers throug
   };
   await refresh([first,{...second, centers_khz:[915501]}]);
   assert.equal(root.activeElement,summary);
-  assert.deepEqual(rows(limits()),[['915.501','No 4 MHz channels\nNo 8 MHz channels']]);
+  assert.deepEqual(rows(limits()),[['915.501',['No 4 MHz channels','No 8 MHz channels']]]);
   assert.equal(widths().open,true);
   for (const groups of [undefined, [], [null], [first], [first,first], [first, {...second,centers_khz:[902501]}],
     [first,{...second,centers_khz:[927501]}], [first,{...second,widths_mhz:[1,1]}],

@@ -1909,6 +1909,12 @@ def check_wifi_focus(post, width, capture_restrictions=None):
         const checks = root.querySelector('#wifi-hardware-rows .radar-checks');
         if (!list || !checks || checks.children.length !== 5 ||
             [...checks.children].some(row => row.scrollWidth > row.clientWidth + 1)) return false;
+        const counts = root.querySelectorAll('#wifi-hardware-rows .channel-count');
+        if (counts.length !== 2 || ![...counts].every(row => {
+          const label = row.firstElementChild.getBoundingClientRect();
+          const value = row.lastElementChild.getBoundingClientRect();
+          return label.right <= value.left && Math.abs(label.top - value.top) < 1;
+        })) return false;
         checks.lastElementChild.scrollIntoView({block:'center', behavior:'instant'});
         const headers = [...root.querySelectorAll('#wifi-antennas thead th')];
         if (headers.length !== 3 || !headers.every(header => {
@@ -4041,7 +4047,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
                 ["5260.001", "Listed"],
                 [
                     "5280",
-                    "Disabled\nStarting a transmission is restricted\nRadar check required",
+                    [
+                        "Disabled",
+                        "Starting a transmission is restricted",
+                        "Radar check required",
+                    ],
                 ],
                 ["5300", "Also on adapter 8"],
             ],
@@ -4059,7 +4069,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "wifi-rules",
             ".restriction-frequencies",
             [
-                ["915.5", "No 4 MHz channels\nNo 8 MHz channels"],
+                ["915.5", ["No 4 MHz channels", "No 8 MHz channels"]],
                 ["916.5", "No primary channel below 1 GHz (S1G)"],
             ],
         ),
@@ -4118,8 +4128,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             const box = details.getBoundingClientRect();
             const rows = [...details.querySelectorAll('tbody tr')];
             const summary = details.querySelector('summary');
-            const values = rows.map(row => [...row.cells].map((cell, index) =>
-              index ? cell.textContent : cell.textContent.replaceAll(',', '')));
+            const values = rows.map(row => [...row.cells].map((cell, index) => {
+              if (!index) return cell.textContent.replaceAll(',', '');
+              const labels = [...cell.querySelectorAll('ul > li')];
+              return labels.length ? labels.map(label => label.textContent) : cell.textContent;
+            }));
             const words = document.createTreeWalker(details.querySelector('table'), NodeFilter.SHOW_TEXT);
             const range = document.createRange();
             while (words.nextNode()) {

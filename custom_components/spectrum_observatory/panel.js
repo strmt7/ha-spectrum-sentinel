@@ -1243,7 +1243,7 @@
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
       #wifi-hardware-rows { list-style: none; padding: 0; margin: 0; }
-      #wifi-hardware-rows li { padding: 12px 0; border-top: 1px solid var(--line); }
+      #wifi-hardware-rows > li { padding: 12px 0; border-top: 1px solid var(--line); }
       #wifi-hardware-rows h4 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: inherit; margin: 0 0 4px; }
       #wifi-hardware-rows h4 span, #wifi-hardware-rows dt, #wifi-hardware-rows small { font-weight: 400; color: var(--muted); }
       #wifi-hardware-rows dl { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
@@ -1272,15 +1272,17 @@
       #wifi-hardware-rows :is(.radar-frequencies, .restriction-frequencies, .channel-frequencies) :is(th, td):nth-child(2) { text-align: start; }
       #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) th:first-child { width: 40%; }
       #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) tbody th { vertical-align: top; }
-      #wifi-hardware-rows :is(.restriction-frequencies, .channel-frequencies) td { white-space: pre-line; }
+      #wifi-hardware-rows .frequency-details ul { list-style: disc; margin: 0; padding-inline-start: 1em; }
+      #wifi-hardware-rows .frequency-details li + li { margin-block-start: 6px; }
+      #wifi-hardware-rows .frequency-details li::marker { color: var(--muted); }
       @container frequencies (max-width: 15rem) {
         #wifi-hardware-rows .radar-frequencies table { font-size: .75rem; letter-spacing: -.012em; }
       }
       @container frequencies (min-width: 13rem) {
         #wifi-hardware-rows .frequency-details table :is(th, td) { overflow-wrap: break-word; }
       }
-      #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
-      #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+      #wifi-hardware-rows :is(.restrictions, .channel-count) dt { text-wrap: balance; }
+      #wifi-hardware-rows :is(.restrictions div, .channel-count) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
@@ -2252,7 +2254,7 @@
             const others = peers[index].filter(id => id !== band.phy);
             if (others.length) labels.push((others.length === 1 ? 'Also on adapter ' : 'Also on adapters ') + others.join(', '));
           }
-          add(fmt.shortFreq(khz * 1000), [labels.join('\n') || 'Listed']);
+          add(fmt.shortFreq(khz * 1000), [labels.length ? labels : 'Listed']);
         }
       });
   }
@@ -2411,8 +2413,14 @@
         row.append(key);
         for (const value of values) {
           const cell = row.insertCell();
-          cell.textContent = value ?? 'Unknown';
-          if (value === null) cell.className = 'muted';
+          if (Array.isArray(value) && value.length > 1) {
+            const list = element('ul', '');
+            for (const label of value) list.append(element('li', label));
+            cell.append(list);
+          } else {
+            cell.textContent = (Array.isArray(value) ? value[0] : value) ?? 'Unknown';
+            if (value === null) cell.className = 'muted';
+          }
         }
       });
       details.append(element('small', note), table);
@@ -2507,7 +2515,7 @@
       for (const key of [...widths, ...flags]) counts.set(key, (counts.get(key) ?? 0) + centers.length);
       const rules = {
         widths: narrowWidths.filter(w => widths.includes(w)).join(', '),
-        restrictions: frequencyRestrictions.filter(([key]) => flags.includes(key)).map(([, label]) => label).join('\n'),
+        restrictions: frequencyRestrictions.filter(([key]) => flags.includes(key)).map(([, label]) => label),
       };
       for (const khz of centers) {
         if (!boundedInt(khz, band.low_khz, band.high_khz) || rows.has(khz)) return;
@@ -2522,7 +2530,7 @@
   }
 
   function appendRuleTable(item, fmt, rows, type) {
-    if (!rows?.some(([, rules]) => rules[type])) return;
+    if (!rows?.some(([, rules]) => rules[type].length)) return;
     const widths = type === 'widths';
     frequencyDetails(item, widths ? 'width-frequencies' : 'restriction-frequencies',
       widths ? 'Widths by frequency' : 'Restrictions by frequency',
@@ -2530,7 +2538,7 @@
         : 'Only frequencies with a reported restriction appear here.',
       widths ? [['Widths', 'MHz']] : [['Restrictions']], add => {
         for (const [khz, rules] of rows) {
-          if (rules[type]) add(fmt.shortFreq(khz * 1000), [rules[type]]);
+          if (rules[type].length) add(fmt.shortFreq(khz * 1000), [rules[type]]);
         }
       });
   }
@@ -6660,7 +6668,9 @@
         for (const [label, count] of [['Limits on starting transmissions', band.no_ir], ['Require radar detection', band.radar_required]]) {
           const known = boundedInt(count, 0, band.reported);
           if (!known) missingCount = true;
-          limits.append(driverMetric(label, known ? this.#fmt.num(count) : '—'));
+          const pair = driverMetric(label, known ? this.#fmt.num(count) : '—');
+          pair.className = 'channel-count';
+          limits.append(pair);
         }
         for (const limit of [driverPowerLimit(this.#fmt, band), driverPowerLimit(this.#fmt, band, true)]) {
           if (!limit) continue;

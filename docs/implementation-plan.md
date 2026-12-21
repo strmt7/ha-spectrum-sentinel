@@ -1209,7 +1209,9 @@ the visible rows include them. Each limit keeps its own coverage count.
 transmissions and radar requirements. It matches adapters by exact kHz
 before filtering. Tests change a peer while the selected adapter stays
 the same, check a 1 kHz difference and verify that inconsistent reports
-suppress peer names. The keyboard exercise covers overlapping flags.
+suppress peer names. The keyboard exercise checks that overlapping flags
+appear as separate list items. The phone and desktop checks verify that
+the counts stay beside their labels even when a label wraps.
 
 The Wi-Fi inspector groups busy time, the measured interval and noise floor
 under one frequency. A missing access-point list leaves those readings visible.
