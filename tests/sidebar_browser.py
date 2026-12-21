@@ -165,6 +165,10 @@ function verify() {
         ['Require radar detection', '12', ''],
         ['Transmit power limit', '17 to 23 dBm', '16 of 18 frequencies'],
         ['Power spectral density limit', '-5 to 0 dBm', '4 of 18 frequencies'],
+        ['Indoor use only', '4 of 18', ''],
+        ['No 80 MHz channels', '3 of 18', ''],
+        ['No contiguous 160 MHz', '12 of 18', ''],
+        ['No Wi-Fi 7 mode (EHT)', '6 of 18', ''],
       ];
       if (limits.length !== expected.length || limits.some((pair, i) => {
         const [label, value, coverage] = expected[i];
