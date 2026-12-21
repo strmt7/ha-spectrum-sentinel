@@ -38,6 +38,20 @@ the order. The Bluetooth address count still uses the shared cache. The
 panel leaves out totals for scan activity and connection slots while only
 one group is visible.
 
+**Reporting in this group** shows how many scanners on screen supplied each
+reading. For example, **Connection slots · 1 of 2** means one of the two
+scanners reported its capacity. Select it to see that scanner’s free slots.
+**Activity** takes you to a paused scanner first, if there is one. The
+shortcuts follow the group as it changes. They use the existing
+[Home Assistant scanner diagnostics](https://contributors.home-assistant.io/core/integrations/bluetooth/#inspect-scanners)
+without starting a scan or testing a connection.
+
+If the scanner list is incomplete and Home Assistant’s count can’t be
+matched to a group, **Available scanner reports** links to individual
+readings without a total. A missing slot count doesn’t mean a scanner is
+full. [Bluetooth proxies](https://esphome.io/components/bluetooth_proxy/)
+can have different connection limits.
+
 If you see **Details available for 17 of 18 scanners**, one registration
 couldn’t be identified. Choose **View scanner details** to inspect the
 current group. With 17 identifiable scanners, the first group shows 16

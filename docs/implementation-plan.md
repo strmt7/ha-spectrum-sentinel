@@ -1466,6 +1466,13 @@ activity flag. At 320 CSS pixels the **Scanners reporting** section puts
 each count beside its action. The accessible name spells out how many
 scanners supplied the reading.
 
+For rotating groups, **Reporting in this group** counts only the named
+scanners on screen. The phone test opens a proxy with two free slots
+in the second group using Enter. Panel tests check an incomplete list,
+a missing activity flag, malformed groups, filter recovery and a group
+change that leaves the count unchanged. No group can supply the
+installation-wide scanning status.
+
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
 a failed scanner list leaves the advertiser count available and that

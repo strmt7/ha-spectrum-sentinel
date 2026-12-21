@@ -4520,6 +4520,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             rect.right <= innerWidth && link.scrollWidth <= link.clientWidth + 1 &&
             get('ble-group').textContent.includes('Group 2 of 2') &&
             get('ble-group').scrollWidth <= get('ble-group').clientWidth + 1 &&
+            get('ble-reporting').innerText === 'Reporting in this group' &&
+            [get('ble-reported-link'),get('ble-slots-link')].every(button =>
+              button.getAttribute('aria-label')?.endsWith('1 of 2 scanners in group 2 of 2') &&
+              button.getBoundingClientRect().height >= 44 && button.scrollWidth <= button.clientWidth + 1 &&
+              button.firstElementChild.getBoundingClientRect().right < button.lastElementChild.getBoundingClientRect().left) &&
             get('scanner-summary').hidden);
         });
       });
@@ -4547,6 +4552,38 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Bluetooth group link missed the scanner")
     print("PASS: Bluetooth scanner group opened by keyboard on a phone")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const slots = root.getElementById('ble-slots-link');
+      slots.focus();
+      return root.activeElement === slots;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Group connection slots could not receive focus")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const table = root.getElementById('paths-table');
+      const scanner = table.querySelector('[data-scanner-group][data-scanner-slots="free"]');
+      const box = scanner.querySelector('.scanner-details').getBoundingClientRect();
+      const bounds = table.getBoundingClientRect();
+      return root.activeElement === table && scanner.textContent.includes('BLE scanner 17') &&
+        scanner.textContent.includes('Free slots at last check 2 of 3') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Group slot shortcut missed the available proxy")
+    print("PASS: Bluetooth group slot count opened the available proxy by keyboard")
     if not post(
         "/execute/sync",
         {
@@ -4634,6 +4671,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           link.scrollIntoView({block:'center', behavior:'instant'});
           done(root.activeElement === link && note.textContent.includes('17 of 18 scanners') &&
             note.textContent.includes('Showing 1 in group 2 of 2') &&
+            get('ble-reported-link').getAttribute('aria-label') === 'Activity reported by 1 scanner in group 2 of 2' &&
+            get('ble-slots-link').hidden && get('scanner-summary').hidden &&
             get('coverage-rows').textContent.includes('Partial check') &&
             note.getBoundingClientRect().top >= 40 && link.getBoundingClientRect().height >= 44 &&
             [link,note].every(node => node.scrollWidth <= node.clientWidth + 1));

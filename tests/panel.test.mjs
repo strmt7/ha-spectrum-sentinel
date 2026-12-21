@@ -8223,6 +8223,102 @@ test('Bluetooth groups show only current scanners and never extrapolate totals',
   assert.equal(get('ble-group').textContent,'');
 });
 
+test('Bluetooth diagnostic shortcuts follow the displayed group and clear when its evidence disappears', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const proxy = {...marker,source:'BLE scanner 17',state:'reported',scan_state:'scanning',
+    connectable:true,connection_slots:3,free_slots:2};
+  const usb = {...proxy,source:'BLE scanner 18',state:'partial',scan_state:'connecting',free_slots:0};
+  const ble = {state:'fresh',count:3,scanners:18,scanner_group:2,scanner_groups:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(proxy,usb,marker)};
+  const {root,requests,setViewer,dom} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const activity = get('ble-reported-link'), slots = get('ble-slots-link');
+  await tick();
+  assert.equal(get('ble-reporting').textContent,'Reporting in this group');
+  assert.equal(activity.getAttribute('aria-label'),'Activity reported by 2 of 2 scanners in group 2 of 2');
+  assert.equal(slots.getAttribute('aria-label'),'Connection slots reported by 2 of 2 scanners in group 2 of 2');
+  assert.ok(!slots.hidden && !activity.hidden && get('scanner-summary').hidden);
+  assert.ok(get('ble-activity-link').hidden);
+  assert.doesNotMatch(get('overview-ble').textContent,/scanning at last check/);
+  const destinations = [];
+  for (const row of get('coverage-rows').children) row.scrollIntoView = () => destinations.push(row);
+  const search = get('path-filter');
+  search.value = 'scanner 4';
+  search.dispatchEvent(new dom.window.Event('input'));
+  const before = requests.length;
+  activity.click();
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.match(destinations.at(-1).textContent,/BLE scanner 18.*Paused while connecting/);
+  assert.ok(!get('path-restore').hidden);
+  slots.click();
+  assert.match(destinations.at(-1).textContent,/BLE scanner 17.*Free slots at last check 2 of 3/);
+  assert.equal(requests.length,before);
+  slots.focus();
+  snapshot.ble = {...ble,scanner_group:1};
+  snapshot.receiver_paths = pathView(...Array.from({length:16},(_,i) =>
+    ({...proxy,source:'BLE scanner '+(i+1),scan_state:undefined,free_slots:i ? -1 : 0})),marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement,slots);
+  assert.ok(activity.hidden && !activity.hasAttribute('aria-label'));
+  assert.equal(slots.getAttribute('aria-label'),'Connection slots reported by 1 of 16 scanners in group 1 of 2');
+  snapshot.ble = {...ble,scanners:32,scanner_group:2};
+  await timers.advance(1);
+  assert.equal(slots.getAttribute('aria-label'),'Connection slots reported by 1 of 16 scanners in group 2 of 2');
+  snapshot.ble = {state:'fresh',count:3,scanners:18,scanner_identified:17,scanner_partial_group:2};
+  snapshot.receiver_paths = pathView(usb,marker);
+  await timers.advance(1);
+  assert.equal(slots.getAttribute('aria-label'),'Connection slots reported by 1 scanner in group 2 of 2');
+  assert.deepEqual([...activity.children].map(node => node.textContent),['Activity','1 of 1']);
+  assert.ok(get('scanner-summary').hidden);
+  snapshot.receiver_paths = pathView(usb,usb,marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('ble-title'));
+  assert.ok(slots.hidden && activity.hidden && get('ble-reporting').hidden);
+  snapshot.receiver_paths = pathView(usb,marker);
+  await timers.advance(1);
+  assert.equal(activity.hidden,false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(slots.hidden && activity.hidden && get('ble-reporting').hidden);
+  assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
+});
+
+test('an incomplete scanner list can open individual diagnostics without assuming a total', async t => {
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 1',scan_state:'connecting',connectable:true,
+    connection_slots:2,free_slots:1};
+  const snapshot = {...empty,ble:{state:'fresh',count:2,scanners:3},receiver_paths:pathView(row,marker)};
+  const {root,requests} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const activity = get('ble-reported-link'), slots = get('ble-slots-link');
+  assert.equal(get('ble-selection').textContent,'Scanner check incomplete');
+  assert.equal(get('ble-reporting').textContent,'Available scanner reports');
+  assert.equal(activity.textContent,'View scan activity');
+  snapshot.ble.scanners = 129;
+  get('refresh').click();
+  await tick();
+  assert.equal(activity.textContent,'View scan activity');
+  assert.equal(slots.textContent,'View connection slots');
+  assert.ok(!slots.hidden && !activity.hidden && get('scanner-summary').hidden);
+  assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
+  const before = requests.length;
+  for (const link of [activity,slots]) {
+    link.click();
+    assert.equal(root.activeElement,get('paths-table'));
+  }
+  assert.equal(requests.length,before);
+  assert.match(root.querySelector('[data-scanner-activity][data-scanner-slots]').textContent,/Paused while connecting.*1 of 2/);
+  for (const rows of [[row,row,marker],[row,marker,marker],[{...row,source:'unknown'},marker],
+    [{...row,state:'stale'},marker],[row,{...marker,state:'unsupported'}], [row]]) {
+    snapshot.receiver_paths = pathView(...rows);
+    get('refresh').click();
+    await tick();
+    assert.ok(slots.hidden && activity.hidden && get('ble-reporting').hidden);
+  }
+});
+
 test('mixed Bluetooth reporting opens only known activity and slot readings without fleet totals', async t => {
   const timers = controlTimers(t);
   const remote = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'reported',

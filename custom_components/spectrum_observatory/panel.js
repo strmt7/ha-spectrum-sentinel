@@ -1335,7 +1335,7 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: .86rem; font-weight: 600; }
-      #ble-reported-link, #ble-slots-link[data-coverage] {
+      #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
         gap: 8px; width: 100%; padding: 8px 2px; min-height: 44px; font-size: .88rem;
         border-top: 1px solid var(--line); border-radius: 0; text-decoration: none; overflow-wrap: anywhere;
@@ -3469,10 +3469,23 @@
   const scannerTx = row => selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126);
   const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
 
-  const scannerStopped = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
-    ['reported', 'no_selected'].includes(row.state) && ['not_scanning', 'connecting'].includes(row.scan_state);
+  const scannerActivity = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
+    ['reported', 'no_selected', 'partial'].includes(row.state) && scanStates.has(row.scan_state);
+  const scannerStopped = row => scannerActivity(row) && row.scan_state !== 'scanning';
 
-  function scannerGroup(fmt, ble, rows) {
+  function scannerSubset(rows) {
+    // Exactly one anonymous partial marker accompanies up to 16 named rows.
+    if (rows.length < 2 || rows.length > 17 ||
+        !rows.some(row => row.source === null && row.state === 'partial')) return;
+    const named = rows.filter(row => row.source !== null);
+    if (named.length !== rows.length - 1 ||
+        new Set(named.map(row => row.source)).size !== named.length ||
+        named.some(row => typeof row.source !== 'string' || !['reported', 'no_selected', 'partial'].includes(row.state) ||
+          !/^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source))) return;
+    return named;
+  }
+
+  function scannerGroup(fmt, ble, named) {
     const { scanners, scanner_identified: identified, scanner_partial_group: partialGroup } = ble;
     if (!boundedInt(scanners, 17, 128)) return;
     const partial = identified !== undefined || partialGroup !== undefined;
@@ -3483,12 +3496,7 @@
     const number = partial ? partialGroup : ble.scanner_group;
     if (!boundedInt(number, 1, groups) || (!partial && ble.scanner_groups !== groups)) return;
     const expected = Math.min(16, total - (number - 1) * 16);
-    const named = rows.filter(row => row.source !== null);
-    if (rows.length !== expected + 1 || named.length !== expected ||
-        !rows.some(row => row.source === null && row.state === 'partial') ||
-        new Set(named.map(row => row.source)).size !== expected ||
-        named.some(row => !['reported', 'no_selected', 'partial'].includes(row.state) ||
-          !/^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source))) return;
+    if (named.length !== expected) return;
     const label = 'Group ' + fmt.num(number) + ' of ' + fmt.num(groups);
     const count = partial
       ? 'Details available for ' + fmt.num(total) + ' of ' + fmt.num(scanners) + ' scanners'
@@ -3496,16 +3504,37 @@
     const note = partial
       ? count + '.' + (groups > 1 ? ' Showing ' + fmt.num(expected) + ' in group ' + fmt.num(number) + ' of ' + fmt.num(groups) + '.' : '')
       : label + ' · ' + count + '. The next check shows another group.';
-    return { label, count, note, partial, rotating: groups > 1 };
+    return { label, count, note, partial, rotating: groups > 1, size: named.length };
   }
 
   function scannerSummary(fmt, ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
     if (!rows.length) return {};
-    const group = scannerGroup(fmt, ble, rows);
+    const subset = scannerSubset(rows);
+    const group = subset && scannerGroup(fmt, ble, subset);
     const tx = ble.state === 'fresh' && rows.some(scannerTx);
-    if (group) return { selection: group.count, group, tx: !group.partial && tx };
+    if (group) {
+      // Only named registrations in this group supplied diagnostics. The
+      // anonymous marker describes the roster and never counts as a scanner.
+      const coverage = predicate => {
+        const reported = subset.filter(predicate).length;
+        return reported ? fmt.num(reported) + ' of ' + fmt.num(group.size) : undefined;
+      };
+      return {
+        selection: group.count, group, tx: !group.partial && tx,
+        activityCoverage: coverage(scannerActivity), slotCoverage: coverage(scannerSlots),
+      };
+    }
+    if (subset && Number.isSafeInteger(ble.scanners) && ble.scanners > 0 &&
+        [ble.scanner_group, ble.scanner_groups, ble.scanner_identified, ble.scanner_partial_group]
+          .every(value => value === undefined)) {
+      // The manager's count and roster may disagree. Offer direct links only.
+      return {
+        selection: 'Scanner check incomplete', incomplete: true,
+        hasActivity: subset.some(scannerActivity), slots: subset.some(scannerSlots),
+      };
+    }
     if (ble.state === 'partial' || rows.length !== ble.scanners ||
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: 'Scanner check incomplete' };
@@ -3514,7 +3543,7 @@
     const selection = 'Home Assistant used reports from ' + fmt.num(selected) + ' of ' + total;
     // A complete registration list can still contain different capabilities.
     // Keep individual readings reachable without inferring any missing flags.
-    const activity = rows.filter(row => scanStates.has(row.scan_state));
+    const activity = rows.filter(scannerActivity);
     const known = rows.filter(scannerSlots);
     const summary = { selection, tx, slots: known.length > 0 };
     if (activity.length && activity.length < rows.length) {
@@ -4925,17 +4954,22 @@
     $(id) { return this.shadowRoot.getElementById(id); }
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
 
-    #scannerCoverage(id, label, count, fallback = '') {
+    #scannerCoverage(id, label, count, group, fallback = '') {
       const button = this.$(id);
       button.hidden = !count && !fallback;
       if (!count) {
         button.removeAttribute('data-coverage');
         button.removeAttribute('aria-label');
         this.#text(id, fallback);
-      } else if (button.dataset.coverage !== count) {
-        button.dataset.coverage = count;
-        button.setAttribute('aria-label', label + ' reported by ' + count + ' scanners');
-        button.replaceChildren(element('span', label), element('span', count));
+      } else {
+        const reporters = group?.size === 1 ? this.#fmt.num(1) + ' scanner' : count + ' scanners';
+        const scope = group ? ' in ' + group.label.toLowerCase() : '';
+        const name = label + ' reported by ' + reporters + scope;
+        if (button.getAttribute('aria-label') !== name) button.setAttribute('aria-label', name);
+        if (button.dataset.coverage !== count) {
+          button.dataset.coverage = count;
+          button.replaceChildren(element('span', label), element('span', count));
+        }
       }
     }
     #updateArrows() {
@@ -6030,9 +6064,13 @@
       this.#text('ble-group', group?.note || '');
       this.#text('ble-group-link', group?.partial ? 'View scanner details' : 'View this group');
       this.$('ble-tx-link').hidden = !scanners.tx;
-      this.$('ble-reporting').hidden = !scanners.activityCoverage && !scanners.slotCoverage;
-      this.#scannerCoverage('ble-reported-link', 'Activity', scanners.activityCoverage);
-      this.#scannerCoverage('ble-slots-link', 'Connection slots', scanners.slotCoverage,
+      this.$('ble-reporting').hidden = scanners.incomplete ? !scanners.hasActivity && !scanners.slots
+        : !scanners.activityCoverage && !scanners.slotCoverage;
+      this.#text('ble-reporting', group ? 'Reporting in this group'
+        : scanners.incomplete ? 'Available scanner reports' : 'Scanners reporting');
+      this.#scannerCoverage('ble-reported-link', 'Activity', scanners.activityCoverage, group,
+        scanners.hasActivity ? 'View scan activity' : '');
+      this.#scannerCoverage('ble-slots-link', 'Connection slots', scanners.slotCoverage, group,
         scanners.slots ? 'View connection slots' : '');
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
@@ -7463,8 +7501,7 @@
           tr.className = 'scanner-row';
           if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
-          if (row.scope === 'ha' && row.source && ['reported', 'no_selected'].includes(row.state) &&
-              scanStates.has(row.scan_state)) tr.dataset.scannerActivity = '';
+          if (scannerActivity(row)) tr.dataset.scannerActivity = '';
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
