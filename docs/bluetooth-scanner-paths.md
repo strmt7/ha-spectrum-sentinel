@@ -240,8 +240,9 @@ advertisements while all slots are in use.
 Each adapter or proxy has its own limit. A free slot doesn't guarantee
 that the scanner can reach your device. When only some scanners report
 counts, the summary shows how many supplied them. With a complete list
-but missing connection flags, **View connection slots for 1 of 2 scanners**
-means one scanner supplied counts. You can still open that scanner's
+but missing connection flags, look under **Scanners reporting**. A count
+of **1 of 2** beside **Connection slots** means one scanner supplied
+counts. Select **Connection slots** to open that scanner's
 report. An incomplete list hides the summary and shortcut. Individual
 reports remain available.
 
@@ -320,8 +321,9 @@ if the disappearing shortcut had focus. A single check cannot establish a
 hardware fault. No action on this panel starts or restarts scanning.
 
 If every scanner is listed but only some report activity, open
-**Radio sources → Bluetooth nearby**. For example, **View activity for
-1 of 2 scanners** means one scanner reported its state. It could be
+**Radio sources → Bluetooth nearby** and select **Activity** under
+**Scanners reporting**. A count of **1 of 2** means one scanner reported
+its state. It could be
 scanning, paused while connecting or not scanning. The shortcut prefers
 a scanner that paused or stopped. Home Assistant can [receive advertisements
 without connection support](https://contributors.home-assistant.io/core/integrations/bluetooth/#connectable-and-non-connectable),

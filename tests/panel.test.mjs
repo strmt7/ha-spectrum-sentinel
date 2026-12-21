@@ -8180,8 +8180,11 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   await tick();
   const get = id => root.getElementById(id);
   const activity = get('ble-reported-link'), slots = get('ble-slots-link');
-  assert.equal(activity.textContent,'View activity for 2 of 3 scanners');
-  assert.equal(slots.textContent,'View connection slots for 2 of 3 scanners');
+  assert.ok(!get('ble-reporting').hidden);
+  assert.equal(activity.getAttribute('aria-label'),'Activity reported by 2 of 3 scanners');
+  assert.equal(slots.getAttribute('aria-label'),'Connection slots reported by 2 of 3 scanners');
+  assert.deepEqual([...activity.children].map(node => node.textContent),['Activity','2 of 3']);
+  assert.deepEqual([...slots.children].map(node => node.textContent),['Connection slots','2 of 3']);
   assert.ok(!activity.hidden && !slots.hidden && get('scanner-summary').hidden);
   assert.ok(get('ble-activity-link').hidden);
   assert.doesNotMatch(get('overview-ble').textContent,/None scanning|scanning at last check/);
@@ -8205,6 +8208,14 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   assert.ok(activity.hidden && !get('ble-activity').hidden);
   assert.equal(root.activeElement,get('ble-title'));
   assert.equal(activity.textContent,'');
+  legacy.connectable = false;
+  slots.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement,slots);
+  assert.ok(get('ble-reporting').hidden);
+  assert.equal(slots.textContent,'View connection slots');
+  assert.ok(!slots.hasAttribute('aria-label') && !slots.hasAttribute('data-coverage'));
+  delete legacy.connectable;
   delete legacy.scan_state;
   slots.focus();
   for (const extra of [{state:'partial'},{state:'stale'},{source:usb.source}]) {
@@ -8215,13 +8226,15 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   }
   snapshot.receiver_paths = pathView(remote,{...usb,scan_state:'unknown'},legacy);
   await timers.advance(1);
-  assert.equal(activity.textContent,'View activity for 1 of 3 scanners');
+  assert.equal(activity.getAttribute('aria-label'),'Activity reported by 1 of 3 scanners');
   assert.equal(root.querySelectorAll('[data-scanner-activity]').length,1);
   setViewer({id:'limited',is_admin:false});
   await tick();
   assert.ok(slots.hidden && activity.hidden);
   assert.equal(activity.textContent,'');
   assert.doesNotMatch(slots.textContent,/of 3/);
+  assert.ok(get('ble-reporting').hidden);
+  assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
 });
 
 test('Bluetooth slot counts stay with the scanner and never imply shared capacity', async t => {

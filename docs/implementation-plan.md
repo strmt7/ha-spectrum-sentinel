@@ -1454,7 +1454,9 @@ flags leave shortcuts to the individual readings that are available.
 The phone test opens a paused USB scanner by keyboard while only a
 remote scanner reports free slots. The panel test checks filter recovery,
 loss of access and the difference between a connection pause and a missing
-activity flag.
+activity flag. At 320 CSS pixels the **Scanners reporting** section puts
+each count beside its action. The accessible name spells out how many
+scanners supplied the reading.
 
 The Bluetooth chart draws a single line when every measured check has
 the same median and strongest signal. A gap stays empty. The selected

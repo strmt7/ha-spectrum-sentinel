@@ -4425,7 +4425,10 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           done(root.activeElement === activity && get('scanner-summary').hidden &&
             get('ble-activity-link').hidden && [activity,slots].every(link => {
               const box = link.getBoundingClientRect();
-              return link.innerText.includes('1 of 2 scanners') && box.height >= 44 &&
+              return get('ble-reporting').innerText === 'Scanners reporting' &&
+                link.getAttribute('aria-label').includes('reported by 1 of 2 scanners') &&
+                link.lastElementChild.innerText === '1 of 2' && box.height >= 44 &&
+                link.firstElementChild.getBoundingClientRect().right < link.lastElementChild.getBoundingClientRect().left &&
                 box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
                 link.scrollWidth <= link.clientWidth + 1;
             }));

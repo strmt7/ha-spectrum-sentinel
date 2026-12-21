@@ -1328,6 +1328,14 @@
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-reporting { margin: 14px 0 4px; font-size: .86rem; font-weight: 600; }
+      #ble-reported-link, #ble-slots-link[data-coverage] {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+        gap: 8px; width: 100%; padding: 8px 2px; min-height: 44px; font-size: .88rem;
+        border-top: 1px solid var(--line); border-radius: 0; text-decoration: none; overflow-wrap: anywhere;
+      }
+      :is(#ble-reported-link, #ble-slots-link) > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+      :is(#ble-reported-link, #ble-slots-link) > span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-adapter-queues summary, #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
@@ -1886,9 +1894,10 @@
               <div id="ble-activity" hidden></div>
               <div id="ble-connections" hidden></div>
             </dl>
+            <p id="ble-reporting" class="muted" hidden>Scanners reporting</p>
             <button type="button" id="ble-reported-link" aria-controls="paths-table" hidden></button>
-            <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View device TX power</button>
             <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
+            <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View device TX power</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">New signals (dBm)</h3>
@@ -3488,7 +3497,7 @@
     const known = rows.filter(scannerSlots);
     const summary = { selection, tx, slots: known.length > 0 };
     if (activity.length && activity.length < rows.length) {
-      summary.activityLink = 'View activity for ' + fmt.num(activity.length) + ' of ' + total;
+      summary.activityCoverage = fmt.num(activity.length) + ' of ' + fmt.num(rows.length);
     }
     if (activity.length === rows.length) {
       const scanning = rows.filter(row => row.scan_state === 'scanning').length;
@@ -3523,7 +3532,7 @@
         value: fmt.num(supported.length) + ' of ' + fmt.num(rows.length), note,
       };
     } else if (known.length) {
-      summary.slotLink = 'View connection slots for ' + fmt.num(known.length) + ' of ' + total;
+      summary.slotCoverage = fmt.num(known.length) + ' of ' + fmt.num(rows.length);
     }
     return summary;
   }
@@ -4894,6 +4903,20 @@
 
     $(id) { return this.shadowRoot.getElementById(id); }
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
+
+    #scannerCoverage(id, label, count, fallback = '') {
+      const button = this.$(id);
+      button.hidden = !count && !fallback;
+      if (!count) {
+        button.removeAttribute('data-coverage');
+        button.removeAttribute('aria-label');
+        this.#text(id, fallback);
+      } else if (button.dataset.coverage !== count) {
+        button.dataset.coverage = count;
+        button.setAttribute('aria-label', label + ' reported by ' + count + ' scanners');
+        button.replaceChildren(element('span', label), element('span', count));
+      }
+    }
     #updateArrows() {
       const rail = this.$('view-scroll');
       this.$('views-back').setAttribute('aria-disabled', String(rail.scrollLeft <= 1));
@@ -5986,10 +6009,10 @@
       this.#text('ble-group', group?.note || '');
       this.#text('ble-group-link', group?.partial ? 'View scanner details' : 'View this group');
       this.$('ble-tx-link').hidden = !scanners.tx;
-      this.$('ble-reported-link').hidden = !scanners.activityLink;
-      this.#text('ble-reported-link', scanners.activityLink || '');
-      this.$('ble-slots-link').hidden = !scanners.slots;
-      this.#text('ble-slots-link', scanners.slotLink || 'View connection slots');
+      this.$('ble-reporting').hidden = !scanners.activityCoverage && !scanners.slotCoverage;
+      this.#scannerCoverage('ble-reported-link', 'Activity', scanners.activityCoverage);
+      this.#scannerCoverage('ble-slots-link', 'Connection slots', scanners.slotCoverage,
+        scanners.slots ? 'View connection slots' : '');
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
       for (const [id, label, reading] of [
         ['ble-activity', 'Scanning at last check', scanners.activity],
