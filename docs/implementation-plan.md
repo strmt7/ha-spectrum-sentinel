@@ -1495,6 +1495,11 @@ in a [shared fieldset](https://www.w3.org/WAI/tutorials/forms/grouping/).
 Panel tests cover filtered choices, duplicate prevention, rotation and
 access changes. Hosted Chrome selects a different pair by keyboard on
 the phone layout and checks that Escape restores focus and clears the menus.
+A complete scanner list remains reviewable if the cache check stops early
+or a report lacks a source. The panel shows **Unknown** for unconfirmed
+matches and withholds selection totals. Python tests check that both cases
+retain connection counts. The phone fixture compares a UART adapter and
+a remote scanner with no free slots.
 
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that

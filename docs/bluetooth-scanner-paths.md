@@ -70,6 +70,11 @@ the review.
 from it. A scanner can be listening even when Home Assistant uses a
 different scanner’s report.
 
+**Unknown** means a report had no scanner ID or the check reached its
+limit before reading every report. You can still compare adapter settings,
+scan activity and free slots. The panel leaves out the count of scanners
+with selected reports until it can confirm the result.
+
 For example, a UART adapter can report **0 of 3** free slots while a USB
 adapter reports no count. The dash in the USB column means there’s no
 reading. Zero is also a valid transmit power in dBm. The two scanners can

@@ -4960,6 +4960,44 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-unattributed', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          get('scanner-review-open').click();
+          const table = get('scanner-review-rows').querySelector('table');
+          if (!table) return done(false);
+          const cells = Object.fromEntries([...table.tBodies[0].rows].map(row =>
+            [row.cells[0].textContent, [...row.cells].slice(1)]));
+          const values = name => cells[name]?.map(cell => cell.textContent).join('|');
+          if (values('Report chosen') !== 'Yes|Unknown' || values('Free slots') !== '—|0 of 3' ||
+              values('Scanning') !== 'Yes|Paused') return done(false);
+          const range = document.createRange();
+          range.selectNodeContents(cells['Report chosen'][1].firstChild);
+          done(range.getClientRects().length === 1 &&
+            table.getBoundingClientRect().bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Incomplete Bluetooth report attribution hid or clipped scanner diagnostics"
+        )
+    (output / "scanner-unknown-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: missing report attribution kept scanner activity and zero free slots visible"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

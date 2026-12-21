@@ -333,14 +333,14 @@
 
   const scannerTypes = new Map([['usb', 'USB'], ['uart', 'UART'], ['remote', 'Remote']]);
   const scanningAtCheck = new Map([['scanning', 'Yes'], ['not_scanning', 'No'], ['connecting', 'Paused']]);
-  const reportSelected = new Map([['reported', 'Yes'], ['no_selected', 'No']]);
+  const reportSelected = new Map([['reported', 'Yes'], ['no_selected', 'No'], ['partial', 'Unknown']]);
 
   function scannerColumn(fmt, row) {
     const values = scannerReadings(fmt, row, true);
     return {
       ...values, source: row.source, adapter: scannerTypes.get(row.scanner_type),
       status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
-      paused: row.scan_state === 'connecting',
+      uncertain: row.state === 'partial', paused: row.scan_state === 'connecting',
       connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
     };
   }
@@ -365,6 +365,7 @@
       for (const values of columns) {
         const cell = line.insertCell();
         cell.textContent = values[key] ?? '—';
+        if (key === 'status' && values.uncertain) cell.className = 'unknown-report';
         if (!values[key]) {
           missing = true;
           cell.setAttribute('aria-label', 'Unavailable');
@@ -374,6 +375,7 @@
     }
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
+    if (columns.some(column => column.uncertain)) notes.push('Unknown means the check couldn’t confirm a report.');
     if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
@@ -1327,6 +1329,7 @@
       .scanner-comparison :is(th,td) { padding: 6px 2px; vertical-align: middle; line-height: 1.25; }
       .scanner-comparison :is(th,td):not(:first-child) { text-align: center; }
       .scanner-comparison tbody td { font-weight: 500; }
+      .scanner-comparison .unknown-report { font-size: .78rem; }
       .scanner-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
       .scanner-comparison thead th { color: var(--wave); }
       .scanner-comparison th:first-child { width: 36%; }
@@ -3630,6 +3633,13 @@
     return { label, count, note, partial, rotating: groups > 1, size: named.length };
   }
 
+  function individualScannerReports(rows, review, selection) {
+    return {
+      selection, incomplete: true, review,
+      hasActivity: rows.some(scannerActivity), slots: rows.some(scannerSlots),
+    };
+  }
+
   function scannerSummary(fmt, ble, paths) {
     if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
@@ -3653,12 +3663,18 @@
       .every(value => value === undefined);
     if (ungrouped && subset && Number.isSafeInteger(ble.scanners) && ble.scanners > 0) {
       // The manager's count and roster may disagree. Offer direct links only.
-      return {
-        selection: 'Scanner check incomplete', incomplete: true, review: 'partial',
-        hasActivity: subset.some(scannerActivity), slots: subset.some(scannerSlots),
-      };
+      return individualScannerReports(subset, 'partial', 'Scanner check incomplete');
     }
-    if (ble.state === 'partial' || rows.length !== ble.scanners ||
+    // A cache read can end early or lack sources even with a complete
+    // registration list. Offer individual readings without fleet totals.
+    if (ble.state === 'partial' || rows.some(row => row.state === 'partial')) {
+      if (!ungrouped || rows.length !== ble.scanners || !validScannerNames(rows) ||
+          rows.some(row => !['reported', 'partial'].includes(row.state))) return { selection: 'Scanner check incomplete' };
+      return individualScannerReports(rows, 'list', ble.state === 'partial'
+        ? 'Only some Bluetooth reports were checked.'
+        : 'Home Assistant couldn’t match every report to a scanner.');
+    }
+    if (rows.length !== ble.scanners ||
         rows.some(row => !['reported', 'no_selected'].includes(row.state) || !row.source) ||
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: 'Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;

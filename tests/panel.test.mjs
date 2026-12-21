@@ -8223,6 +8223,53 @@ test('a stale scanner list clears both menus and moves keyboard focus out of the
   assert.equal(get('scanner-pair').querySelectorAll('option,table').length,0);
 });
 
+test('missing Bluetooth attribution preserves verified scanner settings without a negative match', async t => {
+  const timers = controlTimers(t);
+  const local = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'reported',selected_age_s:2,scanner_type:'uart',scan_state:'scanning',connectable:false};
+  const proxy = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 2',
+    state:'partial',scanner_type:'remote',scan_state:'connecting',connectable:true,
+    connection_slots:3,free_slots:0};
+  const snapshot = {...empty,ble:{state:'fresh',count:2,scanners:2},receiver_paths:pathView(local,proxy)};
+  const {root,requests} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const open = get('scanner-review-open');
+  assert.equal(open.hidden,false);
+  assert.match(get('ble-selection').textContent,/couldn’t match/);
+  assert.ok(get('scanner-summary').hidden && get('ble-activity-link').hidden);
+  assert.equal(get('ble-reported-link').textContent,'View scan activity');
+  assert.equal(get('ble-slots-link').textContent,'View connection slots');
+  const before = requests.length;
+  get('ble-slots-link').click();
+  assert.equal(root.activeElement,get('paths-table'));
+  open.click();
+  const review = get('scanner-review');
+  assert.match(review.textContent,/Report chosenYesUnknown/);
+  assert.match(review.textContent,/Free slots—0 of 3/);
+  assert.doesNotMatch(review.textContent,/Incomplete scanner list/);
+  assert.equal(requests.length,before);
+  get('scanner-review-close').click();
+  snapshot.ble = {state:'partial',scanners:2};
+  snapshot.receiver_paths = pathView(...[1,2].map(n => ({kind:'ble_scanner',scope:'ha',
+    source:'BLE scanner '+n,state:'partial',basis:'check'})));
+  await timers.advance(1);
+  assert.equal(open.hidden,false);
+  assert.doesNotMatch(get('ble-selection').textContent,/used reports/);
+  open.click();
+  assert.match(review.textContent,/Report chosenUnknownUnknown/);
+  assert.doesNotMatch(review.textContent,/Free slots|Received signal|Report age/);
+  for (const patch of [{source:'private'},{source:local.source},{state:'stale'},{scope:'relay'}]) {
+    snapshot.receiver_paths = pathView(local,{...proxy,...patch});
+    await timers.advance(1);
+    assert.ok(open.hidden && review.hidden && get('ble-slots-link').hidden);
+  }
+  snapshot.ble.state = 'fresh';
+  snapshot.receiver_paths = pathView(local,{...proxy,state:'no_selected'});
+  await timers.advance(1);
+  assert.match(get('ble-selection').textContent,/used reports from 1 of 2/);
+});
+
 test('scanner review rejects stale, ambiguous, malformed and unbounded scanner lists', async t => {
   const timers = controlTimers(t);
   const row = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected'};

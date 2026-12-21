@@ -1032,6 +1032,46 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual(path["state"], "partial")
         self.assertNotIn("selected_age_s", path)
 
+    def test_incomplete_cache_preserves_independent_adapter_diagnostics(self):
+        cache = BluetoothCache(enabled=True)
+        local = SimpleNamespace(source="local", scanning=True)
+        proxy = SimpleNamespace(
+            source="proxy",
+            scanning=False,
+            connecting_count=1,
+            connectable=True,
+            get_allocations=lambda: SimpleNamespace(slots=3, free=0),
+        )
+        records = [
+            SimpleNamespace(time=99, rssi=-57, source="local", tx_power=0),
+            SimpleNamespace(time=99, rssi=-67),
+        ]
+        for limit, state in ((2, "fresh"), (1, "partial")):
+            with (
+                self.subTest(limit=limit),
+                patch.object(observations, "MAX_BLE_RECORDS", limit),
+            ):
+                cache.record(
+                    records,
+                    scanners=2,
+                    at=1000,
+                    steady=100,
+                    scanner_inventory=[local, proxy],
+                )
+                self.assertEqual(cache.snapshot(100)["state"], state)
+                first, second = cache.scanner_paths(100)
+                self.assertEqual(
+                    (first["state"], first["scan_state"]), ("reported", "scanning")
+                )
+                self.assertNotIn("selected_dbm", first)
+                self.assertNotIn("cached_tx_dbm", first)
+                self.assertEqual(
+                    (second["state"], second["scan_state"]), ("partial", "connecting")
+                )
+                self.assertEqual(
+                    (second["free_slots"], second["connection_slots"]), (0, 3)
+                )
+
     def test_missing_optional_scanner_registry_does_not_hide_aggregate(self):
         cache = BluetoothCache(enabled=True)
         cache.record(
