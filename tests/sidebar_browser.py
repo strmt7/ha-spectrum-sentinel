@@ -564,6 +564,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       output.textContent !== root.querySelector('#ble-cursor').getAttribute('aria-valuetext') ||
       label.scrollWidth > label.clientWidth + 1 || output.scrollWidth > output.clientWidth + 1)
     return next('Duplicate or clipped single-report Bluetooth signal');
+  const previous = root.querySelector('#ble-previous');
+  const latest = root.querySelector('#ble-latest');
+  const slider = root.querySelector('#ble-cursor');
+  if (previous.hidden || previous.disabled || [previous, latest].some(button =>
+      button.scrollWidth > button.clientWidth + 1 || button.getBoundingClientRect().height < 44))
+    return next('Bluetooth change controls unavailable or clipped');
+  previous.click();
+  if (root.activeElement !== slider || slider.value !== '1' || !previous.disabled ||
+      !output.textContent.includes('Scanner coverage changed') || output.scrollWidth > output.clientWidth + 1)
+    return next('Could not inspect a scanner change');
+  latest.click();
+  if (slider.value !== '2' || latest.getBoundingClientRect().bottom + 6 > output.getBoundingClientRect().top)
+    return next('Bluetooth focus outline crowds the time readout');
   if (!status.textContent.includes('timing gap reset the one-minute count') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||
@@ -718,6 +731,13 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   if (segments('wifi') !== 3 || segments('ble') !== 1 ||
       !root.querySelector('#trend-note').textContent.includes('a source changes or starts reporting again'))
     return next('Wi-Fi history should split at a missing reading and a change of interfaces');
+  const previous = root.querySelector('#trend-previous');
+  if (previous.hidden || previous.disabled) return next('Missing Wi-Fi change button');
+  previous.click();
+  if (root.activeElement !== root.querySelector('#trend-cursor') || root.activeElement.value !== '70' ||
+      !root.querySelector('#trend-readout').textContent.includes('New Wi-Fi series'))
+    return next('Wrong Wi-Fi change selected');
+  root.querySelector('#trend-latest').click();
   const legible = row => {
     const label = row.querySelector('span').firstChild;
     const start = label.data.indexOf('Channel');
@@ -1269,7 +1289,9 @@ def check_bluetooth_history(post, width):
         requestAnimationFrame(() => {
           const box = get('ble-history').getBoundingClientRect();
           const coverage = get('ble-signal-coverage');
-          next(!coverage.hidden && coverage.textContent.includes('9 of 14 addresses') &&
+          next(get('ble-previous').hidden &&
+            get('ble-cursor').getBoundingClientRect().bottom + 6 <= get('ble-readout').getBoundingClientRect().top &&
+            !coverage.hidden && coverage.textContent.includes('9 of 14 addresses') &&
             coverage.scrollWidth <= coverage.clientWidth + 1 &&
             root.activeElement === jump && jump.textContent === 'Last reading' &&
             get('ble-readout').textContent.endsWith('No new reading') &&

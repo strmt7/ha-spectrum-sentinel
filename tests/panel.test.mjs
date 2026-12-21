@@ -1389,6 +1389,14 @@ test('Bluetooth keeps adjacent signals separate when scanner coverage changes', 
   const control = root.getElementById('ble-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
+  const previous = root.getElementById('ble-previous');
+  assert.equal(previous.disabled, true);
+  root.getElementById('ble-latest').click();
+  assert.equal(previous.hidden, false);
+  assert.equal(previous.disabled, false);
+  previous.click();
+  assert.equal(root.activeElement, control);
+  assert.equal(control.value, '1');
   const detail = root.getElementById('ble-readout').textContent;
   assert.match(detail, /-65.*-51.*Scanner coverage changed/);
   assert.equal(control.getAttribute('aria-valuetext'), detail);
@@ -1834,6 +1842,38 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
   assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(new series\).*Bluetooth addresses: 0/);
+  const previous = root.getElementById('trend-previous');
+  root.getElementById('trend-latest').click();
+  for (const index of ['2', '1']) {
+    assert.equal(previous.hidden || previous.disabled, false);
+    previous.click();
+    assert.equal(root.activeElement, control);
+    assert.equal(control.value, index);
+    assert.match(root.getElementById('trend-readout').textContent, /New Wi-Fi series/);
+  }
+  assert.equal(previous.disabled, true);
+});
+
+test('Bluetooth change navigation releases focus when the earlier comparison rolls out', async t => {
+  const { advance } = controlTimers(t);
+  const history = [-81, -62, -64].map((level, i) => ({
+    at: empty.at + (i - 2) * 10, count: 1, median_dbm: level, strongest_dbm: level,
+    scanner_changed: i === 1,
+  }));
+  const data = { ...empty, ble: live.ble, ble_signal_history: history };
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const previous = root.getElementById('ble-previous');
+  previous.focus();
+  assert.equal(root.activeElement, previous);
+  history.shift();
+  await advance(1);
+  assert.equal(root.activeElement, root.getElementById('ble-cursor'));
+  assert.ok(previous.hidden && previous.disabled);
+  history.push({ at: empty.at + 10 }, { ...history[0], at: empty.at + 20 }, { at: empty.at + 30 });
+  await advance(1);
+  assert.ok(previous.hidden && previous.disabled);
+  assert.equal(root.getElementById('ble-latest').textContent, 'Last reading');
 });
 
 test('activity cursor reads real samples and leaves gaps in each series', async t => {

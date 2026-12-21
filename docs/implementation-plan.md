@@ -1257,7 +1257,13 @@ comparison limit. No extra scan or connection is needed.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
-**Show latest** resumes live updates. Choosing a gap leaves missing values
+When an earlier change is available, **Previous change** selects the first
+reading after Wi-Fi sources or Bluetooth scanner coverage changed. Press
+Left to compare the reading just before it. The button skips missing
+readings and disappears when no earlier pair remains in the window. The
+[focus outline](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/outline-offset)
+has space above the Bluetooth readout. **Show latest** resumes live updates.
+Choosing a gap leaves missing values
 blank or marked unavailable. The [browser checks](../tests/sidebar_browser.py)
 exercise touch at 320 CSS pixels and mouse input at 1360 CSS pixels, then
 continue with the keyboard. The chart converts screen coordinates with an

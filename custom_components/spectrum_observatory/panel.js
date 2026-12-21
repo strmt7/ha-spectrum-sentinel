@@ -1044,8 +1044,15 @@
       .signal-key { border-color: var(--ble); }
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
       #ble-history input { accent-color: var(--ble); }
+      :is(#ble-history, #trend-body) .history-time { padding-top: 6px; row-gap: 6px; }
+      .history-time:has(.previous-change:not([hidden])) {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        font-size: .82rem;
+      }
+      .history-time:has(.previous-change:not([hidden])) input { grid-column: 1 / -1; width: 100%; }
+      .history-time:has(.previous-change:not([hidden])) button { padding: 2px; line-height: 1.2; overflow-wrap: anywhere; }
       #ble-readout {
-        display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .86rem;
+        display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .86rem; margin-top: 8px;
         overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em;
       }
       #ble-readout span:first-child { flex-basis: 100%; color: var(--muted); }
@@ -1492,6 +1499,7 @@
               <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
               <div id="trend-time" class="history-time">
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
+                <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
             </figure>
@@ -1743,13 +1751,14 @@
             </dl>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
-                <h3 id="ble-signal-title">Signal from new reports (dBm)</h3>
+                <h3 id="ble-signal-title">New signals (dBm)</h3>
                 <span class="legend"><span class="line-key signal-key"></span><span id="ble-line-label">Median</span></span>
                 <span class="legend" id="ble-peak-key"><span class="line-key baseline-key"></span>Strongest</span>
               </figcaption>
               <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time." aria-describedby="ble-history-note"></svg>
               <div class="history-time">
                 <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
+                <button id="ble-previous" class="previous-change" type="button" aria-label="Previous change in Bluetooth scanner coverage" hidden disabled>Previous change</button>
                 <button id="ble-latest" type="button" disabled>Show latest</button>
               </div>
               <output id="ble-readout" for="ble-cursor" aria-live="off"></output>
@@ -3114,15 +3123,16 @@
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, describe, renderValues, hasReading, fmt }) {
+    constructor({ chart, control, output, jump, previous, describe, renderValues, hasReading, fmt }) {
       this.fmt = fmt;
       this.jump = jump;
       this.hasReading = hasReading;
+      this.previous = previous;
       jump.addEventListener('click', () => {
-        if (!this.#plot || jump.disabled) return;
-        control.value = String(this.#target());
-        control.focus({ preventScroll: true });
-        this.#read(true);
+        if (this.#plot && !jump.disabled) this.#select(this.#target());
+      });
+      previous.addEventListener('click', () => {
+        if (this.#plot && !previous.disabled) this.#select(this.#previousChange());
       });
       this.renderValues = renderValues;
       this.chart = chart;
@@ -3146,9 +3156,18 @@
       for (let i = 1; i < rows.length; i++) {
         if (Math.abs(x(i) - selectedX) <= Math.abs(x(nearest) - selectedX)) nearest = i;
       }
-      control.value = String(nearest);
-      control.focus({ preventScroll: true });
+      this.#select(nearest);
+    }
+
+    #select(index) {
+      this.control.value = String(index);
+      this.control.focus({ preventScroll: true });
       this.#read(true);
+    }
+
+    #previousChange() {
+      const index = Number(this.control.value);
+      return this.#plot.changes.findLast(i => i < index);
     }
 
     clear() {
@@ -3156,6 +3175,7 @@
       this.chart.replaceChildren();
       this.output.textContent = '';
       this.renderValues?.();
+      this.previous.hidden = this.previous.disabled = true;
       this.jump.disabled = true;
       this.jump.textContent = 'Show latest';
       this.control.disabled = true;
@@ -3209,7 +3229,14 @@
       const cursor = svg('g');
       chart.append(cursor);
       if (rows.length > 1) plotTarget(chart, g);
-      this.#plot = { rows, x, y, g, cursor, series, clock };
+      // The first retained check has no earlier point to compare against.
+      const changes = [];
+      for (let i = 1; i < rows.length; i++) {
+        if (series.some(({ key, breakKey }) => breakKey && rows[i][breakKey] === true &&
+            Number.isFinite(rows[i - 1][key]) && Number.isFinite(rows[i][key]))) changes.push(i);
+      }
+      this.previous.hidden = !changes.some(i => i < rows.length - 1);
+      this.#plot = { rows, x, y, g, cursor, series, clock, changes };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
       control.value = String(previous < 0 ? rows.length - 1 : previous);
@@ -3227,13 +3254,14 @@
       if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
       const latest = index === rows.length - 1;
       const target = this.#target();
+      this.previous.disabled = this.#previousChange() === undefined;
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
       const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
       const detail = this.describe(row);
       if (this.renderValues) {
         this.renderValues(row);
-        this.output.textContent = time;
+        this.output.textContent = row.wifi_changed === true ? time + ' · New Wi-Fi series' : time;
       } else {
         this.output.replaceChildren(element('span', time), ...detail.map(value => element('span', ' ' + value)));
       }
@@ -3607,7 +3635,7 @@
       this.#activity = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
-        output: this.$('trend-readout'), jump: this.$('trend-latest'),
+        output: this.$('trend-readout'), jump: this.$('trend-latest'), previous: this.$('trend-previous'),
         describe: row => [`Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (new series)' : ''}`, `Bluetooth addresses: ${count(row.ble)}`],
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
@@ -3620,7 +3648,7 @@
       this.#signals = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
-        output: this.$('ble-readout'), jump: this.$('ble-latest'),
+        output: this.$('ble-readout'), jump: this.$('ble-latest'), previous: this.$('ble-previous'),
         hasReading: row => row.count > 0,
         describe: row => row.scanner_changed === true
           ? [...bluetoothReading(this.#fmt, row), 'Scanner coverage changed']
@@ -4186,7 +4214,7 @@
       if (this.$('ble-history').contains(focused)) {
         return this.$(this.$('ble-cursor').disabled ? 'ble-title' : 'ble-cursor');
       }
-      if (focused === this.$('trend-latest') && !this.$('trend-cursor').disabled) return this.$('trend-cursor');
+      if (this.$('trend-time').contains(focused) && !this.$('trend-cursor').disabled) return this.$('trend-cursor');
       // Keep readers beside the evidence that replaced the hidden control.
       if (this.$('wifi-hardware').contains(focused)) {
         return this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
@@ -6347,8 +6375,8 @@
       note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
       note.textContent = note.hidden ? '' : readings.length
         ? (readings.some(row => row.scanner_changed === true)
-            ? 'Signals can differ by scanner. Lines break when scanner coverage changes or a reading is missing.'
-            : 'Higher values mean stronger signals. Gaps mean no new signal reading.') +
+            ? 'Lines break when scanner coverage changes or a reading is missing.'
+            : 'Higher values mean stronger signals. Gaps mark missing readings.') +
           (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
         : 'Waiting for a new signal reading. A device can appear in the count without reporting signal strength.';
       if (!readings.length) return this.#signals.clear();

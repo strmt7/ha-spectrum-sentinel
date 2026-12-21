@@ -65,6 +65,11 @@ keeps its existing name and reports the same count.
 In **Radio sources → Bluetooth nearby**, the numbers above the chart describe
 Home Assistant's selected records from the last minute. The chart asks a
 narrower question: **How strong were the new reports since the last check?**
+Use **Previous change** to find an earlier change in scanner coverage.
+The slider lands on the first reading after the change. Press Left to
+compare it with the previous reading. The button appears only when the
+chart still has readings on both sides of an earlier change.
+
 Use the slider or its arrow keys to inspect a check time, report count,
 median and strongest signal. Move to the newest check to follow updates
 again. The chart also resumes following updates when your selected check
