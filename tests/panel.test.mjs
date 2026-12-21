@@ -2816,6 +2816,59 @@ test('a missing Wi-Fi selection never borrows another observer’s readings', as
   assert.equal(get('wifi-observer').textContent, 'relay / wifi0');
 });
 
+test('a current interface list groups siblings without an inventory and keeps relays separate', async t => {
+  const timers = controlTimers(t);
+  const iface = (name, local_phy) => ({name, local_phy, state:'waiting', inventory_matched:false, channels:[]});
+  const first = iface('wifi1',0), other = iface('wifi2',8), sibling = iface('wifi3',0);
+  const local = {id:'Home Assistant', backend:'iw', state:'waiting', interfaces:[first,other,sibling]};
+  const relay = {...local, id:'office', interfaces:[iface('wifi3',0)]};
+  const data = {...empty, wifi_sources:[local,relay], wifi_hardware:{state:'unavailable',bands:[]}};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById('wifi-' + id);
+  const select = get('select');
+  const groups = () => [...select.querySelectorAll('optgroup')].map(group => group.label);
+  assert.deepEqual(groups(),['Home Assistant · Adapter 0','Home Assistant · Adapter 8','office']);
+  assert.deepEqual([...select.options].map(row => row.value),
+    ['Home Assistant:wifi1','Home Assistant:wifi3','Home Assistant:wifi2','office:wifi3']);
+  const before = requests.length;
+  select.focus();
+  select.value = 'Home Assistant:wifi3';
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,before);
+  assert.equal(get('observer').textContent,'Home Assistant / Adapter 0 / wifi3');
+  assert.ok(get('view-phy').hidden && get('interfaces').hidden);
+  const pinned = select.selectedOptions[0];
+  await timers.advance(1);
+  assert.equal(select.selectedOptions[0],pinned);
+  sibling.local_phy = 8;
+  await timers.advance(1);
+  assert.equal(select.value,'Home Assistant:wifi3');
+  assert.equal(get('observer').textContent,'Home Assistant / Adapter 8 / wifi3');
+  assert.equal(root.activeElement,select);
+  data.wifi_hardware = {state:'reported',bands:[],antennas:[{phy:8,available_rx:1}]};
+  sibling.inventory_issue = 'incomplete_identity';
+  await timers.advance(1);
+  assert.deepEqual(groups(),['Home Assistant','office']);
+  assert.ok(get('view-phy').hidden);
+  assert.match(get('match-note').textContent,/both IDs/);
+  delete sibling.inventory_issue;
+  sibling.inventory_matched = true;
+  await timers.advance(1);
+  assert.equal(get('view-phy').textContent,'View Adapter 8');
+  assert.ok(get('match-note').hidden);
+  data.wifi_hardware = undefined;
+  data.wifi_sources = [local];
+  local.backend = 'nl80211';
+  await timers.advance(1);
+  assert.deepEqual(groups(),['Adapter 0','Adapter 8']);
+  assert.ok(get('view-phy').hidden);
+  local.state = 'stale';
+  await timers.advance(1);
+  assert.deepEqual(groups(),[]);
+  assert.doesNotMatch(get('observer').textContent,/Adapter/);
+});
+
 test('Wi-Fi choices omit a shared source only while its name is visible above the menu', async t => {
   const { poll } = controlTimers(t);
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };

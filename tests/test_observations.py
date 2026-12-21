@@ -1291,6 +1291,34 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         feed.accept(dict(local, source="relay", measured_at=100), 100)
         self.assertNotIn("local_phy", repr(feed.summary(100)))
 
+    async def test_iw_members_cover_rotation_without_exporting_private_identifiers(
+        self,
+    ):
+        listing = "".join(
+            f"phy#{i // 3}\n Interface wifi{i}\n ifindex {i}\n wdev 0x{10000 + i:x}\n"
+            for i in range(1, 7)
+        )
+        calls = []
+
+        async def run(*args):
+            calls.append(args)
+            return listing if args == ("dev",) else ""
+
+        members = set()
+        local = await read_wifi_cache(run, include_phy=True, local_members=members)
+        self.assertEqual(members, {(i, 10000 + i, i // 3) for i in range(1, 7)})
+        self.assertEqual(len(local["interfaces"]), 4)
+        self.assertEqual(len(calls), 9)
+        self.assertNotIn("10006", json.dumps(local))
+        listing += "Unnamed/non-netdev interface\n wdev 0x2716\n"
+        listing += "phy#3\n Interface extra\n ifindex 9\n"
+        await read_wifi_cache(run, include_phy=True, local_members=members)
+        self.assertEqual(members, {(i, 10000 + i, i // 3) for i in range(1, 6)})
+        relay = await read_wifi_cache(run, local_members=members)
+        self.assertFalse(members)
+        self.assertNotIn("local_phy", repr(relay))
+        self.assertNotIn("inventory_matched", repr(relay))
+
     async def test_iw_resolves_conflicts_before_the_query_limit(self):
         calls = []
         listing = "".join(

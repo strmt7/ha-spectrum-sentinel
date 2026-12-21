@@ -312,7 +312,9 @@ class Runtime:
             previous = self._local_wifi(time.monotonic())
             self.wifi_hardware.observe_interfaces(
                 members,
-                continuous=previous is not None and previous["state"] != "stale",
+                continuous=previous is not None
+                and previous["state"] != "stale"
+                and previous.get("backend") == cache.get("backend"),
             )
             cache = channel_revisions(
                 cache,
@@ -428,7 +430,7 @@ class Runtime:
         if (
             self.wifi_hardware is not None
             and self.wifi
-            and self.wifi.get("backend") == "nl80211"
+            and self.wifi.get("backend") in ("nl80211", "iw")
         ):
             rows = []
             for row in self.wifi["interfaces"]:
@@ -442,7 +444,11 @@ class Runtime:
                     )
                     row = {**row, "inventory_matched": matched}
                     if identity is not None and identity[1] is None:
-                        row["inventory_issue"] = "missing_wdev"
+                        row["inventory_issue"] = (
+                            "missing_wdev"
+                            if self.wifi["backend"] == "nl80211"
+                            else "incomplete_identity"
+                        )
                 else:
                     # Missing, conflicting and malformed PHY numbers are
                     # indistinguishable here. Never infer one from a WDEV.

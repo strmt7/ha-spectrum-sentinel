@@ -685,6 +685,7 @@ def _iw_settings(lines):
 def _iw_devices(
     text: str,
     offset: int,
+    include_phy: bool,
 ) -> tuple[
     list[
         tuple[
@@ -697,6 +698,7 @@ def _iw_devices(
     ],
     int,
     int,
+    frozenset[nl80211.InterfaceIdentity],
 ]:
     """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
@@ -750,6 +752,17 @@ def _iw_devices(
                     ambiguous.add(name)
                 devices[name][key] = value
 
+    # Resolve all claims before rotating the query window. A device outside
+    # this window can still disappear or invalidate a selected identity.
+    members = (
+        frozenset(
+            (ids["ifindex"], ids["wdev"], phys[name])
+            for name, ids in devices.items()
+            if name not in ambiguous and len(ids) == 2 and phys[name] is not None
+        )
+        if include_phy
+        else frozenset()
+    )
     selected = []
     names, following = nl80211.interface_window(phys, ambiguous, offset)
     for name in names:
@@ -764,7 +777,7 @@ def _iw_devices(
                 phys[name],
             )
         )
-    return selected, len(devices), following
+    return selected, len(devices), following, members
 
 
 def _iw_identifier(key: str, value: str) -> int | None:
@@ -850,8 +863,8 @@ async def _read_iw_cache(run, previous, window):
     except (OSError, TimeoutError):
         previous.clear()
         return _wifi_reading("unavailable", backend="iw")
-    devices, total, window.following = await asyncio.to_thread(
-        _iw_devices, text, window.offset
+    devices, total, window.following, window.members = await asyncio.to_thread(
+        _iw_devices, text, window.offset, window.include_phy
     )
     if not devices:
         previous.clear()

@@ -1231,6 +1231,11 @@ It checks that the replacement cannot inherit the previous power match.
 The same check protects both adapter shortcuts and the list of allowed
 radios, even without survey readings. If the shortcut has keyboard focus
 when it disappears, focus moves to the Wi-Fi channels heading.
+A fallback exercise follows six `iw` interfaces across the four query
+slots. Replacing a device or moving it to another adapter breaks the match.
+If no hardware list is available, the Source menu groups local interfaces
+by the adapter numbers in the current report. The phone exercise selects
+a second interface on Adapter 0 and checks its own transmit power.
 A Core exercise removes and restores the Linux wireless device ID. The
 survey stays visible and interval counters restart. The panel explains
 why the link is missing and counts unmatched interfaces across the host,

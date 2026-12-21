@@ -3234,6 +3234,36 @@
     }
   }
 
+  function localWifiCandidates(adapters) {
+    return adapters.filter(row =>
+      row.sourceId === 'Home Assistant' && row.name &&
+      ['iw', 'nl80211'].includes(row.backend) &&
+      ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
+      (boundedInt(row.local_phy, 0, 0xffffffff) || row.inventory_issue === 'unknown_phy') &&
+      adapters.filter(other => other.key === row.key).length === 1);
+  }
+
+  // A single interface listing can identify siblings even when no separate
+  // hardware inventory is available. It cannot authorize hardware shortcuts.
+  function wifiSourceChoices(observers, local, observed, missing, inventory) {
+    const grouped = !observed || observers.some(row => row.sourceId !== observed.sourceId);
+    const multiple = observers.length > 1 || missing;
+    const groups = new Map();
+    let label = observed?.label ?? '';
+    for (const row of observers) {
+      const choice = wifiChoice(row, grouped, multiple);
+      if (!inventory.ids.size && local.includes(row) && row.inventory_issue !== 'unknown_phy') {
+        const adapter = 'Adapter ' + row.local_phy;
+        if (row === observed) label = row.sourceId + ' / ' + adapter + ' / ' + row.name;
+        if (multiple) choice[2] = grouped ? row.sourceId + ' · ' + adapter : adapter;
+      }
+      const key = choice[2] || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(choice);
+    }
+    return { label, options: [...groups.values()].flat() };
+  }
+
   function wifiChoice(item, grouped, multiple) {
     if (!item.name || !multiple) {
       const suffix = item.state === 'stale' ? ' · Stale' : '';
@@ -6149,15 +6179,7 @@
       this.#text('wifi-survey-issue', issue);
     }
 
-    #wifiRadioShortcut(observed, model, {ids, units}) {
-      const local = model.adapters.filter(row => row.sourceId === 'Home Assistant' && row.name);
-      this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
-      const candidates = local.filter(row =>
-        ['iw', 'nl80211'].includes(row.backend) &&
-        ['fresh', 'waiting', 'unavailable'].includes(row.state) &&
-        (boundedInt(row.local_phy, 0, 0xffffffff) ||
-          (row.backend === 'nl80211' && row.inventory_issue === 'unknown_phy')) &&
-        model.adapters.filter(other => other.key === row.key).length === 1);
+    #wifiRadioShortcut(observed, candidates, {ids, units}) {
       // Older reports have no match field. New native reports explicitly
       // distinguish a pending or lost match from a confirmed one.
       this.#localWifiInterfaces = candidates.filter(row =>
@@ -6171,6 +6193,8 @@
       if (!linked && ids.size && candidates.includes(observed)) {
         if (observed.inventory_issue === 'unknown_phy') {
           note = 'Home Assistant couldn’t read the adapter number for this interface.';
+        } else if (observed.inventory_issue === 'incomplete_identity') {
+          note = 'The interface list didn’t include both IDs needed to confirm the adapter.';
         } else if (observed.inventory_issue === 'missing_wdev') {
           note = 'Linux didn’t report a device ID, so Home Assistant can’t match this interface to an adapter.';
         } else if (observed.inventory_matched === true && !ids.has(String(phy))) {
@@ -6251,15 +6275,14 @@
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
+      const local = localWifiCandidates(observers);
+      const {label, options} = wifiSourceChoices(observers, local, observed, missing, inventory);
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
         : partial ? partial + ' / ' + absent + ' isn’t in this update.'
         : missing ? 'Selected source unavailable'
-        : stale ? observed.label + ' · Stale' : observed?.label ?? '');
-      // Group interfaces by origin when the status cannot name one common source.
-      const grouped = !observed || observers.some(item => item.sourceId !== observed.sourceId);
-      const options = observers.map(item => wifiChoice(item, grouped, observers.length > 1 || missing));
+        : stale ? observed.label + ' · Stale' : label);
       if (missing) options.unshift(['', 'Choose a source']);
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');
@@ -6273,7 +6296,8 @@
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
-      this.#wifiRadioShortcut(observed, model, inventory);
+      this.#wifiInterfaceTotal = model.limited.get('Home Assistant');
+      this.#wifiRadioShortcut(observed, local, inventory);
       this.#wifiSettings(observed);
       this.#wifiSurvey(observed, inventory.all);
       this.#wifiTiming('wifi-airtime', observed?.airtime);

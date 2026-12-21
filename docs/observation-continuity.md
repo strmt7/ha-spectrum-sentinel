@@ -945,6 +945,13 @@ also lists bands, radios, antennas or queues for that number. The two reports re
 independently. A number can be reused after a hardware change, so it
 isn't a permanent device ID.
 
+When the separate hardware report has no adapter numbers, **Source**
+[groups related choices](https://www.w3.org/WAI/tutorials/forms/grouping/)
+by the numbers in the current local interface list. The selected interface
+shows its adapter above the menu. This works even when `iw dev` is the
+only listing available. Relays keep their source names. These groups
+never supply limits, permissions or links to a separate hardware report.
+
 The shortcut clears old filters without making a hardware request.
 It disappears for stale, ambiguous or unmatched reports. Relay reports
 omit the local number, and the receiver discards it if supplied.
@@ -1242,14 +1249,18 @@ A [virtual interface](https://wireless.docs.kernel.org/en/latest/en/users/docume
 can rotate out of that group without losing its match. A missing or
 ambiguous identity, a gap in observations or a replacement breaks the
 match. The panel receives an `inventory_matched` boolean without the
-private identifier. Native reports include it for each local adapter number,
+private identifier. Native and `iw` reports include it for each local adapter number,
 even when the driver supplies no survey. Until the match is confirmed,
 the interface stays visible without links to or from the adapter, radio
 permissions or linked power limits. A driver that omits the wireless
 device identifier cannot confirm a match. When a local interface reports
 an adapter number but omits [the wireless device ID](https://docs.kernel.org/netlink/specs/nl80211.html#wdev-u64),
 Core adds `inventory_issue: missing_wdev` so the panel can explain the
-gap. If the interface has no usable adapter number, Core reports
+gap. The `iw` fallback uses `incomplete_identity` when the listing lacks
+either the interface index or the wireless device ID. It checks all names
+before rotation, including conflicts outside the four selected rows.
+Switching readers starts a fresh comparison. If the interface has no
+usable adapter number, Core reports
 `inventory_issue: unknown_phy` instead. A missing, conflicting or malformed
 number leaves the adapter unknown even when only one adapter is listed.
 Core can still compare successive readings for a stable interface and
@@ -1259,9 +1270,9 @@ including its return, starts a new comparison.
 A single [physical adapter](https://docs.kernel.org/driver-api/80211/cfg80211.html)
 can have several interfaces. The unmatched count covers the current local
 report across all adapters. Filtering never assigns those interfaces to
-the selected adapter. Older snapshots and `iw`
-reports without this field keep their number-based shortcuts and show
-surveys and inventory separately.
+the selected adapter. Older snapshots without this field keep their
+number-based shortcuts. A rounded `iw` survey still cannot identify an
+exact frequency for a power limit.
 Reuse of all three identifiers between checks can go undetected.
 
 For a band with just one listed frequency, the panel accepts a single

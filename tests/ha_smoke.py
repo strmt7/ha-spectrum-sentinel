@@ -1651,7 +1651,24 @@ async def check_wifi_entity_expiry(hass, entry, integration):
     print("PASS: Wi-Fi entity expired local and relay counts without polling")
 
 
-async def check_iw_identity(runtime, admin, ids, integration):
+async def refresh_fixture_inventory(runtime, kernel, phys, checked):
+    """Complete an independent, synthetic adapter check between interface reads."""
+    module = sys.modules[f"custom_components.{DOMAIN}.wifi_hardware"]
+    channels = tuple(
+        kernel.PhyChannel(phy, 1, 5180000, False, tx_limit_mbm=1750) for phy in phys
+    )
+    runtime.wifi_hardware._next_due = None
+    with (
+        patch.object(module, "monotonic", return_value=checked),
+        patch.object(
+            kernel, "read_phy_inventory", return_value=kernel.PhyInventory(channels)
+        ),
+        patch.object(module.wifi_interface_flags, "read_flags", return_value=None),
+    ):
+        await runtime.wifi_hardware.async_refresh()
+
+
+async def check_iw_identity(runtime, admin, ids, integration, kernel):
     """Drive fallback identity loss and shared PHYs through the Core summary."""
     observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
     calls = []
@@ -1669,6 +1686,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 "Interface test0\n ifindex 1\n wdev 0x7\n"
                 "Interface test1\n ifindex 2\n wdev 0x100000007\n"
                 + ("Unnamed/non-netdev interface\n wdev 0x07\n" if conflict else "")
+                + "phy#0\n Interface partial\n ifindex 9\n"
             )
         _, name, kind, action = args
         assert action == "dump" and kind in ("scan", "survey")
@@ -1702,7 +1720,17 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 assert [row["local_phy"] for row in rows.values()] == (
                     [0, 0, 1, 2] if step < 8 else [0, 0, 0, 7 if step == 9 else 1]
                 )
+                if step == 6:
+                    await refresh_fixture_inventory(
+                        runtime, kernel, (0, 1, 2), time.monotonic()
+                    )
+                for name, row in rows.items():
+                    changed = step == 9 and name in {"test4", "test5"}
+                    assert row["inventory_matched"] is (step > 6 and not changed), row
                 if step == 9:
+                    print(
+                        "PASS: iw retained off-page interfaces and retired replaced adapter matches"
+                    )
                     print(
                         "PASS: local Wi-Fi interfaces kept their physical radio numbers across rotation"
                     )
@@ -1750,6 +1778,11 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 continue
             assert "interface_total" not in observer
             assert calls.count("test1") == 2
+            assert rows["test1"]["inventory_issue"] == "unknown_phy"
+            assert rows["partial"]["local_phy"] == 0
+            assert rows["partial"]["inventory_issue"] == "incomplete_identity"
+            assert rows["partial"]["inventory_matched"] is False
+            assert rows["partial"]["survey"][0]["busy_issue"] == "unknown_identity"
             assert rows["test1"]["survey"][0]["busy_pct"] == (None if step == 1 else 25)
             if conflict:
                 assert "test0" not in calls
@@ -1949,35 +1982,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             elif index not in without_phy:
                 assert "inventory_issue" not in interface
             if index in (0, 2):
-                inventory = runtime.wifi_hardware
-                hardware_module = sys.modules[
-                    f"custom_components.{DOMAIN}.wifi_hardware"
-                ]
-                inventory._next_due = None
-                with (
-                    patch.object(
-                        hardware_module,
-                        "monotonic",
-                        return_value=initial + offset + 0.5,
-                    ),
-                    patch.object(
-                        kernel,
-                        "read_phy_inventory",
-                        return_value=kernel.PhyInventory(
-                            (
-                                kernel.PhyChannel(
-                                    17, 1, 5180000, False, tx_limit_mbm=1750
-                                ),
-                            )
-                        ),
-                    ),
-                    patch.object(
-                        hardware_module.wifi_interface_flags,
-                        "read_flags",
-                        return_value=None,
-                    ),
-                ):
-                    await inventory.async_refresh()
+                await refresh_fixture_inventory(
+                    runtime, kernel, (17,), initial + offset + 0.5
+                )
                 assert (
                     runtime._local_wifi(initial + offset + 0.5)["interfaces"][1][
                         "inventory_matched"
@@ -2889,7 +2896,9 @@ async def run(config_dir):
                     )
                     if previous_refresh := runtime.refresh_task:
                         await asyncio.wait_for(previous_refresh, 9)
-                    await check_iw_identity(runtime, admin, admin_ids, integration)
+                    await check_iw_identity(
+                        runtime, admin, admin_ids, integration, kernel
+                    )
                     await check_local_channel_times(
                         runtime, admin, admin_ids, integration, kernel
                     )

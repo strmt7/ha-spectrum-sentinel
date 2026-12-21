@@ -3861,6 +3861,43 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "wifi-match-pending-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-interface-groups', true).shadowRoot;
+      const get = id => root.getElementById('wifi-' + id);
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const menu = get('select');
+          menu.focus();
+          menu.value = 'Home Assistant:wifi2';
+          menu.dispatchEvent(new Event('change'));
+          get('title').scrollIntoView({block:'start'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          const label = get('observer');
+          done(root.activeElement === menu && menu.options.length === 3 &&
+            menu.options[0].parentElement === menu.options[1].parentElement &&
+            menu.options[1].parentElement.label === 'Adapter 0' &&
+            menu.options[2].parentElement.label === 'Adapter 8' &&
+            label.innerText === 'Home Assistant / Adapter 0 / wifi2' &&
+            label.scrollWidth <= label.clientWidth + 1 &&
+            get('tx-levels').innerText.includes('14.5') && get('view-phy').hidden);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi source groups lost a sibling, focus or adapter label"
+        )
+    (output / "wifi-interface-groups-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi interfaces grouped by adapter without a hardware inventory")
     for issue, message, filename in (
         ("missingId", "Linux didn’t report a device ID", "wifi-missing-id-phone.png"),
         (
