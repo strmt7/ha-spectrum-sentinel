@@ -96,6 +96,54 @@ class PhyWireTests(unittest.TestCase):
                 nl80211.read_phy_inventory(dump=fixture.dump)
             self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
 
+    def test_band_modes_need_complete_pairs_and_stay_with_their_radio(self):
+        ht = attr(3, bytes(16)) + attr(4, bytes(2))
+        vht = attr(7, bytes(8)) + attr(8, bytes(4))
+        fixture = PhyFixture(
+            [
+                phy(4, attr(1, vht), attr(0, ht)),
+                phy(4, attr(1, ht + vht)),
+                phy(4, bands(1, (5180, False, 0)), bands(0, (2412, False, 0))),
+                phy(5, attr(1, ht), bands(1, (5180, False, 0))),
+                phy(6, attr(3, ht + vht), bands(3, (5955, False, 0))),
+            ]
+        )
+        inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+        self.assertEqual(len(fixture.calls), 2)
+        self.assertEqual(len(inventory.channels), 4)
+        self.assertEqual(inventory.roles, ())
+        self.assertEqual(
+            inventory.band_modes,
+            (
+                nl80211.BandModes(4, 0, ("ht",)),
+                nl80211.BandModes(4, 1, ("ht", "vht")),
+                nl80211.BandModes(5, 1, ("ht",)),
+            ),
+        )
+
+    def test_bad_band_modes_never_splice_fragments_or_erase_other_modes(self):
+        ht = attr(3, bytes(16)) + attr(4, bytes(2))
+        vht = attr(7, bytes(8)) + attr(8, bytes(4))
+        for fragments, expected in (
+            ([ht, attr(7, bytes(8)), attr(8, bytes(4))], ("ht",)),
+            ([ht + vht, attr(3, bytes(15)) + attr(4, bytes(2)), ht], ("vht",)),
+            ([ht + ht + vht], ("vht",)),
+            ([ht + vht + attr(8, bytes(4))], ("ht",)),
+            ([ht + attr(7, bytes(9)) + attr(8, bytes(4))], ("ht",)),
+            ([ht + attr(7, bytes(8)) + attr(8, bytes(2))], ("ht",)),
+            ([vht + attr(3, bytes(16)) + attr(4, bytes(1))], ("vht",)),
+        ):
+            with self.subTest(fragments=fragments):
+                fixture = PhyFixture(
+                    [phy(4, attr(1, block)) for block in fragments]
+                    + [phy(4, bands(1, (5180, False, 0)))]
+                )
+                inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+                self.assertEqual(len(inventory.channels), 1)
+                self.assertEqual(
+                    inventory.band_modes, (nl80211.BandModes(4, 1, expected),)
+                )
+
     def test_band_roles_remain_scoped_across_split_replies_and_partial_modes(self):
         def read(*blocks):
             fixture = PhyFixture(

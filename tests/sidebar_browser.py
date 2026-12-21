@@ -3434,7 +3434,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
           const rows = [...list.children];
           done(list.clientWidth > 0 && rows.every(row => row.scrollWidth <= row.clientWidth + 1) &&
             rows.map(row => row.textContent).join('|') ===
-            'ClientWi-Fi 6, Wi-Fi 7|Access pointWi-Fi 6|MeshWi-Fi 6|Wi-Fi Direct clientWi-Fi 6, Wi-Fi 7');
+            'No role listedWi-Fi 4, Wi-Fi 5|ClientWi-Fi 6, Wi-Fi 7|Access pointWi-Fi 6|MeshWi-Fi 6|Wi-Fi Direct clientWi-Fi 6, Wi-Fi 7');
         });
       });
     """,

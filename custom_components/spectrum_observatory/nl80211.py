@@ -45,6 +45,13 @@ WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
 BAND_FREQS, BAND_IFTYPE_DATA = 1, 9
+BAND_HT_MCS, BAND_HT_CAP = 3, 4
+BAND_VHT_MCS, BAND_VHT_CAP = 7, 8
+# nl80211 sends each capability word alongside its packed MCS set.
+BAND_MODE_FIELDS = {
+    "ht": {BAND_HT_MCS: 16, BAND_HT_CAP: 2},
+    "vht": {BAND_VHT_MCS: 8, BAND_VHT_CAP: 4},
+}
 IFTYPE_LIST, HE_MAC, HE_PHY, HE_MCS = 1, 2, 3, 4
 EHT_MAC, EHT_PHY, EHT_MCS, UHR_MAC, UHR_PHY = 8, 9, 10, 12, 13
 IFTYPE_AP, IFTYPE_P2P_GO = 3, 9
@@ -1003,6 +1010,12 @@ class EdmgCapability(NamedTuple):
     bw_config: int
 
 
+class BandModes(NamedTuple):
+    phy: int
+    band: int
+    modes: tuple[str, ...]
+
+
 class RoleCapability(NamedTuple):
     phy: int
     band: int
@@ -1015,6 +1028,7 @@ class PhyInventory(NamedTuple):
     antennas: tuple[AntennaCounts, ...] = ()
     edmg: tuple[EdmgCapability, ...] = ()
     roles: tuple[RoleCapability, ...] = ()
+    band_modes: tuple[BandModes, ...] = ()
 
 
 def _antenna_counts(phy, masks):
@@ -1119,7 +1133,7 @@ def _role_modes(raw):
     return tuple((WIFI_ROLES[i], result[i]) for i in sorted(result) if result[i])
 
 
-def _band_frequencies(phy, band, attrs, edmg, role_reports):
+def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
     """Collect band metadata even when frequency rows arrive separately."""
     frequencies = b""
     fields = {}
@@ -1134,9 +1148,26 @@ def _band_frequencies(phy, band, attrs, edmg, role_reports):
                 modes = ()
             if role_reports.setdefault((phy, band), modes) != modes:
                 role_reports[phy, band] = ()
+        elif band in (0, 1) and key in (
+            BAND_HT_MCS,
+            BAND_HT_CAP,
+            BAND_VHT_MCS,
+            BAND_VHT_CAP,
+        ):
+            fields[key] = raw if key not in fields else None
         elif band == BAND_60GHZ and key in (BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG):
             fields[key] = raw if key not in fields else None
-    if fields:
+    if fields and band in (0, 1):
+        # A missing mode in another fragment is fine. Never combine partial
+        # pairs, or recover a malformed report from a later duplicate.
+        reports = band_reports.setdefault((phy, band), {})
+        for mode, sizes in BAND_MODE_FIELDS.items():
+            if fields.keys() & sizes.keys():
+                valid = all(
+                    len(fields.get(key) or b"") == size for key, size in sizes.items()
+                )
+                reports[mode] = reports.get(mode, True) and valid
+    elif fields:
         # The kernel emits the pair together. Never splice unrelated fragments.
         mask = _scalar(fields, BAND_EDMG_CHANNELS, _U8)
         config = _scalar(fields, BAND_EDMG_BW_CONFIG, _U8)
@@ -1160,6 +1191,7 @@ def _phy_inventory(messages):
     radios = {}
     edmg = {}
     role_reports = {}
+    band_reports = {}
     # The kernel tags every split fragment with the global radio list
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
@@ -1169,7 +1201,9 @@ def _phy_inventory(messages):
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
         for band, attrs in _attr_items(band_data):
-            frequencies = _band_frequencies(phy, band, attrs, edmg, role_reports)
+            frequencies = _band_frequencies(
+                phy, band, attrs, edmg, role_reports, band_reports
+            )
             for _, raw in _attr_items(frequencies):
                 info, metadata = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
@@ -1211,6 +1245,13 @@ def _phy_inventory(messages):
             RoleCapability(phy, band, role, modes)
             for (phy, band), entries in sorted(role_reports.items())
             for role, modes in entries
+        ),
+        tuple(
+            BandModes(
+                phy, band, tuple(mode for mode in BAND_MODE_FIELDS if flags.get(mode))
+            )
+            for (phy, band), flags in sorted(band_reports.items())
+            if any(flags.values())
         ),
     )
 

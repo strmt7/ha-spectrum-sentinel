@@ -2012,10 +2012,17 @@
   const wifiModes = [['he', 'Wi-Fi 6'], ['eht', 'Wi-Fi 7'], ['uhr', 'UHR']];
 
   function appendWifiModes(item, band) {
-    const roles = band.modes_by_role;
-    if (!roles || !['2.4 GHz', '4.9 GHz', '5 GHz', '6 GHz'].includes(band.band)) return;
+    if (!['2.4 GHz', '4.9 GHz', '5 GHz', '6 GHz'].includes(band.band)) return;
+    const roles = band.modes_by_role ?? {};
+    const general = band.band_modes;
     const list = element('dl', '');
     list.className = 'wifi-modes';
+    if (band.band !== '6 GHz' && Array.isArray(general) && general.length > 0 && general.length <= 2) {
+      const names = [];
+      if (general.includes('ht')) names.push('Wi-Fi 4');
+      if (general.includes('vht')) names.push('Wi-Fi 5');
+      if (names.length === general.length) list.append(driverMetric('No role listed', names));
+    }
     for (const [role, label] of wifiRoles) {
       const modes = roles[role];
       if (!Array.isArray(modes) || !modes.length || modes.length > wifiModes.length ||
@@ -2024,8 +2031,8 @@
       if (names.length === modes.length) list.append(driverMetric(label, names));
     }
     if (list.childElementCount) {
-      item.append(element('h5', 'Wi-Fi modes by role'),
-        element('small', 'The driver lists these options for this band. Your connection may use a different mode.'), list);
+      item.append(element('h5', 'Wi-Fi modes'),
+        element('small', 'Your driver reports these modes for this band. Your connection may use a different mode.'), list);
     }
   }
 

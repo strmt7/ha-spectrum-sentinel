@@ -796,6 +796,16 @@ an access point. The table shows what the driver reports for each role.
 It can't tell you which mode your connection uses or whether two roles
 can run together. Older drivers may omit the table entirely.
 
+**No role listed** means the driver reported a mode for the band without
+saying which roles can use it. This lets you check older adapters that have
+no client or access point rows. Wi-Fi 4 (802.11n) and Wi-Fi 5 (802.11ac)
+appear here only when Linux supplies the corresponding HT or VHT fields.
+
+The optional `band_modes` list uses `ht` and `vht`. Linux sends each
+[capability word and rate map together](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L2346-L2366).
+An incomplete pair hides just that mode. The reader never combines halves
+from different messages or infers earlier modes from newer ones.
+
 The optional `modes_by_role` map contains mode names for a single physical
 radio and band. It uses `he` for Wi-Fi 6, `eht` for Wi-Fi 7 and `uhr` for
 ultra-high reliability. The reader keeps separate entries for client,

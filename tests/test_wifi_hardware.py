@@ -73,7 +73,11 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         )
         role = wifi_hardware.nl80211.RoleCapability
         caps = (role(0, 1, "ap", ("he",)), role(0, 3, "client", ("he", "eht")))
-        self.phy.side_effect = [PhyInventory(rows, roles=caps), PhyInventory(rows)]
+        general = (wifi_hardware.nl80211.BandModes(0, 1, ("ht", "vht")),)
+        self.phy.side_effect = [
+            PhyInventory(rows, roles=caps, band_modes=general),
+            PhyInventory(rows),
+        ]
         for index, expected in enumerate(
             ([None, {"ap": ["he"]}, {"client": ["he", "eht"]}, None], [None] * 4)
         ):
@@ -82,6 +86,10 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             snapshot = self.inventory.snapshot(self.now)
             self.assertEqual(
                 [band.get("modes_by_role") for band in snapshot["bands"]], expected
+            )
+            self.assertEqual(
+                [band.get("band_modes") for band in snapshot["bands"]],
+                [None, ["ht", "vht"], None, None] if index == 0 else [None] * 4,
             )
         self.assertEqual(self.phy.call_count, 2)
 

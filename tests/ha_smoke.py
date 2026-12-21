@@ -2306,6 +2306,10 @@ async def run(config_dir):
                                     ),
                                     kernel.RoleCapability(0, 1, "ap", ("he",)),
                                 ),
+                                (
+                                    kernel.BandModes(0, 0, ("ht",)),
+                                    kernel.BandModes(0, 1, ("ht", "vht")),
+                                ),
                             ),
                         ) as query,
                         patch.object(
@@ -2422,6 +2426,10 @@ async def run(config_dir):
                         None,
                         None,
                     ]
+                    assert [
+                        row.get("band_modes")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [["ht"], ["ht", "vht"], None, None, None]
                     print("PASS: Wi-Fi modes stayed with the matching band and role")
                     print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")

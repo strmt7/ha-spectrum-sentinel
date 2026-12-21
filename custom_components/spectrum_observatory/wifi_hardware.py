@@ -62,6 +62,7 @@ class BandSummary(TypedDict):
     restrictions: NotRequired[dict[str, int]]
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
+    band_modes: NotRequired[list[str]]
     modes_by_role: NotRequired[dict[str, list[str]]]
 
 
@@ -129,20 +130,23 @@ def _summarize(
     channels: tuple[nl80211.PhyChannel, ...],
     edmg: tuple[nl80211.EdmgCapability, ...] = (),
     roles: tuple[nl80211.RoleCapability, ...] = (),
+    band_modes: tuple[nl80211.BandModes, ...] = (),
 ) -> list[BandSummary]:
     # A center can occur under multiple driver band IDs. Check the original
     # band association before the merge selects a representative ID.
     capabilities = {entry.phy: entry for entry in edmg}
     original_bands = set()
+    general = {(m.phy, m.band): m.modes for m in band_modes}
     role_modes = {}
     for entry in roles:
         role_modes.setdefault((entry.phy, entry.band), {})[entry.role] = list(
             entry.modes
         )
+    mode_keys = general.keys() | role_modes.keys()
     centers = {}
     for channel in channels:
         key = (channel.phy, channel.frequency_khz)
-        if channel.phy in capabilities or (channel.phy, channel.band) in role_modes:
+        if channel.phy in capabilities or (channel.phy, channel.band) in mode_keys:
             original_bands.add(
                 (channel.phy, _band_label(channel.frequency_khz), channel.band)
             )
@@ -187,9 +191,11 @@ def _summarize(
             cap = capabilities[phy]
             row["edmg"] = {"channel_mask": cap.channel_mask, "bw_config": cap.bw_config}
         band_id = {"2.4 GHz": 0, "4.9 GHz": 1, "5 GHz": 1, "6 GHz": 3}.get(label)
-        modes = role_modes.get((phy, band_id))
-        if modes and (phy, label, band_id) in original_bands:
-            row["modes_by_role"] = modes
+        if (phy, label, band_id) in original_bands:
+            if band_options := general.get((phy, band_id)):
+                row["band_modes"] = list(band_options)
+            if modes := role_modes.get((phy, band_id)):
+                row["modes_by_role"] = modes
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
         if restrictions:
@@ -296,7 +302,12 @@ class WifiHardware:
         )
         self._next_due = started + PHY_REFRESH_S
         bands = (
-            _summarize(inventory.channels, inventory.edmg, inventory.roles)
+            _summarize(
+                inventory.channels,
+                inventory.edmg,
+                inventory.roles,
+                inventory.band_modes,
+            )
             if inventory is not None
             else []
         )

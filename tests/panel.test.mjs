@@ -4007,10 +4007,24 @@ test('local radio modes are scoped to a role, hide bad rows and expire with inve
     await tick();
   };
   assert.equal(view(), null);
+  band.band_modes = ['vht', 'ht'];
+  await refresh(undefined);
+  assert.equal(view().textContent, 'No role listedWi-Fi 4, Wi-Fi 5');
+  for (const bad of [[], ['ht', 'ht'], ['he'], ['ht', 'fake'], 'ht']) {
+    band.band_modes = bad;
+    await refresh({ap: ['he']});
+    assert.equal(view().textContent, 'Access pointWi-Fi 6');
+  }
+  band.band_modes = ['ht'];
+  band.band = '6 GHz';
+  await refresh(undefined);
+  assert.equal(view(), null);
+  band.band = '5 GHz';
   const modes = {ap: ['he'], client: ['he','eht'], mesh: ['he','eht','uhr'], unknown: ['he']};
   await refresh(modes);
   assert.deepEqual([...view().children].map(el => el.textContent),
-    ['ClientWi-Fi 6, Wi-Fi 7','Access pointWi-Fi 6','MeshWi-Fi 6, Wi-Fi 7, UHR']);
+    ['No role listedWi-Fi 4','ClientWi-Fi 6, Wi-Fi 7','Access pointWi-Fi 6','MeshWi-Fi 6, Wi-Fi 7, UHR']);
+  delete band.band_modes;
   for (const invalid of [null, [], ['eht'], ['he','he'], ['fake'], 'he']) {
     await refresh({client: invalid, ap: ['he']});
     assert.equal(view().textContent, 'Access pointWi-Fi 6');
