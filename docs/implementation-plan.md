@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Reading a stream table during refresh.** The panel keeps open tables
+with the same radio, band and mode when another radio changes or the
+driver lists radios in a different order. DOM tests cover conflicting
+identities and removal. The 320 CSS pixel browser exercise checks focus,
+visibility and updated counts after a new report.
+
 **Wi-Fi 4 and 5 spatial streams.** [The band view](observation-continuity.md#wi-fi-4-and-5-spatial-streams)
 shows separate receive and send limits without requiring a role report.
 Tests cover the 80 Wi-Fi 4 receive bits, 256 transmit parameter values,

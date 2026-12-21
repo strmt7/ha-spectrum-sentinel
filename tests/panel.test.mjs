@@ -4120,9 +4120,64 @@ test('Wi-Fi 6 stream limits preserve focus on refresh and clear on adapter remov
   band.he_streams.client[80].rx = 4;
   await refresh();
   assert.equal(rows()[0][1], '4');
+  assert.equal(root.activeElement === summary, true);
+  assert.ok(view().open);
   hardware.bands = [];
   await refresh();
   assert.equal(view(), null);
+});
+
+test('stream tables stay with a unique radio, band and generation across changing polls', async t => {
+  const band = { phy: 2, band:'5 GHz', low_khz:5180000, high_khz:5825000,
+    reported:24, disabled:0, no_ir:0, radar_required:0,
+    modes_by_role:{client:['he','eht']}, he_streams:{client:{80:{rx:1,tx:1}}},
+    eht_streams:{client:{80:{rx:2,tx:2}}} };
+  const other = { ...band, phy:7 };
+  const six = { ...band, band:'6 GHz', low_khz:5955000, high_khz:7115000 };
+  const hardware = { state:'reported', bands:[band,other,six], checked_at:empty.at };
+  const { root, setViewer } = mount(t, () => ({ ...empty, wifi_hardware:hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const items = () => [...root.querySelectorAll('#wifi-hardware-rows > li')];
+  const refresh = async bands => {
+    hardware.bands = bands;
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  const original = items()[0];
+  const [he,eht] = original.querySelectorAll('details');
+  const summary = eht.querySelector('summary');
+  he.open = true;
+  summary.focus();
+  summary.click();
+  other.disabled = 3;
+  await refresh([band, other, six]);
+  assert.ok(original === items()[0] && root.activeElement === summary && he.open && eht.open);
+  await refresh([six,other,band]);
+  assert.ok(items()[2] === original && root.activeElement === summary);
+  assert.equal(root.querySelectorAll('#wifi-hardware-rows details[open]').length, 2);
+  const updated = {...band, he_streams:undefined, eht_streams:{client:{80:{rx:4,tx:1}}}};
+  await refresh([updated,six,other]);
+  assert.ok(root.activeElement === summary && eht.open && !he.isConnected);
+  assert.equal(eht.querySelector('tbody tr').textContent, 'ClientUp to 80 MHz41');
+  await refresh([updated,{...updated},other]);
+  assert.equal(root.querySelectorAll('#wifi-hardware-rows details[open]').length, 0);
+  assert.equal(root.activeElement?.id, 'wifi-hardware-title');
+  await refresh([updated]);
+  assert.equal(root.querySelectorAll('#wifi-hardware-rows details[open]').length, 0);
+  const last = items()[0].querySelector('summary');
+  last.focus();
+  last.click();
+  await refresh([]);
+  assert.equal(root.activeElement?.id, 'wifi-hardware-title');
+  await refresh([updated]);
+  const returned = items()[0].querySelector('details');
+  assert.equal(returned.open, false);
+  returned.open = true;
+  setViewer({id:'another-admin',is_admin:true});
+  await tick();
+  assert.equal(returned.isConnected, false);
+  assert.equal(items()[0].querySelector('details').open, false);
 });
 
 test('60 GHz radio capabilities keep single blocks separate from paired widths and live settings', async t => {

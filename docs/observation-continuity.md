@@ -788,6 +788,14 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Reading stream counts during a refresh
+
+You can leave a stream table open while the counts update. If another
+adapter appears or the list changes order, the table stays with its
+radio and band. When a table disappears, keyboard focus moves to the
+radio heading. The panel closes tables for missing or duplicate radio
+and band pairs. It never uses the position in the list to match a radio.
+
 ### Wi-Fi 4 and 5 spatial streams
 
 Open **Radio sources** and expand **Streams by mode** under a

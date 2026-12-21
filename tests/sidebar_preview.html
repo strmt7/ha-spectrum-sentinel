@@ -410,6 +410,16 @@
             modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
         ] };
       }
+      if (mode === 'wifi-stream-refresh') {
+        const band = { phy: 3, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
+          reported: 24, disabled: 4, no_ir: 8, radar_required: 12,
+          modes_by_role: {client: ['he', 'eht']}, he_streams: {client: {80: {rx: 2, tx: 1}}},
+          eht_streams: {client: {80: {rx: scenario.step === 'changed' ? 4 : 2, tx: 1}}} };
+        const other = { ...band, phy: 8, disabled: scenario.step ? 3 : 4 };
+        const bands = scenario.step === 'removed' ? [other]
+          : scenario.step === 'reorder' ? [other, band] : [band, other];
+        scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands};
+      }
       if (mode === 'wifi-band-streams') {
         scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [
           {phy: 1, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,

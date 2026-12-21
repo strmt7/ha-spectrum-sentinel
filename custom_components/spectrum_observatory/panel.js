@@ -2034,6 +2034,7 @@
     if (!rows.length) return;
     const details = element('details', '');
     const table = element('table', '');
+    details.dataset.streams = generation ?? 'band';
     const title = generation ? generation + ' spatial streams' : 'Streams by mode';
     table.setAttribute('aria-label', `${title}, ${band.band}, Radio ${band.phy}`);
     const head = table.createTHead().insertRow();
@@ -2201,6 +2202,48 @@
   const inventoryKey = row => singleCenter(row) ? JSON.stringify([row.band, row.low_khz]) : row.band;
   const inventoryBand = (fmt, row) => singleCenter(row)
     ? row.band + ' · ' + fmt.mhz(row.low_khz * 1000) : row.band;
+
+  function streamControlVisible(control, table) {
+    const rect = control.getBoundingClientRect();
+    const bounds = table.getBoundingClientRect();
+    return rect.height > 0 && rect.top >= Math.max(0, bounds.top) &&
+      rect.bottom <= Math.min(control.ownerDocument.documentElement.clientHeight, bounds.bottom);
+  }
+
+  function uniqueBandKeys(bands) {
+    const keys = bands.map(row => boundedInt(row.phy, 0, 0xffffffff) && typeof row.band === 'string'
+      ? JSON.stringify([row.phy, inventoryKey(row)]) : null);
+    const seen = new Set(), duplicates = new Set();
+    for (const key of keys) {
+      if (seen.has(key)) duplicates.add(key);
+      seen.add(key);
+    }
+    return keys.map(key => duplicates.has(key) ? null : key);
+  }
+
+  function retainStreamControls(previous, item) {
+    const controls = new Map([...previous.querySelectorAll('details[data-streams]')]
+      .map(details => [details.dataset.streams, details]));
+    for (const next of item.querySelectorAll('details[data-streams]')) {
+      const current = controls.get(next.dataset.streams);
+      if (!current) continue;
+      const table = current.querySelector('table');
+      const updated = next.querySelector('table');
+      if (!table.isEqualNode(updated)) table.replaceWith(updated);
+      next.replaceWith(current);
+    }
+  }
+
+  function orderBandRows(list, items) {
+    const keep = new Set(items);
+    for (const child of [...list.children]) if (!keep.has(child)) child.remove();
+    items.forEach((item, index) => {
+      const before = list.children[index] ?? null;
+      if (before === item) return;
+      if (item.parentNode === list && list.moveBefore) list.moveBefore(item, before);
+      else list.insertBefore(item, before);
+    });
+  }
 
   function inventoryOptions(fmt, rows) {
     const names = new Map(rows.map(row => [inventoryKey(row), inventoryBand(fmt, row)]));
@@ -3823,7 +3866,7 @@
     #wifiSelection = '';
     #channelIndex = [];
     #wifiBand = '';
-    #wifiRowsKey;
+    #wifiRows = new Map();
     #risesKey;
     #evidenceViewer;
     #exportState;
@@ -4217,7 +4260,7 @@
       this.#evidenceViewer = viewer;
       this.#hass = value;
       const formatChanged = this.#fmt.configure(value);
-      if (changed || formatChanged) this.#wifiRowsKey = undefined;
+      if (changed || formatChanged) this.#wifiRows.clear();
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
@@ -4483,6 +4526,8 @@
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
+      const streamFocus = hadVisibleFocus && this.$('wifi-hardware-rows').contains(focused);
+      const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
         ? focused.closest('[role="tabpanel"]') : null;
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
@@ -4566,6 +4611,16 @@
       this.#rises(data, online, sources);
       this.#draw();
       const current = this.shadowRoot.activeElement;
+      if (streamFocus && (!current || current === focused) && online) {
+        const target = focused.isConnected ? focused
+          : this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
+        if (!target.closest('[hidden]')) {
+          if (current !== target) target.focus({ preventScroll: true });
+          if (streamVisible && (target !== focused || !streamControlVisible(target, this.$('wifi-hardware-table')))) {
+            target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+          }
+        }
+      }
       if (meshPage && !current) {
         const same = Array.from(meshPage.querySelectorAll('.mesh-action'))
           .find(link => link.dataset.families === focused.dataset.families && !link.closest('[hidden]'));
@@ -5756,12 +5811,18 @@
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
-      // Preserve keyboard focus and open stream tables between identical polls.
-      const rowsKey = JSON.stringify([compare, bands]);
-      if (rowsKey === this.#wifiRowsKey) return;
-      let hasLimits = false;
-      let missingCount = false;
-      this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
+      const keys = uniqueBandKeys(bands);
+      const next = new Map();
+      const rows = bands.map((band, index) => {
+        const key = keys[index];
+        const previous = this.#wifiRows.get(key);
+        const signature = JSON.stringify([compare, band]);
+        if (previous?.signature === signature) {
+          next.set(key, previous);
+          return previous;
+        }
+        let hasLimits = false;
+        let missingCount = false;
         const item = element('li', '');
         const low = this.#fmt.mhz(band.low_khz * 1000);
         const high = this.#fmt.mhz(band.high_khz * 1000);
@@ -5789,12 +5850,17 @@
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);
-        return item;
-      }));
-      this.$('wifi-count-missing').hidden = !missingCount;
+        if (previous) retainStreamControls(previous.item, item);
+        const row = { item, signature, missingCount, hasLimits };
+        if (key) next.set(key, row);
+        return row;
+      });
+      orderBandRows(this.$('wifi-hardware-rows'), rows.map(row => row.item));
+      this.#wifiRows = next;
+      const hasLimits = rows.some(row => row.hasLimits);
+      this.$('wifi-count-missing').hidden = !rows.some(row => row.missingCount);
       this.$('wifi-limit-guide').hidden = !hasLimits;
       this.$('wifi-band-guide').hidden = !compare && !hasLimits;
-      this.#wifiRowsKey = rowsKey;
     }
 
     #radio(reports, fresh, primary) {

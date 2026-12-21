@@ -3542,6 +3542,53 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     if not result:
         raise AssertionError("Wi-Fi 7 stream limits mixed with Wi-Fi 6 or clipped")
     (output / "wifi-eht-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('wifi-stream-refresh', true, scenario).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        root.getElementById('go-sources').click();
+        await frame();
+        const list = root.getElementById('wifi-hardware-rows');
+        const details = list.querySelectorAll('details')[1];
+        const control = details.querySelector('summary');
+        control.click();
+        control.focus();
+        control.scrollIntoView({block:'center', behavior:'instant'});
+        for (const step of ['other', 'reorder', 'changed', 'removed']) {
+          scenario.step = step;
+          root.getElementById('refresh').click();
+          await frame();
+          await frame();
+          if (step === 'removed') {
+            if (root.activeElement?.id !== 'wifi-hardware-title' || list.querySelector('details[open]'))
+              throw Error('Removed radio kept focus or transferred open state');
+            break;
+          }
+          const rect = control.getBoundingClientRect();
+          if (root.activeElement !== control || !details.open || rect.top < 40 || rect.bottom > innerHeight ||
+              !list.children[step === 'reorder' ? 1 : 0].contains(control) ||
+              list.querySelectorAll('details[open]').length !== 1)
+            throw Error('Stream focus or location lost at ' + step);
+          if (step === 'changed' && details.querySelector('tbody td').textContent !== '4')
+            throw Error('Old stream count after refresh');
+        }
+        return 'ok';
+      })().then(done, error => done(error.message));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print(
+        "PASS: stream focus followed the radio through updates, reordering and removal"
+    )
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)
