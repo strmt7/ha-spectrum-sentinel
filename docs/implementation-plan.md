@@ -167,7 +167,9 @@ Do not use the private Node test package's version as the release number.
    compares the count and both endpoints with an independent calculation
    at 640 times. Core checks that a replacement report can clear the range.
    Hosted Chrome checks a single value without RSSI and a range with no
-   matching scanner shortcut.
+   matching scanner shortcut. The mobile layout keeps **View TX report**
+   short enough for the 320-pixel reset view. Its accessible name specifies
+   that the report describes a Bluetooth device.
    The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)
    publishes expiry independently of Wi-Fi and the next cache read.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA

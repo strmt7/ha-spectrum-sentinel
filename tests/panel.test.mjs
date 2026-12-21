@@ -8050,6 +8050,8 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   get('ble-count-link').click();
   const link = get('ble-tx-link');
   assert.equal(link.hidden,false);
+  assert.equal(link.textContent, 'View TX report');
+  assert.equal(link.getAttribute('aria-label'), 'View TX report for a Bluetooth device');
   const search = get('path-filter');
   search.value = 'scanner 17';
   search.dispatchEvent(new dom.window.Event('input'));

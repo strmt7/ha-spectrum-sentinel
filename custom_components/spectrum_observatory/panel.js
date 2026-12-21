@@ -1906,7 +1906,7 @@
             <dl id="ble-tx-summary" class="numeric" hidden>
               <div><dt>Device transmit power</dt><dd id="ble-tx-value"></dd><dd id="ble-tx-note" class="muted"></dd></div>
             </dl>
-            <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View TX in scanner reports</button>
+            <button type="button" id="ble-tx-link" aria-controls="paths-table" aria-label="View TX report for a Bluetooth device" hidden>View TX report</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">New signals (dBm)</h3>
@@ -8054,7 +8054,7 @@
         (!readings.length && missingBluetoothStrength(this.#data.ble));
       note.textContent = note.hidden ? '' : readings.length
         ? (readings.some(row => row.scanner_changed === true)
-            ? 'Lines break when scanner coverage changes or a reading is missing.'
+            ? 'Gaps mark missing readings or scanner coverage changes.'
             : 'Higher values mean stronger signals. Gaps mark missing readings.') +
           (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
         : 'Waiting for a new signal reading.';

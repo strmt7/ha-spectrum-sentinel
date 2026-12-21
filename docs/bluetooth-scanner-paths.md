@@ -299,8 +299,7 @@ A scanner can hear an advertisement without measuring its strength.
 
 The summary works even if Home Assistant can't list the scanners or
 several devices reported at the same time. To check a specific scanner,
-choose **View TX in scanner reports** to find a report
-with a saved value. If your search hides every match, the panel clears it
+choose **View TX report**. If your search hides every match, the panel clears it
 temporarily. Use **Restore previous filter** to return to your search. The link
 disappears when the displayed group has no such report. A complete scanner
 list can supply power readings even when only one group is on screen.
