@@ -654,6 +654,7 @@ continue. No additional device request is needed.
 separates 802.11ay channel numbers, single-block widths and paired
 blocks from operating settings. Synthetic Linux, Core and phone tests
 cover split reports and all 12 width configurations across the suite.
+The phone check keeps each pair together at 320 CSS pixels.
 Physical 60 GHz validation remains open.
 
 **Sub-1 GHz Wi-Fi.** [The channel view](observation-continuity.md#sub-1-ghz-wi-fi)

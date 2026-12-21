@@ -4014,6 +4014,8 @@ test('60 GHz radio capabilities keep single blocks separate from paired widths a
     const expected = ['1, 3, 6', widths[(config - 4) % 4]];
     if (config >= 8) expected.push(config >= 12 ? '2 × 2.16 GHz, 2 × 4.32 GHz' : '2 × 2.16 GHz');
     assert.deepEqual(readings, expected);
+    assert.deepEqual([...view().querySelectorAll('dd span')].map(e => e.textContent),
+      config >= 8 ? expected[2].split(', ') : []);
     assert.ok(root.querySelector('#wifi-tx').hidden);
   }
   for (const [mask, config] of [[0, 5], [64, 5], [1, 3], [1, 16], [true, 5], [3, 5.5]]) {

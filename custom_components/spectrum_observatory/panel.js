@@ -1221,6 +1221,7 @@
       #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
+      #wifi-hardware-rows .edmg dd span { display: inline-block; max-width: 100%; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
@@ -2021,10 +2022,10 @@
       driverMetric('Single block', widths.map(n => fmt.fine(n)).join(', ') + ' GHz'));
     if (config >= 8) {
       const pairs = config >= 12 ? [2.16, 4.32] : [2.16];
-      list.append(driverMetric('Two blocks', pairs.map(n => '2 × ' + fmt.fine(n) + ' GHz').join(', ')));
+      list.append(driverMetric('Two blocks', pairs.map(n => '2 × ' + fmt.fine(n) + ' GHz')));
     }
     item.append(element('h5', '802.11ay (EDMG)'),
-      element('small', 'The driver lists these options even when some channels are disabled. They don’t show the current connection.'), list);
+      element('small', 'These are the radio’s capabilities. The list can include disabled channels.'), list);
   }
 
   function appendRadarChecks(item, fmt, band) {
@@ -2087,7 +2088,13 @@
   }
   function driverMetric(label, value, coverage) {
     const pair = element('div', '');
-    const reading = element('dd', value);
+    const reading = element('dd', '');
+    if (Array.isArray(value)) {
+      value.forEach((option, index) => {
+        if (index) reading.append(', ');
+        reading.append(element('span', option));
+      });
+    } else reading.textContent = value;
     if (coverage) reading.append(element('small', coverage));
     pair.append(element('dt', label), reading);
     return pair;

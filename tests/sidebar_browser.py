@@ -3401,7 +3401,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
           const list = root.querySelector('#wifi-hardware-rows .edmg');
           if (!list) return done(false);
           list.scrollIntoView({block:'center', behavior:'instant'});
-          done(list.clientWidth > 0 && [...list.children].every(row => row.scrollWidth <= row.clientWidth + 1) &&
+          const pairs = [...list.querySelectorAll('dd span')];
+          const intact = pairs.length === 2 && pairs.every(pair => {
+            const range = document.createRange();
+            range.selectNodeContents(pair);
+            return range.getClientRects().length === 1 && pair.scrollWidth <= pair.clientWidth + 1;
+          });
+          done(intact && list.clientWidth > 0 && [...list.children].every(row => row.scrollWidth <= row.clientWidth + 1) &&
             [...list.querySelectorAll('dd')].map(e => e.textContent).join('|') ===
             '1, 2, 3, 4, 5, 6|2.16, 4.32, 6.48, 8.64 GHz|2 × 2.16 GHz, 2 × 4.32 GHz');
         });
