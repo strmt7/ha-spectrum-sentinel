@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
+narrows the band chart, stream tables, limits and antenna counts together.
+The chart keeps its original scale. DOM tests cover radio zero, antenna-only
+reports, removal, account changes and Overview shortcuts. The phone exercise
+uses the keyboard to switch between two radios while a band is selected.
+
 **Reading a stream table during refresh.** The panel keeps open tables
 with the same radio, band and mode when another radio changes or the
 driver lists radios in a different order. DOM tests cover conflicting

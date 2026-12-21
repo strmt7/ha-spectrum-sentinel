@@ -788,6 +788,23 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Filter by radio
+
+Open **Radio sources** and choose a **Radio** to see its frequencies,
+stream counts, power limits and antennas together. The selector appears
+when Home Assistant has reports for at least two local Wi-Fi radios.
+A radio can appear with antenna counts alone. Its number comes from
+the Linux driver and may change after a restart.
+
+Choose **All radios** and **Compare by band** to compare adapters.
+The bars use the same scale as Overview. Shared frequency counts still
+include other radios when you narrow the list. Selecting a band from
+Overview restores **All radios** for that comparison.
+
+If the selected radio disappears, the panel returns to **All radios**.
+It won't select that number again automatically. The filters use the
+current report and never trigger a scan or change a radio setting.
+
 ### Reading stream counts during a refresh
 
 You can leave a stream table open while the counts update. If another

@@ -1158,7 +1158,9 @@
       #wifi-channel-bars p { margin: 0 0 6px; font-weight: 650; }
       #wifi-channel-bars dl + p { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
       #wifi-channel-bars dd { margin: 0; text-align: end; }
-      #wifi-band-control { margin-top: 12px; }
+      #wifi-inventory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+      #wifi-inventory-filters .control { flex: 1 1 10rem; margin-top: 10px; }
+      #wifi-inventory-filters select { width: 100%; text-overflow: ellipsis; }
       #ble-title, #wifi-hardware-title { scroll-margin-block-start: 4rem; }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
@@ -1740,7 +1742,11 @@
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
             <p id="wifi-hardware-status" class="muted subtle"></p>
-            <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
+            <div id="wifi-inventory-filters">
+              <label id="wifi-phy-control" class="control" hidden>Radio<select id="wifi-phy-filter" aria-describedby="wifi-phy-status"></select></label>
+              <label id="wifi-band-control" class="control" hidden>Compare by band<select id="wifi-band-filter" aria-describedby="wifi-band-summary"></select></label>
+            </div>
+            <p id="wifi-phy-status" class="muted subtle" role="status" hidden></p>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
                 <span id="wifi-band-key"></span></figcaption>
@@ -3865,6 +3871,8 @@
     #sweepGap = 0;
     #wifiSelection = '';
     #channelIndex = [];
+    #wifiPhy = '';
+    #removedPhy = '';
     #wifiBand = '';
     #wifiRows = new Map();
     #risesKey;
@@ -4069,12 +4077,20 @@
       this.$('overview-wifi-bars').addEventListener('click', event => {
         const button = event.target.closest('button[data-band]');
         if (!button || !this.#data?.wifi_hardware) return;
+        this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = button.dataset.band;
         this.#wifiBands(this.#data.wifi_hardware);
         this.#inspectSource('wifi-hardware-title');
       });
+      this.$('wifi-phy-filter').addEventListener('change', event => {
+        if (!this.#data?.wifi_hardware) return;
+        this.#removedPhy = '';
+        this.#wifiPhy = event.target.value;
+        this.#wifiBands(this.#data.wifi_hardware);
+      });
       this.$('wifi-band-filter').addEventListener('change', event => {
         if (!this.#data?.wifi_hardware) return;
+        this.#removedPhy = '';
         this.#wifiBand = event.target.value;
         this.#wifiBands(this.#data.wifi_hardware);
       });
@@ -4254,6 +4270,7 @@
         this.#sweepBand = '';
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
+        this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
         this.#lastSource = undefined;
       }
@@ -5773,6 +5790,39 @@
       this.$('wifi-hardware').hidden = !hardware;
       const antennas = antennaRows(this.#fmt, hardware);
       this.#text('wifi-hardware-title', antennas.length ? 'Local Wi-Fi radios' : 'Local Wi-Fi bands');
+      const bands = inventoryRows(hardware);
+      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#wifiBands(hardware, bands, antennas);
+    }
+
+    #filterWifiRadio(all, antennaData) {
+      // Antenna-only radios are valid choices. Never identify an adapter by row position.
+      const ids = new Set(antennaData.map(([id]) => id));
+      for (const band of all) {
+        if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
+      }
+      if (!ids.size || ids.has(this.#removedPhy)) this.#removedPhy = '';
+      if (this.#wifiPhy && !ids.has(this.#wifiPhy) && ids.size) {
+        this.#removedPhy = this.#wifiPhy;
+        this.#wifiBand = '';
+      }
+      if (ids.size < 2 || !ids.has(this.#wifiPhy)) this.#wifiPhy = '';
+      const radios = [...ids].sort((a, b) => Number(a) - Number(b)).map(id => [id, 'Radio ' + id]);
+      this.$('wifi-phy-control').hidden = ids.size < 2;
+      this.#select(this.$('wifi-phy-filter'), [['', 'All radios'], ...radios], this.#wifiPhy);
+      const selected = this.#wifiPhy ? all.filter(row => row.phy === Number(this.#wifiPhy)) : all;
+      const antennas = this.#wifiPhy ? antennaData.filter(([id]) => id === this.#wifiPhy) : antennaData;
+      let note = '';
+      if (this.#removedPhy) note = `Radio ${this.#removedPhy} is no longer listed. Showing all radios.`;
+      else if (this.#wifiPhy && !selected.length) note = `Radio ${this.#wifiPhy} reports antennas only.`;
+      else if (this.#wifiPhy && !antennas.length && antennaData.length) note = `Radio ${this.#wifiPhy} didn’t report antenna counts.`;
+      this.#text('wifi-phy-status', note);
+      this.$('wifi-phy-status').hidden = !note;
+      this.#wifiAntennas(antennas);
+      return selected;
+    }
+
+    #wifiAntennas(antennas) {
       const antennaTable = this.$('wifi-antennas');
       antennaTable.hidden = !antennas.length;
       antennaTable.tabIndex = antennas.length > 3 ? 0 : -1;
@@ -5781,17 +5831,15 @@
         tr.append(...values.map(value => element('td', value)));
         return tr;
       }));
-      const bands = inventoryRows(hardware);
-      this.#text('wifi-hardware-status', bands.length || antennas.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
-      this.#wifiBands(hardware, bands);
     }
 
-    #wifiBands(hardware, all = inventoryRows(hardware)) {
-      const names = inventoryOptions(this.#fmt, all);
+    #wifiBands(hardware, all = inventoryRows(hardware), antennaData = antennaRows(this.#fmt, hardware)) {
+      const selected = this.#filterWifiRadio(all, antennaData);
+      const names = inventoryOptions(this.#fmt, selected);
       if (!names.has(this.#wifiBand)) this.#wifiBand = '';
       this.$('wifi-band-control').hidden = !names.size;
       this.#select(this.$('wifi-band-filter'), [['', 'All bands'], ...names], this.#wifiBand);
-      const bands = this.#wifiBand ? all.filter(row => inventoryKey(row) === this.#wifiBand) : all;
+      const bands = this.#wifiBand ? selected.filter(row => inventoryKey(row) === this.#wifiBand) : selected;
       const table = this.$('wifi-hardware-table');
       table.hidden = !bands.length;
       this.$('wifi-band-help').hidden = !bands.length;
@@ -5805,7 +5853,8 @@
       this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
         filtered: Boolean(this.#wifiBand),
       }));
-      const title = `${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
+      const scope = this.#wifiPhy ? 'Radio ' + this.#wifiPhy + ' · ' : '';
+      const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
       const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)

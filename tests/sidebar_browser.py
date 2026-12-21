@@ -3642,6 +3642,61 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     (output / "wifi-comparison-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )
+    post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      root.getElementById('wifi-phy-filter').focus();
+    """,
+            "args": [],
+        },
+    )
+    press_key(post, "\ue015")  # First radio, numbered zero.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const filter = get('wifi-phy-filter');
+      const bars = [...get('wifi-band-bars').querySelectorAll('meter')];
+      get('wifi-inventory-filters').scrollIntoView({block:'center',behavior:'instant'});
+      return root.activeElement === filter && filter.value === '0' &&
+        get('wifi-band-filter').value === '2.4 GHz' && bars.length === 1 &&
+        bars[0].value === 13 && bars[0].max === 24 &&
+        get('wifi-hardware-rows').children.length === 1 &&
+        get('wifi-antenna-rows').rows.length === 1 &&
+        [filter,get('wifi-band-filter')].every(el => {
+          const box = el.getBoundingClientRect();
+          return box.height > 0 && box.left >= 0 && box.right <= innerWidth;
+        }) && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Radio and band selection lost scope, scale or keyboard focus"
+        )
+    (output / "wifi-radio-filter-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue015")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return get('wifi-phy-filter').value === '8' && get('wifi-band-control').hidden &&
+        get('wifi-band-bars').querySelector('meter').value === 11 &&
+        get('wifi-antennas').hidden && get('wifi-antenna-rows').rows.length === 0;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Antenna counts crossed radios")
+    print("PASS: keyboard radio filter kept antenna and frequency reports together")
     check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
