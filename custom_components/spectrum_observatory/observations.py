@@ -681,6 +681,7 @@ def _ble_reading(state, scanners, count=None, values=None):
         "state": state,
         "count": count,
         "scanners": scanners,
+        **({"signal_count": len(values)} if values is not None else {}),
         **_signal_stats(values),
     }
 
@@ -739,6 +740,7 @@ class _Expiry:
 
     seen: float
     count: int
+    signal_count: int
     median_dbm: float | None
     strongest_dbm: float | None
 
@@ -763,7 +765,7 @@ def _expiry_schedule(groups):
                     upper[0] if len(upper) > len(lower) else (upper[0] - lower[0]) / 2
                 )
                 middle = round(middle, 2)
-            schedule.append(_Expiry(seen, count, middle, peak))
+            schedule.append(_Expiry(seen, count, len(lower) + len(upper), middle, peak))
             if seen == times[0]:
                 break  # The initial aggregate already includes the oldest batch.
         batch = groups.get(seen, ())
@@ -804,13 +806,21 @@ def _summarize_bluetooth(
         if index >= MAX_BLE_RECORDS:
             # Keep positive evidence already seen, not a truncated total or RSSI.
             return _ble_reading("partial", scanners), latest, True, []
-        seen, rssi = getattr(info, "time", None), getattr(info, "rssi", None)
+        seen = getattr(info, "time", None)
         if not (
             isinstance(seen, (int, float))
             and not isinstance(seen, bool)
             and now - BLE_AGE_S <= seen <= now
             and (boundary is None or seen > boundary)
-            and isinstance(rssi, (int, float))
+        ):
+            continue
+        # A selected discovery can outlive the backend that supplied its RSSI.
+        try:
+            rssi = getattr(info, "rssi", None)
+        except _SCANNER_ERRORS:
+            rssi = None
+        if rssi is not None and not (
+            isinstance(rssi, (int, float))
             and not isinstance(rssi, bool)
             and -127 <= rssi <= 20
         ):
@@ -1223,6 +1233,7 @@ class BluetoothCache:
                     **self._report,
                     "state": "fresh" if window.count else "waiting",
                     "count": window.count,
+                    "signal_count": window.signal_count,
                     "median_dbm": window.median_dbm,
                     "strongest_dbm": window.strongest_dbm,
                 }

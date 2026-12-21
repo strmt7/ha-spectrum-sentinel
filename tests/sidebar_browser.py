@@ -1268,7 +1268,10 @@ def check_bluetooth_history(post, width):
         get('ble-history').scrollIntoView({block:'center', behavior:'instant'});
         requestAnimationFrame(() => {
           const box = get('ble-history').getBoundingClientRect();
-          next(root.activeElement === jump && jump.textContent === 'Last reading' &&
+          const coverage = get('ble-signal-coverage');
+          next(!coverage.hidden && coverage.textContent.includes('9 of 14 addresses') &&
+            coverage.scrollWidth <= coverage.clientWidth + 1 &&
+            root.activeElement === jump && jump.textContent === 'Last reading' &&
             get('ble-readout').textContent.endsWith('No new reading') &&
             get('ble-cursor').clientWidth > 60 && jump.clientHeight >= 42 &&
             box.top >= 40 && box.bottom <= innerHeight &&
@@ -3144,6 +3147,9 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError(result)
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
+    (output / "bluetooth-coverage-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     check_midnight_history(post, 320)
     check_receiver_warning(post, 320)
     check_sensor_list(post, 320)

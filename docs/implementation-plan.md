@@ -1240,6 +1240,12 @@ Distinct series keep their [solid and dashed keys](https://www.w3.org/WAI/WCAG22
 The readout follows [ONS chart text guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text)
 and gives a shared value once.
 
+[Bluetooth nearby](bluetooth-scanner-paths.md) shows how many addresses
+supplied usable signal readings. Core tests retain the address sensor
+when RSSI disappears. The dense expiry test checks both totals, the
+median and the strongest signal at 640 points. Hosted Chrome checks
+partial coverage at phone and desktop widths.
+
 The Bluetooth chart separates readings when different scanners supply
 the new signals. The Core test replaces a registered proxy while two
 addresses remain visible. The signal tests cover alias reuse, reordered

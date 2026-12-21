@@ -510,7 +510,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         assert [
             row.get("scanner_changed", False) for row in cached["ble_signal_history"]
         ] == [False, True, False]
-        assert cached["ble"]["count"] == 1
+        assert cached["ble"]["count"] == cached["ble"]["signal_count"] == 1
         assert all(
             value not in json.dumps(cached)
             for value in (origin, "private-left", "private-right")
@@ -524,6 +524,23 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         print(
             "PASS: cache-only Bluetooth handoff retained signal and kept the scanner list unavailable"
         )
+        del fixture.rssi
+        fixture.time = time.monotonic()
+        await refresh()
+        missing_signal = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert (
+            missing_signal["ble"]["count"] == 1 and hass.states.get(sensor).state == "1"
+        )
+        assert missing_signal["ble"]["signal_count"] == 0
+        assert missing_signal["ble"]["median_dbm"] is None
+        assert missing_signal["ble"]["strongest_dbm"] is None
+        assert set(missing_signal["ble_signal_history"][-1]) == {"at"}
+        assert cache_reads == ["discovery", "count"] * 5
+        assert origin not in json.dumps(missing_signal)
+        print(
+            "PASS: missing Bluetooth RSSI preserved the address sensor without drawing a signal"
+        )
+        fixture.rssi = -63
     runtime.ble.clear()
     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()

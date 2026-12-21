@@ -277,6 +277,7 @@ class SignalHistoryTests(unittest.TestCase):
                 signals = [v for v in current if v not in (0, -127)]
                 actual = self.cache.snapshot(now)
                 self.assertEqual(actual["count"], len(current))
+                self.assertEqual(actual["signal_count"], len(signals))
                 self.assertEqual(actual["median_dbm"], round(median(signals), 2))
                 self.assertEqual(actual["strongest_dbm"], max(signals))
         self.assertEqual(self.cache.signal_history(139.99), history)
@@ -358,6 +359,46 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertEqual(
             self.check(120, [info(111, -126), info(119, 20)])[-1]["count"], 2
         )
+
+    def test_absent_rssi_keeps_a_discovery_and_expires_independently(self):
+        class Removed:
+            time = 109
+            source = "private-scanner"
+            tx_power = -6
+
+            @property
+            def rssi(self):
+                raise OSError("receiver removed")
+
+        self.check(100, [])
+        records = [
+            SimpleNamespace(time=59, source="private-scanner"),
+            info(60, -55),
+            info(108, None),
+            Removed(),
+        ]
+        self.cache.record(
+            records,
+            scanners=1,
+            at=1110,
+            steady=110,
+            scanner_inventory=[SimpleNamespace(source="private-scanner")],
+        )
+        for now, count, signals in [
+            (110, 4, 1),
+            (119, 4, 1),
+            (119.01, 3, 1),
+            (120.01, 2, 0),
+        ]:
+            row = self.cache.snapshot(now)
+            self.assertEqual(row["count"], count)
+            self.assertEqual(row["signal_count"], signals)
+            self.assertEqual(row["median_dbm"], -55 if signals else None)
+        self.assertEqual(self.cache.signal_history(110), [{"at": 1110}])
+        [scanner] = self.cache.scanner_paths(110)
+        self.assertNotIn("selected_dbm", scanner)
+        self.assertEqual(scanner["cached_tx_dbm"], -6)
+        self.assertNotIn("signal_count", self.cache.snapshot(150))
 
     def test_partial_or_failed_checks_never_supply_false_peaks(self):
         self.check(100, [])

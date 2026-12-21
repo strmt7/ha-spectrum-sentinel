@@ -128,6 +128,7 @@ class ObservationsTests(unittest.TestCase):
                 "state": "fresh",
                 "count": 2,
                 "scanners": 2,
+                "signal_count": 2,
                 "median_dbm": -50.0,
                 "strongest_dbm": -40,
             },

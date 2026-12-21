@@ -198,6 +198,7 @@
       });
     }
     if (mode === 'ble-gap') {
+      data.ble = { ...overview.ble, signal_count: 9 };
       data.ble_signal_history = [
         { at: now - 30, count: 2, median_dbm: -70, strongest_dbm: -61 },
         { at: now - 20, count: 1, median_dbm: -63, strongest_dbm: -63 },

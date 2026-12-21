@@ -1640,6 +1640,31 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   }
 });
 
+test('Bluetooth separates the number of addresses from usable signal readings', async t => {
+  const snapshot = { ...empty, ble: { ...live.ble, signal_count: 2 } };
+  const { root } = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const note = get('ble-signal-coverage');
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /2 of 4 addresses/);
+  assert.equal(get('ble-count').textContent, '4');
+  assert.equal(get('ble-signal').getAttribute('aria-describedby'), 'ble-history-note');
+  snapshot.ble = { ...live.ble, signal_count: 0, median_dbm: null };
+  get('refresh').click();
+  await tick();
+  assert.equal(get('ble-median').parentElement.hidden, true);
+  assert.equal(get('ble-count').textContent, '4');
+  assert.match(note.textContent, /No signal strength/);
+  for (const signal_count of [undefined, 4, 5, -1, 1.5, true]) {
+    snapshot.ble = { ...live.ble, signal_count };
+    get('refresh').click();
+    await tick();
+    assert.equal(note.hidden, true);
+    assert.equal(note.textContent, '');
+  }
+});
+
 test('a retained Bluetooth count or gap-only window never draws a signal', async t => {
   const data = { ...empty, ble: live.ble, ble_signal_history: [{ at: empty.at }] };
   const { root } = mount(t, () => data);

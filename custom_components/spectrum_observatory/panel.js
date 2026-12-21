@@ -1736,6 +1736,7 @@
               <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
               <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
             </dl>
+            <p class="muted capture-note" id="ble-signal-coverage" hidden></p>
             <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
               <div id="ble-activity" hidden></div>
               <div id="ble-connections" hidden></div>
@@ -1746,7 +1747,7 @@
                 <span class="legend"><span class="line-key signal-key"></span><span id="ble-line-label">Median</span></span>
                 <span class="legend" id="ble-peak-key"><span class="line-key baseline-key"></span>Strongest</span>
               </figcaption>
-              <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time. Gaps mean no new reading."></svg>
+              <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time." aria-describedby="ble-history-note"></svg>
               <div class="history-time">
                 <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="ble-latest" type="button" disabled>Show latest</button>
@@ -6330,6 +6331,12 @@
         visible ||= present;
       }
       this.$('ble-stats').hidden = !visible;
+      const coverage = this.$('ble-signal-coverage');
+      const partial = current && boundedInt(ble.count, 1, 2048) && boundedInt(ble.signal_count, 0, ble.count - 1);
+      coverage.hidden = !partial;
+      coverage.textContent = !partial ? '' : ble.signal_count === 0
+        ? 'No signal strength was reported.'
+        : 'Signal strength was available for ' + this.#fmt.num(ble.signal_count) + ' of ' + this.#fmt.num(ble.count) + ' addresses.';
     }
 
     #bluetoothHistory() {

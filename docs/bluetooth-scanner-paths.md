@@ -81,6 +81,20 @@ making another chart point. We exclude `-127` and `0` from signal statistics
 because scanner software can report missing strength this way.[2] Those
 records still count as discoveries. No address is needed for the chart.
 
+If Home Assistant saw 14 addresses and only nine had signal strength,
+**Bluetooth nearby** shows both numbers. The median and strongest values
+use those nine readings. The address count still includes all 14. These
+counts cover the same time window and can change between checks as
+older reports expire. The chart below uses only new readings.
+
+[BlueZ marks RSSI as optional](https://bluez.readthedocs.io/en/latest/device-api/).
+The integration reads the [Home Assistant discovery cache](https://contributors.home-assistant.io/core/integrations/bluetooth/).
+A current record with absent, null or temporarily unreadable RSSI still
+counts. A malformed or out-of-range value rejects that record. The
+snapshot's `ble.signal_count` counts usable signal values on complete
+checks. Older snapshots can omit it. The panel only shows the extra
+explanation when the address count exceeds the number of usable values.
+
 - Normal checks are ten seconds apart. A check with no new usable reading,
   or an interval longer than 20 seconds, leaves a gap. A gap does not mean
   zero signal or that a device stopped transmitting.
