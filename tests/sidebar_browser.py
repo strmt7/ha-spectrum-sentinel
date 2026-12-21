@@ -3278,6 +3278,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!fits(link) || !link.textContent.includes('studio / Radio 2')) return done('Missing transmit shortcut');
   link.click();
   await frame();
+  const picker = get('wifi-select');
+  const selected = picker.selectedOptions[0];
+  const context = document.createElement('canvas').getContext('2d');
+  context.font = getComputedStyle(picker).font;
+  if (selected.parentElement.label !== 'studio' || selected.text !== 'Radio 2 · TX power' ||
+      context.measureText(selected.text).width + 48 > picker.clientWidth)
+    return done('Transmit power label clipped or missing source');
   const box = get('wifi-tx');
   box.scrollIntoView({block:'center', behavior:'instant'});
   await frame();

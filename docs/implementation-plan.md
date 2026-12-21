@@ -654,7 +654,9 @@ continue. No additional device request is needed.
 use the existing Linux interface listing. The synthetic native, iw, relay,
 Core and browser checks cover separate multi-link settings, unavailable
 scan results and the distinction between driver settings and measured power.
-Physical output remains unverified.
+Physical output remains unverified. When several hosts report Wi-Fi,
+the picker [groups interfaces by source](https://www.w3.org/WAI/WCAG22/Techniques/html/H85.html).
+The selected host and interface remain visible above the picker.
 
 **Shared Wi-Fi hardware.** [Interface selection](observation-continuity.md#sharing-the-four-interface-limit)
 now prioritizes distinct driver-reported devices. A six-interface fixture

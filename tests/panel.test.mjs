@@ -2264,7 +2264,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   link.click();
   assert.equal(root.activeElement.id, 'wifi-title');
   assert.equal(select.value, 'Home Assistant:radio-2');
-  assert.equal([...select.options].filter(o => o.text.includes('Access point list unavailable')).length, 2);
+  assert.equal([...select.options].filter(o => o.getAttribute('aria-description')?.includes('Access point list unavailable')).length, 2);
   assert.match(get('wifi-empty').textContent, /couldn’t read the saved Wi-Fi results/);
   assert.match(get('wifi-survey').textContent, /-89/);
   get('tab-overview').click();
@@ -2285,7 +2285,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   assert.equal(link.hidden, true);
   assert.equal(link.dataset.observer, '');
   assert.equal(root.activeElement.id, 'go-sources');
-  assert.equal([...select.options].some(o => o.text.includes('Access point list unavailable')), false);
+  assert.equal([...select.options].some(o => o.title.includes('Access point list unavailable')), false);
   relay.state = 'unavailable';
   await refresh();
   assert.equal(link.hidden, false);
@@ -2734,11 +2734,18 @@ test('Wi-Fi choices omit a shared source only while its name is visible above th
   select.dispatchEvent(new dom.window.Event('change'));
   select.focus();
   await refresh([combined, { ...local, id: 'relay' }]);
-  assert.deepEqual(choices(), ['wifi0 · Home Assistant', 'wifi1 · Home Assistant · Radio timing', 'wifi0 · relay']);
+  assert.deepEqual(choices(), ['wifi0 · Channels', 'wifi1 · Timing', 'wifi0 · Channels']);
+  assert.deepEqual([...select.querySelectorAll('optgroup')].map(group => group.label), ['Home Assistant', 'relay']);
+  assert.deepEqual([...select.options].map(option => option.parentElement.label), ['Home Assistant', 'Home Assistant', 'relay']);
+  const pinned = select.selectedOptions[0];
+  await refresh([combined, { ...local, id: 'relay' }]);
+  assert.equal(select.selectedOptions[0], pinned);
   assert.equal(select.value, 'Home Assistant:wifi1');
   assert.equal(root.activeElement, select);
   await refresh([{ ...local, interfaces: [channel, { ...channel, name: 'wifi2' }] }]);
-  assert.deepEqual(choices(), ['Choose a source', 'wifi0 · Home Assistant', 'wifi2 · Home Assistant']);
+  assert.deepEqual(choices(), ['Choose a source', 'wifi0 · Channels', 'wifi2 · Channels']);
+  assert.equal(select.options[0].parentElement, select);
+  assert.equal(select.options[1].parentElement.label, 'Home Assistant');
   await refresh([combined]);
   assert.equal(select.value, 'Home Assistant:wifi1');
   assert.equal(root.getElementById('wifi-observer').textContent, 'Home Assistant / wifi1');
@@ -2877,7 +2884,8 @@ test('a secondary radio remains reachable beside cached channels and retires its
   link.click();
   assert.equal(root.activeElement.id, 'wifi-title');
   assert.equal(get('wifi-select').value, 'relay:radio-2');
-  assert.match(get('wifi-select').selectedOptions[0].text, /Radio timing/);
+  assert.equal(get('wifi-select').selectedOptions[0].text, 'radio-2 · Timing');
+  assert.equal(get('wifi-select').selectedOptions[0].parentElement.label, 'relay');
   assert.equal(get('wifi-radio-bars').querySelector('meter').value, 120);
   get('tab-overview').click();
   assert.match(get('overview-wifi-plot').textContent, /wifi0/);
@@ -2892,7 +2900,7 @@ test('a secondary radio remains reachable beside cached channels and retires its
   assert.equal(link.hidden, true);
   assert.equal(link.dataset.observer, '');
   assert.equal(root.activeElement.id, 'go-sources');
-  assert.doesNotMatch(get('wifi-select').textContent, /Radio timing/);
+  assert.doesNotMatch(get('wifi-select').textContent, /timing/i);
 });
 
 test('whole-radio intervals stay independent of frequency, busy time and power', async t => {

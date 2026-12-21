@@ -799,6 +799,7 @@
         font-size: .9rem; font-weight: 620; text-decoration: none; text-align: center;
       }
       select { text-align: start; }
+      #wifi-select { text-overflow: ellipsis; }
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
@@ -2310,16 +2311,10 @@
     }
   }
 
-  function wifiChoice(item, sharedSource, multiple) {
-    if (!sharedSource) {
-      return [
-        item.option ?? item.label,
-        item.state === 'stale' && 'Stale',
-        multiple && item.txLevels.length && 'TX power',
-        multiple && item.airtime && 'Airtime',
-        multiple && item.radioTiming && 'Radio timing',
-        item.option && item.state === 'unavailable' && 'Access point list unavailable',
-      ].filter(Boolean).join(' · ');
+  function wifiChoice(item, grouped, multiple) {
+    if (!item.name || !multiple) {
+      const suffix = item.state === 'stale' ? ' · Stale' : '';
+      return [item.key, (item.option ?? item.label) + suffix];
     }
     // A missing access point list can coexist with useful measurements.
     // Show one useful distinction here and the full status in the details.
@@ -2331,7 +2326,14 @@
       : item.noiseLabel ? 'Noise'
       : item.txLevels.length ? 'TX power'
       : item.state === 'unavailable' ? 'No list' : '';
-    return reading ? item.name + ' · ' + reading : item.name;
+    const label = reading ? item.name + ' · ' + reading : item.name;
+    const detail = [
+      item.state === 'unavailable' && 'Access point list unavailable',
+      item.txLevels.length && reading !== 'TX power' && 'TX power',
+      item.airtime && reading !== 'Airtime' && 'Airtime',
+      item.radioTiming && reading !== 'Timing' && 'Radio timing',
+    ].filter(Boolean).join(' · ');
+    return [item.key, label, grouped ? item.sourceId : '', detail];
   }
 
   function wifiInspection({ adapters, primary, limited }, selection) {
@@ -4150,14 +4152,30 @@
     }
 
     #select(select, rows, selected) {
-      const matches = select.options.length === rows.length && rows.every(([id, label], i) => select.options[i].value === id && select.options[i].text === label);
+      const matches = select.options.length === rows.length && rows.every(([id, label, group, detail], i) => {
+        const option = select.options[i];
+        return option.value === id && option.text === label && option.title === (detail || '') &&
+          (option.parentElement === select ? '' : option.parentElement.label) === (group || '');
+      });
       if (!matches) {
-        const nodes = rows.map(([id, label]) => {
+        const nodes = document.createDocumentFragment();
+        let parent = nodes;
+        for (const [id, label, group, detail] of rows) {
+          if (!group) parent = nodes;
+          else if (parent.label !== group) {
+            parent = document.createElement('optgroup');
+            parent.label = group;
+            nodes.append(parent);
+          }
           const option = element('option', label);
           option.value = id;
-          return option;
-        });
-        select.replaceChildren(...nodes);
+          if (detail) {
+            option.title = detail;
+            option.setAttribute('aria-description', detail);
+          }
+          parent.append(option);
+        }
+        select.replaceChildren(nodes);
       }
       select.value = selected;
     }
@@ -4991,11 +5009,9 @@
         : partial ? partial + ' / ' + absent + ' isn’t in this update.'
         : missing ? 'Selected source unavailable'
         : stale ? observed.label + ' · Stale' : observed?.label ?? '');
-      // The status above the picker already names the common source.
-      // Keep full labels when a missing selection removes that context.
-      const sharedSource = observers.length > 1 && observed &&
-        observers.every(item => item.name && item.sourceId === observed.sourceId);
-      const options = observers.map(item => [item.key, wifiChoice(item, sharedSource, observers.length > 1)]);
+      // Group interfaces by origin when the status cannot name one common source.
+      const grouped = !observed || observers.some(item => item.sourceId !== observed.sourceId);
+      const options = observers.map(item => wifiChoice(item, grouped, observers.length > 1 || missing));
       if (missing) options.unshift(['', 'Choose a source']);
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');
