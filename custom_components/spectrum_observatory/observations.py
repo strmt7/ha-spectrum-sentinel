@@ -1033,15 +1033,43 @@ class _Selection:
     dbm: float | None
     tx_dbm: int | None
 
-    def include(self, seen, value, info):
+    def include(self, seen, value, tx_dbm):
         if seen > self.seen:
-            self.seen, self.dbm, self.tx_dbm = seen, value, _cached_tx(info)
+            self.seen, self.dbm, self.tx_dbm = seen, value, tx_dbm
         elif seen == self.seen:
             # Several advertisers can share a timestamp. Never pair one
             # advertiser's TX metadata with another's received signal.
             self.tx_dbm = None
             if value is not None and (self.dbm is None or value > self.dbm):
                 self.dbm = value
+
+
+@dataclass(frozen=True, slots=True)
+class _AdvertiserPower:
+    """Anonymous TX metadata across selected addresses, independent of RSSI."""
+
+    count: int = 0
+    low: int = 0
+    high: int = 0
+
+    def add(self, level):
+        if level is None:
+            return self
+        if not self.count:
+            return _AdvertiserPower(1, level, level)
+        return _AdvertiserPower(
+            self.count + 1, min(self.low, level), max(self.high, level)
+        )
+
+    def apply(self, report):
+        if self.count:
+            report["advertiser_tx"] = {
+                "count": self.count,
+                "min_dbm": self.low,
+                "max_dbm": self.high,
+            }
+        else:
+            report.pop("advertiser_tx", None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1053,6 +1081,7 @@ class _Expiry:
     signal_count: int
     median_dbm: float | None
     strongest_dbm: float | None
+    tx: _AdvertiserPower
 
 
 def _expiry_schedule(groups):
@@ -1062,6 +1091,7 @@ def _expiry_schedule(groups):
     lower, upper = [], []
     count = 0
     peak = None
+    tx = _AdvertiserPower()
     schedule = []
     # Records in the newest 20 seconds outlive the 40-second check.
     # Seed with them, then walk older groups backwards so each RSSI is
@@ -1075,12 +1105,15 @@ def _expiry_schedule(groups):
                     upper[0] if len(upper) > len(lower) else (upper[0] - lower[0]) / 2
                 )
                 middle = round(middle, 2)
-            schedule.append(_Expiry(seen, count, len(lower) + len(upper), middle, peak))
+            schedule.append(
+                _Expiry(seen, count, len(lower) + len(upper), middle, peak, tx)
+            )
             if seen == times[0]:
                 break  # The initial aggregate already includes the oldest batch.
         batch = groups.get(seen, ())
         count += len(batch)
-        for signal in batch:
+        for signal, tx_dbm in batch:
+            tx = tx.add(tx_dbm)
             if signal is None:
                 continue
             if peak is None or signal > peak:
@@ -1110,6 +1143,7 @@ def _summarize_bluetooth(
     count = 0
     values = []
     interval = []
+    tx = _AdvertiserPower()
     latest = {}
     incomplete = False
     for index, info in enumerate(_provider_records(infos)):
@@ -1140,11 +1174,11 @@ def _summarize_bluetooth(
             elif not -127 <= signal <= 20:
                 continue
         count += 1
+        tx_dbm = _cached_tx(info)
+        tx = tx.add(tx_dbm)
         if groups is not None:
-            if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S):
-                groups.setdefault(seen, []).append(signal)
-            else:
-                groups[None].append(signal)
+            expiry = seen if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S) else None
+            groups.setdefault(expiry, []).append((signal, tx_dbm))
         new_signal = signal is not None and after is not None and seen > after
         if signal is not None:
             values.append(signal)
@@ -1172,15 +1206,12 @@ def _summarize_bluetooth(
             )
         if scanner is not None and scanner.status is not None:
             if source in latest:
-                latest[source].include(seen, signal, info)
+                latest[source].include(seen, signal, tx_dbm)
             else:
-                latest[source] = _Selection(seen, signal, _cached_tx(info))
-    return (
-        _ble_reading("fresh" if count else "waiting", scanners, count, values),
-        latest,
-        incomplete,
-        interval,
-    )
+                latest[source] = _Selection(seen, signal, tx_dbm)
+    report = _ble_reading("fresh" if count else "waiting", scanners, count, values)
+    tx.apply(report)
+    return report, latest, incomplete, interval
 
 
 def bluetooth_summary(infos, scanners, now):
@@ -1622,7 +1653,7 @@ class BluetoothCache:
             index = self._expired_groups(steady)
             if index:
                 window = self._expiries[index - 1]
-                return {
+                report = {
                     **self._report,
                     "state": "fresh" if window.count else "waiting",
                     "count": window.count,
@@ -1630,4 +1661,6 @@ class BluetoothCache:
                     "median_dbm": window.median_dbm,
                     "strongest_dbm": window.strongest_dbm,
                 }
+                window.tx.apply(report)
+                return report
         return self._report

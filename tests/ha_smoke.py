@@ -580,6 +580,11 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             if row["kind"] == "ble_scanner"
         ]
         assert scanner["cached_tx_dbm"] == -8 and "selected_dbm" not in scanner
+        assert unmeasured["ble"]["advertiser_tx"] == {
+            "count": 1,
+            "min_dbm": -8,
+            "max_dbm": -8,
+        }
         assert origin not in json.dumps(unmeasured)
         print(
             "PASS: LE unavailable RSSI kept the address sensor and advertiser TX power"
@@ -779,6 +784,11 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert seen["selected_dbm"] == -42 and "selected_dbm" not in not_selected
             assert seen["cached_tx_dbm"] == 0 and "cached_tx_dbm" not in not_selected
             assert "cached_tx_dbm" not in measured["ble"]
+            assert measured["ble"]["advertiser_tx"] == {
+                "count": 1,
+                "min_dbm": 0,
+                "max_dbm": 0,
+            }
             assert (
                 not_selected["state"] == "no_selected"
                 and not_selected["mode"] == "passive"
@@ -810,6 +820,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
             updated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert scanner_rows(updated)[0]["selected_dbm"] == -47
             assert "cached_tx_dbm" not in scanner_rows(updated)[0]
+            assert "advertiser_tx" not in updated["ble"]
+            print("PASS: advertiser power summary followed the Home Assistant cache")
             print("PASS: cached advertiser TX metadata cleared independently of RSSI")
             [point] = updated["ble_signal_history"]
             assert point == {

@@ -7997,6 +7997,46 @@ test('Bluetooth requested mode stays separate from the last check and scan activ
   assert.doesNotMatch(rows(), /Requested|Mode at check Passive/);
 });
 
+test('device transmit power covers all cached addresses without inventing a scanner match', async t => {
+  const snapshot = { ...empty, ble: { ...live.ble, advertiser_tx: { count: 3, min_dbm: -18, max_dbm: 0 } } };
+  const { root, setViewer } = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const summary = get('ble-tx-summary');
+  const refresh = async (tx, state = 'fresh') => {
+    snapshot.ble = { ...live.ble, state, advertiser_tx: tx };
+    get('refresh').click();
+    await tick();
+  };
+  assert.equal(summary.hidden, false);
+  assert.match(summary.textContent, /Device transmit power/);
+  assert.match(summary.textContent, /-18 to 0\s*dBm/);
+  assert.match(summary.textContent, /3 of 4 addresses/);
+  assert.equal(get('ble-tx-link').hidden, true);
+  const single = { count: 1, min_dbm: 0, max_dbm: 0 };
+  await refresh(single);
+  assert.match(summary.textContent, /0\s*dBm/);
+  assert.doesNotMatch(summary.textContent, / to /);
+  for (const tx of [undefined, null, {}, ...[
+    {count:0}, {count:5}, {count:true}, {count:1.5}, {min_dbm:-127}, {max_dbm:127},
+    {min_dbm:'private'}, {min_dbm:-1}, {count:2,min_dbm:5}, {count:2,max_dbm:0.5},
+  ].map(patch => ({...single,...patch}))]) {
+    await refresh(tx);
+    assert.ok(summary.hidden);
+    assert.doesNotMatch(summary.textContent, /dBm|private|addresses/);
+  }
+  for (const state of ['partial','waiting','stale','disabled']) {
+    await refresh(single, state);
+    assert.ok(summary.hidden);
+  }
+  await refresh(single);
+  assert.equal(summary.hidden, false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(summary.hidden);
+  assert.doesNotMatch(summary.textContent, /dBm|addresses/);
+});
+
 test('device TX shortcut follows valid readings as scanner groups change', async t => {
   const timers = controlTimers(t);
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};

@@ -291,7 +291,15 @@ display makes no estimate of path loss, distance, interference or actual
 radiated power. This field never supplies a signal chart, RF measurement,
 alarm, entity or stored event.
 
-In **Bluetooth nearby**, choose **View device TX power** to find a report
+Under **Bluetooth nearby**, **Device transmit power** shows the lowest
+and highest saved values for the addresses in the count. If all values
+match, you see one number. For example, 5 of 14 addresses can have power
+levels even when 9 of 14 have signal readings. The two sets can differ.
+A scanner can hear an advertisement without measuring its strength.
+
+The summary works even if Home Assistant can't list the scanners or
+several devices reported at the same time. To check a specific scanner,
+choose **View TX in scanner reports** to find a report
 with a saved value. If your search hides every match, the panel clears it
 temporarily. Use **Restore previous filter** to return to your search. The link
 disappears when the displayed group has no such report. A complete scanner
@@ -304,6 +312,11 @@ describes the advertiser field. In [habluetooth 7.2.1](https://github.com/Blueto
 a timestamp update can retain the prior TX value. The age shown belongs
 to the selected cache record. The TX field's own update time is unknown.
 
+- The optional administrator snapshot field `ble.advertiser_tx` has
+  `count`, `min_dbm` and `max_dbm`. Each eligible address contributes at
+  most once. The field disappears when no eligible values remain, a
+  check expires or the discovery cache read is incomplete. A missing
+  scanner list doesn't prevent counting addresses.
 - The administrator row includes `cached_tx_dbm` only for a complete
   roster and complete attribution with one newest record for that scanner.
   Equal newest timestamps suppress TX even when their RSSI differs.
@@ -315,8 +328,8 @@ to the selected cache record. The TX field's own update time is unknown.
   This can hide genuine endpoint values. Zero remains valid.
 - The existing 60-second record window and 40-second check expiry apply.
   No additional Bluetooth calls, raw payloads or device identifiers are
-  needed. The reader retains only the optional scalar with the existing
-  anonymous selection.
+  needed. Between checks the reader retains anonymous totals and ranges
+  for expiry, plus one optional value per displayed scanner.
 
 [Source receipts](evidence/bleactivity/tx-receipts.json) identify the
 reference material. The isolated Core fixture checks zero and its removal

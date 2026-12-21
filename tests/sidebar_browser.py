@@ -1350,6 +1350,10 @@ def check_bluetooth_history(post, width):
           next(get('ble-previous').hidden &&
             get('ble-cursor').getBoundingClientRect().bottom + 6 <= get('ble-readout').getBoundingClientRect().top &&
             !coverage.hidden && coverage.textContent.includes('9 of 14 addresses') &&
+            !get('ble-tx-summary').hidden && get('ble-tx-link').hidden &&
+            get('ble-tx-value').textContent.includes('-18 to 0') &&
+            get('ble-tx-note').textContent.includes('5 of 14 addresses') &&
+            get('ble-tx-summary').scrollWidth <= get('ble-tx-summary').clientWidth + 1 &&
             coverage.scrollWidth <= coverage.clientWidth + 1 &&
             root.activeElement === jump && jump.textContent === 'Last reading' &&
             get('ble-readout').textContent.endsWith('No new reading') &&
@@ -3223,6 +3227,9 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
               requestAnimationFrame(() => next(
                 get('ble-count').textContent === '1' && !note.hidden &&
                 note.textContent.includes('No signal reading for this address') &&
+                !get('ble-tx-summary').hidden && get('ble-tx-value').textContent.startsWith('-8') &&
+                get('ble-tx-note').textContent.includes('older than the report') &&
+                get('ble-tx-summary').scrollWidth <= get('ble-tx-summary').clientWidth + 1 &&
                 note.scrollWidth <= note.clientWidth + 1 &&
                 get('ble-median').parentElement.hidden && get('ble-peak').parentElement.hidden &&
                 get('ble-history').hidden && get('ble-history-note').hidden &&

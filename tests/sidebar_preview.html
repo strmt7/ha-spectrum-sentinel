@@ -203,14 +203,15 @@
       });
     }
     if (mode === 'ble-no-strength') {
-      data.ble = { ...overview.ble, count: 1, signal_count: 0, median_dbm: null, strongest_dbm: null };
+      data.ble = { ...overview.ble, count: 1, signal_count: 0, median_dbm: null, strongest_dbm: null,
+        advertiser_tx: { count: 1, min_dbm: -8, max_dbm: -8 } };
       data.trends = [{ at: now, wifi: cachedCount, ble: 1 }];
       data.ble_signal_history = [{ at: now }];
       data.receiver_paths = { version: 1, rows: overview.receiver_paths.rows.map(row =>
         row.kind === 'ble_scanner' && row.state === 'reported' ? { ...row, cached_tx_dbm: -8 } : row) };
     }
     if (mode === 'ble-gap') {
-      data.ble = { ...overview.ble, signal_count: 9 };
+      data.ble = { ...overview.ble, signal_count: 9, advertiser_tx: { count: 5, min_dbm: -18, max_dbm: 0 } };
       data.ble_signal_history = [
         { at: now - 30, count: 2, median_dbm: -70, strongest_dbm: -61 },
         { at: now - 20, count: 1, median_dbm: -63, strongest_dbm: -63 },

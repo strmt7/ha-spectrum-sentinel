@@ -1224,6 +1224,12 @@
       }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
+      #ble-tx-summary { border-top: 1px solid var(--line); margin: 12px 0 0; padding-block-start: 10px; }
+      #ble-tx-summary div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+      #ble-tx-summary dt { font-size: .86rem; }
+      #ble-tx-summary dd { margin: 0; }
+      #ble-tx-value { font-weight: 650; }
+      #ble-tx-note { flex-basis: 100%; font-size: .8rem; }
       #scanner-summary { margin: 12px 0 0; font-size: .86rem; }
       #scanner-summary > div {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
@@ -1897,7 +1903,10 @@
             <p id="ble-reporting" class="muted" hidden>Scanners reporting</p>
             <button type="button" id="ble-reported-link" aria-controls="paths-table" hidden></button>
             <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
-            <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View device TX power</button>
+            <dl id="ble-tx-summary" class="numeric" hidden>
+              <div><dt>Device transmit power</dt><dd id="ble-tx-value"></dd><dd id="ble-tx-note" class="muted"></dd></div>
+            </dl>
+            <button type="button" id="ble-tx-link" aria-controls="paths-table" hidden>View TX in scanner reports</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">New signals (dBm)</h3>
@@ -3431,6 +3440,15 @@
 
   const missingBluetoothStrength = ble => ble.state === 'fresh' &&
     boundedInt(ble.count, 1, 2048) && ble.signal_count === 0;
+
+  function advertiserPower(ble) {
+    const tx = ble.advertiser_tx;
+    if (ble.state !== 'fresh' || !boundedInt(ble.count, 1, 2048) ||
+        !boundedInt(tx?.count, 1, ble.count) || !boundedInt(tx.min_dbm, -126, 126) ||
+        !boundedInt(tx.max_dbm, tx.min_dbm, 126) ||
+        (tx.count === 1 && tx.min_dbm !== tx.max_dbm)) return null;
+    return tx;
+  }
 
   function bluetoothStatus(ble) {
     if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count.';
@@ -8010,6 +8028,15 @@
         visible ||= present;
       }
       this.$('ble-stats').hidden = !visible;
+      const tx = this.#evidenceViewer && advertiserPower(ble);
+      this.$('ble-tx-summary').hidden = !tx;
+      this.#text('ble-tx-value', !tx ? '' : tx.min_dbm === tx.max_dbm
+        ? this.#fmt.dbm(tx.min_dbm)
+        : this.#fmt.num(tx.min_dbm) + ' to ' + this.#fmt.dbm(tx.max_dbm));
+      this.#text('ble-tx-note', !tx ? '' : ble.count === 1
+        ? 'This saved value may be older than the report.'
+        : 'Saved for ' + this.#fmt.num(tx.count) + ' of ' + this.#fmt.num(ble.count) +
+          ' addresses. Power levels may be older than the reports.');
       const coverage = this.$('ble-signal-coverage');
       const partial = current && boundedInt(ble.count, 1, 2048) && boundedInt(ble.signal_count, 0, ble.count - 1);
       coverage.hidden = !partial;

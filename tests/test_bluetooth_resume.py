@@ -40,7 +40,9 @@ class BluetoothResumeTests(unittest.TestCase):
 
     def test_suspend_retires_selection_count_and_history_before_next_check(self):
         self.record(100, info(99))
-        self.record(110, info(109))
+        old = info(109)
+        old.tx_power = -8
+        self.assertEqual(self.record(110, old)["advertiser_tx"]["min_dbm"], -8)
         self.assertEqual(self.cache.signal_history(110)[0]["median_dbm"], -61)
         self.resume(111)
         [path] = self.cache.scanner_paths(111)
@@ -58,7 +60,8 @@ class BluetoothResumeTests(unittest.TestCase):
             self.cache.snapshot(111),
             {"state": "stale", "measured_at": 1110, "count": None, "scanners": None},
         )
-        report = self.record(112, info(109), info(111))
+        report = self.record(112, old, info(111))
+        self.assertNotIn("advertiser_tx", report)
         self.assertTrue(report["window_reset"])
         self.assertEqual(report["state"], "waiting")
         self.assertIsNone(report["count"])

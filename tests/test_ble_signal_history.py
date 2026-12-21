@@ -307,6 +307,55 @@ class SignalHistoryTests(unittest.TestCase):
         self.cache.clear()
         self.assertEqual(self.cache.count_update(141), (None, None))
 
+    def test_advertiser_power_is_independent_of_scanner_attribution_and_rssi(self):
+        class Record:
+            time = 99
+            source = "private-scanner"
+            rssi = 127
+            reads = 0
+
+            def __init__(self, value):
+                self.value = value
+
+            @property
+            def tx_power(self):
+                self.reads += 1
+                return self.value
+
+        for roster in (None, [SimpleNamespace(source="private-scanner")]):
+            records = [Record(v) for v in (0, -9, 3, 3, None, False, -127, 127)]
+            with self.subTest(roster=bool(roster)):
+                self.cache.record(
+                    iter(records),
+                    scanners=1,
+                    at=1100,
+                    steady=100,
+                    scanner_inventory=roster,
+                )
+                snap = self.cache.snapshot(100)
+                self.assertEqual(snap["count"], 8)
+                self.assertEqual(snap["signal_count"], 0)
+                self.assertEqual(
+                    snap["advertiser_tx"], {"count": 4, "min_dbm": -9, "max_dbm": 3}
+                )
+                self.assertNotIn("cached_tx_dbm", repr(self.cache.scanner_paths(100)))
+                self.assertNotIn("private", repr(snap))
+                self.assertNotIn("advertiser_tx", self.cache.snapshot(140))
+                self.assertTrue(all(r.reads == 1 for r in records))
+                self.cache.clear()
+
+        record = Record(0)
+        self.check(100, [record])
+        self.assertEqual(
+            self.cache.snapshot(100)["advertiser_tx"],
+            {"count": 1, "min_dbm": 0, "max_dbm": 0},
+        )
+        self.check(110, [record] * (MAX_BLE_RECORDS + 1))
+        self.assertNotIn("advertiser_tx", self.cache.snapshot(110))
+        self.check(120, [record])
+        self.cache.unavailable(1130, 130)
+        self.assertNotIn("advertiser_tx", self.cache.snapshot(130))
+
     def test_dense_expiry_matches_an_independent_window_and_retains_history(self):
         # Descending and interleaved times, repeated expirations, fractional
         # RSSI, placeholders and fresh values that outlive the cache check.
@@ -317,6 +366,9 @@ class SignalHistoryTests(unittest.TestCase):
             )
             for i in range(MAX_BLE_RECORDS)
         ]
+        for i, record in enumerate(records):
+            if record.time < 79 and i % 3:
+                record.tx_power = i % 53 - 26
         self.check(90, [])
         history = self.check(100, iter(records))
         for step in range(320):
@@ -329,6 +381,22 @@ class SignalHistoryTests(unittest.TestCase):
                 self.assertEqual(actual["signal_count"], len(signals))
                 self.assertEqual(actual["median_dbm"], round(median(signals), 2))
                 self.assertEqual(actual["strongest_dbm"], max(signals))
+                levels = [
+                    r.tx_power
+                    for r in records
+                    if r.time >= now - 60 and hasattr(r, "tx_power")
+                ]
+                if levels:
+                    self.assertEqual(
+                        actual["advertiser_tx"],
+                        {
+                            "count": len(levels),
+                            "min_dbm": min(levels),
+                            "max_dbm": max(levels),
+                        },
+                    )
+                else:
+                    self.assertNotIn("advertiser_tx", actual)
         self.assertEqual(self.cache.signal_history(139.99), history)
         self.assertNotIn("private", repr(vars(self.cache)))
         self.cache.unavailable(1140, 140)

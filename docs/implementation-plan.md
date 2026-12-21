@@ -161,7 +161,13 @@ Do not use the private Node test package's version as the release number.
    TX power because they share a unit. The advertiser's actual output remains
    unverified.
    [Between checks](bluetooth-scanner-paths.md#expiry-between-checks),
-   advertiser counts and signal statistics now follow the same cutoff.
+   advertiser counts, signal statistics and the saved transmit power
+   range follow the same cutoff. The range covers eligible addresses
+   even when the scanner list is unavailable. The 2,048-record test
+   compares the count and both endpoints with an independent calculation
+   at 640 times. Core checks that a replacement report can clear the range.
+   Hosted Chrome checks a single value without RSSI and a range with no
+   matching scanner shortcut.
    The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)
    publishes expiry independently of Wi-Fi and the next cache read.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
