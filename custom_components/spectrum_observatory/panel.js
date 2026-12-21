@@ -1248,7 +1248,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-airtime-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
@@ -1548,6 +1548,7 @@
                   <strong id="wifi-count-host" hidden></strong>
                   <div id="wifi-count-rows"></div>
                 </details>
+                <button id="wifi-airtime-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
@@ -2288,6 +2289,7 @@
       return [
         item.option ?? item.label,
         item.state === 'stale' && 'Stale',
+        multiple && item.airtime && 'Airtime',
         multiple && item.radioTiming && 'Radio timing',
         item.option && item.state === 'unavailable' && 'Access point list unavailable',
       ].filter(Boolean).join(' · ');
@@ -3588,7 +3590,7 @@
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
-      for (const id of ['wifi-cache-link', 'wifi-radio-link', 'wifi-stale-link']) {
+      for (const id of ['wifi-cache-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-stale-link']) {
         this.$(id).addEventListener('click', event => {
           const key = event.currentTarget.dataset.observer;
           if (key) this.#inspectWifi(key);
@@ -4745,6 +4747,14 @@
         ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
       const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
+      const otherChannel = online && adapters.find(item => item.airtime && item !== primary);
+      const airtimeLink = this.$('wifi-airtime-link');
+      airtimeLink.dataset.observer = otherChannel?.key ?? '';
+      const airtimeLabel = otherChannel
+        ? 'View airtime at ' + this.#fmt.fine(otherChannel.surveyReading.frequency_mhz) + ' MHz' : '';
+      this.#text('wifi-airtime-link', airtimeLabel);
+      if (otherChannel) airtimeLink.setAttribute('aria-label', airtimeLabel + ', ' + otherChannel.label);
+      else airtimeLink.removeAttribute('aria-label');
       this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];
       this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
@@ -4783,6 +4793,7 @@
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
         ['wifi-stale-link', staleCount > 0],
+        ['wifi-airtime-link', Boolean(otherChannel)],
         ['wifi-radio-link', Boolean(otherRadio)],
         ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
@@ -5127,7 +5138,8 @@
         kind = 'airtime';
         const chart = timingChart(this.#fmt, observer.airtime ?? observer.radioTiming);
         title = chart.title;
-        note = observer.label + ' · ' + chart.note;
+        const frequency = observer.airtime ? this.#fmt.fine(observer.surveyReading.frequency_mhz) + ' MHz · ' : '';
+        note = observer.label + ' · ' + frequency + chart.note;
         marks = chart.marks;
       } else if (inventory.length) {
         kind = 'inventory';

@@ -1394,7 +1394,11 @@ links to affected interfaces while preserving the working observer's chart.
 A single missing result list names the interface and includes the source
 when names repeat. The report limit appears on a separate line.
 When another adapter supplies whole-radio timing, Overview links directly
-to it. The observer list marks all adapters with current timing data.
+to it. A separate [shortcut](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)
+names the frequency when another adapter reports channel airtime.
+The [Linux survey API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+distinguishes per-channel measurements from whole-radio statistics.
+Each chart keeps its own time interval.
 [Observer recovery](evidence/ux-1/README.md#multiple-wi-fi-adapters) keeps a
 missing selection separate from other interfaces during refresh.
 A disappearing Wi-Fi table moves keyboard focus to its status or heading.

@@ -2723,6 +2723,50 @@ test('Wi-Fi menu distinguishes working surveys even when every saved list failed
   assert.deepEqual(choices(), source.interfaces.map(item => item.name + ' · Stale'));
 });
 
+test('channel airtime follows the reporting adapter independently of the cache and radio timers', async t => {
+  const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
+  const make = (id, frequency_mhz, rx) => ({
+    id, state: 'unavailable', backend: 'nl80211', interfaces: [{
+      name: 'wifi0', state: 'unavailable', channels: [],
+      survey: [{ frequency_mhz, airtime_ms: { active: 500, rx } }],
+    }],
+  });
+  const a = make('porch', 915.005, 0), b = make('desk', 868, 90);
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [local, a, b] }));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const link = get('wifi-airtime-link');
+  assert.equal(link.hidden, false);
+  assert.equal(link.getAttribute('aria-label'), 'View airtime at 915.005 MHz, porch / wifi0');
+  assert.equal(get('overview-wifi-plot').dataset.kind, 'channels');
+  const count = requests.length;
+  link.click();
+  assert.equal(requests.length, count);
+  assert.equal(get('wifi-select').value, 'porch:wifi0');
+  assert.match(get('wifi-select').selectedOptions[0].text, /Airtime/);
+  assert.equal(get('wifi-airtime-bars').querySelector('meter').value, 0);
+  assert.ok(get('wifi-radio').hidden);
+  get('tab-overview').click();
+  link.focus();
+  a.state = 'stale';
+  await refresh();
+  assert.equal(root.activeElement, link);
+  assert.equal(link.getAttribute('aria-label'), 'View airtime at 868 MHz, desk / wifi0');
+  link.click();
+  assert.equal(get('wifi-select').value, 'desk:wifi0');
+  assert.equal(get('wifi-airtime-bars').querySelector('meter').value, 90);
+  get('tab-overview').click();
+  link.focus();
+  b.interfaces[0].survey[0].airtime_ms.rx = 501;
+  await refresh();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(link.hidden);
+  assert.equal(link.dataset.observer, '');
+  assert.equal(link.getAttribute('aria-label'), null);
+  assert.equal(link.textContent, '');
+});
+
 test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };
@@ -2901,6 +2945,8 @@ test('independent receive and transmit time works without a busy or noise readin
   const get = id => root.getElementById(id);
   assert.equal(get('overview-wifi-plot').dataset.kind, 'airtime');
   assert.equal(get('signal-status').textContent, 'Wi-Fi channel readings');
+  assert.match(get('overview-wifi-note').textContent, /2,412 MHz/);
+  assert.ok(get('wifi-airtime-link').hidden);
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(get('measure-power').textContent, 'No report');
   const select = get('wifi-select');

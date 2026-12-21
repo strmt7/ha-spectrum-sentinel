@@ -134,7 +134,9 @@
         radio_times_ms: { elapsed: 10000, rx: 4213, tx: 0, scan: 185 } };
       if (mode === 'radio-secondary') {
         const [source] = overview.wifi_sources;
-        data.wifi_sources = [{ ...source, interfaces: [...source.interfaces, { ...radio, name: 'Radio 2' }] }];
+        const channel = { name: 'Radio 3', state: 'waiting', channels: [],
+          survey: [{ frequency_mhz: 5180, airtime_ms: { active: 500, rx: 0, tx: 73 } }] };
+        data.wifi_sources = [{ ...source, interfaces: [...source.interfaces, { ...radio, name: 'Radio 2' }, channel] }];
       } else {
         data.wifi_sources = [{ id: 'Home Assistant', backend: 'nl80211', state: 'waiting', interfaces: [radio] }];
       }

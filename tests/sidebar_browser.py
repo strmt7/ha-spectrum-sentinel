@@ -838,6 +838,23 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     context.font = getComputedStyle(picker).font;
     if (label !== 'Radio 2 · Timing' || context.measureText(label).width + 48 > picker.clientWidth)
       return next('Secondary radio label does not fit the source picker');
+    root.querySelector('#tab-overview').click();
+    const link = root.querySelector('#wifi-airtime-link');
+    await frame();
+    if (!fits(link) || !link.textContent.includes('5,180 MHz') || link.getBoundingClientRect().height < 44)
+      return next('Clipped or missing channel airtime shortcut');
+    link.click();
+    await frame();
+    const bars = root.querySelectorAll('#wifi-airtime meter');
+    if (picker.value !== 'Home Assistant:Radio 3' || root.activeElement?.id !== 'wifi-title' ||
+        !plot.hidden || bars.length !== 2 || bars[0].value !== 0 || bars[1].value !== 73 ||
+        bars[1].max !== 500 || !fits(document.documentElement))
+      return next('Channel timing mixed with whole-radio data');
+    root.querySelector('#tab-overview').click();
+    shortcut.click();
+    await frame();
+    plot.scrollIntoView({block:'center', behavior:'instant'});
+    await frame();
   }
   next('ok');
 })().catch(err => next(String(err)));
