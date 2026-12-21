@@ -108,7 +108,8 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
     ):
         previous = {}
 
-        def read(*, deadline):
+        def read(*, deadline, offset):
+            self.assertEqual(offset, 0)
             self.assertEqual(deadline, now + 40)
             if now == 100:
                 clock.return_value = now + 40
@@ -155,6 +156,20 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("radio_times_ms", iface)
             self.assertEqual(driver.call_count, 7)
 
+    async def test_expired_second_check_restarts_the_same_cache_group(self):
+        rotation = nl80211.InterfaceRotation(offset=4, repeat=True)
+        previous = {"old": 1}
+
+        async def run(*args):
+            self.fail(args)
+
+        result = await observations.read_wifi_cache(
+            run, previous, deadline=0, rotation=rotation
+        )
+        self.assertEqual(result["state"], "unavailable")
+        self.assertEqual(previous, {})
+        self.assertEqual(rotation, nl80211.InterfaceRotation(offset=4))
+
     async def test_cancelled_check_never_commits_partial_interface_counters(self):
         previous = {"old": 1}
         first_ready = asyncio.Event()
@@ -170,8 +185,10 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             await first_ready.wait()
             raise asyncio.CancelledError
 
+        rotation = nl80211.InterfaceRotation(offset=4, repeat=True)
         with self.assertRaises(asyncio.CancelledError):
-            await observations.read_wifi_cache(run, previous)
+            await observations.read_wifi_cache(run, previous, rotation=rotation)
+        self.assertEqual(rotation, nl80211.InterfaceRotation(offset=4))
         self.assertTrue(first_ready.is_set())
         self.assertEqual(previous, {})
 
@@ -315,7 +332,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         )
         frames, waits, baselines = [], [], []
 
-        async def cache(run, previous, *, deadline):
+        async def cache(run, previous, *, deadline, rotation):
             baselines.append(dict(previous))
             previous["radio"] = 1
             return CACHE
@@ -454,7 +471,7 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
             station_links=True, interval=20, once=False, source="wifi"
         )
 
-        async def cache(run, previous, *, deadline):
+        async def cache(run, previous, *, deadline, rotation):
             self.assertFalse(previous)
             previous["wlan"] = 123
             if len(frames) == 1:

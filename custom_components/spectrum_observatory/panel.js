@@ -2965,11 +2965,11 @@
     return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution, available, overlap };
   }
 
-  function pathFor(points, x, y) {
+  function pathFor(points, x, y, breakBefore) {
     let joined = false;
     return points.map((p, i) => {
       if (!Number.isFinite(p)) { joined = false; return ''; }
-      const bit = `${joined ? 'L' : 'M'}${x(i).toFixed(2)},${y(p).toFixed(2)}`;
+      const bit = `${joined && !breakBefore?.(i) ? 'L' : 'M'}${x(i).toFixed(2)},${y(p).toFixed(2)}`;
       joined = true;
       return bit;
     }).join(' ');
@@ -3092,7 +3092,7 @@
   }
 
   const activitySeries = [
-    { key: 'wifi', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
+    { key: 'wifi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
     { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
   ];
   const medianSignal = { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
@@ -3193,12 +3193,14 @@
         if (g.w < 320 && f === .5) return '';
         return this.fmt.time(start + f * span);
       });
-      for (const { key, style, color } of series) {
+      for (const { key, style, color, breakKey } of series) {
+        const split = i => breakKey && rows[i]?.[breakKey] === true;
         const values = rows.map(row => row[key]);
-        chart.append(svg('path', { class: style, d: pathFor(values, x, y) }));
+        chart.append(svg('path', { class: style, d: pathFor(values, x, y, split) }));
         // A single observation between gaps has no line segment of its own.
         for (const [i, value] of values.entries()) {
-          if (Number.isFinite(value) && !Number.isFinite(values[i - 1]) && !Number.isFinite(values[i + 1])) {
+          if (Number.isFinite(value) && (split(i) || !Number.isFinite(values[i - 1])) &&
+              (split(i + 1) || !Number.isFinite(values[i + 1]))) {
             chart.append(svg('circle', { cx: x(i), cy: y(value), r: 3, fill: color }));
           }
         }
@@ -3605,7 +3607,7 @@
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'),
-        describe: row => [`Wi-Fi: ${count(row.wifi)}`, `Bluetooth addresses: ${count(row.ble)}`],
+        describe: row => [`Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (different interfaces)' : ''}`, `Bluetooth addresses: ${count(row.ble)}`],
         renderValues: row => {
           for (const key of ['wifi', 'ble']) {
             const value = this.$('trend-' + key + '-value');
@@ -4834,7 +4836,7 @@
       const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
         : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
       const total = model.limited.get(observed?.sourceId);
-      const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + observed.sourceId + '.' : '';
+      const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + observed.sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
       this.#wifiSurvey(observed);
@@ -6300,6 +6302,7 @@
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Choose a sensor number to open its report. Device names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+        (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when different interfaces report.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;
       if (!valid) return this.#activity.clear();

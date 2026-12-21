@@ -109,6 +109,7 @@ class InterfaceSnapshot:
 class CacheSnapshot:
     interfaces: list[InterfaceSnapshot]
     total: int
+    next_offset: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -533,7 +534,28 @@ def _find_family(request):
     return None
 
 
-def _interface_window(phys, ambiguous, offset):
+@dataclass(slots=True)
+class InterfaceRotation:
+    """Give each group two checks without retaining any interface identities."""
+
+    offset: int = 0
+    repeat: bool = False
+
+    def interrupt(self):
+        self.repeat = False
+
+    def advance(self, total, following):
+        if total <= MAX_INTERFACES:
+            self.offset = 0
+            self.repeat = False
+        elif self.repeat:
+            self.offset = following
+            self.repeat = False
+        else:
+            self.repeat = True
+
+
+def interface_window(phys, ambiguous, offset):
     """Cover distinct PHYs first, then unknowns, then additional interfaces."""
     depth = Counter()
     ranks = {}
@@ -559,10 +581,6 @@ def _interface_window(phys, ambiguous, offset):
         chosen = {ranked[(offset + i) % eligible] for i in range(MAX_INTERFACES)}
         following = (offset + MAX_INTERFACES) % eligible
     return [key for key in phys if key in chosen], following
-
-
-def select_interfaces(phys, ambiguous):
-    return _interface_window(phys, ambiguous, 0)[0]
 
 
 def _interface_inventory(messages, *, stations_only=False, offset=0):
@@ -606,21 +624,23 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
         index for index, identity in devices.items() if claims[identity] > 1
     )
     candidates = stations if stations_only else devices.keys()
-    selected, following = _interface_window(
+    selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
     rows = [(i, devices[i], i in ambiguous) for i in selected]
     return rows, len(candidates), following
 
 
-def read_snapshot(*, dump=_kernel_dump, deadline=None) -> CacheSnapshot:
+def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapshot:
     """Return cached readings and optional survey counters, without opening radios."""
     request = _requester(dump, TOTAL_TIMEOUT, deadline=deadline)
     family = _find_family(request)
     if family is None:
         return CacheSnapshot([], 0)
     snapshots = []
-    inventory, total, _ = _interface_inventory(request(family, GET_INTERFACE))
+    inventory, total, following = _interface_inventory(
+        request(family, GET_INTERFACE), offset=offset
+    )
     for index, wdev, ambiguous in inventory:
         if ambiguous:
             snapshots.append(
@@ -647,7 +667,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None) -> CacheSnapshot:
             else:
                 issue = "unavailable"
         snapshots.append(InterfaceSnapshot(index, records, survey, wdev, issue, radio))
-    return CacheSnapshot(snapshots, total)
+    return CacheSnapshot(snapshots, total, following)
 
 
 def _frequency_fields(raw):

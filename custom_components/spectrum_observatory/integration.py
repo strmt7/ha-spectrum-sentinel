@@ -24,6 +24,7 @@ from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
 from .mesh_observations import MeshCache
+from .nl80211 import InterfaceRotation
 from .observations import (
     WIFI_STALE_S,
     BluetoothCache,
@@ -97,6 +98,8 @@ class Runtime:
         self.wifi_hardware = WifiHardware() if self.options.get(WIFI) else None
         self.wifi_link = WifiLinks() if self.options.get(WIFI) else None
         self.survey_counters = {}
+        self._cache_rotation = InterfaceRotation()
+        self._wifi_contributors = None
         self.ble = BluetoothCache(enabled=bool(self.options.get(BLE)))
         self._trend_epoch = self.wifi_epoch
         self._trends = deque(maxlen=120)
@@ -283,9 +286,13 @@ class Runtime:
             epoch = observation_clock.suspend_epoch()
             if epoch != self.wifi_epoch:
                 self.survey_counters.clear()
+                self._cache_rotation.interrupt()
             try:
                 cache = await read_wifi_cache(
-                    run_iw, self.survey_counters, deadline=started + WIFI_STALE_S
+                    run_iw,
+                    self.survey_counters,
+                    deadline=started + WIFI_STALE_S,
+                    rotation=self._cache_rotation,
                 )
             finally:
                 self._wifi_pending = False
@@ -331,14 +338,34 @@ class Runtime:
         if epoch != self._trend_epoch:
             self._trends.clear()
             self._trend_epoch = epoch
-        now = time.time()
-        self._trends.append(
-            {
-                "at": now,
-                "wifi": self.wifi_count(time.monotonic()),
-                "ble": self.ble.snapshot(time.monotonic())["count"],
-            }
-        )
+            self._wifi_contributors = None
+        steady = time.monotonic()
+        wifi = self.wifi_count(steady)
+        point = {
+            "at": time.time(),
+            "wifi": wifi,
+            "ble": self.ble.snapshot(steady)["count"],
+        }
+        contributors = None
+        if wifi is not None:
+            # Keep only the last set locally. History exposes a break, never aliases.
+            contributors = frozenset(
+                (source["id"], source.get("backend"), iface["name"])
+                for source in (
+                    self._local_wifi(steady),
+                    *self.remote_wifi.summary(steady),
+                )
+                if source is not None and source["count"] is not None
+                for iface in source["interfaces"]
+                if iface["channels"]
+            )
+            if (
+                self._wifi_contributors is not None
+                and contributors != self._wifi_contributors
+            ):
+                point["wifi_changed"] = True
+        self._wifi_contributors = contributors
+        self._trends.append(point)
 
     @callback
     def _read_bluetooth_cache(self):

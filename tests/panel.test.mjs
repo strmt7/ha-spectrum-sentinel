@@ -1772,6 +1772,23 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   assert.equal(slider.value, '0');
 });
 
+test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', async t => {
+  const { dom, root } = mount(t, () => ({ ...empty, trends: [
+    { at: empty.at - 30, wifi: 4, ble: 8 }, { at: empty.at - 20, wifi: 3, ble: 0, wifi_changed: true },
+    { at: empty.at - 10, wifi: 7, ble: 3, wifi_changed: true }, { at: empty.at, wifi: 9, ble: 4 },
+  ] }));
+  await tick();
+  const commands = key => root.querySelector('#trend .trend-' + key).getAttribute('d').match(/[ML]/g);
+  assert.deepEqual(commands('wifi'), ['M', 'M', 'M', 'L']);
+  assert.deepEqual(commands('ble'), ['M', 'L', 'L', 'L']);
+  assert.equal(root.querySelectorAll('#trend circle[r="3"]').length, 2);
+  assert.match(root.getElementById('trend-note').textContent, /different interfaces/);
+  const control = root.getElementById('trend-cursor');
+  control.value = '1';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(different interfaces\).*Bluetooth addresses: 0/);
+});
+
 test('activity cursor reads real samples and leaves gaps in each series', async t => {
   const { dom, root } = mount(t, () => ({ ...empty, trends: [
     { at: empty.at - 30, wifi: 4, ble: 8 }, { at: empty.at - 20, wifi: null, ble: 0 },

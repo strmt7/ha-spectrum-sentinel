@@ -497,9 +497,20 @@ per device before a third. Conflicting identities have lowest priority and
 never trigger queries. Selected rows retain their original listing order
 for iw and index order for native reads. The managed link reader applies
 the same rule within its own station list. The four-slot cap still applies
-to each reader. The cache keeps a stable selection, so a fifth device may
-remain unseen there. [Managed links](local-wifi-links.md#more-than-four-managed-interfaces)
-rotate separately and leave the cache counts alone.
+to each reader. With more than four eligible interfaces, Home Assistant
+and the optional collector each check a group twice, then move ahead four
+places and wrap around. [Managed links](local-wifi-links.md#more-than-four-managed-interfaces)
+rotate independently. A cancelled or late cache check breaks the pair.
+An interface returning after a gap needs a fresh survey baseline.
+
+The Wi-Fi sensor counts saved results from the interfaces contributing to
+the current reports. If you use it in an automation, a different group
+can change the total even when the nearby networks stay the same. In Nearby
+activity, the Wi-Fi line breaks when a source, reader or interface name
+contributing results changes, even if the total stays the same. The chart
+keeps both readings and leaves Bluetooth alone. History stores only an
+optional `wifi_changed` flag for this comparison. Reusing the same names
+can hide a hardware swap.
 
 When a cache report contains four interfaces and more were listed, its
 optional `interface_total` counts all distinct candidate names or indices,
@@ -511,7 +522,7 @@ interfaces. The overview adds the known omissions across current sources.
 The Wi-Fi view gives the selected source's figures.
 
 The synthetic six-interface tests use device groups of four, one and one.
-Both paths select interfaces 1, 2, 5 and 6. The native test also checks the
+Both paths start with interfaces 1, 2, 5 and 6. The native test also checks the
 separate managed link selection. The Core test verifies the summary and
 expiry. No extra reads, active scans or physical qualification are involved.
 

@@ -57,7 +57,8 @@ If the link table shows four of seven interfaces, you are seeing one
 group. Home Assistant checks that group twice before moving on. This gives
 the second check a chance to show how the counters changed. The table shows
 only the latest group. A row can leave the table even when its connection
-is fine. The saved Wi-Fi results use a separate list and do not rotate.
+is fine. The [saved Wi-Fi results](observation-continuity.md#sharing-the-four-interface-limit)
+rotate through their own list. The two groups may differ.
 
 Each check uses the current inventory. [Device selection](observation-continuity.md#sharing-the-four-interface-limit)
 puts distinct devices first. The reader passes over conflicting identities

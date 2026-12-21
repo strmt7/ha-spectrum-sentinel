@@ -7,6 +7,7 @@ import time
 
 from custom_components.spectrum_observatory import observation_clock
 from custom_components.spectrum_observatory.measurements import SOURCE_ID
+from custom_components.spectrum_observatory.nl80211 import InterfaceRotation
 from custom_components.spectrum_observatory.observations import (
     WIFI_STALE_S,
     read_wifi_cache,
@@ -28,12 +29,14 @@ async def _wait_until(deadline):
 
 async def collect(args, output):
     previous = {}
+    rotation = InterfaceRotation()
     station = WifiLinks() if args.station_links else None
     previous_epoch = None
     while True:
         epoch = observation_clock.suspend_epoch()
         if previous_epoch != epoch:
             previous.clear()
+            rotation.interrupt()
             previous_epoch = epoch
         start = time.monotonic()
         deadline = start + WIFI_STALE_S
@@ -49,7 +52,9 @@ async def collect(args, output):
                     extra["station_interface_total"] = report["interface_total"]
         data = None
         if epoch == observation_clock.suspend_epoch():
-            data = await read_wifi_cache(run_iw, previous, deadline=deadline)
+            data = await read_wifi_cache(
+                run_iw, previous, deadline=deadline, rotation=rotation
+            )
         if (
             data is None
             or time.monotonic() >= deadline
@@ -57,6 +62,7 @@ async def collect(args, output):
         ):
             # The station and cache share one frame timestamp and deadline.
             previous.clear()
+            rotation.interrupt()
             if station is not None:
                 station.expire()
             data = {"state": "unavailable", "interfaces": []}
@@ -73,6 +79,7 @@ async def collect(args, output):
         except OSError as err:
             # The next delivered interval must not start at an unconfirmed frame.
             previous.clear()
+            rotation.interrupt()
             if station is not None:
                 station.discard_baseline()
             print(f"Wi-Fi report not delivered: {err}", file=sys.stderr)

@@ -149,7 +149,7 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
                 counts = Counter()
                 offset = 0
                 for _ in range(size):
-                    group, offset = nl80211._interface_window(phys, {-1}, offset)
+                    group, offset = nl80211.interface_window(phys, {-1}, offset)
                     self.assertEqual(len(set(group)), 4)
                     self.assertNotIn(-1, group)
                     counts.update(group)

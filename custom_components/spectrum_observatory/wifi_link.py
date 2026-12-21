@@ -89,8 +89,7 @@ class WifiLinks:
         self._epoch = observation_clock.suspend_epoch()
         self._expires: float | None = None
         self._checked: float | None = None
-        self._offset = 0
-        self._repeat = False
+        self._rotation = nl80211.InterfaceRotation()
         self._previous: dict[int, nl80211.StationLink] = {}
         self.report = {"state": "waiting", "checked_at": None, "links": []}
 
@@ -106,7 +105,7 @@ class WifiLinks:
     def discard_baseline(self) -> None:
         """Forget undelivered counters without shortening the worker cooldown."""
         self._previous.clear()
-        self._repeat = False
+        self._rotation.interrupt()
 
     def snapshot(self, steady: float) -> dict:
         if (
@@ -140,7 +139,7 @@ class WifiLinks:
             state = "unsupported"
         else:
             started, result = await asyncio.to_thread(
-                _read_station, now, limit, self._offset
+                _read_station, now, limit, self._rotation.offset
             )
             self._next_due = started + LINK_REFRESH_S
             if result is None:
@@ -163,15 +162,9 @@ class WifiLinks:
         # Repeat each group once so its second check can yield counter deltas.
         # Rotate even at slow relay cadences. Freshness gates deltas separately.
         if state != "checked" or result is None:
-            self._repeat = False
-        elif result.total <= nl80211.MAX_INTERFACES:
-            self._offset = 0
-            self._repeat = False
-        elif self._repeat:
-            self._offset = result.next_offset
-            self._repeat = False
+            self._rotation.interrupt()
         else:
-            self._repeat = True
+            self._rotation.advance(result.total, result.next_offset)
         self._epoch = epoch
         rows = []
         for link in links:

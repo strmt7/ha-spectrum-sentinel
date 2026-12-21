@@ -710,6 +710,10 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   await document.fonts.ready;
   await new Promise(resolve => requestAnimationFrame(resolve));
   const bars = [...root.querySelectorAll('#overview-wifi-bars li')];
+  const segments = key => root.querySelector('#trend .trend-' + key).getAttribute('d').match(/M/g).length;
+  if (segments('wifi') !== 3 || segments('ble') !== 1 ||
+      !root.querySelector('#trend-note').textContent.includes('different interfaces'))
+    return next('Wi-Fi history should split at a missing reading and a change of interfaces');
   const legible = row => {
     const label = row.querySelector('span').firstChild;
     const start = label.data.indexOf('Channel');

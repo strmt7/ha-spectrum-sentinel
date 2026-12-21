@@ -730,6 +730,51 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_cache_rotates_in_pairs_and_restarts_absent_surveys(self):
+        rotation = nl80211.InterfaceRotation()
+        previous = {}
+        last = set()
+        kernel = KernelFixture()
+
+        def dump(family, cmd, index, deadline, *, wdev=None):
+            if cmd == 3:
+                return kernel.dump(family, cmd, index, deadline)
+            if cmd == 5:
+                return [
+                    genl(7, number(3, i), number(1, i), number(153, i, "Q"))
+                    for i in range(1, 10)
+                ]
+            self.assertEqual(index, wdev)
+            kernel.wdev = wdev
+            return kernel.dump(family, cmd, 8, deadline, wdev=wdev)
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            for group in ((1, 2, 3, 4), (5, 6, 7, 8), (1, 2, 3, 9), (4, 5, 6, 7)):
+                for _ in range(2):
+                    kernel.active += 100
+                    kernel.busy += 25
+                    report = await observations.read_wifi_cache(
+                        observations.run_iw, previous, rotation=rotation
+                    )
+                    self.assertEqual(report["interface_total"], 9)
+                    self.assertEqual(report["count"], 8)
+                    for index, row in zip(group, report["interfaces"], strict=True):
+                        self.assertEqual(row["name"], f"radio-{index}")
+                        survey = row["survey"][0]
+                        if index in last:
+                            self.assertEqual(survey["busy_pct"], 25)
+                        else:
+                            self.assertEqual(survey["busy_issue"], "baseline")
+                    last = set(group)
+
     async def test_cache_and_managed_links_share_the_phy_limit(self):
         calls = []
 
@@ -772,13 +817,13 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
 
     def test_partial_phy_metadata_never_groups_unknown_adapters(self):
         phys = {1: 0, 2: 0, 3: None, 4: None, 5: 1, 6: 2}
-        self.assertEqual(nl80211.select_interfaces(phys, set()), [1, 3, 5, 6])
-        self.assertEqual(nl80211.select_interfaces(phys, {1, 6}), [2, 3, 4, 5])
+        self.assertEqual(nl80211.interface_window(phys, set(), 0)[0], [1, 3, 5, 6])
+        self.assertEqual(nl80211.interface_window(phys, {1, 6}, 0)[0], [2, 3, 4, 5])
         self.assertEqual(
-            nl80211.select_interfaces(dict.fromkeys(phys), set()), [1, 2, 3, 4]
+            nl80211.interface_window(dict.fromkeys(phys), set(), 0)[0], [1, 2, 3, 4]
         )
         self.assertEqual(
-            nl80211.select_interfaces({1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, set()),
+            nl80211.interface_window({1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, set(), 0)[0],
             [1, 2, 4, 5],
         )
 
@@ -985,7 +1030,7 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(observations, "monotonic", return_value=10),
             ):
                 result = await read_wifi_cache(run_iw, counters)
-                read.assert_called_once_with(deadline=50)
+                read.assert_called_once_with(deadline=50, offset=0)
                 self.assertEqual(result["backend"], "nl80211")
                 self.assertEqual(result["state"], "unavailable")
                 self.assertIsNone(result["count"])

@@ -389,14 +389,28 @@ def _radio_interval(snap, old, previous):
     return times if valid_radio_times(times) else None
 
 
-async def _read_native_cache(previous, *, deadline=None):
+@dataclass(slots=True)
+class _CacheWindow:
+    """Stage a selection until the enclosing check passes its deadline."""
+
+    offset: int
+    following: int | None = None
+
+
+async def _read_native_cache(previous, *, deadline=None, window=None):
     old = dict(previous)
     previous.clear()
     try:
-        snapshots = await asyncio.to_thread(nl80211.read_snapshot, deadline=deadline)
+        snapshots = await asyncio.to_thread(
+            nl80211.read_snapshot,
+            deadline=deadline,
+            offset=window.offset if window else 0,
+        )
     except OSError:
         return _wifi_reading("unavailable", backend="nl80211")
     interfaces = []
+    if window is not None:
+        window.following = snapshots.next_offset
     for snap in snapshots.interfaces:
         name = f"radio-{snap.index}"
         channels = _summarize_channels(snap.records or ())
@@ -426,7 +440,8 @@ async def _read_native_cache(previous, *, deadline=None):
 
 def _iw_devices(
     text: str,
-) -> tuple[list[tuple[str, tuple[str, int, int] | None, bool]], int]:
+    offset: int,
+) -> tuple[list[tuple[str, tuple[str, int, int] | None, bool]], int, int]:
     """Check all identity claims, including unnamed and unqueryable devices."""
     devices = {}
     owners = {}
@@ -473,11 +488,12 @@ def _iw_devices(
                 devices[name][key] = value
 
     selected = []
-    for name in nl80211.select_interfaces(phys, ambiguous):
+    names, following = nl80211.interface_window(phys, ambiguous, offset)
+    for name in names:
         ids = devices[name]
         identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
         selected.append((name, identity, name in ambiguous))
-    return selected, len(devices)
+    return selected, len(devices), following
 
 
 def _iw_identifier(key: str, value: str) -> int | None:
@@ -491,7 +507,7 @@ def _iw_identifier(key: str, value: str) -> int | None:
     return None
 
 
-async def read_wifi_cache(run, previous=None, *, deadline=None):
+async def read_wifi_cache(run, previous=None, *, deadline=None, rotation=None):
     """Commit survey baselines only for a complete, current cache check."""
     if deadline is None:
         deadline = monotonic() + WIFI_STALE_S
@@ -499,6 +515,11 @@ async def read_wifi_cache(run, previous=None, *, deadline=None):
     staged = {} if previous is None else dict(previous)
     if previous is not None:
         previous.clear()
+
+    # A cancelled or late check breaks the pair, even before the first read.
+    repeat = rotation.repeat if rotation else False
+    if rotation:
+        rotation.interrupt()
 
     def expired():
         return monotonic() >= deadline or epoch != observation_clock.suspend_epoch()
@@ -512,19 +533,26 @@ async def read_wifi_cache(run, previous=None, *, deadline=None):
         return _wifi_reading("unsupported")
     if expired():
         return _wifi_reading("unavailable")
+    window = _CacheWindow(rotation.offset if rotation else 0)
     # Choose once. Failure never retries through a second transport.
     if run is run_iw and nl80211.native_available():
-        reading = await _read_native_cache(staged, deadline=deadline)
+        reading = await _read_native_cache(staged, deadline=deadline, window=window)
     else:
-        reading = await _read_iw_cache(guarded_iw, staged)
+        reading = await _read_iw_cache(guarded_iw, staged, window)
     if expired():
         return _wifi_reading("unavailable", backend=reading.get("backend"))
+    if rotation and window.following is not None:
+        rotation.repeat = repeat
+        rotation.advance(
+            reading.get("interface_total", len(reading["interfaces"])),
+            window.following,
+        )
     if previous is not None:
         previous.update(staged)
     return reading
 
 
-async def _read_iw_cache(run, previous):
+async def _read_iw_cache(run, previous, window):
     """Parse the bounded iw fallback when native reads are unavailable."""
     try:
         text = await run("dev")
@@ -534,7 +562,9 @@ async def _read_iw_cache(run, previous):
     except (OSError, TimeoutError):
         previous.clear()
         return _wifi_reading("unavailable", backend="iw")
-    devices, total = await asyncio.to_thread(_iw_devices, text)
+    devices, total, window.following = await asyncio.to_thread(
+        _iw_devices, text, window.offset
+    )
     if not devices:
         previous.clear()
         return _wifi_reading("no_interface", backend="iw")

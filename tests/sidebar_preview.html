@@ -162,6 +162,7 @@
       }];
     }
     if (mode === 'partial-cache') {
+      data.trends = trends.map((row, i) => i === 70 ? { ...row, wifi_changed: true } : row);
       const [source] = overview.wifi_sources;
       const missing = { name: 'Radio 2', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 5180, noise_dbm: -89 }] };
       const waiting = name => ({ name, state: 'waiting', channels: [], survey: [] });

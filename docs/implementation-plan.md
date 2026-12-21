@@ -655,8 +655,12 @@ now prioritizes distinct driver-reported devices. A six-interface fixture
 covers three devices within four slots on both paths. Overview and Wi-Fi
 show when the cache report leaves interfaces out. [Managed Wi-Fi links](local-wifi-links.md#more-than-four-managed-interfaces)
 rotate separately in pairs of checks. The synthetic nine-interface test
-covers each eligible link at 20-second and 45-second cadences. Cache
-selection and the polling budget are unchanged.
+covers each eligible link at 20-second and 45-second cadences. The cache also
+rotates in pairs within the same polling budget. The nine-interface
+native test checks survey baselines after a gap. The six-interface
+Core fixture checks that a change of group splits Wi-Fi history even
+at equal counts. Panel tests preserve isolated points and the Bluetooth
+line. These fixtures do not qualify physical adapters.
 
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery

@@ -497,7 +497,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
-    async def stalled(_run, _counters, *, deadline):
+    async def stalled(_run, _counters, *, deadline, rotation):
         reads.append("wifi")
         started.set()
         await release.wait()
@@ -1232,7 +1232,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
-    async def finish_during_update(_run, _counters, *, deadline):
+    async def finish_during_update(_run, _counters, *, deadline, rotation):
         assert hass.config_entries.async_update_entry(
             entry, options={**initial, "use_local_wifi": False}
         )
@@ -1486,7 +1486,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
 
     async def listing(*args):
         if args == ("dev",):
-            if step == 6:
+            if step >= 6:
                 return "".join(
                     f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{i}\n"
                     for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
@@ -1500,6 +1500,8 @@ async def check_iw_identity(runtime, admin, ids, integration):
         assert action == "dump" and kind in ("scan", "survey")
         calls.append(name)
         if kind == "scan":
+            if step >= 6:
+                return f"BSS fixture(on {name})\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
             return ""
         return (
             f"Survey data from {name}\nfrequency: 5180 MHz [in use]\n"
@@ -1507,7 +1509,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
         )
 
     with patch.object(integration, "run_iw", new=listing):
-        for step in range(1, 7):
+        for step in range(1, 10):
             conflict = step == 3
             calls.clear()
             await runtime.async_refresh()
@@ -1515,14 +1517,28 @@ async def check_iw_identity(runtime, admin, ids, integration):
             [observer] = view["wifi_sources"]
             assert observer["backend"] == "iw" and "0x100000007" not in json.dumps(view)
             rows = {row["name"]: row for row in observer["interfaces"]}
-            if step == 6:
+            if step >= 6:
                 assert observer["interface_total"] == 6
-                assert list(rows) == ["test1", "test2", "test5", "test6"]
+                expected = (
+                    ["test1", "test2", "test5", "test6"]
+                    if step < 8
+                    else ["test1", "test3", "test4", "test5"]
+                )
+                assert list(rows) == expected
+                point = view["trends"][-1]
+                assert point["wifi"] == 4 and observer["count"] == 4
+                assert point.get("wifi_changed", False) is (step == 8)
+                assert "test" not in json.dumps(point)
+                if step == 8:
+                    assert rows["test3"]["survey"][0]["busy_issue"] == "baseline"
+                    assert rows["test1"]["survey"][0]["busy_pct"] == 25
+                if step == 9:
+                    assert rows["test3"]["survey"][0]["busy_pct"] == 25
                 assert sorted(calls) == sorted(list(rows) * 2)
                 assert "interface_total" not in runtime._local_wifi(
                     runtime.wifi_checked + observations.WIFI_STALE_S
                 )
-                break
+                continue
             assert "interface_total" not in observer
             assert calls.count("test1") == 2
             assert rows["test1"]["survey"][0]["busy_pct"] == (None if step == 1 else 25)
@@ -1537,7 +1553,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     assert survey["busy_issue"] == "baseline"
                 else:
                     assert survey["busy_pct"] == 25
-    print("PASS: iw isolated a conflict and covered three PHYs in four slots")
+    print(
+        "PASS: iw isolated a conflict, rotated six interfaces and marked a Wi-Fi history break"
+    )
 
 
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):
@@ -1571,7 +1589,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     def message(command, *attrs):
         return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
 
-    def snapshot(*, deadline):
+    def snapshot(*, deadline, offset):
         sample = next(samples)
         operations = []
         interface = attr(3, struct.pack("=I", 4))
@@ -1615,7 +1633,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 message(51, interface, attr(84, global_info)),
             ]
 
-        result = read_snapshot(dump=dump, deadline=deadline)
+        result = read_snapshot(dump=dump, deadline=deadline, offset=offset)
         if sample and sample[1] == 500:
             # Complete exactly at the deadline, after the simulated driver read.
             clock.return_value += observations.WIFI_STALE_S
@@ -2326,7 +2344,7 @@ async def run(config_dir):
                         link_started.set()
                         await link_release.wait()
 
-                    async def quick_cache(_run, _counters, *, deadline):
+                    async def quick_cache(_run, _counters, *, deadline, rotation):
                         return {
                             key: prior_wifi[key]
                             for key in ("state", "backend", "interfaces", "count")
