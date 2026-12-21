@@ -29,6 +29,7 @@ from .observations import (
     tx_rows,
     valid_duration,
     valid_radio_times,
+    valid_tx_queue,
     wifi_channel,
 )
 from .wifi_link import LINK_STALE_S
@@ -546,6 +547,11 @@ class RemoteWifiFeed:
                     item["reported_links"], backend, interface
                 )
             _channel_layouts(item, interface, backend)
+            if "tx_queue" in item:
+                queue = item["tx_queue"]
+                if backend != "nl80211" or not valid_tx_queue(queue):
+                    raise ValueError("Invalid Wi-Fi transmit queue")
+                interface["tx_queue"] = dict(queue)
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
                 if backend != "nl80211" or not valid_radio_times(times):

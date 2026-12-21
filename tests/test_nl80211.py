@@ -942,6 +942,169 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("secret", repr(reading))
                 self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
 
+    async def test_interface_queue_separates_backlog_from_interval_counters(self):
+        kernel = KernelFixture()
+        kernel.permitted = False
+        previous = {}
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] == 5:
+                rows[0] += extra + number(98, 1500)
+            return rows
+
+        def queue(drops, packets):
+            return attr(265, number(2, 0) + number(4, drops) + number(10, packets))
+
+        with (
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+            patch.object(observations, "monotonic") as clock,
+        ):
+            for at, phy, identity, fields, expected in (
+                (1, 0, 70, queue(1000, 5000), {"backlog_packets": 0}),
+                (
+                    2,
+                    0,
+                    70,
+                    queue(1000, 5100),
+                    {
+                        "backlog_packets": 0,
+                        "elapsed_ms": 1000,
+                        "drops": 0,
+                        "dequeued_packets": 100,
+                    },
+                ),
+                (3, 0, 70, queue(1001, 1), {"backlog_packets": 0}),
+                (
+                    4,
+                    0,
+                    70,
+                    queue(1002, 10),
+                    {
+                        "backlog_packets": 0,
+                        "elapsed_ms": 1000,
+                        "drops": 1,
+                        "dequeued_packets": 9,
+                    },
+                ),
+                (5, 1, 70, queue(1003, 12), {"backlog_packets": 0}),
+                (6, 1, 71, queue(1004, 13), {"backlog_packets": 0}),
+                (46, 1, 71, queue(1005, 14), {"backlog_packets": 0}),
+                (
+                    47,
+                    1,
+                    71,
+                    attr(265, number(4, 1007)),
+                    {"elapsed_ms": 1000, "drops": 2},
+                ),
+                (
+                    48,
+                    1,
+                    71,
+                    queue(1010, 20),
+                    {"backlog_packets": 0, "elapsed_ms": 1000, "drops": 3},
+                ),
+                (49, 1, None, queue(1012, 40), {"backlog_packets": 0}),
+                (50, 1, None, queue(1013, 50), {"backlog_packets": 0}),
+                (51, 1, 71, attr(265, b"bad"), None),
+                (52, 1, 71, queue(1015, 60), {"backlog_packets": 0}),
+                (53, 1, 71, queue(1016, 70) * 2, None),
+                (
+                    54,
+                    1,
+                    71,
+                    attr(
+                        265,
+                        number(1, 0xFFFFFFFF)
+                        + number(2, 7) * 2
+                        + attr(4, b"x")
+                        + number(7, 88)
+                        + number(11, 99),
+                    ),
+                    {"backlog_bytes": 0xFFFFFFFF},
+                ),
+            ):
+                clock.return_value = at
+                kernel.wdev = identity
+                extra = number(1, phy) + fields
+                reading = await observations._read_native_cache(previous)
+                [row] = reading["interfaces"]
+                self.assertEqual(row.get("tx_queue"), expected, at)
+                self.assertEqual(row["tx_levels"], [{"mbm": 1500}])
+                self.assertEqual(row["state"], "unavailable")
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+                kernel.calls.clear()
+
+    def test_interface_queue_fields_do_not_include_phy_or_vendor_values(self):
+        raw = b"".join(number(key, 100 + key) for key in range(1, 13))
+        self.assertEqual(
+            nl80211._interface_queue(raw),
+            {
+                "backlog_bytes": 101,
+                "backlog_packets": 102,
+                "flows": 103,
+                "drops": 104,
+                "ecn_marks": 105,
+                "overlimit": 106,
+                "collisions": 108,
+                "dequeued_bytes": 109,
+                "dequeued_packets": 110,
+            },
+        )
+
+    def test_queue_relay_requires_native_scoped_unsigned_fields(self):
+        stats = {
+            "backlog_bytes": 0,
+            "backlog_packets": 3,
+            "elapsed_ms": 39999,
+            "flows": 1,
+            "drops": 2,
+            "ecn_marks": 0,
+            "overlimit": 1,
+            "collisions": 0,
+            "dequeued_bytes": 0xFFFFFFFF,
+            "dequeued_packets": 500,
+        }
+        item = dict(name="radio", state="waiting", channels=[], tx_queue=stats)
+        frame = dict(
+            source="relay",
+            measured_at=100,
+            backend="nl80211",
+            state="waiting",
+            interfaces=[item],
+        )
+        feed = RemoteWifiFeed()
+        feed.accept(frame, 100)
+        self.assertEqual(feed.summary(100)[0]["interfaces"][0]["tx_queue"], stats)
+        self.assertFalse(feed.summary(145)[0]["interfaces"])
+        for bad in (
+            None,
+            {},
+            [],
+            {"backlog_bytes": False},
+            {"backlog_packets": -1},
+            {"elapsed_ms": 1000},
+            {"drops": 0},
+            {"elapsed_ms": 40000, "drops": 1},
+            {"elapsed_ms": 0, "drops": 0},
+            {"backlog_bytes": 2**32},
+            {"elapsed_ms": 100, "drops": 1.0},
+            {"ssid": "private"},
+        ):
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(ValueError, "transmit queue"),
+            ):
+                RemoteWifiFeed().accept(
+                    dict(frame, interfaces=[dict(item, tx_queue=bad)]), 100
+                )
+        with self.assertRaisesRegex(ValueError, "transmit queue"):
+            RemoteWifiFeed().accept(dict(frame, backend="iw"), 100)
+
     async def test_radio_permissions_require_one_local_adapter_and_one_u32(self):
         phy = number(1, 0)
         mask = number(333, 0x80000001)

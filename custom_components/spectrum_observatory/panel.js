@@ -1117,6 +1117,11 @@
       }
       .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
+      #wifi-queue dl { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+      #wifi-queue dl > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 4px 0; }
+      #wifi-queue dd { margin-inline-start: auto; font-weight: 650; overflow-wrap: anywhere; }
+      #wifi-queue h4 { margin: 10px 0 0; font-size: .9em; font-weight: 600; color: var(--muted); }
+      #wifi-queue dl + h4 { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey, #wifi-tx { display: grid; gap: 8px; }
       #wifi-tx-levels { display: grid; gap: 10px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
       .channel-segments { display: flex; gap: 2px; height: 12px; margin: 4px 0; direction: ltr; color: var(--wave); }
@@ -1282,7 +1287,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
       #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
@@ -1584,6 +1589,7 @@
                 </details>
                 <button id="wifi-tx-link" type="button" hidden></button>
                 <button id="wifi-airtime-link" type="button" hidden></button>
+                <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
@@ -1713,6 +1719,11 @@
             <figcaption><div><h3 id="wifi-radio-title"></h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
+          <section id="wifi-queue" class="channel-plot" aria-labelledby="wifi-queue-title" hidden>
+            <h3 id="wifi-queue-title">Transmit queue</h3>
+            <div id="wifi-queue-readings"></div>
+            <p class="muted subtle" id="wifi-queue-note" hidden></p>
+          </section>
           <p id="wifi-empty" class="muted empty" tabindex="-1">No Wi-Fi observer is reporting.</p>
           <button type="button" id="wifi-alternative" aria-controls="wifi-select wifi-channel-viz" hidden></button>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
@@ -2550,6 +2561,27 @@
     };
   }
 
+  const queueGauges = [['backlog_packets', 'Packets waiting'], ['backlog_bytes', 'Bytes waiting']];
+  const queueChanges = [
+    ['dequeued_packets', 'Packets leaving queue'], ['dequeued_bytes', 'Bytes leaving queue'],
+    ['drops', 'Packets dropped'], ['overlimit', 'Queue overflow drops'],
+    ['ecn_marks', 'Congestion marks'], ['flows', 'New flows'], ['collisions', 'Flow hash collisions'],
+  ];
+  function transmitQueue(observer) {
+    const stats = observer.tx_queue;
+    if (observer.backend !== 'nl80211' || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
+        !stats || typeof stats !== 'object' || Array.isArray(stats)) return;
+    const readings = fields => fields.filter(([key]) => Object.hasOwn(stats, key))
+      .map(([key, label]) => [label, stats[key]]);
+    const waiting = readings(queueGauges);
+    const changes = readings(queueChanges);
+    const size = waiting.length + changes.length;
+    if (!size || Object.keys(stats).length !== size + Number(Boolean(changes.length)) ||
+        ![...waiting, ...changes].every(([, value]) => boundedInt(value, 0, 0xffffffff))) return;
+    if (changes.length && !boundedInt(stats.elapsed_ms, 1, 39999)) return;
+    return { waiting, changes, elapsed: stats.elapsed_ms };
+  }
+
   function radioTiming(observer) {
     const times = observer.radio_times_ms;
     if (observer.backend !== 'nl80211' || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
@@ -2648,7 +2680,7 @@
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, settings: wifiSettings(fmt, observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
+        ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -2669,10 +2701,11 @@
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise;
     // The preview and its shortcut share one choice, independent of the inspector.
     const radioSource = adapters.find(item => item.radioTiming);
+    const queueSource = adapters.find(item => item.queue);
     const settingsSource = adapters.find(item => item.settings?.power) ?? adapters.find(item => item.settings?.channels);
-    const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource ?? settingsSource
+    const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource ?? settingsSource ?? queueSource
       ?? adapters.find(item => item.state === 'fresh');
-    return { adapters, primary, surveySource, radioSource, settingsSource, busy, noise, unavailableCaches, limited, omitted,
+    return { adapters, primary, surveySource, radioSource, settingsSource, queueSource, busy, noise, unavailableCaches, limited, omitted,
       staleSources: [...staleSources.values()] };
   }
 
@@ -2726,6 +2759,7 @@
       : item.noiseLabel ? 'Noise'
       : item.settings?.power ? 'TX power'
       : item.settings?.channels ? 'Channel'
+      : item.queue ? 'Queue'
       : item.settings?.missing ? 'Links'
       : item.state === 'unavailable' ? 'No list' : '';
     const label = reading ? item.name + ' · ' + reading : item.name;
@@ -2734,6 +2768,7 @@
       item.settings?.power && reading !== 'TX power' && 'TX power',
       item.airtime && reading !== 'Airtime' && 'Airtime',
       item.radioTiming && reading !== 'Timing' && 'Radio timing',
+      item.queue && reading !== 'Queue' && 'Transmit queue',
     ].filter(Boolean).join(' · ');
     return [item.key, label, grouped ? item.sourceId : '', detail];
   }
@@ -2958,7 +2993,7 @@
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
-    if (model.observers.radioSource || model.surveySource || model.linkSignal || model.observers.settingsSource) {
+    if (model.observers.radioSource || model.surveySource || model.linkSignal || model.observers.settingsSource || model.observers.queueSource) {
       return ['No activity history yet', 'History starts when Home Assistant has Wi-Fi results or Bluetooth addresses to count.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
@@ -3063,6 +3098,7 @@
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
+    if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.radioDetails) return ['Wi-Fi adapter found', 'The driver listed individual radios without a channel list.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
     if (model.observers.settingsSource && !model.observers.settingsSource.settings.power) {
@@ -4046,7 +4082,7 @@
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
-      for (const id of ['wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-stale-link']) {
+      for (const id of ['wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-queue-link', 'wifi-stale-link']) {
         this.$(id).addEventListener('click', event => {
           const key = event.currentTarget.dataset.observer;
           if (key) this.#inspectWifi(key);
@@ -5228,7 +5264,7 @@
         this.#summaryStatus = undefined;
         this.$('strip').dataset.tone = 'quiet';
       }
-      const [label, target] = wifi.length || hasSurvey || model.observers.settingsSource ? ['View Wi-Fi', 'wifi-title']
+      const [label, target] = wifi.length || hasSurvey || model.observers.settingsSource || model.observers.queueSource ? ['View Wi-Fi', 'wifi-title']
         : Number.isFinite(bleCount) ? ['View Bluetooth', 'ble-title']
         : sensors.length ? ['View signal sensors', 'paths-table']
         : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
@@ -5248,6 +5284,7 @@
         : model.observers.radioSource ? 'Whole-radio timing available'
         : hasSurvey ? 'Operating channel only'
         : model.observers.settingsSource ? (model.observers.settingsSource.settings.power ? 'Transmit power available' : 'Channel settings available')
+        : model.observers.queueSource ? 'Transmit queue available'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results'
         : cache === 'no_recent' ? 'No recent saved results'
@@ -5272,6 +5309,8 @@
         ? adapters.filter(item => showPower ? item.settings?.power : item.settings?.channels) : []);
       const action = tx?.settings.power ? 'View transmit power for ' : 'View channel settings for ';
       this.#text('wifi-tx-link', tx ? action + tx.label : '');
+      const otherQueue = this.#wifiTarget('wifi-queue-link', secondary.filter(item => item.queue));
+      this.#text('wifi-queue-link', otherQueue ? 'View transmit queue for ' + otherQueue.label : '');
       const otherRadio = this.#wifiTarget('wifi-radio-link', secondary.filter(item => item.radioTiming));
       const otherChannel = this.#wifiTarget('wifi-airtime-link', secondary.filter(item => item.airtime));
       const airtimeLink = this.$('wifi-airtime-link');
@@ -5320,6 +5359,7 @@
         ['wifi-tx-link', Boolean(tx)],
         ['wifi-airtime-link', Boolean(otherChannel)],
         ['wifi-radio-link', Boolean(otherRadio)],
+        ['wifi-queue-link', Boolean(otherQueue)],
         ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
@@ -5417,6 +5457,29 @@
       button.hidden = !target;
       button.value = target?.key ?? '';
       this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
+    }
+
+    #wifiQueue(queue) {
+      this.$('wifi-queue').hidden = !queue;
+      const body = this.$('wifi-queue-readings');
+      body.replaceChildren();
+      const group = (title, readings) => {
+        if (!readings.length) return;
+        const list = element('dl', '');
+        for (const [label, value] of readings) {
+          const row = element('div', '');
+          row.append(element('dt', label), element('dd', this.#fmt.num(value)));
+          list.append(row);
+        }
+        body.append(element('h4', title), list);
+      };
+      if (queue) {
+        group('At last check', queue.waiting);
+        if (queue.changes.length) group('Between checks · ' + wifiDuration(this.#fmt, queue.elapsed), queue.changes);
+      }
+      this.$('wifi-queue-note').hidden = !queue?.changes.length;
+      this.#text('wifi-queue-note', queue?.changes.length
+        ? 'Leaving the queue doesn’t guarantee delivery. A drop here can happen before a packet reaches the radio.' : '');
     }
 
     #wifiTiming(id, reading) {
@@ -5589,6 +5652,7 @@
       this.#wifiSurvey(observed);
       this.#wifiTiming('wifi-airtime', observed?.airtime);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);
+      this.#wifiQueue(observed?.queue);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
       this.$('wifi-empty').hidden = !!rows.length;
       this.$('wifi-scale').hidden = !rows.some(relativeSignal);

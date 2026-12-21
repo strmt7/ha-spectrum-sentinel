@@ -460,6 +460,37 @@ frequency at the center of a 1 MHz segment inside the range. The optional
 operating width. Each link can have only one layout across
 `s1g_channels`, `channel_centers` and `puncturing`.
 
+## Wi-Fi transmit queues
+
+In **Radio sources → Wi-Fi channels**, select an interface. When the
+driver supplies queue statistics, **At last check** shows how many
+packets or bytes were waiting to leave the queue. **Between checks**
+shows changes over the displayed interval. A queue can be empty now
+even if it dropped packets earlier.
+
+A packet leaving the queue may still fail to reach the receiver.
+Overflow drops and other drop counters can overlap, so don't add them.
+Congestion marks indicate that packets were marked to signal congestion.
+Flow hash collisions happen when the queue assigns traffic flows to the
+same bucket. They tell you nothing about signals colliding over the air.
+
+The existing [Linux interface reply](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4882-L4891)
+can include [these unsigned counters](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L4464-L4491).
+The driver decides [whether an interface has a queue to report](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/mac80211/cfg.c#L5656-L5722).
+This view covers that queue only. It doesn't aggregate whole-adapter,
+peer or individual traffic class statistics. No extra reads are needed.
+
+The optional interface field `tx_queue` carries current `backlog_packets`
+and `backlog_bytes` independently. Changes in `dequeued_packets`,
+`dequeued_bytes`, `drops`, `overlimit`, `ecn_marks`, `flows` and
+`collisions` require `elapsed_ms` from 1 through 39999. Only counters
+present on both checks are compared. A missing wireless device ID,
+a different adapter or interface, a gap or a decreasing counter prevents
+comparison. A reset or full wrap between checks can still go undetected.
+The raw cumulative counters stay on the collecting host. Both local and
+relayed reports require the native Linux reader for this feature.
+A missing queue report has no effect on channel readings or RF alarms.
+
 ## Wi-Fi transmit power
 
 Open **Radio sources → Wi-Fi channels** and choose a source. If the driver

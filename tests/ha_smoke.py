@@ -1724,6 +1724,15 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                             attr(153, struct.pack("=Q", sample[0])),
                             attr(1, struct.pack("=I", 17)),
                             attr(333, struct.pack("=I", 2)),
+                            attr(
+                                265,
+                                attr(2, struct.pack("=I", 0))
+                                + (
+                                    attr(4, struct.pack("=I", sample[1]))
+                                    if sample[1] is not None
+                                    else b""
+                                ),
+                            ),
                         ),
                     ]
                 )
@@ -1808,6 +1817,15 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                     "PASS: physical radio permissions reached only the matching local interface"
                 )
             comparable = index in (1, 7)
+            expected_queue = {"backlog_packets": 0}
+            if comparable:
+                expected_queue.update(elapsed_ms=1000, drops=100)
+            assert interface["tx_queue"] == expected_queue, interface
+            assert "tx_queue" not in broken
+            if index == 7:
+                print(
+                    "PASS: interface queue separated backlog and fresh counter intervals"
+                )
             assert interface.get("radio_times_ms") == (
                 {"elapsed": 1000, "rx": 50, "scan": 0} if comparable else None
             )

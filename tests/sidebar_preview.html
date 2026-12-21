@@ -410,6 +410,13 @@
             modes_by_role: {client: ['he', 'eht'], ap: ['he', 'eht']}},
         ] };
       }
+      if (mode === 'wifi-queue') {
+        scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'nl80211',
+          interfaces:[{name:'radio-2', state:'waiting', channels:[], survey:[],
+            tx_queue:{backlog_packets:3, backlog_bytes:4176, elapsed_ms:20000,
+              dequeued_packets:805, dequeued_bytes:4294967295, drops:2, overlimit:0,
+              ecn_marks:0, flows:21, collisions:1}}] }];
+      }
       if (mode === 'wifi-physical-radios') {
         scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'nl80211',
           interfaces: [[17,8,2],[4,8,0],[7,0,1]].map(([index, local_phy, local_radio_mask]) =>

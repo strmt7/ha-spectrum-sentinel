@@ -461,6 +461,50 @@ def valid_radio_times(times):
     )
 
 
+_QUEUE_GAUGES = frozenset(nl80211.TXQ_BACKLOG.values())
+_QUEUE_COUNTERS = frozenset(nl80211.TXQ_COUNTERS.values())
+
+
+def valid_tx_queue(report):
+    """Require a bounded duration exactly when interval counters are present."""
+    if not isinstance(report, dict) or not report:
+        return False
+    if not report.keys() <= _QUEUE_GAUGES | _QUEUE_COUNTERS | {"elapsed_ms"}:
+        return False
+    if not all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in report.values()):
+        return False
+    if report.keys() & _QUEUE_COUNTERS:
+        return 0 < report.get("elapsed_ms", 0) < WIFI_STALE_S * 1000
+    return "elapsed_ms" not in report
+
+
+def _queue_reading(snap, old, previous):
+    stats = snap.tx_queue
+    if not stats:
+        return None
+    report = {key: stats[key] for key in _QUEUE_GAUGES if key in stats}
+    counters = {key: stats[key] for key in _QUEUE_COUNTERS if key in stats}
+    if not counters or snap.wdev is None:
+        return report
+    identity = ("queue", snap.index, snap.wdev, snap.phy)
+    checked = monotonic()
+    previous[identity] = checked, counters
+    if identity not in old:
+        return report
+    start, baseline = old[identity]
+    elapsed = round((checked - start) * 1000)
+    shared = counters.keys() & baseline.keys()
+    # Any decrease could be a reset of the queue. Never guess a wrap count.
+    if (
+        shared
+        and 0 < elapsed < WIFI_STALE_S * 1000
+        and all(counters[key] >= baseline[key] for key in shared)
+    ):
+        report["elapsed_ms"] = elapsed
+        report.update({key: counters[key] - baseline[key] for key in shared})
+    return report
+
+
 def _radio_interval(snap, old, previous):
     if snap.wdev is None or not snap.radio_counters:
         return None
@@ -554,6 +598,8 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
         )
         if "local_phy" in interface and snap.radio_mask is not None:
             interface["local_radio_mask"] = snap.radio_mask
+        if queue := _queue_reading(snap, old, previous):
+            interface["tx_queue"] = queue
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
         interfaces.append(interface)

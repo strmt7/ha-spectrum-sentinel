@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Transmit queues.** [The interface view](observation-continuity.md#wi-fi-transmit-queues)
+separates the current backlog from counter changes between checks.
+Local and relayed native reports use the same fields. Tests cover gaps,
+resets, replacement, partial reports, Core and the narrow phone view.
+Physical driver coverage and counter accuracy remain unverified.
+
 **Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)
 separates Linux adapters from the physical radios they contain. The
 existing driver request can supply multiple ranges and an antenna count

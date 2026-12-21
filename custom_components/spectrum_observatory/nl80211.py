@@ -121,6 +121,19 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
+TXQ_STATS = 265
+# NL80211_TXQ_STATS_* for an interface. PHY-only counters are excluded.
+TXQ_BACKLOG = {1: "backlog_bytes", 2: "backlog_packets"}
+TXQ_COUNTERS = {
+    3: "flows",
+    4: "drops",
+    5: "ecn_marks",
+    6: "overlimit",
+    8: "collisions",
+    9: "dequeued_bytes",
+    10: "dequeued_packets",
+}
+_TXQ_FIELDS = TXQ_BACKLOG | TXQ_COUNTERS
 WIPHY_RADIOS, VIF_RADIO_MASK = 331, 333
 RADIO_INDEX, RADIO_RANGE, RADIO_ANTENNAS = 1, 2, 4
 RANGE_START, RANGE_END = 1, 2
@@ -192,6 +205,7 @@ class InterfaceSnapshot:
     settings: tuple[LinkSetting, ...] = ()
     phy: int | None = None
     radio_mask: int | None = None
+    tx_queue: dict[str, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -863,6 +877,19 @@ class _Interface(NamedTuple):
     settings: tuple[LinkSetting, ...]
     phy: int | None
     radio_mask: int | None
+    tx_queue: dict[str, int] | None
+
+
+def _interface_queue(payload):
+    """Treat the queue as optional, preserving unrelated fields and real zeros."""
+    fields = {}
+    try:
+        for key, raw in _attr_items(payload):
+            if key in _TXQ_FIELDS:
+                fields[key] = _decode_scalar(raw, _U32) if key not in fields else None
+    except OSError:
+        return None
+    return {_TXQ_FIELDS[k]: v for k, v in fields.items() if v is not None} or None
 
 
 def _interface_inventory(messages, *, stations_only=False, offset=0):
@@ -872,6 +899,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
     stations = set()
     settings = {}
     radio_masks = {}
+    queues = {}
     ambiguous = set()
     claims = Counter()
     for message in messages:
@@ -879,6 +907,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
             raise OSError(errno.EPROTO, "Unexpected interface reply")
         indexes, identities, roles, radios = [], [], [], []
         masks = []
+        queue = None
         fields = []
         for key, raw in _attr_items(memoryview(message)[_GENL.size :]):
             if key == IFINDEX:
@@ -887,6 +916,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
                 identities.append(_decode_scalar(raw, _U64))
             elif key == WIPHY:
                 radios.append(_decode_scalar(raw, _U32))
+            elif key == TXQ_STATS and not stations_only:
+                queue = raw if queue is None else b""
             elif key == VIF_RADIO_MASK and not stations_only:
                 masks.append(_decode_scalar(raw, _U32))
             elif key == IFTYPE:
@@ -911,6 +942,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
             phys[index] = radios[0] if len(radios) == 1 else None
             if phys[index] is not None and len(masks) == 1:
                 radio_masks[index] = masks[0]
+            if queue and len(indexes) == 1:
+                queues[index] = _interface_queue(queue)
             if fields and len(indexes) == 1:
                 settings[index] = _interface_settings(fields)
 
@@ -929,6 +962,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
             settings.get(i, ()),
             phys[i],
             radio_masks.get(i),
+            queues.get(i),
         )
         for i in selected
     ]
@@ -982,6 +1016,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
                 device.settings,
                 device.phy,
                 device.radio_mask,
+                device.tx_queue,
             )
         )
     return CacheSnapshot(snapshots, total, following)

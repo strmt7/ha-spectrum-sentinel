@@ -3004,6 +3004,70 @@ test('channel airtime follows the reporting adapter independently of the cache a
   assert.equal(link.textContent, '');
 });
 
+test('transmit queues separate waiting packets from changes and clear on expiry', async t => {
+  const timers = controlTimers(t);
+  const local = {...live.wifi_sources[0], id:'Home Assistant'};
+  const iface = {name:'radio-2',state:'unavailable',channels:[],survey:[],
+    tx_queue:{backlog_packets:0,backlog_bytes:0,elapsed_ms:1250,drops:4,dequeued_packets:15,overlimit:1}};
+  const relay = {id:'relay',state:'unavailable',backend:'nl80211',interfaces:[iface]};
+  const data = {...empty,wifi_sources:[local,relay]};
+  const {root, requests} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('wifi-queue-link');
+  const body = get('wifi-queue-readings');
+  const before = requests.length;
+  assert.equal(link.textContent,'View transmit queue for relay / radio-2');
+  link.click();
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.equal(get('wifi-select').selectedOptions[0].text,'radio-2 · Queue');
+  assert.equal(requests.length,before);
+  assert.deepEqual([...body.querySelectorAll('h4')].map(e => e.textContent),['At last check','Between checks · 1.25 s']);
+  assert.deepEqual([...body.querySelectorAll('dd')].map(e => e.textContent),['0','0','15','4','1']);
+  assert.match(get('wifi-queue-note').textContent,/delivery/);
+  iface.tx_queue = {backlog_packets:0};
+  await timers.advance(1);
+  assert.equal(body.textContent,'At last checkPackets waiting0');
+  assert.ok(get('wifi-queue-note').hidden);
+  for (const bad of [{drops:2},{elapsed_ms:0,drops:1},{elapsed_ms:40000,drops:1},{backlog_packets:-1},
+      {backlog_bytes:true},{elapsed_ms:1},{backlog_bytes:2**32},{backlog_packets:1,unknown:3},null]) {
+    iface.tx_queue = bad;
+    await timers.advance(1);
+    assert.ok(get('wifi-queue').hidden);
+    assert.equal(body.textContent,'');
+  }
+  iface.tx_queue = {elapsed_ms:20000,drops:0};
+  relay.backend = 'iw';
+  await timers.advance(1);
+  assert.ok(get('wifi-queue').hidden);
+  relay.backend = 'nl80211';
+  await timers.advance(1);
+  assert.equal(body.textContent,'Between checks · 20 sPackets dropped0');
+  get('tab-overview').click();
+  link.focus();
+  relay.state = 'stale';
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  assert.equal(root.activeElement,get('go-sources'));
+  assert.equal(body.textContent,'');
+  assert.equal(link.textContent,'');
+});
+
+test('queue-only reports lead to Wi-Fi without creating channel activity', async t => {
+  const iface = {name:'radio-2',state:'waiting',channels:[],survey:[],tx_queue:{backlog_bytes:300}};
+  const source = {id:'Home Assistant',state:'waiting',backend:'nl80211',interfaces:[iface]};
+  const {root} = mount(t, () => ({...empty,wifi_sources:[source]}));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('go-sources').textContent,'View Wi-Fi');
+  assert.ok(get('wifi-queue-link').hidden);
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.equal(get('wifi-queue-readings').textContent,'At last checkBytes waiting300');
+  assert.ok(get('wifi-channel-viz').hidden);
+  assert.ok(get('wifi-radio').hidden);
+});
+
 test('a secondary radio remains reachable beside cached channels and retires its shortcut on expiry', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const radio = { name: 'radio-2', state: 'waiting', channels: [], survey: [], radio_times_ms: { elapsed: 500, rx: 120 } };

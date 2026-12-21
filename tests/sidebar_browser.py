@@ -3741,6 +3741,38 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080)
     )
     print("PASS: physical radios and their frequency ranges fit on a narrow phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-queue', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('go-sources').click();
+        requestAnimationFrame(() => {
+          const box = get('wifi-queue');
+          box.scrollIntoView({block:'center', behavior:'instant'});
+          const values = [...box.querySelectorAll('dd')];
+          done(!box.hidden && box.getBoundingClientRect().height > 0 &&
+            box.querySelectorAll('h4').length === 2 && values.length === 9 &&
+            values[3].textContent.replace(/[^0-9]/g, '') === '4294967295' &&
+            values.every(value => {
+              const label = value.previousElementSibling.getBoundingClientRect();
+              const rect = value.getBoundingClientRect();
+              return rect.right <= innerWidth && (rect.top >= label.bottom || rect.left >= label.right);
+            }) && box.scrollWidth <= box.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi transmit queue groups or numbers overlap on a phone"
+        )
+    (output / "wifi-queue-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    print("PASS: transmit queue backlog and interval counts fit on a narrow phone")
     result = post(
         "/execute/async",
         {
