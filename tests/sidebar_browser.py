@@ -3292,7 +3292,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
     return done('Control frequencies or widths misaligned with Wi-Fi links');
   const missing = get('wifi-links-missing');
-  if (!fits(missing) || missing.textContent !== 'No settings reported for link 7.')
+  const id = missing.querySelector('strong'), explanation = missing.querySelector('span');
+  if (!fits(missing) || id?.textContent !== 'Link 7' || explanation?.textContent !== 'No settings reported' ||
+      id.getClientRects().length !== 1 || explanation.getClientRects().length !== 1 ||
+      id.getBoundingClientRect().top >= explanation.getBoundingClientRect().top)
     return done('Missing Wi-Fi link omitted or misidentified');
   if (!rows[0].textContent.includes('5,170–5,250 MHz5,735–5,815 MHz') ||
       !rows[1].textContent.includes('5,945–6,265 MHz') ||

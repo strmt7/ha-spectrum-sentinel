@@ -2780,13 +2780,14 @@ test('Wi-Fi keeps links with no settings visible without promising a power or ch
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   assert.equal(get('wifi-tx-title').textContent, 'Wi-Fi links');
-  assert.equal(get('wifi-links-missing').textContent, 'No settings reported for links 0, 7, 14.');
+  assert.equal(get('wifi-links-missing').querySelector('strong').textContent, 'Links 0, 7, 14');
+  assert.equal(get('wifi-links-missing').querySelector('span').textContent, 'No settings reported');
   assert.ok(get('wifi-tx-link').hidden && get('wifi-tx-levels').hidden);
   assert.doesNotMatch(get('signal-status').textContent, /channel settings|transmit power/i);
   iface.tx_levels = [{link: 0, mbm: 0}];
   iface.operating_channels = [{link: 14, frequency_mhz: 5955}];
   await refresh();
-  assert.equal(get('wifi-links-missing').textContent, 'No settings reported for link 7.');
+  assert.equal(get('wifi-links-missing').querySelector('strong').textContent, 'Link 7');
   assert.equal(get('wifi-tx-levels').children.length, 2);
   for (const ids of [undefined, [0, 0, 7, 14], [0, 7], [0, 14, 15], [0, 14, true], [0, 14]]) {
     iface.reported_links = ids;

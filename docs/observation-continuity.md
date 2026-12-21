@@ -447,8 +447,8 @@ you the radiated power, the received signal, a frequency's regulatory
 limit or the cause of a power rise. It never feeds alerts or counts.
 
 If the driver lists a link but gives neither its channel nor its transmit
-power, the panel still shows the link number. For example, “No settings
-reported for link 7” means the driver listed link 7. It doesn't tell you
+power, the panel shows “No settings reported” below the link number.
+The link appeared in the driver’s list. That doesn’t tell you
 whether that link is carrying traffic.
 
 The optional interface field `reported_links` lists one to 15 unique

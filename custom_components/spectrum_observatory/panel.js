@@ -1124,7 +1124,7 @@
       .channel-segments > .disabled { border: 1px solid; background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px); }
       @media (forced-colors: active) { .channel-segments > i { forced-color-adjust: none; color: CanvasText; } }
       #wifi-tx-levels > div { display: grid; gap: 3px; }
-      #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
+      #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
@@ -2220,8 +2220,8 @@
     const missing = valid ? ids.filter(id => !links.includes(id)).sort((a, b) => a - b) : [];
     if (!links.length && !missing.length) return;
     return {
-      missing: missing.length ? 'No settings reported for ' + (missing.length === 1 ? 'link ' : 'links ') +
-        missing.map(id => fmt.num(id)).join(', ') + '.' : '',
+      missing: missing.length ? (missing.length === 1 ? 'Link ' : 'Links ') +
+        missing.map(id => fmt.num(id)).join(', ') : '',
       power: power.size > 0, channels: channels.size > 0,
       rows: links.map(link => ({
         title: [link !== undefined && 'Link ' + fmt.num(link), power.get(link)].filter(Boolean).join(' · '),
@@ -5066,7 +5066,9 @@
       this.#text('wifi-tx-title', settings?.channels
         ? settings.power ? 'Channel and transmit power' : 'Wi-Fi channel settings'
         : settings?.power ? 'Wi-Fi transmit power' : 'Wi-Fi links');
-      this.#text('wifi-links-missing', settings?.missing ?? '');
+      this.$('wifi-links-missing').replaceChildren(...(settings?.missing
+        ? [element('strong', settings.missing), element('br', ''), element('span', 'No settings reported')]
+        : []));
       this.$('wifi-links-missing').hidden = !settings?.missing;
       this.$('wifi-tx-levels').hidden = !settings?.rows.length;
       const notes = [];
