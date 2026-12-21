@@ -405,6 +405,11 @@
         if (scenario.step === 'expired') scoped.wifi_hardware = { state: 'stale', bands: [] };
         if (scenario.step === 'disabled') scoped.wifi_hardware = null;
       }
+      if (mode === 'radio-secondary' && scenario.rotate) {
+        const [source] = overview.wifi_sources;
+        const interfaces = [3, 4, 5].map(i => ({ name: 'Radio ' + i, state: 'waiting', channels: [], survey: [] }));
+        scoped.wifi_sources = [{ ...source, interface_total: 6, interfaces: [...source.interfaces, ...interfaces] }];
+      }
       if (mode === 'radio-secondary' && scenario.removeSecondary) scoped.wifi_sources = overview.wifi_sources;
       if (view !== 'power') delete scoped.power;
       else if (source && source !== scoped.power?.id) scoped.power = null;

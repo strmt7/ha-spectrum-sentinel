@@ -1950,6 +1950,21 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (get('wifi-radio').hidden || select.value !== 'Home Assistant:Radio 2')
     return next('No initial secondary radio');
   select.focus();
+  scenario.rotate = true;
+  get('refresh').click();
+  await frame();
+  if (root.activeElement !== select || select.value || !get('wifi-radio').hidden ||
+      !get('wifi-table').hidden || !get('wifi-observer').textContent.includes('Radio 2 isn’t in this update') ||
+      !get('wifi-method').textContent.includes('Showing 4 of 6 interfaces for Home Assistant') ||
+      get('wifi-observer').scrollWidth > get('wifi-observer').clientWidth + 1 ||
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+    return next('Partial interface report lost the selection or substituted readings');
+  scenario.rotate = false;
+  get('refresh').click();
+  await frame();
+  if (root.activeElement !== select || select.value !== 'Home Assistant:Radio 2' ||
+      get('wifi-radio').hidden || get('wifi-method').textContent.includes('4 of 6'))
+    return next('Returning interface did not recover its own timing');
   scenario.removeSecondary = true;
   get('refresh').click();
   await frame();

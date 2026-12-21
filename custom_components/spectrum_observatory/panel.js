@@ -2246,7 +2246,7 @@
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource
       ?? adapters.find(item => item.state === 'fresh');
     return { adapters, primary, surveySource, radioSource, busy, noise, unavailableCaches, limited, omitted,
-      staleCount: staleSources.size, firstStale: staleSources.values().next().value };
+      staleSources: [...staleSources.values()] };
   }
 
   // Only offer a breakdown when the channels explain each source's total.
@@ -2306,7 +2306,7 @@
     return reading ? item.name + ' · ' + reading : item.name;
   }
 
-  function wifiInspection({ adapters, primary }, selection) {
+  function wifiInspection({ adapters, primary, limited }, selection) {
     if (!selection) return { observed: primary ?? adapters[0] };
     const exact = adapters.find(item => item.key === selection);
     if (exact) return { observed: exact };
@@ -2316,6 +2316,13 @@
     const parent = adapters.find(item => !item.name && item.state === 'stale' &&
       selection.startsWith(item.sourceId + ':'));
     if (parent) return { observed: parent };
+
+    // A partial report cannot tell us whether the pinned interface still exists.
+    const separator = selection.indexOf(':');
+    const source = selection.slice(0, separator);
+    if (separator > 0 && limited.has(source)) {
+      return { partial: source, absent: selection.slice(separator + 1) };
+    }
 
     // A source selected while empty has no interface pin yet. Only resolve
     // that selection automatically if there is exactly one possible match.
@@ -4470,6 +4477,18 @@
       }
     }
 
+    #wifiTarget(id, candidates) {
+      const link = this.$(id);
+      const previous = link.dataset.observer;
+      const target = candidates.find(item => item.key === previous) ?? candidates[0];
+      // Never change a focused action to a different interface during a poll.
+      if (previous !== target?.key && this.shadowRoot.activeElement === link) {
+        this.$('go-sources').focus({ preventScroll: true });
+      }
+      link.dataset.observer = target?.key ?? '';
+      return target;
+    }
+
     #inspectWifi(key) {
       this.#wifiSelection = key;
       this.#wifi();
@@ -4746,25 +4765,24 @@
       this.#text('overview-wifi-settings', data.ble.state === 'disabled'
         ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
-      const otherRadio = online && adapters.find(item => item.radioTiming && item !== primary);
-      const otherChannel = online && adapters.find(item => item.airtime && item !== primary);
+      const secondary = online ? adapters.filter(item => item !== primary) : [];
+      const otherRadio = this.#wifiTarget('wifi-radio-link', secondary.filter(item => item.radioTiming));
+      const otherChannel = this.#wifiTarget('wifi-airtime-link', secondary.filter(item => item.airtime));
       const airtimeLink = this.$('wifi-airtime-link');
-      airtimeLink.dataset.observer = otherChannel?.key ?? '';
       const airtimeLabel = otherChannel
         ? 'View airtime at ' + this.#fmt.fine(otherChannel.surveyReading.frequency_mhz) + ' MHz' : '';
       this.#text('wifi-airtime-link', airtimeLabel);
       if (otherChannel) airtimeLink.setAttribute('aria-label', airtimeLabel + ', ' + otherChannel.label);
       else airtimeLink.removeAttribute('aria-label');
-      this.$('wifi-radio-link').dataset.observer = otherRadio?.key ?? '';
       const missing = online ? model.observers.unavailableCaches : [];
-      this.$('wifi-cache-link').dataset.observer = missing[0]?.key ?? '';
-      const firstMissing = missing[0];
+      const firstMissing = this.#wifiTarget('wifi-cache-link', missing);
       const duplicateName = firstMissing && adapters.some(item => item !== firstMissing && item.name === firstMissing.name);
       this.#text('wifi-cache-link', missing.length > 1
         ? 'Check missing results (' + this.#fmt.num(missing.length) + ' interfaces)'
         : firstMissing ? 'Check missing results for ' + (duplicateName ? firstMissing.label : firstMissing.name) : '');
-      const staleCount = online ? model.observers.staleCount : 0;
-      this.$('wifi-stale-link').dataset.observer = staleCount ? model.observers.firstStale.key : '';
+      const stale = online ? model.observers.staleSources : [];
+      const staleCount = stale.length;
+      this.#wifiTarget('wifi-stale-link', stale);
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
@@ -4930,13 +4948,14 @@
 
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState) {
       const observers = model.adapters;
-      const { observed, chooseInterface, pin } = wifiInspection(model, this.#wifiSelection);
+      const { observed, chooseInterface, pin, partial, absent } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
+        : partial ? partial + ' / ' + absent + ' isn’t in this update.'
         : missing ? 'Selected source unavailable'
         : stale ? observed.label + ' · Stale' : observed?.label ?? '');
       // The status above the picker already names the common source.
@@ -4952,8 +4971,9 @@
       const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime;
       const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
         : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
-      const total = model.limited.get(observed?.sourceId);
-      const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + observed.sourceId + '. The list can change between checks.' : '';
+      const sourceId = observed?.sourceId ?? partial;
+      const total = model.limited.get(sourceId);
+      const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
       this.#wifiSurvey(observed);
@@ -4965,6 +4985,7 @@
       const stamp = stale ? this.#fmt.stamp(observed.measuredAt, this.#fmt.precise, '') : '';
       const cacheMessage = stale ? 'Wi-Fi data is out of date.' + (stamp ? ' Last report ' + stamp + '.' : ' Waiting for a new report.')
         : chooseInterface ? 'This source now reports several interfaces. Choose one to inspect its readings.'
+        : partial ? 'Readings will return here if this interface appears again. You can also choose another source.'
         : missing ? 'Choose another source or wait for this one to return.'
         : observed?.state === 'waiting' ? method ? 'No recent results by channel.' : 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.'
         : observed?.state === 'fresh' ? 'This source didn’t include results by channel.'

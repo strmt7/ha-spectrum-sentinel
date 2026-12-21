@@ -1401,6 +1401,12 @@ distinguishes per-channel measurements from whole-radio statistics.
 Each chart keeps its own time interval.
 [Observer recovery](evidence/ux-1/README.md#multiple-wi-fi-adapters) keeps a
 missing selection separate from other interfaces during refresh.
+If the selected interface is absent from a partial report, the
+[status message](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
+names it and the panel shows the source's coverage. Its readings resume
+when the same source and interface name return. Those names do not prove
+physical identity. Overview shortcuts keep their targets through reordering.
+If a target disappears, focus leaves its shortcut before reassignment.
 A disappearing Wi-Fi table moves keyboard focus to its status or heading.
 The hosted browser checks recovery at 320 and 1360 CSS pixels. Expired
 Wi-Fi sources remain visible beside healthy adapters. The inspector uses

@@ -2619,6 +2619,48 @@ test('a source returning with several interfaces requires a choice and never cla
   assert.equal(get('wifi-table').hidden, false);
 });
 
+test('a partial Wi-Fi report keeps the exact pin separate from a removed interface', async t => {
+  const local = { ...live.wifi_sources[0], id: 'relay' };
+  const make = name => ({ name, state: 'waiting', channels: [], survey: [] });
+  const selected = { ...local.interfaces[0], name: 'wifi0', survey: [{ frequency_mhz: 5180, noise_dbm: -92 }] };
+  const relay = { ...local, id: 'relay-west', interface_total: 6,
+    interfaces: [selected, make('wifi1'), make('wifi2'), make('wifi3')] };
+  const { root, dom, setViewer } = mount(t, () => ({ ...empty, wifi_sources: [local, relay] }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  await tick();
+  const select = get('wifi-select');
+  select.value = 'relay-west:wifi0';
+  select.dispatchEvent(new dom.window.Event('change'));
+  select.focus();
+  relay.interfaces[0] = make('wifi4');
+  await refresh();
+  assert.equal(get('wifi-observer').textContent, 'relay-west / wifi0 isn’t in this update.');
+  assert.match(get('wifi-method').textContent, /4 of 6 interfaces for relay-west/);
+  assert.match(get('wifi-empty').textContent, /if this interface appears again/);
+  assert.equal(select.value, '');
+  assert.equal(root.activeElement, select);
+  assert.ok(get('wifi-table').hidden && get('wifi-survey').hidden);
+  assert.equal(get('wifi-noise-value').textContent, '');
+  for (const total of [undefined, 4, '6']) {
+    relay.interface_total = total;
+    await refresh();
+    assert.equal(get('wifi-observer').textContent, 'Selected source unavailable');
+    assert.ok(get('wifi-method').hidden);
+  }
+  relay.interface_total = 6;
+  relay.interfaces[2] = selected;
+  await refresh();
+  assert.equal(select.value, 'relay-west:wifi0');
+  assert.equal(get('wifi-noise-value').textContent, '-92 dBm');
+  relay.interfaces[2] = make('wifi5');
+  await refresh();
+  setViewer({ id: 'other', is_admin: true });
+  await tick();
+  assert.equal(select.value, 'relay:wifi0');
+  assert.doesNotMatch(get('wifi-method').textContent, /relay-west/);
+});
+
 test('a missing Wi-Fi selection never borrows another observer’s readings', async t => {
   const { poll } = controlTimers(t);
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
@@ -2732,7 +2774,8 @@ test('channel airtime follows the reporting adapter independently of the cache a
     }],
   });
   const a = make('porch', 915.005, 0), b = make('desk', 868, 90);
-  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [local, a, b] }));
+  const sources = [local, a, b];
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: sources }));
   const get = id => root.getElementById(id);
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
@@ -2749,9 +2792,13 @@ test('channel airtime follows the reporting adapter independently of the cache a
   assert.ok(get('wifi-radio').hidden);
   get('tab-overview').click();
   link.focus();
-  a.state = 'stale';
+  sources.splice(1, 2, b, a);
   await refresh();
   assert.equal(root.activeElement, link);
+  assert.equal(link.dataset.observer, 'porch:wifi0');
+  a.state = 'stale';
+  await refresh();
+  assert.equal(root.activeElement, get('go-sources'));
   assert.equal(link.getAttribute('aria-label'), 'View airtime at 868 MHz, desk / wifi0');
   link.click();
   assert.equal(get('wifi-select').value, 'desk:wifi0');
