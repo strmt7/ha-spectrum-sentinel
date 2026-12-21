@@ -1236,9 +1236,9 @@ many. For both transmit and density limits, the optional `lowest` and
 Each adapter and band is compared separately. A uniform limit needs no
 extra labels. The inventory never fills in frequencies between centers.
 
-Open **Power limits by frequency** to compare the values for individual
-frequencies. A driver may supply a transmit limit, a power spectral density
-limit, both or neither. **Unknown** marks a missing or conflicting value.
+Open **Power limits by frequency** to compare limits. Each row covers
+one frequency in MHz. A driver may supply a transmit limit, a power
+spectral density limit, both or neither. **Unknown** marks a missing or conflicting value.
 Zero is a valid limit. The list excludes disabled frequencies.
 
 For bands with multiple listed centers and at least one valid limit,

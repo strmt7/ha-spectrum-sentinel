@@ -1482,7 +1482,9 @@ Core checks a 60 GHz pair whose higher frequency has the lower limit.
 The phone exercise covers a fractional MHz center and a tie.
 **Power limits by frequency** shows the intermediate values and gaps.
 The Core exercise checks the frequency order in the snapshot. The phone
-exercise opens a 6 GHz example with a keyboard and checks both fields.
+exercise opens both the 6 GHz power table and the 5 GHz radar table with
+a keyboard. It checks focus, row and column headers, each value and the
+available width. The panel builds each table only when someone opens it.
 
 Each radio’s [summary list](https://design-system.service.gov.uk/components/summary-list/)
 pairs restrictions with counts and power limits with the number of frequencies

@@ -4839,24 +4839,28 @@ test('radar frequencies follow one adapter and reject inconsistent check details
     band.dfs = {...dfs,centers};
     get('refresh').click();
     await tick();
-    if (details()?.open && !details().querySelector('dl')) {
+    if (details()?.open && !details().querySelector('table')) {
       await new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
     }
   };
   const summary = details().querySelector('summary');
   const before = requests.length;
-  assert.equal(details().querySelector('dl'),null);
+  assert.equal(details().querySelector('table'),null);
   summary.focus();
   const opened = new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
   summary.click();
   await opened;
   assert.equal(requests.length,before);
-  assert.match(details().textContent,/5,260\.001 MHzCheck required750 ms.*5,280 MHzUnavailableDuration unknown.*5,300 MHzStatus unknown60\.001 s/);
+  const headers = () => [...details().querySelectorAll('th[scope="col"]')].map(cell => cell.textContent);
+  const rows = () => [...details().querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+  assert.deepEqual(headers(),['Frequency MHz','Status','Time']);
+  assert.deepEqual(rows(),[['5,260.001','Check required','750 ms'],['5,280','Unavailable','Unknown'],['5,300','Unknown','60.001 s']]);
+  assert.equal(details().querySelectorAll('th[scope="row"]').length,3);
   const [a,b,c] = dfs.centers;
   await refresh([[a[0],1,750],[b[0],0,null],c]);
   assert.equal(root.activeElement,summary);
   assert.ok(details().open);
-  assert.match(details().textContent,/5,260\.001 MHzUnavailable750 ms/);
+  assert.deepEqual(rows()[0],['5,260.001','Unavailable','750 ms']);
   for (const centers of [undefined, [a,b], [b,a,c], [a,a,c], [[1,0,750],b,c],
     [[a[0],2,750],b,c], [a,b,[c[0],null,60000]], [a,b,[c[0],null,false]]]) {
     await refresh(centers);
@@ -4996,30 +5000,34 @@ test('frequency limits separate transmit and density, retain focus and drop stal
     band.power_centers = entries;
     root.getElementById('refresh').click();
     await tick();
-    if (details()?.open && !details().querySelector('dl')) {
+    if (details()?.open && !details().querySelector('table')) {
       await new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
     }
   };
   const summary = details().querySelector('summary');
   const before = requests.length;
-  assert.equal(details().querySelector('dl'),null);
+  assert.equal(details().querySelector('table'),null);
   const opened = new Promise(resolve => details().addEventListener('toggle',resolve,{once:true}));
   summary.focus();
   summary.click();
   await opened;
   assert.equal(requests.length,before);
-  const values = () => [...details().querySelectorAll('dd')].map(node => node.textContent);
-  assert.deepEqual(values(),['Transmit -1.25 dBmDensity unknown','Transmit 0 dBmDensity -6 dBm',
-    'Transmit unknownDensity 0 dBm','Transmit 19 dBmDensity unknown']);
+  const values = () => [...details().querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+  const headers = () => [...details().querySelectorAll('th[scope="col"]')].map(cell => cell.textContent);
+  assert.deepEqual(headers(),['Frequency MHz','Transmit dBm','Density dBm']);
+  assert.equal(details().querySelectorAll('th[scope="row"]').length,4);
+  assert.deepEqual(values(),[['5,180.001','-1.25','Unknown'],['5,200','0','-6'],['5,220','Unknown','0'],['5,240','19','Unknown']]);
   const [a,b,c,d] = centers;
   await refresh([a,[5200000,250,-6],c,d]);
   assert.equal(root.activeElement,summary);
-  assert.equal(values()[1],'Transmit 2.5 dBmDensity -6 dBm');
+  assert.deepEqual(values()[1],['5,200','2.5','-6']);
   await refresh([a,[5200000,5000,-6],c,d]);
   assert.doesNotMatch(details().textContent,/Transmit/);
-  assert.equal(values()[1],'Density -6 dBm');
+  assert.deepEqual(headers(),['Frequency MHz','Density dBm']);
+  assert.deepEqual(values()[1],['5,200','-6']);
   await refresh([a,b,[5220000,null,false],d]);
-  assert.equal(values()[1],'Transmit 0 dBm');
+  assert.deepEqual(headers(),['Frequency MHz','Transmit dBm']);
+  assert.deepEqual(values()[1],['5,200','0']);
   assert.doesNotMatch(details().textContent,/Density/);
   for (const invalid of [undefined, [a,b,c], [a,b,b,d], [b,a,c,d], [[1,-125,null],b,c,d]]) {
     await refresh(invalid);

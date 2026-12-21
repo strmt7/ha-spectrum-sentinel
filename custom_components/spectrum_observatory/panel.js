@@ -1259,6 +1259,17 @@
       #wifi-hardware-rows small span { white-space: nowrap; }
       #wifi-hardware-rows tbody th { font-weight: 500; }
       #wifi-hardware-rows tr:last-child th[scope="row"] { border: 0; }
+      #wifi-hardware-rows .frequency-details { margin-block: 10px; }
+      #wifi-hardware-rows .frequency-details summary { padding-inline: 6px; border-radius: 6px; outline-offset: -2px; }
+      #wifi-hardware-rows .frequency-details summary:focus-visible { background: var(--wash); }
+      #wifi-hardware-rows .frequency-details > small { margin-block: 6px 10px; }
+      #wifi-hardware-rows .frequency-details table { font-size: .8rem; }
+      #wifi-hardware-rows .frequency-details thead th { position: sticky; inset-block-start: 0; background: var(--panel); overflow-wrap: anywhere; vertical-align: bottom; }
+      #wifi-hardware-rows .frequency-details thead small { font-size: .75rem; }
+      #wifi-hardware-rows .frequency-details tbody tr:hover { background: var(--wash); }
+      #wifi-hardware-rows .frequency-details :is(th, td):not(:first-child) { width: auto; padding-inline-start: 4px; }
+      #wifi-hardware-rows .frequency-details tbody th { font-weight: 600; }
+      #wifi-hardware-rows .radar-frequencies :is(th, td):nth-child(2) { text-align: start; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
@@ -2305,15 +2316,34 @@
       element('small', 'These are the adapter’s capabilities. The list can include disabled channels.'), list);
   }
 
-  function frequencyDetails(item, name, title, note, populate) {
+  function frequencyDetails(item, name, title, note, headings, populate) {
     const details = element('details', '');
-    details.className = name;
+    details.className = 'frequency-details ' + name;
     details.append(element('summary', title));
     details.addEventListener('toggle', () => {
-      if (!details.isConnected || !details.open || details.querySelector('dl')) return;
-      const readings = element('dl', '');
-      populate(readings);
-      details.append(element('small', note), readings);
+      if (!details.isConnected || !details.open || details.querySelector('table')) return;
+      const table = element('table', '');
+      table.setAttribute('aria-label', title);
+      const header = table.createTHead().insertRow();
+      for (const [label, unit] of [['Frequency', 'MHz'], ...headings]) {
+        const cell = element('th', label);
+        cell.scope = 'col';
+        if (unit) cell.append(' ', element('small', unit));
+        header.append(cell);
+      }
+      const body = table.createTBody();
+      populate((frequency, values) => {
+        const row = body.insertRow();
+        const key = element('th', frequency);
+        key.scope = 'row';
+        row.append(key);
+        for (const value of values) {
+          const cell = row.insertCell();
+          cell.textContent = value ?? 'Unknown';
+          if (value === null) cell.className = 'muted';
+        }
+      });
+      details.append(element('small', note), table);
     });
     item.append(details);
   }
@@ -2374,11 +2404,12 @@
       const centers = radarFrequencies(band, states);
       if (!centers) return;
       frequencyDetails(item, 'radar-frequencies', 'Check times by frequency',
-        'Each duration shows how long the radio must listen for radar.', readings => {
+        'Time is how long the radio must listen for radar.', [['Status'], ['Time']], add => {
           for (const [khz, state, ms] of centers) {
-            const status = state === null ? 'Status unknown' : states[state][0];
-            readings.append(driverMetric(fmt.mhz(khz * 1000), status,
-              ms === null ? 'Duration unknown' : wifiDuration(fmt, ms)));
+            add(fmt.shortFreq(khz * 1000), [
+              state === null ? null : states[state][0],
+              ms === null ? null : wifiDuration(fmt, ms),
+            ]);
           }
         });
     }
@@ -2454,13 +2485,16 @@
     const tx = powerColumn(centers, 1, band.tx_limits);
     const psd = powerColumn(centers, 2, band.psd_limits);
     if (!tx && !psd) return;
-    const limit = (label, value, scale) => label + (value === null ? ' unknown' : ' ' + fmt.limit(value / scale) + ' dBm');
+    const headings = [];
+    if (tx) headings.push(['Transmit', 'dBm']);
+    if (psd) headings.push(['Density', 'dBm']);
     frequencyDetails(item, 'power-frequencies', 'Power limits by frequency',
-      'The driver lists these limits for enabled frequencies. Actual output can differ.', readings => {
+      'The driver reports these limits. Actual output can differ.', headings, add => {
         for (const [khz, power, density] of centers) {
-          const transmit = tx && limit('Transmit', power, 100);
-          const spectral = psd && limit('Density', density, 1);
-          readings.append(driverMetric(fmt.mhz(khz * 1000), transmit || spectral, tx && spectral));
+          const values = [];
+          if (tx) values.push(power === null ? null : fmt.limit(power / 100));
+          if (psd) values.push(density === null ? null : fmt.limit(density));
+          add(fmt.shortFreq(khz * 1000), values);
         }
       });
   }

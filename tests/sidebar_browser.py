@@ -4037,16 +4037,21 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         (
             "wifi-radar",
             ".radar-frequencies",
-            ["260.001 MHz", "Duration unknown", "600 s", "Status unknown"],
+            [
+                ["5260.001", "Check required", "60 s"],
+                ["5280", "Unavailable", "Unknown"],
+                ["5300", "Check passed", "600 s"],
+                ["5320", "Unknown", "60 s"],
+            ],
         ),
         (
             "wifi-limits",
             ".power-frequencies",
             [
-                "Transmit 12 dBm",
-                "Transmit 17.5 dBmDensity -6 dBm",
-                "Transmit unknownDensity 0 dBm",
-                "Density unknown",
+                ["5955", "12", "Unknown"],
+                ["5975", "17.5", "-6"],
+                ["5995", "Unknown", "0"],
+                ["6015", "20", "Unknown"],
             ],
         ),
     ):
@@ -4082,12 +4087,18 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const inspect = () => requestAnimationFrame(() => {
             details.scrollIntoView({block:'center',behavior:'instant'});
             const box = details.getBoundingClientRect();
-            const rows = [...details.querySelectorAll('dl > div')];
-            done(details.open && rows.length === expected.length &&
-              rows.every((row,i) => row.textContent.includes(expected[i])) && box.top >= 40 && box.bottom <= innerHeight &&
+            const rows = [...details.querySelectorAll('tbody tr')];
+            const summary = details.querySelector('summary');
+            const values = rows.map(row => [...row.cells].map(cell => cell.textContent.replaceAll(',', '')));
+            done(details.open && root.activeElement === summary &&
+              parseFloat(getComputedStyle(summary).outlineOffset) <= -2 &&
+              details.querySelectorAll('thead th[scope="col"]').length === 3 &&
+              rows.every(row => row.querySelector('th[scope="row"]')) &&
+              JSON.stringify(values) === JSON.stringify(expected) &&
+              box.top >= 40 && box.bottom <= innerHeight &&
               rows.every(row => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= innerWidth));
           });
-          if (details.querySelector('dl')) inspect();
+          if (details.querySelector('table')) inspect();
           else details.addEventListener('toggle', inspect, {once:true});
         """,
                 "args": [selector, expected],
