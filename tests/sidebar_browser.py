@@ -74,6 +74,14 @@ function verify() {
   if (current.left < rail.left - 1 || current.right > rail.right + 1 ||
       current.height < nav.clientHeight - 1) return fail('Selected tab clipped or wrapped');
   if (visible(root.querySelector('#views-next')) !== narrow) return fail('Wrong tab controls');
+  const edge = parseFloat(getComputedStyle(root.querySelector('#view-scroll')).paddingLeft);
+  for (const button of root.querySelectorAll('[role=tab]')) {
+    const box = button.getBoundingClientRect();
+    if (box.right <= rail.left + edge + 1 || box.left >= rail.right - edge - 1) continue;
+    if (box.left < rail.left + edge - 1 || box.right > rail.right - edge + 1 ||
+        button.scrollWidth > button.clientWidth + 1)
+      return fail('Partial tab label ' + button.id + ' at ' + width + 'px');
+  }
   for (const list of root.querySelectorAll('.bar-list')) {
     if (!visible(list)) continue;
     const bars = [...list.querySelectorAll('meter')].map(m => m.getBoundingClientRect());
@@ -355,16 +363,36 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const disabled = button => button.getAttribute('aria-disabled') === 'true';
   await frame();
   if (forward.hidden || back.hidden || !disabled(back) || disabled(forward)) return fail('Missing tab controls');
+  const seen = new Set();
+  const wholeTabs = () => {
+    const viewport = rail.getBoundingClientRect();
+    const inset = parseFloat(getComputedStyle(rail).paddingLeft);
+    let count = 0;
+    for (const tab of tabs) {
+      const box = tab.getBoundingClientRect();
+      if (box.right <= viewport.left + inset + 1 || box.left >= viewport.right - inset - 1) continue;
+      if (box.left < viewport.left + inset - 1 || box.right > viewport.right - inset + 1 ||
+          tab.scrollWidth > tab.clientWidth + 1) return false;
+      seen.add(tab.id);
+      count++;
+    }
+    return count > 0;
+  };
+  if (!wholeTabs() || getComputedStyle(rail).scrollSnapType !== 'x mandatory')
+    return fail('Tabs do not settle on complete labels');
   for (const button of [forward, back]) {
     button.focus();
     for (let i = 0; i < tabs.length && !disabled(button); i++) {
       const before = rail.scrollLeft;
       button.click();
       await frame();
+      if (!wholeTabs()) return fail('A tab label was cut off after scrolling');
       if (before === rail.scrollLeft || root.activeElement !== button ||
           tabs[0].getAttribute('aria-selected') !== 'true') return fail('Tab scroll changed view or stalled');
     }
-    if (!disabled(button)) return fail('Could not reach end of tabs');
+    if (!disabled(button) || seen.size !== tabs.length) return fail('Could not reach all five tabs');
+    seen.clear();
+    wholeTabs();
   }
   tabs[0].focus();
   for (let i = 0; i < tabs.length; i++) {

@@ -509,11 +509,12 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
   Object.defineProperties(rail, { clientWidth: { value: 200 }, scrollWidth: { value: 500 } });
   rail.getBoundingClientRect = () => ({ left: 0, right: 200 });
   Array.from(tabs.children).forEach((tab, i) => {
-    tab.getBoundingClientRect = () => ({ left: i * 100 - rail.scrollLeft, right: (i + 1) * 100 - rail.scrollLeft });
+    tab.getBoundingClientRect = () => ({ width: 100, left: i * 100 - rail.scrollLeft, right: (i + 1) * 100 - rail.scrollLeft });
   });
   tabs.firstElementChild.click();
   const count = requests.length;
   assert.equal(next.hidden, false);
+  assert.equal(tabs.style.getPropertyValue('--tab-width'), '100px');
   next.click();
   assert.equal(rail.scrollLeft, 200);
   assert.equal(back.getAttribute('aria-disabled'), 'false');

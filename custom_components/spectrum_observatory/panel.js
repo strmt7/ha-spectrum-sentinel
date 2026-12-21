@@ -813,11 +813,17 @@
       #view-nav > button { flex: 0 0 38px; padding: 0; border: 0; border-radius: 0; color: var(--wave); }
       #view-nav > button[aria-disabled=true] { color: var(--muted); opacity: .45; cursor: default; background: transparent; }
       #view-nav > button svg { margin: 0; }
-      #view-scroll { overflow-x: auto; scrollbar-width: none; }
+      #view-scroll { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
       #views-back:not([hidden]) + #view-scroll {
-        --edge: 14px;
+        --edge: 7px;
         padding-inline: var(--edge);
-        mask-image: linear-gradient(to right, transparent, black var(--edge), black calc(100% - var(--edge)), transparent);
+        scroll-padding-inline: var(--edge);
+        scroll-snap-type: x mandatory;
+        clip-path: inset(0 var(--edge));
+      }
+      .workspaces[data-paged] button {
+        width: var(--tab-width); flex: none; scroll-snap-align: start;
+        white-space: normal; overflow-wrap: anywhere;
       }
       .workspaces { display: flex; gap: 7px; width: max-content; }
       .workspaces button {
@@ -1401,7 +1407,7 @@
         .app-actions .nav-icon { margin: 0; }
         .brand-mark { width: 24px; height: 24px; }
         .workspaces .nav-icon, .app-actions span { display: none; }
-        .workspaces button { padding-inline: 7px; }
+        .workspaces button { padding-inline: 4px; }
         .inline-actions :is(#receiver-other, #receiver-auto, #sweep-other, #sweep-newest) { width: 100%; }
         h1 { font-size: 1.58rem; }
         .reading { grid-template-columns: minmax(0,1fr); }
@@ -3757,20 +3763,35 @@
       }
       this.#updateArrows();
     }
-    #revealTab() {
+    #revealTab(resize = false) {
       const nav = this.$('view-nav');
       if (nav.hidden) return;
       const tabs = this.$('workspaces');
       const selected = tabs.querySelector('[aria-selected="true"]');
-      // Measure the full row independently of the space occupied by the arrows.
-      const fits = tabs.offsetWidth <= nav.clientWidth;
-      for (const id of ['views-back', 'views-next']) {
-        const button = this.$(id);
-        if (fits && this.shadowRoot.activeElement === button) selected.focus({ preventScroll: true });
-        button.hidden = fits;
-      }
       const rail = this.$('view-scroll');
-      if (fits) return;
+      if (resize || !tabs.hasAttribute('data-paged')) {
+        // Measure the unwrapped labels before allocating equal slots. Only a
+        // resize or initial layout needs this pass, never a scroll event.
+        tabs.removeAttribute('data-paged');
+        const fits = tabs.offsetWidth <= nav.clientWidth;
+        for (const id of ['views-back', 'views-next']) {
+          const button = this.$(id);
+          if (fits && this.shadowRoot.activeElement === button) selected.focus({ preventScroll: true });
+          button.hidden = fits;
+        }
+        if (fits) {
+          tabs.style.removeProperty('--tab-width');
+          return;
+        }
+        const { left, right } = this.#tabWindow(rail);
+        const gap = parseFloat(tabs.ownerDocument.defaultView.getComputedStyle(tabs).columnGap) || 0;
+        const widest = Math.max(...Array.from(tabs.children, tab => tab.getBoundingClientRect().width));
+        const available = right - left;
+        if (!(available > 0 && widest > 0)) return;
+        const slots = Math.max(1, Math.floor((available + gap) / (widest + gap)));
+        tabs.style.setProperty('--tab-width', ((available + gap) / slots - gap) + 'px');
+        tabs.setAttribute('data-paged', '');
+      }
       const bounds = this.#tabWindow(rail);
       const rect = selected.getBoundingClientRect();
       if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
@@ -3890,7 +3911,7 @@
       if (typeof ResizeObserver === 'function') {
         this.#observer = new ResizeObserver(entries => {
           if (entries.some(entry => entry.target === this.$('strip'))) this.#draw();
-          if (entries.some(entry => entry.target !== this.$('strip'))) this.#revealTab();
+          if (entries.some(entry => entry.target !== this.$('strip'))) this.#revealTab(true);
         });
         this.#observer.observe(this.$('view-nav'));
         this.#observer.observe(this.$('workspaces'));
