@@ -765,6 +765,34 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Other restrictions
+
+“Indoor use only · 4 of 18” means the driver marked four frequencies for
+indoor use among the 18 it didn't disable. That same radio might rule
+out 160 MHz on twelve of those frequencies. Each count stands alone.
+A missing row says nothing about which modes the radio supports.
+
+The optional `restrictions` map records positive counts of explicit
+restrictions on centers without a disabled flag. This denominator matches
+the power limits. The older `no_ir` and `radar_required` counts still
+include disabled centers. The reader combines split replies before
+counting. It accepts empty flags and ignores unknown attributes.
+
+- Widths include 4, 8, 10, 16, 20, 80, 160 and 320 MHz. For 40 MHz,
+  Linux distinguishes extension channels above and below the primary.
+  The contiguous 160 MHz restriction doesn't cover 80 + 80 MHz.
+- Mode restrictions include HE, EHT and UHR. Below 1 GHz, a frequency
+  barred as the primary can still be part of a wider channel.
+- Indoor use and 6 GHz restrictions on joining very low power (VLP) or
+  automated frequency coordination (AFC) access points have separate rows.
+
+The [Linux 6.17 interface](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L4299-L4418)
+includes positive narrow-width flags. Their absence cannot establish
+a restriction. The [newer interface](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L4746-L4882)
+and [kernel encoder](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L1520-L1602)
+define additional explicit restrictions. See the [channel flag reference](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_channel_flags)
+for their scope.
+
 ## Wi-Fi power spectral density limits
 
 **Radio sources** shows a regulatory power spectral density limit when

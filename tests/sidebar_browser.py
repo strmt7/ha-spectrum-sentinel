@@ -1775,7 +1775,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     print(f"PASS: disconnect and automatic recovery at {width} CSS pixels")
 
 
-def check_wifi_focus(post, width):
+def check_wifi_focus(post, width, capture_restrictions=None):
     result = post("/execute/async", {"script": WIFI_FOCUS, "args": []})
     if result != "ok":
         raise AssertionError(result)
@@ -1821,6 +1821,26 @@ def check_wifi_focus(post, width):
         raise AssertionError(
             f"Overview did not open the matching Wi-Fi band at {width}px"
         )
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const list = root.querySelector('#wifi-hardware-rows .restrictions');
+        if (!list) return false;
+        list.scrollIntoView({block:'center', behavior:'instant'});
+        return [...list.querySelectorAll('dd')].map(e => e.textContent).join() === '4 of 18,3 of 18,12 of 18,6 of 18' &&
+          [...list.children].every(row => row.firstElementChild.getBoundingClientRect().right <=
+            row.lastElementChild.getBoundingClientRect().left && row.scrollWidth <= row.clientWidth + 1);
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Wi-Fi restriction counts missing or clipped at {width}px"
+        )
+    if capture_restrictions:
+        capture_restrictions()
     print(f"PASS: direct Wi-Fi band shortcut at {width} CSS pixels")
     result = post(
         "/execute/async",
@@ -3367,7 +3387,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     check_account_change(post, 320)
     (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
-    check_wifi_focus(post, 320)
+    check_wifi_focus(
+        post,
+        320,
+        lambda: (output / "wifi-restrictions-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        ),
+    )
     (output / "wifi-comparison-phone.png").write_bytes(
         screenshot(root, session, 320, 1080)
     )

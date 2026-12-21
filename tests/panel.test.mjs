@@ -3965,6 +3965,30 @@ function reportedLimit(rows, label) {
   return [reading.firstChild.textContent, reading.querySelector('small').textContent];
 }
 
+test('radio restrictions count overlapping flags and never infer support from a missing flag', async t => {
+  const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
+    restrictions: { indoor_only: 2, no_320mhz: 3, no_eht: 1, no_he: true, no_160mhz: 4, no_80mhz: 0, unknown: 2 } };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const table = root.querySelector('#wifi-hardware-rows');
+  const metrics = () => [...table.querySelectorAll('.restrictions div')].map(row =>
+    [row.firstElementChild.textContent, row.lastElementChild.textContent]);
+  assert.deepEqual(metrics(), [['Indoor use only','2 of 3'], ['No 320 MHz channels','3 of 3'], ['No Wi-Fi 7 mode (EHT)','1 of 3']]);
+  for (const flags of [undefined, {}, {no_he: '1'}, {no_he: 1.5}, {no_eht: -1}]) {
+    band.restrictions = flags;
+    root.querySelector('#refresh').click();
+    await tick();
+    assert.doesNotMatch(table.textContent, /Other restrictions/);
+  }
+  band.restrictions = {no_he: 2};
+  hardware.state = 'stale';
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.deepEqual(metrics(), []);
+});
+
 test('regulatory density uses signed dBm independently of mBm and measured power', async t => {
   const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
     tx_limits: {count: 3, low_mbm: 1700, high_mbm: 1700} };

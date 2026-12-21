@@ -320,6 +320,30 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsNone(second["tx_limits"])
 
+    def test_frequency_restrictions_merge_per_radio_and_skip_disabled_centers(self):
+        def row(phy, band, mhz, *flags, disabled=False):
+            return PhyChannel(
+                phy, band, mhz * 1000, disabled, restrictions=frozenset(flags)
+            )
+
+        channels = (
+            row(0, 3, 5955, "indoor_only", "no_320mhz"),
+            row(0, 1, 5955, "indoor_only", "no_eht"),
+            row(0, 3, 5975, "no_320mhz"),
+            row(0, 3, 5995, "no_160mhz"),
+            row(0, 1, 5995, disabled=True),
+            row(8, 3, 5955, "no_he"),
+            row(9, 3, 5955),
+        )
+        for rows in (channels, channels[::-1]):
+            first, second, legacy = wifi_hardware._summarize(rows)
+            self.assertEqual(
+                first["restrictions"], {"indoor_only": 1, "no_320mhz": 2, "no_eht": 1}
+            )
+            self.assertEqual(first["reported"] - first["disabled"], 2)
+            self.assertEqual(second["restrictions"], {"no_he": 1})
+            self.assertNotIn("restrictions", legacy)
+
     @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_separates_phy_groups_and_disabled_counts(self):
         channels = (

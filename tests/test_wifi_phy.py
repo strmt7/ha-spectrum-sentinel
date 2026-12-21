@@ -139,6 +139,49 @@ class PhyWireTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 nl80211.read_phy_inventory(dump=PhyFixture(replies).dump)
 
+    def test_restrictions_use_explicit_empty_flags_and_survive_split_replies(self):
+        expected = {
+            9: "no_ht40_minus",
+            10: "no_ht40_plus",
+            11: "no_80mhz",
+            12: "no_160mhz",
+            14: "indoor_only",
+            16: "no_20mhz",
+            17: "no_10mhz",
+            19: "no_he",
+            26: "no_320mhz",
+            27: "no_eht",
+            30: "no_6ghz_vlp_client",
+            31: "no_6ghz_afc_client",
+            35: "no_4mhz",
+            36: "no_8mhz",
+            37: "no_16mhz",
+            38: "s1g_no_primary",
+            39: "no_uhr",
+        }
+        for code in range(1, 42):
+            if code in (1, 2, 3, 5, 20):
+                continue
+            with self.subTest(code=code):
+                fixture = PhyFixture([self.fragment(attr(code))])
+                (row,) = nl80211.read_phy_channels(dump=fixture.dump)
+                self.assertEqual(
+                    row.restrictions, {expected[code]} if code in expected else set()
+                )
+        fixture = PhyFixture(
+            [
+                self.fragment(attr(9), attr(9), attr(14), attr(27, b"x")),
+                self.fragment(attr(14), attr(10), attr(26), u32(6, 1700)),
+            ]
+        )
+        (row,) = nl80211.read_phy_channels(dump=fixture.dump)
+        self.assertEqual(
+            row.restrictions,
+            {"no_ht40_minus", "no_ht40_plus", "indoor_only", "no_320mhz"},
+        )
+        self.assertEqual(row.tx_limit_mbm, 1700)
+        self.assertEqual(len(fixture.calls), 2)
+
     def test_spectral_density_is_a_separate_signed_byte(self):
         def read(*rows):
             fixture = PhyFixture([self.fragment(attr(3), row) for row in rows])

@@ -45,6 +45,27 @@ BAND_FREQS = 1
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
+# Explicit restrictions only. Older kernels also have positive width flags
+# (21–25). Their absence must never be treated as a restriction.
+FREQ_RESTRICTIONS = {
+    9: "no_ht40_minus",
+    10: "no_ht40_plus",
+    11: "no_80mhz",
+    12: "no_160mhz",
+    14: "indoor_only",
+    16: "no_20mhz",
+    17: "no_10mhz",
+    19: "no_he",
+    26: "no_320mhz",
+    27: "no_eht",
+    30: "no_6ghz_vlp_client",
+    31: "no_6ghz_afc_client",
+    35: "no_4mhz",
+    36: "no_8mhz",
+    37: "no_16mhz",
+    38: "s1g_no_primary",
+    39: "no_uhr",
+}
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
 BSS_MLO_LINK_ID, BSS_MLD_ADDR = 21, 22
@@ -151,6 +172,7 @@ class PhyChannel:
     tx_limit_invalid: bool = False
     psd_limit_dbm: int | None = None
     psd_limit_invalid: bool = False
+    restrictions: frozenset[str] = frozenset()
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
@@ -175,6 +197,7 @@ class PhyChannel:
             invalid,
             None if invalid_psd else next(iter(density), None),
             invalid_psd,
+            self.restrictions | other.restrictions,
         )
 
 
@@ -842,7 +865,13 @@ def _frequency_fields(raw):
     """Keep ambiguous optional power data from hiding channel restrictions."""
     info = {}
     ambiguous = set()
+    restrictions = set()
     for key, value in _attr_items(raw):
+        if key in FREQ_RESTRICTIONS:
+            # Empty NLA_FLAGs are idempotent. Ignore data-bearing extensions.
+            if not value:
+                restrictions.add(FREQ_RESTRICTIONS[key])
+            continue
         if key in (FREQ_MAX_TX_POWER, FREQ_PSD):
             if key in info:
                 ambiguous.add(key)
@@ -866,6 +895,7 @@ def _frequency_fields(raw):
         "tx_limit_invalid": FREQ_MAX_TX_POWER in ambiguous,
         "psd_limit_dbm": None if FREQ_PSD in ambiguous else density,
         "psd_limit_invalid": FREQ_PSD in ambiguous,
+        "restrictions": frozenset(restrictions),
     }
 
 
@@ -942,7 +972,7 @@ def _phy_inventory(messages):
         for band, attrs in _attr_items(band_data):
             frequencies = _attrs(attrs, (BAND_FREQS,)).get(BAND_FREQS, b"")
             for _, raw in _attr_items(frequencies):
-                info, power = _frequency_fields(raw)
+                info, metadata = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
                 offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
                 if (
@@ -962,7 +992,7 @@ def _phy_inventory(messages):
                     FREQ_DISABLED in info,
                     FREQ_NO_IR in info,
                     FREQ_RADAR in info,
-                    **power,
+                    **metadata,
                 )
                 channels[key] = (
                     channels[key].merge(channel) if key in channels else channel

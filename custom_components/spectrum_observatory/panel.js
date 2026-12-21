@@ -1218,6 +1218,8 @@
       #wifi-hardware-rows dl { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
       #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
+      #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
+      #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
       .coverage .scroller { max-height: 320px; }
       .foot { margin: 12px 2px; color: var(--muted); font-size: .83rem; }
@@ -1734,7 +1736,7 @@
             </figure>
             <details id="wifi-band-help" class="muted subtle" hidden>
               <summary>How to read these counts</summary>
-              <p>One frequency can have several restrictions. The radar count tells you how many frequencies require a radar check. It doesn’t tell you whether the radio detected radar.</p>
+              <p>One frequency can have several restrictions. A radar check may be required even if no radar was detected. Drivers can leave out restrictions. A missing row doesn’t mean the radio supports that channel width or mode.</p>
               <div id="wifi-band-guide" hidden>
                 <p id="wifi-comparison" hidden>Shared means at least two radios list the same frequency without marking it disabled.</p>
                 <p id="wifi-limit-guide" hidden>“4 of 18” means the driver gave a power limit for four frequencies. The total excludes disabled frequencies. Actual transmit power can vary.</p>
@@ -1978,6 +1980,43 @@
     // Every shared center must appear on at least one other radio.
     return Math.max(...counts) * 2 <= counts.reduce((sum, n) => sum + n, 0);
   }
+  const frequencyRestrictions = [
+    ['indoor_only', 'Indoor use only'],
+    ['no_4mhz', 'No 4 MHz channels'],
+    ['no_8mhz', 'No 8 MHz channels'],
+    ['no_10mhz', 'No 10 MHz channels'],
+    ['no_16mhz', 'No 16 MHz channels'],
+    ['no_20mhz', 'No 20 MHz channels'],
+    ['no_ht40_minus', 'No 40 MHz extension below'],
+    ['no_ht40_plus', 'No 40 MHz extension above'],
+    ['no_80mhz', 'No 80 MHz channels'],
+    ['no_160mhz', 'No contiguous 160 MHz'],
+    ['no_320mhz', 'No 320 MHz channels'],
+    ['no_he', 'No Wi-Fi 6 mode (HE)'],
+    ['no_eht', 'No Wi-Fi 7 mode (EHT)'],
+    ['no_uhr', 'No UHR mode'],
+    ['no_6ghz_vlp_client', 'Can’t join 6 GHz VLP access points'],
+    ['no_6ghz_afc_client', 'Can’t join 6 GHz AFC access points'],
+    ['s1g_no_primary', 'No primary channel below 1 GHz (S1G)'],
+  ];
+
+  function appendRestrictions(item, fmt, band) {
+    if (!band.restrictions) return;
+    const total = band.reported - band.disabled;
+    const list = element('dl', '');
+    list.className = 'restrictions';
+    for (const [key, label] of frequencyRestrictions) {
+      const count = band.restrictions[key];
+      if (boundedInt(count, 1, total)) {
+        list.append(driverMetric(label, fmt.num(count) + ' of ' + fmt.num(total)));
+      }
+    }
+    if (list.childElementCount) {
+      item.append(element('h5', 'Other restrictions'),
+        element('small', 'Counts exclude disabled frequencies. A frequency can appear in more than one row.'), list);
+    }
+  }
+
   function driverPowerLimit(fmt, row, density = false) {
     const { count, low_mbm, high_mbm, low_dbm, high_dbm } = (density ? row.psd_limits : row.tx_limits) ?? {};
     const [low, high, floor, ceiling, scale, label] = density
@@ -5568,6 +5607,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendRestrictions(item, this.#fmt, band);
         return item;
       }));
       this.$('wifi-count-missing').hidden = !missingCount;

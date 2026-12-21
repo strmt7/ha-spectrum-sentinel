@@ -40,6 +40,7 @@ class BandSummary(TypedDict):
     tx_limits: TransmitLimits | None
     shared_centers: NotRequired[int]
     psd_limits: NotRequired[DensityLimits]
+    restrictions: NotRequired[dict[str, int]]
 
 
 class HardwareSnapshot(TypedDict):
@@ -107,6 +108,14 @@ def _summarize(channels: tuple[nl80211.PhyChannel, ...]) -> list[BandSummary]:
             "radar_required": sum(c.radar_required for c in values),
             "tx_limits": _transmit_limits(values),
         }
+        restrictions = Counter(
+            flag
+            for channel in values
+            if not channel.disabled
+            for flag in channel.restrictions
+        )
+        if restrictions:
+            row["restrictions"] = dict(sorted(restrictions.items()))
         if compare:
             row["shared_centers"] = sum(
                 not c.disabled and owners[c.frequency_khz] > 1 for c in values

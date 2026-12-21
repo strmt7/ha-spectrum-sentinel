@@ -2271,7 +2271,12 @@ async def run(config_dir):
                                         0, 0, 2412000, False, tx_limit_mbm=1750
                                     ),
                                     kernel.PhyChannel(
-                                        7, 0, 2412000, False, psd_limit_dbm=-3
+                                        7,
+                                        0,
+                                        2412000,
+                                        False,
+                                        psd_limit_dbm=-3,
+                                        restrictions=frozenset({"no_ht40_minus"}),
                                     ),
                                     kernel.PhyChannel(
                                         0,
@@ -2349,6 +2354,11 @@ async def run(config_dir):
                     print(
                         "PASS: regulatory density stayed separate from transmit limits"
                     )
+                    assert [
+                        row.get("restrictions")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [None, None, {"no_ht40_minus": 1}]
+                    print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot
                     assert (
