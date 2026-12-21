@@ -8083,6 +8083,100 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   assert.equal(root.querySelector('[data-scanner-tx]'),null);
 });
 
+test('reviewing a filtered scanner group holds only matching reports while live polling continues', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const scanner = n => ({...marker,source:'BLE scanner '+n,state:'reported',selected_age_s:2,
+    scanner_type:'usb',selected_dbm:-61,connectable:true,connection_slots:3,free_slots:1,cached_tx_dbm:0});
+  const snapshot = {...empty,ble:{state:'fresh',count:1,scanners:18,scanner_group:2,scanner_groups:2},
+    receiver_paths:pathView(scanner(17),scanner(18),marker)};
+  const {root,dom,requests} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const search = get('path-filter'), start = get('scanner-review-open');
+  const review = get('scanner-review'), back = get('scanner-review-close');
+  const type = value => {
+    search.value = value;
+    search.dispatchEvent(new dom.window.Event('input'));
+  };
+  type('scanner 1');
+  assert.ok(start.hidden);
+  type('scanner 17');
+  assert.equal(start.hidden,false);
+  const before = requests.length;
+  start.click();
+  assert.equal(requests.length,before);
+  assert.ok(get('path-live').hidden && !review.hidden);
+  assert.equal(root.activeElement,back);
+  assert.match(review.textContent,/Group 2 of 2/);
+  assert.match(review.textContent,/BLE scanner 17.*USB adapter.*1 of 3.*2 s.*-61.*0\s*dBm/s);
+  assert.doesNotMatch(review.textContent,/scanner 18| ago|just now/);
+  const held = review.textContent;
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(...Array.from({length:16},(_,i) => scanner(i+1)),marker);
+  await timers.advance(2);
+  assert.equal(requests.length,before+2);
+  assert.equal(review.textContent,held);
+  assert.equal(root.activeElement,back);
+  assert.match(get('ble-group').textContent,/Group 1 of 2/);
+  back.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.ok(review.hidden && !get('path-live').hidden);
+  assert.equal(get('scanner-review-rows').childElementCount,0);
+  assert.equal(root.activeElement,search);
+  assert.equal(search.value,'scanner 17');
+  assert.match(get('path-count').textContent,/next scanner group/);
+  type('');
+  start.click();
+  assert.equal(get('scanner-review-rows').childElementCount,16);
+  back.click();
+  assert.equal(root.activeElement,start);
+  assert.equal(requests.length,before+2);
+});
+
+test('scanner review clears on live shortcuts, loss of a group, navigation and access changes', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 17',state:'reported',scan_state:'scanning',selected_age_s:3};
+  const ble = {state:'fresh',count:1,scanners:17,scanner_group:2,scanner_groups:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root,setViewer,setHidden} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const start = () => {
+    get('scanner-review-open').click();
+    assert.match(get('scanner-review').textContent,/BLE scanner 17/);
+  };
+  const cleared = () => {
+    assert.ok(get('scanner-review').hidden && !get('path-live').hidden);
+    assert.doesNotMatch(get('scanner-review').textContent,/BLE scanner 17|Group 2/);
+  };
+  start();
+  get('ble-group-link').click();
+  cleared();
+  assert.equal(root.activeElement,get('paths-table'));
+  start();
+  get('tab-overview').click();
+  cleared();
+  get('tab-sources').click();
+  start();
+  snapshot.ble = {...ble,state:'stale'};
+  await timers.advance(1);
+  cleared();
+  assert.equal(root.activeElement,get('coverage-title'));
+  assert.ok(get('scanner-review-open').hidden);
+  snapshot.ble = ble;
+  await timers.advance(1);
+  start();
+  setHidden(true);
+  cleared();
+  setHidden(false);
+  await tick();
+  start();
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  cleared();
+});
+
 test('numbered scanner searches follow the exact alias across rotating reports', async t => {
   const timers = controlTimers(t);
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};

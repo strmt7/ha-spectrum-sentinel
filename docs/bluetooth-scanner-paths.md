@@ -52,6 +52,22 @@ readings without a total. A missing slot count doesn’t mean a scanner is
 full. [Bluetooth proxies](https://esphome.io/components/bluetooth_proxy/)
 can have different connection limits.
 
+### Read a group before it changes
+
+When reports rotate, choose **Review scanners** under **Receiver reports**.
+The review holds the scanners that match your search, up to 16. The time
+at the top tells you when Home Assistant supplied the snapshot. **Report
+age at capture** tells you how old a selected report was then. A slot
+that was free at that time may be occupied now.
+
+Choose **Back to live reports** or press Escape to return to the latest
+group with your filter intact. If your scanner is in another group, the
+search will keep checking as the groups change. Live updates continue
+throughout. The review stays in this panel only. Leaving the workspace,
+hiding the page, losing access or losing the rotating list clears it.
+
+### Incomplete groups
+
 If you see **Details available for 17 of 18 scanners**, one registration
 couldn’t be identified. Choose **View scanner details** to inspect the
 current group. With 17 identifiable scanners, the first group shows 16

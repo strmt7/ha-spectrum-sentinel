@@ -4765,6 +4765,76 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('ble-groups', true, scenario).shadowRoot;
+      const get = id => root.getElementById(id);
+      get('refresh').addEventListener('click', () => { scenario.firstGroup = true; }, {capture:true,once:true});
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          const open = get('scanner-review-open');
+          open.focus();
+          done(root.activeElement === open && open.getBoundingClientRect().height >= 44 &&
+            open.scrollWidth <= open.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Scanner review could not receive focus")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const review = get('scanner-review');
+      const held = review.innerText;
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const back = get('scanner-review-close');
+        done(root.activeElement === back && back.getBoundingClientRect().height >= 44 &&
+          get('path-live').hidden && get('ble-group').textContent.includes('Group 1 of 2') &&
+          held === review.innerText && held.includes('Group 2 of 2') &&
+          held.includes('BLE scanner 17') && held.includes('BLE scanner 18') &&
+          held.includes('Report age at capture') && !held.includes(' ago') &&
+          get('coverage-title').getBoundingClientRect().top >= 40 &&
+          review.getBoundingClientRect().bottom <= innerHeight &&
+          review.scrollWidth <= review.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Held scanner group clipped or changed during rotation")
+    (output / "scanner-review-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('scanner-review-open') && !get('path-live').hidden &&
+        !get('scanner-review-rows').childElementCount && get('paths-note').textContent.includes('Group 1 of 2');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Escape did not return to the latest scanner group")
+    print(
+        "PASS: held scanner review survived rotation and returned to live reports by keyboard"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

@@ -299,7 +299,7 @@
       boundedInt(row.connection_slots, 1, 0xffffffff) && boundedInt(row.free_slots, 0, row.connection_slots);
   }
 
-  function scannerDetails(fmt, row) {
+  function scannerDetails(fmt, row, review = false) {
     const { list, field } = measurementList('scanner-details');
     if (!row.source) return list;
     field('Requested mode', bleModes.get(row.requested_mode));
@@ -310,7 +310,10 @@
       if (scannerSlots(row)) field('Free slots at last check', fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots));
     }
     if (selectedScanner(row)) {
-      field('Report received', age(0, row.selected_age_s)).className = 'report-age';
+      const received = review
+        ? field('Report age at capture', fmt.duration(row.selected_age_s))
+        : field('Report received', age(0, row.selected_age_s));
+      received.className = 'report-age';
       if (scannerSignal(row)) field('Received signal', element('strong', fmt.dbm(row.selected_dbm)));
       if (scannerTx(row)) {
         const tx = field('Device TX power', fmt.dbm(row.cached_tx_dbm));
@@ -1238,6 +1241,16 @@
       #scanner-summary dd { margin: 0; font-weight: 650; }
       #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
       .coverage { margin-top: 16px; }
+      #coverage-title { scroll-margin-block-start: 4rem; }
+      #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
+      #scanner-review p { margin: 4px 0 10px; }
+      #scanner-review-rows {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+        gap: 16px 24px; margin-top: 16px;
+      }
+      #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
+      #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
+      #scanner-review-open, #scanner-review-close { min-height: 44px; max-width: 100%; }
       #wifi-adapter-queue-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px 24px; }
       #wifi-adapter-queue-rows section { border-top: 1px solid var(--line); }
       #wifi-adapter-queue-rows meter { display: block; margin-block: 4px 8px; }
@@ -1969,29 +1982,38 @@
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
         <h2 id="coverage-title" tabindex="-1">Receiver reports</h2>
-        <div id="path-tools" hidden>
-          <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
-          <label for="path-filter">Search reports</label>
-          <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
-            spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
-          <div>
-            <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
-            <button type="button" id="path-clear" hidden>Clear filter</button>
-            <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
+        <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
+          <h3 id="scanner-review-title"></h3>
+          <p class="muted subtle" id="scanner-review-time"></p>
+          <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time">Back to live reports</button>
+          <div id="scanner-review-rows"></div>
+        </section>
+        <div id="path-live">
+          <div id="path-tools" hidden>
+            <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
+            <label for="path-filter">Search reports</label>
+            <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
+              spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
+            <div>
+              <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
+              <button type="button" id="scanner-review-open" aria-controls="scanner-review" hidden>Review scanners</button>
+              <button type="button" id="path-clear" hidden>Clear filter</button>
+              <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
+            </div>
           </div>
-        </div>
-        <p class="muted subtle" id="paths-note" hidden></p>
-        <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
-        <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
-          <table role="table">
-            <thead role="rowgroup"><tr role="row">
-              <th role="columnheader" id="path-source" scope="col">Source</th>
-              <th role="columnheader" id="path-evidence" scope="col">Type</th>
-              <th role="columnheader" id="path-state" scope="col">Status</th>
-              <th role="columnheader" id="path-time" scope="col">Time</th>
-            </tr></thead>
-            <tbody id="coverage-rows" role="rowgroup"></tbody>
-          </table>
+          <p class="muted subtle" id="paths-note" hidden></p>
+          <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
+          <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
+            <table role="table">
+              <thead role="rowgroup"><tr role="row">
+                <th role="columnheader" id="path-source" scope="col">Source</th>
+                <th role="columnheader" id="path-evidence" scope="col">Type</th>
+                <th role="columnheader" id="path-state" scope="col">Status</th>
+                <th role="columnheader" id="path-time" scope="col">Time</th>
+              </tr></thead>
+              <tbody id="coverage-rows" role="rowgroup"></tbody>
+            </table>
+          </div>
         </div>
       </section>
       </div>
@@ -4782,6 +4804,14 @@
       });
       const filter = this.$('path-filter');
       filter.addEventListener('input', () => this.#filterPaths(true));
+      this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
+      this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
+      this.$('scanner-review').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#closeScannerReview(true);
+      });
       const groups = this.$('path-groups');
       for (const value of ['', ...pathGroups.keys()]) {
         const input = Object.assign(document.createElement('input'), {
@@ -5033,6 +5063,7 @@
       this.#updateArrows();
     }
     #showPage(name, focus = false) {
+      this.#closeScannerReview();
       this.#clearRadioOrigin();
       this.#clearSignalRow();
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
@@ -5199,6 +5230,7 @@
       if (readings.contains(this.shadowRoot.activeElement)) {
         this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
       }
+      this.#closeScannerReview();
       readings.hidden = true;
       this.#summaryStatus = undefined;
       this.#watch();
@@ -5491,6 +5523,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (focused === this.$('scanner-review-open') || focused === this.$('scanner-review-close')) return this.$('coverage-title');
       if (['ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
@@ -7337,6 +7370,43 @@
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
+    #reviewScanners() {
+      const group = this.#pathScannerGroup;
+      if (!group?.rotating || this.$('scanner-review-open').closest('[hidden]') ||
+          !this.#evidenceViewer || !this.#lastSnapshot) return;
+      if (overdue(this.#lastSnapshot)) return this.#holdReadings();
+      const visible = new Set(Array.from(this.$('coverage-rows').querySelectorAll('[data-scanner-group]:not([hidden])'),
+        row => row.dataset.scannerAlias));
+      const rows = receiverRows(this.#data.receiver_paths)?.filter(row =>
+        row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
+      if (!rows?.length || rows.length > 16) return;
+      // Keep only the formatted diagnostics. The live table continues to rotate.
+      this.$('scanner-review-rows').replaceChildren(...rows.map(row => {
+        const card = element('article', '');
+        const description = [bleTypes.get(row.scanner_type), pathState.get(row.state)].filter(Boolean);
+        const status = element('p', description.join(' · '));
+        status.className = 'muted subtle';
+        card.append(element('h4', row.source), status, scannerDetails(this.#fmt, row, true));
+        return card;
+      }));
+      this.#text('scanner-review-title', 'Scanner review · ' + group.label);
+      this.#text('scanner-review-time', 'Captured ' + this.#fmt.stamp(this.#data.at) + '. These readings won’t update.');
+      this.$('path-live').hidden = true;
+      this.$('scanner-review').hidden = false;
+      this.$('scanner-review-close').focus({ preventScroll: true });
+      this.$('coverage-title').scrollIntoView?.({ block: 'start' });
+    }
+
+    #closeScannerReview(restoreFocus = false) {
+      if (this.$('scanner-review').hidden) return;
+      this.$('scanner-review').hidden = true;
+      this.$('scanner-review-rows').replaceChildren();
+      this.#text('scanner-review-title', '');
+      this.#text('scanner-review-time', '');
+      this.$('path-live').hidden = false;
+      if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
+    }
+
     #clearPathFilter(remember = false) {
       const groups = this.$('path-groups');
       const filter = this.$('path-filter');
@@ -7436,6 +7506,8 @@
       this.$('paths-note').hidden = !notes.length;
       this.#meshActions(table);
       table.hidden = !count;
+      this.$('scanner-review-open').hidden = !rotating || !count || !this.#fmt.stamp(this.#data.at, this.#fmt.dated, '') ||
+        !table.querySelector('[data-scanner-group]:not([hidden])');
       if (resetScroll) table.scrollTop = 0;
     }
 
@@ -7575,6 +7647,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      if (!online || !group?.rotating || !this.#fmt.stamp(now, this.#fmt.dated, '')) this.#closeScannerReview();
       this.#pathScannerGroup = group;
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);

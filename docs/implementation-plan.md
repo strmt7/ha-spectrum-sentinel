@@ -1473,6 +1473,14 @@ a missing activity flag, malformed groups, filter recovery and a group
 change that leaves the count unchanged. No group can supply the
 installation-wide scanning status.
 
+[Scanner review](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
+provides a [pause for changing content](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
+without stopping collection. Only the matching scanner details from one
+group remain on screen. The panel test checks filter retention, access
+loss, page visibility and continued polling. The 320-pixel keyboard test
+opens the second group, rotates to the first in the background and checks
+that Escape restores live reports and focus.
+
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
 a failed scanner list leaves the advertiser count available and that
