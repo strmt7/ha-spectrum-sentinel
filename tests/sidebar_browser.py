@@ -4067,7 +4067,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
               document.documentElement.scrollWidth <= innerWidth + 1 &&
               note.textContent.includes('power reference changed') &&
               note.textContent.includes('studio starts after 8 comparable reports') &&
-              get('baseline-status').textContent === '3 / 8 frames' &&
+              get('baseline-status').textContent === '3 of 8 reports' &&
               get('trace-baseline').hidden && !get('cursor-value').textContent.includes('baseline') &&
               !!get('trace').querySelector('.current') && !get('trace').querySelector('.reference'));
           });
@@ -4091,9 +4091,13 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         get('next-step-title').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         requestAnimationFrame(() => {
           const buttons = [...get('power-coverage').querySelectorAll('button')];
+          const bar = get('power-coverage').querySelector('progress');
           next(get('signal-detail').textContent.includes('1 of 3 receivers can trigger alerts') &&
             buttons.length === 3 && !buttons[0].textContent.includes('MHz') &&
-            buttons[1].textContent.includes('Learning baseline') &&
+            buttons[0].textContent.includes('Last measured 1 min 20 s ago') &&
+            buttons[1].textContent.includes('Learning · 3 of 8 reports') &&
+            bar?.value === 3 && bar.max === 8 && bar.getAttribute('aria-label').includes('garage') &&
+            bar.offsetWidth > 0 && bar.getBoundingClientRect().right <= innerWidth &&
             buttons[2].textContent.includes('Monitoring') &&
             buttons.every(button => {
               const box = button.getBoundingClientRect();

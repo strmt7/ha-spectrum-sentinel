@@ -24,6 +24,11 @@ receiver paths and recent rise summaries. No view initiates acquisition.
 Event evidence still requires its own authorized request. The transport
 rejects snapshots from a superseded options mapping during reload.
 
+While a power source is learning, its summary includes `baseline_target`,
+the number of comparable reports needed. `baseline_frames` counts reports
+toward that target. Older summaries can omit the target. The reset reason
+stays in the selected power detail.
+
 UI-2 (`fcb5b03`) shares one summary across three workspaces. A change of
 view retires the previous UI request while it still counts against the
 transport limit. A selection revision prevents the first reply winning

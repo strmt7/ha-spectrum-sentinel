@@ -185,7 +185,7 @@
     return `${unit} per bin · ${reference} · frequency in MHz`;
   }
   const stateNames = {
-    fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking rise', elevated: 'Sustained rise', learning: 'Learning baseline',
+    fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking a possible rise', elevated: 'Sustained rise', learning: 'Learning baseline',
     stale: 'Stale', waiting: 'No fresh observations', unavailable: 'Not accessible', no_interface: 'No Wi-Fi interface',
     no_iw: 'iw not available', unsupported: 'Linux Wi-Fi required', no_scanner: 'No Bluetooth scanner',
     not_setup: 'Bluetooth not configured', disabled: 'Disabled', partial: 'Partial cache check',
@@ -938,6 +938,8 @@
       #power-coverage small { color: var(--muted); font-size: .83rem; font-weight: 450; }
       #power-coverage span { color: var(--positive); font-size: .85rem; }
       #power-coverage [data-state="elevated"] span { color: var(--alert); }
+      #power-coverage [data-state="candidate"] span { color: var(--ink); }
+      #power-coverage progress { display: block; width: calc(100% - 8px); height: 7px; margin: 0 4px 8px; accent-color: var(--wave); }
       #power-coverage :is([data-state="learning"], [data-state="stale"], [data-state="waiting"], [data-state="disabled"]) span { color: var(--muted); }
       #power-coverage [data-state="missing"] span { color: var(--alert); }
       .next-step svg { width: 30px; height: 30px; color: var(--wave); }
@@ -2550,13 +2552,15 @@
     if (data.alarm === false) {
       const monitored = data.power_sources.filter(row => row.state === 'observing' || row.state === 'candidate').length;
       const total = model.receivers.length;
-      if (monitored && monitored < total) {
-        return ['No sustained rise in power',
-          `${fmt.num(monitored)} of ${fmt.num(total)} receivers can trigger alerts. Each needs recent readings and a baseline.`, 'active'];
-      }
-      return ['No sustained rise in power', limits, 'active'];
+      const checking = data.power_sources.some(row => row.state === 'candidate');
+      const coverage = monitored && monitored < total
+        ? `${fmt.num(monitored)} of ${fmt.num(total)} receivers can trigger alerts.` : '';
+      if (checking) return ['Checking a possible rise',
+        [coverage, 'Power increased. More readings will show whether it lasts.'].filter(Boolean).join(' '), 'quiet'];
+      return ['No sustained rise in power', coverage
+        ? coverage + ' Each needs recent readings and a baseline.' : limits, 'active'];
     }
-    if (hasPower) return ['Learning the power baseline', limits, 'quiet'];
+    if (hasPower) return ['Learning the usual power level', 'Alerts start once a receiver has enough readings to compare.', 'quiet'];
     if (model.wifi.length || Number.isFinite(model.bleCount)) return nearbySummary(fmt, data, model);
     if (data.sweep || data.sweep_sources?.some(row => row.state === 'fresh')) return ['Recorded survey only', 'This recording can’t trigger live alerts.', 'quiet'];
     if (sensorCount) {
@@ -2763,6 +2767,15 @@
     if (!delta) return prefix + 'at baseline';
     const amount = Math.abs(delta) < .1 ? 'less than ' + fmt.num(.1) : fmt.num(Math.abs(delta));
     return `${prefix}${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
+  }
+
+  function baselineProgress(fmt, source, frame) {
+    if (source?.state !== 'learning') return null;
+    // Older detail responses used a fixed eight-report baseline. Overview never guesses.
+    const target = frame?.baseline_target ?? source.baseline_target ?? (frame ? 8 : null);
+    const count = source.baseline_frames;
+    if (!Number.isSafeInteger(target) || !boundedInt(count, 1, target - 1)) return null;
+    return { count, target, label: fmt.num(count) + ' of ' + fmt.num(target) + ' reports' };
   }
 
   const baselineReasons = new Map([
@@ -4070,11 +4083,12 @@
         this.$('peak-jump').setAttribute('aria-label', `Move the cursor to ${this.#fmt.mhz(frame.peak_hz)}, the highest average power`);
         this.#text('bin-size', this.#fmt.frequencyWidth(frame.step_hz));
         const learning = source?.state === 'learning';
-        const target = Number.isSafeInteger(frame.baseline_target) && frame.baseline_target > 0 ? frame.baseline_target : 8;
-        this.#text('baseline-status', learning ? `${source.baseline_frames ?? 0} / ${target} frames` : stateName(source?.state));
+        const progress = baselineProgress(this.#fmt, source, frame);
+        this.#text('baseline-status', progress?.label ?? stateName(source?.state));
         const reason = baselineReasons.get(frame.baseline_reason);
+        const requirement = progress ? this.#fmt.num(progress.target) + ' comparable reports' : 'enough comparable reports';
         this.#text('baseline-note', learning
-          ? `${reason ? reason + ' ' : ''}Rise detection for ${frame.id} starts after ${target} comparable reports.`
+          ? `${reason ? reason + ' ' : ''}Rise detection for ${frame.id} starts after ${requirement}.`
           : '');
         this.#text('rf-unit', powerCaption(frame.unit));
         this.$('peak-control').hidden = !frame.peak_hold_db;
@@ -4232,9 +4246,10 @@
       this.#showPage('spectrum', true);
     }
 
-    #powerCoverage(sources) {
+    #powerCoverage(sources, now) {
       const list = this.$('power-coverage');
-      const show = sources.length > 1 || pendingReceivers.has(sources[0]?.state);
+      const single = sources[0]?.state;
+      const show = sources.length > 1 || pendingReceivers.has(single) || single === 'learning' || single === 'stale';
       const rows = show ? [...sources].sort((a, b) => a.id.localeCompare(b.id)) : [];
       const focused = this.shadowRoot.activeElement;
       const existing = new Map(Array.from(list.children, item => [item.dataset.id, item]));
@@ -4263,13 +4278,29 @@
         const [, range, status] = button.children;
         button.dataset.state = state;
         const bounds = pendingReceivers.has(state) ? 'Expected receiver'
-          : state === 'stale' ? 'No current readings'
+          : state === 'stale' ? (Number.isFinite(row.measured_at) && row.measured_at <= now
+            ? age(row.measured_at, now, 'Last measured') : 'No current readings')
           : Number.isFinite(start) && Number.isFinite(end) && end >= start
             ? start === end ? this.#fmt.mhz(start) : `${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}`
             : 'Frequency range unavailable';
         if (range.textContent !== bounds) range.textContent = bounds;
-        const label = row.caseMatch ? 'Check ID capitalization' : pendingReceivers.get(state) ?? stateName(state);
+        const progress = baselineProgress(this.#fmt, row);
+        const label = row.caseMatch ? 'Check ID capitalization'
+          : state === 'stale' ? 'Out of date'
+          : progress ? 'Learning · ' + progress.label
+          : pendingReceivers.get(state) ?? stateName(state);
         if (status.textContent !== label) status.textContent = label;
+        let bar = button.nextElementSibling;
+        if (progress) {
+          if (!bar) {
+            bar = document.createElement('progress');
+            bar.setAttribute('aria-label', 'Learning the usual power level for ' + id);
+            item.append(bar);
+          }
+          if (bar.max !== progress.target) bar.max = progress.target;
+          if (bar.value !== progress.count) bar.value = progress.count;
+          if (bar.getAttribute('aria-valuetext') !== progress.label) bar.setAttribute('aria-valuetext', progress.label);
+        } else bar?.remove();
         const description = `Inspect ${id} · ${bounds} · ${label}`;
         if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
       }
@@ -4654,12 +4685,12 @@
       this.#text('trend-empty-title', activityTitle);
       this.#text('trend-empty-detail', activityDetail);
       this.$('go-spectrum').dataset.live = String(hasPower);
-      this.#powerCoverage(online ? model.receivers : []);
+      this.#powerCoverage(online ? model.receivers : [], data.at);
       const multiple = online && model.receivers.length > 1;
       const pending = pendingReceiver(model.receivers);
       this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Want to see the spectrum?');
       this.#text('next-step-detail', !online ? 'Receiver status is unknown.'
-        : multiple && hasPower ? 'Choose a receiver. Each range runs from the center of the first frequency bin to the center of the last.'
+        : multiple && hasPower ? 'Choose a receiver to see its readings. Ranges show the first and last frequencies measured.'
         : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs separately on the device connected to your receiver.'
         : pending ? receiverAdvice(pending)
         : data.receiver_health?.state === 'disabled' ? 'Reports are paused. The sender may still be running on the device connected to your receiver.'

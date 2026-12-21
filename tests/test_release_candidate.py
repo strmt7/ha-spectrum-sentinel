@@ -74,11 +74,19 @@ class ReleaseCandidateTest(unittest.TestCase):
         (self.repo / "do-not-package.txt").write_bytes(b"untracked fixture\n")
         first = self.work / "one"
         second = self.work / "two"
-        with patch.dict(os.environ, {"TZ": "UTC0"}):
+        # Restoring all of os.environ can drop empty Git settings on Windows.
+        original_tz = os.environ.get("TZ")
+        try:
+            os.environ["TZ"] = "UTC0"
             receipt = prepare_candidate(self.repo, self.commit, first, tag="v0.14.0")
-        self.git("config", "core.autocrlf", "true")
-        with patch.dict(os.environ, {"TZ": "PST8PDT"}):
+            self.git("config", "core.autocrlf", "true")
+            os.environ["TZ"] = "PST8PDT"
             self.assertEqual(receipt, prepare_candidate(self.repo, self.commit, second))
+        finally:
+            if original_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = original_tz
         self.assertEqual(receipt["commit"], self.commit)
         self.assertEqual(receipt["tree"], self.git("rev-parse", "HEAD^{tree}"))
         self.assertEqual(receipt["tag"], "v0.14.0")

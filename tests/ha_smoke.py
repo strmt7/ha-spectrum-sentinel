@@ -2796,6 +2796,32 @@ async def run(config_dir):
                                 source="isolated",
                             )
                             assert check["alarm"] is (False if index == 7 else None)
+                            overview = await ws_call(
+                                admin,
+                                next(admin_ids),
+                                DOMAIN + "/snapshot",
+                                view="summary",
+                            )
+                            assert "power" not in overview
+                            reading = next(
+                                row
+                                for row in overview["power_sources"]
+                                if row["id"] == "isolated"
+                            )
+                            assert (
+                                "baseline_reason" not in reading
+                                and reference not in json.dumps(overview)
+                            )
+                            assert reading["baseline_frames"] == (
+                                8 if index == 7 else 3
+                            )
+                            if index == 7:
+                                assert "baseline_target" not in reading
+                            else:
+                                assert (
+                                    reading["baseline_target"]
+                                    == check["power"]["baseline_target"]
+                                )
                             if index == 7:
                                 assert "baseline_reason" not in check["power"]
                                 assert "baseline_target" not in check["power"]

@@ -1409,7 +1409,9 @@ returns to the receiver picker. The next keypress cannot activate the replacemen
 [Baseline learning](evidence/ux-1/README.md#baseline-learning) explains why
 the selected receiver needs comparable reports before checking for rises.
 [Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes
-active rise detection from learning and stale reports on mixed setups.
+a possible rise from a sustained one. Each receiver shows its own learning
+progress or the age of its last reading if overdue, even on a single-receiver
+setup. The overview uses the summary alone.
 Expected IDs remain selectable during startup, after a missed first report
 and while input is paused. The watch alone supplies no frequency range.
 [Receiver ID guidance](evidence/ux-1/README.md#receiver-id-guidance) covers

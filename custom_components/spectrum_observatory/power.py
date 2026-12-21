@@ -455,6 +455,11 @@ class PowerFeed:
                     "peak_hz": None if state == "stale" else peak_hz,
                     "peak_db": None if state == "stale" else peak_db,
                     "baseline_frames": min(BASELINE_FRAMES, len(track.baseline)),
+                    **(
+                        {"baseline_target": BASELINE_FRAMES}
+                        if state == "learning"
+                        else {}
+                    ),
                     **frame.capture_summary(track.missing_windows),
                 }
             )

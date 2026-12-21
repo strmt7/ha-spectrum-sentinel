@@ -84,7 +84,7 @@
       Object.assign(data, { alarm: false, feed_enabled: true, power: { ...power, id: 'studio' },
         power_sources: [
           { id: 'attic', state: 'stale', measured_at: now - 80, start_hz: 433e6, end_hz: 434e6 },
-          { id: 'garage', state: 'learning', measured_at: now, start_hz: 915e6, end_hz: 916e6, baseline_frames: 3 },
+          { id: 'garage', state: 'learning', measured_at: now, start_hz: 915e6, end_hz: 916e6, baseline_frames: 3, baseline_target: 8 },
           { id: 'studio', state: 'observing', measured_at: now, start_hz: hz, end_hz: hz + (bins - 1) * step },
         ] });
     }
@@ -92,7 +92,7 @@
       Object.assign(data, { feed_enabled: true,
         power: { ...power, id: 'studio', baseline_db: null, baseline_reason: 'reference', baseline_target: 8,
           capture_mode: 'burst', waterfall: series.slice(-3) },
-        power_sources: [{ id: 'studio', state: 'learning', measured_at: now, baseline_frames: 3 }] });
+        power_sources: [{ id: 'studio', state: 'learning', measured_at: now, baseline_frames: 3, baseline_target: 8 }] });
     }
     if (mode === 'live-recovery') {
       Object.assign(data, { alarm: true, feed_enabled: true, power: { ...power, id: 'studio' },

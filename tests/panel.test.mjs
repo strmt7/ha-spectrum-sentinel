@@ -3998,10 +3998,59 @@ test('Overview uses the same receiver priority as automatic live power', async t
   }
 });
 
+test('one receiver shows only valid learning counts and keeps focus through updates', async t => {
+  const timers = controlTimers(t);
+  const row = { id: 'office', state: 'learning', baseline_frames: 2, baseline_target: 6,
+    measured_at: empty.at - 5, start_hz: 433e6, end_hz: 434e6 };
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, feed_enabled: true, power_sources: [row] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('power-coverage');
+  const button = list.querySelector('button');
+  const bar = list.querySelector('progress');
+  assert.match(bar.getAttribute('aria-label'), /office/);
+  assert.equal(bar.getAttribute('aria-valuetext'), '2 of 6 reports');
+  assert.equal(bar.closest('[role="status"], [aria-live]'), null);
+  button.focus();
+  row.baseline_frames++;
+  await timers.advance(1);
+  assert.equal(list.querySelector('progress'), bar);
+  assert.equal(bar.value, 3);
+  assert.equal(bar.max, 6);
+  assert.match(button.textContent, /3 of 6 reports/);
+  for (const target of [undefined, '8', 3, -1, 4.5]) {
+    row.baseline_target = target;
+    await timers.advance(1);
+    assert.equal(list.querySelector('progress'), null);
+    assert.match(button.textContent, /Learning baseline/);
+    assert.doesNotMatch(button.textContent, /reports/);
+  }
+  Object.assign(row, { baseline_frames: 1, baseline_target: 8 });
+  await timers.advance(1);
+  assert.match(button.textContent, /1 of 8 reports/);
+  Object.assign(row, { state: 'stale', measured_at: empty.at - 90 });
+  await timers.advance(1);
+  assert.equal(list.querySelector('progress'), null);
+  assert.match(button.textContent, /Last measured 1 min 30 s ago/);
+  assert.doesNotMatch(button.textContent, /MHz/);
+  assert.equal(root.activeElement, button);
+  row.state = 'observing';
+  await timers.advance(1);
+  assert.equal(list.children.length, 0);
+  assert.equal(root.activeElement, get('go-spectrum'));
+  assert.ok(requests.every(r => r.view === 'summary' && !r.source));
+  row.state = 'learning';
+  await timers.advance(1);
+  assert.ok(list.querySelector('progress'));
+  setViewer({ id: 'limited', is_admin: false });
+  await tick();
+  assert.equal(list.children.length, 0);
+});
+
 test('mixed receiver coverage keeps monitoring separate from learning and stale ranges', async t => {
   const timers = controlTimers(t);
   const monitoring = { ...live.power_sources[0], state: 'observing' };
-  const learning = { id: 'studio', state: 'learning', start_hz: 433920001, end_hz: 433922001, baseline_frames: 3 };
+  const learning = { id: 'studio', state: 'learning', start_hz: 433920001, end_hz: 433922001, baseline_frames: 3, baseline_target: 10 };
   const stale = live.power_sources[1];
   let rows = [monitoring, learning, stale];
   const { root, requests } = mount(t, request => ({
@@ -4015,15 +4064,16 @@ test('mixed receiver coverage keeps monitoring separate from learning and stale 
   assert.equal(get('signal-status').textContent, 'No sustained rise in power');
   assert.match(get('signal-detail').textContent, /Each needs recent readings and a baseline/);
   assert.match(button('sdr').textContent, /Monitoring/);
-  assert.match(button('studio').getAttribute('aria-label'), /433.920001 MHz.*433.922001 MHz.*Learning baseline/);
-  assert.match(button('garage').textContent, /No current readings.*Stale/);
+  assert.match(button('studio').getAttribute('aria-label'), /433.920001 MHz.*433.922001 MHz.*Learning · 3 of 10 reports/);
+  assert.match(button('garage').textContent, /Last measured 1 min 10 s ago.*Out of date/);
   assert.doesNotMatch(button('garage').textContent, /MHz/);
   const studio = button('studio');
   studio.focus();
   rows = [learning, { id: 'attic', state: 'candidate' }, monitoring];
   await timers.advance(1);
   assert.equal(root.activeElement, studio);
-  assert.match(button('attic').textContent, /Frequency range unavailable.*Checking rise/);
+  assert.match(button('attic').textContent, /Frequency range unavailable.*Checking a possible rise/);
+  assert.equal(get('signal-status').textContent, 'Checking a possible rise');
   assert.match(get('signal-detail').textContent, /2 of 3 receivers can trigger alerts/);
   assert.ok(requests.every(r => r.view === 'summary' && !r.source));
   studio.click();
@@ -4309,7 +4359,7 @@ test('learning explains the selected baseline without announcing every new frame
   const text = note.firstChild;
   source.baseline_frames++;
   await timers.advance(1);
-  assert.equal(progress.textContent, '3 / 10 frames');
+  assert.equal(progress.textContent, '3 of 10 reports');
   assert.equal(note.firstChild, text);
   for (const [reason, message] of [
     ['grid', /frequencies changed/], ['unit', /unit changed/], ['capture', /capture details changed/],
@@ -4325,7 +4375,7 @@ test('learning explains the selected baseline without announcing every new frame
   assert.match(note.textContent, /^Rise detection for sdr starts after 8 comparable reports/);
   delete power.baseline_reason;
   await timers.advance(1);
-  assert.equal(progress.textContent, '3 / 8 frames');
+  assert.equal(progress.textContent, '3 of 8 reports');
   source.state = 'observing';
   await timers.advance(1);
   assert.equal(note.textContent, '');

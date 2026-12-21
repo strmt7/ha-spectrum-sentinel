@@ -350,11 +350,12 @@ cannot establish screen reader behavior or first-time comprehension.
 
 Overview and the receiver selector combine the power summary with expected
 IDs from the receiver watch. An ID appears once, with exact case preserved.
-Overview shows shortcuts for multiple receivers or a single expected receiver
-without a report. Each control identifies the source and its state
+Overview shows shortcuts for multiple receivers. A single receiver gets a
+shortcut while waiting, learning or overdue. Each control identifies the source and its state
 in text. The range spans the first and last reported bin centers. It says
 nothing about sensitivity, gaps in time or frequencies between bins.
-Stale sources show no range. The monitor count includes receivers checking
+Overdue receivers show the age of the last reading when known. Their old
+frequency ranges disappear. The monitor count includes receivers checking
 a possible rise. A sustained rise always takes priority. The denominator
 counts the union of reported and expected IDs. The separate health message
 counts only expected receivers and includes reporting receivers still learning.
@@ -450,7 +451,13 @@ profile takes precedence over a break in observation continuity or expiry.
 The first applicable reason explains why comparison stopped. It cannot
 identify a physical cause. A sequence gap alone clears a detection streak
 and keeps the baseline. The reason and target disappear from detail once the
-baseline is ready. Older responses retain the eight-frame display.
+baseline is ready. Older detail responses retain the eight-report target.
+
+Overview uses a [labelled progress bar](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)
+for each learning receiver with a valid count and target. It never assumes
+a target for older summaries. The count stays visible in the shortcut and
+updates in place. If the only receiver finishes learning while its shortcut
+has focus, focus moves to the Live spectrum button.
 
 The [W3C status technique](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 informs the atomic status message. The changing count stays outside it to

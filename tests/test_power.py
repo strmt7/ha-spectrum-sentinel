@@ -66,6 +66,37 @@ class FeedTests(unittest.TestCase):
         for i in range(8):
             self.submit(NOW + i)
 
+    def test_summary_tracks_learning_progress_independently_until_ready_or_stale(self):
+        for index in range(8):
+            self.submit(NOW + index)
+            if index == 3:
+                self.submit(NOW + index, source="other")
+            rows = {row["id"]: row for row in self.feed.summary(NOW + index)}
+            main = rows["receiver_upstairs"]
+            self.assertEqual(main["baseline_frames"], index + 1)
+            self.assertNotIn("baseline_reason", main)
+            if index < 7:
+                self.assertEqual(main["baseline_target"], 8)
+            else:
+                self.assertNotIn("baseline_target", main)
+                self.assertEqual(main["state"], "observing")
+            if index >= 3:
+                self.assertEqual(rows["other"]["baseline_frames"], 1)
+                self.assertEqual(rows["other"]["baseline_target"], 8)
+        self.assertNotIn(
+            "baseline_target", repr(self.feed.summary(NOW + 7 + POWER_TTL))
+        )
+        self.submit(NOW + 8 + POWER_TTL, source="other")
+        [fresh] = [
+            row
+            for row in self.feed.summary(NOW + 8 + POWER_TTL)
+            if row["state"] == "learning"
+        ]
+        self.assertEqual(
+            (fresh["id"], fresh["baseline_frames"], fresh["baseline_target"]),
+            ("other", 1, 8),
+        )
+
     def test_learning_explanation_is_scoped_to_the_current_track(self):
         uid = "receiver_upstairs"
         stream = {
