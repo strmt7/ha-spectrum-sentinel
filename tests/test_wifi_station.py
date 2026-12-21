@@ -179,6 +179,24 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
 
 
 class StationTests(unittest.TestCase):
+    def test_station_intervals_require_consistent_radio_metadata(self):
+        kernel = Kernel()
+        previous = None
+        for tick, phy in enumerate((0, 0, 7, 7, None, None, 0, 0)):
+            kernel.interfaces = [interface() + (n(1, phy) if phy is not None else b"")]
+            [link] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual(link.state, "reported")
+            self.assertEqual(link.signal_dbm, -64)
+            self.assertEqual(
+                wifi_link._deltas(link, previous, 20),
+                (0, 0, None)
+                if tick % 2
+                else (None, None, "changed" if tick else "baseline"),
+            )
+            previous = link
+            self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17, 32])
+            kernel.calls.clear()
+
     def test_deadline_stops_station_and_recheck_after_queue_delay(self):
         for stop_at, expected in ((32, [3, 5, 32]), (17, [3, 5, 32, 17])):
             kernel = Kernel()

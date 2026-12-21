@@ -820,6 +820,32 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     last_active, last_busy = active, busy
             self.assertFalse(feed.summary(now + 46)[0]["interfaces"])
 
+    async def test_iw_survey_follows_radio_even_without_exposing_phy(self):
+        async def run(*args):
+            if args == ("dev",):
+                return header + "Interface wifi0\n ifindex 8\n wdev 0x7\n"
+            if args[2] == "scan":
+                return ""
+            return (
+                "frequency: 2412 MHz [in use]\nnoise: -90 dBm\n"
+                f"channel active time: {tick * 100} ms\nchannel busy time: {tick * 20} ms\n"
+            )
+
+        previous = {}
+        last_header = None
+        tick = 0
+        for header in ("phy#0\n", "phy#0\n", "phy#8\n", "phy#8\n", "", "", "phy#0\n"):
+            tick += 1
+            result = await read_wifi_cache(run, previous)
+            [row] = result["interfaces"]
+            self.assertNotIn("local_phy", row)
+            [survey] = row["survey"]
+            self.assertEqual(survey["noise_dbm"], -90)
+            self.assertEqual(survey["busy_pct"], 20 if header == last_header else None)
+            last_header = header
+            self.assertEqual(survey["frequency_mhz"], 2412)
+            self.assertEqual(len(previous), 1)
+
     async def test_iw_ambiguous_channel_and_replaced_device_break_continuity(self):
         identity = "wdev 0x7"
         extra = ""
@@ -918,7 +944,7 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         ):
             ids = {}
             raw = await read_wifi_cache(run, local_ids=ids, include_phy=True)
-            self.assertEqual(ids, {"wifi4": (42, wdev)})
+            self.assertEqual(ids, {"wifi4": (42, wdev, phy)})
             current = observations.channel_revisions(
                 raw, previous, tick, ids=ids, previous_ids=prior_ids
             )

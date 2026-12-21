@@ -1002,7 +1002,7 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
             [row] = reading["interfaces"]
             self.assertEqual(row["local_phy"], 0)
             self.assertFalse(row["channels"])
-            self.assertEqual(ids, {"radio-8": (8, kernel.wdev)})
+            self.assertEqual(ids, {"radio-8": (8, kernel.wdev, 0)})
             self.assertNotIn("wdev", repr(row))
             self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
 
@@ -1032,7 +1032,7 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(reading["count"], 2)
                 self.assertEqual(
-                    local_ids, {"radio-8": (8, identity)} if identity else {}
+                    local_ids, {"radio-8": (8, identity, None)} if identity else {}
                 )
                 self.assertFalse(previous)
                 if identity is not None:
@@ -1137,6 +1137,48 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
             nl80211.interface_window({1: 0, 2: 0, 3: 0, 4: 1, 5: 1}, set(), 0)[0],
             [1, 2, 4, 5],
         )
+
+    async def test_phy_changes_break_channel_and_whole_radio_intervals(self):
+        kernel = KernelFixture()
+        previous = {}
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] == 5 and phy is not None:
+                rows[0] += number(1, phy)
+            if args[1] == 50:
+                rows.append(genl(51, number(3, 8), attr(84, number(7, tick * 50, "Q"))))
+            return rows
+
+        with (
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+            patch.object(observations, "monotonic") as clock,
+        ):
+            last_phy = None
+            for tick, phy in enumerate((0, 0, 7, 7, None, None, 0, 0)):
+                clock.return_value = tick
+                kernel.active += 100
+                kernel.busy += 25
+                result = await observations._read_native_cache(previous)
+                [row] = result["interfaces"]
+                [survey] = row["survey"]
+                self.assertEqual(survey["noise_dbm"], -95)
+                self.assertNotIn("local_phy", row)
+                if tick and phy == last_phy:
+                    self.assertEqual(survey["busy_pct"], 25)
+                    self.assertEqual(row["radio_times_ms"], {"elapsed": 1000, "rx": 50})
+                else:
+                    self.assertEqual(survey["busy_issue"], "baseline")
+                    self.assertIsNone(survey["busy_pct"])
+                    self.assertNotIn("radio_times_ms", row)
+                last_phy = phy
+                self.assertEqual(len(previous), 2)
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+                kernel.calls.clear()
 
     async def test_radio_only_without_cache_access_tracks_consecutive_samples(self):
         kernel = KernelFixture()

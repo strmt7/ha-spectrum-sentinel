@@ -1565,7 +1565,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     f"phy#{phy}\nInterface test{i}\n ifindex {i}\n wdev 0x{99 if i == 4 and step == 9 else i}\n"
                     " channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz, punctured: 0x4\n"
                     f" txpower {i}.25 dBm\n"
-                    for i, phy in enumerate((0, 0, 0, 0, 1, 2), 1)
+                    for i, phy in enumerate((0, 0, 0, 0, 7 if step == 9 else 1, 2), 1)
                 )
             return (
                 "Interface test0\n ifindex 1\n wdev 0x7\n"
@@ -1602,7 +1602,7 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 )
                 assert list(rows) == expected
                 assert [row["local_phy"] for row in rows.values()] == (
-                    [0, 0, 1, 2] if step < 8 else [0, 0, 0, 1]
+                    [0, 0, 1, 2] if step < 8 else [0, 0, 0, 7 if step == 9 else 1]
                 )
                 if step == 9:
                     print(
@@ -1632,13 +1632,17 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     # Same name, interface index and count, new wireless device.
                     assert rows["test3"]["survey"][0]["busy_pct"] == 25
                     assert rows["test4"]["survey"][0]["busy_issue"] == "baseline"
+                    # test5 kept its interface IDs but now belongs to another radio.
+                    assert rows["test5"]["survey"][0]["busy_issue"] == "baseline"
+                    assert rows["test5"]["survey"][0]["busy_pct"] is None
+                    print("PASS: new physical radio started fresh survey counters")
                     assert "0x99" not in json.dumps(view)
                     for name, row in rows.items():
                         assert (
                             row["interface_revision"] != prior_interfaces[name]
-                        ) is (name == "test4")
+                        ) is (name in {"test4", "test5"})
                         assert (row["channel_revision"] != prior[name]) is (
-                            name == "test4"
+                            name in {"test4", "test5"}
                         )
                     assert set(point) == {"wifi", "ble", "at", "wifi_changed"}
                 assert sorted(calls) == sorted(list(rows) * 2)

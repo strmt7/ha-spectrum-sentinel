@@ -659,6 +659,9 @@ interface suffix by keyboard. The return path lists matching local
 interfaces, flags partial updates and opens the chosen interface by keyboard.
 [Replacement checks](observation-continuity.md#when-an-interface-name-is-reused)
 also cover shortcuts when the driver reports no saved networks.
+A change in the reported physical radio restarts survey, whole-radio
+and station comparisons. Core checks that unaffected interfaces continue
+reporting. Relay history follows the change without exporting radio numbers.
 
 **Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
 narrows the band chart, stream tables, limits and antenna counts together.

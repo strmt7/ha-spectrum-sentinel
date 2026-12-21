@@ -154,6 +154,43 @@ class StationAdmission(unittest.TestCase):
 
 
 class RelayCollection(unittest.IsolatedAsyncioTestCase):
+    async def test_relay_tracks_radio_changes_without_an_interface_id(self):
+        frames = []
+        args = Namespace(source="relay", once=False, interval=15, station_links=False)
+        start = time.monotonic()
+
+        async def run(*args):
+            if args == ("dev",):
+                return f"phy#{(0, 0, 987654, 987654)[len(frames)]}\nInterface test0\n"
+            if args[2] == "scan":
+                return "BSS fixture(on test0)\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
+            return "frequency: 5180 MHz [in use]\nchannel active time: 50 ms\nchannel busy time: 5 ms\n"
+
+        async def wait(_):
+            if len(frames) == 4:
+                raise StopAsyncIteration
+
+        with (
+            patch.object(wifi_cache, "run_iw", new=run),
+            patch.object(wifi_cache, "time") as clock,
+            patch.object(wifi_cache, "_wait_until", new=wait),
+            self.assertRaises(StopAsyncIteration),
+        ):
+            clock.time.side_effect = [100, 115, 130, 145]
+            clock.monotonic.side_effect = [
+                start + t for t in (0, 15, 30, 45) for _ in range(2)
+            ]
+            await wifi_cache.collect(args, frames.append)
+        self.assertEqual(
+            [frame["cache_since"] for frame in frames], [100, 100, 130, 130]
+        )
+        for frame in frames:
+            [row] = frame["interfaces"]
+            self.assertNotIn("local_phy", row)
+            self.assertEqual(row["survey"][0]["busy_issue"], "unknown_identity")
+            self.assertIsNone(row["survey"][0]["busy_pct"])
+        self.assertNotIn("987654", json.dumps(frames))
+
     async def test_same_name_replacement_survives_a_lost_report_without_sending_ids(
         self,
     ):

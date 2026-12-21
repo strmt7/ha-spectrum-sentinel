@@ -680,7 +680,18 @@ When [Linux reuses an interface name](https://docs.kernel.org/7.1/driver-api/802
 a shortcut can look identical after a device change. Home Assistant now
 compares the local radio number as well as the available interface and
 wireless device identifiers. A different radio breaks the Wi-Fi count
-line if that interface contributed results.
+line if that interface contributed results. The relay uses the same
+comparison to update `cache_since`, even without a wireless device ID.
+
+[Linux survey times and station retry counts](https://docs.kernel.org/6.4/driver-api/80211/cfg80211.html)
+accumulate over time. Subtracting readings from different radios can
+give a plausible but incorrect result. If the reported radio number
+changes, appears or disappears, the first reading starts a new interval
+for channel busy time, whole-radio activity and station retry and failure
+counts. Current measurements such as noise and signal remain available.
+If neither report has a radio number, the existing interface and
+association checks still apply. A radio number alone cannot establish
+that two readings came from the same interface.
 
 Local interfaces with a radio number carry an optional
 `interface_revision` in the panel snapshot. A change of reader,

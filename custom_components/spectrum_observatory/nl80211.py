@@ -1470,7 +1470,7 @@ def _chain_levels(payload):
     return levels
 
 
-def _station_link(messages, index, wdev, peer, frequency_khz):
+def _station_link(messages, index, wdev, peer, frequency_khz, phy):
     if len(messages) != 1:
         raise OSError(errno.EPROTO, "Expected one station reply")
     msg = messages[0]
@@ -1528,7 +1528,10 @@ def _station_link(messages, index, wdev, peer, frequency_khz):
     if wdev is not None and started:
         # Compare consecutive reads without keeping the raw peer or boot time.
         association = blake2s(
-            _U64.pack(wdev) + peer + _U64.pack(started),
+            _U64.pack(wdev)
+            + peer
+            + _U64.pack(started)
+            + (_U32.pack(phy) if phy is not None else b""),
             key=_ASSOCIATION_KEY,
             digest_size=16,
         ).digest()
@@ -1568,7 +1571,7 @@ def read_station_snapshot(
     inventory, total, following = _interface_inventory(
         request(family, GET_INTERFACE), stations_only=True, offset=offset
     )
-    for index, wdev, ambiguous, _, _ in inventory:
+    for index, wdev, ambiguous, _, phy in inventory:
         if ambiguous:
             links.append(StationLink(index, "ambiguous"))
             continue
@@ -1581,7 +1584,7 @@ def read_station_snapshot(
             elif peers:
                 ((peer, frequency_khz),) = peers
                 response = request(family, GET_STATION, index, peer=peer)
-                link = _station_link(response, index, wdev, peer, frequency_khz)
+                link = _station_link(response, index, wdev, peer, frequency_khz, phy)
                 after = _associated_bss(
                     request(family, GET_SCAN, index, wdev=wdev), index, wdev
                 )

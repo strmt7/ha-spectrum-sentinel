@@ -464,7 +464,7 @@ def valid_radio_times(times):
 def _radio_interval(snap, old, previous):
     if snap.wdev is None or not snap.radio_counters:
         return None
-    key = ("radio", snap.index, snap.wdev)
+    key = ("radio", snap.index, snap.wdev, snap.phy)
     checked = monotonic()
     previous[key] = (checked, snap.radio_counters)
     if key not in old:
@@ -497,7 +497,14 @@ class _CacheWindow:
     offset: int
     include_phy: bool = False
     following: int | None = None
-    identities: dict[str, tuple[int, int]] = field(default_factory=dict)
+    identities: dict[str, tuple[int | None, int | None, int | None]] = field(
+        default_factory=dict
+    )
+
+    def remember(self, name, channels, index, wdev, phy):
+        # A PHY alone can break a trend, never authorize a counter delta.
+        if (channels or self.include_phy) and (wdev is not None or phy is not None):
+            self.identities[name] = (index, wdev, phy)
 
 
 async def _read_native_cache(previous, *, deadline=None, window=None):
@@ -524,13 +531,9 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
             if channels
             else "waiting"
         )
-        key = (snap.index, snap.wdev)
-        if (
-            window is not None
-            and snap.wdev is not None
-            and (channels or window.include_phy)
-        ):
-            window.identities[name] = key
+        key = (snap.index, snap.wdev, snap.phy)
+        if window is not None:
+            window.remember(name, channels, snap.index, snap.wdev, snap.phy)
         survey, counts = (
             _survey_reading(
                 snap.survey, old.get(key), identity_known=snap.wdev is not None
@@ -807,11 +810,12 @@ async def _read_iw_cache(run, previous, window):
             channels, state = [], "unavailable"
         else:
             state = "fresh" if channels else "waiting"
+        key = (identity, phy)
         issue = None
         try:
             survey, point = _survey(
                 await run("dev", name, "survey", "dump"),
-                old.get(identity),
+                old.get(key),
                 identity_known=identity is not None,
                 interface=name,
             )
@@ -828,10 +832,10 @@ async def _read_iw_cache(run, previous, window):
         ):
             issue = "imprecise_frequency"
             survey, point = [], None
-        if identity is not None and (channels or window.include_phy):
-            window.identities[name] = identity[1:]
+        index, wdev = identity[1:] if identity is not None else (None, None)
+        window.remember(name, channels, index, wdev, phy)
         if point is not None and identity is not None:
-            previous[identity] = point
+            previous[key] = point
         return _interface_result(
             name,
             state,
