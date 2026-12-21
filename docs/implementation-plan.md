@@ -1484,7 +1484,8 @@ The phone exercise covers a fractional MHz center and a tie.
 The Core exercise checks the frequency order in the snapshot. The phone
 exercise opens both the 6 GHz power table and the 5 GHz radar table with
 a keyboard. It checks focus, row and column headers, each value and the
-available width. The panel builds each table only when someone opens it.
+available width. It also checks that words and numbers stay intact at
+320 pixels. The panel builds each table only when someone opens it.
 
 Each radio’s [summary list](https://design-system.service.gov.uk/components/summary-list/)
 pairs restrictions with counts and power limits with the number of frequencies

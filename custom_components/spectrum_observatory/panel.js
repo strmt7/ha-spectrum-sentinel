@@ -1259,7 +1259,7 @@
       #wifi-hardware-rows small span { white-space: nowrap; }
       #wifi-hardware-rows tbody th { font-weight: 500; }
       #wifi-hardware-rows tr:last-child th[scope="row"] { border: 0; }
-      #wifi-hardware-rows .frequency-details { margin-block: 10px; }
+      #wifi-hardware-rows .frequency-details { margin-block: 10px; container: frequencies / inline-size; }
       #wifi-hardware-rows .frequency-details summary { padding-inline: 6px; border-radius: 6px; outline-offset: -2px; }
       #wifi-hardware-rows .frequency-details summary:focus-visible { background: var(--wash); }
       #wifi-hardware-rows .frequency-details > small { margin-block: 6px 10px; }
@@ -1270,6 +1270,12 @@
       #wifi-hardware-rows .frequency-details :is(th, td):not(:first-child) { width: auto; padding-inline-start: 4px; }
       #wifi-hardware-rows .frequency-details tbody th { font-weight: 600; }
       #wifi-hardware-rows .radar-frequencies :is(th, td):nth-child(2) { text-align: start; }
+      @container frequencies (max-width: 15rem) {
+        #wifi-hardware-rows .radar-frequencies table { font-size: .75rem; letter-spacing: -.012em; }
+      }
+      @container frequencies (min-width: 13rem) {
+        #wifi-hardware-rows .frequency-details table :is(th, td) { overflow-wrap: break-word; }
+      }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }

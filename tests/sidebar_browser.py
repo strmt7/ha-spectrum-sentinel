@@ -4090,6 +4090,16 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             const rows = [...details.querySelectorAll('tbody tr')];
             const summary = details.querySelector('summary');
             const values = rows.map(row => [...row.cells].map(cell => cell.textContent.replaceAll(',', '')));
+            const words = document.createTreeWalker(details.querySelector('table'), NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            while (words.nextNode()) {
+              const node = words.currentNode;
+              for (const match of node.data.matchAll(/[^ ]+/g)) {
+                range.setStart(node, match.index);
+                range.setEnd(node, match.index + match[0].length);
+                if (range.getClientRects().length !== 1) return done(false);
+              }
+            }
             done(details.open && root.activeElement === summary &&
               parseFloat(getComputedStyle(summary).outlineOffset) <= -2 &&
               details.querySelectorAll('thead th[scope="col"]').length === 3 &&
@@ -4105,7 +4115,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             },
         ):
             raise AssertionError(
-                f"{fixture} frequency details missing or clipped on a phone"
+                f"{fixture} frequency details missing, split or clipped on a phone"
             )
         (output / f"{fixture}-phone.png").write_bytes(
             screenshot(root, session, 320, 1080)
