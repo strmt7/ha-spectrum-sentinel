@@ -1247,6 +1247,18 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                     reading, await observations.read_wifi_cache(observations.run_iw)
                 )
 
+    def test_inventory_match_excludes_missing_and_conflicting_wireless_ids(self):
+        members = set()
+        rows = [
+            genl(7, number(3, 1), number(1, 0), number(153, 111, "Q")),
+            genl(7, number(3, 2), number(1, 0), number(153, 222, "Q")),
+            genl(7, number(153, 222, "Q")),
+            genl(7, number(3, 3), number(1, 0)),
+            genl(7, number(3, 4), number(153, 444, "Q")),
+        ]
+        nl80211._interface_inventory(rows, members=members)
+        self.assertEqual(members, {(1, 111, 0)})
+
     async def test_native_cache_rotates_in_pairs_and_restarts_absent_surveys(self):
         rotation = nl80211.InterfaceRotation()
         previous = {}
@@ -1278,9 +1290,16 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 for _ in range(2):
                     kernel.active += 100
                     kernel.busy += 25
+                    members = set()
                     report = await observations.read_wifi_cache(
-                        observations.run_iw, previous, rotation=rotation
+                        observations.run_iw,
+                        previous,
+                        rotation=rotation,
+                        include_phy=True,
+                        local_members=members,
                     )
+                    self.assertEqual(members, {(i, i, i) for i in range(1, 10)})
+                    self.assertNotIn("members", repr(report))
                     self.assertEqual(report["interface_total"], 9)
                     self.assertEqual(report["count"], 8)
                     for index, row in zip(group, report["interfaces"], strict=True):

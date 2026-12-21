@@ -61,6 +61,60 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+    async def test_survey_match_requires_continuity_across_the_inventory_check(self):
+        radio = (4, 101, 0)
+        peer = (5, 202, 0)
+        replacement = (4, 102, 0)
+        observe = self.inventory.observe_interfaces
+        matches = self.inventory.matches_survey
+        observe({radio, peer}, continuous=False)
+        self.assertFalse(matches(radio, 10, 10))
+        await self.inventory.async_refresh()
+        observe({radio, peer}, continuous=True)
+        self.assertFalse(matches(radio, 9, 10))
+        self.assertTrue(matches(radio, 11, 12))
+        self.assertFalse(matches(radio, 11, 10))
+        self.assertFalse(matches(radio, 11, 11 + wifi_hardware.PHY_STALE_S))
+        observe({replacement, peer}, continuous=True)
+        self.assertFalse(matches(replacement, 12, 12))
+        self.assertTrue(matches(peer, 12, 12))
+        observe({radio, peer}, continuous=True)
+        self.assertFalse(matches(radio, 13, 13))
+        observe(set(), continuous=True)
+        observe({radio, peer}, continuous=True)
+        self.assertFalse(matches(peer, 14, 14))
+        self.now += wifi_hardware.PHY_REFRESH_S
+        await self.inventory.async_refresh()
+        self.assertFalse(matches(radio, self.now, self.now))
+        self.now += 1
+        observe({radio, peer}, continuous=True)
+        self.assertTrue(matches(radio, self.now, self.now))
+        observe({radio, peer}, continuous=False)
+        self.assertFalse(matches(peer, self.now, self.now))
+        self.now += wifi_hardware.PHY_REFRESH_S
+        await self.inventory.async_refresh()
+        self.now += 1
+        observe({radio, peer}, continuous=True)
+        self.assertTrue(matches(radio, self.now, self.now))
+        self.epoch += 1
+        self.assertFalse(matches(radio, self.now, self.now))
+
+    async def test_replacement_during_inventory_cannot_inherit_a_match(self):
+        old, new = (4, 101, 0), (4, 102, 0)
+        self.inventory.observe_interfaces({old}, continuous=False)
+
+        async def change_interface(worker, read, requested):
+            self.inventory.observe_interfaces({new}, continuous=True)
+            return worker(read, requested)
+
+        with patch.object(
+            wifi_hardware.asyncio, "to_thread", side_effect=change_interface
+        ):
+            await self.inventory.async_refresh()
+        self.assertFalse(self.inventory.matches_survey(new, 11, 11))
+        self.assertFalse(self.inventory.matches_survey(old, 11, 11))
+        self.assertEqual(self.phy.call_count, 1)
+
     async def test_modes_follow_original_phy_and_band_without_aliasing_frequency_groups(
         self,
     ):

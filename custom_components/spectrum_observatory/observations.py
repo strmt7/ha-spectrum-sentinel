@@ -543,6 +543,9 @@ class _CacheWindow:
     offset: int
     include_phy: bool = False
     following: int | None = None
+    members: frozenset[nl80211.InterfaceIdentity] = field(
+        default_factory=frozenset, repr=False
+    )
     identities: dict[str, tuple[int | None, int | None, int | None]] = field(
         default_factory=dict
     )
@@ -567,6 +570,7 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
     interfaces = []
     if window is not None:
         window.following = snapshots.next_offset
+        window.members = snapshots.members
     for snap in snapshots.interfaces:
         name = f"radio-{snap.index}"
         channels = _summarize_channels(snap.records or ())
@@ -781,11 +785,14 @@ async def read_wifi_cache(
     deadline=None,
     rotation=None,
     local_ids=None,
+    local_members=None,
     include_phy=False,
 ):
     """Only Core requests the local inventory number. Contributor IDs stay private."""
     if local_ids is not None:
         local_ids.clear()
+    if local_members is not None:
+        local_members.clear()
     if deadline is None:
         deadline = monotonic() + WIFI_STALE_S
     epoch = observation_clock.suspend_epoch()
@@ -828,6 +835,8 @@ async def read_wifi_cache(
         previous.update(staged)
     if local_ids is not None:
         local_ids.update(window.identities)
+    if local_members is not None and include_phy:
+        local_members.update(window.members)
     return reading
 
 

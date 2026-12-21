@@ -2642,7 +2642,7 @@
 
   function surveyPowerLimits(fmt, hardware, observed, now) {
     // iw can omit sub-MHz offsets. A rounded survey cannot identify a limit.
-    if (observed.backend !== 'nl80211' || !observed.surveyReading ||
+    if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !observed.surveyReading ||
         !Number.isFinite(hardware?.checked_at) || !Number.isFinite(now) || hardware.checked_at > now) return;
     const khz = Math.round(observed.surveyReading.frequency_mhz * 1000);
     let match;

@@ -1224,6 +1224,10 @@ under one frequency. The [operating channel limits](observation-continuity.md#wi
 come from a separate local inventory check. The phone exercise shows
 a 6 GHz survey alongside both limits. Tests switch adapters, change
 the center by 1 kHz and check that ambiguous or stale matches disappear.
+The native reader checks interface continuity across inventory reads,
+including interfaces outside the current rotation. A Core exercise
+replaces a wireless device while keeping its interface and adapter numbers.
+It checks that the replacement cannot inherit the previous power match.
 A missing access-point list leaves the survey readings visible.
 An invalid frequency clears all channel measurements together. The meter
 uses the visible frequency and label for its accessible name and includes

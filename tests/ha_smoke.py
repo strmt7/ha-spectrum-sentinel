@@ -546,7 +546,9 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
-    async def stalled(_run, _counters, *, deadline, rotation, local_ids, include_phy):
+    async def stalled(
+        _run, _counters, *, deadline, rotation, local_ids, local_members, include_phy
+    ):
         assert include_phy
         reads.append("wifi")
         started.set()
@@ -1400,7 +1402,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 
     async def finish_during_update(
-        _run, _counters, *, deadline, rotation, local_ids, include_phy
+        _run, _counters, *, deadline, rotation, local_ids, local_members, include_phy
     ):
         assert include_phy
         assert hass.config_entries.async_update_entry(
@@ -1908,6 +1910,47 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             assert interface["name"] == "radio-4" and observer["state"] == "waiting"
             assert interface["local_phy"] == 17 and interface["local_radio_mask"] == 2
             assert "local_radio_mask" not in broken
+            assert "inventory_matched" not in broken
+            assert str(base) not in json.dumps(observer)
+            assert interface.get("inventory_matched") is (
+                True if index == 1 else None
+            ), interface
+            if index == 0:
+                inventory = runtime.wifi_hardware
+                hardware_module = sys.modules[
+                    f"custom_components.{DOMAIN}.wifi_hardware"
+                ]
+                inventory._next_due = None
+                with (
+                    patch.object(
+                        hardware_module, "monotonic", return_value=initial + 0.5
+                    ),
+                    patch.object(
+                        kernel,
+                        "read_phy_inventory",
+                        return_value=kernel.PhyInventory(
+                            (
+                                kernel.PhyChannel(
+                                    17, 1, 5180000, False, tx_limit_mbm=1750
+                                ),
+                            )
+                        ),
+                    ),
+                    patch.object(
+                        hardware_module.wifi_interface_flags,
+                        "read_flags",
+                        return_value=None,
+                    ),
+                ):
+                    await inventory.async_refresh()
+                assert (
+                    "inventory_matched"
+                    not in runtime._local_wifi(initial + 0.5)["interfaces"][1]
+                )
+            if index == 2:
+                print(
+                    "PASS: replacement on the same PHY lost the prior survey power match"
+                )
             if index == 0:
                 print(
                     "PASS: physical radio permissions reached only the matching local interface"
@@ -2826,7 +2869,14 @@ async def run(config_dir):
                         await link_release.wait()
 
                     async def quick_cache(
-                        _run, _counters, *, deadline, rotation, local_ids, include_phy
+                        _run,
+                        _counters,
+                        *,
+                        deadline,
+                        rotation,
+                        local_ids,
+                        local_members,
+                        include_phy,
                     ):
                         assert include_phy
                         return {

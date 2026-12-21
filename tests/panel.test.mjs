@@ -2494,7 +2494,7 @@ test('coverage follows actual driver fields across interfaces and drops stale re
 
 test('operating limits follow one native adapter and exact center without borrowing a band range', async t => {
   const reading = {frequency_mhz:5260.001,noise_dbm:-92};
-  const iface = {name:'radio-17',state:'waiting',local_phy:0,channels:[],survey:[reading]};
+  const iface = {name:'radio-17',state:'waiting',local_phy:0,inventory_matched:true,channels:[],survey:[reading]};
   const source = {id:'Home Assistant',state:'waiting',backend:'nl80211',interfaces:[iface]};
   const band = {phy:0,band:'5 GHz',low_khz:5260000,high_khz:5300000,reported:4,disabled:1,
     no_ir:0,radar_required:0,channel_map:[5260000,5260001,5280000,5300000].map(khz => [khz,khz === 5280000,false,false]),
@@ -2545,6 +2545,7 @@ test('operating limits follow one native adapter and exact center without borrow
   assert.deepEqual(rows(),[['Power spectral density','-6 dBm']]);
   for (const [object,key,value] of [
     [source,'backend','iw'],[source,'id','relay'],[source,'state','stale'],[iface,'local_phy',undefined],
+    [iface,'inventory_matched',undefined],[iface,'inventory_matched',false],[iface,'inventory_matched',1],
     [hardware,'state','stale'],[hardware,'checked_at',empty.at+1],[band,'channel_map',undefined],
     [band,'power_centers',undefined],[iface,'survey',[]],
   ]) {

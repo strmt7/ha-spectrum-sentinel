@@ -293,6 +293,7 @@ class Runtime:
                 self._cache_rotation.interrupt()
             # Keep the current report and its IDs together during overlapping ticks.
             local_ids = {}
+            members = set()
             try:
                 cache = await read_wifi_cache(
                     run_iw,
@@ -300,6 +301,7 @@ class Runtime:
                     deadline=started + WIFI_STALE_S,
                     rotation=self._cache_rotation,
                     local_ids=local_ids,
+                    local_members=members,
                     include_phy=True,
                 )
             finally:
@@ -307,9 +309,14 @@ class Runtime:
             if not self.active:
                 return
             self._channel_revision += 1
+            previous = self._local_wifi(time.monotonic())
+            self.wifi_hardware.observe_interfaces(
+                members,
+                continuous=previous is not None and previous["state"] != "stale",
+            )
             cache = channel_revisions(
                 cache,
-                self._local_wifi(time.monotonic()),
+                previous,
                 self._channel_revision,
                 ids=local_ids,
                 previous_ids=self._wifi_ids,
@@ -416,6 +423,26 @@ class Runtime:
         deadline = self._wifi_deadline(observation_clock.suspend_epoch())
         if self.wifi is not None and (deadline is None or steady >= deadline):
             return stale_wifi_reading(self.wifi)
+        # Re-evaluate the join at projection time. A newer inventory can land
+        # while the last survey is still fresh.
+        if (
+            self.wifi_hardware is not None
+            and self.wifi
+            and self.wifi.get("backend") == "nl80211"
+        ):
+            rows = []
+            for row in self.wifi["interfaces"]:
+                identity = self._wifi_ids.get(row["name"])
+                if (
+                    row.get("survey")
+                    and identity
+                    and self.wifi_hardware.matches_survey(
+                        identity, self.wifi_checked, steady
+                    )
+                ):
+                    row = {**row, "inventory_matched": True}
+                rows.append(row)
+            return {**self.wifi, "interfaces": rows}
         return self.wifi
 
     def wifi_count_update(self, steady: float) -> tuple[int | None, float | None]:

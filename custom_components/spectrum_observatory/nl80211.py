@@ -215,11 +215,15 @@ class InterfaceSnapshot:
     tx_queue: dict[str, int] | None = None
 
 
+InterfaceIdentity = tuple[int, int, int]  # ifindex, wireless device, PHY
+
+
 @dataclass(frozen=True, slots=True)
 class CacheSnapshot:
     interfaces: list[InterfaceSnapshot]
     total: int
     next_offset: int = 0
+    members: frozenset[InterfaceIdentity] = field(default_factory=frozenset, repr=False)
 
 
 def _merge_reading(left, right, invalid):
@@ -909,7 +913,7 @@ def _interface_queue(payload):
     return {k: v for k, v in fields.items() if v is not None} or None
 
 
-def _interface_inventory(messages, *, stations_only=False, offset=0):
+def _interface_inventory(messages, *, stations_only=False, offset=0, members=None):
     """Resolve selectors across all roles before applying the query limit."""
     devices = {}
     phys = {}
@@ -967,6 +971,14 @@ def _interface_inventory(messages, *, stations_only=False, offset=0):
     ambiguous.update(
         index for index, identity in devices.items() if claims[identity] > 1
     )
+    # Resolve continuity before the four-interface query window rotates.
+    # An ambiguous or missing selector cannot establish an inventory match.
+    if members is not None:
+        members.update(
+            (index, wdev, phys[index])
+            for index, wdev in devices.items()
+            if index not in ambiguous and wdev is not None and phys[index] is not None
+        )
     candidates = stations if stations_only else devices.keys()
     selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
@@ -993,8 +1005,9 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
     if family is None:
         return CacheSnapshot([], 0)
     snapshots = []
+    members: set[InterfaceIdentity] = set()
     inventory, total, following = _interface_inventory(
-        request(family, GET_INTERFACE), offset=offset
+        request(family, GET_INTERFACE), offset=offset, members=members
     )
     for device in inventory:
         index, wdev = device.index, device.wdev
@@ -1036,7 +1049,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
                 device.tx_queue,
             )
         )
-    return CacheSnapshot(snapshots, total, following)
+    return CacheSnapshot(snapshots, total, following, frozenset(members))
 
 
 def _frequency_fields(raw):

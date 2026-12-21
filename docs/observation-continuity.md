@@ -1230,6 +1230,21 @@ The panel matches the selected local interface to one adapter and
 one non-disabled center in kHz. Only the native Linux reader preserves
 the [survey offset](#linux-frequency-offsets) for this comparison.
 A missing or ambiguous match leaves the survey visible on its own.
+The first survey after installation or an adapter change may arrive
+before the next inventory check. Home Assistant keeps showing the survey
+and waits to add limits until the same interface appears on both sides
+of that check. No extra radio request is made.
+
+Core compares the interface index, wireless device identifier and adapter
+number from the existing [Linux interface list](https://docs.kernel.org/netlink/specs/nl80211.html).
+It tracks the complete listing before choosing the four interfaces to read.
+A [virtual interface](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html)
+can rotate out of that group without losing its match. A missing or
+ambiguous identity, a gap in observations or a replacement breaks the
+match. The panel receives only an optional `inventory_matched` boolean
+for this check. Older snapshots still show surveys and inventory separately.
+Reuse of all three identifiers between checks can go undetected.
+
 For a band with just one listed frequency, the panel accepts a single
 validated limit. It never substitutes a band range for a missing reading.
 

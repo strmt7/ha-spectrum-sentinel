@@ -361,12 +361,34 @@ class WifiHardware:
         self._next_due: float | None = None
         self._checked: float | None = None
         self._epoch: int | None = None
+        self._members: dict[nl80211.InterfaceIdentity, object] = {}
+        self._confirmed: frozenset[object] = frozenset()
         self.report: HardwareSnapshot = {
             "state": "waiting",
             "checked_at": None,
             "bands": [],
             "interfaces": {"state": "waiting", "counts": None},
         }
+
+    def observe_interfaces(
+        self, members: set[nl80211.InterfaceIdentity], *, continuous: bool
+    ) -> None:
+        """Keep private continuity tokens only for the current interface listing."""
+        previous = self._members if continuous else {}
+        self._members = {key: previous.get(key) or object() for key in members}
+
+    def matches_survey(
+        self, identity: nl80211.InterfaceIdentity, started: float | None, steady: float
+    ) -> bool:
+        """Require one continuous interface before and after the inventory read."""
+        return (
+            self._checked is not None
+            and started is not None
+            and self._checked < started <= steady <= self._checked + PHY_STALE_S
+            and self._epoch == observation_clock.suspend_epoch()
+            and self.report["state"] == "reported"
+            and self._members.get(identity) in self._confirmed
+        )
 
     def snapshot(self, steady: float) -> HardwareSnapshot:
         if self._checked is not None and (
@@ -391,6 +413,8 @@ class WifiHardware:
             return
 
         epoch = observation_clock.suspend_epoch()
+        # A concurrent listing can retire these tokens but cannot add new ones.
+        candidates = frozenset(self._members.values())
 
         def interrupted(steady):
             # Never stamp an interrupted attempt with a new check time.
@@ -439,6 +463,7 @@ class WifiHardware:
             )
         self._checked = checked
         self._epoch = epoch
+        self._confirmed = candidates
         self.report = {
             "state": state,
             "checked_at": time(),
