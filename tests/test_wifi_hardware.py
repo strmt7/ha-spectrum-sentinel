@@ -653,6 +653,36 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inventory.snapshot(135)["state"], "stale")
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
+    async def test_queue_only_report_uses_inventory_lifetime(self):
+        inventory = wifi_hardware.WifiHardware()
+        queue = wifi_hardware.nl80211.AdapterQueue(
+            0, backlog_packets=0, packet_limit=128
+        )
+        with (
+            patch.object(
+                wifi_hardware.nl80211,
+                "read_phy_inventory",
+                return_value=PhyInventory(tx_queues=(queue,)),
+            ) as probe,
+            patch.object(
+                wifi_interface_flags,
+                "read_flags",
+                return_value={"state": "no_interface", "counts": None},
+            ),
+            patch.object(wifi_hardware, "monotonic", return_value=10),
+        ):
+            await inventory.async_refresh()
+            await inventory.async_refresh()
+            probe.assert_called_once_with(deadline=70)
+        report = inventory.snapshot(11)
+        self.assertEqual(report["state"], "reported")
+        self.assertEqual(report["bands"], [])
+        self.assertEqual(
+            report["tx_queues"], [{"phy": 0, "backlog_packets": 0, "packet_limit": 128}]
+        )
+        self.assertNotIn("tx_queues", inventory.snapshot(131))
+
+    @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_physical_radio_only_report_expires_with_the_inventory(self):
         inventory = wifi_hardware.WifiHardware()
         unit = wifi_hardware.nl80211.PhysicalRadio(7, 0, ((902000, 928000),), 2)

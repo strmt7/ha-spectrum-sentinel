@@ -89,6 +89,7 @@ class HardwareSnapshot(TypedDict):
     checked_at: float | None
     bands: list[BandSummary]
     physical_radios: NotRequired[list[RadioSummary]]
+    tx_queues: NotRequired[list[dict[str, int]]]
     antennas: NotRequired[list[dict[str, int | None]]]
     interfaces: wifi_interface_flags.FlagReport
 
@@ -356,7 +357,10 @@ class WifiHardware:
         if inventory is not None:
             state = (
                 "reported"
-                if bands or inventory.antennas or inventory.physical_radios
+                if bands
+                or inventory.antennas
+                or inventory.physical_radios
+                or inventory.tx_queues
                 else "not_reported"
             )
         self._checked = checked
@@ -369,6 +373,15 @@ class WifiHardware:
             if interfaces is not None
             else {"state": "unavailable", "counts": None},
         }
+        if inventory is not None and inventory.tx_queues:
+            self.report["tx_queues"] = [
+                {
+                    name: value
+                    for name, value in row._asdict().items()
+                    if value is not None
+                }
+                for row in inventory.tx_queues
+            ]
         if inventory is not None and inventory.physical_radios:
             self.report["physical_radios"] = [
                 RadioSummary(

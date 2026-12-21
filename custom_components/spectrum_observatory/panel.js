@@ -1117,11 +1117,11 @@
       }
       .channel-plot { margin: 13px 0; padding: 13px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 9px; }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
-      #wifi-queue dl { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
-      #wifi-queue dl > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 4px 0; }
-      #wifi-queue dd { margin-inline-start: auto; font-weight: 650; overflow-wrap: anywhere; }
-      #wifi-queue h4 { margin: 10px 0 0; font-size: .9em; font-weight: 600; color: var(--muted); }
-      #wifi-queue dl + h4 { border-top: 1px solid var(--line); padding-top: 10px; }
+      .queue dl { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+      .queue dl > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 4px 0; }
+      .queue dd { margin-inline-start: auto; font-weight: 650; overflow-wrap: anywhere; }
+      .queue h4 { margin: 10px 0 0; font-size: .9em; font-weight: 600; color: var(--muted); }
+      .queue dl + h4 { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey, #wifi-tx { display: grid; gap: 8px; }
       #wifi-tx-levels { display: grid; gap: 10px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
       .channel-segments { display: flex; gap: 2px; height: 12px; margin: 4px 0; direction: ltr; color: var(--wave); }
@@ -1217,6 +1217,9 @@
       #scanner-summary dd { margin: 0; font-weight: 650; }
       #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
       .coverage { margin-top: 16px; }
+      #wifi-adapter-queue-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px 24px; }
+      #wifi-adapter-queue-rows section { border-top: 1px solid var(--line); }
+      #wifi-adapter-queue-rows meter { display: block; margin-block: 4px 8px; }
       #wifi-physical { margin-top: 16px; }
       #wifi-physical-list { display: grid; gap: 0 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin: 8px 0; max-height: 22rem; overflow: auto; padding: 0; list-style: none; }
       #wifi-physical-list[tabindex="-1"] { max-height: none; }
@@ -1289,7 +1292,7 @@
       #coverage-rows .radio-facts span { max-width: 100%; }
       #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-adapter-queues summary, #wifi-queue-more summary, #wifi-counts summary, #wifi-band-help summary, #radio-help summary, #wifi-link-guide summary, .mesh-guide summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
       #radio-help { margin-top: 8px; }
@@ -1719,7 +1722,7 @@
             <figcaption><div><h3 id="wifi-radio-title"></h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
-          <section id="wifi-queue" class="channel-plot" aria-labelledby="wifi-queue-title" hidden>
+          <section id="wifi-queue" class="channel-plot queue" aria-labelledby="wifi-queue-title" hidden>
             <h3 id="wifi-queue-title">Transmit queue</h3>
             <div id="wifi-queue-readings"></div>
             <details id="wifi-queue-more" hidden>
@@ -1785,6 +1788,11 @@
               <ul id="wifi-physical-list" aria-labelledby="wifi-physical-title"></ul>
               <p class="muted subtle">These ranges describe the hardware. Some channels may be disabled.</p>
             </section>
+            <details id="wifi-adapter-queues" class="queue" hidden>
+              <summary id="wifi-adapter-queue-title">Adapter transmit queues</summary>
+              <p class="muted subtle">These figures cover all interfaces on each adapter. Whichever limit the queue reaches first applies.</p>
+              <div id="wifi-adapter-queue-rows"></div>
+            </details>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
               <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
                 <span id="wifi-band-key"></span></figcaption>
@@ -2020,6 +2028,63 @@
     }
     return [...radios.values()].filter(Boolean);
   }
+  function adapterQueues(hardware) {
+    const rows = hardware?.tx_queues;
+    if (hardware?.state !== 'reported' || !Array.isArray(rows) || rows.length > 128) return [];
+    const fields = ['backlog_packets', 'packet_limit', 'backlog_bytes', 'memory_limit_bytes', 'quantum_bytes', 'flow_buckets'];
+    const queues = new Map();
+    for (const row of rows) {
+      if (!boundedInt(row?.phy, 0, 0xffffffff)) continue;
+      const phy = String(row.phy);
+      const keys = fields.filter(key => boundedInt(row[key], 0, 0xffffffff));
+      const valid = keys.length && !queues.has(phy);
+      queues.set(phy, valid ? {phy, ...Object.fromEntries(keys.map(key => [key, row[key]]))} : null);
+    }
+    return [...queues.values()].filter(Boolean);
+  }
+
+  function queueRow(label, detail) {
+    const row = element('div', '');
+    row.append(element('dt', label), element('dd', detail));
+    return row;
+  }
+
+  function adapterQueueCard(fmt, queue) {
+    const card = element('section', '');
+    const name = 'Adapter ' + queue.phy;
+    const list = element('dl', '');
+    card.append(element('h4', name), list);
+    const add = (label, value) => {
+      if (value !== undefined) list.append(queueRow(label, fmt.num(value)));
+    };
+    const {backlog_packets: packets, packet_limit: limit} = queue;
+    if (limit > 0 && packets !== undefined && packets <= limit) {
+      const detail = fmt.num(packets) + ' of ' + fmt.num(limit);
+      const row = queueRow('Packets waiting', detail);
+      const meter = document.createElement('meter');
+      meter.max = limit;
+      meter.value = packets;
+      meter.setAttribute('aria-label', name + ' · Packets waiting');
+      meter.setAttribute('aria-valuetext', detail);
+      row.lastElementChild.append(meter);
+      list.append(row);
+    } else {
+      add('Packets waiting', packets);
+      add('Packet limit', limit);
+    }
+    // Backlog accounting varies by driver. Only packets have a comparable denominator.
+    add('Bytes queued', queue.backlog_bytes);
+    add('Memory limit (bytes)', queue.memory_limit_bytes);
+    add('Bytes per flow per round', queue.quantum_bytes);
+    add('Flow buckets', queue.flow_buckets);
+    return card;
+  }
+
+  function adapterInventory(fmt, hardware) {
+    return {all:inventoryRows(hardware), antennaData:antennaRows(fmt, hardware),
+      units:physicalRadios(hardware), queues:adapterQueues(hardware)};
+  }
+
   function physicalRadios(hardware) {
     const rows = hardware?.physical_radios;
     if (hardware?.state !== 'reported' || !Array.isArray(rows) || rows.length > 128) return [];
@@ -2997,9 +3062,10 @@
     const hasBands = inventoryRows(data.wifi_hardware).length > 0;
     const radioDetails = !hasBands && physicalRadios(data.wifi_hardware).length > 0;
     const antennaOnly = !hasBands && !radioDetails && antennaRows(fmt, data.wifi_hardware).length > 0;
-    const hasInventory = hasBands || radioDetails || antennaOnly;
+    const queueOnly = !hasBands && !radioDetails && !antennaOnly && adapterQueues(data.wifi_hardware).length > 0;
+    const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, radioDetails, antennaOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -3113,6 +3179,7 @@
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
     if (model.scanners.idle) return ['Bluetooth scanners idle at last check', 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
+    if (model.queueOnly) return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
     if (model.radioDetails) return ['Wi-Fi adapter found', 'The driver listed individual radios without a channel list.', 'quiet'];
     if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
     if (model.observers.settingsSource && !model.observers.settingsSource.settings.power) {
@@ -4401,6 +4468,7 @@
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
         this.$('wifi-queue-more').open = false;
+        this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
         this.#lastSource = undefined;
@@ -5114,6 +5182,7 @@
 
     #inspectSource(id, origin = 'go-sources', signalRow) {
       this.#showPage('sources');
+      if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const target = this.$(mesh || id === 'scanner-signal' || id === 'scanner-stopped' ? 'paths-table' : id);
@@ -5288,6 +5357,7 @@
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
         : model.scanners.idle ? ['View Bluetooth', 'ble-title']
+        : model.queueOnly ? ['View adapter queues', 'wifi-adapter-queue-title']
         : model.radioDetails ? ['View Wi-Fi radios', 'wifi-hardware-title']
         : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
         : model.hasInventory ? ['View Wi-Fi bands', 'wifi-hardware-title']
@@ -5484,11 +5554,7 @@
       if (key !== more.dataset.source || !queue?.extra.length) more.open = false;
       more.dataset.source = key;
       more.hidden = !queue?.extra.length;
-      const rows = readings => readings.map(([label, value]) => {
-        const row = element('div', '');
-        row.append(element('dt', label), element('dd', this.#fmt.num(value)));
-        return row;
-      });
+      const rows = readings => readings.map(([label, value]) => queueRow(label, this.#fmt.num(value)));
       const group = (title, readings) => {
         body.append(element('h4', title));
         if (!readings.length) return;
@@ -5590,7 +5656,8 @@
       const linked = this.#localWifiInterfaces.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
           antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)) ||
-          units.some(row => row.phy === String(phy)));
+          units.some(row => row.phy === String(phy)) ||
+          adapterQueues(hardware).some(row => row.phy === String(phy)));
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
@@ -6027,12 +6094,11 @@
         unsupported: 'Home Assistant needs Linux to read Wi-Fi adapter settings.',
       };
       this.$('wifi-hardware').hidden = !hardware;
-      const antennas = antennaRows(this.#fmt, hardware);
-      const units = physicalRadios(hardware);
-      this.#text('wifi-hardware-title', antennas.length || units.length ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
-      const bands = inventoryRows(hardware);
-      this.#text('wifi-hardware-status', bands.length || antennas.length || units.length ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
-      this.#wifiBands(hardware, bands, antennas, units);
+      const inventory = adapterInventory(this.#fmt, hardware);
+      const details = inventory.antennaData.length || inventory.units.length || inventory.queues.length;
+      this.#text('wifi-hardware-title', details ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
+      this.#text('wifi-hardware-status', inventory.all.length || details ? `${age(hardware.checked_at, now, 'Home Assistant checked the adapter')}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
+      this.#wifiBands(hardware, inventory);
     }
 
     #wifiPhysicalRadios(rows) {
@@ -6051,10 +6117,11 @@
       }));
     }
 
-    #filterWifiRadio(all, antennaData, units) {
+    #filterWifiRadio({all, antennaData, units, queues}) {
       // Antenna-only radios are valid choices. Never identify an adapter by row position.
       const ids = new Set(antennaData.map(([id]) => id));
       for (const unit of units) ids.add(unit.phy);
+      for (const queue of queues) ids.add(queue.phy);
       for (const band of all) {
         if (boundedInt(band.phy, 0, 0xffffffff)) ids.add(String(band.phy));
       }
@@ -6071,9 +6138,14 @@
       const antennas = this.#wifiPhy ? antennaData.filter(([id]) => id === this.#wifiPhy) : antennaData;
       const visible = this.#wifiPhy ? units.filter(row => row.phy === this.#wifiPhy) : units;
       this.#wifiPhysicalRadios(visible);
+      const shown = this.#wifiPhy ? queues.filter(row => row.phy === this.#wifiPhy) : queues;
+      const details = this.$('wifi-adapter-queues');
+      details.hidden = !shown.length;
+      if (details.hidden) details.open = false;
+      this.$('wifi-adapter-queue-rows').replaceChildren(...shown.map(row => adapterQueueCard(this.#fmt, row)));
       let note = '';
       if (this.#removedPhy) note = `Adapter ${this.#removedPhy} is no longer listed. Showing all adapters.`;
-      else if (this.#wifiPhy && !selected.length && visible.length) note = 'No channel list for this adapter.';
+      else if (this.#wifiPhy && !selected.length && (visible.length || shown.length)) note = 'No channel list for this adapter.';
       else if (this.#wifiPhy && !selected.length) note = `Adapter ${this.#wifiPhy} reports antennas only.`;
       else if (this.#wifiPhy && !antennas.length && antennaData.length && !visible.length) note = `Adapter ${this.#wifiPhy} didn’t report antenna counts.`;
       this.#text('wifi-phy-status', note);
@@ -6094,8 +6166,9 @@
       }));
     }
 
-    #wifiBands(hardware, all = inventoryRows(hardware), antennaData = antennaRows(this.#fmt, hardware), units = physicalRadios(hardware)) {
-      const selected = this.#filterWifiRadio(all, antennaData, units);
+    #wifiBands(hardware, inventory = adapterInventory(this.#fmt, hardware)) {
+      const {all} = inventory;
+      const selected = this.#filterWifiRadio(inventory);
       const names = inventoryOptions(this.#fmt, selected);
       if (!names.has(this.#wifiBand)) this.#wifiBand = '';
       this.$('wifi-band-control').hidden = !names.size;

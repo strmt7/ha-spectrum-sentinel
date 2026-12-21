@@ -73,6 +73,42 @@ class PhyWireTests(unittest.TestCase):
         center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
         return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
 
+    def test_adapter_queue_fragments_are_sparse_and_independent(self):
+        def report(adapter, *fields):
+            return genl(3, u32(1, adapter), *fields)
+
+        stats = attr(
+            265, u32(1, 0xFFFFFFFF) + u32(2, 0) + u32(11, 64) + u32(7, 9) + u32(10, 7)
+        )
+        limits = report(8, u32(266, 128), u32(267, 65536), u32(268, 300))
+        kernel = PhyFixture(
+            [
+                limits,
+                report(0, u32(266, 0)),
+                report(8, stats),
+                limits,
+                report(1, attr(265, u32(2, 3) + u32(2, 4) + u32(1, 1)), u32(266, 5)),
+                report(1, u32(266, 6)),
+                report(1, u32(266, 5), attr(265, u32(2, 3))),
+                report(2, attr(265, b"bad"), u32(268, 7)),
+                report(3, stats, stats, u32(266, 0), u32(266, 0), attr(267, b"bad")),
+                report(4, attr(265, u32(10, 7))),
+                phy(3, bands(0, (2412, False, 0))),
+            ]
+        )
+        inventory = nl80211.read_phy_inventory(dump=kernel.dump)
+        self.assertEqual(kernel.calls, [(16, 3, None), (FAMILY, 1, None)])
+        self.assertEqual(len(inventory.channels), 1)
+        self.assertEqual(
+            inventory.tx_queues,
+            (
+                nl80211.AdapterQueue(0, packet_limit=0),
+                nl80211.AdapterQueue(1, backlog_bytes=1),
+                nl80211.AdapterQueue(2, quantum_bytes=7),
+                nl80211.AdapterQueue(8, 0, 0xFFFFFFFF, 128, 65536, 300, 64),
+            ),
+        )
+
     def test_physical_radios_keep_repeated_ranges_and_adapter_local_indices(self):
         def span(lo, hi):
             return attr(NESTED | 2, u32(1, lo) + u32(2, hi))

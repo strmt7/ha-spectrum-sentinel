@@ -3814,6 +3814,46 @@ test('allowed radios require current local reports and never borrow a missing bi
   assert.equal(get('wifi-interface-list').children.length,0);
 });
 
+test('adapter queues keep limits separate from partial and out-of-range readings', async t => {
+  const timers = controlTimers(t);
+  const a = {phy:0,backlog_packets:0,packet_limit:128,backlog_bytes:0,memory_limit_bytes:65536};
+  const b = {phy:8,packet_limit:0,quantum_bytes:300,flow_buckets:64};
+  const hardware = {state:'reported', bands:[], tx_queues:[a,b]};
+  const data = {...empty, wifi_hardware:hardware, receiver_paths:pathView()};
+  const {root,dom,requests} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const box = get('wifi-adapter-queues');
+  const list = get('wifi-adapter-queue-rows');
+  const filter = get('wifi-phy-filter');
+  const before = requests.length;
+  assert.equal(get('go-sources').textContent,'View adapter queues');
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-adapter-queue-title'));
+  assert.ok(box.open && !box.hidden);
+  assert.equal(list.children.length,2);
+  assert.equal(list.querySelectorAll('meter').length,1);
+  assert.equal(list.querySelector('meter').getAttribute('aria-valuetext'),'0 of 128');
+  assert.match(list.textContent,/Bytes queued0Memory limit/);
+  filter.value = '8';
+  filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,before);
+  assert.equal(list.textContent,'Adapter 8Packet limit0Bytes per flow per round300Flow buckets64');
+  assert.ok(box.open);
+  hardware.tx_queues = [a,a,{...b,backlog_packets:4,packet_limit:2,backlog_bytes:0xffffffff,
+    quantum_bytes:true,flow_buckets:-1,memory_limit_bytes:2**32}];
+  await timers.advance(1);
+  assert.equal(list.textContent.replace(/[^a-z0-9]/gi,''),'Adapter8Packetswaiting4Packetlimit2Bytesqueued4294967295');
+  assert.equal(list.querySelector('meter'),null);
+  hardware.tx_queues = [a];
+  await timers.advance(1);
+  assert.ok(box.open);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(box.hidden && !box.open);
+  assert.equal(list.children.length,0);
+});
+
 test('physical radio ranges stay with their adapter even without channel or antenna tables', async t => {
   const timers = controlTimers(t);
   const a = {phy:0, index:0, ranges_khz:[[902500,928000]], antennas:1};

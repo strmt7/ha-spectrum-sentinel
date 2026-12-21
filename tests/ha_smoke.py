@@ -2379,6 +2379,14 @@ async def run(config_dir):
                                         (kernel.BandStreams("vht", 3, 2),),
                                     ),
                                 ),
+                                tx_queues=(
+                                    kernel.AdapterQueue(
+                                        0,
+                                        backlog_packets=0,
+                                        packet_limit=128,
+                                        quantum_bytes=300,
+                                    ),
+                                ),
                                 physical_radios=(
                                     kernel.PhysicalRadio(
                                         0, 0, ((2400000, 2500000),), 2
@@ -2410,6 +2418,15 @@ async def run(config_dir):
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
                     assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
+                    assert snapshot["wifi_hardware"]["tx_queues"] == [
+                        {
+                            "phy": 0,
+                            "backlog_packets": 0,
+                            "packet_limit": 128,
+                            "quantum_bytes": 300,
+                        }
+                    ]
+                    print("PASS: adapter queue limits reached the admin snapshot")
                     assert snapshot["wifi_hardware"]["physical_radios"] == [
                         {
                             "phy": 0,

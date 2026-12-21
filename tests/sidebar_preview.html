@@ -417,6 +417,13 @@
               dequeued_packets:805, dequeued_bytes:4294967295, drops:2, overlimit:0,
               ecn_marks:0, flows:21, collisions:1}}] }];
       }
+      if (mode === 'wifi-adapter-queues') {
+        scoped.wifi_hardware = { ...overview.wifi_hardware, tx_queues:[
+          {phy:0,packet_limit:256},
+          {phy:8,backlog_packets:32,packet_limit:128,backlog_bytes:48800,
+            memory_limit_bytes:4294967295,quantum_bytes:300,flow_buckets:64},
+        ] };
+      }
       if (mode === 'wifi-physical-radios') {
         scoped.wifi_sources = [{ id:'Home Assistant', state:'waiting', backend:'nl80211',
           interfaces: [[17,8,2],[4,8,0],[7,0,1]].map(([index, local_phy, local_radio_mask]) =>

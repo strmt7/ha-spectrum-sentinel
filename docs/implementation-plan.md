@@ -655,7 +655,10 @@ separates the current backlog from counter changes between checks.
 Local and relayed native reports use the same fields. Tests cover gaps,
 resets, replacement, partial reports, Core and keyboard access to extra
 counters on a narrow phone.
-Physical driver coverage and counter accuracy remain unverified.
+[Local adapter queues](observation-continuity.md#adapter-queue-limits)
+use the existing hardware check. They can show limits even when no
+interface reports a backlog. Only packet counts share a meter with
+their limit. Physical driver coverage and counter accuracy remain unverified.
 
 **Multi-radio adapters.** [The inventory](observation-continuity.md#physical-radios-inside-an-adapter)
 separates Linux adapters from the physical radios they contain. The

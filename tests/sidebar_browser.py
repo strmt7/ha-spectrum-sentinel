@@ -3746,6 +3746,57 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-adapter-queues', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('go-sources').click();
+        requestAnimationFrame(() => {
+          const filter = get('wifi-phy-filter');
+          filter.value = '8';
+          filter.dispatchEvent(new Event('change'));
+          get('wifi-adapter-queue-title').focus();
+          done(!get('wifi-adapter-queues').open && root.activeElement === get('wifi-adapter-queue-title'));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not focus the adapter queue summary")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const box = root.getElementById('wifi-adapter-queues');
+      box.scrollIntoView({block:'center', behavior:'instant'});
+      const meter = box.querySelector('meter');
+      const values = [...box.querySelectorAll('dd')];
+      return box.open && box.querySelectorAll('section').length === 1 &&
+        box.querySelector('h4').textContent === 'Adapter 8' && meter.value === 32 && meter.max === 128 &&
+        meter.getBoundingClientRect().width > 0 && values.length === 5 &&
+        values.every(value => {
+          const label = value.previousElementSibling.getBoundingClientRect();
+          const rect = value.getBoundingClientRect();
+          return rect.right <= innerWidth && (rect.top >= label.bottom || rect.left >= label.right);
+        }) && box.scrollWidth <= box.clientWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Adapter queue values or meter clipped after keyboard expansion"
+        )
+    (output / "wifi-adapter-queues-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print("PASS: adapter queue limits and backlog fit on a narrow phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

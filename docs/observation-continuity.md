@@ -493,6 +493,28 @@ The raw cumulative counters stay on the collecting host. Both local and
 relayed reports require the native Linux reader for this feature.
 A missing queue report has no effect on channel readings or RF alarms.
 
+### Adapter queue limits
+
+In **Local Wi-Fi adapters**, open **Adapter transmit queues**. Choose an
+adapter to see its figures across all interfaces. Don't add these values
+to the interface counts. The two checks can run at different times.
+
+The [Linux adapter report](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L3752-L3772)
+can supply [limits and scheduling settings](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/uapi/linux/nl80211.h#L2770-L2779)
+even when the driver omits queue statistics. The first limit reached
+applies. The meter needs both a packet count and a positive limit at
+least as large as that count. Otherwise the panel shows the available
+numbers separately. Queued bytes can include [memory overhead](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/mac80211/cfg.c#L5723-L5735),
+so the panel doesn't estimate memory usage from them. Flow buckets
+group traffic for scheduling. They don't count active connections.
+
+The optional local admin field `wifi_hardware.tx_queues` groups readings
+by `phy`. Each row includes any reported `backlog_packets`, `backlog_bytes`,
+`packet_limit`, `memory_limit_bytes`, `quantum_bytes` (bytes per flow per
+round) and `flow_buckets`. Conflicting values in split replies stay
+unknown. Zero is preserved. These readings expire with the inventory and
+never change the adapter settings or trigger a scan.
+
 ## Wi-Fi transmit power
 
 Open **Radio sources → Wi-Fi channels** and choose a source. If the driver

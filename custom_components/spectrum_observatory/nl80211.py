@@ -122,6 +122,12 @@ NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
 TXQ_STATS = 265
+_ADAPTER_TXQ_LIMITS = {
+    266: "packet_limit",
+    267: "memory_limit_bytes",
+    268: "quantum_bytes",
+}
+_ADAPTER_TXQ_FIELDS = {1: "backlog_bytes", 2: "backlog_packets", 11: "flow_buckets"}
 # NL80211_TXQ_STATS_* for an interface. PHY-only counters are excluded.
 TXQ_BACKLOG = {1: "backlog_bytes", 2: "backlog_packets"}
 TXQ_COUNTERS = {
@@ -880,16 +886,24 @@ class _Interface(NamedTuple):
     tx_queue: dict[str, int] | None
 
 
-def _interface_queue(payload):
-    """Treat the queue as optional, preserving unrelated fields and real zeros."""
+def _queue_fields(payload, names):
+    """Retain invalid fields as unknown so later fragments cannot override conflicts."""
     fields = {}
+    if payload is None:
+        return dict.fromkeys(names.values())
     try:
         for key, raw in _attr_items(payload):
-            if key in _TXQ_FIELDS:
-                fields[key] = _decode_scalar(raw, _U32) if key not in fields else None
+            if key in names:
+                name = names[key]
+                fields[name] = _decode_scalar(raw, _U32) if name not in fields else None
     except OSError:
-        return None
-    return {_TXQ_FIELDS[k]: v for k, v in fields.items() if v is not None} or None
+        return dict.fromkeys(names.values())
+    return fields
+
+
+def _interface_queue(payload):
+    fields = _queue_fields(payload, _TXQ_FIELDS)
+    return {k: v for k, v in fields.items() if v is not None} or None
 
 
 def _interface_inventory(messages, *, stations_only=False, offset=0):
@@ -1157,6 +1171,16 @@ def _physical_radios(phy, payload):
     return tuple(rows[i] for i in sorted(rows))
 
 
+class AdapterQueue(NamedTuple):
+    phy: int
+    backlog_packets: int | None = None
+    backlog_bytes: int | None = None
+    packet_limit: int | None = None
+    memory_limit_bytes: int | None = None
+    quantum_bytes: int | None = None
+    flow_buckets: int | None = None
+
+
 class PhyInventory(NamedTuple):
     channels: tuple[PhyChannel, ...] = ()
     antennas: tuple[AntennaCounts, ...] = ()
@@ -1164,6 +1188,7 @@ class PhyInventory(NamedTuple):
     roles: tuple[RoleCapability, ...] = ()
     band_modes: tuple[BandModes, ...] = ()
     physical_radios: tuple[PhysicalRadio, ...] = ()
+    tx_queues: tuple[AdapterQueue, ...] = ()
 
 
 def _antenna_counts(phy, masks):
@@ -1180,7 +1205,7 @@ def _antenna_counts(phy, masks):
     return AntennaCounts(phy, *rx, *tx)
 
 
-def _phy_fragment(message, radios, physical):
+def _phy_fragment(message, radios, physical, queues):
     if len(message) < _GENL.size or message[0] != NEW_WIPHY:
         raise OSError(errno.EPROTO, "Unexpected PHY response")
     root = {}
@@ -1191,7 +1216,7 @@ def _phy_fragment(message, radios, physical):
             root[key] = value
         elif key == WIPHY_RADIOS:
             root[key] = value if key not in root else b""
-        elif key in _ANTENNA_FIELDS:
+        elif key in _ANTENNA_FIELDS or key in _ADAPTER_TXQ_LIMITS or key == TXQ_STATS:
             # Duplicate values within one message are ambiguous.
             root[key] = value if key not in root else None
     phy = _scalar(root, WIPHY, _U32)
@@ -1207,6 +1232,18 @@ def _phy_fragment(message, radios, physical):
         rows = _physical_radios(phy, root[WIPHY_RADIOS])
         if physical.setdefault(phy, rows) != rows:
             physical[phy] = ()
+    queue = {
+        name: _scalar(root, key, _U32)
+        for key, name in _ADAPTER_TXQ_LIMITS.items()
+        if key in root
+    }
+    if TXQ_STATS in root:
+        queue.update(_queue_fields(root[TXQ_STATS], _ADAPTER_TXQ_FIELDS))
+    if queue:
+        previous = queues.setdefault(phy, {})
+        for name, value in queue.items():
+            if previous.setdefault(name, value) != value:
+                previous[name] = None
     for key in _ANTENNA_FIELDS:
         if key in root:
             mask = _scalar(root, key, _U32)
@@ -1457,6 +1494,7 @@ def _phy_inventory(messages):
     groups = set()
     radios = {}
     physical = {}
+    queues = {}
     edmg = {}
     role_reports = {}
     band_reports = {}
@@ -1464,7 +1502,7 @@ def _phy_inventory(messages):
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
     for index, message in enumerate(messages):
-        phy, band_data, current = _phy_fragment(message, radios, physical)
+        phy, band_data, current = _phy_fragment(message, radios, physical, queues)
         if index and current != generation:
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
@@ -1520,6 +1558,11 @@ def _phy_inventory(messages):
         ),
         tuple(_band_modes(band_reports)),
         units,
+        tuple(
+            AdapterQueue(phy, **fields)
+            for phy, fields in sorted(queues.items())
+            if any(value is not None for value in fields.values())
+        ),
     )
 
 
