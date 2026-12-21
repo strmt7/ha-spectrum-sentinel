@@ -405,6 +405,8 @@
           {phy: 1, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
             reported: 24, disabled: 4, no_ir: 8, radar_required: 12,
             band_modes: ['ht', 'vht'],
+            he_streams: {client: {80: {rx: 2, tx: 1}, 160: {rx: 1, tx: 1}},
+              ap: {80: {rx: 2, tx: 2}}, p2p_client: {'80+80': {rx: 1, tx: null}}},
             modes_by_role: {client: ['he', 'eht'], ap: ['he'], mesh: ['he'], p2p_client: ['he', 'eht']}},
         ] };
       }

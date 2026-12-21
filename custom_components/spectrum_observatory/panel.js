@@ -1222,6 +1222,12 @@
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
       #wifi-hardware-rows :is(.edmg, .wifi-modes) dd span { display: inline-block; max-width: 100%; }
+      #wifi-hardware-rows summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
+      #wifi-hardware-rows table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+      #wifi-hardware-rows :is(th, td) { padding: 7px 2px; position: static; background: transparent; }
+      #wifi-hardware-rows :is(th, td):not(:first-child) { width: 28%; text-align: end; }
+      #wifi-hardware-rows tbody th { font-weight: 500; }
+      #wifi-hardware-rows tr:last-child th[scope="row"] { border: 0; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
@@ -2011,12 +2017,37 @@
   ];
   const wifiModes = [['he', 'Wi-Fi 6'], ['eht', 'Wi-Fi 7'], ['uhr', 'UHR']];
 
+  function appendHeStreams(item, rows) {
+    if (!rows.length) return;
+    const details = element('details', '');
+    const table = element('table', '');
+    const head = table.createTHead().insertRow();
+    for (const label of ['Role', 'Receive', 'Send']) {
+      const col = element('th', label);
+      col.scope = 'col';
+      head.append(col);
+    }
+    const body = table.createTBody();
+    for (const [label, width, rx, tx] of rows) {
+      const row = body.insertRow();
+      const title = element('th', label);
+      title.scope = 'row';
+      title.append(element('small', width + ' MHz'));
+      row.append(title, element('td', rx ?? '—'), element('td', tx ?? '—'));
+    }
+    details.append(element('summary', 'Wi-Fi 6 spatial streams'),
+      element('small', 'How many data streams the radio can receive or send at once. A dash means the limit is unknown.'), table);
+    item.append(details);
+  }
+
   function appendWifiModes(item, band) {
     if (!['2.4 GHz', '4.9 GHz', '5 GHz', '6 GHz'].includes(band.band)) return;
     const roles = band.modes_by_role ?? {};
     const general = band.band_modes;
     const list = element('dl', '');
     list.className = 'wifi-modes';
+    const rows = [];
+    const widths = band.band === '2.4 GHz' ? ['20', '40'] : ['20', '80', '160', '80+80'];
     if (band.band !== '6 GHz' && Array.isArray(general) && general.length > 0 && general.length <= 2) {
       const names = [];
       if (general.includes('ht')) names.push('Wi-Fi 4');
@@ -2028,11 +2059,23 @@
       if (!Array.isArray(modes) || !modes.length || modes.length > wifiModes.length ||
           (modes.includes('eht') && !modes.includes('he'))) continue;
       const names = wifiModes.filter(([key]) => modes.includes(key)).map(([, name]) => name);
-      if (names.length === modes.length) list.append(driverMetric(label, names));
+      if (names.length !== modes.length) continue;
+      list.append(driverMetric(label, names));
+      const limits = band.he_streams?.[role];
+      if (!limits || !modes.includes('he')) continue;
+      for (const width of widths) {
+        const pair = limits[width];
+        const rx = boundedInt(pair?.rx, 1, 8) ? pair.rx : null;
+        const tx = boundedInt(pair?.tx, 1, 8) ? pair.tx : null;
+        if (!rx && !tx) continue;
+        const range = width === '40' || width === '80' ? 'Up to ' + width : width;
+        rows.push([label, range, rx, tx]);
+      }
     }
     if (list.childElementCount) {
       item.append(element('h5', 'Wi-Fi modes'),
         element('small', 'Your driver reports these modes for this band. Your connection may use a different mode.'), list);
+      appendHeStreams(item, rows);
     }
   }
 
@@ -3761,6 +3804,7 @@
     #wifiSelection = '';
     #channelIndex = [];
     #wifiBand = '';
+    #wifiRowsKey;
     #risesKey;
     #evidenceViewer;
     #exportState;
@@ -4154,6 +4198,7 @@
       this.#evidenceViewer = viewer;
       this.#hass = value;
       const formatChanged = this.#fmt.configure(value);
+      if (changed || formatChanged) this.#wifiRowsKey = undefined;
       if (typeof value?.themes?.darkMode === 'boolean') this.dataset.theme = value.themes.darkMode ? 'dark' : 'light';
       else delete this.dataset.theme;
       this.$('menu').hass = value;
@@ -5692,6 +5737,9 @@
       const compare = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       this.$('wifi-comparison').hidden = !compare;
+      // Preserve keyboard focus and open stream tables between identical polls.
+      const rowsKey = JSON.stringify([compare, bands]);
+      if (rowsKey === this.#wifiRowsKey) return;
       let hasLimits = false;
       let missingCount = false;
       this.$('wifi-hardware-rows').replaceChildren(...bands.map(band => {
@@ -5727,6 +5775,7 @@
       this.$('wifi-count-missing').hidden = !missingCount;
       this.$('wifi-limit-guide').hidden = !hasLimits;
       this.$('wifi-band-guide').hidden = !compare && !hasLimits;
+      this.#wifiRowsKey = rowsKey;
     }
 
     #radio(reports, fresh, primary) {

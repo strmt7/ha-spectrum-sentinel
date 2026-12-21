@@ -788,6 +788,24 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Wi-Fi 6 spatial streams
+
+In **Radio sources**, find a Wi-Fi band and expand **Wi-Fi 6 spatial
+streams**. A client with **2** under **Receive** and **1** under **Send**
+can receive two streams at once but send only one. A wider channel can
+have a different limit. **80+80 MHz** uses two separate 80 MHz blocks.
+These limits don't tell you the speed of a connection or how many
+[antennas the adapter has](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/ieee80211/802.11n.html).
+
+The optional `he_streams` map groups limits by role and width in MHz.
+The first pair covers the widths the driver advertises up to 20, 40 or
+80 MHz. Linux [reports fixed receive and transmit maps](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/linux/ieee80211-he.h#L80-L126).
+The reader checks the [width flags](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/mac80211/he.c#L170-L201)
+before reading either wide pair. Each direction (`rx` or `tx`) has
+a limit from 1 to 8. An empty or discontinuous set of supported stream
+counts gives `null`, shown as a dash. If neither direction has a limit,
+the row disappears. This uses the existing inventory read.
+
 ### Wi-Fi modes by role
 
 Open **Radio sources** and choose a band under **Local Wi-Fi radios**.

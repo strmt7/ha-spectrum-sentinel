@@ -650,6 +650,12 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi 6 spatial streams.** [The radio details](observation-continuity.md#wi-fi-6-spatial-streams)
+show separate receive and send limits per role and channel width. The
+Linux fixtures cover asymmetric limits, gaps and omitted widths. Core
+checks the snapshot, the panel test keeps focus between identical polls
+and the 320 CSS pixel browser fixture opens the table.
+
 **Wi-Fi modes by role.** [The band list](observation-continuity.md#wi-fi-modes-by-role)
 separates client, access point, mesh and peer-to-peer reports. The
 Linux, Core and browser fixtures cover split replies, sparse roles

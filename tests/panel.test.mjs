@@ -4034,6 +4034,34 @@ test('local radio modes are scoped to a role, hide bad rows and expire with inve
   assert.equal(view(), null);
 });
 
+test('Wi-Fi 6 stream limits preserve focus on refresh and clear on adapter removal', async t => {
+  const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
+    reported: 24, disabled: 4, no_ir: 8, radar_required: 12,
+    modes_by_role: {client:['he'], mesh:['uhr'], ap:['he','he']},
+    he_streams: {client: {80:{rx:2, tx:1},160:{rx:9, tx:2}, '80+80':{rx:0, tx:'2'},320:{rx:8}},
+      mesh:{80:{rx:1}}, ap:{80:{rx:1}}, unknown:{80:{tx:1}}} };
+  const hardware = { state:'reported', bands:[band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const view = () => root.querySelector('#wifi-hardware-rows details');
+  const summary = view().querySelector('summary');
+  summary.focus();
+  summary.click();
+  const rows = () => [...view().querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(cell => cell.textContent));
+  assert.deepEqual(rows(), [['ClientUp to 80 MHz','2','1'],['Client160 MHz','—','2']]);
+  const refresh = async () => { root.querySelector('#refresh').click(); await tick(); };
+  await refresh();
+  assert.equal(root.activeElement === summary, true);
+  assert.ok(view().open);
+  band.he_streams.client[80].rx = 4;
+  await refresh();
+  assert.equal(rows()[0][1], '4');
+  hardware.bands = [];
+  await refresh();
+  assert.equal(view(), null);
+});
+
 test('60 GHz radio capabilities keep single blocks separate from paired widths and live settings', async t => {
   const band = { phy: 5, band: '60 GHz', low_khz: 58320000, high_khz: 69120000,
     reported: 6, disabled: 1, no_ir: 0, radar_required: 0 };

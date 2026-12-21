@@ -47,6 +47,11 @@ class EdmgSummary(TypedDict):
     bw_config: int
 
 
+class StreamLimits(TypedDict):
+    rx: int | None
+    tx: int | None
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -64,6 +69,7 @@ class BandSummary(TypedDict):
     edmg: NotRequired[EdmgSummary]
     band_modes: NotRequired[list[str]]
     modes_by_role: NotRequired[dict[str, list[str]]]
+    he_streams: NotRequired[dict[str, dict[str, StreamLimits]]]
 
 
 class HardwareSnapshot(TypedDict):
@@ -138,10 +144,15 @@ def _summarize(
     original_bands = set()
     general = {(m.phy, m.band): m.modes for m in band_modes}
     role_modes = {}
+    stream_limits = {}
     for entry in roles:
         role_modes.setdefault((entry.phy, entry.band), {})[entry.role] = list(
             entry.modes
         )
+        if entry.streams:
+            stream_limits.setdefault((entry.phy, entry.band), {})[entry.role] = {
+                s.width: StreamLimits(rx=s.rx, tx=s.tx) for s in entry.streams
+            }
     mode_keys = general.keys() | role_modes.keys()
     centers = {}
     for channel in channels:
@@ -196,6 +207,8 @@ def _summarize(
                 row["band_modes"] = list(band_options)
             if modes := role_modes.get((phy, band_id)):
                 row["modes_by_role"] = modes
+            if streams := stream_limits.get((phy, band_id)):
+                row["he_streams"] = streams
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
         if restrictions:

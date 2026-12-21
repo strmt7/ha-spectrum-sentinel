@@ -1016,11 +1016,18 @@ class BandModes(NamedTuple):
     modes: tuple[str, ...]
 
 
+class HeStreams(NamedTuple):
+    width: str
+    rx: int | None
+    tx: int | None
+
+
 class RoleCapability(NamedTuple):
     phy: int
     band: int
     role: str
     modes: tuple[str, ...]
+    streams: tuple[HeStreams, ...] = ()
 
 
 class PhyInventory(NamedTuple):
@@ -1085,7 +1092,37 @@ def _eht_mcs_size(he_phy, eht_phy, roles):
     return 3 if IFTYPE_AP in roles or IFTYPE_P2P_GO in roles else 4
 
 
-def _role_modes(raw):
+def _stream_limit(rate_map):
+    """Two bits per NSS, starting at one. Code 3 means unsupported."""
+    limit = 0
+    for index in range(8):
+        if (rate_map >> (2 * index)) & 3 != 3:
+            if index != limit:
+                return None  # A gap cannot be represented as a simple range.
+            limit += 1
+    return limit or None
+
+
+def _he_streams(band, widths, raw):
+    """GET_WIPHY has fixed little-endian pairs even for unadvertised widths."""
+    base = (
+        ("40" if widths & 2 else "20") if band == 0 else ("80" if widths & 4 else "20")
+    )
+    options = [(base, 0)]
+    if band != 0:
+        if widths & 8:
+            options.append(("160", 4))
+        if widths & 16:
+            options.append(("80+80", 8))
+    limits = []
+    for width, offset in options:
+        rx, tx = map(_stream_limit, struct.unpack_from("<HH", raw, offset))
+        if rx or tx:
+            limits.append(HeStreams(width, rx, tx))
+    return tuple(limits)
+
+
+def _role_modes(phy, band, raw):
     """Decode a single band report. No addresses, vendor data or raw IEs leave it."""
     result = {}
     for _, entry in _attr_items(raw):
@@ -1112,12 +1149,14 @@ def _role_modes(raw):
         if not roles:
             continue
         modes = []
+        streams = ()
         if (
             len(fields.get(HE_MAC, b"")) == 6
             and len(fields.get(HE_PHY, b"")) == 11
             and len(fields.get(HE_MCS, b"")) == 12
         ):
             modes.append("he")
+            streams = _he_streams(band, fields[HE_PHY][0], fields[HE_MCS])
             if (
                 len(fields.get(EHT_MAC, b"")) == 2
                 and len(fields.get(EHT_PHY, b"")) == 9
@@ -1129,8 +1168,12 @@ def _role_modes(raw):
             modes.append("uhr")
         for role in roles:
             # One role may occur in only one entry of a band report.
-            result[role] = tuple(modes) if role not in result else ()
-    return tuple((WIFI_ROLES[i], result[i]) for i in sorted(result) if result[i])
+            result[role] = (
+                RoleCapability(phy, band, WIFI_ROLES[role], tuple(modes), streams)
+                if modes and role not in result
+                else None
+            )
+    return tuple(result[i] for i in sorted(result) if result[i])
 
 
 def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
@@ -1142,7 +1185,7 @@ def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
             frequencies = raw
         elif key == BAND_IFTYPE_DATA and band in (0, 1, 3):
             try:
-                modes = _role_modes(raw)
+                modes = _role_modes(phy, band, raw)
             except OSError:
                 # A malformed optional report must not erase the frequency list.
                 modes = ()
@@ -1242,9 +1285,7 @@ def _phy_inventory(messages):
         antennas,
         tuple(value for _, value in sorted(edmg.items()) if value is not None),
         tuple(
-            RoleCapability(phy, band, role, modes)
-            for (phy, band), entries in sorted(role_reports.items())
-            for role, modes in entries
+            entry for _, entries in sorted(role_reports.items()) for entry in entries
         ),
         tuple(
             BandModes(

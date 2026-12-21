@@ -3444,6 +3444,32 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     if not result:
         raise AssertionError("Wi-Fi modes crossed roles or were clipped on phone")
     (output / "wifi-roles-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const details = root.querySelector('#wifi-hardware-rows details');
+      details.querySelector('summary').click();
+      requestAnimationFrame(() => {
+        details.scrollIntoView({block:'center', behavior:'instant'});
+        const rows = [...details.querySelectorAll('tbody tr')];
+        done(details.open && rows.length === 4 &&
+          rows[0].textContent === 'ClientUp to 80 MHz21' &&
+          rows[3].textContent === 'Wi-Fi Direct client80+80 MHz1—' &&
+          [...details.querySelectorAll('td, th, summary')].every(cell =>
+            cell.clientWidth > 0 && cell.scrollWidth <= cell.clientWidth + 1));
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Wi-Fi stream limits missing or clipped on phone")
+    (output / "wifi-streams-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)

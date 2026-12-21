@@ -195,6 +195,42 @@ class PhyWireTests(unittest.TestCase):
                 self.assertEqual(read(bad), {})
         self.assertEqual(read(combined, mesh, combined), {})
 
+    def test_he_limits_follow_each_advertised_width_and_direction(self):
+        maps = struct.pack("<6H", 0xFFFA, 0xFFFD, 0xFFFC, 0xFFFF, 0xFFCF, 0xFFEA)
+        stream = nl80211.HeStreams
+        for band, widths, expected in (
+            (0, 0x1E, (stream("40", 2, 1),)),
+            (1, 0, (stream("20", 2, 1),)),
+            (1, 0x0C, (stream("80", 2, 1), stream("160", 1, None))),
+            (3, 0x14, (stream("80", 2, 1), stream("80+80", None, 3))),
+        ):
+            with self.subTest(band=band, widths=widths):
+                fields = (
+                    attr(1, attr(2) + attr(3))
+                    + attr(2, bytes(6))
+                    + attr(3, bytes([widths]) + bytes(10))
+                    + attr(4, maps)
+                )
+                fixture = PhyFixture([phy(4, attr(band, attr(9, attr(1, fields))))])
+                inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+                self.assertEqual(
+                    inventory.roles,
+                    tuple(
+                        nl80211.RoleCapability(4, band, role, ("he",), expected)
+                        for role in ("client", "ap")
+                    ),
+                )
+                self.assertEqual(len(fixture.calls), 2)
+
+    def test_he_rate_codes_cover_one_through_eight_streams_and_missing_maps(self):
+        for count in range(1, 9):
+            for code in (0, 1, 2):
+                mask = sum((code if i < count else 3) << (2 * i) for i in range(8))
+                self.assertEqual(nl80211._stream_limit(mask), count)
+        self.assertIsNone(nl80211._stream_limit(0xFFFF))
+        self.assertIsNone(nl80211._stream_limit(0xFFCC))
+        self.assertEqual(nl80211._he_streams(1, 28, bytes([255]) * 12), ())
+
     def test_eht_mcs_size_follows_the_advertised_widths(self):
         for first, second, expected in (
             (2, 0, 3),
@@ -212,9 +248,11 @@ class PhyWireTests(unittest.TestCase):
                 + attr(9, bytes([second]) + bytes(8))
             )
             for length in (3, 4, 6, 9):
-                modes = nl80211._role_modes(attr(1, fields + attr(10, bytes(length))))
+                modes = nl80211._role_modes(
+                    0, 1, attr(1, fields + attr(10, bytes(length)))
+                )
                 self.assertEqual(
-                    modes,
+                    tuple((entry.role, entry.modes) for entry in modes),
                     (("client", ("he", "eht") if length == expected else ("he",)),),
                 )
 

@@ -2302,7 +2302,14 @@ async def run(config_dir):
                                 (kernel.EdmgCapability(8, 3, 5),),
                                 (
                                     kernel.RoleCapability(
-                                        0, 1, "client", ("he", "eht")
+                                        0,
+                                        1,
+                                        "client",
+                                        ("he", "eht"),
+                                        (
+                                            kernel.HeStreams("80", 2, 1),
+                                            kernel.HeStreams("160", 1, None),
+                                        ),
                                     ),
                                     kernel.RoleCapability(0, 1, "ap", ("he",)),
                                 ),
@@ -2430,6 +2437,24 @@ async def run(config_dir):
                         row.get("band_modes")
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [["ht"], ["ht", "vht"], None, None, None]
+                    assert [
+                        row.get("he_streams")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        None,
+                        {
+                            "client": {
+                                "80": {"rx": 2, "tx": 1},
+                                "160": {"rx": 1, "tx": None},
+                            }
+                        },
+                        None,
+                        None,
+                        None,
+                    ]
+                    print(
+                        "PASS: Wi-Fi 6 stream limits stayed with the matching band, role and direction"
+                    )
                     print("PASS: Wi-Fi modes stayed with the matching band and role")
                     print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
