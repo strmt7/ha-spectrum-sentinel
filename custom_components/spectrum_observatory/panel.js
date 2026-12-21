@@ -335,19 +335,21 @@
   const scanningAtCheck = new Map([['scanning', 'Yes'], ['not_scanning', 'No'], ['connecting', 'Paused']]);
   const reportSelected = new Map([['reported', 'Yes'], ['no_selected', 'No']]);
 
-  function scannerComparison(fmt, rows) {
-    const columns = rows.map(row => {
-      const values = scannerReadings(fmt, row, true);
-      return {
-        ...values, adapter: scannerTypes.get(row.scanner_type),
-        status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
-        connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
-      };
-    });
+  function scannerColumn(fmt, row) {
+    const values = scannerReadings(fmt, row, true);
+    return {
+      ...values, source: row.source, adapter: scannerTypes.get(row.scanner_type),
+      status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
+      paused: row.scan_state === 'connecting',
+      connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
+    };
+  }
+
+  function scannerComparison(columns) {
     const table = element('table', '');
     table.setAttribute('aria-labelledby', 'scanner-review-title');
     const header = table.createTHead().insertRow();
-    for (const name of ['Reading', ...rows.map(row => row.source)]) {
+    for (const name of ['Reading', ...columns.map(column => column.source)]) {
       header.append(Object.assign(element('th', name), { scope: 'col' }));
     }
     const body = table.createTBody();
@@ -372,7 +374,7 @@
     }
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
-    if (rows.some(row => row.scan_state === 'connecting')) notes.push('Scanning paused while connecting.');
+    if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
     const comparison = element('div', '');
@@ -1307,6 +1309,15 @@
       #coverage-title { scroll-margin-block-start: 4rem; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
+      #scanner-review-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      #scanner-pair fieldset { margin: 16px 0; padding: 0; border: 0; min-width: 0; max-width: 46rem; }
+      #scanner-pair legend { padding: 0; font-weight: 650; }
+      #scanner-pair fieldset > div {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+        gap: 10px; margin-top: 6px;
+      }
+      #scanner-pair label { display: block; color: var(--muted); font-size: .85rem; }
+      #scanner-pair select { width: 100%; margin-top: 3px; text-overflow: ellipsis; }
       #scanner-review-rows {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
         gap: 16px 24px; margin-top: 16px;
@@ -2059,7 +2070,20 @@
         <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
           <h3 id="scanner-review-title"></h3>
           <p class="muted subtle" id="scanner-review-time"></p>
-          <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time">Back to live reports</button>
+          <div id="scanner-review-actions">
+            <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time">Back to live reports</button>
+            <button type="button" id="scanner-pair-toggle" aria-expanded="false" aria-controls="scanner-pair" hidden>Compare two scanners</button>
+          </div>
+          <div id="scanner-pair" hidden>
+            <fieldset>
+              <legend>Compare scanners</legend>
+              <div>
+                <div><label for="scanner-first">First scanner</label><select id="scanner-first" aria-controls="scanner-pair-result"></select></div>
+                <div><label for="scanner-second">Second scanner</label><select id="scanner-second" aria-controls="scanner-pair-result"></select></div>
+              </div>
+            </fieldset>
+            <div id="scanner-pair-result"></div>
+          </div>
           <div id="scanner-review-rows"></div>
         </section>
         <div id="path-live">
@@ -4705,6 +4729,7 @@
     #pathCounts = new Map();
     #pathScannerGroup;
     #scannerReviewKind;
+    #scannerPair;
     #previousPathFilter;
     #radioOrigin;
     #fmt = new PanelFormat();
@@ -4885,6 +4910,18 @@
       filter.addEventListener('input', () => this.#filterPaths(true));
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
+      this.$('scanner-pair-toggle').addEventListener('click', () => {
+        if (this.#scannerPair) this.#showScannerPair(this.$('scanner-pair').hidden);
+      });
+      for (const [index, id] of ['scanner-first', 'scanner-second'].entries()) {
+        this.$(id).addEventListener('change', event => {
+          const pair = this.#scannerPair;
+          if (!pair || this.$('scanner-pair').hidden) return;
+          const choice = event.target.selectedIndex;
+          if (pair.columns[choice] && pair.selected[1 - index] !== choice) pair.selected[index] = choice;
+          this.#showScannerPair(true);
+        });
+      }
       this.$('scanner-review').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
         event.preventDefault();
@@ -5602,7 +5639,7 @@
     }
 
     #readingFocusTarget(focused) {
-      if (focused === this.$('scanner-review-open') || focused === this.$('scanner-review-close')) return this.$('coverage-title');
+      if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
       if (['ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
@@ -7464,7 +7501,16 @@
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
       if (!rows?.length || rows.length > 16) return;
       // Keep only the formatted diagnostics. The live table continues to rotate.
-      const items = rows.length === 2 ? [scannerComparison(this.#fmt, rows)] : rows.map(row => {
+      const columns = rows.map(row => scannerColumn(this.#fmt, row));
+      if (columns.length > 2) {
+        this.#scannerPair = { columns, selected: [0, 1] };
+        for (const id of ['scanner-first', 'scanner-second']) {
+          this.$(id).replaceChildren(...columns.map(({ source, adapter }) =>
+            Object.assign(element('option', source.replace(/^BLE scanner /, 'Scanner ') + (adapter ? ' · ' + adapter : '')), { value: source })));
+        }
+        this.$('scanner-pair-toggle').hidden = false;
+      }
+      const items = rows.length === 2 ? [scannerComparison(columns)] : rows.map(row => {
         const card = element('article', '');
         const description = [bleTypes.get(row.scanner_type), pathState.get(row.state)].filter(Boolean);
         const status = element('p', description.join(' · '));
@@ -7484,9 +7530,35 @@
       this.$('coverage-title').scrollIntoView?.({ block: 'start' });
     }
 
+    #showScannerPair(open) {
+      this.$('scanner-pair').hidden = !open;
+      this.$('scanner-review-rows').hidden = open;
+      this.$('scanner-pair-toggle').setAttribute('aria-expanded', String(open));
+      this.#text('scanner-pair-toggle', open ? 'Show scanner list' : 'Compare two scanners');
+      const output = this.$('scanner-pair-result');
+      if (!open) {
+        output.replaceChildren();
+        return;
+      }
+      const { columns, selected } = this.#scannerPair;
+      for (const [index, id] of ['scanner-first', 'scanner-second'].entries()) {
+        const control = this.$(id);
+        for (const option of control.options) option.disabled = option.index === selected[1 - index];
+        control.selectedIndex = selected[index];
+      }
+      output.replaceChildren(scannerComparison(selected.map(index => columns[index])));
+    }
+
     #closeScannerReview(restoreFocus = false) {
       if (this.$('scanner-review').hidden) return;
       this.$('scanner-review').hidden = true;
+      if (this.#scannerPair) {
+        this.#scannerPair = undefined;
+        this.#showScannerPair(false);
+        this.$('scanner-pair-toggle').hidden = true;
+        this.$('scanner-first').replaceChildren();
+        this.$('scanner-second').replaceChildren();
+      }
       this.$('scanner-review-rows').replaceChildren();
       this.#text('scanner-review-title', '');
       this.#text('scanner-review-time', '');

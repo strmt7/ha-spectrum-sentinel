@@ -8142,6 +8142,87 @@ test('two local Bluetooth adapters compare cached readings without treating miss
   assert.equal(get('scanner-review-rows').childElementCount,0);
 });
 
+test('a scanner pair stays with the filtered snapshot through live rotation and access changes', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const scanner = n => ({...marker,source:'BLE scanner '+n,state:'reported',selected_age_s:2,
+    scanner_type:n === 19 ? 'usb' : 'remote',selected_dbm:-30-n,connectable:true,
+    connection_slots:4,free_slots:n === 18 ? 0 : 1});
+  const snapshot = {...empty,ble:{state:'fresh',count:3,scanners:20,scanner_group:2,scanner_groups:2},
+    receiver_paths:pathView(scanner(17),scanner(18),scanner(19),scanner(20),marker)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const search = get('path-filter');
+  search.value = 'remote';
+  search.dispatchEvent(new dom.window.Event('input'));
+  const before = requests.length;
+  get('scanner-review-open').click();
+  const toggle = get('scanner-pair-toggle'), left = get('scanner-first'), right = get('scanner-second');
+  const output = get('scanner-pair-result');
+  const headings = () => [...output.querySelectorAll('th[scope="col"]')].map(cell => cell.textContent);
+  assert.equal(toggle.hidden,false);
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(get('scanner-review-rows').childElementCount,3);
+  assert.deepEqual([...left.options].map(option => option.value),['BLE scanner 17','BLE scanner 18','BLE scanner 20']);
+  toggle.click();
+  assert.ok(get('scanner-review-rows').hidden && !get('scanner-pair').hidden);
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(headings(),['Reading','BLE scanner 17','BLE scanner 18']);
+  assert.ok(left.options[1].disabled && right.options[0].disabled);
+  const choose = (control,index) => {
+    control.focus();
+    control.selectedIndex = index;
+    control.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  };
+  choose(left,2);
+  assert.equal(root.activeElement,left);
+  assert.deepEqual(headings(),['Reading','BLE scanner 20','BLE scanner 18']);
+  assert.ok(right.options[2].disabled && !right.options[0].disabled);
+  assert.match(output.textContent,/Free slots1 of 40 of 4/);
+  assert.equal(requests.length,before);
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(...Array.from({length:16},(_,i) => scanner(i+1)),marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement,left);
+  choose(right,0);
+  assert.deepEqual(headings(),['Reading','BLE scanner 20','BLE scanner 17']);
+  assert.match(output.textContent,/Received signal-50 dBm-47 dBm/);
+  assert.equal(requests.length,before+1);
+  toggle.click();
+  assert.ok(!get('scanner-review-rows').hidden && get('scanner-pair').hidden);
+  toggle.click();
+  assert.deepEqual(headings(),['Reading','BLE scanner 20','BLE scanner 17']);
+  choose(right,2);
+  assert.notEqual(left.value,right.value);
+  assert.deepEqual(headings(),['Reading','BLE scanner 20','BLE scanner 17']);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(left.options.length+right.options.length,0);
+  assert.equal(output.childElementCount,0);
+  assert.ok(toggle.hidden && get('scanner-review').hidden);
+});
+
+test('a stale scanner list clears both menus and moves keyboard focus out of the review', async t => {
+  const timers = controlTimers(t);
+  const rows = [1,2,3].map(n => ({kind:'ble_scanner',scope:'ha',basis:'check',
+    source:'BLE scanner '+n,state:'no_selected'}));
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:3},receiver_paths:pathView(...rows)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('scanner-review-open').click();
+  get('scanner-pair-toggle').click();
+  get('scanner-second').focus();
+  assert.equal(root.activeElement,get('scanner-second'));
+  assert.equal(get('scanner-second').options.length,3);
+  snapshot.ble.state = 'stale';
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('coverage-title'));
+  assert.ok(get('scanner-review').hidden);
+  assert.equal(get('scanner-pair').querySelectorAll('option,table').length,0);
+});
+
 test('scanner review rejects stale, ambiguous, malformed and unbounded scanner lists', async t => {
   const timers = controlTimers(t);
   const row = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected'};

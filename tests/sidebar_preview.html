@@ -252,6 +252,15 @@
           : {...row, connectable:true, connection_slots:3, free_slots:2};
       })};
     }
+    if (mode === 'ble-three') {
+      data.ble = {...overview.ble,scanners:3};
+      const base = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',at:now-1,check_age_s:1,selected_age_s:3};
+      data.receiver_paths = {version:1,rows:[
+        {...base,source:'BLE scanner 1',scanner_type:'uart',selected_dbm:-55},
+        {...base,source:'BLE scanner 2',scanner_type:'usb',selected_dbm:-42},
+        {...base,source:'BLE scanner 3',scanner_type:'remote',selected_dbm:-68},
+      ]};
+    }
     if (mode === 'ble-local-pair') {
       data.receiver_paths = {version:1,rows:overview.receiver_paths.rows.map(row => {
         if (row.kind !== 'ble_scanner') return row;

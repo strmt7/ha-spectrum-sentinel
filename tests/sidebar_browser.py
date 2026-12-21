@@ -4899,6 +4899,67 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-three', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          get('scanner-review-open').click();
+          const toggle = get('scanner-pair-toggle');
+          toggle.focus();
+          done(root.activeElement === toggle && toggle.getBoundingClientRect().height >= 44);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not start a comparison from three scanners")
+    press_key(post, "\ue007")  # Enter
+    press_key(post, "\ue004")  # Tab
+    press_key(post, "\ue010")  # End
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      get('scanner-pair').scrollIntoView({block:'center', behavior:'instant'});
+      const first = get('scanner-first'), second = get('scanner-second');
+      const headings = [...get('scanner-pair-result').querySelectorAll('thead th')];
+      return root.activeElement === first && first.value === 'BLE scanner 3' &&
+        second.value === 'BLE scanner 2' && second.options[2].disabled &&
+        headings.map(cell => cell.textContent).join('|') === 'Reading|BLE scanner 3|BLE scanner 2' &&
+        [first,second].every(control => control.getBoundingClientRect().height >= 44 &&
+          control.scrollWidth <= control.clientWidth + 1) &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Keyboard selection failed or the scanner pair overflowed")
+    (output / "scanner-pair-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.getElementById('scanner-review-open') &&
+        !root.querySelector('#scanner-pair option');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Escape did not clear the pair and restore focus")
+    print("PASS: keyboard scanner pair selection and return to live reports")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

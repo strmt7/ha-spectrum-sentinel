@@ -59,6 +59,11 @@ With two matches, choose **Compare scanners** to read their settings and
 measurements side by side. With one match, choose **Review scanner**.
 With more than two, **Review scanners** shows a separate summary for each
 match. The review holds up to 16 scanners from the current list or group.
+Choose **Compare two scanners** to see the first two side by side. Use
+the menus to pick a different pair. Both columns show the same check,
+even if Home Assistant has moved on to another group. **Show scanner list**
+takes you back to the summaries and remembers your pair until you close
+the review.
 
 **Scanning** shows whether the adapter was scanning at the last check.
 **Report chosen** shows whether Home Assistant selected a recent report
