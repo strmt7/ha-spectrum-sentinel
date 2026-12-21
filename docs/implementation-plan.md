@@ -1382,7 +1382,10 @@ For 17 to 128 unique registrations, [scanner groups](bluetooth-scanner-paths.md#
 rotate through up to 16 detailed reports per scheduled check. The Core
 exercise checks coverage of 17 synthetic registrations over two checks.
 It also verifies that a 0 dBm [device TX reading](bluetooth-scanner-paths.md#cached-advertiser-tx-power)
-reaches its scanner row exactly once across both groups.
+reaches its scanner row exactly once across both groups. The 320-pixel
+reset exercise checks that the heading and chart fit together when the TX
+shortcut appears. The timing notice explains the reset once, and the count
+and signal labels identify the shorter window.
 
 The Bluetooth summary separates the number scanning at the last check
 from the number that support connections. Each count requires complete

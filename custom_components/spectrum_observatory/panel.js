@@ -2999,7 +2999,7 @@
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
   function bluetoothStatus(ble) {
-    if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count. Only reports since the reset are included.';
+    if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count.';
     switch (ble.state) {
       case 'fresh': return 'Each address counts once, even if several scanners hear it. A device can change its address.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';

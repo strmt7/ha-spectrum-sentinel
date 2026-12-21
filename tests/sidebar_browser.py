@@ -614,6 +614,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   latest.click();
   if (slider.value !== '2' || latest.getBoundingClientRect().bottom + 6 > output.getBoundingClientRect().top)
     return next('Bluetooth focus outline crowds the time readout');
+  const txLink = root.querySelector('#ble-tx-link');
+  if (txLink.hidden || txLink.getBoundingClientRect().height < 44 ||
+      txLink.scrollWidth > txLink.clientWidth + 1)
+    return next('Bluetooth TX shortcut missing or clipped after reset');
   if (!status.textContent.includes('timing gap reset the one-minute count') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||
