@@ -567,6 +567,25 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 first["restrictions"], {"no_4mhz": 1, "no_8mhz": 1, "no_16mhz": 1}
             )
+            self.assertEqual(
+                first["frequency_rules"],
+                [
+                    {
+                        "centers_khz": [915000],
+                        "widths_mhz": [1, 2],
+                        "restrictions": ["no_16mhz", "no_4mhz", "no_8mhz"],
+                    },
+                    {
+                        "centers_khz": [915500],
+                        "widths_mhz": [1, 4, 8],
+                        "restrictions": [],
+                    },
+                ],
+            )
+            self.assertEqual(
+                second["frequency_rules"],
+                [{"centers_khz": [915000], "widths_mhz": [16], "restrictions": []}],
+            )
             self.assertEqual(second["width_counts_mhz"], {"16": 1})
             self.assertNotIn("width_counts_mhz", negative_only)
 
@@ -593,6 +612,25 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first["reported"] - first["disabled"], 2)
             self.assertEqual(second["restrictions"], {"no_he": 1})
             self.assertNotIn("restrictions", legacy)
+            self.assertNotIn("frequency_rules", legacy)
+
+    def test_equal_rules_share_a_list_without_inventing_intermediate_centers(self):
+        channels = tuple(
+            PhyChannel(8, 4, khz, False, widths_mhz=frozenset({1, 2}))
+            for khz in (917500, 915001, 917500)
+        )
+        (row,) = wifi_hardware._summarize(channels)
+        self.assertEqual(
+            row["frequency_rules"],
+            [
+                {
+                    "centers_khz": [915001, 917500],
+                    "widths_mhz": [1, 2],
+                    "restrictions": [],
+                }
+            ],
+        )
+        self.assertEqual(row["width_counts_mhz"], {"1": 2, "2": 2})
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_separates_phy_groups_and_disabled_counts(self):

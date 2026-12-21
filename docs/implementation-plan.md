@@ -749,7 +749,11 @@ opens the list on a 320-pixel phone. No radar check is started.
 **Narrow channel widths.** [The band list](observation-continuity.md#narrow-channel-widths)
 counts explicit 1, 2, 4, 8 and 16 MHz reports per adapter. These use
 the existing Linux inventory and stay separate from the operating
-width. Driver coverage beyond the synthetic tests is unverified.
+width. **Widths by frequency** and **Restrictions by frequency** use
+the same grouped reports. Core checks that the original frequency
+survives the snapshot. The phone exercise checks both tables with a
+keyboard, including a fractional MHz center and overlapping restrictions.
+Driver coverage beyond the synthetic tests is unverified.
 
 **Driver restrictions.** [The local band list](observation-continuity.md#wi-fi-driver-restrictions)
 counts 17 more Linux flags for widths, modes, indoor use and client roles.

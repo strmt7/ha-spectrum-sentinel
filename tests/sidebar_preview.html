@@ -474,6 +474,18 @@
               centers:[[5260001,0,60000],[5280000,1,null],[5300000,2,600000],[5320000,null,60000]]}},
         ]};
       }
+      if (mode === 'wifi-rules') {
+        scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands:[
+          {phy:8, band:'Sub-1 GHz', low_khz:902501, high_khz:927500, reported:5, disabled:1,
+            no_ir:0, radar_required:0, width_counts_mhz:{1:3,2:2,4:2,8:2,16:2},
+            restrictions:{s1g_no_primary:1,no_4mhz:1,no_8mhz:1},
+            frequency_rules:[
+              {centers_khz:[902501,927500],widths_mhz:[1,2,4,8,16],restrictions:[]},
+              {centers_khz:[915500],widths_mhz:[1],restrictions:['no_4mhz','no_8mhz']},
+              {centers_khz:[916500],widths_mhz:[],restrictions:['s1g_no_primary']},
+            ]},
+        ]};
+      }
       if (mode === 'wifi-narrow-widths') {
         scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands:[
           {phy:8, band:'Sub-1 GHz', low_khz:902500, high_khz:927500, reported:26, disabled:2,

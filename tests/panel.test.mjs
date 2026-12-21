@@ -4935,6 +4935,54 @@ test('narrow widths count reported centers independently of restrictions and cur
   assert.deepEqual(metrics(),[]);
 });
 
+test('frequency rules keep widths and restrictions on their exact centers through refresh', async t => {
+  const first = {centers_khz:[902501,927500], widths_mhz:[1,4], restrictions:[]};
+  const second = {centers_khz:[915500], widths_mhz:[1], restrictions:['no_4mhz','no_8mhz']};
+  const band = {phy:8, band:'Sub-1 GHz', low_khz:902501, high_khz:927500, reported:4, disabled:1,
+    width_counts_mhz:{1:3,4:2}, restrictions:{no_4mhz:1,no_8mhz:1}, frequency_rules:[first, second]};
+  const {root, requests} = mount(t, () => ({...empty, wifi_hardware:{state:'reported', bands:[band]}}));
+  await tick();
+  root.getElementById('go-sources').click();
+  const widths = () => root.querySelector('.width-frequencies');
+  const limits = () => root.querySelector('.restriction-frequencies');
+  const rows = details => [...details.querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+  const before = requests.length;
+  for (const details of [widths(),limits()]) {
+    assert.equal(details.querySelector('table'),null);
+    const opened = new Promise(resolve => details.addEventListener('toggle',resolve,{once:true}));
+    details.querySelector('summary').click();
+    await opened;
+  }
+  assert.equal(requests.length,before);
+  assert.deepEqual(rows(widths()),[['902.501','1, 4'],['915.5','1'],['927.5','1, 4']]);
+  assert.deepEqual(rows(limits()),[['915.5','No 4 MHz channels\nNo 8 MHz channels']]);
+  const summary = limits().querySelector('summary');
+  summary.focus();
+  const refresh = async groups => {
+    band.frequency_rules = groups;
+    root.getElementById('refresh').click();
+    await tick();
+    for (const details of [widths(),limits()]) {
+      if (details?.open && !details.querySelector('table')) {
+        await new Promise(resolve => details.addEventListener('toggle',resolve,{once:true}));
+      }
+    }
+  };
+  await refresh([first,{...second, centers_khz:[915501]}]);
+  assert.equal(root.activeElement,summary);
+  assert.deepEqual(rows(limits()),[['915.501','No 4 MHz channels\nNo 8 MHz channels']]);
+  assert.equal(widths().open,true);
+  for (const groups of [undefined, [], [null], [first], [first,first], [first, {...second,centers_khz:[902501]}],
+    [first,{...second,centers_khz:[927501]}], [first,{...second,widths_mhz:[1,1]}],
+    [first,{...second,restrictions:['no_4mhz','unknown']}], [first,{...second,widths_mhz:[4]}],
+    [first,{...second,restrictions:['no_4mhz','no_4mhz']}], [first,{...second,widths_mhz:[true]}]]) {
+    await refresh(groups);
+    assert.equal(widths(),null);
+    assert.equal(limits(),null);
+    assert.match(root.querySelector('.narrow-widths').textContent,/3 of 3/);
+  }
+});
+
 test('radio restrictions count overlapping flags and never infer support from a missing flag', async t => {
   const band = { phy: 1, band: '6 GHz', low_khz: 5955000, high_khz: 6015000, reported: 4, disabled: 1,
     restrictions: { indoor_only: 2, no_320mhz: 3, no_eht: 1, no_he: true, no_160mhz: 4, no_80mhz: 0, unknown: 2 } };

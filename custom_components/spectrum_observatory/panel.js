@@ -1269,7 +1269,10 @@
       #wifi-hardware-rows .frequency-details tbody tr:hover { background: var(--wash); }
       #wifi-hardware-rows .frequency-details :is(th, td):not(:first-child) { width: auto; padding-inline-start: 4px; }
       #wifi-hardware-rows .frequency-details tbody th { font-weight: 600; }
-      #wifi-hardware-rows .radar-frequencies :is(th, td):nth-child(2) { text-align: start; }
+      #wifi-hardware-rows :is(.radar-frequencies, .restriction-frequencies) :is(th, td):nth-child(2) { text-align: start; }
+      #wifi-hardware-rows .restriction-frequencies th:first-child { width: 40%; }
+      #wifi-hardware-rows .restriction-frequencies tbody th { vertical-align: top; }
+      #wifi-hardware-rows .restriction-frequencies td { white-space: pre-line; }
       @container frequencies (max-width: 15rem) {
         #wifi-hardware-rows .radar-frequencies table { font-size: .75rem; letter-spacing: -.012em; }
       }
@@ -2421,13 +2424,61 @@
     }
   }
 
-  function appendNarrowWidths(item, fmt, band) {
+  const narrowWidths = [1, 2, 4, 8, 16];
+  const restrictionLabels = new Map(frequencyRestrictions);
+
+  function frequencyRules(band) {
+    const groups = band.frequency_rules;
+    const total = band.reported - band.disabled;
+    if (!Array.isArray(groups) || !boundedInt(total, 1, 4096) || !boundedInt(groups.length, 1, total)) return;
+    const rows = new Map();
+    const counts = new Map();
+    for (const group of groups) {
+      const { centers_khz: centers, widths_mhz: widths, restrictions: flags } = group ?? {};
+      if (!Array.isArray(centers) || !boundedInt(centers.length, 1, total - rows.size) ||
+          !Array.isArray(widths) || widths.length > narrowWidths.length ||
+          !Array.isArray(flags) || flags.length > restrictionLabels.size ||
+          !(widths.length || flags.length) || new Set(widths).size !== widths.length ||
+          new Set(flags).size !== flags.length || flags.some(key => !restrictionLabels.has(key)) ||
+          widths.some(w => !narrowWidths.includes(w) || flags.includes('no_' + w + 'mhz'))) return;
+      for (const key of [...widths, ...flags]) counts.set(key, (counts.get(key) ?? 0) + centers.length);
+      const rules = {
+        widths: narrowWidths.filter(w => widths.includes(w)).join(', '),
+        restrictions: frequencyRestrictions.filter(([key]) => flags.includes(key)).map(([, label]) => label).join('\n'),
+      };
+      for (const khz of centers) {
+        if (!boundedInt(khz, band.low_khz, band.high_khz) || rows.has(khz)) return;
+        rows.set(khz, rules);
+      }
+    }
+    for (const key of [...narrowWidths, ...restrictionLabels.keys()]) {
+      const summary = typeof key === 'number' ? band.width_counts_mhz : band.restrictions;
+      if (counts.get(key) !== summary?.[key]) return;
+    }
+    return [...rows].sort(([a], [b]) => a - b);
+  }
+
+  function appendRuleTable(item, fmt, rows, type) {
+    if (!rows?.some(([, rules]) => rules[type])) return;
+    const widths = type === 'widths';
+    frequencyDetails(item, widths ? 'width-frequencies' : 'restriction-frequencies',
+      widths ? 'Widths by frequency' : 'Restrictions by frequency',
+      widths ? 'For the width in use, open Wi-Fi channels.'
+        : 'Only frequencies with a reported restriction appear here.',
+      widths ? [['Widths', 'MHz']] : [['Restrictions']], add => {
+        for (const [khz, rules] of rows) {
+          if (rules[type]) add(fmt.shortFreq(khz * 1000), [rules[type]]);
+        }
+      });
+  }
+
+  function appendNarrowWidths(item, fmt, band, rules) {
     const counts = band.width_counts_mhz;
     if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return;
     const total = band.reported - band.disabled;
     const list = element('dl', '');
     list.className = 'narrow-widths';
-    for (const width of [1, 2, 4, 8, 16]) {
+    for (const width of narrowWidths) {
       const count = counts[width];
       const excluded = band.restrictions?.['no_' + width + 'mhz'] ?? 0;
       if (!boundedInt(excluded, 0, total) || !boundedInt(count, 1, total - excluded)) continue;
@@ -2435,11 +2486,12 @@
     }
     if (list.childElementCount) {
       item.append(element('h5', 'Channel widths reported by the driver'),
-        element('small', 'Each row counts frequencies that list this width. Disabled frequencies don’t count. The current width may differ.'), list);
+        element('small', 'Each count is for one width. Disabled frequencies don’t count.'), list);
+      appendRuleTable(item, fmt, rules, 'widths');
     }
   }
 
-  function appendRestrictions(item, fmt, band) {
+  function appendRestrictions(item, fmt, band, rules) {
     if (!band.restrictions) return;
     const total = band.reported - band.disabled;
     const list = element('dl', '');
@@ -2453,6 +2505,7 @@
     if (list.childElementCount) {
       item.append(element('h5', 'Other restrictions'),
         element('small', 'Counts exclude disabled frequencies. A frequency can appear in more than one row.'), list);
+      appendRuleTable(item, fmt, rules, 'restrictions');
     }
   }
 
@@ -2571,7 +2624,7 @@
   }
 
   function retainBandControls(previous, item) {
-    for (const selector of ['.radar-frequencies', '.power-frequencies']) {
+    for (const selector of ['.radar-frequencies', '.power-frequencies', '.width-frequencies', '.restriction-frequencies']) {
       const current = previous.querySelector(selector);
       const next = item.querySelector(selector);
       if (!current || !next) continue;
@@ -6554,8 +6607,9 @@
         appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);
-        appendNarrowWidths(item, this.#fmt, band);
-        appendRestrictions(item, this.#fmt, band);
+        const rules = frequencyRules(band);
+        appendNarrowWidths(item, this.#fmt, band, rules);
+        appendRestrictions(item, this.#fmt, band, rules);
         if (previous) retainBandControls(previous.item, item);
         const row = { item, signature, missingCount, hasLimits };
         if (key) next.set(key, row);

@@ -2616,6 +2616,25 @@ async def run(config_dir):
                         row.get("width_counts_mhz")
                         for row in snapshot["wifi_hardware"]["bands"]
                     ] == [None, None, None, {"1": 1, "4": 1}, None]
+                    assert [
+                        row.get("frequency_rules")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        None,
+                        None,
+                        None,
+                        [
+                            {
+                                "centers_khz": [2412000],
+                                "widths_mhz": [1, 4],
+                                "restrictions": ["no_ht40_minus"],
+                            }
+                        ],
+                        None,
+                    ]
+                    print(
+                        "PASS: per-frequency widths and restrictions reached the admin snapshot"
+                    )
                     print("PASS: narrow width counts reached the admin snapshot")
                     assert [
                         row.get("restrictions")

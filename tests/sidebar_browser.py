@@ -4035,6 +4035,23 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
     for fixture, selector, expected in (
         (
+            "wifi-rules",
+            ".width-frequencies",
+            [
+                ["902.501", "1, 2, 4, 8, 16"],
+                ["915.5", "1"],
+                ["927.5", "1, 2, 4, 8, 16"],
+            ],
+        ),
+        (
+            "wifi-rules",
+            ".restriction-frequencies",
+            [
+                ["915.5", "No 4 MHz channels\nNo 8 MHz channels"],
+                ["916.5", "No primary channel below 1 GHz (S1G)"],
+            ],
+        ),
+        (
             "wifi-radar",
             ".radar-frequencies",
             [
@@ -4089,12 +4106,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             const box = details.getBoundingClientRect();
             const rows = [...details.querySelectorAll('tbody tr')];
             const summary = details.querySelector('summary');
-            const values = rows.map(row => [...row.cells].map(cell => cell.textContent.replaceAll(',', '')));
+            const values = rows.map(row => [...row.cells].map((cell, index) =>
+              index ? cell.textContent : cell.textContent.replaceAll(',', '')));
             const words = document.createTreeWalker(details.querySelector('table'), NodeFilter.SHOW_TEXT);
             const range = document.createRange();
             while (words.nextNode()) {
               const node = words.currentNode;
-              for (const match of node.data.matchAll(/[^ ]+/g)) {
+              for (const match of node.data.matchAll(/[^ \\n]+/g)) {
                 range.setStart(node, match.index);
                 range.setEnd(node, match.index + match[0].length);
                 if (range.getClientRects().length !== 1) return done(false);
@@ -4102,7 +4120,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             }
             done(details.open && root.activeElement === summary &&
               parseFloat(getComputedStyle(summary).outlineOffset) <= -2 &&
-              details.querySelectorAll('thead th[scope="col"]').length === 3 &&
+              details.querySelectorAll('thead th[scope="col"]').length === expected[0].length &&
               rows.every(row => row.querySelector('th[scope="row"]')) &&
               JSON.stringify(values) === JSON.stringify(expected) &&
               box.top >= 40 && box.bottom <= innerHeight &&
@@ -4117,10 +4135,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             raise AssertionError(
                 f"{fixture} frequency details missing, split or clipped on a phone"
             )
-        (output / f"{fixture}-phone.png").write_bytes(
+        capture = f"wifi{selector}" if fixture == "wifi-rules" else fixture
+        (output / f"{capture}-phone.png").write_bytes(
             screenshot(root, session, 320, 1080)
         )
-        print(f"PASS: {fixture} frequency details opened by keyboard on a phone")
+        print(f"PASS: {capture} frequency details opened by keyboard on a phone")
     if not post(
         "/execute/async",
         {

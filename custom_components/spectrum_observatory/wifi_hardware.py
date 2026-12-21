@@ -61,6 +61,12 @@ class StreamLimits(TypedDict):
 StreamsByRole = dict[str, dict[str, StreamLimits]]
 
 
+class FrequencyRules(TypedDict):
+    centers_khz: list[int]
+    widths_mhz: list[int]
+    restrictions: list[str]
+
+
 class BandSummary(TypedDict):
     phy: int
     band: str
@@ -76,6 +82,7 @@ class BandSummary(TypedDict):
     power_centers: NotRequired[list[tuple[int, int | None, int | None]]]
     restrictions: NotRequired[dict[str, int]]
     width_counts_mhz: NotRequired[dict[str, int]]
+    frequency_rules: NotRequired[list[FrequencyRules]]
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
     band_modes: NotRequired[list[str]]
@@ -195,6 +202,39 @@ def _band_label(khz):
     return next((band for lo, hi, band in _FREQUENCY_GROUPS if lo <= khz < hi), None)
 
 
+def _frequency_rules(row: BandSummary, channels: list[nl80211.PhyChannel]) -> None:
+    """Group identical reports without filling gaps between centers."""
+    groups = {}
+    widths = Counter()
+    restrictions = Counter()
+    for channel in channels:
+        if channel.disabled:
+            continue
+        flags = channel.restrictions
+        # A restriction overrides a positive flag only at this exact center.
+        allowed = tuple(
+            sorted(w for w in channel.widths_mhz if f"no_{w}mhz" not in flags)
+        )
+        if not allowed and not flags:
+            continue
+        groups.setdefault((allowed, tuple(sorted(flags))), []).append(
+            channel.frequency_khz
+        )
+        widths.update(allowed)
+        restrictions.update(flags)
+    if widths:
+        row["width_counts_mhz"] = {str(w): widths[w] for w in sorted(widths)}
+    if restrictions:
+        row["restrictions"] = dict(sorted(restrictions.items()))
+    if groups:
+        row["frequency_rules"] = [
+            FrequencyRules(
+                centers_khz=centers, widths_mhz=list(reported), restrictions=list(flags)
+            )
+            for (reported, flags), centers in groups.items()
+        ]
+
+
 def _summarize(
     channels: tuple[nl80211.PhyChannel, ...],
     edmg: tuple[nl80211.EdmgCapability, ...] = (),
@@ -256,12 +296,6 @@ def _summarize(
             "radar_required": sum(c.radar_required for c in values),
             "tx_limits": None,
         }
-        restrictions = Counter(
-            flag
-            for channel in values
-            if not channel.disabled
-            for flag in channel.restrictions
-        )
         if (
             label == "60 GHz"
             and phy in capabilities
@@ -286,21 +320,7 @@ def _summarize(
                 row["eht_streams"] = streams
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
-        # Resolve contradictory reports per exact center before counting.
-        # Another center in the same band can still advertise that width.
-        widths = Counter(
-            width
-            for channel in values
-            if not channel.disabled
-            for width in channel.widths_mhz
-            if f"no_{width}mhz" not in channel.restrictions
-        )
-        if widths:
-            row["width_counts_mhz"] = {
-                str(width): widths[width] for width in sorted(widths)
-            }
-        if restrictions:
-            row["restrictions"] = dict(sorted(restrictions.items()))
+        _frequency_rules(row, values)
         if compare:
             row["shared_centers"] = sum(
                 not c.disabled and owners[c.frequency_khz] > 1 for c in values

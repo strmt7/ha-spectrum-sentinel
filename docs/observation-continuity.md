@@ -1140,7 +1140,8 @@ for the scope of each reading.
 In **Radio sources**, open the local Wi-Fi band list. Under **Channel
 widths reported by the driver**, “2 MHz · 12 of 24” means the driver
 listed 2 MHz on twelve of the 24 frequencies it didn't disable. One
-frequency can list several widths. For the width in use, check
+frequency can list several widths. Open **Widths by frequency** to see
+which ones the driver lists at each frequency. For the width in use, check
 **Wi-Fi channels**. A missing row doesn't rule out a width.
 
 The existing Linux adapter query can include positive flags for 1, 2,
@@ -1154,7 +1155,10 @@ version or vendor.
 The optional band field `width_counts_mhz` maps each reported width
 to a count of distinct centers. The reader accepts empty flags 21–25
 and merges split reports by adapter and exact frequency in kHz.
-A matching restriction takes precedence at that center. The numbers
+A matching restriction takes precedence at that center. See the
+[Linux 6.12 width flags](https://docs.kernel.org/6.12/driver-api/80211/cfg80211.html#c.ieee80211_channel_flags)
+and [Linux 7.1 restrictions](https://docs.kernel.org/7.1/driver-api/80211/cfg80211.html#c.ieee80211_channel_flags).
+The numbers
 don't establish permission to transmit or measure occupied bandwidth.
 
 ### Other restrictions
@@ -1162,7 +1166,14 @@ don't establish permission to transmit or measure occupied bandwidth.
 “Indoor use only · 4 of 18” means the driver marked four frequencies for
 indoor use among the 18 it didn't disable. That same radio might rule
 out 160 MHz on twelve of those frequencies. Each count stands alone.
+Open **Restrictions by frequency** to see where those limits apply.
 A missing row says nothing about which modes the radio supports.
+
+The optional `frequency_rules` field groups exact centers in `centers_khz`
+when their `widths_mhz` and `restrictions` lists match. It excludes
+disabled centers and centers with neither kind of flag. The panel checks
+the groups against the band totals before showing either table. Older
+snapshots with counts alone still show the totals.
 
 The optional `restrictions` map records positive counts of explicit
 restrictions on centers without a disabled flag. This denominator matches
