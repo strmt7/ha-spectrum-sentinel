@@ -44,7 +44,20 @@ _SETTING_FIELDS = (
 WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
-BAND_FREQS = 1
+BAND_FREQS, BAND_IFTYPE_DATA = 1, 9
+IFTYPE_LIST, HE_MAC, HE_PHY, HE_MCS = 1, 2, 3, 4
+EHT_MAC, EHT_PHY, EHT_MCS, UHR_MAC, UHR_PHY = 8, 9, 10, 12, 13
+IFTYPE_AP, IFTYPE_P2P_GO = 3, 9
+WIFI_ROLES = {
+    IFTYPE_STATION: "client",
+    IFTYPE_AP: "ap",
+    7: "mesh",
+    8: "p2p_client",
+    IFTYPE_P2P_GO: "p2p_owner",
+    1: "adhoc",
+    12: "nan",
+    13: "nan_data",
+}
 BAND_60GHZ = 2
 BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG = 10, 11
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
@@ -990,10 +1003,18 @@ class EdmgCapability(NamedTuple):
     bw_config: int
 
 
+class RoleCapability(NamedTuple):
+    phy: int
+    band: int
+    role: str
+    modes: tuple[str, ...]
+
+
 class PhyInventory(NamedTuple):
     channels: tuple[PhyChannel, ...] = ()
     antennas: tuple[AntennaCounts, ...] = ()
     edmg: tuple[EdmgCapability, ...] = ()
+    roles: tuple[RoleCapability, ...] = ()
 
 
 def _antenna_counts(phy, masks):
@@ -1040,13 +1061,79 @@ def _phy_fragment(message, radios):
     return phy, root.get(WIPHY_BANDS, b""), generation
 
 
-def _band_frequencies(phy, band, attrs, edmg):
-    """Collect 802.11ay metadata even when frequency rows arrive separately."""
+def _eht_mcs_size(he_phy, eht_phy, roles):
+    """Match the kernel's variable EHT MCS/NSS payload length."""
+    if he_phy & 0x02:  # 40 MHz in 2.4 GHz
+        return 3
+    blocks = (he_phy & 0x0C).bit_count() + bool(eht_phy & 0x02)
+    if blocks:
+        return 3 * blocks
+    return 3 if IFTYPE_AP in roles or IFTYPE_P2P_GO in roles else 4
+
+
+def _role_modes(raw):
+    """Decode a single band report. No addresses, vendor data or raw IEs leave it."""
+    result = {}
+    for _, entry in _attr_items(raw):
+        fields = {}
+        for key, value in _attr_items(entry):
+            if key in (
+                IFTYPE_LIST,
+                HE_MAC,
+                HE_PHY,
+                HE_MCS,
+                EHT_MAC,
+                EHT_PHY,
+                EHT_MCS,
+                UHR_MAC,
+                UHR_PHY,
+            ):
+                fields[key] = value if key not in fields else b""
+        roles = set()
+        for role, flag in _attr_items(fields.get(IFTYPE_LIST, b"")):
+            if flag or role in roles:
+                return ()
+            if role in WIFI_ROLES:
+                roles.add(role)
+        if not roles:
+            continue
+        modes = []
+        if (
+            len(fields.get(HE_MAC, b"")) == 6
+            and len(fields.get(HE_PHY, b"")) == 11
+            and len(fields.get(HE_MCS, b"")) == 12
+        ):
+            modes.append("he")
+            if (
+                len(fields.get(EHT_MAC, b"")) == 2
+                and len(fields.get(EHT_PHY, b"")) == 9
+                and len(fields.get(EHT_MCS, b""))
+                == _eht_mcs_size(fields[HE_PHY][0], fields[EHT_PHY][0], roles)
+            ):
+                modes.append("eht")
+        if len(fields.get(UHR_MAC, b"")) == 6 and len(fields.get(UHR_PHY, b"")) == 5:
+            modes.append("uhr")
+        for role in roles:
+            # One role may occur in only one entry of a band report.
+            result[role] = tuple(modes) if role not in result else ()
+    return tuple((WIFI_ROLES[i], result[i]) for i in sorted(result) if result[i])
+
+
+def _band_frequencies(phy, band, attrs, edmg, role_reports):
+    """Collect band metadata even when frequency rows arrive separately."""
     frequencies = b""
     fields = {}
     for key, raw in _attr_items(attrs):
         if key == BAND_FREQS:
             frequencies = raw
+        elif key == BAND_IFTYPE_DATA and band in (0, 1, 3):
+            try:
+                modes = _role_modes(raw)
+            except OSError:
+                # A malformed optional report must not erase the frequency list.
+                modes = ()
+            if role_reports.setdefault((phy, band), modes) != modes:
+                role_reports[phy, band] = ()
         elif band == BAND_60GHZ and key in (BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG):
             fields[key] = raw if key not in fields else None
     if fields:
@@ -1072,6 +1159,7 @@ def _phy_inventory(messages):
     groups = set()
     radios = {}
     edmg = {}
+    role_reports = {}
     # The kernel tags every split fragment with the global radio list
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
@@ -1081,7 +1169,7 @@ def _phy_inventory(messages):
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
         for band, attrs in _attr_items(band_data):
-            frequencies = _band_frequencies(phy, band, attrs, edmg)
+            frequencies = _band_frequencies(phy, band, attrs, edmg, role_reports)
             for _, raw in _attr_items(frequencies):
                 info, metadata = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
@@ -1119,6 +1207,11 @@ def _phy_inventory(messages):
         tuple(channels[key] for key in sorted(channels)),
         antennas,
         tuple(value for _, value in sorted(edmg.items()) if value is not None),
+        tuple(
+            RoleCapability(phy, band, role, modes)
+            for (phy, band), entries in sorted(role_reports.items())
+            for role, modes in entries
+        ),
     )
 
 

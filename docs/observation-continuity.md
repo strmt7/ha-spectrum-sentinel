@@ -788,6 +788,28 @@ define flags 2, 3 and 5. The obsolete alias at 4 adds no second restriction.
 Synthetic replies verify parsing and aggregation. A physical adapter can
 omit metadata or report different restrictions with another firmware build.
 
+### Wi-Fi modes by role
+
+Open **Radio sources** and choose a band under **Local Wi-Fi radios**.
+A radio might list Wi-Fi 6 and Wi-Fi 7 as a client but only Wi-Fi 6 as
+an access point. The table shows what the driver reports for each role.
+It can't tell you which mode your connection uses or whether two roles
+can run together. Older drivers may omit the table entirely.
+
+The optional `modes_by_role` map contains mode names for a single physical
+radio and band. It uses `he` for Wi-Fi 6, `eht` for Wi-Fi 7 and `uhr` for
+ultra-high reliability. The reader keeps separate entries for client,
+access point, mesh, Wi-Fi Direct client and group owner, ad hoc, Wi-Fi
+Aware and its data interface. It drops raw capability bytes and vendor data.
+
+Linux [groups interface types by band](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_supported_band).
+The reader checks the [kernel fields](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L2266-L2324)
+and [variable EHT data length](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/include/linux/ieee80211-eht.h#L284-L311)
+before reporting a mode. A role repeated in multiple entries is ambiguous.
+Conflicting reports for one radio and band suppress its role table while
+preserving frequencies, power limits and other radios. No extra reads,
+scans or interface changes are needed.
+
 ### 60 GHz Wi-Fi
 
 Under **Radio sources**, select **60 GHz** to see a radio’s 802.11ay

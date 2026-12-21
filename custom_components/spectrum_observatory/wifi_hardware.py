@@ -62,6 +62,7 @@ class BandSummary(TypedDict):
     restrictions: NotRequired[dict[str, int]]
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
+    modes_by_role: NotRequired[dict[str, list[str]]]
 
 
 class HardwareSnapshot(TypedDict):
@@ -120,21 +121,31 @@ def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
     return result
 
 
+def _band_label(khz):
+    return next((band for lo, hi, band in _FREQUENCY_GROUPS if lo <= khz < hi), None)
+
+
 def _summarize(
     channels: tuple[nl80211.PhyChannel, ...],
     edmg: tuple[nl80211.EdmgCapability, ...] = (),
+    roles: tuple[nl80211.RoleCapability, ...] = (),
 ) -> list[BandSummary]:
     # A center can occur under multiple driver band IDs. Check the original
     # band association before the merge selects a representative ID.
-    matching = {
-        c.phy
-        for c in channels
-        if c.band == nl80211.BAND_60GHZ and 57_000_000 <= c.frequency_khz <= 71_000_000
-    }
-    capabilities = {entry.phy: entry for entry in edmg if entry.phy in matching}
+    capabilities = {entry.phy: entry for entry in edmg}
+    original_bands = set()
+    role_modes = {}
+    for entry in roles:
+        role_modes.setdefault((entry.phy, entry.band), {})[entry.role] = list(
+            entry.modes
+        )
     centers = {}
     for channel in channels:
         key = (channel.phy, channel.frequency_khz)
+        if channel.phy in capabilities or (channel.phy, channel.band) in role_modes:
+            original_bands.add(
+                (channel.phy, _band_label(channel.frequency_khz), channel.band)
+            )
         centers[key] = centers[key].merge(channel) if key in centers else channel
 
     # Count each exact center once per PHY, after merging disabled flags.
@@ -142,10 +153,7 @@ def _summarize(
     compare = len({phy for phy, _ in centers}) > 1
     groups = {}
     for (phy, khz), channel in sorted(centers.items()):
-        label = next(
-            (band for lo, hi, band in _FREQUENCY_GROUPS if lo <= khz < hi),
-            None,
-        )
+        label = _band_label(khz)
         # The driver ID describes an unmapped center but does not establish
         # that two such centers belong to the same frequency group.
         key = (
@@ -171,9 +179,17 @@ def _summarize(
             if not channel.disabled
             for flag in channel.restrictions
         )
-        if label == "60 GHz" and phy in capabilities:
+        if (
+            label == "60 GHz"
+            and phy in capabilities
+            and (phy, label, nl80211.BAND_60GHZ) in original_bands
+        ):
             cap = capabilities[phy]
             row["edmg"] = {"channel_mask": cap.channel_mask, "bw_config": cap.bw_config}
+        band_id = {"2.4 GHz": 0, "4.9 GHz": 1, "5 GHz": 1, "6 GHz": 3}.get(label)
+        modes = role_modes.get((phy, band_id))
+        if modes and (phy, label, band_id) in original_bands:
+            row["modes_by_role"] = modes
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
         if restrictions:
@@ -280,7 +296,7 @@ class WifiHardware:
         )
         self._next_due = started + PHY_REFRESH_S
         bands = (
-            _summarize(inventory.channels, inventory.edmg)
+            _summarize(inventory.channels, inventory.edmg, inventory.roles)
             if inventory is not None
             else []
         )

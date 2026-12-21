@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi modes by role.** [The band list](observation-continuity.md#wi-fi-modes-by-role)
+separates client, access point, mesh and peer-to-peer reports. The
+Linux, Core and browser fixtures cover split replies, sparse roles
+and removal. This is a hardware inventory. No role is activated.
+
 **60 GHz Wi-Fi.** [The band list](observation-continuity.md#60-ghz-wi-fi)
 separates 802.11ay channel numbers, single-block widths and paired
 blocks from operating settings. Synthetic Linux, Core and phone tests

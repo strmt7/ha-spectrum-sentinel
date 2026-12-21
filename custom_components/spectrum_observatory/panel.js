@@ -1221,7 +1221,7 @@
       #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
-      #wifi-hardware-rows .edmg dd span { display: inline-block; max-width: 100%; }
+      #wifi-hardware-rows :is(.edmg, .wifi-modes) dd span { display: inline-block; max-width: 100%; }
       #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
@@ -2003,6 +2003,31 @@
     ['no_6ghz_afc_client', 'Can’t join 6 GHz AFC access points'],
     ['s1g_no_primary', 'No primary channel below 1 GHz (S1G)'],
   ];
+
+  const wifiRoles = [
+    ['client', 'Client'], ['ap', 'Access point'], ['mesh', 'Mesh'],
+    ['p2p_client', 'Wi-Fi Direct client'], ['p2p_owner', 'Wi-Fi Direct owner'],
+    ['adhoc', 'Ad hoc'], ['nan', 'Wi-Fi Aware'], ['nan_data', 'Wi-Fi Aware data'],
+  ];
+  const wifiModes = [['he', 'Wi-Fi 6'], ['eht', 'Wi-Fi 7'], ['uhr', 'UHR']];
+
+  function appendWifiModes(item, band) {
+    const roles = band.modes_by_role;
+    if (!roles || !['2.4 GHz', '4.9 GHz', '5 GHz', '6 GHz'].includes(band.band)) return;
+    const list = element('dl', '');
+    list.className = 'wifi-modes';
+    for (const [role, label] of wifiRoles) {
+      const modes = roles[role];
+      if (!Array.isArray(modes) || !modes.length || modes.length > wifiModes.length ||
+          (modes.includes('eht') && !modes.includes('he'))) continue;
+      const names = wifiModes.filter(([key]) => modes.includes(key)).map(([, name]) => name);
+      if (names.length === modes.length) list.append(driverMetric(label, names));
+    }
+    if (list.childElementCount) {
+      item.append(element('h5', 'Wi-Fi modes by role'),
+        element('small', 'The driver lists these options for this band. Your connection may use a different mode.'), list);
+    }
+  }
 
   function appendEdmg(item, fmt, band) {
     const { channel_mask: mask, bw_config: config } = band.edmg ?? {};
@@ -5686,6 +5711,7 @@
           limits.append(limit);
         }
         item.append(limits);
+        appendWifiModes(item, band);
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band);
         appendRestrictions(item, this.#fmt, band);

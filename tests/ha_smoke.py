@@ -2300,6 +2300,12 @@ async def run(config_dir):
                                 ),
                                 (kernel.AntennaCounts(0, 3, 2, 2, None),),
                                 (kernel.EdmgCapability(8, 3, 5),),
+                                (
+                                    kernel.RoleCapability(
+                                        0, 1, "client", ("he", "eht")
+                                    ),
+                                    kernel.RoleCapability(0, 1, "ap", ("he",)),
+                                ),
                             ),
                         ) as query,
                         patch.object(
@@ -2406,6 +2412,17 @@ async def run(config_dir):
                     print(
                         "PASS: DFS status and check length reached the admin snapshot"
                     )
+                    assert [
+                        row.get("modes_by_role")
+                        for row in snapshot["wifi_hardware"]["bands"]
+                    ] == [
+                        None,
+                        {"client": ["he", "eht"], "ap": ["he"]},
+                        None,
+                        None,
+                        None,
+                    ]
+                    print("PASS: Wi-Fi modes stayed with the matching band and role")
                     print("PASS: radio restrictions reached the admin snapshot")
                     print("PASS: exact shared Wi-Fi centers reached the admin snapshot")
                     assert snapshot["wifi_sources"][0]["count"] is None, snapshot

@@ -3993,6 +3993,33 @@ function reportedLimit(rows, label) {
   return [reading.firstChild.textContent, reading.querySelector('small').textContent];
 }
 
+test('local radio modes are scoped to a role, hide bad rows and expire with inventory', async t => {
+  const band = { phy: 0, band: '5 GHz', low_khz: 5180000, high_khz: 5825000,
+    reported: 24, disabled: 4, no_ir: 8, radar_required: 12 };
+  const hardware = { state: 'reported', bands: [band], checked_at: empty.at };
+  const { root } = mount(t, () => ({ ...empty, wifi_hardware: hardware }));
+  await tick();
+  root.querySelector('#go-sources').click();
+  const view = () => root.querySelector('#wifi-hardware-rows .wifi-modes');
+  const refresh = async modes => {
+    band.modes_by_role = modes;
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  assert.equal(view(), null);
+  const modes = {ap: ['he'], client: ['he','eht'], mesh: ['he','eht','uhr'], unknown: ['he']};
+  await refresh(modes);
+  assert.deepEqual([...view().children].map(el => el.textContent),
+    ['ClientWi-Fi 6, Wi-Fi 7','Access pointWi-Fi 6','MeshWi-Fi 6, Wi-Fi 7, UHR']);
+  for (const invalid of [null, [], ['eht'], ['he','he'], ['fake'], 'he']) {
+    await refresh({client: invalid, ap: ['he']});
+    assert.equal(view().textContent, 'Access pointWi-Fi 6');
+  }
+  hardware.state = 'stale';
+  await refresh(modes);
+  assert.equal(view(), null);
+});
+
 test('60 GHz radio capabilities keep single blocks separate from paired widths and live settings', async t => {
   const band = { phy: 5, band: '60 GHz', low_khz: 58320000, high_khz: 69120000,
     reported: 6, disabled: 1, no_ir: 0, radar_required: 0 };

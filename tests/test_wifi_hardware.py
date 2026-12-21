@@ -61,6 +61,30 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+    async def test_modes_follow_original_phy_and_band_without_aliasing_frequency_groups(
+        self,
+    ):
+        rows = (
+            PhyChannel(0, 0, 2412000, False),
+            PhyChannel(0, 1, 5180000, False),
+            PhyChannel(0, 1, 5955000, False),
+            PhyChannel(0, 3, 5955000, False),
+            PhyChannel(1, 1, 5180000, False),
+        )
+        role = wifi_hardware.nl80211.RoleCapability
+        caps = (role(0, 1, "ap", ("he",)), role(0, 3, "client", ("he", "eht")))
+        self.phy.side_effect = [PhyInventory(rows, roles=caps), PhyInventory(rows)]
+        for index, expected in enumerate(
+            ([None, {"ap": ["he"]}, {"client": ["he", "eht"]}, None], [None] * 4)
+        ):
+            self.now = 10 + index * wifi_hardware.PHY_REFRESH_S
+            await self.inventory.async_refresh()
+            snapshot = self.inventory.snapshot(self.now)
+            self.assertEqual(
+                [band.get("modes_by_role") for band in snapshot["bands"]], expected
+            )
+        self.assertEqual(self.phy.call_count, 2)
+
     async def test_edmg_options_stay_with_the_matching_radio_and_expire_on_removal(
         self,
     ):

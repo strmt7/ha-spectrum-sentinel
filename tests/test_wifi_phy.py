@@ -96,6 +96,80 @@ class PhyWireTests(unittest.TestCase):
                 nl80211.read_phy_inventory(dump=fixture.dump)
             self.assertEqual(fixture.calls, [(16, 3, None), (FAMILY, 1, None)])
 
+    def test_band_roles_remain_scoped_across_split_replies_and_partial_modes(self):
+        def read(*blocks):
+            fixture = PhyFixture(
+                [phy(4, attr(1, attr(9, block))) for block in blocks]
+                + [phy(4, bands(1, (5180, False, 0)))]
+            )
+            inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(len(fixture.calls), 2)
+            self.assertEqual(len(inventory.channels), 1)
+            return {entry.role: entry.modes for entry in inventory.roles}
+
+        def entry(slot, roles, payload):
+            return attr(slot, attr(1, b"".join(attr(role) for role in roles)) + payload)
+
+        he = attr(2, bytes(6)) + attr(3, bytes(11)) + attr(4, bytes(12))
+        eht = attr(8, bytes(2)) + attr(9, bytes(9))
+        uhr = attr(12, bytes(6)) + attr(13, bytes(5))
+        client = entry(1, [2, 8], he + eht + attr(10, bytes(4)) + attr(7, b"private"))
+        ap = entry(2, [3, 9], he + eht + attr(10, bytes(3)) + uhr)
+        mesh = entry(3, [7], he)
+        combined = client + ap + mesh
+        self.assertEqual(
+            read(combined, combined),
+            {
+                "client": ("he", "eht"),
+                "p2p_client": ("he", "eht"),
+                "ap": ("he", "eht", "uhr"),
+                "p2p_owner": ("he", "eht", "uhr"),
+                "mesh": ("he",),
+            },
+        )
+        self.assertEqual(
+            read(client + entry(2, [2], he)), {"p2p_client": ("he", "eht")}
+        )
+        self.assertEqual(
+            read(entry(1, [2], he + eht + attr(10, bytes(3)))), {"client": ("he",)}
+        )
+        # The five-byte PHY value has three trailing alignment bytes.
+        self.assertEqual(read(entry(1, [2], uhr[:-3])), {"client": ("uhr",)})
+        for bad in (
+            b"x",
+            entry(1, [2], eht + attr(10, bytes(4))),
+            entry(1, [2], he + attr(2, bytes(6))),
+            entry(1, [2], uhr[:-4]),
+            entry(1, [31], he),
+            entry(1, [2, 2], he),
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(read(bad), {})
+        self.assertEqual(read(combined, mesh, combined), {})
+
+    def test_eht_mcs_size_follows_the_advertised_widths(self):
+        for first, second, expected in (
+            (2, 0, 3),
+            (4, 0, 3),
+            (12, 0, 6),
+            (12, 2, 9),
+            (0, 0, 4),
+        ):
+            fields = (
+                attr(1, attr(2))
+                + attr(2, bytes(6))
+                + attr(3, bytes([first]) + bytes(10))
+                + attr(4, bytes(12))
+                + attr(8, bytes(2))
+                + attr(9, bytes([second]) + bytes(8))
+            )
+            for length in (3, 4, 6, 9):
+                modes = nl80211._role_modes(attr(1, fields + attr(10, bytes(length))))
+                self.assertEqual(
+                    modes,
+                    (("client", ("he", "eht") if length == expected else ("he",)),),
+                )
+
     def test_edmg_band_metadata_survives_split_dumps_without_crossing_radios(self):
         def capability(mask, config, band=2):
             return attr(

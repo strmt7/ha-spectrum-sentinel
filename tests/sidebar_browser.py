@@ -3419,6 +3419,31 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     if not result:
         raise AssertionError("60 GHz capabilities missing or clipped on phone")
     (output / "wifi-edmg-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('wifi-roles', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.getElementById('go-sources').click();
+        requestAnimationFrame(() => {
+          const list = root.querySelector('#wifi-hardware-rows .wifi-modes');
+          if (!list) return done(false);
+          list.scrollIntoView({block:'center', behavior:'instant'});
+          const rows = [...list.children];
+          done(list.clientWidth > 0 && rows.every(row => row.scrollWidth <= row.clientWidth + 1) &&
+            rows.map(row => row.textContent).join('|') ===
+            'ClientWi-Fi 6, Wi-Fi 7|Access pointWi-Fi 6|MeshWi-Fi 6|Wi-Fi Direct clientWi-Fi 6, Wi-Fi 7');
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError("Wi-Fi modes crossed roles or were clipped on phone")
+    (output / "wifi-roles-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)
