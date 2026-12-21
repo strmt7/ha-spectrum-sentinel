@@ -676,6 +676,21 @@ expiry. No extra reads, active scans or physical qualification are involved.
 
 ### When an interface name is reused
 
+When [Linux reuses an interface name](https://docs.kernel.org/7.1/driver-api/80211/cfg80211.html),
+a shortcut can look identical after a device change. Home Assistant now
+compares the local radio number as well as the available interface and
+wireless device identifiers. A different radio breaks the Wi-Fi count
+line if that interface contributed results.
+
+Local interfaces with a radio number carry an optional
+`interface_revision` in the panel snapshot. A change of reader,
+identity or radio, or a gap in interface reports, starts a new revision.
+If a focused shortcut changes target, [focus returns to the section
+heading](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
+An empty channel list alone leaves that shortcut in place. The interface
+may still report power or survey readings. The revision is local to this
+integration run and stays out of relay reports and history.
+
 A channel search or [expanded row](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)
 can hide results after a replacement. Home Assistant assigns a local
 `channel_revision` number to each nonempty channel list. The panel

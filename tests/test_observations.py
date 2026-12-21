@@ -891,6 +891,52 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 dict(report, measured_at=146, interfaces=reading["interfaces"][:3]), 146
             )
 
+    async def test_interface_continuity_is_independent_of_channel_results(self):
+        async def run(*args):
+            if args == ("dev",):
+                return f"phy#{phy}\n Interface wifi4\n ifindex 42\n wdev {wdev:#x}\n"
+            return (
+                CACHE.replace("wireless0", "wifi4")
+                if results and args[2] == "scan"
+                else ""
+            )
+
+        previous = None
+        prior_ids = {}
+        contributors = []
+        for tick, (phy, wdev, results, interface, channels) in enumerate(
+            [
+                (0, 90001, False, 1, None),
+                (0, 90001, True, 1, 2),
+                (0, 90001, False, 1, None),
+                (0, 90002, False, 4, None),
+                (0, 90002, True, 4, 5),
+                (3, 90002, True, 6, 6),
+                (3, 90002, True, 6, 6),
+            ],
+            start=1,
+        ):
+            ids = {}
+            raw = await read_wifi_cache(run, local_ids=ids, include_phy=True)
+            self.assertEqual(ids, {"wifi4": (42, wdev)})
+            current = observations.channel_revisions(
+                raw, previous, tick, ids=ids, previous_ids=prior_ids
+            )
+            [row] = current["interfaces"]
+            self.assertEqual(row["local_phy"], phy)
+            self.assertEqual(bool(row["channels"]), results)
+            self.assertEqual(row["interface_revision"], interface)
+            self.assertEqual(row.get("channel_revision"), channels)
+            self.assertNotIn(str(wdev), json.dumps(current))
+            self.assertNotIn("interface_revision", repr(raw))
+            contributors.append(observations.cache_contributors(current, ids))
+            previous, prior_ids = current, ids
+        self.assertNotEqual(contributors[4], contributors[5])
+        self.assertEqual(contributors[5], contributors[6])
+        feed = RemoteWifiFeed()
+        feed.accept(dict(current, source="relay", measured_at=100), 100)
+        self.assertNotIn("interface_revision", repr(feed.summary(100)))
+
     async def test_iw_phy_is_local_only_and_never_derived_from_the_interface_name(self):
         async def run(*args):
             if args == ("dev",):

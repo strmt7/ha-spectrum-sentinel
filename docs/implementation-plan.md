@@ -657,6 +657,8 @@ duplicate identities, shared radios and relay isolation. Core checks
 rotation and the browser exercise opens a different number from the
 interface suffix by keyboard. The return path lists matching local
 interfaces, flags partial updates and opens the chosen interface by keyboard.
+[Replacement checks](observation-continuity.md#when-an-interface-name-is-reused)
+also cover shortcuts when the driver reports no saved networks.
 
 **Filter by radio.** [The radio selector](observation-continuity.md#filter-by-radio)
 narrows the band chart, stream tables, limits and antenna counts together.

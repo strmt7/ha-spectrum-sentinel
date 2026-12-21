@@ -1620,6 +1620,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                 assert point.get("wifi_changed", False) is (step in (8, 9)), step
                 assert "test" not in json.dumps(point)
                 if step == 8:
+                    prior_interfaces = {
+                        name: row["interface_revision"] for name, row in rows.items()
+                    }
                     prior = {
                         name: row["channel_revision"] for name, row in rows.items()
                     }
@@ -1631,6 +1634,9 @@ async def check_iw_identity(runtime, admin, ids, integration):
                     assert rows["test4"]["survey"][0]["busy_issue"] == "baseline"
                     assert "0x99" not in json.dumps(view)
                     for name, row in rows.items():
+                        assert (
+                            row["interface_revision"] != prior_interfaces[name]
+                        ) is (name == "test4")
                         assert (row["channel_revision"] != prior[name]) is (
                             name == "test4"
                         )

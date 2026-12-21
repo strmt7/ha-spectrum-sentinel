@@ -397,24 +397,31 @@ def _interface_result(
 
 
 def channel_revisions(reading, previous, revision, *, ids=None, previous_ids=None):
-    """Keep panel state only for uninterrupted channel lists from the same reader."""
+    """Track interface and channel continuity without publishing driver IDs."""
     if not reading.get("interfaces"):
         return reading
     previous_ids = previous_ids or {}
     prior = {}
     if previous and previous.get("backend") == reading.get("backend"):
-        prior = {
-            row["name"]: row["channel_revision"]
-            for row in previous["interfaces"]
-            if "channel_revision" in row
-        }
+        prior = {row["name"]: row for row in previous["interfaces"]}
     interfaces = []
     for row in reading["interfaces"]:
+        name = row["name"]
+        last = prior.get(name, {})
+        if ids is not None and (
+            ids.get(name) != previous_ids.get(name)
+            or row.get("local_phy") != last.get("local_phy")
+        ):
+            last = {}
+        # An empty cache ends channel continuity, but the same interface can
+        # still report transmit power or survey data and keep its shortcut.
+        if ids is not None and "local_phy" in row:
+            row = {
+                **row,
+                "interface_revision": last.get("interface_revision", revision),
+            }
         if row["channels"]:
-            name = row["name"]
-            same = ids is None or ids.get(name) == previous_ids.get(name)
-            current = prior.get(name, revision) if same else revision
-            row = {**row, "channel_revision": current}
+            row = {**row, "channel_revision": last.get("channel_revision", revision)}
         interfaces.append(row)
     return {**reading, "interfaces": interfaces}
 
@@ -424,7 +431,11 @@ def cache_contributors(reading, local_ids=None):
     if not reading or reading.get("count") is None:
         return None
     return reading.get("backend"), frozenset(
-        (row["name"], local_ids.get(row["name"]) if local_ids else None)
+        (
+            row["name"],
+            row.get("local_phy"),
+            local_ids.get(row["name"]) if local_ids else None,
+        )
         for row in reading["interfaces"]
         if row["channels"]
     )
@@ -486,7 +497,7 @@ class _CacheWindow:
     offset: int
     include_phy: bool = False
     following: int | None = None
-    contributors: dict[str, tuple[int, int]] = field(default_factory=dict)
+    identities: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 async def _read_native_cache(previous, *, deadline=None, window=None):
@@ -514,8 +525,12 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
             else "waiting"
         )
         key = (snap.index, snap.wdev)
-        if window is not None and channels and snap.wdev is not None:
-            window.contributors[name] = key
+        if (
+            window is not None
+            and snap.wdev is not None
+            and (channels or window.include_phy)
+        ):
+            window.identities[name] = key
         survey, counts = (
             _survey_reading(
                 snap.survey, old.get(key), identity_known=snap.wdev is not None
@@ -759,7 +774,7 @@ async def read_wifi_cache(
     if previous is not None:
         previous.update(staged)
     if local_ids is not None:
-        local_ids.update(window.contributors)
+        local_ids.update(window.identities)
     return reading
 
 
@@ -813,8 +828,8 @@ async def _read_iw_cache(run, previous, window):
         ):
             issue = "imprecise_frequency"
             survey, point = [], None
-        if channels and identity is not None:
-            window.contributors[name] = identity[1:]
+        if identity is not None and (channels or window.include_phy):
+            window.identities[name] = identity[1:]
         if point is not None and identity is not None:
             previous[identity] = point
         return _interface_result(

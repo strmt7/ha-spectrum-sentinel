@@ -3782,6 +3782,42 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Radio shortcut did not open the chosen local interface")
     print("PASS: radio interface selected by keyboard on a shared adapter")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {revision: 1};
+      const root = loadFixture('wifi-radio-interfaces', true, scenario).shadowRoot;
+      const get = id => root.getElementById(id);
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        get('go-sources').click();
+        await frame();
+        const button = get('wifi-interface-list').children[1];
+        button.focus();
+        for (const revision of [1,2]) {
+          scenario.revision = revision;
+          get('refresh').click();
+          await frame();
+          await frame();
+          if (revision === 1 && root.activeElement !== button) return false;
+        }
+        const next = get('wifi-interface-list').children[1];
+        return !button.isConnected && next.textContent === button.textContent &&
+          root.activeElement === get('wifi-hardware-title') &&
+          root.activeElement.getBoundingClientRect().top >= 0 &&
+          root.activeElement.getBoundingClientRect().bottom <= innerHeight;
+      })().then(done, () => done(false));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "A same-name interface replacement inherited keyboard focus"
+        )
+    print("PASS: radio interface focus survived refresh and left a replacement")
     check_activity_cursor(post, 320)
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":

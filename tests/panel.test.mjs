@@ -3890,6 +3890,42 @@ test('radio details open only matching local interfaces and keep focus tied to t
   assert.deepEqual(labels(),[]);
 });
 
+test('same-name Wi-Fi replacements release both shortcuts even with no channels', async t => {
+  const timers = controlTimers(t);
+  const iface = {name:'radio-17', local_phy:8, interface_revision:1, state:'waiting', channels:[], survey:[]};
+  const source = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
+  const data = {...empty, wifi_sources:[source],
+    wifi_hardware:{state:'reported', bands:[], antennas:[{phy:8,available_rx:2}]}};
+  const {root} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('wifi-interface-list');
+  const first = list.firstElementChild;
+  first.focus();
+  iface.channel_revision = 7;
+  await timers.advance(1);
+  assert.equal(root.activeElement,first);
+  iface.interface_revision = 8;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+  assert.ok(!first.isConnected);
+  assert.equal(list.firstElementChild.textContent,'radio-17');
+  const jump = get('wifi-view-phy');
+  jump.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement,jump);
+  iface.interface_revision = 9;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('wifi-title'));
+  assert.ok(!jump.hidden);
+  delete iface.interface_revision;
+  await timers.advance(1);
+  list.firstElementChild.focus();
+  source.backend = 'iw';
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+});
+
 test('channel shortcut follows explicit local radio numbers only and resets old filters', async t => {
   const timers = controlTimers(t);
   const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:0};

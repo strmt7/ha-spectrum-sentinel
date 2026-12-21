@@ -2688,6 +2688,12 @@
     return [item.key, label, grouped ? item.sourceId : '', detail];
   }
 
+  function wifiInterfaceKey(row) {
+    const revision = boundedInt(row.interface_revision, 1, Number.MAX_SAFE_INTEGER)
+      ? row.interface_revision : null;
+    return JSON.stringify([row.key, row.backend, row.local_phy, revision]);
+  }
+
   function wifiInspection({ adapters, primary, limited }, selection) {
     if (!selection) return { observed: primary ?? adapters[0] };
     const exact = adapters.find(item => item.key === selection);
@@ -5443,17 +5449,17 @@
       const linked = this.#localWifiInterfaces.includes(observed) &&
         (inventoryRows(hardware).some(row => row.phy === phy) ||
           antennaRows(this.#fmt, hardware).some(([id]) => id === String(phy)));
-      if (linked && this.shadowRoot.activeElement === button &&
-          (button.dataset.phy !== String(phy) || button.dataset.observer !== observed.key)) {
+      const key = linked ? wifiInterfaceKey(observed) : '';
+      if (linked && this.shadowRoot.activeElement === button && button.dataset.interface !== key) {
         this.$('wifi-title').focus();
       }
       button.hidden = !linked;
       if (linked) {
         button.dataset.phy = String(phy);
-        button.dataset.observer = observed.key;
+        button.dataset.interface = key;
       } else {
         delete button.dataset.phy;
-        delete button.dataset.observer;
+        delete button.dataset.interface;
       }
       this.#text('wifi-view-phy', linked ? 'View Radio ' + phy : '');
     }
@@ -5465,11 +5471,12 @@
       for (const row of this.#localWifiInterfaces) {
         const phy = String(row.local_phy);
         if (!ids.has(phy) || (this.#wifiPhy && phy !== this.#wifiPhy)) continue;
-        const button = previous.find(item => item.dataset.observer === row.key && item.dataset.phy === phy)
+        const key = wifiInterfaceKey(row);
+        const button = previous.find(item => item.dataset.interface === key)
           ?? document.createElement('button');
         button.type = 'button';
         button.dataset.observer = row.key;
-        button.dataset.phy = phy;
+        button.dataset.interface = key;
         button.setAttribute('aria-controls', 'wifi-select wifi-title');
         const label = this.#wifiPhy || ids.size === 1 ? row.name : row.name + ' · Radio ' + phy;
         button.setAttribute('aria-label', 'Open Wi-Fi channels for ' + label);

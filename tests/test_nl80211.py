@@ -978,6 +978,34 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 commands = [3, 5] if fields.endswith(number(3, 8)) else [3, 5, 32, 50]
                 self.assertEqual([cmd for _, cmd, _ in kernel.calls], commands * 2)
 
+    async def test_local_phy_keeps_identity_when_native_cache_is_unavailable(self):
+        kernel = KernelFixture()
+        kernel.permitted = False
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            return [rows[0] + number(1, 0)] if args[1] == 5 else rows
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            ids = {}
+            reading = await observations.read_wifi_cache(
+                observations.run_iw, local_ids=ids, include_phy=True
+            )
+            [row] = reading["interfaces"]
+            self.assertEqual(row["local_phy"], 0)
+            self.assertFalse(row["channels"])
+            self.assertEqual(ids, {"radio-8": (8, kernel.wdev)})
+            self.assertNotIn("wdev", repr(row))
+            self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+
     async def test_local_identity_without_survey_never_enters_a_cache_report(self):
         kernel = KernelFixture()
         local_ids = {}
