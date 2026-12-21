@@ -1833,6 +1833,12 @@ def check_wifi_focus(post, width, capture_restrictions=None):
         const list = root.querySelector('#wifi-hardware-rows .restrictions');
         if (!list) return false;
         list.scrollIntoView({block:'center', behavior:'instant'});
+        const headers = [...root.querySelectorAll('#wifi-antennas thead th')];
+        if (headers.length !== 3 || !headers.every(header => {
+          const range = document.createRange();
+          range.selectNodeContents(header);
+          return range.getClientRects().length === 1 && header.scrollWidth <= header.clientWidth + 1;
+        })) return false;
         return [...list.querySelectorAll('dd')].map(e => e.textContent).join() === '4 of 18,3 of 18,12 of 18,6 of 18' &&
           [...list.children].every(row => row.firstElementChild.getBoundingClientRect().right <=
             row.lastElementChild.getBoundingClientRect().left && row.scrollWidth <= row.clientWidth + 1);
@@ -1841,7 +1847,7 @@ def check_wifi_focus(post, width, capture_restrictions=None):
         },
     ):
         raise AssertionError(
-            f"Wi-Fi restriction counts missing or clipped at {width}px"
+            f"Wi-Fi restrictions or antenna headings missing or clipped at {width}px"
         )
     if capture_restrictions:
         capture_restrictions()

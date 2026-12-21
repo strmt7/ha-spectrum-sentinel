@@ -1207,7 +1207,9 @@
       .coverage { margin-top: 16px; }
       #wifi-antennas[tabindex="-1"] { max-height: none; }
       #wifi-antennas table { table-layout: fixed; overflow-wrap: anywhere; }
-      #wifi-antennas th:first-child { width: 23%; }
+      #wifi-antennas :is(th, td) { padding-inline: 3px; }
+      #wifi-antennas th:first-child { width: 26%; }
+      #wifi-antennas th:last-child { width: 39%; }
       #wifi-antennas caption { text-align: start; padding: 10px 0; color: var(--muted); }
       #wifi-hardware-table[data-compact] { max-height: none; }
       #wifi-hardware-table { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
@@ -1219,6 +1221,7 @@
       #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
+      #wifi-hardware-rows .restrictions dt { text-wrap: balance; }
       #wifi-hardware-rows .restrictions div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-hardware-rows small { display: block; font-size: .84rem; }
       .coverage .scroller { max-height: 320px; }
@@ -1747,7 +1750,7 @@
               <ul id="wifi-hardware-rows" role="list"></ul>
             </div>
             <div class="scroller" id="wifi-antennas" role="region" aria-label="Wi-Fi antenna configuration" hidden>
-              <table><caption>Antennas on all local radios. Counts show how many the driver allows out of those listed. “Listed” alone means the driver didn’t say how many it allows.</caption>
+              <table><caption>Local antennas. “2 of 3” means the driver allows two of three antennas. “2 listed” means it gave only the total.</caption>
                 <thead><tr><th scope="col">Radio</th><th scope="col">Receive</th><th scope="col">Transmit</th></tr></thead>
                 <tbody id="wifi-antenna-rows"></tbody>
               </table>

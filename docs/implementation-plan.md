@@ -653,7 +653,8 @@ continue. No additional device request is needed.
 **Driver restrictions.** [The local band list](observation-continuity.md#wi-fi-driver-restrictions)
 counts 17 more Linux flags for widths, modes, indoor use and client roles.
 Synthetic split dumps, Core snapshots and browser fixtures cover the
-display path. Driver flags do not establish device qualification.
+display path. The browser check also verifies that the antenna headings
+fit on one line. Driver flags do not establish device qualification.
 
 **Wi-Fi links without readings.** [The panel](observation-continuity.md#wi-fi-transmit-power)
 keeps the IDs of links listed without a channel or transmit level. The
