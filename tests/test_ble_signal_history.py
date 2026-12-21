@@ -29,6 +29,52 @@ class SignalHistoryTests(unittest.TestCase):
         )
         return self.cache.signal_history(steady)
 
+    def test_signal_break_follows_new_readings_even_when_an_alias_is_reused(self):
+        def check(at, roster, signals):
+            records = [
+                SimpleNamespace(time=at - age, rssi=dbm, source=source)
+                for source, age, dbm in signals
+            ]
+            self.cache.record(
+                iter(records),
+                scanners=len(roster),
+                at=1000 + at,
+                steady=at,
+                scanner_inventory=[SimpleNamespace(source=s) for s in roster],
+            )
+            history = self.cache.signal_history(at)
+            for name in roster:
+                self.assertNotIn(name, repr(history))
+            return history[-1] if history else None
+
+        a, b, c = "private-first", "private-second", "private-new"
+        self.assertIsNone(check(100, [a, b], []))
+        first = check(110, [a, b], [(a, 1, -80), (b, 1, 0)])
+        self.assertNotIn("scanner_changed", first)
+        same = check(120, [b, a], [(a, 2, -81), (b, 14, -41), (b, 1, -127)])
+        self.assertNotIn("scanner_changed", same)
+        switched = check(130, [b, a], [(b, 1, -45)])
+        self.assertTrue(switched["scanner_changed"])
+        self.assertEqual(switched["median_dbm"], -45)
+        replaced = check(140, [a, c], [(c, 1, -55)])
+        self.assertTrue(replaced["scanner_changed"])
+        self.assertEqual(
+            set(replaced),
+            {"at", "count", "median_dbm", "strongest_dbm", "scanner_changed"},
+        )
+        self.assertTrue(
+            check(150, [a, c], [(c, 1, -55), (a, 1, -85)])["scanner_changed"]
+        )
+        self.assertNotIn(
+            "scanner_changed", check(160, [c, a], [(a, 1, -81), (c, 1, -53)])
+        )
+        self.assertEqual(check(170, [a, c], []), {"at": 1170})
+        self.assertNotIn("scanner_changed", check(180, [a, c], [(a, 1, -80)]))
+        unknown = check(190, [a, c], [(None, 1, -75)])
+        self.assertTrue(unknown["scanner_changed"])
+        self.assertNotIn("scanner_changed", check(200, [a, c], [(b, 1, -69)]))
+        self.assertTrue(check(210, [a, c], [(c, 1, -65)])["scanner_changed"])
+
     def test_newest_signal_matches_record_age_despite_ties_and_placeholders(self):
         scanners = [
             SimpleNamespace(source=name) for name in ("private-scanner", "other")

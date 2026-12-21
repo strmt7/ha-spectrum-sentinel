@@ -3095,8 +3095,8 @@
     { key: 'wifi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
     { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
   ];
-  const medianSignal = { key: 'median_dbm', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
-  const strongestSignal = { key: 'strongest_dbm', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
+  const medianSignal = { key: 'median_dbm', breakKey: 'scanner_changed', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
+  const strongestSignal = { key: 'strongest_dbm', breakKey: 'scanner_changed', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
 
   function bluetoothReading(fmt, row) {
     if (!row.count) return ['No new reading'];
@@ -3621,7 +3621,9 @@
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'),
         hasReading: row => row.count > 0,
-        describe: row => bluetoothReading(this.#fmt, row),
+        describe: row => row.scanner_changed === true
+          ? [...bluetoothReading(this.#fmt, row), 'Scanner coverage changed']
+          : bluetoothReading(this.#fmt, row),
       });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
@@ -6337,7 +6339,9 @@
       this.$('ble-history').hidden = !readings.length;
       note.hidden = !this.#evidenceViewer || !['fresh', 'waiting'].includes(this.#data.ble.state);
       note.textContent = note.hidden ? '' : readings.length
-        ? 'Higher values mean stronger signals. Gaps mean no new signal reading.' +
+        ? (readings.some(row => row.scanner_changed === true)
+            ? 'Signals can differ by scanner. Lines break when scanner coverage changes or a reading is missing.'
+            : 'Higher values mean stronger signals. Gaps mean no new signal reading.') +
           (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
         : 'Waiting for a new signal reading. A device can appear in the count without reporting signal strength.';
       if (!readings.length) return this.#signals.clear();

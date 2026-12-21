@@ -553,6 +553,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     return next('Bluetooth scanner capability summary missing or clipped');
   const label = root.querySelector('#ble-line-label');
   const output = root.querySelector('#ble-readout');
+  const signalPath = root.querySelector('#ble-signal .ble-typical')?.getAttribute('d');
+  if (signalPath?.match(/[ML]/g)?.join('') !== 'MML' ||
+      !root.querySelector('#ble-history-note').textContent.includes('scanner coverage changes'))
+    return next('Bluetooth chart joined readings from different scanners');
   if (label.textContent !== 'One report per reading' || !root.querySelector('#ble-peak-key').hidden ||
       root.querySelector('#ble-signal .ble-strongest') || !root.querySelector('#ble-signal .ble-typical') ||
       root.querySelectorAll('#ble-signal .trend-point').length !== 1 ||

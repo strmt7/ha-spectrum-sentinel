@@ -47,6 +47,21 @@ staleness and clock drift at and beyond 2 s. A selected record is neither
 a packet count nor evidence that a specific path heard every advertisement.
 Snapshots are checked for synthetic address, name and scanner leaks.
 
+A scanner in the same room as a beacon may receive a stronger signal
+than a scanner upstairs. To avoid drawing a jump between those readings, the median and
+strongest signal lines break when the set of scanners supplying new signal
+values changes. Both points remain selectable. The one-minute address
+count still uses the full set of recent discoveries.
+
+The comparison uses the [Home Assistant Bluetooth cache and current scanner
+list](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+in the existing pass. Only the previous interval's set of private scanner
+keys is needed. A reused display number cannot hide a new source. Reports
+without a matching scanner share one unknown entry, so a change between
+two unknown sources can go unseen. Gaining or losing attribution can also
+break the line. An empty interval already separates the points and resets
+the comparison. History exposes just the optional `scanner_changed` flag.
+
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |
 | Access-point cache | Each observer reports its own cached counts. The total counts reports and can include the same AP more than once. |

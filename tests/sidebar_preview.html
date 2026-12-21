@@ -219,6 +219,7 @@
           } : row) },
         ble_signal_history: [-54, -71, -78].map((level, i) => ({
           at: now - 20 + i * 10, count: 1, median_dbm: level, strongest_dbm: level,
+          ...(i === 1 ? { scanner_changed: true } : {}),
         })),
       });
     }

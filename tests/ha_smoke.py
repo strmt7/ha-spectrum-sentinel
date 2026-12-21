@@ -923,6 +923,27 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     for value in (*identifiers, address, rotated, "Synthetic beacon")
                 )
                 print("PASS: Bluetooth counts addresses once without exposing them")
+
+                # Replace the registered proxy between adjacent signal checks.
+                registrations.pop()()
+                replacement = BaseHaRemoteScanner(
+                    newcomer_id, newcomer_id, current_mode=BluetoothScanningMode.ACTIVE
+                )
+                registrations.append(manager.async_register_scanner(replacement))
+                advertise(replacement, -32)
+                advertise(replacement, -38, beacon_address=rotated)
+                runtime._read_bluetooth_cache()
+                handoff = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                point = handoff["ble_signal_history"][-1]
+                assert point["median_dbm"] == -35 and point["scanner_changed"], point
+                assert handoff["ble"]["count"] == 2
+                assert all(
+                    value not in json.dumps(handoff)
+                    for value in (*identifiers, newcomer_id, address, rotated)
+                )
+                print(
+                    "PASS: Bluetooth scanner handoff split signal history and preserved the address count"
+                )
     finally:
         while registrations:
             registrations.pop()()

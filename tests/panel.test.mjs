@@ -1372,6 +1372,28 @@ test('Bluetooth signal history shows only new RSSI, retains the cursor and break
   assert.equal(get('rf-body').hidden, true);
 });
 
+test('Bluetooth keeps adjacent signals separate when scanner coverage changes', async t => {
+  const snapshot = { ...empty, ble: live.ble, ble_signal_history: [
+    { at: empty.at - 20, count: 2, median_dbm: -70, strongest_dbm: -61 },
+    { at: empty.at - 10, count: 2, median_dbm: -65, strongest_dbm: -51, scanner_changed: true },
+    { at: empty.at, count: 2, median_dbm: -64, strongest_dbm: -50 },
+  ] };
+  const { dom, root } = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  for (const cls of ['ble-typical', 'ble-strongest']) {
+    const path = root.querySelector('#ble-signal .' + cls).getAttribute('d');
+    assert.deepEqual(path.match(/[ML]/g), ['M', 'M', 'L']);
+  }
+  assert.equal(root.querySelectorAll('#ble-signal circle[r="3"]').length, 2);
+  assert.match(root.getElementById('ble-history-note').textContent, /scanner coverage changes/);
+  const control = root.getElementById('ble-cursor');
+  control.value = '1';
+  control.dispatchEvent(new dom.window.Event('input'));
+  const detail = root.getElementById('ble-readout').textContent;
+  assert.match(detail, /-65.*-51.*Scanner coverage changed/);
+  assert.equal(control.getAttribute('aria-valuetext'), detail);
+});
+
 test('Bluetooth jumps to the last usable signal without treating an empty check as a reading', async t => {
   const { advance } = controlTimers(t);
   const point = (offset, level) => ({ at: empty.at + offset, count: 1, median_dbm: level, strongest_dbm: level });

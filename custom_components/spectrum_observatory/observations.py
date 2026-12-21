@@ -699,6 +699,7 @@ class _Scanner:
     slot: int
     after: float | None
     status: _ScannerStatus
+    fingerprint: bytes
 
 
 def valid_cached_tx(value):
@@ -782,7 +783,15 @@ def _expiry_schedule(groups):
 
 
 def _summarize_bluetooth(
-    infos, scanners, now, registered, *, after=None, boundary=None, groups=None
+    infos,
+    scanners,
+    now,
+    registered,
+    *,
+    after=None,
+    boundary=None,
+    groups=None,
+    interval_sources=None,
 ):
     if not scanners:
         return _ble_reading("no_scanner", 0), {}, False, []
@@ -814,21 +823,30 @@ def _summarize_bluetooth(
                 groups.setdefault(seen, []).append(signal)
             else:
                 groups[None].append(signal)
-        if signal is not None:
-            values.append(rssi)
-            if after is not None and seen > after:
-                interval.append(rssi)
+        scanner = None
         if registered:
             source = getattr(info, "source", None)
             if type(source) is not str or not source:
                 incomplete = True
-                continue
-            scanner = registered.get(source)
-            if scanner is not None and (scanner.after is None or seen > scanner.after):
-                if source in latest:
-                    latest[source].include(seen, signal, info)
-                else:
-                    latest[source] = _Selection(seen, signal, _cached_tx(info))
+            else:
+                scanner = registered.get(source)
+                if (
+                    scanner is not None
+                    and scanner.after is not None
+                    and seen <= scanner.after
+                ):
+                    scanner = None
+                if scanner is not None:
+                    if source in latest:
+                        latest[source].include(seen, signal, info)
+                    else:
+                        latest[source] = _Selection(seen, signal, _cached_tx(info))
+        if signal is not None:
+            values.append(rssi)
+            if after is not None and seen > after:
+                interval.append(rssi)
+                if interval_sources is not None:
+                    interval_sources.add(scanner.fingerprint if scanner else None)
     return (
         _ble_reading("fresh" if count else "waiting", scanners, count, values),
         latest,
@@ -900,6 +918,7 @@ class BluetoothCache:
         self._expiries: list[_Expiry] = []
         self._through: float | None = None
         self._history = deque(maxlen=BLE_HISTORY_ROWS)
+        self._signal_sources = None
         self._roster_checked: float | None = None
         self._aliases: dict[bytes, tuple[int, float | None]] = {}
         self._scanners: list[tuple[_Scanner, _Selection | None]] = []
@@ -976,7 +995,7 @@ class BluetoothCache:
                     continue
                 aliases[key] = (slot, self._roster_checked)
             slot, after = aliases[key]
-            registered[source] = _Scanner(slot, after, status)
+            registered[source] = _Scanner(slot, after, status, key)
         self._aliases = aliases
         if partial:
             return registered, "partial"
@@ -1019,6 +1038,7 @@ class BluetoothCache:
             except _SCANNER_ERRORS:
                 scanner_state = "unavailable"
         groups = {None: []}
+        sources = set()
         report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
             infos,
             scanners,
@@ -1027,6 +1047,7 @@ class BluetoothCache:
             after=self._through,
             boundary=boundary,
             groups=groups,
+            interval_sources=sources,
         )
         self._expiries = _expiry_schedule(groups) if report["state"] == "fresh" else []
         if (
@@ -1037,7 +1058,7 @@ class BluetoothCache:
             report["window_reset"] = True
             if report["state"] == "waiting":
                 report["count"] = None
-        self._record_interval(report["state"], at, steady, interval)
+        self._record_interval(report["state"], at, steady, interval, sources)
         self._scanners = sorted(
             ((row, latest.get(source)) for source, row in registered.items()),
             key=lambda item: item[0].slot,
@@ -1046,10 +1067,11 @@ class BluetoothCache:
         self._report = {**report, "measured_at": at}
         self._checked = steady
 
-    def _record_interval(self, state, at, steady, values):
+    def _record_interval(self, state, at, steady, values, sources=None):
         """Store one anonymous point or an explicit gap between complete checks."""
         previous = self._checked
         previous_state = self._report["state"]
+        previous_sources, self._signal_sources = self._signal_sources, None
         # Never lower the exclusion boundary, even during a clock discontinuity.
         if self._through is None or steady > self._through:
             self._through = steady
@@ -1068,6 +1090,14 @@ class BluetoothCache:
         point = {"at": at}
         if values and elapsed <= BLE_INTERVAL_MAX_S and previous_state in _COMPLETE_BLE:
             point.update(count=len(values), **_signal_stats(values))
+            # Compare only adjacent signal points. Slots can be reused after removal.
+            if (
+                self._history
+                and previous_sources is not None
+                and previous_sources != sources
+            ):
+                point["scanner_changed"] = True
+            self._signal_sources = sources
         self._history.append((steady, point))
 
     def signal_history(self, steady):
