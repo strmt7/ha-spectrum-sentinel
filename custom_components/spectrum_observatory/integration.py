@@ -50,14 +50,6 @@ PANEL_MODULE_URL = f"{DOMAIN}_panel_module_url"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 TELEMETRY_REQUESTS_PER_SECOND = 8
 RECENT_RISES = 24
-_BLE_READ_ERRORS = (
-    AttributeError,
-    KeyError,
-    OSError,
-    RuntimeError,
-    TypeError,
-    ValueError,
-)
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -396,25 +388,28 @@ class Runtime:
             count = self.bluetooth.async_scanner_count(self.hass, connectable=False)
             if type(count) is not int or count < 0:
                 raise ValueError("Invalid Bluetooth scanner count")
-            inventory = scanner_state = None
-            list_scanners = getattr(self.bluetooth, "async_current_scanners", None)
-            if count and callable(list_scanners):
-                try:
-                    inventory = list_scanners(self.hass)
-                except _BLE_READ_ERRORS:
-                    scanner_state = "unavailable"
-            self.ble.record(
-                infos,
-                scanners=count,
-                at=time.time(),
-                steady=time.monotonic(),
-                scanner_inventory=inventory,
-                scanner_state=scanner_state,
-            )
-        except _BLE_READ_ERRORS:
-            # The cache may disappear during startup or removal. Keep Wi-Fi
-            # and RF monitoring independent of a successful Bluetooth check.
+        except Exception:
+            # Bluetooth backends can raise provider-specific errors on removal.
+            # Do not log addresses or mask errors in our own cache processing.
             self.ble.unavailable(time.time(), time.monotonic())
+            return
+
+        inventory = scanner_state = None
+        if count:
+            try:
+                list_scanners = getattr(self.bluetooth, "async_current_scanners", None)
+                if callable(list_scanners):
+                    inventory = list_scanners(self.hass)
+            except Exception:
+                scanner_state = "unavailable"
+        self.ble.record(
+            infos,
+            scanners=count,
+            at=time.time(),
+            steady=time.monotonic(),
+            scanner_inventory=inventory,
+            scanner_state=scanner_state,
+        )
 
     def _wifi_deadline(self, epoch):
         if self.wifi_checked is None or self.wifi_epoch != epoch:

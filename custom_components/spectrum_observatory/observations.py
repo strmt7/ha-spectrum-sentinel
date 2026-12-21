@@ -998,11 +998,30 @@ def valid_cached_tx(value):
     return type(value) is int and -127 < value < 127
 
 
-def _cached_tx(info):
+class _BluetoothReadError(Exception):
+    """A provider interrupted a required read. Never include private data."""
+
+
+def _provider_records(records):
+    """Translate only iterator errors. Keep the existing lazy read limits."""
     try:
-        value = getattr(info, "tx_power", None)
-    except _SCANNER_ERRORS:
+        # Do not forward close() to a provider-owned stream at the limit.
+        for record in records:
+            yield record
+    except Exception:
+        raise _BluetoothReadError from None
+
+
+def _optional_ble_field(record, name, default=None):
+    """A third-party property may raise its own exception during removal."""
+    try:
+        return getattr(record, name, default)
+    except Exception:
         return None
+
+
+def _cached_tx(info):
+    value = _optional_ble_field(info, "tx_power")
     return value if valid_cached_tx(value) else None
 
 
@@ -1093,11 +1112,15 @@ def _summarize_bluetooth(
     interval = []
     latest = {}
     incomplete = False
-    for index, info in enumerate(infos):
+    for index, info in enumerate(_provider_records(infos)):
         if index >= MAX_BLE_RECORDS:
             # Keep positive evidence already seen, not a truncated total or RSSI.
             return _ble_reading("partial", scanners), latest, True, []
-        seen = getattr(info, "time", None)
+        try:
+            seen = getattr(info, "time", None)
+        except Exception:
+            # Without a timestamp the discovery cannot be aged safely.
+            raise _BluetoothReadError from None
         if not (
             isinstance(seen, (int, float))
             and not isinstance(seen, bool)
@@ -1106,10 +1129,7 @@ def _summarize_bluetooth(
         ):
             continue
         # A selected discovery can outlive the backend that supplied its RSSI.
-        try:
-            rssi = getattr(info, "rssi", None)
-        except _SCANNER_ERRORS:
-            rssi = None
+        rssi = _optional_ble_field(info, "rssi")
         if rssi is not None and not (
             isinstance(rssi, (int, float))
             and not isinstance(rssi, bool)
@@ -1164,25 +1184,15 @@ def _summarize_bluetooth(
 
 def bluetooth_summary(infos, scanners, now):
     """Summarize fresh HA discovery records, without returning names or addresses."""
-    return _summarize_bluetooth(infos, scanners, now, {})[0]
-
-
-_SCANNER_ERRORS = (
-    AttributeError,
-    KeyError,
-    OSError,
-    RuntimeError,
-    TypeError,
-    ValueError,
-)
+    try:
+        return _summarize_bluetooth(infos, scanners, now, {})[0]
+    except _BluetoothReadError:
+        return _ble_reading("unavailable", None)
 
 
 def _scanner_source(record):
     """Read the optional source once, even if a backend is unloading."""
-    try:
-        source = getattr(record, "source", None)
-    except _SCANNER_ERRORS:
-        return None
+    source = _optional_ble_field(record, "source")
     if type(source) is str and 1 <= len(source) <= 128 and source.isprintable():
         return source
     return None
@@ -1190,21 +1200,15 @@ def _scanner_source(record):
 
 def _scanner_field(scanner, field, allowed, *, nested=None):
     """Optional metadata can disappear independently during a roster change."""
-    try:
-        value = getattr(scanner, field, None)
-        if nested:
-            value = getattr(value, nested, None)
-        token = getattr(value, "value", value)
-        return token if type(token) is str and token in allowed else None
-    except _SCANNER_ERRORS:
-        return None
+    value = _optional_ble_field(scanner, field)
+    if nested:
+        value = _optional_ble_field(value, nested)
+    token = _optional_ble_field(value, "value", value)
+    return token if type(token) is str and token in allowed else None
 
 
 def _scanner_flag(scanner, field):
-    try:
-        value = getattr(scanner, field, None)
-    except _SCANNER_ERRORS:
-        return None
+    value = _optional_ble_field(scanner, field)
     return value if type(value) is bool else None
 
 
@@ -1243,10 +1247,7 @@ def _scan_state(scanner):
     scanning = _scanner_flag(scanner, "scanning")
     if scanning is None:
         return None
-    try:
-        pauses = getattr(scanner, "connecting_count", None)
-    except _SCANNER_ERRORS:
-        pauses = None
+    pauses = _optional_ble_field(scanner, "connecting_count")
     if type(pauses) is int and pauses > 0:
         return None if scanning else "connecting"
     return "scanning" if scanning else "not_scanning"
@@ -1311,7 +1312,7 @@ class BluetoothCache:
         statuses = {}
         seen = set()
         partial = False
-        for index, scanner in enumerate(inventory):
+        for index, scanner in enumerate(_provider_records(inventory)):
             if index >= limit:
                 partial = True
                 break
@@ -1417,21 +1418,25 @@ class BluetoothCache:
                 registered, scanner_state, group = self._inventory(
                     scanner_inventory, scanners, steady
                 )
-            except _SCANNER_ERRORS:
+            except _BluetoothReadError:
                 scanner_state = "unavailable"
         groups = {None: []}
         sources = set()
-        report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
-            infos,
-            scanners,
-            steady,
-            registered,
-            after=self._through,
-            boundary=boundary,
-            groups=groups,
-            interval_sources=sources,
-            roster_incomplete=scanner_state is not None,
-        )
+        try:
+            report, latest, self._incomplete_selection, interval = _summarize_bluetooth(
+                infos,
+                scanners,
+                steady,
+                registered,
+                after=self._through,
+                boundary=boundary,
+                groups=groups,
+                interval_sources=sources,
+                roster_incomplete=scanner_state is not None,
+            )
+        except _BluetoothReadError:
+            self.unavailable(at, steady)
+            return
         self._expiries = _expiry_schedule(groups) if report["state"] == "fresh" else []
         if (
             boundary is not None

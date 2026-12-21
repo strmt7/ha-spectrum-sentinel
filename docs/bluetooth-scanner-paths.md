@@ -54,6 +54,18 @@ the list length. In that case the panel omits the coverage count.
 Larger lists and streams keep the 16-scanner limit with one extra item
 to detect truncation. Missing optional fields affect only that scanner.
 
+If an adapter stops reporting signal strength, the device still counts.
+If Home Assistant can't list the scanners, you can still see the overall
+advertiser count. If the scanner count or the discovery cache fails,
+the sensor becomes unavailable and its history in the panel resets.
+That includes a cache read that stops with an error halfway through.
+The panel never shows a partial count from that failed read.
+
+The integration checks again on the next scheduled poll. It doesn't
+store the provider's error message or delay other radios with retries.
+[Task cancellation](https://docs.python.org/3/library/asyncio-exceptions.html#asyncio.CancelledError)
+still stops the poll.
+
 The poll processes up to 2,048 cached records and checks for one more.
 These limits apply to the integration's work. Home Assistant builds its
 own list. The integration never walks individual scanner device caches or

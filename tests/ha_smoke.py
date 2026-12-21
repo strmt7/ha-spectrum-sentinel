@@ -541,6 +541,62 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             "PASS: missing Bluetooth RSSI preserved the address sensor without drawing a signal"
         )
         fixture.rssi = -63
+
+        class AdapterOffline(Exception):
+            pass
+
+        class UnloadingScanner:
+            source = origin
+            connectable = False
+
+            @property
+            def scanning(self):
+                raise AdapterOffline(origin)
+
+        fixture.source = origin
+        fake.async_current_scanners = lambda home: [UnloadingScanner()]
+        await refresh()
+        degraded = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        [scanner] = [
+            row
+            for row in degraded["receiver_paths"]["rows"]
+            if row["kind"] == "ble_scanner"
+        ]
+        assert scanner["selected_dbm"] == -63 and scanner["connectable"] is False
+        assert "scan_state" not in scanner and origin not in json.dumps(degraded)
+        assert hass.states.get(sensor).state == "1"
+        for method in (
+            "async_current_scanners",
+            "async_discovered_service_info",
+            "async_scanner_count",
+        ):
+            prior_wifi = runtime.wifi
+            with patch.object(fake, method, side_effect=AdapterOffline(origin)) as read:
+                await refresh()
+                failed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                read.assert_called_once()
+            assert runtime.wifi is not prior_wifi and origin not in json.dumps(failed)
+            if method == "async_current_scanners":
+                assert failed["ble"]["count"] == 1
+                assert hass.states.get(sensor).state == "1"
+                [status] = [
+                    row
+                    for row in failed["receiver_paths"]["rows"]
+                    if row["kind"] == "ble_scanner"
+                ]
+                assert status["state"] == "unavailable"
+            else:
+                assert failed["ble"]["state"] == "unavailable"
+                assert (
+                    failed["ble"]["count"] is None and not failed["ble_signal_history"]
+                )
+                assert hass.states.get(sensor).state == "unavailable"
+            fixture.time = time.monotonic()
+            await refresh()
+            assert hass.states.get(sensor).state == "1"
+        print(
+            "PASS: Bluetooth provider failures preserved Wi-Fi refresh and recovered the advertiser sensor"
+        )
     runtime.ble.clear()
     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()

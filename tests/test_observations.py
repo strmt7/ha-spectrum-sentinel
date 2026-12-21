@@ -1,5 +1,6 @@
 """Fixture tests of read-only Wi-Fi and BLE observation adapters."""
 
+import asyncio
 import json
 import unittest
 from types import SimpleNamespace
@@ -619,6 +620,167 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertEqual([row["state"] for row in rows], ["no_selected", "partial"])
         self.assertEqual(rows[0]["mode"], "auto")
         self.assertNotIn("selected_age_s", repr(rows))
+
+    def test_custom_provider_failures_are_local_to_each_optional_field(self):
+        class Offline(Exception):
+            pass
+
+        def failed(_):
+            raise Offline("private proxy address")
+
+        class Device:
+            source = "usb"
+            current_mode = "active"
+            requested_mode = property(failed)
+            details = SimpleNamespace(scanner_type="usb")
+            connectable = property(failed)
+            scanning = property(failed)
+
+        class Advertisement:
+            source = "usb"
+            time = 99
+            rssi = property(failed)
+            tx_power = property(failed)
+
+        class Proxy:
+            source = "proxy"
+            details = property(failed)
+            current_mode = property(failed)
+            connectable = True
+            scanning = True
+            connecting_count = property(failed)
+
+            def get_allocations(self):
+                return SimpleNamespace(slots=3, free=1)
+
+        cache = BluetoothCache(enabled=True)
+        cache.record(
+            [
+                Advertisement(),
+                SimpleNamespace(source="proxy", time=98, rssi=-50, tx_power=0),
+            ],
+            scanners=2,
+            at=1000,
+            steady=100,
+            scanner_inventory=[Device(), Proxy()],
+        )
+        report = cache.snapshot(100)
+        self.assertEqual((report["count"], report["signal_count"]), (2, 1))
+        first, second = cache.scanner_paths(100)
+        self.assertEqual(
+            (first["state"], first["mode"], first["scanner_type"]),
+            ("reported", "active", "usb"),
+        )
+        self.assertTrue(
+            {
+                "requested_mode",
+                "connectable",
+                "scan_state",
+                "selected_dbm",
+                "cached_tx_dbm",
+            }.isdisjoint(first)
+        )
+        self.assertEqual((second["scan_state"], second["free_slots"]), ("scanning", 1))
+        self.assertEqual((second["selected_dbm"], second["cached_tx_dbm"]), (-50, 0))
+        self.assertTrue({"mode", "scanner_type"}.isdisjoint(second))
+        self.assertNotIn("private", repr((report, first, second)))
+
+    def test_unreadable_source_and_failed_iterators_preserve_only_proven_data(self):
+        class Offline(Exception):
+            pass
+
+        class Lost:
+            time, rssi = 99, -62
+
+            @property
+            def source(self):
+                raise Offline("private scanner")
+
+        class BadTime:
+            @property
+            def time(self):
+                raise Offline("private timestamp")
+
+        def disconnected(first):
+            yield first
+            raise Offline("private device")
+
+        cache = BluetoothCache(enabled=True)
+        device = SimpleNamespace(source="a")
+        valid = SimpleNamespace(source="a", time=99, rssi=-55)
+
+        def record(readings, roster):
+            cache.record(
+                readings, scanners=2, at=1000, steady=100, scanner_inventory=roster
+            )
+            return cache.snapshot(100), cache.scanner_paths(100)
+
+        report, paths = record([valid, Lost()], [device, Lost()])
+        self.assertEqual(report["count"], 2)
+        self.assertEqual([row["state"] for row in paths], ["reported", "partial"])
+        self.assertNotIn("selected_dbm", paths[0])
+        report, paths = record([valid], disconnected(device))
+        self.assertEqual(report["count"], 1)
+        self.assertEqual([row["state"] for row in paths], ["unavailable"])
+        for readings in (disconnected(valid), [valid, BadTime()]):
+            report, paths = record(readings, [device])
+            self.assertEqual(report["state"], "unavailable")
+            self.assertIsNone(report["count"])
+            self.assertEqual([row["state"] for row in paths], ["unavailable"])
+            self.assertEqual(cache.signal_history(100), [])
+        report, paths = record([valid], [device, SimpleNamespace(source="b")])
+        self.assertEqual(report["count"], 1)
+        self.assertEqual([row["state"] for row in paths], ["reported", "no_selected"])
+
+    def test_provider_read_limits_leave_borrowed_streams_open(self):
+        def stream():
+            for i in range(5):
+                yield SimpleNamespace(time=99, rssi=-61, source=str(i))
+
+        records, inventory = stream(), stream()
+        cache = BluetoothCache(enabled=True)
+        with (
+            patch.object(observations, "MAX_BLE_RECORDS", 2),
+            patch.object(observations, "MAX_BLE_SCANNERS", 2),
+        ):
+            cache.record(
+                records, scanners=5, at=1000, steady=100, scanner_inventory=inventory
+            )
+        self.assertEqual(cache.snapshot(100)["state"], "partial")
+        self.assertEqual(next(records).source, "3")
+        self.assertEqual(next(inventory).source, "3")
+
+    def test_bluetooth_provider_guards_preserve_cancellation_and_internal_errors(self):
+        class Cancelled:
+            @property
+            def source(self):
+                raise asyncio.CancelledError
+
+        def cancelled():
+            yield SimpleNamespace(time=99, rssi=-61)
+            raise asyncio.CancelledError
+
+        cache = BluetoothCache(enabled=True)
+        for readings, roster in (
+            ([], [Cancelled()]),
+            (cancelled(), []),
+            ([], cancelled()),
+        ):
+            with self.assertRaises(asyncio.CancelledError):
+                cache.record(
+                    readings, scanners=1, at=1000, steady=100, scanner_inventory=roster
+                )
+        with patch.object(
+            observations, "_scanner_status", side_effect=RuntimeError("internal")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "internal"):
+                cache.record(
+                    [],
+                    scanners=1,
+                    at=1000,
+                    steady=100,
+                    scanner_inventory=[SimpleNamespace(source="a")],
+                )
 
     def test_optional_scanner_metadata_failure_is_local(self):
         class Scanner:

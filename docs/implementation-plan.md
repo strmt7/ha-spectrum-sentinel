@@ -1458,6 +1458,12 @@ activity flag. At 320 CSS pixels the **Scanners reporting** section puts
 each count beside its action. The accessible name spells out how many
 scanners supplied the reading.
 
+The isolated Core test `check_bluetooth_paths` simulates an adapter
+going offline during a poll. It checks that Wi-Fi still updates, that
+a failed scanner list leaves the advertiser count available and that
+the sensor recovers after a failed cache read. Unit tests cover
+interrupted streams, individual properties and task cancellation.
+
 The Bluetooth chart draws a single line when every measured check has
 the same median and strongest signal. A gap stays empty. The selected
 check keeps its timestamp as the chart switches between one and two lines.
