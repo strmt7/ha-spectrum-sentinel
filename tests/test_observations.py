@@ -646,6 +646,8 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             b["puncturing"], [{"link": 14, "center_mhz": 6105, "bitmap": 12}]
         )
+        self.assertEqual(a["channel_centers"], [{"centers_mhz": [5210, 5775]}])
+        self.assertNotIn("channel_centers", b)
         self.assertEqual(c["operating_channels"], [{"frequency_mhz": 915}])
         self.assertNotIn("operating_channels", d)
         self.assertEqual(a["tx_levels"], [{"mbm": -125}])

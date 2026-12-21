@@ -389,6 +389,21 @@ centered at 5210 MHz. A width of 80 + 80 MHz means two separate segments.
 These settings do not measure how busy the channel is. The saved results
 and operating-channel survey are separate reads and can differ.
 
+For widths from 40 to 320 MHz, the panel shows the channel's frequency
+range when the driver supplies its center. For 80 + 80 MHz, it lists the
+block containing the control frequency first. For example, with control
+at 5745 MHz and centers at 5775 and 5210 MHz, the two ranges are
+5735–5815 MHz and 5170–5250 MHz. The gap belongs to neither block.
+
+The optional interface list `channel_centers` uses the same link IDs as
+`operating_channels`. Each entry has a `centers_mhz` array with one integer
+for 40, 80, 160 or 320 MHz, or two for 80 + 80 MHz. Linux [reports both
+centers](https://github.com/torvalds/linux/blob/v6.17/include/uapi/linux/nl80211.h#L1651-L1655).
+The parser checks [control placement](https://github.com/torvalds/linux/blob/v6.17/net/wireless/chan.c#L389-L453)
+and rejects touching or overlapping blocks. A link with a `puncturing`
+entry already carries its center and must omit the `channel_centers` entry.
+Both lists are optional so older reports keep their original detail.
+
 When a radio disables part of a wide channel, the striped blocks show
 which 20 MHz segments it skips, from low to high frequency. The text
 below gives the same ranges. The width still describes the full channel.

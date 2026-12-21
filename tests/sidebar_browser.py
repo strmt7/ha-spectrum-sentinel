@@ -3291,6 +3291,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !rows[0].textContent.includes('5,180 MHz') || !rows[0].textContent.includes('80 + 80 MHz') ||
       !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
     return done('Control frequencies or widths misaligned with Wi-Fi links');
+  if (!rows[0].textContent.includes('5,170–5,250 MHz5,735–5,815 MHz') ||
+      !rows[1].textContent.includes('5,945–6,265 MHz') ||
+      rows[1].textContent.includes('5,735–5,815 MHz')) return done('Wrong Wi-Fi block boundaries');
   const strip = rows[1].querySelector('.channel-segments');
   if (!strip || !fits(strip) || strip.children.length !== 16 ||
       [...strip.children].map(el => el.className ? 1 : 0).join('') !== '0011000000000000' ||

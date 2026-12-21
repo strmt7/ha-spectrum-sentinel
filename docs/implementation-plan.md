@@ -650,6 +650,11 @@ also catches duplicate identifiers outside the four-adapter limit. Isolated
 Core tests check that the affected adapter starts over while other readings
 continue. No additional device request is needed.
 
+**Wi-Fi frequency ranges.** [Channel settings](observation-continuity.md#wi-fi-operating-channels)
+show both parts of an 80 + 80 MHz channel in control-first order. The
+native, iw, relay, Core and phone fixtures cover block boundaries and
+mixed link settings. Physical split-channel testing remains open.
+
 **Disabled Wi-Fi segments.** The [channel view](observation-continuity.md#wi-fi-operating-channels)
 marks each disabled 20 MHz segment and lists its frequency range. The
 parser uses the same interface listing for local and relayed radios.

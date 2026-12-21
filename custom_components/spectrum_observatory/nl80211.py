@@ -104,6 +104,7 @@ class LinkSetting(NamedTuple):
     frequency: int | float | None
     width: int | str | None
     puncturing: tuple[int, int] | None = None
+    centers: tuple[int, ...] = ()
 
 
 class SurveyCounters(NamedTuple):
@@ -648,25 +649,38 @@ _PUNCTURES = {
 }
 
 
+def channel_centers(frequency, width, centers):
+    """Preserve the control block first, regardless of frequency order."""
+    split = width == "80+80"
+    if (
+        frequency is None
+        or width not in (40, 80, 160, 320, "80+80")
+        or len(centers) != (2 if split else 1)
+    ):
+        return ()
+    span = 80 if split else width
+    edge = span // 2 - 10
+    if any(type(c) is not int or not 100 + edge <= c <= 100000 - edge for c in centers):
+        return ()
+    offset = frequency - (centers[0] - edge)
+    if not 0 <= offset < span or offset % 20:
+        return ()
+    if split and abs(centers[1] - centers[0]) <= 80:
+        return ()
+    return tuple(centers)
+
+
 def channel_puncturing(frequency, width, center, bitmap):
     """Match the control channel to an enabled segment of a contiguous channel."""
     if (
-        type(center) is not int
-        or type(bitmap) is not int
+        type(bitmap) is not int
         or width not in _PUNCTURES
         or bitmap not in _PUNCTURES[width]
-        or frequency is None
+        or not channel_centers(frequency, width, (center,))
     ):
         return None
-    low = center - width // 2 + 10
-    offset = frequency - low
-    if (
-        low < 100
-        or low + width - 20 > 100000
-        or not 0 <= offset < width
-        or offset % 20
-        or bitmap & (1 << int(offset // 20))
-    ):
+    primary = int((frequency - center + width // 2 - 10) // 20)
+    if bitmap & (1 << primary):
         return None
     return center, bitmap
 
@@ -685,19 +699,20 @@ def _link_setting(index, fields):
         if frequency and code is not None and code < len(CHANNEL_WIDTHS)
         else None
     )
+    centers = (_scalar(info, CENTER_FREQ1, _U32),)
+    if CENTER_FREQ2 in info:
+        centers += (_scalar(info, CENTER_FREQ2, _U32),)
     return LinkSetting(
         index,
         power if valid_tx_level(power) else None,
         frequency,
         width,
         channel_puncturing(
-            frequency,
-            width,
-            _scalar(info, CENTER_FREQ1, _U32),
-            _scalar(info, PUNCT_BITMAP, _U32),
+            frequency, width, centers[0], _scalar(info, PUNCT_BITMAP, _U32)
         )
-        if CENTER_FREQ2 not in info
+        if len(centers) == 1
         else None,
+        channel_centers(frequency, width, centers),
     )
 
 

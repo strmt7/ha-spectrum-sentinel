@@ -3491,8 +3491,12 @@ async def run(config_dir):
                     remote["interfaces"][0]["puncturing"] = [
                         {"link": 14, "center_mhz": 6105, "bitmap": 12}
                     ]
+                    remote["interfaces"][0]["channel_centers"] = [
+                        {"link": 0, "centers_mhz": [5210, 5775]}
+                    ]
                     remote["interfaces"][0]["operating_channels"] = [
-                        {"link": 14, "frequency_mhz": 5955, "width_mhz": 320}
+                        {"link": 0, "frequency_mhz": 5180, "width_mhz": "80+80"},
+                        {"link": 14, "frequency_mhz": 5955, "width_mhz": 320},
                     ]
                     remote["cache_since"] = remote["measured_at"]
                     async with client.post(
@@ -3518,6 +3522,10 @@ async def run(config_dir):
                         "PASS: managed link coverage stayed separate from cache coverage"
                     )
                     idle, warming, reporting = remote_snapshot["interfaces"]
+                    assert (
+                        idle["channel_centers"]
+                        == remote["interfaces"][0]["channel_centers"]
+                    )
                     assert idle["puncturing"] == remote["interfaces"][0]["puncturing"]
                     assert idle["tx_levels"] == remote["interfaces"][0]["tx_levels"]
                     assert (

@@ -2804,6 +2804,20 @@ test('Wi-Fi settings pair sparse links by ID and keep control frequency separate
     'Link 14 · 17.75 dBmControl frequency 5,180 MHzWidth 80 + 80 MHz']);
   assert.match(get('wifi-frequency').textContent, /2,412 MHz/);
   assert.doesNotMatch(get('wifi-tx-note').textContent, /whole MHz/);
+  const blocks = {link: 14, centers_mhz: [5210, 5775]};
+  iface.channel_centers = [blocks];
+  await refresh();
+  assert.match(rows()[2], /5,170–5,250 MHz5,735–5,815 MHz$/);
+  for (const centers_mhz of [[5210], [5210, 5290], [5210, 5230], [5775, 5210], [5210, null]]) {
+    iface.channel_centers = [{link: 14, centers_mhz}];
+    await refresh();
+    assert.match(rows()[2], /Width 80 \+ 80 MHz$/);
+  }
+  iface.operating_channels = [{...b, frequency_mhz: 5745}, a];
+  iface.channel_centers = [{link: 14, centers_mhz: [5775, 5210]}];
+  await refresh();
+  assert.match(rows()[2], /5,735–5,815 MHz5,170–5,250 MHz$/);
+  delete iface.channel_centers;
   iface.operating_channels = [{...b, width_mhz: 80}, a];
   const layout = {link: 14, center_mhz: 5210, bitmap: 8};
   iface.puncturing = [layout];

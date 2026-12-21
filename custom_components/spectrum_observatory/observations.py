@@ -345,6 +345,7 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
     levels = [(s.link, s.mbm) for s in settings if s.mbm is not None]
     if levels:
         result["tx_levels"] = tx_rows(levels)
+    centers = []
     punctures = []
     operating = []
     for setting in settings:
@@ -362,6 +363,13 @@ def _interface_result(name, state, channels, survey, issue, settings=()):
             if setting.link is not None:
                 layout["link"] = setting.link
             punctures.append(layout)
+        elif setting.centers:
+            block = {"centers_mhz": list(setting.centers)}
+            if setting.link is not None:
+                block["link"] = setting.link
+            centers.append(block)
+    if centers:
+        result["channel_centers"] = centers
     if punctures:
         result["puncturing"] = punctures
     if operating:
@@ -530,16 +538,21 @@ def _iw_setting(link, fields):
             if candidate in nl80211.CHANNEL_WIDTHS:
                 width = candidate
     layout = None
+    centers = ()
     if width and (
         suffix := re.fullmatch(
-            r", center1: ([0-9]{1,6}) MHz, punctured: 0x([0-9a-f]{1,4})",
+            r", center1: ([0-9]{1,6}) MHz(?:, center2: ([0-9]{1,6}) MHz)?"
+            r"(?:, punctured: ([^,]*))?",
             channel[match.end() + label.end() :],
         )
     ):
-        layout = nl80211.channel_puncturing(
-            frequency, width, int(suffix[1]), int(suffix[2], 16)
-        )
-    return nl80211.LinkSetting(link, power, frequency, width, layout)
+        values = tuple(int(value) for value in suffix.groups()[:2] if value)
+        centers = nl80211.channel_centers(frequency, width, values)
+        if len(centers) == 1 and re.fullmatch(r"0x[0-9a-f]{1,4}", suffix[3] or ""):
+            layout = nl80211.channel_puncturing(
+                frequency, width, centers[0], int(suffix[3], 16)
+            )
+    return nl80211.LinkSetting(link, power, frequency, width, layout, centers)
 
 
 def _iw_settings(lines):

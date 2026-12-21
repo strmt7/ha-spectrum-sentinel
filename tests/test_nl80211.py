@@ -730,6 +730,24 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    def test_channel_centers_follow_control_block_and_ignore_ambiguous_values(self):
+        for width in (40, 80, 160, 320):
+            for i in range(width // 20):
+                f = 6105 - width // 2 + 10 + i * 20
+                self.assertEqual(nl80211.channel_centers(f, width, [6105]), (6105,))
+                self.assertFalse(nl80211.channel_centers(f + 0.001, width, [6105]))
+        base = number(38, 5745) + number(159, 4) + number(160, 5775)
+        for extra, expected in (
+            (number(161, 5210), (5775, 5210)),
+            (b"", ()),
+            (number(161, 5210) * 2, ()),
+            (number(161, 5695), ()),
+            (number(161, 5210) + number(160, 5775), ()),
+        ):
+            setting = nl80211._link_setting(None, nl80211._attr_items(base + extra))
+            self.assertEqual(setting.centers, expected)
+            self.assertEqual(setting.width, "80+80")
+
     def test_puncturing_requires_a_valid_pattern_and_an_enabled_primary(self):
         for code, width, mask in ((3, 80, 8), (5, 160, 192), (13, 320, 0xC000)):
             center = 5955 + width // 2 - 10
@@ -805,6 +823,17 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 reading = await observations._read_native_cache({})
                 [row] = reading["interfaces"]
                 self.assertEqual(row.get("operating_channels"), expected)
+                if fields == mlo:
+                    self.assertEqual(
+                        row["channel_centers"],
+                        [{"link": 14, "centers_mhz": [5210, 5775]}],
+                    )
+                elif expected == [split]:
+                    self.assertEqual(
+                        row["channel_centers"], [{"centers_mhz": [5210, 5775]}]
+                    )
+                else:
+                    self.assertNotIn("channel_centers", row)
                 self.assertEqual(row.get("tx_levels"), power)
                 self.assertEqual(row["survey"][0]["frequency_mhz"], 2412)
                 self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
@@ -1256,13 +1285,15 @@ class RelayTests(unittest.TestCase):
     def test_operating_channels_accept_sparse_links_and_reject_mixed_scopes(self):
         feed = RemoteWifiFeed()
 
-        def send(rows, backend="nl80211", levels=None, layouts=None):
+        def send(rows, backend="nl80211", levels=None, layouts=None, centers=None):
             iface = {
                 "name": "wifi0",
                 "state": "waiting",
                 "channels": [],
                 "operating_channels": rows,
             }
+            if centers is not None:
+                iface["channel_centers"] = centers
             if layouts is not None:
                 iface["puncturing"] = layouts
             if levels is not None:
@@ -1322,6 +1353,24 @@ class RelayTests(unittest.TestCase):
                 send([wide, other], layouts=invalid)
         with self.assertRaises(ValueError):
             send([link], layouts=[layout])
+        for values in (
+            [],
+            1,
+            [5210],
+            [5210, True],
+            [5210, 5290],
+            [5210, 5270],
+            [5775, 5210],
+            [5210, 5775, 6015],
+        ):
+            with self.assertRaises(ValueError):
+                send([one], centers=[{"centers_mhz": values}])
+        with self.assertRaises(ValueError):
+            send(
+                [wide, other],
+                layouts=[layout],
+                centers=[{"link": 14, "centers_mhz": [5210]}],
+            )
         send([link, other], levels=[{"mbm": 0, "link": 1}])
         [row] = feed.summary(100)[0]["interfaces"]
         self.assertEqual(row["operating_channels"], [other, link])

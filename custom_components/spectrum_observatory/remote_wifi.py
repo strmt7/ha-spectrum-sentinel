@@ -10,6 +10,7 @@ from .nl80211 import (
     CHANNEL_WIDTHS,
     MAX_CHAINS,
     MAX_MLO_LINKS,
+    channel_centers,
     channel_puncturing,
     valid_tx_level,
 )
@@ -94,27 +95,47 @@ def _tx_levels(raw):
     return tx_rows(sorted(levels.items()))
 
 
-def _puncturing(raw, channels):
-    if not isinstance(raw, list) or not 1 <= len(raw) <= len(channels):
-        raise ValueError("Invalid Wi-Fi puncturing report")
-    remaining = {row.get("link"): row for row in channels}
-    result = []
-    for item in raw:
-        if not isinstance(item, dict) or item.keys() - {"link", "center_mhz", "bitmap"}:
-            raise ValueError("Invalid Wi-Fi puncturing fields")
-        link = item.get("link")
-        if "link" in item and type(link) is not int:
-            raise ValueError("Invalid Wi-Fi puncturing link")
-        row = remaining.pop(link, None)
-        if not row or not channel_puncturing(
-            row["frequency_mhz"],
-            row.get("width_mhz"),
-            item.get("center_mhz"),
-            item.get("bitmap"),
-        ):
-            raise ValueError("Invalid Wi-Fi puncturing pattern")
-        result.append(dict(item))
-    return result
+def _channel_layouts(item, interface):
+    """Accept at most one layout per reported operating link across both lists."""
+    remaining = {
+        row.get("link"): row for row in interface.get("operating_channels", [])
+    }
+    for field in ("puncturing", "channel_centers"):
+        if field not in item:
+            continue
+        raw = item[field]
+        if not isinstance(raw, list) or not 1 <= len(raw) <= len(remaining):
+            raise ValueError("Invalid Wi-Fi channel layout count")
+        result = []
+        for layout in raw:
+            if not isinstance(layout, dict) or (
+                "link" in layout and type(layout["link"]) is not int
+            ):
+                raise ValueError("Invalid Wi-Fi channel layout link")
+            row = remaining.pop(layout.get("link"), None)
+            if not row:
+                raise ValueError("Missing or repeated Wi-Fi channel layout link")
+            frequency, width = row["frequency_mhz"], row.get("width_mhz")
+            if field == "puncturing":
+                if layout.keys() - {
+                    "link",
+                    "center_mhz",
+                    "bitmap",
+                } or not channel_puncturing(
+                    frequency, width, layout.get("center_mhz"), layout.get("bitmap")
+                ):
+                    raise ValueError("Invalid Wi-Fi puncturing pattern")
+                result.append(dict(layout))
+            else:
+                values = layout.get("centers_mhz")
+                if (
+                    layout.keys() - {"link", "centers_mhz"}
+                    or not isinstance(values, list)
+                    or not channel_centers(frequency, width, values)
+                ):
+                    raise ValueError("Invalid Wi-Fi channel centers")
+                result.append({**layout, "centers_mhz": list(values)})
+        interface[field] = result
 
 
 def _operating_channels(raw, backend, levels):
@@ -489,10 +510,7 @@ class RemoteWifiFeed:
                 interface["operating_channels"] = _operating_channels(
                     item["operating_channels"], backend, interface.get("tx_levels")
                 )
-            if "puncturing" in item:
-                interface["puncturing"] = _puncturing(
-                    item["puncturing"], interface.get("operating_channels", [])
-                )
+            _channel_layouts(item, interface)
             if "radio_times_ms" in item:
                 times = item["radio_times_ms"]
                 if backend != "nl80211" or not valid_radio_times(times):

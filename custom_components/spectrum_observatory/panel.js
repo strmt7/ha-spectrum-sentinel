@@ -2152,6 +2152,19 @@
     return values;
   }
 
+  function channelRanges(fmt, frequency, width, values) {
+    const split = width === '80+80';
+    const span = split ? 80 : width;
+    if (![40, 80, 160, 320].includes(span) || !Array.isArray(values) ||
+        values.length !== (split ? 2 : 1)) return [];
+    const edge = span / 2 - 10;
+    if (!values.every(center => boundedInt(center, 100 + edge, 100000 - edge)) ||
+        !boundedInt((frequency - values[0] + edge) / 20, 0, span / 20 - 1) ||
+        (split && Math.abs(values[0] - values[1]) <= 80)) return [];
+    return values.map(center =>
+      fmt.num(center - span / 2) + '–' + fmt.num(center + span / 2) + ' MHz');
+  }
+
   function channelSegments(fmt, channel, layout) {
     if (!layout) return;
     const { center_mhz: center, bitmap } = layout;
@@ -2179,6 +2192,7 @@
         !['fresh', 'waiting', 'unavailable'].includes(observer.state)) return;
     const power = linkValues(observer.tx_levels, row =>
       boundedInt(row.mbm, -10000, 10000) && fmt.fine(row.mbm / 100) + ' dBm');
+    const centers = linkValues(observer.channel_centers, row => row.centers_mhz);
     const layouts = linkValues(observer.puncturing, row => row);
     const channels = linkValues(observer.operating_channels, row => {
       const { frequency_mhz: frequency, width_mhz: width } = row;
@@ -2190,7 +2204,11 @@
         if (![1, 2, 4, 5, 8, 10, 16, 20, 40, 80, '80+80', 160, 320].includes(width)) return;
         parts.push('Width ' + (width === '80+80' ? '80 + 80' : fmt.num(width)) + ' MHz');
       }
-      return { lines: parts, segments: channelSegments(fmt, row, layouts.get(row.link)) };
+      const layout = layouts.get(row.link);
+      const segments = channelSegments(fmt, row, layout);
+      const values = segments ? [layout.center_mhz] : centers.get(row.link);
+      parts.push(...channelRanges(fmt, frequency, width, values));
+      return { lines: parts, segments };
     });
     if (power.size && channels.size && power.has(undefined) !== channels.has(undefined)) channels.clear();
     const links = [...new Set([...power.keys(), ...channels.keys()])].sort((a, b) => a - b);
