@@ -199,8 +199,10 @@ These checks do not qualify physical adapters or establish connection success.
 ## Bluetooth connection slots
 
 In **Radio sources → Bluetooth nearby**, select **View connection slots**
-to open the first scanner that reported a free slot. If none reported
-a free slot, the shortcut opens the first scanner with a count.
+to find a scanner that reported a free slot. The shortcut prefers a
+matching scanner in your filtered results. If none reported a free slot,
+it opens a scanner with a count. If the shortcut clears your search,
+[restore the filter](receiver-paths.md#find-a-report) when you're done.
 **Free slots at last check** shows how many connections that scanner
 could still accept at the time of the check. For example, **0 of 3**
 means all three slots were occupied. A scanner can still hear

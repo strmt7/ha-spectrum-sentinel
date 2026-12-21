@@ -35,8 +35,15 @@ An empty list describes this table only. Other sections can still show
 readings. If the panel can’t read the list, select **Refresh** to request
 a new snapshot from Home Assistant.
 
-Shortcuts from Overview clear the filter only if it hides the report
-you want. The search runs locally. The panel doesn’t save what you type.
+If a shortcut clears your filter to show a report, select **Restore
+previous filter** or press Escape while the table has focus. Your
+source type and search terms return, and the search box takes focus.
+The results reflect the latest readings. For example, a Bluetooth
+proxy you unplugged might no longer appear.
+
+The panel keeps one previous filter in memory. Editing the filter,
+losing access or receiving an empty list clears it. Search terms stay
+in the panel and never go to Home Assistant.
 
 **Type** tells you what the source reports. **Status** tells you whether a
 report is available. The note under the source explains what the reading

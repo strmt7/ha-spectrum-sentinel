@@ -1310,6 +1310,8 @@ locally. Its placement follows the [Carbon table guidance](https://www.carbondes
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+If a shortcut clears the filter, **Restore previous filter** brings back
+the search and source type. The panel applies them to the latest reports.
 The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)
 starts with all rows and combines one source type with the search terms.
 As in [Home Assistant tables](https://www.home-assistant.io/docs/organizing/tables/),

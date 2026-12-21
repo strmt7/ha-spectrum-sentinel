@@ -1338,8 +1338,8 @@
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--muted); border-radius: 8px; background: var(--page); font-size: 1rem; }
       #path-count, #channel-count { font-size: .86rem; }
-      #path-clear, #channel-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
-      #path-clear:hover, #channel-clear:hover { text-decoration: underline; }
+      #path-restore, #path-clear, #channel-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
+      #path-restore:hover, #path-clear:hover, #channel-clear:hover { text-decoration: underline; }
       #paths-table td, #radio-table td, #wifi-link-table td { vertical-align: top; overflow-wrap: anywhere; }
       #coverage-rows td[headers="path-state"] > div { margin-top: .2rem; }
       #coverage-rows .entry-error { color: var(--alert); font-weight: 650; }
@@ -1919,6 +1919,7 @@
           <div>
             <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
             <button type="button" id="path-clear" hidden>Clear filter</button>
+            <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
           </div>
         </div>
         <p class="muted subtle" id="paths-note" hidden></p>
@@ -1979,6 +1980,10 @@
   const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   // Match the visible source, reading and status, excluding advice and changing ages.
   const pathSearchText = text => text.toLowerCase().replace(/wi[-‑ ]fi/g, 'wifi').replace(/−/g, '-');
+  function preferredReport(table, selector) {
+    return table.querySelector(selector + ':not([hidden])') ?? table.querySelector(selector);
+  }
+
   function pathMatches(row, terms) {
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
@@ -4064,6 +4069,7 @@
   class SpectrumPanel extends HTMLElement {
     #hass;
     #pathCounts = new Map();
+    #previousPathFilter;
     #radioOrigin;
     #fmt = new PanelFormat();
     #data;
@@ -4251,6 +4257,14 @@
         event.stopPropagation();
         this.#clearPathFilter();
         filter.focus();
+      });
+      this.$('path-restore').addEventListener('click', () => this.#restorePathFilter());
+      this.$('paths-table').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+            event.target !== event.currentTarget || !this.#previousPathFilter) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#restorePathFilter();
       });
       this.$('path-clear').addEventListener('click', () => {
         this.#clearPathFilter();
@@ -5243,16 +5257,16 @@
       const target = this.$(mesh || ['scanner-signal', 'scanner-stopped', 'scanner-slots'].includes(id) ? 'paths-table' : id);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
-        : id === 'scanner-stopped' ? target.querySelector('[data-scanner-stopped]')
-        : id === 'scanner-slots' ? target.querySelector('[data-scanner-slots="free"]') ?? target.querySelector('[data-scanner-slots]')
+        : id === 'scanner-stopped' ? preferredReport(target, '[data-scanner-stopped]')
+        : id === 'scanner-slots' ? preferredReport(target, '[data-scanner-slots="free"]') ?? preferredReport(target, '[data-scanner-slots]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
-        : id === 'mesh-entry' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-entry]')
-        : id === 'mesh-unavailable' ? target.querySelector('[data-mesh-unavailable]')
-        : id === 'mesh-limit' ? target.querySelector('[data-mesh-limit]')
-        : id === 'mesh-setup' ? target.querySelector('[data-mesh-failed]') ?? target.querySelector('[data-mesh-setup]')
-        : mesh ? target.querySelector('[data-current-mesh]')
+        : id === 'mesh-entry' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-entry]')
+        : id === 'mesh-unavailable' ? preferredReport(target, '[data-mesh-unavailable]')
+        : id === 'mesh-limit' ? preferredReport(target, '[data-mesh-limit]')
+        : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-setup]')
+        : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]'));
-      if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter();
+      if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
       if (signalRow) this.#markSignalRow(signalRow);
       (signalRow ?? target).focus();
       if (row) {
@@ -6706,19 +6720,36 @@
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
-    #clearPathFilter() {
-      this.$('path-groups').querySelector('input').checked = true;
-      this.$('path-filter').value = '';
-      this.#filterPaths(true);
+    #clearPathFilter(remember = false) {
+      const groups = this.$('path-groups');
+      const filter = this.$('path-filter');
+      const previous = remember && !this.$('path-clear').hidden
+        ? { group: groups.querySelector(':checked'), query: filter.value } : undefined;
+      groups.querySelector('input').checked = true;
+      filter.value = '';
+      this.#filterPaths(true, previous);
     }
 
-    #filterPaths(resetScroll = false) {
+    #restorePathFilter() {
+      if (!this.#previousPathFilter) return;
+      const { group, query } = this.#previousPathFilter;
+      group.checked = true;
+      const filter = this.$('path-filter');
+      filter.value = query;
+      this.#filterPaths(true);
+      filter.focus();
+    }
+
+    #filterPaths(resetScroll = false, previous) {
       if (resetScroll) this.#clearSignalRow();
       if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
       const table = this.$('paths-table');
       const filter = this.$('path-filter');
       const rows = this.$('coverage-rows').children;
       const groups = this.$('path-groups');
+      // Keep one displaced search only until the next edit or loss of reports.
+      if (resetScroll || !rows.length) this.#previousPathFilter = rows.length ? previous : undefined;
+      this.$('path-restore').hidden = !this.#previousPathFilter;
       if (!rows.length) {
         filter.value = '';
         groups.querySelector('input').checked = true;
@@ -6769,6 +6800,7 @@
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
+      if (this.#previousPathFilter) notes.push('Press Escape in the table to restore your filter.');
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }

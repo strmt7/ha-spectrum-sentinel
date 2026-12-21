@@ -1474,7 +1474,7 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
-def check_path_filter(post, width, capture=None):
+def check_path_filter(post, width, capture=None, capture_restore=None):
     """Type into the real field and follow an Overview link outside the results."""
     post(
         "/execute/async",
@@ -1574,6 +1574,72 @@ return root.activeElement === get('paths-table') && !get('path-filter').value &&
     ):
         raise AssertionError("Filter hid a setup error after navigation")
     print(f"PASS: keyboard receiver filter and shortcut recovery at {width} CSS pixels")
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+if (root.activeElement !== get('path-filter') || get('path-filter').value !== 'wifi' ||
+    !get('path-restore').hidden || get('path-count').textContent !== '2 of 5 reports') return false;
+get('path-groups').querySelector('input:checked').focus();
+return true;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Escape did not restore the displaced receiver search")
+    press_key(post, "\ue014")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('tab-overview').click();
+root.getElementById('mesh-entry-link').focus();
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const restore = get('path-restore');
+restore.focus();
+get('path-tools').scrollIntoView({block:'center',behavior:'instant'});
+const rect = restore.getBoundingClientRect();
+return root.activeElement === restore && rect.height >= 44 && rect.left >= 0 &&
+    rect.right <= innerWidth && restore.scrollWidth <= restore.clientWidth + 1 &&
+    get('paths-note').textContent.includes('Escape') && get('path-clear').hidden;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Restore previous filter is missing or clipped")
+    if capture_restore:
+        capture_restore()
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return get('path-groups').querySelector(':checked').value === 'Wi-Fi' &&
+    root.activeElement === get('path-filter') && get('path-filter').value === 'wifi' &&
+    get('path-count').textContent === '2 of 5 reports' && get('path-restore').hidden &&
+    !get('paths-note').textContent.includes('Escape');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Restore lost the selected group or search terms")
+    print(f"PASS: receiver search and group restored at {width} CSS pixels")
 
 
 def check_account_change(post, width):
@@ -3627,6 +3693,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         post,
         320,
         lambda: (output / "filtered-paths-phone.png").write_bytes(
+            screenshot(root, session, 320, 1080)
+        ),
+        lambda: (output / "restore-filter-phone.png").write_bytes(
             screenshot(root, session, 320, 1080)
         ),
     )

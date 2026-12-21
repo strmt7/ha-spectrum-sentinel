@@ -6894,6 +6894,106 @@ test('receiver type and search narrow the same rows and keep a missing type sele
   assert.equal(groups.querySelector('input[aria-label]'), null);
 });
 
+test('Bluetooth slot shortcuts prefer a visible match and restore a displaced report search', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',source:'BLE scanner 1',state:'reported',
+    connectable:true,connection_slots:3,free_slots:1,scanner_type:'remote'};
+  const b = {...a,source:'BLE scanner 2',scanner_type:'usb'};
+  const shed = powerPath('Shed',1);
+  const data = {...empty,ble:{state:'fresh',count:1,scanners:2},receiver_paths:pathView(a,b,shed)};
+  const {root,dom,requests,setViewer} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  get('tab-sources').click();
+  const search = get('path-filter');
+  const spectrum = get('path-groups').querySelector('[value="Spectrum"]');
+  const restore = get('path-restore');
+  const open = () => get('ble-slots-link').click();
+  const type = value => {
+    search.value = value;
+    search.dispatchEvent(new dom.window.Event('input'));
+  };
+  type('USB');
+  open();
+  assert.equal(search.value,'USB');
+  assert.ok(restore.hidden);
+  assert.equal(root.querySelector('#coverage-rows tr:not([hidden])').dataset.scannerSlots,'free');
+
+  spectrum.click();
+  type('Shed');
+  const before = requests.length;
+  open();
+  assert.equal(search.value,'');
+  assert.ok(!restore.hidden && !spectrum.checked);
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.equal(requests.length,before);
+  data.receiver_paths = pathView(a,b);
+  await timers.advance(1);
+  assert.ok(!restore.hidden && spectrum.disabled);
+  restore.click();
+  assert.equal(root.activeElement,search);
+  assert.ok(restore.hidden && spectrum.checked && !spectrum.disabled);
+  assert.equal(search.value,'Shed');
+  assert.ok(get('paths-table').hidden);
+  data.receiver_paths = pathView(b,shed,a);
+  await timers.advance(1);
+  assert.equal(get('path-count').textContent,'1 of 3 reports');
+  open();
+  const escape = isComposing => get('paths-table').dispatchEvent(new dom.window.KeyboardEvent('keydown',
+    {key:'Escape',isComposing,bubbles:true,cancelable:true}));
+  assert.equal(escape(true),true);
+  assert.ok(!restore.hidden);
+  assert.equal(escape(false),false);
+  assert.equal(search.value,'Shed');
+  assert.ok(spectrum.checked);
+  open();
+  type('USB');
+  assert.ok(restore.hidden);
+  assert.equal(escape(false),true);
+  assert.equal(search.value,'USB');
+  type('private search');
+  open();
+  assert.ok(!restore.hidden);
+  setViewer({id:'another-admin',is_admin:true});
+  await tick();
+  assert.ok(restore.hidden);
+  restore.click();
+  assert.equal(search.value,'');
+});
+
+test('mesh shortcuts prefer a visible failure and forget a displaced search after an empty report', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'mesh_cache',scope:'ha_mesh',family:'zigbee',state:'not_loaded',entry_states:[['setup_error',1]]};
+  const b = {...a,family:'matter'};
+  const data = {...empty,receiver_paths:pathView(a,b)};
+  const {root,dom} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const search = get('path-filter');
+  const restore = get('path-restore');
+  const open = text => {
+    search.value = text;
+    search.dispatchEvent(new dom.window.Event('input'));
+    get('tab-overview').click();
+    get('mesh-entry-link').click();
+  };
+  open('Matter');
+  assert.equal(search.value,'Matter');
+  assert.ok(restore.hidden);
+  open('no results');
+  assert.ok(!restore.hidden);
+  restore.focus();
+  data.receiver_paths = pathView();
+  await timers.advance(1);
+  assert.ok(restore.hidden);
+  assert.equal(root.activeElement,get('paths-empty'));
+  data.receiver_paths = pathView(a,b);
+  await timers.advance(1);
+  assert.ok(restore.hidden);
+  restore.click();
+  assert.equal(search.value,'');
+});
+
 test('Overview shortcuts reveal their target without discarding a compatible receiver filter', async t => {
   const row = {kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'not_loaded', entry_states: [['setup_error', 1]]};
   const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(powerPath('office', 2), row) }));
