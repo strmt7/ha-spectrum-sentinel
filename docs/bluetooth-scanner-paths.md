@@ -60,6 +60,11 @@ measurements side by side. With one match, choose **Review scanner**.
 With more than two, **Review scanners** shows a separate summary for each
 match. The review holds up to 16 scanners from the current list or group.
 
+**Scanning** shows whether the adapter was scanning at the last check.
+**Report chosen** shows whether Home Assistant selected a recent report
+from it. A scanner can be listening even when Home Assistant uses a
+different scanner’s report.
+
 For example, a UART adapter can report **0 of 3** free slots while a USB
 adapter reports no count. The dash in the USB column means there’s no
 reading. Zero is also a valid transmit power in dBm. The two scanners can

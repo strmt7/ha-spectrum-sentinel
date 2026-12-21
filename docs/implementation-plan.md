@@ -1488,7 +1488,8 @@ test pairs a UART adapter with a USB adapter and distinguishes a missing
 reading from zero free slots and 0 dBm. Panel tests cover duplicate aliases,
 an incomplete list and filtering back to one report. The rotating phone
 check also verifies that the entire comparison fits with enlarged text
-and reports focus, content and viewport failures separately.
+and reports focus, content and viewport failures separately. The local
+adapter comparison checks word boundaries inside every phone table cell.
 
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that

@@ -4868,10 +4868,21 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         [row.querySelector('th[scope="row"]').textContent, [...row.cells].slice(1).map(cell => cell.textContent).join('|')]));
       return root.activeElement === get('scanner-review-close') &&
         table.querySelectorAll('th[scope="col"]').length === 3 &&
-        readings.Adapter === 'UART adapter|USB adapter' && readings['Free slots'] === '0 of 3|—' &&
+        readings.Adapter === 'UART|USB' && readings['Free slots'] === '0 of 3|—' &&
+        readings.Scanning === 'Yes|Yes' && readings['Report chosen'] === 'Yes|No' &&
         readings['Device TX power'] === '0 dBm|—' && readings['Received signal'] === '-55 dBm|—' &&
-        [...table.querySelectorAll('th,td')].every(cell => cell.scrollWidth <= cell.clientWidth + 1) &&
-        table.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+        [...table.querySelectorAll('th,td')].every(cell => {
+          if (cell.scrollWidth > cell.clientWidth + 1) return false;
+          // A narrow cell can fit its box while wrapping a word onto two lines.
+          const range = document.createRange();
+          for (const word of cell.textContent.matchAll(/[^ ]+/g)) {
+            range.setStart(cell.firstChild, word.index);
+            range.setEnd(cell.firstChild, word.index + word[0].length);
+            if (range.getClientRects().length > 1) return false;
+          }
+          return true;
+        }) && table.getBoundingClientRect().bottom <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
     """,
             "args": [],
         },

@@ -331,12 +331,16 @@
     return list;
   }
 
+  const scannerTypes = new Map([['usb', 'USB'], ['uart', 'UART'], ['remote', 'Remote']]);
+  const scanningAtCheck = new Map([['scanning', 'Yes'], ['not_scanning', 'No'], ['connecting', 'Paused']]);
+  const reportSelected = new Map([['reported', 'Yes'], ['no_selected', 'No']]);
+
   function scannerComparison(fmt, rows) {
     const columns = rows.map(row => {
       const values = scannerReadings(fmt, row, true);
       return {
-        ...values, adapter: row.scanner_type === 'remote' ? 'Remote' : bleTypes.get(row.scanner_type),
-        status: pathState.get(row.state),
+        ...values, adapter: scannerTypes.get(row.scanner_type),
+        status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
         connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
       };
     });
@@ -349,9 +353,9 @@
     const body = table.createTBody();
     let missing = false;
     for (const [key, title] of [
-      ['adapter', 'Adapter'], ['requested', 'Requested mode'], ['mode', 'Mode at check'],
-      ['activity', 'Activity'], ['connections', 'Can connect'], ['slots', 'Free slots'],
-      ['status', 'Report'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
+      ['adapter', 'Adapter'], ['requested', 'Mode set'], ['mode', 'Mode at check'],
+      ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
+      ['status', 'Report chosen'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
     ]) {
       if (!columns.some(values => values[key])) continue;
       const line = body.insertRow();
@@ -368,6 +372,7 @@
     }
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
+    if (rows.some(row => row.scan_state === 'connecting')) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
     const comparison = element('div', '');
@@ -1310,7 +1315,7 @@
       .scanner-comparison table { table-layout: fixed; font-variant-numeric: tabular-nums; }
       .scanner-comparison :is(th,td) { padding: 6px 2px; vertical-align: middle; line-height: 1.25; }
       .scanner-comparison :is(th,td):not(:first-child) { text-align: center; }
-      .scanner-comparison tbody td { font-weight: 550; }
+      .scanner-comparison tbody td { font-weight: 500; }
       .scanner-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
       .scanner-comparison thead th { color: var(--wave); }
       .scanner-comparison th:first-child { width: 36%; }
