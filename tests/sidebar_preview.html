@@ -651,7 +651,7 @@
               dequeued_packets:805, dequeued_bytes:4294967295, drops:2, overlimit:0,
               ecn_marks:0, flows:21, collisions:1}}] }];
       }
-      if (['wifi-limits', 'wifi-group-limits'].includes(mode)) {
+      if (['wifi-limits', 'wifi-group-limits', 'wifi-setting-limits'].includes(mode)) {
         scoped.wifi_sources = [{id:'Home Assistant',state:'waiting',backend:'nl80211',
           interfaces:[{name:'radio-17',local_phy:2,inventory_matched:true,state:'waiting',channels:[],
             survey:[{frequency_mhz:5975,noise_dbm:-92,busy_pct:25,busy_ms:250,active_ms:1000}]}]}];
@@ -662,6 +662,12 @@
             psd_limits:{count:2,low_dbm:-6,high_dbm:0},
             power_centers:[[5955000,1200,null],[5975000,1750,-6],[5995000,null,0],[6015000,2000,null]]},
         ]};
+      }
+      if (mode === 'wifi-setting-limits') {
+        Object.assign(scoped.wifi_sources[0].interfaces[0], {
+          survey: [], survey_issue: 'not_supported',
+          operating_channels: [{frequency_mhz:5975,width_mhz:80}], tx_levels: [{mbm:1250}],
+        });
       }
       if (mode === 'wifi-group-limits') {
         Object.assign(scoped.wifi_sources[0].interfaces[0], {

@@ -51,6 +51,11 @@ for each frequency in use. **Transmit** is the driver’s power limit.
 much power the adapter is sending. **Unknown** means Home Assistant
 couldn’t confirm a value for that frequency.
 
+Some adapters report their settings even when they can’t measure
+channel activity. Look under **Wi-Fi channel settings** or **Channel
+and transmit power** for the limit at each link’s control frequency.
+For example, a 12.5 dBm setting and a 17.5 dBm limit can both be correct.
+
 With one Wi-Fi source, **Radio sources** shows its name without a menu.
 If the selected source disappears, its readings disappear too. Choose
 another source or wait for the same source and interface to return. **Overview** continues to show available readings.

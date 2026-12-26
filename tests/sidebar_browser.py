@@ -5306,6 +5306,45 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "wifi-group-limits-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: power limits by in-use frequency at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('wifi-setting-limits', true).shadowRoot;
+          const get = id => root.getElementById(id);
+          requestAnimationFrame(() => {
+            get('go-sources').click();
+            requestAnimationFrame(() => {
+              const settings = get('wifi-tx');
+              const levels = get('wifi-tx-levels');
+              const issue = get('wifi-survey-issue');
+              settings.scrollIntoView({block:'center', behavior:'instant'});
+              const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+              done(innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+                root.activeElement?.id === 'wifi-title' && !settings.hidden && !issue.hidden &&
+                levels.querySelector('strong')?.textContent === 'Transmit setting 12.5 dBm' &&
+                [...levels.querySelectorAll('span')].map(el => el.textContent).join('|') ===
+                  'Control frequency 5,975 MHz|Width 80 MHz|Transmit limit 17.5 dBm|Power spectral density limit -6 dBm' &&
+                issue.textContent.includes('can’t report busy time') &&
+                ['wifi-noise','wifi-survey-limits','wifi-busy-viz'].every(id => get(id).hidden) &&
+                [document.documentElement,settings,levels,issue,...levels.querySelectorAll('span,strong')].every(fits) &&
+                settings.getBoundingClientRect().top >= 40 && settings.getBoundingClientRect().bottom <= innerHeight);
+            });
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Control frequency limits clipped or confused with settings or activity"
+        )
+    save_capture(
+        output / "wifi-setting-limits-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: control frequency limits without a survey at 320 CSS pixels and 125% text"
+    )
     for fixture, selector, expected in (
         (
             "wifi-map",

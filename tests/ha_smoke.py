@@ -2009,6 +2009,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                             if sample_index in without_phy
                             else attr(1, struct.pack("=I", 17)),
                             attr(333, struct.pack("=I", 2)),
+                            attr(38, struct.pack("=I", 5180))
+                            if sample_index == 3
+                            else b"",
                             attr(
                                 265,
                                 attr(2, struct.pack("=I", 0))
@@ -2189,7 +2192,17 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             if index == 3:
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths
-                print("PASS: confirmed adapter match survived a missing survey")
+                assert interface["operating_channels"] == [{"frequency_mhz": 5180}]
+                [band] = view["wifi_hardware"]["bands"]
+                assert band["phy"] == 17 and band["low_khz"] == 5180000
+                assert (
+                    band["tx_limits"]["low_mbm"]
+                    == band["tx_limits"]["high_mbm"]
+                    == 1750
+                )
+                print(
+                    "PASS: confirmed adapter match and control frequency survived a missing survey"
+                )
                 continue
             if index >= 13:
                 assert not interface["survey"] and len(paths) == 1

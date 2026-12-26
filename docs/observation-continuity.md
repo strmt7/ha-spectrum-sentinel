@@ -1406,6 +1406,16 @@ before the next inventory check. Home Assistant keeps showing the survey
 and waits to add limits until the same interface appears on both sides
 of that check. No extra radio request is made.
 
+A driver can [report a control frequency](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L4863-L4870)
+even when [surveys are unsupported](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13270-L13274).
+When the survey is empty, the panel uses the same adapter check for
+[each link’s settings](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L4934-L4949).
+Only the exact control frequency can supply a limit. A wide channel’s
+center and its other segments don’t qualify. A link with just a transmit
+setting keeps that setting on its own. When a survey returns, the panel
+shows limits beside matching readings again. A survey with an unmatched
+frequency never falls back to the settings.
+
 A valid [noise](#noise-by-channel), [busy time](#busy-time-by-channel) or
 [airtime](#airtime-by-channel) list can supply the in-use frequencies.
 The table shows only columns with at least one confirmed value.

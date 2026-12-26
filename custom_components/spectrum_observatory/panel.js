@@ -3055,11 +3055,10 @@
     if (tx || psd) return { centers, tx, psd };
   }
 
-  function surveyPowerLimits(hardware, observed, now, bands) {
+  function channelPowerLimits(hardware, observed, now, bands, frequencies) {
     // Only the native reader preserves sub-MHz offsets. The inventory and
-    // survey refresh independently, so require a confirmed interface match.
-    const frequencies = observed.surveyReading ? [observed.surveyReading.frequency_mhz] : observed.surveyFrequencies;
-    if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !frequencies ||
+    // interface refresh independently, so require a confirmed match.
+    if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !frequencies?.length ||
         !Number.isFinite(hardware?.checked_at) || !Number.isFinite(now) || hardware.checked_at > now) return;
     const centers = frequencies.map(mhz => Math.round(mhz * 1000));
     const matches = new Map();
@@ -3929,7 +3928,7 @@
       const values = segments ? [layout.center_mhz] : centers.get(row.link);
       parts.push(...channelRanges(fmt, frequency, width, values));
       if (narrow.size) parts.push(...s1gSettings(fmt, frequency, width, narrow.get(row.link)));
-      return { lines: parts, segments };
+      return { frequency, lines: parts, segments };
     });
     if (power.size && channels.size && power.has(undefined) !== channels.has(undefined)) channels.clear();
     const links = [...new Set([...power.keys(), ...channels.keys()])].sort((a, b) => a - b);
@@ -3943,8 +3942,9 @@
       missing: missing.length ? (missing.length === 1 ? 'Link ' : 'Links ') +
         missing.map(id => fmt.num(id)).join(', ') : '',
       power: power.size > 0, channels: channels.size > 0,
+      controls: ids === undefined || valid ? [...new Set([...channels.values()].map(row => row.frequency))] : [],
       rows: links.map(link => ({
-        title: [link !== undefined && 'Link ' + fmt.num(link), power.get(link)].filter(Boolean).join(' · '),
+        label: link !== undefined ? 'Link ' + fmt.num(link) : '', setting: power.get(link),
         lines: [], ...channels.get(link),
       })),
     };
@@ -7462,7 +7462,17 @@
       this.$(id + '-bars').replaceChildren(...(chart?.marks ?? []));
     }
 
-    #wifiSettings(observed) {
+    #wifiLimits(observed, bands) {
+      if (!this.#localWifiInterfaces.linked.has(observed)) return {};
+      const { wifi_hardware, at } = this.#data;
+      const survey = observed.surveyReading ? [observed.surveyReading.frequency_mhz] : observed.surveyFrequencies;
+      if (survey) return { survey: channelPowerLimits(wifi_hardware, observed, at, bands, survey) };
+      // Never reinterpret an invalid survey as an empty one.
+      if (!Array.isArray(observed.survey) || observed.survey.length || hasChannelGroup(observed)) return {};
+      return { settings: channelPowerLimits(wifi_hardware, observed, at, bands, observed.settings?.controls) };
+    }
+
+    #wifiSettings(observed, limits) {
       const settings = observed?.settings;
       this.$('wifi-tx').hidden = !settings;
       this.#text('wifi-tx-title', settings?.channels
@@ -7474,14 +7484,24 @@
       this.$('wifi-links-missing').hidden = !settings?.missing;
       this.$('wifi-tx-levels').hidden = !settings?.rows.length;
       const notes = [];
-      if (settings?.power) notes.push('The driver reports the transmit setting. Actual output can vary.');
+      if (limits) {
+        notes.push('These limits apply to the control frequency on Adapter ' + observed.local_phy + '.',
+          age(this.#data.wifi_hardware.checked_at, this.#data.at, 'Checked') + '. Actual output can vary.');
+      } else if (settings?.power) notes.push('The driver reports the transmit setting. Actual output can vary.');
       if (settings?.channels && observed.backend === 'iw') notes.push('iw shows whole MHz only.');
       this.#text('wifi-tx-note', notes.join(' '));
       this.$('wifi-tx-note').hidden = !notes.length;
-      this.$('wifi-tx-levels').replaceChildren(...(settings?.rows ?? []).map(({ title, lines, segments }) => {
+      this.$('wifi-tx-levels').replaceChildren(...(settings?.rows ?? []).map(({ label, setting, frequency, lines, segments }) => {
         const row = element('div', '');
+        const title = [label, limits && setting ? 'Transmit setting ' + setting : setting].filter(Boolean).join(' · ');
         if (title) row.append(element('strong', title));
         for (const line of lines) row.append(element('span', line));
+        const match = limits?.centers.find(([khz]) => khz === Math.round(frequency * 1000));
+        if (match) {
+          const [, power, density] = match;
+          if (power !== null) row.append(element('span', 'Transmit limit ' + this.#fmt.limit(power / 100) + ' dBm'));
+          if (density !== null) row.append(element('span', 'Power spectral density limit ' + this.#fmt.limit(density) + ' dBm'));
+        }
         if (segments) {
           const strip = element('div', '');
           strip.className = 'channel-segments';
@@ -7497,7 +7517,7 @@
       }));
     }
 
-    #wifiSurvey(observed, bands) {
+    #wifiSurvey(observed, limits) {
       const survey = observed?.surveyReading;
       const busy = observed?.measuredBusy;
       const noise = survey && observed.noiseLabel;
@@ -7545,8 +7565,6 @@
       this.#text('wifi-noise-value', noise ?? '');
       const hardware = this.#data?.wifi_hardware;
       const now = this.#data?.at;
-      const limits = this.#localWifiInterfaces.linked.has(observed)
-        ? surveyPowerLimits(hardware, observed, now, bands) : undefined;
       const multiple = limits?.centers.length > 1;
       this.$('wifi-survey').hidden = !survey && !issue && !channels && !intervals && !limits;
       this.$('wifi-survey-limits').hidden = !limits;
@@ -7678,8 +7696,9 @@
       this.$('wifi-method').hidden = !method && !coverage;
       this.#text('wifi-method', [coverage, method].filter(Boolean).join(' '));
       this.#wifiRadioShortcut(observed, inventory);
-      this.#wifiSettings(observed);
-      this.#wifiSurvey(observed, inventory.all);
+      const limits = this.#wifiLimits(observed, inventory.all);
+      this.#wifiSettings(observed, limits.settings);
+      this.#wifiSurvey(observed, limits.survey);
       this.#wifiAirtime(observed);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);
       this.#wifiQueue(observed);

@@ -1534,6 +1534,15 @@ partial limits and line wrapping at 320 CSS pixels and 125% text.
 In UX-1 ask whether a listed limit reveals current output power.
 These fixtures do not verify a physical adapter.
 
+When the survey is empty, check the [configured control frequency](observation-continuity.md#wi-fi-transmit-limits)
+on each link. Keep limits with the settings and leave the reason for
+the missing survey visible. The Core fixture retains a 5180 MHz setting
+and a 1750 mBm inventory limit through a failed survey. The panel tests
+cover sparse links, repeated frequencies, 1 kHz differences and recovery.
+The phone exercise distinguishes the setting from both limits with large
+text. In UX-1 ask which value the user would expect to change if they
+lowered the transmit setting.
+
 The native reader checks interface continuity across inventory reads,
 including interfaces outside the current rotation. A Core exercise
 replaces a wireless device while keeping its interface and adapter numbers.
