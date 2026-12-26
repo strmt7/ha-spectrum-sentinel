@@ -1998,7 +1998,14 @@
       #wifi-tids { font-size: var(--note); overflow-wrap: anywhere; }
       #wifi-tids[open] > summary { margin-bottom: .45rem; }
       #tid-control { width: min(100%, 22rem); margin-block: .4rem; }
-      #tid-stamp { margin: 6px 0; font-variant-numeric: tabular-nums; text-wrap: balance; }
+      #tid-stamp {
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        gap: .15rem 1rem; margin: 6px 0; font-variant-numeric: tabular-nums;
+      }
+      #tid-link { color: var(--ink); }
+      #tid-time:empty { display: none; }
+      .link-checked { margin-top: .15rem; font-size: var(--note); font-variant-numeric: tabular-nums; }
+      .link-checked span { display: inline-block; max-width: 100%; }
       #tid-table { container: tid / inline-size; margin-top: .6rem; max-height: clamp(16rem, 60dvh, 32rem); }
       #tid-table table { font-size: var(--note); }
       #tid-table :is(td, th:not(:first-child)) { text-align: end; }
@@ -2669,7 +2676,7 @@
                     <span class="link-value" id="tid-value" aria-hidden="true"></span>
                   </span>
                 </label>
-                <p id="tid-stamp" class="muted" hidden></p>
+                <p id="tid-stamp" class="muted" hidden><span id="tid-link"></span><span id="tid-time"></span></p>
                 <div class="scroller" id="tid-table" role="region" tabindex="0" aria-label="Traffic by ID" aria-describedby="tid-stamp tid-note" hidden>
                   <table role="table" aria-labelledby="tid-stamp"><thead role="rowgroup"><tr role="row">
                     <th scope="col" role="columnheader">Traffic ID</th>
@@ -9311,12 +9318,14 @@
         this.#tidSignature = undefined;
         body.replaceChildren();
         table.scrollTop = 0;
-        this.#text('tid-stamp', '');
+        this.#text('tid-link', '');
+        this.#text('tid-time', '');
         return;
       }
       const when = link.key.startsWith('/') ? 'Checked ' : 'Check started ';
       const stamp = Number.isFinite(link.at) ? when + this.#fmt.time(link.at) : '';
-      this.#text('tid-stamp', [linkLabel(link.key), stamp].filter(Boolean).join(' · '));
+      this.#text('tid-link', linkLabel(link.key));
+      this.#text('tid-time', stamp ? ' ' + stamp : '');
       const signature = JSON.stringify([link.key, this.#fmt.language, this.#fmt.numbers, link.counts]);
       if (this.#tidSignature === signature) return;
       this.#tidSignature = signature;
@@ -9415,7 +9424,12 @@
         const radio = element('td', row.id);
         if (relayed) {
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
-          if (row.relay) radio.append(element('div', 'Check started ' + this.#fmt.time(row.at)));
+          if (row.relay) {
+            const started = element('div', 'Check started ');
+            started.className = 'link-checked muted';
+            started.append(element('span', this.#fmt.time(row.at)));
+            radio.append(started);
+          }
         }
         if (row.state !== 'reported') {
           const note = element('td', linkStates[row.state] ?? 'Connection status unknown.');

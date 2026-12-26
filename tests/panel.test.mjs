@@ -13677,7 +13677,8 @@ test('Wi-Fi traffic IDs appear on demand, separate non-QoS and never replace pac
   details.dispatchEvent(new dom.window.Event('toggle'));
   assert.equal(requests.length, before);
   assert.ok(get('tid-control').hidden && !get('tid-table').hidden);
-  assert.match(get('tid-stamp').textContent, /radio-1 · Home Assistant · Checked /);
+  assert.equal(get('tid-link').textContent, 'radio-1 · Home Assistant');
+  assert.match(get('tid-time').textContent.trim(), /^Checked /);
   assert.deepEqual([...rows.rows].map(tr => [...tr.cells].map(td => td.textContent)), [
     ['ID 0','0','9,007,199,254,740,991','—','—'], ['Non-QoS','—','—','5','0']]);
   assert.equal(rows.rows[0].cells[0].scope, 'row');
@@ -13792,7 +13793,8 @@ test('Wi-Fi traffic IDs follow the link filter and close on replacement, rotatio
   assert.deepEqual([...select.options].map(item => item.value), ['', '/radio-1/4', 'loft/radio-1/4']);
   assert.ok(table.hidden);
   choose(select, 'loft/radio-1/4');
-  assert.match(get('tid-stamp').textContent, /radio-1 · Relay loft · Check started/);
+  assert.equal(get('tid-link').textContent, 'radio-1 · Relay loft');
+  assert.match(get('tid-time').textContent.trim(), /^Check started /);
   assert.equal(get('tid-rows').rows[0].cells[4].textContent, '12');
   table.focus();
   remote.link_revision = 5;
