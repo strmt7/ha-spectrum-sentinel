@@ -3447,9 +3447,9 @@
   // are freshly projected by stationModel, apart from the raw tone arrays.
   function heldLinkReading(row) {
     const { id, relay, at, link_revision, signals, rates, estimate, connected, connected_s,
-      idle, inactive_ms, beaconTu, dtim, weight, options, elapsed, change, groups } = row;
+      idle, inactive_ms, beaconTu, dtim, weight, options, cached, elapsed, change, groups } = row;
     return {
-      id, relay, at, state: 'reported', signals, estimate, connected, idle, beaconTu, dtim, weight, options, elapsed, change, groups,
+      id, relay, at, state: 'reported', signals, estimate, connected, idle, beaconTu, dtim, weight, options, cached, elapsed, change, groups,
       link_revision: boundedInt(link_revision, 1, Number.MAX_SAFE_INTEGER) ? link_revision : undefined,
       connected_s: connected ? connected_s : undefined, inactive_ms: idle ? inactive_ms : undefined,
       rates: rates.map(rate => ({ ...rate, tones: rate.tones?.slice() })),
@@ -3487,6 +3487,34 @@
       add('Chain ' + index + ' average', chain.signal_avg_dbm, 'chain');
     }
     return readings;
+  }
+
+  // A cache entry can be updated without replacing its signal. Never use
+  // its age as a packet timestamp or an adapter score as a dBm reading.
+  function cachedAccessPoint(raw) {
+    if (!boundedInt(raw?.age_ms, 0, 120000) ||
+        Object.keys(raw).some(key => !['age_ms', 'signal_mbm', 'score', 'chains'].includes(key))) return;
+    const { age_ms: age, signal_mbm: power, score, chains = [] } = raw;
+    if ((power !== undefined && !boundedInt(power, -12700, -1)) ||
+        (score !== undefined && !boundedInt(score, 0, 100)) ||
+        (power !== undefined && score !== undefined) ||
+        !Array.isArray(chains) || chains.length > 4 || (raw.chains !== undefined && !chains.length)) return;
+    const levels = new Map();
+    for (const chain of chains) {
+      if (!boundedInt(chain?.index, 0, 3) || levels.has(chain.index) ||
+          !boundedInt(chain.signal_dbm, -128, 127) || Object.keys(chain).length !== 2) return;
+      levels.set(chain.index, chain.signal_dbm);
+    }
+    if (power === undefined && score === undefined && !levels.size) return;
+    return { age, power, score, levels: [...levels].sort(([a], [b]) => a - b) };
+  }
+
+  function savedReadings(fmt, { age, power, score, levels }) {
+    const values = [['Entry age', age < 1000 ? fmt.num(age) + ' ms' : fmt.fine(age / 1000) + ' s']];
+    if (power !== undefined) values.push(['Signal', fmt.limit(power / 100) + ' dBm']);
+    if (score !== undefined) values.push(['Adapter score', fmt.num(score) + ' / 100']);
+    for (const [index, level] of levels) values.push(['Chain ' + index, fmt.dbm(level)]);
+    return values;
   }
 
   function transmitCounts(retries, failures) {
@@ -3718,10 +3746,11 @@
         const dtim = reported && boundedInt(row.dtim_period, 1, 255) ? row.dtim_period : null;
         const weight = reported && boundedInt(row.airtime_weight, 1, 65535) ? row.airtime_weight : null;
         const options = reported ? stationOptions(row.bss_flags) : [];
+        const cached = reported ? cachedAccessPoint(row.cached_ap) : undefined;
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
         const estimate = reported && boundedInt(row.expected_kbps, 1, 0xffffffff) ? row.expected_kbps : null;
-        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, beaconTu, dtim, weight, options, counters, elapsed };
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, beaconTu, dtim, weight, options, cached, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
@@ -3733,7 +3762,8 @@
       ?? rows.find(row => row.connected || row.idle)
       ?? rows.find(row => row.beaconTu || row.dtim)
       ?? rows.find(row => row.weight)
-      ?? rows.find(row => row.options.length);
+      ?? rows.find(row => row.options.length)
+      ?? rows.find(row => row.cached);
     return { reports, rows, signal, detail };
   }
 
@@ -3805,6 +3835,8 @@
   // starting point with another link, so it stays in the detailed list.
   function linkComparison(fmt, rows, expanded, held) {
     const current = new Map(), changes = new Map();
+    const saved = ['Entry age', 'Signal', 'Adapter score', 'Chain 0', 'Chain 1', 'Chain 2', 'Chain 3']
+      .map(label => ['cached ' + label, label]);
     const rates = rows.flatMap(row => row.rates);
     // Keep an MCS-only report visible even with details collapsed. Include
     // the other link's matching format if it supplied both speed and MCS.
@@ -3829,6 +3861,11 @@
       if (row.connected) column.connected = durationText(row.connected_s, { fmt });
       if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
       for (const [label, value] of stationSettings(fmt, row)) column[label] = value;
+      if (row.cached) {
+        for (const [label, value] of savedReadings(fmt, row.cached)) {
+          column['cached ' + label] = value;
+        }
+      }
       if (row.elapsed) {
         const span = fmt.duration(row.elapsed);
         column.duration = span === fmt.duration(40) ? 'Under ' + span : span;
@@ -3861,6 +3898,7 @@
     let missing = false;
     for (const [caption, fields] of [
       [held ? 'Readings at each check' : 'Latest readings', current],
+      ['Saved access point', saved],
       ['Changes between checks', [['duration', 'Interval'], ...changes, ['retries', 'Retries'], ['failures', 'Failed sends']]],
     ]) {
       const grid = comparisonGrid(columns, fields);
@@ -3881,6 +3919,8 @@
         notes.push('One link was checked over a longer interval, so its counts may be higher.');
       }
       if (rows.some(row => row.signals.length)) notes.push('Signal readings can be older than the checks.');
+      if (rows.some(row => row.cached)) notes.push('Entry age is for the saved record at each check. Its signal can be older.');
+      if (rows.some(row => row.cached?.score !== undefined)) notes.push('Each adapter uses its own scoring scale.');
       if (rows.some(row => row.weight)) notes.push('Each adapter uses its own weights to schedule traffic. They don’t show airtime used.');
     }
     if (notes.length) result.append(Object.assign(element('p', notes.join(' ')), { className: 'muted subtle' }));
@@ -4928,6 +4968,7 @@
         row.estimate ? 'The estimate is for sending data to your Wi-Fi access point. Internet speeds can be slower.'
           : hasBitrate(row) ? 'Link rates describe the Wi-Fi connection to your access point. Internet speeds can be slower.'
           : row.rates.length ? 'The adapter reported how it encodes data but didn’t give a link rate.'
+          : row.cached ? 'The adapter saved a reading for this access point. The signal can be older than the entry.'
           : row.counters ? 'These readings cover one connection. The adapter didn’t report signal strength.'
           : row.connected ? 'The adapter reports how long it’s been connected to the access point. Sleep time may be excluded.'
           : row.idle ? 'Idle time shows how long it’s been since the adapter sent or received data.'
@@ -8099,6 +8140,10 @@
         if (row.connected) field('Connected for', durationText(row.connected_s, { fmt: this.#fmt }));
         if (row.idle) field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
         for (const [label, value] of stationSettings(this.#fmt, row)) field(label, value);
+        if (!list.childElementCount && row.cached) {
+          period = 'Saved access point';
+          for (const [label, value] of savedReadings(this.#fmt, row.cached).slice(0, 3)) field(label, value);
+        }
       }
       section.append(element('strong', period), list);
     }
@@ -8416,7 +8461,7 @@
           radio.append(list);
         }
         const { signals, totals, change } = row;
-        const signal = element('td', signals.length ? '' : 'Not reported');
+        const signal = element('td', signals.length || row.cached ? '' : 'Not reported');
         if (signals.length) {
           tr.dataset.linkSignal = '';
           const { list, field } = measurementList('link-readings');
@@ -8426,6 +8471,14 @@
             field(name, this.#fmt.dbm(level));
           }
           signal.append(list);
+        }
+        if (row.cached) {
+          const { list, field } = measurementList('link-readings');
+          fields.add('cached');
+          if (row.cached.levels.length) fields.add('chain');
+          if (row.cached.score !== undefined) fields.add('score');
+          for (const [label, value] of savedReadings(this.#fmt, row.cached)) field(label, value);
+          signal.append(element('strong', 'Saved access point'), list);
         }
         const { airtime, receive, beacons, traffic, packets } = row.groups;
         const counters = element('td', row.counters ? '' : 'Not reported');
@@ -8474,6 +8527,8 @@
       if (fields.has('guard')) field('Guard interval', 'The radio adds a little extra time to each symbol to help the receiver handle echoes. Some adapters only tell you when the interval is short.');
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
+      if (fields.has('cached')) field('Saved access point', 'Entry age shows how old the saved record was at the check. The adapter can update it without replacing the signal.');
+      if (fields.has('score')) field('Adapter score', 'This adapter reports signal on a scale from 0 to 100. Other adapters can use different scales.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
       if (fields.has('received')) field('Beacons received', 'Your access point sends regular announcements. Power saving can filter some of them before the driver counts them.');
       if (fields.has('loss_events')) field('Beacon loss events', 'The adapter stopped hearing announcements from the access point. One event can cover several missed beacons. The connection may have stayed up.');

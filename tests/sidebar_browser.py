@@ -3545,6 +3545,53 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-cache', false).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        const get = id => root.getElementById(id);
+        get('tab-sources').click();
+        const button = get('wifi-pair-toggle');
+        button.focus();
+        const rows = get('wifi-link-rows');
+        done(root.activeElement === button && rows.children.length === 2 &&
+          rows.querySelectorAll('[data-link-signal]').length === 1 &&
+          rows.children[0].innerText.includes('Saved access point') &&
+          rows.children[1].innerText.includes('Adapter score') &&
+          [...rows.querySelectorAll('dt,dd')].every(cell => cell.scrollWidth <= cell.clientWidth + 1));
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Cache-only Wi-Fi report clipped or became a packet signal"
+        )
+    press_key(post, "\ue007")
+    if not check_link("""
+      const output = get('wifi-pair-result');
+      const pairs = [...output.querySelectorAll('tbody tr')].map(tr =>
+        [...tr.cells].map(cell => cell.textContent).join('|'));
+      get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-45,behavior:'instant'});
+      return innerWidth === 320 && root.activeElement === get('wifi-pair-toggle') &&
+        [...output.querySelectorAll('caption')].map(el => el.textContent).join('|') === 'Latest readings|Saved access point' &&
+        pairs.join('/') === 'Last packet|-53 dBm|—/Entry age|16.25 s|850 ms/Signal|-60.17 dBm|—/Adapter score|—|72 / 100/Chain 3|-62 dBm|—' &&
+        output.textContent.includes('signal can be older') &&
+        [document.documentElement,output,...output.querySelectorAll('td,th,table,p')].every(node =>
+          node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1) &&
+        output.getBoundingClientRect().bottom <= innerHeight;
+    """):
+        raise AssertionError(
+            "Wi-Fi comparison clipped or combined saved and station readings"
+        )
+    save_capture(
+        output / "wifi-link-cache-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: saved Wi-Fi levels and age stayed apart from station signals at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       window.linkGroup = {next:false};
       const root = loadFixture('link-groups', true, window.linkGroup).shadowRoot;
       document.fonts.ready.then(() => requestAnimationFrame(() => {

@@ -302,6 +302,13 @@ not start a scan, and never exports AP addresses. See
 On supported Linux adapters, **Local Wi-Fi links** also shows the last
 and average [signal per receive chain](docs/local-wifi-links.md#per-chain-signal).
 Chain numbers come from the driver. Missing numbers are skipped.
+
+If you see **[Saved access point](docs/local-wifi-links.md#saved-access-point)**,
+the adapter kept a signal reading for your connection. It can appear
+even when the driver has no packet signal to show. **Entry age** tells
+you how old the saved record was at the check. The signal can be older.
+An adapter score out of 100 uses the adapter’s own scale.
+
 [Beacon and acknowledgement signals](docs/local-wifi-links.md#station-activity-and-frame-signals)
 appear separately when available. Driver inactivity includes both
 transmitting and receiving, so signal sample times remain unknown.

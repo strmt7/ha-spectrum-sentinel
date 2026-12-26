@@ -6,7 +6,7 @@ import socket
 import struct
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import blake2s
 from typing import NamedTuple
 
@@ -97,7 +97,9 @@ FREQ_RESTRICTIONS = {
 BSS_FREQUENCY, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_SEEN_MS_AGO = 2, 7, 8, 10
 BSS_BSSID, BSS_STATUS, BSS_FREQUENCY_OFFSET = 1, 9, 20
 BSS_MLO_LINK_ID, BSS_MLD_ADDR = 21, 22
+BSS_CHAIN_SIGNAL = 19
 BSS_ASSOCIATED = 1
+WIFI_AGE_MS = 120_000
 STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     7,
     11,
@@ -333,6 +335,15 @@ class ChainSignal(NamedTuple):
     average: int | None
 
 
+class CachedApSignal(NamedTuple):
+    """Age of the associated cache entry at check, not a station timestamp."""
+
+    age_ms: int
+    signal_mbm: int | None = None
+    score: int | None = None
+    chains: tuple[tuple[int, int], ...] = ()
+
+
 class StationModulation(NamedTuple):
     """Optional details of one direction, separate from the numeric rate."""
 
@@ -388,6 +399,7 @@ class StationLink:
     dtim_period: int | None = None
     airtime_weight: int | None = None
     bss_flags: tuple[str, ...] = ()
+    cached_ap: CachedApSignal | None = None
 
 
 def _align4(length):
@@ -1726,8 +1738,33 @@ def read_phy_channels(*, dump=_kernel_dump):
     return read_phy_inventory(dump=dump).channels
 
 
-def _associated_bss(messages, index, wdev):
+def _cached_ap_signal(raw):
+    """Read only age and levels. Never keep the BSS payload or its identifiers."""
+    info = _unique_fields(
+        raw, (BSS_SEEN_MS_AGO, BSS_SIGNAL_MBM, BSS_SIGNAL_UNSPEC, BSS_CHAIN_SIGNAL)
+    )
+    if info is None:
+        return None
+    age = _scalar(info, BSS_SEEN_MS_AGO, _U32)
+    if age is None or age > WIFI_AGE_MS:
+        return None
+    power = _scalar(info, BSS_SIGNAL_MBM, _I32)
+    score = _scalar(info, BSS_SIGNAL_UNSPEC, _U8)
+    # mac80211 can supply zero for missing signal. Never convert a driver
+    # score to dBm or choose between two competing unit declarations.
+    if BSS_SIGNAL_UNSPEC in info or power is None or not -12700 <= power < 0:
+        power = None
+    if BSS_SIGNAL_MBM in info or score is None or score > 100:
+        score = None
+    chains = _chain_levels(info.get(BSS_CHAIN_SIGNAL))
+    if power is None and score is None and not chains:
+        return None
+    return CachedApSignal(age, power, score, tuple(sorted(chains.items())))
+
+
+def _associated_bss(messages, index, wdev, *, read_signal=False):
     associated = set()
+    signal = None
     for message in messages:
         attrs = _reply(message, NEW_SCAN_RESULTS, (IFINDEX, WDEV, BSS))
         cache_wdev = _scalar(attrs, WDEV, _U64)
@@ -1752,7 +1789,7 @@ def _associated_bss(messages, index, wdev):
             continue
         if BSS_MLO_LINK_ID in info or BSS_MLD_ADDR in info:
             # An MLD can aggregate station counters over other frequencies.
-            return None
+            return None, None
         peer = bytes(info.get(BSS_BSSID, b""))
         mhz = _scalar(info, BSS_FREQUENCY, _U32)
         offset = (
@@ -1770,8 +1807,11 @@ def _associated_bss(messages, index, wdev):
         khz = mhz * 1000 + offset
         if not 100_000 <= khz <= 100_000_000:
             raise OSError(errno.EPROTO, "Invalid association frequency")
+        if read_signal:
+            # Even identical duplicate rows cannot establish which sample to use.
+            signal = None if associated else _cached_ap_signal(attrs[BSS])
         associated.add((peer, khz))
-    return associated
+    return associated, signal
 
 
 def _chain_levels(payload):
@@ -2217,7 +2257,7 @@ def read_station_snapshot(
             links.append(StationLink(index, "ambiguous"))
             continue
         try:
-            peers = _associated_bss(
+            peers, _ = _associated_bss(
                 request(family, GET_SCAN, index, wdev=wdev), index, wdev
             )
             if peers is None or len(peers) > 1:
@@ -2228,13 +2268,18 @@ def read_station_snapshot(
                 link = _station_link(
                     response, index, wdev, peer, frequency_khz, device.phy
                 )
-                after = _associated_bss(
-                    request(family, GET_SCAN, index, wdev=wdev), index, wdev
+                after, signal = _associated_bss(
+                    request(family, GET_SCAN, index, wdev=wdev),
+                    index,
+                    wdev,
+                    read_signal=True,
                 )
                 if after != peers:
                     raise OSError(
                         errno.EAGAIN, "Association changed during station read"
                     )
+                if signal is not None:
+                    link = replace(link, state="reported", cached_ap=signal)
             else:
                 link = StationLink(index, "no_association")
         except OSError:

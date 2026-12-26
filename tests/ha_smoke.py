@@ -2653,6 +2653,9 @@ async def run(config_dir):
                                     beacon_interval_tu=100,
                                     dtim_period=3,
                                     airtime_weight=256,
+                                    cached_ap=kernel.CachedApSignal(
+                                        825, -5850, None, ((2, -59),)
+                                    ),
                                     bss_flags=("cts_protection", "short_preamble"),
                                     rx_bytes=2**40,
                                     tx_bytes32=500,
@@ -2702,6 +2705,11 @@ async def run(config_dir):
                             "beacon_interval_tu": 100,
                             "dtim_period": 3,
                             "airtime_weight": 256,
+                            "cached_ap": {
+                                "age_ms": 825,
+                                "signal_mbm": -5850,
+                                "chains": [{"index": 2, "signal_dbm": -59}],
+                            },
                             "bss_flags": ["cts_protection", "short_preamble"],
                             "traffic": {
                                 "rx_bytes": 2**40,
@@ -4201,6 +4209,7 @@ async def run(config_dir):
                         "station_beacon_interval_tu": {"radio-3": 200},
                         "station_dtim_period": {"radio-3": 1},
                         "station_airtime_weight": {"radio-3": 512},
+                        "station_cached_ap": {"radio-3": {"age_ms": 0, "score": 65}},
                         "station_bss_flags": {"radio-3": ["short_slot_time"]},
                         "station_traffic": {
                             "radio-3": {
@@ -4396,6 +4405,7 @@ async def run(config_dir):
                                 "beacon_interval_tu": 200,
                                 "dtim_period": 1,
                                 "airtime_weight": 512,
+                                "cached_ap": {"age_ms": 0, "score": 65},
                                 "bss_flags": ["short_slot_time"],
                                 "traffic": remote["station_traffic"]["radio-3"],
                                 "packets": remote["station_packets"]["radio-3"],
@@ -4422,6 +4432,7 @@ async def run(config_dir):
                             "station_beacon_interval_tu",
                             "station_dtim_period",
                             "station_airtime_weight",
+                            "station_cached_ap",
                             "station_bss_flags",
                         }
                         & remote_snapshot.keys()

@@ -67,6 +67,7 @@ STATION_EXTENSIONS = (
     "link_revision",
     *STATION_RANGES,
     "bss_flags",
+    "cached_ap",
 )
 
 
@@ -166,6 +167,18 @@ def _station_details(link: nl80211.StationLink) -> dict:
             if "ru_tones" in options:
                 options["ru_tones"] = list(options["ru_tones"])
             details.setdefault("modulation", {})[direction] = options
+    if link.cached_ap is not None:
+        cached = link.cached_ap
+        sample = {"age_ms": cached.age_ms}
+        if cached.signal_mbm is not None:
+            sample["signal_mbm"] = cached.signal_mbm
+        if cached.score is not None:
+            sample["score"] = cached.score
+        if cached.chains:
+            sample["chains"] = [
+                {"index": index, "signal_dbm": level} for index, level in cached.chains
+            ]
+        details["cached_ap"] = sample
     if link.bss_flags:
         details["bss_flags"] = list(link.bss_flags)
     if link.chains:

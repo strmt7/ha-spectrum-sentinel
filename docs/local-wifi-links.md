@@ -714,6 +714,57 @@ accuracy remain unknown.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
+## Saved access point
+
+Under **Radio sources → Wi-Fi links**, look for **Saved access point**.
+A radio can have a saved reading for the access point you’re connected
+to even if the driver leaves out **Last packet**. In a comparison, the
+saved readings have their own [table and caption](https://www.w3.org/WAI/tutorials/tables/caption-summary/).
+
+For example, **Entry age 16.25 s** and **Signal −60.17 dBm** mean the
+cache entry was 16.25 seconds old when checked. The signal may be older.
+Linux can [update the entry but keep its previous signal](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/scan.c#L2015-L2026)
+if the radio heard the beacon on a neighboring channel. Compare an
+**Adapter score** only on the same adapter. A score of 72 out of 100
+has no general conversion to dBm. **Chain 3** means receive path 3
+on this adapter, even when it’s the only path shown.
+
+### What the driver supplied
+
+The reader uses the second [scan cache lookup](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
+already required for the managed link. It makes no new request. Both
+lookups must agree on interface scope, peer and exact primary frequency,
+and the station response must match. Only a single associated entry
+in the second lookup can supply a sample. Other networks, multi-link
+associations and saved entries without an age are excluded. The panel
+never substitutes this sample for station signal or measured RF power.
+
+The [Linux attributes](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L5810-L5875)
+map to `cached_ap` on that link. The optional relay map
+`station_cached_ap` uses the radio alias as its key, like `station_airtime_weight`.
+
+| Field | Accepted reading |
+| --- | --- |
+| `age_ms` | Required entry age at check, 0 to 120,000 ms inclusive, following the Wi-Fi cache limit |
+| `signal_mbm` | Signed integer −12,700 to −1, divided by 100 for display in dBm |
+| `score` | Driver value from 0 to 100, mutually exclusive with `signal_mbm` |
+| `chains` | One to four distinct receive paths, each with `index` from 0 to 3 and signed byte `signal_dbm` |
+
+The [kernel serializer](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13014-L13050)
+can include [per-chain levels](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.cfg80211_bss)
+without an overall value. Keep the driver’s [sparse chain indices](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8266-L8286).
+Omit an overall zero mBm because [mac80211 can use it for an absent signal](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/scan.c#L195-L202).
+A raw zero score carries no calibrated power claim. At least one level
+or score is required. The sample expires with the station check and
+disappears on the next report if the adapter stops supplying it.
+
+A synthetic frame replayed through receiver `4eb6aae` retained the
+packet signal and retry count on one link. The older receiver showed
+`no_metrics` on the second link, which had only a saved score. See the
+[wire tests](../tests/test_wifi_station.py), [relay checks](../tests/test_relay_station.py)
+and [source receipts](evidence/wifi-saved-ap/receipts.json). These
+checks cover software behavior. An adapter may omit any of these fields.
+
 ## Per-chain signal
 
 For example, one adapter might report its last signal and average on

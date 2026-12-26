@@ -849,6 +849,17 @@ preserves sparse local receive paths from the existing managed station
 reply. A chain-only report can lead from the overview to the matching
 driver row. Association rechecks and the shared deadline still apply.
 
+**[Saved access point](local-wifi-links.md#saved-access-point).** Use
+the final association recheck to show optional saved signal, score and
+receive chains separately from station samples. Keep the existing query
+count and deadline. Verify changed peers, fractional frequency changes,
+ambiguous entries, signed chain bytes and age limits with the
+[station fixture](../tests/test_wifi_station.py). Test relay compatibility,
+expiry and partial readings in Core and compare a local radio and a relay
+with the same alias in the [phone exercise](../tests/sidebar_browser.py).
+In UX-1 ask which value came from a packet and what the entry age measures.
+Physical signal accuracy and driver coverage remain unqualified.
+
 **Station airtime.** The existing station reply supplies optional RX and
 TX durations. Comparisons require consecutive verified checks on the same
 association and frequency. Retry and duration resets stay independent.

@@ -29,6 +29,7 @@ from .observations import (
     CHANNEL_INTERVALS,
     MAX_INTERFACES,
     SURVEY_ISSUES,
+    WIFI_AGE_MS,
     WIFI_BACKENDS,
     _wifi_reading,
     cache_contributors,
@@ -446,6 +447,31 @@ def _chain_rows(raw):
     return [dict(chain) for chain in raw]
 
 
+def _cached_ap(raw):
+    """Validate the saved access point levels independently of station signals."""
+    if (
+        not isinstance(raw, dict)
+        or not raw.keys() <= {"age_ms", "signal_mbm", "score", "chains"}
+        or type(raw.get("age_ms")) is not int
+        or not 0 <= raw["age_ms"] <= WIFI_AGE_MS
+        or len(raw) < 2
+        or ("signal_mbm" in raw and "score" in raw)
+    ):
+        raise ValueError("Invalid cached access point")
+    result = {"age_ms": raw["age_ms"]}
+    for key, low, high in (("signal_mbm", -12700, -1), ("score", 0, 100)):
+        if key in raw:
+            if type(raw[key]) is not int or not low <= raw[key] <= high:
+                raise ValueError("Invalid cached access point level")
+            result[key] = raw[key]
+    if "chains" in raw:
+        chains = _chain_rows(raw["chains"])
+        if any(chain.keys() != {"index", "signal_dbm"} for chain in chains):
+            raise ValueError("Invalid cached access point chain")
+        result["chains"] = sorted(chains, key=lambda chain: chain["index"])
+    return result
+
+
 def _station_row(row):
     fields = (
         _SIGNALS | _COUNTS | {"id", "state", "interval_reason", "window_s", "chains"}
@@ -672,6 +698,8 @@ def _attach_station_extensions(station, data):
                 if type(raw) is not int or not minimum <= raw <= maximum:
                     raise ValueError(f"Invalid station {label}")
                 row[name] = raw
+            elif name == "cached_ap":
+                row[name] = _cached_ap(raw)
             elif name == "bss_flags":
                 if (
                     not isinstance(raw, list)

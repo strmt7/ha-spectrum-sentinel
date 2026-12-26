@@ -263,6 +263,71 @@ class StationAdmission(unittest.TestCase):
                 self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
                 self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_cached_access_point_levels_stay_on_their_link_and_reject_bad_frames(self):
+        key = "station_cached_ap"
+        data = {"age_ms": 0, "score": 83, "chains": [{"index": 2, "signal_dbm": -59}]}
+        base = {
+            "state": "checked",
+            "links": [ROW, {"id": "radio-3", "state": "no_metrics"}],
+        }
+        frame = {**FRAME, "station": base, key: {"radio-2": data}}
+        feed = RemoteWifiFeed()
+        feed.accept(frame, 100)
+        bad = [
+            None,
+            {},
+            {"score": 1},
+            {"age_ms": 50},
+            {**data, "ssid": "private"},
+            {**data, "signal_mbm": -4000},
+        ]
+        for name, invalid in (
+            ("age_ms", (-1, True, 0.5, 120001, None)),
+            ("score", (False, -1, 101, 2.0, None)),
+            ("signal_mbm", (True, -12701, 0, 1, -1.5, None)),
+            (
+                "chains",
+                (
+                    [],
+                    {},
+                    data["chains"] * 2,
+                    [{"index": 0, "signal_avg_dbm": -80}],
+                    [{"index": 0, "signal_dbm": 5, "signal_avg_dbm": None}],
+                    [{"index": 1, "signal_dbm": -129}],
+                    [{"index": 4, "signal_dbm": -50}],
+                ),
+            ),
+        ):
+            bad.extend(
+                {"age_ms": value, "score": 1}
+                if name == "age_ms"
+                else {"age_ms": 1, name: value}
+                for value in invalid
+            )
+        for groups in [
+            {"radio-4": data},
+            *({"radio-2": data, "radio-3": value} for value in bad),
+        ]:
+            with self.subTest(groups=groups), self.assertRaises(ValueError):
+                feed.accept({**frame, "measured_at": 101, key: groups}, 101)
+        data["chains"][0]["signal_dbm"] = -12
+        self.assertEqual(
+            feed.summary(102)[0]["station"]["links"],
+            [
+                {
+                    **ROW,
+                    "cached_ap": {
+                        "age_ms": 0,
+                        "score": 83,
+                        "chains": [{"index": 2, "signal_dbm": -59}],
+                    },
+                },
+                base["links"][1],
+            ],
+        )
+        feed.accept({**FRAME, "measured_at": 103, "station": base}, 103)
+        self.assertEqual(feed.summary(103)[0]["station"], base)
+
     def test_airtime_weight_is_optional_bounded_and_scoped_to_its_station(self):
         base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
         rows = [

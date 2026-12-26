@@ -18,7 +18,7 @@ from time import monotonic
 from . import nl80211, observation_clock
 
 WIFI_STALE_S = 40
-WIFI_AGE_MS = 120_000
+WIFI_AGE_MS = nl80211.WIFI_AGE_MS
 BLE_SCAN_MODES = ("active", "passive", "auto")
 BLE_AGE_S = 60
 BLE_CHECK_STALE_S = 40

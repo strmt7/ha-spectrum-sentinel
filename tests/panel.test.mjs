@@ -12084,6 +12084,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i, state:'reported', link_revision:100+i, signal_dbm:-50-i,
     tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60, beacon_interval_tu:i*100, dtim_period:i, airtime_weight:i*100,
+    cached_ap:{age_ms:i,chains:[{index:1,signal_dbm:-40-i}]},
     bss_flags:[i === 1 ? 'cts_protection' : 'short_slot_time'],
     rates:{rx:{rate_100kbps:i*100,mode:'he',mcs:2}}, modulation:{rx:{ru_tones:[106]}}});
   const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
@@ -12112,6 +12113,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   report.links[0].beacon_interval_tu = 500;
   report.links[0].dtim_period = 6;
   report.links[0].airtime_weight = 875;
+  report.links[0].cached_ap.chains[0].signal_dbm = -99;
   report.links[0].bss_flags[0] = 'short_preamble';
   report.checked_at += 20;
   await timers.advance(1);
@@ -12120,6 +12122,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   assert.equal(pair('Beacon interval'),'102.4 ms204.8 ms');
   assert.equal(pair('DTIM period'),'Every beaconEvery 2 beacons');
   assert.equal(pair('Airtime weight'),'100200');
+  assert.equal(pair('Chain 1'),'-41 dBm-42 dBm');
   assert.equal(pair('CTS protection'),'On—');
   assert.equal(pair('Short slot time'),'—On');
   assert.equal(pair('Short preamble'),undefined);
@@ -12891,6 +12894,84 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.ok(preview.hidden && !preview.textContent);
   assert.doesNotMatch(get('wifi-link-rows').textContent,/studio/);
   assert.equal(get('signal-status').textContent,'Administrator access required');
+});
+
+test('saved access point readings keep cache age and adapter units apart from station signal', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',cached_ap:{age_ms:0,signal_mbm:-6017,
+    chains:[{index:3,signal_dbm:-55},{index:0,signal_dbm:-62}]}};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests,setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const text = id => get(id).textContent;
+  await tick();
+  assert.match(text('link-preview'),/Saved access pointEntry age 0 ms.*Signal -60.17 dBm.*Chain 0 -62 dBm/);
+  assert.match(text('signal-detail'),/older than the entry/);
+  assert.equal(get('go-sources').dataset.target,'wifi-link-detail');
+  assert.equal(text('measure-power'),'No report');
+  const before = requests.length;
+  get('go-sources').click();
+  assert.equal(requests.length,before);
+  assert.match(text('wifi-link-rows'),/Chain 0 -62 dBm.*Chain 3 -55 dBm/);
+  assert.equal(root.querySelector('[data-link-signal]'),null);
+  assert.match(text('wifi-link-help'),/without replacing the signal/);
+  const peer = {id:'radio-2',state:'reported',cached_ap:{age_ms:120000,score:0}};
+  const source = {id:'loft',state:'no_interface',measured_at:empty.at-5,interfaces:[],
+    station:{state:'checked',links:[peer]}};
+  data.wifi_sources = [source];
+  local.signal_dbm = -40;
+  local.chains = [{index:3,signal_dbm:-45}];
+  await timers.advance(1);
+  assert.match(text('wifi-link-rows'),/Last packet -40 dBm.*Chain 3 latest -45 dBm.*Saved access point/);
+  assert.match(text('wifi-link-help'),/different scales/);
+  get('wifi-pair-toggle').click();
+  const result = get('wifi-pair-result');
+  const tables = () => [...result.querySelectorAll('table')];
+  assert.deepEqual(tables().map(table => table.caption.textContent),['Latest readings','Saved access point']);
+  assert.doesNotMatch(tables()[0].textContent,/60.17|score|Entry age/);
+  assert.match(tables()[1].textContent,/Entry age0 ms120 s.*Signal-60.17 dBm—/);
+  assert.match(tables()[1].textContent,/Adapter score—0 \/ 100/);
+  assert.doesNotMatch(result.textContent,/Changes between checks|%/);
+  assert.match(result.textContent,/signal can be older/);
+  delete local.cached_ap;
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help') + result.textContent,/Saved access point|Adapter score/);
+  local.cached_ap = {age_ms:5,signal_mbm:-6123};
+  await timers.advance(1);
+  assert.match(text('wifi-link-rows'),/-61.23 dBm/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.doesNotMatch(text('wifi-link-rows') + text('link-preview') + text('wifi-link-help'),/Saved access point|61.23/);
+});
+
+test('invalid saved signals never hide independent station metrics or enable signal actions', async t => {
+  const timers = controlTimers(t);
+  const row = {id:'radio-1',state:'reported',inactive_ms:5};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[row]}};
+  const {root} = mount(t, () => data, {}, false, 'sources');
+  const text = () => root.getElementById('wifi-link-rows').textContent;
+  await tick();
+  const chain = {index:1,signal_dbm:-72};
+  for (const raw of [
+    {}, {age_ms:0}, {age_ms:true,score:1}, {age_ms:-1,score:1}, {age_ms:120001,score:1},
+    {age_ms:1,signal_mbm:-5200,score:0}, {age_ms:0,signal_mbm:0}, {age_ms:1,signal_mbm:-12701},
+    {age_ms:1,score:101}, {age_ms:1,score:'8'}, {age_ms:1,score:90,ssid:'hidden'},
+    {age_ms:2,chains:[]}, {age_ms:2,chains:[chain,chain]}, {age_ms:2,chains:[{...chain,index:4}]},
+    {age_ms:2,chains:[{...chain,signal_dbm:-129}]}, {age_ms:2,chains:[{...chain,signal_avg_dbm:-64}]},
+  ]) {
+    row.cached_ap = raw;
+    await timers.advance(1);
+    assert.doesNotMatch(text(),/Saved access point|hidden|dBm/);
+    assert.match(text(),/Idle at check: 5 ms/);
+    assert.equal(root.querySelector('[data-link-signal]'),null);
+  }
+  row.cached_ap = {age_ms:2,chains:[chain]};
+  await timers.advance(1);
+  assert.match(text(),/Entry age 2 ms.*Chain 1 -72 dBm/);
+  row.state = 'unavailable';
+  await timers.advance(1);
+  assert.doesNotMatch(text(),/Saved access point|dBm/);
 });
 
 test('airtime weight stays a per-adapter setting even when it is the only link detail', async t => {

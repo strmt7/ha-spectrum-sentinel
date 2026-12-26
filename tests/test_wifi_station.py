@@ -40,13 +40,21 @@ def interface(index=INDEX, mode=2, wdev=WDEV):
 
 
 def bss(
-    peer=PEER, status=1, *, mhz=5955, offset=125, index=INDEX, mlo=False, wdev=WDEV
+    peer=PEER,
+    status=1,
+    *,
+    mhz=5955,
+    offset=125,
+    index=INDEX,
+    mlo=False,
+    wdev=WDEV,
+    extra=b"",
 ):
     info = attr(1, peer) + n(2, mhz) + n(9, status) + n(20, offset)
     if mlo:
         info += n(21, 0, "B")
     device = n(153, wdev, "Q") if wdev is not None else b""
-    return message(34, n(3, index), device, attr(47, info))
+    return message(34, n(3, index), device, attr(47, info + extra))
 
 
 def station(peer=PEER, index=INDEX, *, fields=None):
@@ -440,6 +448,126 @@ class StationTests(unittest.TestCase):
         assert isinstance(identity, bytes)
         self.assertEqual(len(identity), 16)
         self.assertNotIn(repr(PEER), repr(link))
+
+    def test_cache_sample_comes_only_from_the_final_matching_association(self):
+        first = n(10, 0) + n(7, -2100, "i")
+        sample = (
+            n(10, 1789) + n(7, -6055, "i") + attr(19, n(3, -64, "b") + n(0, -55, "b"))
+        )
+        kernel = Kernel()
+        kernel.cache = [bss(extra=first)]
+        kernel.cache_after = [bss(OTHER_PEER, status=0, extra=first), bss(extra=sample)]
+        kernel.reply = [station(fields=n(7, -47, "b") + attr(25, n(0, -49, "b")))]
+        [row] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17, 32])
+        self.assertEqual(row.signal_dbm, -47)
+        self.assertEqual(row.chains, (nl80211.ChainSignal(0, -49, None),))
+        self.assertEqual(
+            row.cached_ap,
+            nl80211.CachedApSignal(1789, -6055, None, ((0, -55), (3, -64))),
+        )
+        self.assertNotIn(repr(PEER), repr(row))
+        for after in (
+            [bss(extra=sample), bss(extra=first)],
+            [bss()],
+            [bss(status=0, extra=sample), bss()],
+        ):
+            kernel.calls.clear()
+            kernel.cache_after = after
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            self.assertIsNone(row.cached_ap)
+            self.assertEqual(row.signal_dbm, -47)
+        for changed in (
+            bss(OTHER_PEER, extra=sample),
+            bss(offset=126, extra=sample),
+            bss(mlo=True, extra=sample),
+            bss(wdev=13, extra=sample),
+        ):
+            kernel.calls.clear()
+            kernel.cache_after = [changed]
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual(row.state, "unavailable")
+            self.assertIsNone(row.cached_ap)
+
+    def test_cache_age_units_and_chain_bounds_cannot_erase_station_counters(self):
+        age = n(10, 0)
+        power = n(7, -5500, "i")
+        score = n(8, 0, "B")
+        for extra in (
+            power,
+            n(10, 120001) + power,
+            n(10, 5, "H") + power,
+            age + age + power,
+            age + power + power,
+            age + n(7, 0, "i"),
+            age + n(7, -12701, "i"),
+            age + n(7, 1, "i"),
+            age + n(7, -12, "b"),
+            age + score + power,
+            age + n(8, 101, "B"),
+            age + n(8, 80),
+            age + attr(19, n(4, -55, "b")),
+            age + attr(19, n(0, -55, "b") * 2),
+            age + attr(19, b"bad"),
+        ):
+            with self.subTest(extra=extra):
+                kernel = Kernel()
+                kernel.cache_after = [bss(extra=extra)]
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                self.assertIsNone(row.cached_ap)
+                self.assertEqual(row.tx_failed, 4)
+        for raw in range(256):
+            kernel = Kernel()
+            kernel.cache_after = [bss(extra=age + attr(19, n(2, raw, "B")))]
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual(
+                row.cached_ap.chains, ((2, raw if raw < 128 else raw - 256),)
+            )
+
+    def test_cached_ap_only_signal_round_trips_through_legacy_relay_projection(self):
+        kernel = Kernel()
+        kernel.reply = [station(fields=b"")]
+        for extra, values in (
+            (n(7, -12700, "i"), {"signal_mbm": -12700}),
+            (n(7, -1, "i") + attr(19, b"bad"), {"signal_mbm": -1}),
+            (n(8, 0, "B"), {"score": 0}),
+            (n(8, 100, "B"), {"score": 100}),
+            (
+                n(8, 55, "B") + attr(19, n(1, -51, "b")),
+                {"score": 55, "chains": [{"index": 1, "signal_dbm": -51}]},
+            ),
+            (attr(19, n(3, -100, "b")), {"chains": [{"index": 3, "signal_dbm": -100}]}),
+        ):
+            kernel.calls.clear()
+            kernel.cache_after = [
+                bss(extra=n(10, 120000) + extra + attr(6, b"private name"))
+            ]
+            [link] = nl80211.read_station_links(dump=kernel.query)
+            expected = {"age_ms": 120000, **values}
+            self.assertEqual(wifi_link._station_details(link), {"cached_ap": expected})
+            row = {
+                "state": link.state,
+                "id": "radio-8",
+                **wifi_link._station_details(link),
+            }
+            frame = _station_frame({"state": "checked", "links": [row]})
+            self.assertEqual(
+                frame["station"]["links"], [{"id": "radio-8", "state": "no_metrics"}]
+            )
+            self.assertEqual(frame["station_cached_ap"], {"radio-8": expected})
+            feed = RemoteWifiFeed()
+            feed.accept(
+                {
+                    "state": "no_interface",
+                    "interfaces": [],
+                    "measured_at": 100,
+                    "source": "synthetic",
+                    **frame,
+                },
+                100,
+            )
+            self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
+            self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
     def test_cached_channel_or_peer_change_during_query_hides_metrics(self):
         for newer in ([bss(mhz=5975)], [bss(OTHER_PEER)], [], [bss(wdev=None)]):
