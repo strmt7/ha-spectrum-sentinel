@@ -58,5 +58,45 @@
     "digest": "b8a76a358db9e542328c6cb62da4ff2ec5bc67d3d4bd21effe888bc5180f7fac",
     "chars": 27774,
     "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fb5bfa93b18240497e1ee69c028a70bd64c3b2cd23f4728b911369191c4ab06d",
+    "chars": 51499,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "15e3dcef132736ae26c22a6e6d7d6126dc8830fb39ca543bf76a198c3498022b",
+    "chars": 26555,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/tspan",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5172a9499b153a32c09c46ed55d4f1b78df8c2b440386eede3349fc27db50e84",
+    "chars": 52320,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/x",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "055650b7cc65491bb6a26e0e682dca875fa91d2dd1fe187c78502a32c044fc7f",
+    "chars": 71397,
+    "reviewable": true
   }
 ]

@@ -6776,6 +6776,30 @@ test('one hertz bins never repeat rounded ticks or lose a lone history timestamp
   assert.equal(times[0].getAttribute('text-anchor'), 'middle');
 });
 
+test('large text leaves room for the power trace and keeps both time labels with their rows', async t => {
+  const values_db = frame.values_db;
+  const waterfall = [1200, 900, 600, 0].map(seconds => ({ at: frame.measured_at - seconds, values_db }));
+  const { root } = mount(t, () => ({ ...live, power: { ...frame, waterfall } }), {}, false, 'spectrum');
+  const trace = root.getElementById('trace'), heat = root.getElementById('waterfall');
+  for (const chart of [trace, heat]) {
+    Object.defineProperty(chart, 'clientWidth', { value: 252 });
+    chart.style.fontSize = '24px';
+  }
+  await tick();
+  const ages = [...heat.querySelectorAll('text[data-age]')];
+  assert.deepEqual(ages.map(el => el.textContent), ['just now', '20 min ago']);
+  assert.deepEqual(ages.map(el => el.getAttribute('aria-label')), ['just now', '20 min ago']);
+  assert.equal(ages[1].querySelector('tspan').textContent, ' ago');
+  const left = +ages[0].getAttribute('x') + 5;
+  for (const chart of [trace, heat]) {
+    const target = chart.querySelector('.plot-target');
+    assert.equal(+target.getAttribute('x'), left);
+    assert.ok(+target.getAttribute('width') > chart.clientWidth / 2);
+    const bottom = +target.getAttribute('y') + +target.getAttribute('height');
+    assert.ok(+chart.querySelector('.axis-label').getAttribute('y') >= bottom + 36);
+  }
+});
+
 test('waterfall ages include delay since the last frame and reserve space for the whole label', async t => {
   const values_db = frame.values_db;
   const waterfall = [1200, 900, 600, 0].map(seconds => ({ at: frame.measured_at - seconds, values_db }));

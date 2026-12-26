@@ -2269,6 +2269,10 @@ look for overlapping or clipped text. The 320 px fixture at 125% text
 (`precision-phone.png`) checks both ends of a 191 Hz span near 60 GHz and
 selects the final bin. DOM tests cover decimal commas, one-hertz steps,
 a lone timestamp and preserving the selection as space changes.
+At [200% text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
+the same phone test checks the scale, the report picker and **Show latest**
+(`waterfall-large-text-phone.png`). Narrow plots [wrap the time labels](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/tspan)
+and keep at least half the chart width for the signal in both phone fixtures.
 See the [chart references](evidence/chart-labels/receipts.json).
 
 [Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes

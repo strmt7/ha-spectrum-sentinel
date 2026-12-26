@@ -8027,48 +8027,77 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
             f"Learning explanation, progress or current trace missing: {learning}"
         )
     save_capture(output / "baseline-phone.png", screenshot(root, session, 320, 1080))
-    precision = post(
-        "/execute/async",
-        {
-            "script": """
-      const done = arguments[arguments.length - 1];
-      const root = loadFixture('live', true, {precision:true}).shadowRoot;
-      const get = id => root.getElementById(id);
-      const bounds = node => node.getBoundingClientRect();
-      requestAnimationFrame(() => {
-        get('tab-spectrum').click();
-        requestAnimationFrame(() => {
-          get('trace').scrollIntoView({block:'start',behavior:'instant'});
-          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+    for size, name in (
+        (200, "waterfall-large-text-phone.png"),
+        (125, "precision-phone.png"),
+    ):
+        precision = post(
+            "/execute/async",
+            {
+                "script": """
+          const [size, done] = arguments;
+          document.documentElement.style.fontSize = size + '%';
+          const root = loadFixture('live', true, {precision:true}).shadowRoot;
+          const get = id => root.getElementById(id);
+          const bounds = node => node.getBoundingClientRect();
           requestAnimationFrame(() => {
-            if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px')
-              return done('Wrong phone size or text scale');
-            for (const id of ['trace', 'waterfall']) {
-              const chart = get(id);
-              const box = bounds(chart);
-              const ticks = [...chart.querySelectorAll('.axis-label')];
-              const labels = ticks.map(tick => tick.textContent);
-              if (labels.join('|') !== '60,123.456781|60,123.456972') return done(id + ' ' + labels);
-              const [first, last] = ticks.map(bounds);
-              if (first.bottom + 2 > last.top || first.left < box.left || first.right > box.right ||
-                  last.left < box.left || last.right > box.right || last.bottom > box.bottom ||
-                  first.height < 14 || last.height < 14) return done(id + ' endpoint layout');
-            }
-            const bin = get('bin');
-            bin.value = bin.max;
-            bin.dispatchEvent(new Event('input'));
-            done(get('cursor-value').textContent.includes('60,123.456972 MHz') &&
-              document.documentElement.scrollWidth <= innerWidth + 1);
+            get('tab-spectrum').click();
+            requestAnimationFrame(() => {
+              get('trace').scrollIntoView({block:'start',behavior:'instant'});
+              window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+              requestAnimationFrame(() => {
+                if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) !== size * .16)
+                  return done('Wrong phone size or text scale');
+                for (const id of ['trace', 'waterfall']) {
+                  const chart = get(id);
+                  const box = bounds(chart);
+                  const ticks = [...chart.querySelectorAll('.axis-label')];
+                  const labels = ticks.map(tick => tick.textContent);
+                  if (labels.join('|') !== '60,123.456781|60,123.456972') return done(id + ' ' + labels);
+                  const [first, last] = ticks.map(bounds);
+                  if (first.bottom + 2 > last.top || first.left < box.left || first.right > box.right ||
+                      last.left < box.left || last.right > box.right || last.bottom > box.bottom ||
+                      first.height < size * .112 || last.height < size * .112) return done(id + ' endpoint layout');
+                  const area = bounds(chart.querySelector('.plot-target'));
+                  if (area.width < box.width / 2) return done(id + ' drawing area too narrow');
+                  for (const value of chart.querySelectorAll('text:not(.axis-label)')) {
+                    const label = bounds(value);
+                    if (label.left < box.left - 1 || label.right > area.left - 2 || label.bottom > first.top)
+                      return done(id + ' vertical label ' + value.textContent);
+                  }
+                }
+                const ages = [...get('waterfall').querySelectorAll('text[data-age]')];
+                if (ages.map(el => el.textContent).join('/') !== 'just now/54 s ago' ||
+                    bounds(ages[0]).bottom + 4 > bounds(ages[1]).top ||
+                    Math.abs(bounds(get('trace').querySelector('.plot-target')).left -
+                      bounds(get('waterfall').querySelector('.plot-target')).left) > 1)
+                  return done('Age labels or chart alignment');
+                if (size === 200) {
+                  const picker = bounds(get('heat-report'));
+                  const button = bounds(get('heat-latest'));
+                  const scale = get('heat-scale');
+                  if (button.top < picker.bottom || button.height < 44 || scale.scrollWidth > scale.clientWidth + 1)
+                    return done('Waterfall controls or scale');
+                  get('waterfall').scrollIntoView({block:'start',behavior:'instant'});
+                  window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+                }
+                const bin = get('bin');
+                bin.value = bin.max;
+                bin.dispatchEvent(new Event('input'));
+                done(get('cursor-value').textContent.includes('60,123.456972 MHz') &&
+                  document.documentElement.scrollWidth <= innerWidth + 1);
+              });
+            });
           });
-        });
-      });
-    """,
-            "args": [],
-        },
-    )
-    if precision is not True:
-        raise AssertionError(f"One-hertz frequency labels or cursor: {precision}")
-    save_capture(output / "precision-phone.png", screenshot(root, session, 320, 1080))
+        """,
+                "args": [size],
+            },
+        )
+        if precision is not True:
+            raise AssertionError(
+                f"One-hertz frequency labels or cursor at {size}%: {precision}"
+            )
+        save_capture(output / name, screenshot(root, session, 320, 1080))
     if not post(
         "/execute/async",
         {

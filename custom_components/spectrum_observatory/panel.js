@@ -2109,6 +2109,14 @@
         .brand-mark { display: none; }
         .app-inner strong { font-size: var(--note); }
       }
+      @container observatory (max-width: 14rem) {
+        #heat-controls { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+        #heat-latest { grid-column: 1; grid-row: 3; }
+        #heat-scale { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr); }
+        #heat-scale .heat-key { grid-column: 1 / -1; grid-row: 1; }
+        #heat-scale .heat-key i { flex: 1; }
+        #heat-scale span:last-child { text-align: end; overflow-wrap: anywhere; }
+      }
       @media (prefers-reduced-motion: no-preference) {
         button, select, .action, summary, .evidence-tools a {
           transition: background-color .14s ease-out, color .14s ease-out, border-color .14s ease-out;
@@ -5321,7 +5329,13 @@
   function geometry(chart, h, left = 44, font = plotFont(chart)) {
     const w = chart.clientWidth || 760;
     const l = Math.min(Math.ceil(left * font / 12), w - 24);
-    return { l, r: w - 13, t: Math.max(12, font), b: h - 25, w, font };
+    const t = Math.max(12, font);
+    return { l, r: w - 13, t, b: Math.max(h - 25, t + Math.ceil(5.5 * font)), w, font };
+  }
+  // Align the power trace and waterfall even when the time labels need two lines.
+  function powerGeometry(chart, height, font = plotFont(chart)) {
+    const wrapAge = chart.clientWidth > 0 && chart.clientWidth < 24 * font;
+    return { ...geometry(chart, height, wrapAge ? 48 : 74, font), wrapAge };
   }
   // Keep the hit area with the drawn marks so a cleared plot cannot be picked.
   function plotTarget(chart, g) {
@@ -5353,7 +5367,8 @@
   // Measure the localized strings together. A wider unit or font can make even
   // three labels too many. Keep the plot and its pointer target in the same units.
   function horizontalAxis(chart, g, format) {
-    const y = g.b + g.font + 6;
+    // A long first label can extend under the bottom value on the vertical scale.
+    const y = g.b + Math.ceil(1.6 * g.font);
     const ticks = [];
     for (const f of [0, .25, .5, .75, 1]) {
       const label = format(f);
@@ -5718,7 +5733,7 @@
   }
 
   function drawPowerTrace(fmt, chart, frame, baseline, hold, font) {
-    const g = geometry(chart, 204, 74, font);
+    const g = powerGeometry(chart, 204, font);
     const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
     const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
     const hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 5) * 5 + 5);
@@ -10265,7 +10280,7 @@
 
     #heat(frame) {
       const chart = this.$('waterfall');
-      const g = geometry(chart, 156, 74);
+      const g = powerGeometry(chart, 156);
       const rows = frame.waterfall.slice().reverse();
       const report = this.$('heat-report');
       const pinned = report.value;
@@ -10301,8 +10316,15 @@
       horizontalAxis(chart, g, f => this.#fmt.shortFreq(frame.start_hz + frame.step_hz * n * f));
       for (const [i, row] of rows.entries()) {
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
-        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + g.font : g.b - 2, 'text-anchor': 'end',
-          'data-age': '', 'aria-label': age(row.at, this.#data.at) }, age(row.at, this.#data.at, '', { axis: true })));
+        const label = age(row.at, this.#data.at, '', { axis: true });
+        const split = g.wrapAge ? label.lastIndexOf(' ') : -1;
+        const line = split > 0 ? Math.ceil(g.font * 1.2) : 0;
+        const x = g.l - 5;
+        const y = i === 0 ? g.t + g.font : g.b - g.font / 4 - line;
+        const text = svg('text', { x, y, 'text-anchor': 'end', 'data-age': '',
+          'aria-label': age(row.at, this.#data.at) }, line ? label.slice(0, split) : label);
+        if (line) text.append(svg('tspan', { x, dy: line }, label.slice(split)));
+        chart.append(text);
       }
       chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));
       chart.append(svg('circle', { id: 'heat-point', r: 4, stroke: '#132544', 'stroke-width': 2, fill: '#fff',
