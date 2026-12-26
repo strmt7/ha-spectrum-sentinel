@@ -114,7 +114,7 @@ def _wifi_paths(reading, scope, *, source=None):
         or bool(point.get("channel_times_ms"))
         or bool(point.get("channel_scan_ms"))
         for interface in reading["interfaces"]
-        for point in interface.get("survey", ())
+        for point in interface.get("noise_by_channel") or interface.get("survey", ())
     )
     yield _path(
         "wifi_cache",

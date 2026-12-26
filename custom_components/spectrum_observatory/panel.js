@@ -1279,10 +1279,12 @@
       #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits h4 { margin: 0; font-size: .9rem; }
-      #wifi-survey-limits dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
-      #wifi-survey-limits dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
-      #wifi-survey-limits dt { text-wrap: balance; overflow-wrap: anywhere; }
-      #wifi-survey-limits dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+      #wifi-survey dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
+      #wifi-survey dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+      #wifi-survey dt { text-wrap: balance; overflow-wrap: anywhere; }
+      #wifi-survey dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+      #noise-list .noise-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
+      #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
@@ -2005,6 +2007,7 @@
           </section>
           <div id="wifi-survey" class="channel-plot" hidden>
             <h3 id="wifi-frequency"></h3>
+            <div id="wifi-channel-noise" hidden></div>
             <div id="wifi-busy-viz" class="busy-plot" hidden>
               <label for="wifi-busy-meter" id="wifi-busy-label"></label>
               <meter id="wifi-busy-meter" aria-labelledby="wifi-frequency wifi-busy-label" min="0" max="100" value="0"></meter>
@@ -3974,12 +3977,35 @@
     if (row.backend !== 'iw' && row.survey_issue === 'imprecise_frequency') return '';
     return surveyIssues.get(row.survey_issue) ?? '';
   }
+  function surveyFrequency(frequency) {
+    return Number.isFinite(frequency) && frequency >= 100 && frequency <= 100000 &&
+      Math.round(frequency * 1000) / 1000 === frequency;
+  }
+
+  function channelNoise(fmt, observed) {
+    const rows = observed.noise_by_channel;
+    if (!Array.isArray(rows) || rows.length < 2 || rows.length > 16 ||
+        !['fresh', 'waiting', 'unavailable'].includes(observed.state) ||
+        !['iw', 'nl80211'].includes(observed.backend) || observed.survey_issue !== undefined ||
+        !Array.isArray(observed.survey) || observed.survey.length) return;
+    const levels = new Map();
+    for (const row of rows) {
+      const frequency = row?.frequency_mhz;
+      if (!surveyFrequency(frequency) || levels.has(frequency) ||
+          (observed.backend === 'iw' && !Number.isInteger(frequency))) return;
+      const label = wifiNoise(fmt, row);
+      if ((!label && row.noise_dbm !== null) || Object.keys(row).length !== 2) return;
+      levels.set(frequency, label);
+    }
+    if (![...levels.values()].some(Boolean)) return;
+    return [...levels].sort(([a], [b]) => a - b).map(([frequency, level]) =>
+      [fmt.fine(frequency) + ' MHz', level ?? 'No reading']);
+  }
+
   function operatingSurvey(observed) {
     if (!['fresh', 'waiting', 'unavailable'].includes(observed.state) || observed.survey?.length !== 1) return;
     const reading = observed.survey[0];
-    const frequency = reading?.frequency_mhz;
-    if (Number.isFinite(frequency) && frequency >= 100 && frequency <= 100000 &&
-        Math.round(frequency * 1000) / 1000 === frequency) return reading;
+    if (observed.noise_by_channel === undefined && surveyFrequency(reading?.frequency_mhz)) return reading;
   }
 
   function wifiNoise(fmt, survey) {
@@ -4007,11 +4033,13 @@
       measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
       const survey = operatingSurvey(observed);
+      const noiseChannels = channelNoise(fmt, observed);
       const measuredBusy = wifiBusy(fmt, survey);
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseLabel: wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
+        ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseChannels,
+        noiseLabel: noiseChannels ? 'By channel' : wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -7018,6 +7046,7 @@
       const cache = model.localWifi;
       const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
+        : model.surveySource?.noiseChannels ? 'Noise by channel'
         : hasSurvey ? 'Operating channel only'
         : model.observers.settingsSource ? (model.observers.settingsSource.settings.power ? 'Transmit power available' : 'Channel settings available')
         : model.observers.queueSource ? 'Transmit queue available'
@@ -7287,11 +7316,23 @@
     #wifiSurvey(observed, bands) {
       const survey = observed?.surveyReading;
       const busy = observed?.measuredBusy;
-      const noise = observed?.noiseLabel;
-      const issue = survey ? '' : surveyIssue(observed);
-      this.$('wifi-survey').hidden = !survey && !issue;
-      this.$('wifi-frequency').hidden = !survey;
-      this.#text('wifi-frequency', survey ? 'Operating channel ' + this.#fmt.fine(survey.frequency_mhz) + ' MHz' : '');
+      const noise = survey && observed.noiseLabel;
+      const channels = observed?.noiseChannels;
+      const issue = survey || channels ? '' : surveyIssue(observed);
+      this.$('wifi-survey').hidden = !survey && !issue && !channels;
+      this.$('wifi-frequency').hidden = !survey && !channels;
+      this.#text('wifi-frequency', channels ? 'Noise by channel'
+        : survey ? 'Operating channel ' + this.#fmt.fine(survey.frequency_mhz) + ' MHz' : '');
+      const group = this.$('wifi-channel-noise');
+      group.hidden = !channels;
+      group.replaceChildren();
+      if (channels) {
+        const { list, field } = measurementList('channel-noise');
+        for (const [frequency, level] of channels) field(frequency, level);
+        const note = element('p', 'The driver marked several channels in use. Busy time needs a single channel to compare across checks.');
+        note.className = 'muted subtle';
+        group.append(list, note);
+      }
       this.$('wifi-busy-viz').hidden = !busy;
       const meter = this.$('wifi-busy-meter');
       meter.value = busy?.rate ?? 0;
@@ -7586,8 +7627,23 @@
           button.dataset.observer = adapter.key;
           button.onclick = () => this.#inspectWifi(button.dataset.observer);
         }
-        const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
         const name = element('span', sharedSource ? adapter.name : adapter.label);
+        if (adapter.noiseChannels) {
+          const channels = adapter.noiseChannels;
+          const count = this.#fmt.num(channels.length) + ' channels';
+          const rows = channels.slice(0, PREVIEW_SIZE).map(([frequency, level]) => {
+            const row = element('small', frequency);
+            row.className = 'noise-pair';
+            row.append(element('span', level));
+            return row;
+          });
+          button.replaceChildren(name, element('strong', count), ...rows);
+          if (channels.length > rows.length) button.append(element('small', 'View all ' + count));
+          button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, count,
+            ...channels.slice(0, PREVIEW_SIZE).map(pair => pair.join(' '))].join(', '));
+          return button;
+        }
+        const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
         button.replaceChildren(name, element('small', frequency), element('strong', adapter.noiseLabel));
         button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
         return button;

@@ -2631,6 +2631,66 @@ test('Noise rows with matching radio names retain their source as adapters chang
   assert.doesNotMatch(list.textContent, /kitchen/);
 });
 
+test('multiple in-use channels show each noise floor without a shared busy time', async t => {
+  const level = (frequency_mhz, noise_dbm) => ({frequency_mhz, noise_dbm});
+  const levels = [level(5180, 0), level(915.005, -91), level(2412, null), level(915, -127)];
+  const iface = {name:'radio-1', state:'unavailable', channels:[], survey:[], noise_by_channel:levels};
+  const source = {id:'office', state:'unavailable', interfaces:[iface], backend:'nl80211'};
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  await tick();
+  const group = get('wifi-channel-noise'), list = get('noise-list');
+  assert.equal(get('overview-wifi').textContent, 'Noise by channel');
+  assert.equal(get('measure-noise').textContent, 'By channel');
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.match(list.textContent, /4 channels.*915 MHz-127 dBm.*915[.,]005 MHz-91 dBm.*No reading.*View all 4 channels/);
+  assert.match(list.firstElementChild.getAttribute('aria-label'), /office \/ radio-1.*4 channels.*915 MHz -127 dBm/);
+  list.firstElementChild.click();
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(requests.length, 1);
+  assert.ok(!get('wifi-survey').hidden && !group.hidden);
+  assert.equal(get('wifi-frequency').textContent, 'Noise by channel');
+  assert.deepEqual([...group.querySelectorAll('dd')].map(e => e.textContent),
+    ['-127 dBm', '-91 dBm', 'No reading', '0 dBm']);
+  for (const id of ['wifi-busy-viz','wifi-noise','wifi-survey-limits','wifi-current-results','wifi-interval','wifi-survey-issue']) {
+    assert.ok(get(id).hidden, id);
+  }
+  for (const bad of [null, [], [levels[0]], [levels[0], levels[0]], [null, levels[0]],
+    [levels[0], level(5000, -128)], [levels[0], level(5000, true)], [levels[0], level(5000.0001, -88)],
+    [levels[0], {...levels[1], link:1}], [levels[2],level(5180,null)],
+    Array.from({length:17}, (_,i) => level(5000 + i, -80))]) {
+    iface.noise_by_channel = bad;
+    await refresh();
+    assert.ok(group.hidden && !group.textContent && !list.textContent);
+  }
+  iface.noise_by_channel = levels;
+  source.backend = 'iw';
+  await refresh();
+  assert.ok(group.hidden);
+  iface.noise_by_channel = levels.slice(2);
+  await refresh();
+  assert.ok(!group.hidden);
+  iface.survey = [level(2412, -89)];
+  await refresh();
+  assert.ok(group.hidden && get('wifi-survey').hidden);
+  delete iface.noise_by_channel;
+  await refresh();
+  assert.match(get('wifi-survey').textContent, /-89 dBm/);
+  assert.equal(group.textContent, '');
+  Object.assign(iface, {survey:[], noise_by_channel:levels.slice(2)});
+  source.state = 'stale';
+  await refresh();
+  assert.ok(group.hidden && !group.textContent && !list.textContent);
+  source.state = 'waiting';
+  await refresh();
+  assert.ok(!group.hidden);
+  setViewer({id:'guest', is_admin:false});
+  await tick();
+  assert.ok(group.hidden && !group.textContent && !list.textContent);
+});
+
 test('noise pages keep duplicate radio names with the right source across page boundaries', async t => {
   const radio = (name, noise_dbm) => ({ name, state:'waiting', channels:[],
     survey:[{frequency_mhz:5180, noise_dbm}] });

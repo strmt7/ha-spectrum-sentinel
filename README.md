@@ -17,7 +17,10 @@ reading at that time. A zero is a reading.
 
 Under **Measurements**, select a busy percentage or noise level to see
 which Wi-Fi adapter measured it. Different adapters can supply those two
-values. **No report** means there’s no current reading available to you.
+values. If you see **By channel**, open it to compare the frequencies
+that one driver marked in use. **No reading** beside a frequency means
+the driver supplied no usable noise level for it.
+**No report** means there’s no current reading available to you.
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, the overview shows up to
@@ -845,6 +848,11 @@ For example, 1 ms busy out of 10,000 ms active gives 0.01%. Omit
 `busy_pct` with that pair or supply the unrounded result of
 `100 * busy_ms / active_ms`. Percentage-only reports remain supported.
 See [Wi-Fi busy time](docs/observation-continuity.md#wi-fi-busy-time).
+
+If the survey marks several frequencies in use, leave `survey` empty.
+The interface can carry [noise by channel](docs/observation-continuity.md#noise-by-channel)
+in `noise_by_channel`. A busy percentage for the whole group would be
+misleading, so the panel shows each frequency and its own noise level.
 
 When the adapter reports receive or transmit time, **Adapter airtime**
 shows each direction separately. A survey may include

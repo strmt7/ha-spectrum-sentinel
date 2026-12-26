@@ -177,11 +177,20 @@ def stale_wifi_reading(reading):
     return stale
 
 
+def iw_offset_conflict(centers, channels):
+    """iw truncates survey centers that may be more precise in the BSS cache."""
+    return bool(centers) and any(
+        floor(freq) in centers and freq != floor(freq)
+        for freq in (row["frequency_mhz"] for row in channels)
+    )
+
+
 def _survey(text, previous, *, identity_known=True, interface=None):
-    """Use the operating channel only. Reset deltas after counter or channel changes."""
-    frequency = noise = None
+    """Use in-use records only. Multiple channels cannot share a counter baseline."""
+    centers = []
     times = {}
     selected = False
+    noise_seen = False
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("Survey data from"):
@@ -192,21 +201,28 @@ def _survey(text, previous, *, identity_known=True, interface=None):
         elif match := _SURVEY_FREQ.fullmatch(line):
             selected = bool(match[2])
             if selected:
-                if frequency is not None:
-                    return [], None
-                frequency = int(match[1])
+                if len(centers) == nl80211.MAX_SURVEY_CHANNELS:
+                    return [], None, ()
+                centers.append((int(match[1]), None))
+                times.clear()
+                noise_seen = False
         elif line.startswith("frequency:"):
-            return [], None
+            return [], None, ()
         elif selected:
-            if (match := _SURVEY_NOISE.fullmatch(line)) and -127 <= int(match[1]) <= 0:
-                noise = int(match[1])
+            if line.startswith("noise:"):
+                if noise_seen:
+                    return [], None, ()
+                noise_seen = True
+                if match := _SURVEY_NOISE.fullmatch(line):
+                    centers[-1] = (centers[-1][0], int(match[1]))
             elif match := _SURVEY_TIME.fullmatch(line):
                 if match[1] in times:
-                    return [], None
+                    return [], None, ()
                 times[match[1]] = int(match[2])
-    if frequency is None:
-        return [], None
-    return _survey_reading(
+    if len(centers) != 1:
+        return [], None, nl80211.survey_noise(centers)
+    [(frequency, noise)] = centers
+    rows, point = _survey_reading(
         nl80211.SurveyCounters(
             frequency,
             noise,
@@ -219,6 +235,7 @@ def _survey(text, previous, *, identity_known=True, interface=None):
         previous,
         identity_known=identity_known,
     )
+    return rows, point, ()
 
 
 def valid_duration(active, value):
@@ -343,7 +360,15 @@ def tx_rows(levels):
 
 
 def _interface_result(
-    name, state, channels, survey, issue, settings=(), *, local_phy=None
+    name,
+    state,
+    channels,
+    survey,
+    issue,
+    settings=(),
+    *,
+    local_phy=None,
+    noise_by_channel=(),
 ):
     result = {"name": name, "state": state, "channels": channels, "survey": survey}
     if local_phy is not None:
@@ -393,7 +418,12 @@ def _interface_result(
         result["puncturing"] = punctures
     if operating:
         result["operating_channels"] = operating
-    if not survey:
+    if noise_by_channel:
+        result["noise_by_channel"] = [
+            {"frequency_mhz": freq, "noise_dbm": noise}
+            for freq, noise in noise_by_channel
+        ]
+    elif not survey:
         result["survey_issue"] = issue or "no_reading"
     return result
 
@@ -600,6 +630,7 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
             survey,
             snap.survey_issue,
             snap.settings,
+            noise_by_channel=snap.noise_by_channel,
             local_phy=snap.phy if window and window.include_phy else None,
         )
         if "local_phy" in interface and snap.radio_mask is not None:
@@ -885,7 +916,7 @@ async def _read_iw_cache(run, previous, window):
         key = (identity, phy)
         issue = None
         try:
-            survey, point = _survey(
+            survey, point, noise_by_channel = _survey(
                 await run("dev", name, "survey", "dump"),
                 old.get(key),
                 identity_known=identity is not None,
@@ -893,17 +924,15 @@ async def _read_iw_cache(run, previous, window):
             )
         except OSError as err:
             issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"
-            survey, point = [], None
+            survey, point, noise_by_channel = [], None, ()
         # iw 6.17 survey.c omits offsets. Never attribute a truncated
         # survey or carry its counters forward if a matching offset is visible.
-        if survey and any(
-            survey[0]["frequency_mhz"]
-            < row["frequency_mhz"]
-            < survey[0]["frequency_mhz"] + 1
-            for row in channels
-        ):
+        centers = {freq for freq, _ in noise_by_channel}
+        if survey:
+            centers.add(survey[0]["frequency_mhz"])
+        if iw_offset_conflict(centers, channels):
             issue = "imprecise_frequency"
-            survey, point = [], None
+            survey, point, noise_by_channel = [], None, ()
         index, wdev = identity[1:] if identity is not None else (None, None)
         window.remember(name, channels, index, wdev, phy)
         if point is not None and identity is not None:
@@ -915,6 +944,7 @@ async def _read_iw_cache(run, previous, window):
             survey,
             issue,
             settings,
+            noise_by_channel=noise_by_channel,
             local_phy=phy if window.include_phy else None,
         )
 

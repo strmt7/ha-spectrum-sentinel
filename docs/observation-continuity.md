@@ -79,7 +79,7 @@ contains no scanner identifiers or comparison keys.
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |
 | Access-point cache | Each observer reports its own cached counts. The total counts reports and can include the same AP more than once. |
-| Operating-channel survey | Require one in-use channel. A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
+| Operating-channel survey | Require one in-use channel for timers. Several can supply [noise by channel](#noise-by-channel). A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
 | Interface identity | Compare the existing iw listing's name, ifindex and wdev, or the native index and wdev. Never export the comparison key. Missing identity suppresses busy time. |
 | Managed station | Keep one shared 3.5 s budget. Duplicate managed identities stop before a peer query. The optional interval_reason explains missing comparisons without exporting peer or association data. |
 | PHY and administrative flags | Independent inventory snapshots. Removal must drop old frequencies and counts. |
@@ -205,6 +205,51 @@ attributes, distinct channels, interval resets and relay validation.
 The Core and browser fixtures preserve 915.005 MHz. These are synthetic
 cases. No physical driver, frequency assignment or regulatory domain was
 qualified.
+
+## Noise by channel
+
+One Wi-Fi interface can return several survey records marked in use.
+[mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L1228-L1285)
+walks the radios sharing its hardware and checks each radio’s main channel.
+[ath12k](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/ath/ath12k/mac.c#L13885-L13940)
+checks the receive channel of the radio it resolves for each band entry.
+Linux sends [the in-use flag and noise separately](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13185-L13202).
+For example, [rtw89](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/realtek/rtw89/mac80211.c#L2021-L2051)
+can return a default noise value without the flag. Keep unmarked entries
+out of the current readings. These are source examples. Hardware behavior
+still depends on the driver and firmware installed.
+
+**By channel** opens the full list from Measurements. Overview previews
+up to three frequencies per interface. Each line in the [detail list](https://design-system.service.gov.uk/components/summary-list/)
+pairs the exact frequency with its own noise floor. A missing value stays
+visible as **No reading**. Two entries don’t establish how many radios,
+networks or links are active. Noise alone cannot tell you the channel load.
+
+An interface with several in-use channels can send this fragment.
+
+```json
+{
+  "survey": [],
+  "noise_by_channel": [
+    {"frequency_mhz": 2412, "noise_dbm": -91},
+    {"frequency_mhz": 5180, "noise_dbm": null},
+    {"frequency_mhz": 5955, "noise_dbm": -97}
+  ]
+}
+```
+
+- Send 2–16 distinct centers between 100 and 100000 MHz inclusive, with
+  at least one valid level from −127 to 0 dBm. The limit bounds one
+  snapshot. Reject duplicates and oversized sets without choosing a subset.
+- Use `nl80211` for kHz precision. The `iw` fallback supplies whole MHz.
+  Discard an ambiguous group if the cache reveals a hidden offset.
+- Omit `survey_issue` and leave `survey` empty or absent. Older readers
+  can ignore the extra field. The next single-channel report starts a
+  new counter baseline. Whole-radio timing stays independent.
+
+The reader reuses the bounded survey dump and requests no scan. Missing
+or stale readings cannot start an RF alarm. No link ID or per-channel
+busy percentage is inferred.
 
 ## Wi-Fi busy time
 

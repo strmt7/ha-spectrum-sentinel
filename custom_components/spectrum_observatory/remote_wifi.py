@@ -11,6 +11,7 @@ from .nl80211 import (
     MAX_CHAINS,
     MAX_MLO_LINKS,
     MAX_SAFE_COUNTER,
+    MAX_SURVEY_CHANNELS,
     RATE_WIDTHS,
     channel_centers,
     channel_puncturing,
@@ -30,6 +31,7 @@ from .observations import (
     _wifi_reading,
     cache_contributors,
     channel_revisions,
+    iw_offset_conflict,
     stale_wifi_reading,
     survey_interval,
     tx_rows,
@@ -271,6 +273,28 @@ _CHANNEL_INTERVALS = {
     "channel_times_ms": {"bss_rx", "ext_busy"},
     "channel_scan_ms": {"scan"},
 }
+
+
+def _noise_by_channel(raw, backend, channels):
+    """Accept separate noise floors, never link identities or interval counters."""
+    if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_SURVEY_CHANNELS:
+        raise ValueError("Invalid Wi-Fi survey channels")
+    levels = {}
+    for row in raw:
+        if not isinstance(row, dict) or row.keys() != {"frequency_mhz", "noise_dbm"}:
+            raise ValueError("Invalid channel noise fields")
+        frequency = _frequency(row)
+        if frequency in levels or (backend == "iw" and not isinstance(frequency, int)):
+            raise ValueError("Ambiguous Wi-Fi survey frequency")
+        value = row["noise_dbm"]
+        levels[frequency] = (
+            None if value is None else _number(value, -127, 0, "noise_dbm")
+        )
+    if backend == "iw" and iw_offset_conflict(levels, channels):
+        raise ValueError("Imprecise Wi-Fi survey frequency")
+    if all(level is None for level in levels.values()):
+        raise ValueError("Missing channel noise")
+    return [{"frequency_mhz": f, "noise_dbm": levels[f]} for f in sorted(levels)]
 
 
 def _survey(raw, *, backend=None):
@@ -746,6 +770,12 @@ class RemoteWifiFeed:
                 if backend != "nl80211" or not valid_radio_times(times):
                     raise ValueError("Invalid whole-radio Wi-Fi interval")
                 interface["radio_times_ms"] = dict(times)
+            if "noise_by_channel" in item:
+                if backend not in WIFI_BACKENDS or survey or "survey_issue" in item:
+                    raise ValueError("Conflicting Wi-Fi survey data")
+                interface["noise_by_channel"] = _noise_by_channel(
+                    item["noise_by_channel"], backend, channels
+                )
             if "survey_issue" in item:
                 issue = item["survey_issue"]
                 if (

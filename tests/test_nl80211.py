@@ -258,7 +258,8 @@ class NetlinkTests(unittest.TestCase):
                 self.subTest(now=now),
                 patch.object(observations, "monotonic", return_value=now),
             ):
-                channel, radio = nl80211._surveys(messages, 8, 70)
+                channel, radio, levels = nl80211._surveys(messages, 8, 70)
+                self.assertEqual(levels, ())
                 self.assertEqual(radio, {"scan": 9000 + now})
                 rows, previous = observations._survey_reading(channel, previous)
                 [row] = rows
@@ -304,7 +305,8 @@ class NetlinkTests(unittest.TestCase):
             ):
                 raw = nl80211._surveys([genl(51, attr(84, fields))], 8, None)[0]
                 native, previous = observations._survey_reading(raw, previous)
-                iw, fallback = observations._survey(text, fallback)
+                iw, fallback, levels = observations._survey(text, fallback)
+                self.assertEqual(levels, ())
                 for rows, keys in (
                     (native, expected),
                     (iw, {k: v for k, v in expected.items() if k == "ext_busy"}),
@@ -320,7 +322,7 @@ class NetlinkTests(unittest.TestCase):
             observations._survey(
                 text + "extension channel busy time: 0 ms\n", fallback
             ),
-            ([], None),
+            ([], None, ()),
         )
         for key in (6, 11):
             self.assertIsNone(
@@ -373,7 +375,8 @@ class NetlinkTests(unittest.TestCase):
             ):
                 raw = nl80211._surveys([genl(51, attr(84, fields))], 8, None)[0]
                 native, raw_previous = observations._survey_reading(raw, raw_previous)
-                iw, text_previous = observations._survey(text, text_previous)
+                iw, text_previous, levels = observations._survey(text, text_previous)
+                self.assertEqual(levels, ())
                 self.assertEqual(native, iw)
                 self.assertEqual(relay(iw), iw)
                 if expected is not None:
@@ -389,7 +392,7 @@ class NetlinkTests(unittest.TestCase):
         )
         self.assertEqual(
             observations._survey(text + "channel transmit time: 0 ms\n", None),
-            ([], None),
+            ([], None, ()),
         )
 
     def test_survey_offset_changes_reset_counter_baseline_and_survive_relay(self):
@@ -560,9 +563,9 @@ class NetlinkTests(unittest.TestCase):
             )
 
         unscoped = genl(51, attr(84, number(7, 42, "Q")))
-        self.assertEqual(nl80211._surveys([unscoped], 8, 70), (None, None))
+        self.assertEqual(nl80211._surveys([unscoped], 8, 70), (None, None, ()))
         expected = {"rx": 42, "scan": 0}
-        self.assertEqual(nl80211._surveys([row()], 8, 70), (None, expected))
+        self.assertEqual(nl80211._surveys([row()], 8, 70), (None, expected, ()))
         for rows in (
             [row(), row()],
             [row(number(7, 10, "Q"))],
@@ -570,11 +573,12 @@ class NetlinkTests(unittest.TestCase):
             [row(number(12, 2))],
             [row(number(2, -90, "b"))],
         ):
-            survey, radio = nl80211._surveys([channel, *rows], 8, 70)
+            survey, radio, levels = nl80211._surveys([channel, *rows], 8, 70)
+            self.assertEqual(levels, ())
             self.assertIsNotNone(survey)
             self.assertIsNone(radio)
         self.assertEqual(
-            nl80211._surveys([channel, row(), channel], 8, 70), (None, expected)
+            nl80211._surveys([channel, row(), channel], 8, 70), (None, expected, ())
         )
 
     def test_radio_intervals_round_trip_only_with_native_provenance(self):
@@ -623,6 +627,38 @@ class NetlinkTests(unittest.TestCase):
         [snap] = nl80211.read_snapshot(dump=dump).interfaces
         self.assertIsNone(snap.survey)
         self.assertTrue(snap.records)
+        self.assertEqual(snap.noise_by_channel, ((2412, -95), (5180, None)))
+
+    def test_in_use_noise_keeps_offsets_and_rejects_ambiguous_sets(self):
+        def row(freq, noise, extra=b""):
+            return genl(
+                51,
+                number(3, 8),
+                attr(84, number(1, freq) + attr(3) + number(2, noise, "b") + extra),
+            )
+
+        radio = genl(51, number(3, 8), attr(84, number(7, 42, "Q")))
+        history = genl(51, attr(84, number(1, 2412) + number(2, -71, "b")))
+        a, b = row(915, -127), row(915, 0, number(12, 5))
+        expected = ((915, -127), (915.005, 0), (5180, None))
+        for order in ([a, b], [b, a]):
+            self.assertEqual(
+                nl80211._surveys([*order, radio, history, row(5180, -128)], 8, 70),
+                (None, {"rx": 42}, expected),
+            )
+        for extra in (
+            a,
+            row(915, -90),
+            row(5180, -90, attr(3)),
+            row(5180, -90, number(12, 1000)),
+            row(5180, -90, number(2, -87, "b")),
+        ):
+            self.assertEqual(
+                nl80211._surveys([a, b, extra, radio], 8, 70), (None, {"rx": 42}, ())
+            )
+        many = [row(5000 + i * 5, -90) for i in range(17)]
+        self.assertEqual(len(nl80211._surveys(many[:16], 8, 70)[2]), 16)
+        self.assertEqual(nl80211._surveys(many, 8, 70), (None, None, ()))
 
     def test_cache_deadline_includes_queue_time_and_stops_followup_dumps(self):
         kernel = KernelFixture()
@@ -1258,6 +1294,56 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
         ]
         nl80211._interface_inventory(rows, members=members)
         self.assertEqual(members, {(1, 111, 0)})
+
+    async def test_native_multi_channel_noise_breaks_counter_continuity(self):
+        kernel = KernelFixture()
+        kernel.permitted = False
+        previous = {}
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] == nl80211.GET_SURVEY and multi:
+                rows.append(
+                    genl(
+                        51,
+                        number(3, 8),
+                        attr(84, number(1, 5180) + attr(3) + number(2, -89, "b")),
+                    )
+                )
+            return rows
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            for multi in (False, True, False):
+                kernel.active += 100
+                kernel.busy += 50
+                reading = await observations.read_wifi_cache(
+                    observations.run_iw, previous
+                )
+                [row] = reading["interfaces"]
+                self.assertEqual(row["state"], "unavailable")
+                if multi:
+                    self.assertFalse(previous)
+                    self.assertEqual(row["survey"], [])
+                    self.assertNotIn("survey_issue", row)
+                    self.assertEqual(
+                        row["noise_by_channel"],
+                        [
+                            {"frequency_mhz": 2412, "noise_dbm": -95},
+                            {"frequency_mhz": 5180, "noise_dbm": -89},
+                        ],
+                    )
+                else:
+                    self.assertNotIn("noise_by_channel", row)
+                    self.assertEqual(row["survey"][0]["busy_issue"], "baseline")
+        self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50] * 3)
 
     async def test_native_cache_rotates_in_pairs_and_restarts_absent_surveys(self):
         rotation = nl80211.InterfaceRotation()
@@ -1896,6 +1982,80 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(row["tx_levels"], [link, {**link, "link": 14}])
         self.assertIsNone(feed.summary(100)[0]["count"])
         self.assertFalse(feed.summary(145)[0]["interfaces"])
+
+    def test_multi_channel_noise_relay_bounds_conflicts_and_expiry(self):
+        feed = RemoteWifiFeed()
+
+        def send(rows, backend="nl80211", at=100, **extra):
+            interface = {
+                "name": "wifi0",
+                "state": "waiting",
+                "channels": [],
+                "noise_by_channel": rows,
+                **extra,
+            }
+            feed.accept(
+                {
+                    "source": "site",
+                    "state": "waiting",
+                    "measured_at": at,
+                    "backend": backend,
+                    "interfaces": [interface],
+                },
+                at,
+            )
+
+        a = {"frequency_mhz": 915.005, "noise_dbm": 0}
+        b = {"frequency_mhz": 5180, "noise_dbm": None}
+        send([b, a])
+        rows = [a, b]
+        for bad in (
+            None,
+            {},
+            [a],
+            [b, {**b, "frequency_mhz": 2412}],
+            [a, a],
+            [a, None],
+            [a, {**b, "link": 1}],
+            [a, {**b, "busy_pct": 0}],
+            [{**a, "frequency_mhz": 100.0001}, b],
+            *([{**a, "noise_dbm": v}, b] for v in (True, -128, 1, float("inf"))),
+            [{**a, "frequency_mhz": 5000 + i} for i in range(17)],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                send(bad, at=101)
+        for kwargs in (
+            {"backend": "iw"},
+            {"backend": None},
+            {"survey_issue": "denied"},
+            {"survey": [a]},
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                send(rows, at=101, **kwargs)
+        self.assertEqual(
+            feed.summary(101)[0]["interfaces"][0]["noise_by_channel"], rows
+        )
+        whole = [{**a, "frequency_mhz": 2412}, b]
+        with self.assertRaisesRegex(ValueError, "Imprecise"):
+            send(
+                whole,
+                "iw",
+                101,
+                state="fresh",
+                channels=[
+                    {
+                        "frequency_mhz": 2412.005,
+                        "count": 1,
+                        "median_dbm": -60,
+                        "strongest_dbm": -60,
+                    },
+                ],
+            )
+        send(whole, "iw", 101)
+        self.assertEqual(
+            feed.summary(101)[0]["interfaces"][0]["noise_by_channel"][0]["noise_dbm"], 0
+        )
+        self.assertEqual(feed.summary(151)[0]["interfaces"], [])
 
     def test_survey_issue_is_backend_specific_optional_and_never_a_measurement(self):
         feed = RemoteWifiFeed()

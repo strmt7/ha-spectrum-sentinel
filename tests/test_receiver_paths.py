@@ -812,6 +812,30 @@ class ReceiverPathTests(unittest.TestCase):
                 report = result(local=reading, relays=({**reading, "id": "relay"},))
                 self.assertNotIn("wifi_survey", [row["kind"] for row in report["rows"]])
 
+    def test_multi_channel_noise_is_survey_evidence_without_channel_details(self):
+        reading = {
+            "state": "unavailable",
+            "measured_at": NOW,
+            "interfaces": [
+                {
+                    "state": "unavailable",
+                    "survey": [],
+                    "noise_by_channel": [
+                        {"frequency_mhz": 2412, "noise_dbm": None},
+                        {"frequency_mhz": 5180, "noise_dbm": 0},
+                    ],
+                }
+            ],
+        }
+        report = result(local=reading)
+        self.assertTrue(index(report)["wifi_cache", "core", None]["has_survey"])
+        self.assertEqual(
+            index(report)["wifi_survey", "core", None]["state"], "reported"
+        )
+        self.assertNotIn("5180", repr(report))
+        reading["state"] = "stale"
+        self.assertNotIn(("wifi_survey", "core", None), index(result(local=reading)))
+
     def test_current_survey_is_independent_of_cache_access(self):
         for state, expected in (
             ("fresh", "reported"),

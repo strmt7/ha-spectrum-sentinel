@@ -133,6 +133,7 @@ NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
+MAX_SURVEY_CHANNELS = 16
 TXQ_STATS = 265
 _ADAPTER_TXQ_LIMITS = {
     266: "packet_limit",
@@ -224,6 +225,7 @@ class InterfaceSnapshot:
     phy: int | None = None
     radio_mask: int | None = None
     tx_queue: dict[str, int] | None = None
+    noise_by_channel: tuple[tuple[int | float, int | None], ...] = ()
 
 
 InterfaceIdentity = tuple[int, int, int]  # ifindex, wireless device, PHY
@@ -614,10 +616,25 @@ def _records(messages, index, wdev):
     return tuple(valid)
 
 
+def survey_noise(channels):
+    """Keep distinct in-use centers together. Never choose between duplicate claims."""
+    if not 2 <= len(channels) <= MAX_SURVEY_CHANNELS:
+        return ()
+    levels = {}
+    for frequency, noise in channels:
+        if frequency in levels or not 100 <= frequency <= 100_000:
+            return ()
+        levels[frequency] = noise if noise is not None and -127 <= noise <= 0 else None
+    if all(level is None for level in levels.values()):
+        return ()
+    return tuple(sorted(levels.items()))
+
+
 def _surveys(messages, index, wdev):
     """Keep global counters distinct from the operating channel in one dump."""
     channel = radio = None
     channel_count = radio_count = 0
+    centers = []
     for msg in messages:
         reply = _read_scoped(msg, NEW_SURVEY_RESULTS, index, wdev, SURVEY_INFO)
         fields = reply.get(SURVEY_INFO)
@@ -674,7 +691,11 @@ def _surveys(messages, index, wdev):
         elif SURVEY_IN_USE in info:
             channel_count += 1
             frequency = _center(info, SURVEY_FREQUENCY, SURVEY_FREQUENCY_OFFSET)
-            if frequency is None or info[SURVEY_IN_USE]:
+            if (
+                frequency is None
+                or info[SURVEY_IN_USE]
+                or channel_count > MAX_SURVEY_CHANNELS
+            ):
                 continue
             channel = SurveyCounters(
                 frequency,
@@ -687,9 +708,11 @@ def _surveys(messages, index, wdev):
                 _scalar(info, SURVEY_EXT_BUSY, _U64),
                 _scalar(info, SURVEY_TIME_SCAN, _U64),
             )
+            centers.append((frequency, channel.noise))
     return (
         channel if channel_count == 1 else None,
         radio if radio_count == 1 else None,
+        survey_noise(centers) if len(centers) == channel_count else (),
     )
 
 
@@ -1081,11 +1104,12 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
             records = None
         issue = None
         try:
-            survey, radio = _surveys(
+            survey, radio, noise_by_channel = _surveys(
                 request(family, GET_SURVEY, index, wdev=wdev), index, wdev
             )
         except OSError as err:
             survey = radio = None
+            noise_by_channel = ()
             if isinstance(err, TimeoutError):
                 issue = "timeout"
             elif err.errno == errno.EOPNOTSUPP:
@@ -1106,6 +1130,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
                 device.phy,
                 device.radio_mask,
                 device.tx_queue,
+                noise_by_channel,
             )
         )
     return CacheSnapshot(snapshots, total, following, frozenset(members))

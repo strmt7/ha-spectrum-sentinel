@@ -1350,6 +1350,39 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(row["state"], "waiting")
                 self.assertNotIn("private", repr(reading))
 
+    async def test_iw_in_use_noise_requires_distinct_whole_centers(self):
+        first = "Survey data from wifi0\nfrequency: 915 MHz [in use]\nnoise: -90 dBm\n"
+        second = "Survey data from wifi0\nfrequency: 5180 MHz [in use]\nnoise: 0 dBm\n"
+        historical = "frequency: 2412 MHz\nnoise: -99 dBm\n"
+        cache = ""
+
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface wifi0\n ifindex 8\n wdev 0x1"
+            return cache if args[2] == "scan" else second + historical + first
+
+        result = await read_wifi_cache(run)
+        [row] = result["interfaces"]
+        self.assertEqual(
+            row["noise_by_channel"],
+            [
+                {"frequency_mhz": 915, "noise_dbm": -90},
+                {"frequency_mhz": 5180, "noise_dbm": 0},
+            ],
+        )
+        self.assertEqual(row["survey"], [])
+        self.assertNotIn("survey_issue", row)
+        for text in (
+            first + first,
+            first + second + "noise: -80 dBm\n",
+            first + "noise: -88 dBm\n",
+        ):
+            self.assertEqual(observations._survey(text, None), ([], None, ()))
+        cache = "BSS private\n freq: 915.500\n signal: 80/100\n last seen: 5 ms ago"
+        [row] = (await read_wifi_cache(run))["interfaces"]
+        self.assertEqual(row["survey_issue"], "imprecise_frequency")
+        self.assertNotIn("noise_by_channel", row)
+
     async def test_iw_survey_cannot_identify_sub_mhz_center(self):
         async def run(*args):
             if args == ("dev",):
@@ -1845,7 +1878,8 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
             channel,
         ):
             with self.subTest(text=text):
-                rows, point = observations._survey(text, None)
+                rows, point, levels = observations._survey(text, None)
+                self.assertEqual(levels, ())
                 self.assertEqual(
                     rows, [{"frequency_mhz": 2412, "noise_dbm": -91, "busy_pct": None}]
                 )

@@ -4231,6 +4231,19 @@ async def run(config_dir):
                             },
                         ],
                     }
+                    noise_by_channel = [
+                        {"frequency_mhz": 915.005, "noise_dbm": -91},
+                        {"frequency_mhz": 2412, "noise_dbm": None},
+                        {"frequency_mhz": 5180, "noise_dbm": 0},
+                    ]
+                    remote["interfaces"].append(
+                        {
+                            "name": "wlan3",
+                            "state": "waiting",
+                            "channels": [],
+                            "noise_by_channel": noise_by_channel,
+                        }
+                    )
                     remote["interfaces"][0]["tx_levels"] = [
                         {"link": 0, "mbm": 0},
                         {"link": 14, "mbm": -125},
@@ -4334,7 +4347,12 @@ async def run(config_dir):
                     print(
                         "PASS: managed link coverage stayed separate from cache coverage"
                     )
-                    idle, warming, reporting = remote_snapshot["interfaces"]
+                    idle, warming, reporting, multi = remote_snapshot["interfaces"]
+                    assert multi["noise_by_channel"] == noise_by_channel
+                    assert not multi["survey"] and "survey_issue" not in multi
+                    print(
+                        "PASS: several in-use Wi-Fi channels retained separate noise levels without a busy percentage"
+                    )
                     assert (
                         warming["s1g_channels"]
                         == remote["interfaces"][1]["s1g_channels"]

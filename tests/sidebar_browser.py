@@ -4100,6 +4100,58 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: Wi-Fi noise page two opens the correct source with a repeated radio name"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('noise-channels', true).shadowRoot;
+          requestAnimationFrame(() => {
+            const button = root.querySelector('#noise-list button');
+            if (!button) return done(false);
+            button.focus();
+            button.scrollIntoView({block:'center', behavior:'instant'});
+            done(root.activeElement === button && button.scrollWidth <= button.clientWidth + 1 &&
+              button.querySelectorAll('.noise-pair').length === 3 &&
+              button.textContent.includes('View all 4 channels') &&
+              !button.textContent.includes('-97 dBm') && root.getElementById('measure-busy').textContent === 'No report');
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "In-use frequencies lost the noise preview or invented busy time"
+        )
+    save_capture(
+        output / "wifi-channel-noise-overview-phone.png",
+        screenshot(root, session, 320, 1080),
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const group = root.getElementById('wifi-channel-noise');
+          group.parentElement.scrollIntoView({block:'center', behavior:'instant'});
+          const rows = [...group.querySelectorAll('dl > div')];
+          const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+          return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+            root.activeElement?.id === 'wifi-title' && [document.documentElement, group, ...rows].every(fits) &&
+            rows.map(el => el.querySelector('dd').textContent).join('|') === '-103 dBm|-91 dBm|No reading|-97 dBm' &&
+            /915[.,]005 MHz/.test(rows[0].textContent) && rows.every(el =>
+              el.querySelector('dt').getBoundingClientRect().right <= el.querySelector('dd').getBoundingClientRect().left) &&
+            root.getElementById('wifi-busy-viz').hidden && root.getElementById('wifi-current-results').hidden;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Channel noise readings clipped or mismatched on a phone")
+    save_capture(
+        output / "wifi-channel-noise-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi noise by frequency at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)

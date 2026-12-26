@@ -1472,8 +1472,18 @@ frequency with no radar requirement, conflicting peer totals and recovery
 after an incomplete snapshot. The phone exercises use full channel maps
 for power, radar, narrow widths and restrictions.
 
-The Wi-Fi inspector groups busy time, the measured interval and noise floor
-under one frequency. The [operating channel limits](observation-continuity.md#wi-fi-transmit-limits)
+**Multiple operating channels.** Keep [noise by channel](observation-continuity.md#noise-by-channel)
+when a driver marks several frequencies in use. Preserve the single-channel
+contract for timers. [Wire fixtures](../tests/test_nl80211.py) cover offsets,
+duplicates, a separate radio counter and a fresh baseline after the group
+disappears. [Core](../tests/ha_smoke.py) exercises the relay and admin
+snapshot. The [phone exercise](../tests/sidebar_browser.py) opens four
+frequencies from a three-row preview at 320 CSS pixels and 125% text.
+In UX-1 ask which frequency has no reading and whether these readings
+establish how busy any channel is.
+
+For a single channel, the Wi-Fi inspector groups busy time, the measured
+interval and noise floor under one frequency. The [operating channel limits](observation-continuity.md#wi-fi-transmit-limits)
 come from a separate local inventory check. The phone exercise shows
 a 6 GHz survey alongside both limits. Tests switch adapters, change
 the center by 1 kHz and check that ambiguous or stale matches disappear.
