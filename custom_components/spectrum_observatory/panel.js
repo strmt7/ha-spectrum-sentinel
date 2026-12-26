@@ -1854,7 +1854,7 @@
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
               <div id="overview-band-pages" role="group" aria-label="Wi-Fi bands" hidden>
                 <button type="button" id="overview-band-back" aria-label="Previous Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-                <span id="overview-band-range" role="status" aria-atomic="true"></span>
+                <output id="overview-band-range" for="overview-band-back overview-band-next" aria-atomic="true"></output>
                 <button type="button" id="overview-band-next" aria-label="Next Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
               </div>
               <ul id="overview-wifi-bars" class="bar-list"></ul>

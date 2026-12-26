@@ -4565,6 +4565,8 @@ test('Overview pages through every adapter band without reloading or rescaling',
   const back = get('overview-band-back'), next = get('overview-band-next');
   const controls = get('overview-band-pages');
   const range = get('overview-band-range');
+  assert.equal(range.localName,'output');
+  assert.deepEqual([...range.htmlFor], [back.id,next.id]);
   const bars = get('overview-wifi-bars');
   const buttons = () => [...bars.querySelectorAll('button')];
   const before = requests.length;

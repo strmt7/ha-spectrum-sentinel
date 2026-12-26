@@ -827,7 +827,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const check = plot => {
     const bars = Array.from(plot.querySelectorAll('meter'));
-    return fits(plot) && bars.length === 3 && plot.textContent.includes('Radio activity') &&
+    const pages = plot.querySelector('#overview-band-pages');
+    return (!pages || (pages.hidden && !pages.querySelector('output').textContent)) &&
+      fits(plot) && bars.length === 3 && plot.textContent.includes('Radio activity') &&
       plot.textContent.includes('10 s between checks') && plot.textContent.includes('4.213 s') &&
       bars[2].getAttribute('aria-label') === 'Scan time for the whole radio' &&
       bars.every((bar, i) => bar.max === 10000 && bar.value === [4213, 0, 185][i] &&
@@ -4452,6 +4454,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         next.getAttribute('aria-disabled') === 'true' &&
         get('overview-band-back').getAttribute('aria-disabled') === 'false' &&
         get('overview-band-range').textContent === 'Rows 4–5 of 5' &&
+        get('overview-band-range').clientWidth > 0 &&
+        get('overview-band-range').scrollWidth <= get('overview-band-range').clientWidth + 1 &&
         meters.map(m => m.value + '/' + m.max).join() === '8/24,12/24' &&
         bars.textContent.includes('6 GHz · Adapter 8') &&
         [...controls.querySelectorAll('button')].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44) &&
