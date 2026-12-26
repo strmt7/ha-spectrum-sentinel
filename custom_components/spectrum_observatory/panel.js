@@ -1171,12 +1171,15 @@
         .overview-layout:has(#trend-body:not([hidden])) .source-roster {
           align-self: stretch; grid-template-rows: max-content auto;
         }
-        .source-roster .sheet:has(#measurements) { display: flex; flex-direction: column; }
+        /* Open channel details can make the neighbouring chart much taller. */
+        .source-roster .sheet:has(#measurements) {
+          display: flex; flex-direction: column; min-block-size: min-content; max-block-size: 26rem;
+        }
         #measurements { flex: auto; display: grid; }
       }
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
       .source-roster h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
-      #measurements { font-size: var(--body); margin: 0; }
+      #measurements { font-size: var(--body); margin: 0; container: readings / inline-size; }
       #measurement-note { margin-top: 12px; font-size: var(--caption); }
       #measurements > div + div { border-top: 1px solid var(--line); }
       #measurements > div {
@@ -1195,6 +1198,16 @@
         min-inline-size: 44px; max-inline-size: 100%; justify-content: flex-end; overflow-wrap: anywhere;
         font-variant-numeric: tabular-nums; color: inherit; border: 0; padding: 0;
         text-decoration: underline; text-underline-offset: 3px;
+      }
+      @container readings (max-width: 20rem) {
+        #measurements > div { row-gap: 0; padding-block: 4px 8px; }
+        /* Keep the term and its source together, with the value beside the term. */
+        #measurements dt {
+          grid-area: 1 / 1 / 3 / -1; display: grid; align-self: stretch; align-items: center;
+          grid-template-columns: subgrid; grid-template-rows: subgrid; padding: 0;
+        }
+        #measurements dd { grid-area: 1 / 2; }
+        .measurement-source { grid-area: 2 / 1 / 3 / -1; margin: 0; text-wrap: balance; }
       }
       .roster { margin: 0; }
       .roster > div { padding-block: 12px; border-bottom: 1px solid var(--line); }
@@ -1293,6 +1306,7 @@
       #noise-list .noise-action { color: var(--wave); font-weight: 600; margin-top: .35rem; }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
+      #overview-wifi-plot[data-kind="channels"] { container: channel-preview / inline-size; }
       .overview-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
       .overview-pages button { padding: 0; min-width: 44px; color: var(--wave); }
       .overview-pages button[aria-disabled=true] { color: var(--muted); background: transparent; cursor: default; }
@@ -1572,7 +1586,7 @@
         text-align: start; text-wrap: balance; text-decoration: underline; text-underline-offset: 3px;
       }
       .channel-results summary::-webkit-details-marker { display: none; }
-      .channel-results summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
+      .channel-results summary > span:first-child { display: flex; align-items: center; gap: .6rem; text-wrap: balance; }
       .channel-results summary > span:first-child::before {
         content: ""; flex: none; width: .42rem; height: .42rem; border: solid var(--wave);
         border-width: 0 2px 2px 0; transform: rotate(-45deg);
@@ -1589,6 +1603,20 @@
       .channel-results p { margin: 0 0 6px; font-weight: 650; }
       .channel-results dl + p { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
       .channel-results dd { margin: 0; text-align: end; }
+      #overview-wifi-bars details > div { margin-block-start: 4px; background: var(--neutral-wash); }
+      #overview-wifi-bars .channel-frequency {
+        grid-column: 1 / -1; color: var(--muted); font-size: var(--note); font-weight: 550;
+      }
+      @container channel-preview (min-width: 32rem) {
+        /* Align both scale headings while retaining each heading before its readings in the DOM. */
+        .channel-results details[open] > div:has(dl + p) {
+          display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem;
+        }
+        .channel-results p { order: -1; }
+        .channel-results dl + p { padding: 0; margin: 0 0 6px; border: 0; }
+        .channel-results :is(dl + p, dl + p + dl) { padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--line); }
+        .channel-results dl:only-of-type { grid-template-columns: auto 1fr auto 1fr; column-gap: 1rem; }
+      }
       #wifi-inventory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
       #wifi-inventory-filters .control { flex: 1 1 10rem; margin-top: 10px; }
       #wifi-inventory-filters select { width: 100%; text-overflow: ellipsis; }
@@ -9038,7 +9066,11 @@
           const showScale = groups.length > 1 || (preview && group.scale === 'Adapter score');
           return showScale ? [element('p', group.title), metrics] : [metrics];
         }));
-        if (frequency) info.prepend(element('p', frequency));
+        if (frequency) {
+          const center = element('p', frequency);
+          center.className = 'channel-frequency';
+          info.prepend(center);
+        }
         return item;
       });
       if (items.length !== list.children.length || items.some((item, index) => item !== list.children[index])) {
@@ -9216,8 +9248,8 @@
       if (channels.length) {
         kind = 'channels';
         title = 'Wi-Fi results by channel';
-        note = observer.label + ' · ' + (channels.length > 3 ? 'Top three by saved results.' : 'Saved results.') +
-          ' Expand a channel for signal levels.';
+        note = observer.label + ' · ' + (channels.length > 3 ? 'Three channels with the most saved results.' : 'Saved results.') +
+          ' Expand a channel to see signal strength.';
         marks = channels.slice(0, 3);
       } else if (survey) {
         kind = 'busy';

@@ -111,11 +111,14 @@ later cannot explain what was known at detection.
 - The overview uses exact observed counts. Missing samples break the trace;
   zero is used only when reported. The cursor reads a real sample in both
   series. Wi-Fi totals count reports, not unique access points across sources.
-- The first screen also shows the selected observer's top three cached
-  channel counts. Without those it can show reported busy time, then local
-  adapter inventory. These are separate scales. No graph appears when none
-  of these sources provides evidence. A live RF advisory takes precedence
-  over passive status, even when other sources are still reporting.
+- Overview shows up to three saved channel counts. Keep each channel
+  number with its label. Expand a row to compare signal readings at the
+  exact frequency. Use separate columns for dBm and adapter scores when
+  the chart has room, then stack those groups on a narrow panel. Opening
+  a channel should leave the measurement list compact and usable.
+- Without saved results, Overview can show reported busy time, then local
+  adapter inventory. Each has its own scale. Omit the graph if all three
+  are missing. A live RF advisory takes precedence over passive status.
 - Bluetooth signal history has its own dBm axis, distinct from advertiser
   counts. A solid plum median and dashed strongest signal show only new
   selected reports at each check. Isolated readings are dots. The keyboard

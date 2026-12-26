@@ -3631,7 +3631,10 @@ def check_measurements(root, session, post, output):
                   range.selectNodeContents(button);
                   const fits = rect => rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
                     rect.right <= width && rect.top >= top && rect.bottom <= innerHeight;
-                  if (!fits(cue) || !fits(box) || cue.right > box.left ||
+                  const separate = width === 320
+                    ? cue.top >= box.bottom - 1 && cue.width >= list.clientWidth - 1
+                    : cue.right <= box.left;
+                  if (!fits(cue) || !fits(box) || !separate ||
                       label.scrollWidth > label.clientWidth + 1 || button.scrollWidth > button.clientWidth + 1 ||
                       box.height < 44 || box.width < 44 || range.getClientRects().length !== 1 ||
                       button.textContent !== value || !label.innerText.includes(source + ' / radio-1') ||
@@ -3727,6 +3730,18 @@ def check_overview_channel(root, session, post, output, name, width):
                       !inspector || inspector.open || !root.getElementById('page-sources').hidden)
                     return 'Wrong disclosure, workspace or focus';
                   if (!item.open) return info.offsetHeight === 0 ? null : 'Details still visible';
+                  const labels = root.querySelectorAll('#overview-wifi-bars summary > span:first-child');
+                  if (labels.length !== 3) return 'Missing channel labels';
+                  for (const [i, span] of labels.entries()) {
+                    const text = span.firstChild, band = i === 2 ? '5 GHz' : '2.4 GHz';
+                    const match = text?.data?.match(/Channel\\s([0-9]+)/);
+                    if (!match || match[1] !== ['6', '1', '44'][i] || !text.data.includes(band))
+                      return 'Wrong band or channel: ' + span.textContent;
+                    const range = document.createRange();
+                    range.setStart(text, match.index);
+                    range.setEnd(text, match.index + match[0].length);
+                    if (range.getClientRects().length !== 1) return 'Split ' + match[0];
+                  }
                   const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
                   for (const node of [summary, info, ...info.querySelectorAll('p, dt, dd')]) {
                     const box = node.getBoundingClientRect();
@@ -3742,9 +3757,20 @@ def check_overview_channel(root, session, post, output, name, width):
                       !power.innerText.includes('-68.25 dBm') || !scores.innerText.includes('72/100') ||
                       power.innerText.includes('/100') || scores.innerText.includes('dBm'))
                     return 'Missing frequency or mixed signal groups';
+                  if (arguments[1] === 'desktop') {
+                    const box = node => node.getBoundingClientRect();
+                    const level = (a, b) => Math.abs(box(a).top - box(b).top) <= 1;
+                    const rows = root.querySelectorAll('#measurements > div');
+                    if ([...rows].some(row => box(row).height > 96))
+                      return 'Expanding a channel stretched the measurement rows';
+                    if (box(scores).left < box(power).right ||
+                        !level(power.previousElementSibling, scores.previousElementSibling) ||
+                        !level(power.querySelector('dt'), scores.querySelector('dt')))
+                      return 'Signal headings and readings must align in separate columns';
+                  }
                   return null;
                 """,
-                "args": [expanded],
+                "args": [expanded, name],
             },
         )
         if result is not None:
