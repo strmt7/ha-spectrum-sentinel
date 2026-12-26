@@ -1064,6 +1064,11 @@
       }
       .channel-plot[data-primary="true"] ~ .plot-empty strong { font-size: .94rem; }
       .channel-plot[data-primary="true"] ~ .plot-empty svg { display: none; }
+      #link-preview { overflow-wrap: anywhere; }
+      #link-preview strong { display: block; color: var(--wave); margin-block: .8rem .25rem; }
+      #link-preview .link-readings { max-width: none; }
+      #link-preview .link-readings > div { align-items: baseline; padding-block: .4rem; }
+      #link-preview dd { margin-inline-start: auto; }
       #noise-preview { overflow-wrap: anywhere; }
       #noise-source { margin-top: 10px; font-size: .88rem; font-weight: 600; }
       #noise-list { display: grid; gap: 8px; margin-top: 8px; }
@@ -1434,7 +1439,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: .86rem; font-weight: 600; }
       #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -1732,6 +1737,7 @@
               <p id="noise-source" hidden></p>
               <div id="noise-list"></div>
             </section>
+            <section id="link-preview" class="channel-plot" aria-labelledby="trend-title" hidden></section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
               <ul id="overview-wifi-bars" class="bar-list"></ul>
@@ -1757,6 +1763,7 @@
                 </details>
                 <button id="wifi-tx-link" type="button" hidden></button>
                 <button id="wifi-airtime-link" type="button" hidden></button>
+                <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
@@ -3112,10 +3119,44 @@
     return { airtime, receive, beacons };
   }
 
-  function linkAirtime(fmt, counters) {
-    const time = us => us >= 2 ** 52 ? fmt.num(us) + ' μs'
+  const intervalReasons = new Map([
+    ['baseline', 'The next check can show what changed.'],
+    ['unknown_identity', 'The driver couldn’t confirm the connection or channel.'],
+    ['gap', 'The previous check was too long ago to compare.'],
+    ['changed', 'The connection or channel changed between checks.'],
+    ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
+  ]);
+
+  function stationModel(fmt, data) {
+    const reports = stationReports(data);
+    const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
+      .filter(row => row && typeof row === 'object')
+      .map(row => {
+        const reported = row.state === 'reported';
+        const groups = reported ? linkGroups(row, intervalReasons) : {};
+        const totals = reported && transmitCounts(fmt, row.tx_retries, row.tx_failed);
+        const change = totals && transmitInterval(fmt, row);
+        const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
+        const counters = Boolean(totals || Object.values(groups).some(Boolean));
+        const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
+        return { ...row, relay, at, signals: linkSignals(row), groups, totals, change, idle, counters, elapsed };
+      }));
+    const signal = rows.find(row => row.signals.length);
+    // Compare one connection at a time. Radio aliases can repeat across hosts.
+    const detail = rows.find(row => row.elapsed)
+      ?? rows.find(row => row.counters)
+      ?? rows.find(row => row.idle);
+    return { reports, rows, signal, detail };
+  }
+
+  function linkTime(fmt, us) {
+    return us >= 2 ** 52 ? fmt.num(us) + ' μs'
       : us >= 1000000 ? fmt.fine(us / 1000000) + ' s'
       : us >= 1000 ? fmt.fine(us / 1000) + ' ms' : fmt.num(us) + ' μs';
+  }
+
+  function linkAirtime(fmt, counters) {
+    const time = us => linkTime(fmt, us);
     const { list, field } = measurementList('link-counts link-airtime');
     if (counters.compared) {
       const span = fmt.duration(counters.window);
@@ -3885,7 +3926,8 @@
     const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
     const contributions = wifiContributions(wifi, adapters);
-    const linkSignal = stationReports(data).find(({ report }) => linkRows(report).some(row => linkSignals(row).length));
+    const station = stationModel(fmt, data);
+    const linkSignal = station.signal;
     const measurements = {
       busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
@@ -3898,7 +3940,7 @@
     const queueOnly = !hasBands && !radioDetails && !antennaOnly && adapterQueues(data.wifi_hardware).length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, hasInventory, radioDetails, antennaOnly, queueOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, station, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -3906,7 +3948,7 @@
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
       return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
     }
-    if (model.observers.radioSource || model.surveySource || model.linkSignal || model.observers.settingsSource || model.observers.queueSource) {
+    if (model.observers.radioSource || model.surveySource || model.linkSignal || model.station.detail || model.observers.settingsSource || model.observers.queueSource) {
       return ['No activity history yet', 'History starts when Home Assistant has Wi-Fi results or Bluetooth addresses to count.'];
     }
     if (cache === 'waiting') return ['Checking Wi-Fi', 'Home Assistant hasn’t checked for saved Wi-Fi results yet.'];
@@ -4011,6 +4053,13 @@
     }
     if (model.linkSignal?.relay) return ['Wi-Fi signal from a relay', 'The relay shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
     if (model.linkSignal) return ['Local Wi-Fi signal', 'Home Assistant shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
+    if (model.station.detail) {
+      const row = model.station.detail;
+      return [row.relay ? 'Wi-Fi connection reported by a relay' : 'Local Wi-Fi connection',
+        row.counters
+          ? 'These readings cover one adapter and its access point. Other devices can use the same channel.'
+          : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
+    }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
     if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
@@ -5117,6 +5166,9 @@
       this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
       this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
       this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
+      this.$('wifi-detail-link').addEventListener('click', event => {
+        if (!event.currentTarget.hidden) this.#inspectSource('wifi-link-detail');
+      });
       this.$('go-sources').addEventListener('click', () => {
         const action = this.$('go-sources');
         if (action.dataset.observer) this.#inspectWifi(action.dataset.observer);
@@ -5743,7 +5795,7 @@
       const localOff = online && model.localWifi === 'disabled';
       this.$('wifi-settings').hidden = !localOff;
       this.$('wifi-local-off').hidden = !localOff || !model.observers.adapters.length;
-      this.#wifiLinks(stationReports(data));
+      this.#wifiLinks(model.station);
       this.#wifiHardware(data.wifi_hardware, data.at, inventory);
       const rebuilding = rebuildingBluetooth(data.ble);
       const period = rebuilding ? 'since reset' : 'last minute';
@@ -6121,7 +6173,8 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const target = this.$(mesh || ['scanner-signal', 'scanner-stopped', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id) ? 'paths-table' : id);
+      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
+      const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner ? 'paths-table' : id);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-stopped' ? preferredReport(target, '[data-scanner-stopped]')
@@ -6129,6 +6182,7 @@
         : id === 'scanner-tx' ? preferredReport(target, '[data-scanner-tx]')
         : id === 'scanner-group' ? preferredReport(target, '[data-scanner-group]')
         : id === 'scanner-slots' ? preferredReport(target, '[data-scanner-slots="free"]') ?? preferredReport(target, '[data-scanner-slots]')
+        : id === 'wifi-link-detail' ? target.querySelector('[data-link-detail]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-entry]')
         : id === 'mesh-unavailable' ? preferredReport(target, '[data-mesh-unavailable]')
@@ -6293,6 +6347,7 @@
         : Number.isFinite(bleCount) ? ['View Bluetooth', 'ble-title']
         : sensors.length ? ['View signal sensors', 'paths-table']
         : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
+        : model.station.detail ? ['View Wi-Fi link', 'wifi-link-detail']
         : model.radio.length ? ['View radio details', 'radio-table']
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
@@ -6302,6 +6357,9 @@
         : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
         : model.hasInventory ? ['View Wi-Fi bands', 'wifi-hardware-title']
         : ['View data sources', 'coverage-title'];
+      const previewLink = target === 'wifi-link-detail' ? model.station.detail
+        : target === 'wifi-link-table' ? model.linkSignal : null;
+      this.#linkPreview(online && !hasChart && !model.radio.length && !shown.length && !setup.length ? previewLink : null);
       this.#text('go-sources', label);
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
@@ -6312,6 +6370,7 @@
         : model.observers.settingsSource ? (model.observers.settingsSource.settings.power ? 'Transmit power available' : 'Channel settings available')
         : model.observers.queueSource ? 'Transmit queue available'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
+        : model.station.detail ? (model.station.detail.relay ? 'Link reported by a relay' : 'Local link reported')
         : mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results'
         : cache === 'no_recent' ? 'No recent saved results'
         : cache === 'waiting' ? 'Waiting for first check'
@@ -6400,6 +6459,8 @@
         ['wifi-airtime-link', Boolean(otherChannel)],
         ['wifi-radio-link', Boolean(otherRadio)],
         ['wifi-queue-link', Boolean(otherQueue)],
+        ['wifi-detail-link', online && model.station.detail && target !== 'wifi-link-detail' &&
+          (target !== 'wifi-link-table' || model.station.detail !== model.linkSignal)],
         ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
@@ -6884,6 +6945,47 @@
       this.#text('noise-note', shown.length ? limit + 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
     }
 
+    #linkPreview(row) {
+      const section = this.$('link-preview');
+      section.hidden = !row;
+      section.replaceChildren();
+      if (!row) return;
+      const { receive, beacons, airtime } = row.groups;
+      const groups = [receive, beacons, airtime].filter(Boolean);
+      const { elapsed } = row;
+      const source = (row.relay ? 'Relay ' + row.relay : 'Home Assistant') + ' · ' + row.id;
+      const { list, field } = measurementList('link-readings');
+      section.append(element('p', source));
+      if (row.signals.length) {
+        for (const [name, level] of row.signals.slice(0, 3)) field(name, this.#fmt.dbm(level));
+        section.append(element('strong', 'Signal strength'), list);
+        return;
+      }
+      const labels = {
+        frames: 'Frames received', fcs_errors: 'FCS errors', drops: 'Packets dropped',
+        received: 'Beacons received', loss_events: 'Beacon loss events',
+        rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
+      };
+      for (const group of groups) {
+        for (const item of group.values) {
+          const value = elapsed ? item.delta : item.total;
+          if (value !== undefined) field(labels[item.key],
+            group === airtime ? linkTime(this.#fmt, value) : this.#fmt.num(value));
+        }
+      }
+      const sent = elapsed ? row.change : row.totals;
+      if (sent) field('Transmitting', sent);
+      let period = 'Driver totals';
+      if (elapsed) {
+        const span = this.#fmt.duration(elapsed);
+        period = (span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span;
+      } else if (!sent && !groups.length) {
+        period = 'At last check';
+        field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
+      }
+      section.append(element('strong', period), list);
+    }
+
     #wifiPreview(observer) {
       const channels = observer?.top ?? [];
       const survey = observer?.measuredBusy ? observer.surveyReading : null;
@@ -6946,14 +7048,11 @@
       }
     }
 
-    #wifiLinks(reports) {
+    #wifiLinks({ reports, rows, detail }) {
       const section = this.$('wifi-link');
       const table = this.$('wifi-link-table');
       const status = this.$('wifi-link-status');
       const relayed = reports.some(item => item.relay);
-      const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
-        .filter(row => row && typeof row === 'object')
-        .map(row => ({ ...row, relay, at })));
       this.#text('wifi-link-title', relayed ? 'Wi-Fi links' : 'Local Wi-Fi links');
       const headers = table.querySelector('table').tHead.rows[0].cells;
       section.hidden = !reports.length;
@@ -6987,21 +7086,14 @@
         no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
-      const intervalReasons = new Map([
-        ['baseline', 'The next check can show what changed.'],
-        ['unknown_identity', 'The driver couldn’t confirm the connection or channel.'],
-        ['gap', 'The previous check was too long ago to compare.'],
-        ['changed', 'The connection or channel changed between checks.'],
-        ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
-      ]);
-      const groups = rows.map(row => linkGroups(row, intervalReasons));
-      const hasAirtime = groups.some(group => group.airtime);
-      const extended = hasAirtime || groups.some(group => group.receive || group.beacons);
+      const hasAirtime = rows.some(row => row.groups.airtime);
+      const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
         (extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
-      this.$('wifi-link-rows').replaceChildren(...rows.map((row, index) => {
+      this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
+        if (row === detail) tr.dataset.linkDetail = '';
         const radio = element('td', row.id);
         if (relayed) {
           radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
@@ -7017,11 +7109,11 @@
           note.dataset.label = 'Connection status';
           return tr;
         }
-        if (boundedInt(row.inactive_ms, 0, 0xffffffff)) {
+        if (row.idle) {
           fields.add('idle');
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
-        const signals = linkSignals(row);
+        const { signals, totals, change } = row;
         const signal = element('td', signals.length ? '' : 'Not reported');
         if (signals.length) {
           tr.dataset.linkSignal = '';
@@ -7033,12 +7125,10 @@
           }
           signal.append(list);
         }
-        const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
-        const { airtime, receive, beacons } = groups[index];
+        const { airtime, receive, beacons } = row.groups;
         const counters = element('td', totals || airtime || receive || beacons ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
-          const change = transmitInterval(this.#fmt, row);
           const { list, field } = measurementList('link-counts');
           if (change) {
             fields.add('change');
@@ -8421,7 +8511,9 @@
       // When there's no history, lead with a current reading before explaining the gap.
       const showPreview = !this.$('trend-empty').hidden;
       const noiseOnly = showPreview && !this.$('noise-preview').hidden;
-      const wifiOnly = showPreview && !noiseOnly && !this.$('overview-wifi-plot').hidden;
+      const linkOnly = showPreview && !noiseOnly && !this.$('link-preview').hidden;
+      this.$('link-preview').dataset.primary = String(linkOnly);
+      const wifiOnly = showPreview && !noiseOnly && !linkOnly && !this.$('overview-wifi-plot').hidden;
       for (const [id, label, primary] of [
         ['sensor-preview', 'sensor-title', sensorOnly],
         ['noise-preview', 'noise-title', noiseOnly],
@@ -8449,12 +8541,13 @@
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }
-      const setupOnly = showPreview && !noiseOnly && !wifiOnly &&
+      const setupOnly = showPreview && !noiseOnly && !linkOnly && !wifiOnly &&
         this.$('trend-empty').contains(this.$('overview-wifi-settings'));
       this.$('trend-empty').toggleAttribute('data-setup', setupOnly);
       this.$('trend-empty-title').hidden = setupOnly;
       this.#text('trend-title', sensorOnly ? 'Signal strength'
         : noiseOnly ? this.$('noise-title').textContent
+        : linkOnly ? 'Wi-Fi link'
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? 'Choose a sensor number to open its report. Device names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +

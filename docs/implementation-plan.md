@@ -1225,6 +1225,18 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+**Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
+when a link is the main action and no chart or other report fills Overview.
+Use the same validated rows as Radio sources. Prefer signal, then a link
+with a comparable interval, then totals, then idle time. Keep a separate
+shortcut when another source has priority. The preview follows
+[summary list guidance](https://design-system.service.gov.uk/components/summary-list/).
+The [keyboard check](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+opens a relay below four local radios at 320 CSS pixels, including a
+matching radio alias. Panel tests cover missing signal, stale rows, invalid
+intervals, zeroes, power alert priority and focus when a shortcut disappears.
+No new collection or snapshot fields are required.
+
 Overview and Receiver reports keep each Matter reading beside its own
 node count. The [Matter guide](mesh-diagnostics.md) explains the fields
 shown, including [Thread roles](https://openthread.io/guides/thread-primer/node-roles-and-types)

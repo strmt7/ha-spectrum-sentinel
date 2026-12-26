@@ -6,6 +6,23 @@ Assistant Core. When a [Linux relay](#linux-relays) also supplies station
 diagnostics, the table is called **Wi-Fi links**. It lists the source for
 each radio independently of the selected cache adapter.
 
+If **Overview** has no activity chart yet, it can show one Wi-Fi link.
+Check the source above the readings. **Home Assistant · radio-3** and
+**Relay studio · radio-3** describe different connections.
+
+- **View link signal** or **View relay signal** opens the connection
+  behind the signal preview. It shows up to three signal readings on
+  Overview. The driver may have measured them before the last check.
+- **View Wi-Fi link** opens the row behind the counters. **Over 20 s**
+  shows only changes with a valid comparison. **Driver totals** shows
+  running counts when comparisons are unavailable. If the driver reports
+  only idle time, **At last check** shows how long the adapter had been
+  idle when checked.
+
+When other readings take priority, look for **View Wi-Fi link** under
+**Sources** on Overview. A link can have counters without a signal reading
+or saved scan results. The counters don’t add points to Nearby activity.
+
 Under **Transmit counts**, **Over 20 s** means the two checks were 20 seconds
 apart. If you see **2 retries** there and **107 retries** under **Driver totals**,
 the radio retried twice during those 20 seconds. The driver already includes

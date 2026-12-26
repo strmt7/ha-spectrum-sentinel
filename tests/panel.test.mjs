@@ -10786,6 +10786,128 @@ test('relay station identity, time, shortcut and expiry stay separate from the l
   assert.equal(root.activeElement, get('wifi-title'));
 });
 
+test('Overview shows comparable Wi-Fi readings from one link without inventing signal or power', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-3',state:'reported',tx_retries:999,interval_reason:'baseline'};
+  const remote = {id:'radio-3',state:'reported',tx_failed:7,failed_delta:0,window_s:20,
+    receive:{frames:900,frames_delta:52,fcs_errors:2,fcs_errors_delta:0,drops:1,window_s:20},
+    airtime:{rx_us:1000000,rx_delta_us:12500,window_s:20},
+    beacons:{received:800,loss_events:3,loss_events_delta:1,window_s:20}};
+  const relay = {id:'studio', state:'no_interface',interfaces:[],measured_at:empty.at-7,
+    station:{state:'checked',links:[remote]}};
+  const data = {...empty,wifi_sources:[relay],wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests,setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const preview = get('link-preview');
+  assert.equal(preview.hidden,false);
+  assert.equal(preview.dataset.primary,'true');
+  assert.equal(get('trend-title').textContent,'Wi-Fi link');
+  assert.match(get('signal-status').textContent,/Wi-Fi connection reported by a relay/);
+  assert.equal(get('overview-wifi').textContent,'Link reported by a relay');
+  assert.equal(get('measure-signal').textContent,'No report');
+  assert.equal(get('measure-power').textContent,'No report');
+  assert.equal(get('trend-empty-title').textContent,'No activity history yet');
+  assert.equal(preview.querySelector('p').textContent,'Relay studio · radio-3');
+  assert.equal(preview.querySelector('strong').textContent,'Over 20 s');
+  assert.deepEqual([...preview.querySelectorAll('dl > div')].map(node => node.textContent),
+    ['Frames received 52','FCS errors 0','Beacon loss events 1','Receive airtime 12.5 ms','Transmitting 0 failures']);
+  assert.doesNotMatch(preview.textContent,/999|900|Packets dropped|Beacons received|%|dBm/);
+  assert.equal(get('wifi-detail-link').hidden,true);
+  assert.equal(get('go-sources').textContent,'View Wi-Fi link');
+  assert.equal(requests.length,1);
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-link-table'));
+  assert.equal(root.querySelector('[data-link-detail]'),get('wifi-link-rows').lastElementChild);
+  get('tab-overview').click();
+  relay.station.state = 'stale';
+  await timers.advance(1);
+  assert.match(preview.textContent,/Home Assistant · radio-3Driver totals.*999 retries/);
+  assert.doesNotMatch(preview.textContent,/studio|FCS|Over/);
+  assert.equal(get('overview-wifi').textContent,'Local link reported');
+  data.wifi_link.state = 'stale';
+  await timers.advance(1);
+  assert.ok(preview.hidden && !preview.textContent);
+  assert.equal(root.querySelector('[data-link-detail]'),null);
+  assert.equal(get('go-sources').textContent,'View data sources');
+  assert.equal(get('trend-title').textContent,'Nearby activity');
+  relay.station.state = 'checked';
+  await timers.advance(1);
+  assert.match(preview.textContent,/studio/);
+  setViewer({id:'guest',is_admin:false});
+  await tick();
+  assert.ok(preview.hidden && !preview.textContent);
+  assert.doesNotMatch(get('wifi-link-rows').textContent,/studio/);
+  assert.equal(get('signal-status').textContent,'Administrator access required');
+});
+
+test('Idle time and baseline airtime stay useful without counters, even at zero', async t => {
+  const timers = controlTimers(t);
+  const row = {id:'radio-2',state:'reported',inactive_ms:0};
+  const data = {...empty,wifi_link:{state:'checked',links:[row]}};
+  const {root} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const preview = get('link-preview');
+  assert.match(preview.textContent,/At last checkIdle time 0 ms/);
+  assert.match(get('signal-detail').textContent,/Idle time/);
+  row.airtime = {tx_us:0,rx_us:2500000,interval_reason:'reset'};
+  await timers.advance(1);
+  assert.match(preview.textContent,/Driver totals.*Receive airtime 2.5 s.*Transmit airtime 0 μs/);
+  assert.doesNotMatch(preview.textContent,/Idle time/);
+  row.airtime = {tx_us:false,interval_reason:'baseline'};
+  row.inactive_ms = -1;
+  row.tx_retries = 2**32;
+  await timers.advance(1);
+  assert.ok(preview.hidden && !preview.textContent);
+  assert.match(get('signal-status').textContent,/No recent radio readings/);
+  row.tx_retries = 3;
+  row.retry_delta = 4;
+  row.window_s = 20;
+  await timers.advance(1);
+  assert.match(preview.textContent,/Driver totals.*3 retries/);
+  assert.doesNotMatch(preview.textContent,/Over|4 retries/);
+  row.state = 'no_association';
+  await timers.advance(1);
+  assert.ok(preview.hidden && !preview.textContent);
+});
+
+test('Secondary Wi-Fi link shortcut respects signal, chart and alert priority and recovers focus', async t => {
+  const timers = controlTimers(t);
+  const signal = {id:'radio-1',state:'reported',signal_dbm:-55};
+  const other = {id:'radio-2',state:'reported',beacons:{loss_events:0,interval_reason:'baseline'}};
+  const data = {...empty,wifi_link:{state:'checked',links:[signal,other]}};
+  const {root} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('wifi-detail-link');
+  assert.equal(get('go-sources').textContent,'View link signal');
+  assert.ok(!link.hidden && !get('link-preview').hidden);
+  assert.match(get('link-preview').textContent,/radio-1Signal strengthLast packet -55 dBm/);
+  assert.doesNotMatch(get('link-preview').textContent,/radio-2|events/);
+  link.click();
+  assert.equal(root.activeElement,get('wifi-link-table'));
+  assert.match(root.querySelector('[data-link-detail]').textContent,/radio-2/);
+  assert.match(root.querySelector('[data-link-signal]').textContent,/radio-1/);
+  get('tab-overview').click();
+  link.focus();
+  signal.signal_dbm = null;
+  data.trends = [{at:empty.at,ble:2}];
+  data.alarm = true;
+  data.ble = {state:'fresh',count:2};
+  await timers.advance(1);
+  assert.equal(root.activeElement,link);
+  assert.equal(get('go-sources').textContent,'View Bluetooth');
+  assert.match(get('signal-status').textContent,/Sustained power rise/);
+  assert.ok(get('link-preview').hidden && !get('trend-body').hidden);
+  other.state = 'unavailable';
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('go-sources'));
+  assert.ok(link.hidden);
+  link.click();
+  assert.equal(get('page-overview').hidden,false);
+});
+
 test('station inactivity is separate from beacon and acknowledgement signal and sample time', async t => {
   const local = { id: 'radio-3', state: 'reported', inactive_ms: 0 };
   const report = { state: 'checked', checked_at: empty.at, links: [local] };
@@ -11043,6 +11165,7 @@ test('sparse chain signals link to the right local driver row and disappear on e
   get('measure-signal').querySelector('button').click();
   assert.equal(root.activeElement, get('wifi-link-table'));
   const selected = root.querySelector('[data-link-signal]');
+  assert.equal(get('link-preview').querySelectorAll('dd').length,3);
   assert.equal(selected.cells[1].headers, 'link-signal');
   assert.equal(selected.cells[1].dataset.label, 'Received signal');
   assert.deepEqual([...selected.cells[1].querySelectorAll('dl > div')].map(el => el.textContent),

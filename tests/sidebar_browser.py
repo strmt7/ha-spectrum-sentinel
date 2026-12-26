@@ -3251,6 +3251,61 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "bluetooth-no-strength-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth without RSSI kept TX power and a single explanation")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-overview', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        window.scrollTo({top:0, behavior:'instant'});
+        const panel = get('link-preview');
+        const action = get('go-sources');
+        action.focus({preventScroll:true});
+        const fields = [...panel.querySelectorAll('dl > div')].map(node => node.textContent);
+        done(root.activeElement === action && action.textContent === 'View Wi-Fi link' &&
+          get('trend-title').textContent === 'Wi-Fi link' && panel.dataset.primary === 'true' &&
+          panel.querySelector('p')?.textContent === 'Relay studio-upstairs · radio-3' &&
+          panel.querySelector('strong')?.textContent === 'Over 20 s' &&
+          fields.join('|') === 'Frames received 52|FCS errors 0|Beacons received 196|Beacon loss events 1|Receive airtime 12.5 ms|Transmitting 2 retries' &&
+          get('measure-signal').textContent === 'No report' && get('measure-power').textContent === 'No report' &&
+          panel.getBoundingClientRect().bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1 &&
+          [action, panel, ...panel.querySelectorAll('dt,dd')].every(node =>
+            node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1));
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi link preview clipped or mixed sources and totals")
+    save_capture(
+        output / "wifi-link-overview-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      requestAnimationFrame(() => {
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const table = root.getElementById('wifi-link-table');
+        const row = table.querySelector('[data-link-detail]');
+        const source = row.cells[0].getBoundingClientRect();
+        const bounds = table.getBoundingClientRect();
+        done(root.activeElement === table && row.textContent.includes('Relay studio-upstairsradio-3') &&
+          source.top >= Math.max(25, bounds.top) - 1 && source.bottom <= Math.min(innerHeight, bounds.bottom) &&
+          table.scrollWidth <= table.clientWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi shortcut missed a relay with a matching local alias"
+        )
+    print("PASS: Wi-Fi overview opened the matching relay by keyboard without RSSI")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)
