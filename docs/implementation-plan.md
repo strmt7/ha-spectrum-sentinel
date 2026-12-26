@@ -2373,8 +2373,13 @@ informed the keyboard and point controls. See the [nine source receipts](evidenc
 [DOM checks](../tests/panel.test.mjs) cover local interaction, formatting,
 access loss and replacement by a live frame. The [browser fixture](../tests/sidebar_browser.py)
 adds the expanded sample and setup at 14 panel widths and two text sizes.
-At 320 px with 125% text, it checks Home, End, Back to peak, Escape and
-the trip to Radio sources. Keep the human observation gate open.
+At 320 px with 125% text, it checks Home, End, Back to peak, setting and
+returning to a sample marker, Escape and the trip to Radio sources.
+The sample and live chart use separate instances of the same marker
+control. Routine polls leave the illustration intact. Returning from a
+hidden panel redraws it with the current number format. See
+`sample-marker-phone.png` in the matching browser run. Keep the human
+observation gate open.
 
 The enlarged phone capture exposed trailing separators when readings
 wrapped. Live, sample, waterfall and survey readouts now group complete

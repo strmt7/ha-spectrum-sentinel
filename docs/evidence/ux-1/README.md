@@ -523,6 +523,11 @@ before and after the switch.
 
 ### Live frequency comparison
 
+Without a receiver, open **Try a sample** and set a marker on the peak.
+Press Home. In the example the first bin is 12.9 MHz lower and 27.2 dB
+weaker. Check that the simulation label stays visible and that Escape
+clears the marker. With a receiver, check the following separately.
+
 1. Pin an older report under **Power over time**. Return to the live
    peak and select **Set marker**. Look for the diamond on the mean trace.
 2. Use Home to move the cursor to the first bin. Compare the two latest

@@ -1252,7 +1252,7 @@ def check_live_marker(post, width, output, root, session):
         raise AssertionError(f"Marker missed the peak at {width}px")
     press_key(post, "\ue011")  # Home
     if not inspect("""
-      get('live-reading').scrollIntoView({block:'center', behavior:'instant'});
+      slider.closest('.reading').scrollIntoView({block:'center', behavior:'instant'});
       const bounds = node => node.getBoundingClientRect();
       const oneLine = node => {
         const range = document.createRange();
@@ -1261,6 +1261,7 @@ def check_live_marker(post, width, output, root, session):
       };
       return root.activeElement === slider && slider.value === '0' && point &&
         oneLine(slider.labels[0]) && oneLine(delta.firstElementChild) &&
+        (innerWidth < 1000 || Math.abs(bounds(marked.querySelector('strong')).top - bounds(delta.firstElementChild).top) <= 2) &&
         bounds(marked).height >= 44 && marked.getAttribute('aria-label').startsWith(marked.textContent) &&
         bounds(marked).top >= bounds(slider).bottom + 7 &&
         bounds(point).width >= 10 && bounds(toggle).height >= 44 &&
@@ -3100,6 +3101,7 @@ def check_sample_spectrum(root, session, post, output):
             f" && value.startsWith('Simulated') && value.includes('{mhz}');"
         ):
             raise AssertionError(f"Sample frequency at {index} unavailable")
+    press_key(post, "\ue004")  # Set marker.
     press_key(post, "\ue004")
     press_key(post, "\ue007")  # Back to peak.
     if not check("""
@@ -3113,9 +3115,34 @@ def check_sample_spectrum(root, session, post, output):
     """):
         raise AssertionError("Sample or its simulation label clipped at peak")
     save_capture(output / "sample-phone.png", screenshot(root, session, 320, 1080))
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")  # Mark the simulated peak.
+    press_key(post, "\ue011")  # Home compares the first bin.
+    if not check("""
+      const sample = get('example-spectrum');
+      sample.scrollIntoView({block:'center', behavior:'instant'});
+      const bounds = node => node.getBoundingClientRect();
+      return root.activeElement === slider && slider.value === '0' && get('example-trace-marker') &&
+        value.startsWith('Simulated') && value.includes('Cursor 12.9 MHz lower · 27.2 dB weaker') &&
+        !get('trace-marker') && !get('marker-value').textContent &&
+        bounds(get('example-note')).top >= document.querySelector('.fixture').offsetHeight &&
+        bounds(get('example-marker-delta')).bottom < innerHeight && sample.scrollWidth <= sample.clientWidth + 1;
+    """):
+        raise AssertionError("Sample marker clipped or mixed with a live reading")
+    save_capture(
+        output / "sample-marker-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004")
+    press_key(post, "\ue004")
+    press_key(post, "\ue00d")  # Return to the simulated peak.
+    if not check(
+        "return root.activeElement === slider && slider.value === '43' && value.includes('Move the cursor');"
+    ):
+        raise AssertionError("Sample marker return missed the peak")
     press_key(post, "\ue00c")  # Escape.
     if not check("""
-      if (root.activeElement !== get('example-toggle') || !get('example-spectrum').hidden || value) return false;
+      if (root.activeElement !== get('example-toggle') || !get('example-spectrum').hidden || value ||
+          get('example-trace-marker') || get('example-marker-value').textContent) return false;
       get('rf-sources').click();
       return root.activeElement === get('source-nav-toggle') && !get('source-sections').hidden;
     """):
@@ -3368,7 +3395,7 @@ async function measure() {
     get('example-toggle').click();
     get('rf-setup').open = true;
     slider = get('example-bin');
-    slider.focus({preventScroll:true});
+    get('example-marker-toggle').click();
     slider.value = '23';
     slider.dispatchEvent(new Event('input'));
   }
@@ -3431,7 +3458,7 @@ async function measure() {
           delta.scrollWidth > delta.clientWidth + 1 || !delta.textContent.includes('26.1 dB weaker') ||
           root.activeElement !== slider || slider.value !== '0') issue('live marker moved or comparison clipped');
     }
-    for (const output of page.querySelectorAll('.reading output, #marker-value, #heat-reading')) {
+    for (const output of page.querySelectorAll('.reading output, .marker-value, #heat-reading')) {
       if (!output.getClientRects().length) continue;
       const parts = [...output.children].filter(part => !part.classList.contains('separator'));
       const box = bounds(output);
@@ -3452,7 +3479,8 @@ async function measure() {
     }
     if (sample) {
       const chart = get('example-trace');
-      if (get('example-spectrum').hidden || !get('rf-setup').open || root.activeElement !== slider ||
+      if (!get('example-trace-marker') || !get('example-marker-delta').textContent.includes('6 MHz lower') ||
+          get('example-spectrum').hidden || !get('rf-setup').open || root.activeElement !== slider ||
           slider.value !== '23' || !slider.getAttribute('aria-valuetext').includes('406.9 MHz') ||
           Math.abs(chart.viewBox.baseVal.width - bounds(chart).width) > 1)
         issue('sample selection, setup or trace lost');

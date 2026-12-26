@@ -1348,36 +1348,36 @@
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
         gap: 5px 8px; overflow-wrap: anywhere;
       }
-      #live-reading { padding-block: 4px 7px; row-gap: 9px; }
-      #bin { grid-column: 1 / -1; }
-      #marker-toggle {
+      .reading.frequency-control { padding-block: 4px 7px; row-gap: 9px; }
+      .cursor-tools input { grid-column: 1 / -1; }
+      .marker-toggle {
         grid-area: 1 / 2; padding: 4px; background: transparent; border-color: transparent;
         font-size: var(--note); color: var(--wave);
       }
-      #marker-toggle:hover { background: var(--wash); }
-      #trace-marker { fill: var(--ink); stroke: var(--panel); stroke-width: 1.8; pointer-events: none; }
-      #marker-comparison { border-top: 1px solid var(--line); padding-block: 5px; row-gap: 8px; }
-      #marker-value {
-        justify-self: start; min-width: 0; justify-content: start; text-align: start; font-weight: inherit;
+      .marker-toggle:hover { background: var(--wash); }
+      .trace-marker { fill: var(--ink); stroke: var(--panel); stroke-width: 1.8; pointer-events: none; }
+      .marker-comparison { border-top: 1px solid var(--line); padding-block: 5px; row-gap: 8px; }
+      .marker-value {
+        justify-self: start; align-content: center; min-width: 0; justify-content: start; text-align: start; font-weight: inherit;
         padding: 3px 0; background: transparent; border-color: transparent; line-height: inherit;
       }
-      #marker-value:hover { background: var(--wash); }
-      #marker-value strong { text-decoration: underline; text-underline-offset: .2em; }
-      #marker-delta { text-wrap: balance; }
-      #marker-value > :first-child::before {
+      .marker-value:hover { background: var(--wash); }
+      .marker-value strong { text-decoration: underline; text-underline-offset: .2em; }
+      .marker-delta { text-wrap: balance; }
+      .marker-value > :first-child::before {
         display: inline-block; content: ""; width: .56em; height: .56em;
         background: currentColor; transform: rotate(45deg); margin: 0 .55em .08em .15em;
       }
       .reading input { min-height: 44px; min-width: 0; width: 100%; margin: 0; }
       input[type="range"] { cursor: pointer; }
       input[type="range"]:disabled { cursor: default; }
-      .reading output, #marker-value, #marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
-      .reading output, #marker-value, #marker-delta, #heat-reading {
+      .reading output, .marker-value, .marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
+      .reading output, .marker-value, .marker-delta, #heat-reading {
         display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem;
         font-variant-numeric: tabular-nums;
       }
-      .reading output, #marker-delta { justify-content: end; text-align: end; }
-      .reading output strong, #marker-value strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
+      .reading output, .marker-delta { justify-content: end; text-align: end; }
+      .reading output strong, .marker-value strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
       #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: var(--body); }
@@ -2155,7 +2155,7 @@
         .inline-actions :is(#receiver-other, #receiver-auto, #sweep-other, #sweep-newest) { width: 100%; }
         h1 { font-size: max(1.25rem, var(--title)); }
         .reading { grid-template-columns: minmax(0,1fr); }
-        .reading output, #marker-delta { justify-content: start; text-align: start; }
+        .reading output, .marker-delta { justify-content: start; text-align: start; }
         #sweep-time { display: grid; grid-template-columns: minmax(0, 1fr); }
         #sweep-body .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
         #sweep-body .metrics > div { grid-column: span 3; min-width: 0; }
@@ -2186,11 +2186,12 @@
       }
       @container observatory (max-width: 21rem) {
         .brand-mark { display: none; }
+        .cursor-tools label { font-size: var(--note); }
         .app-inner strong { font-size: var(--note); }
       }
       @container observatory (max-width: 14rem) {
         .cursor-tools, #heat-controls { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-        #marker-toggle { grid-area: 3 / 1; }
+        .marker-toggle { grid-area: 3 / 1; }
         #heat-latest { grid-column: 1; grid-row: 3; }
         #heat-scale { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr); }
         #heat-scale .heat-key { grid-column: 1 / -1; grid-row: 1; }
@@ -2207,7 +2208,7 @@
         :focus-visible { outline-color: Highlight; }
         .workspaces button[aria-selected="true"] { border-color: Highlight; }
         .current, .reference, .peak-hold, .cursor { stroke: CanvasText; }
-        #trace-marker { fill: CanvasText; stroke: Canvas; }
+        .trace-marker { fill: CanvasText; stroke: Canvas; }
       }
     </style>
     <header class="app-bar"><div class="app-inner">
@@ -2378,11 +2379,17 @@
               <span class="legend"><span class="line-key baseline-key"></span>Baseline</span>
               <span>Frequency in MHz</span>
             </div>
-            <div class="reading chart-reading">
-              <label for="example-bin">Sample frequency
-                <input id="example-bin" type="range" min="0" step="1" aria-describedby="example-note">
-              </label>
+            <div class="reading frequency-control chart-reading">
+              <div class="cursor-tools">
+                <label for="example-bin">Frequency</label>
+                <input id="example-bin" aria-label="Frequency in sample" aria-describedby="example-note" type="range" min="0" step="1">
+                <button type="button" class="marker-toggle" id="example-marker-toggle" aria-controls="example-marker-comparison">Set marker</button>
+              </div>
               <output id="example-reading" for="example-bin" aria-live="off"></output>
+            </div>
+            <div id="example-marker-comparison" class="marker-comparison reading numeric" hidden>
+              <button type="button" class="marker-value" id="example-marker-value" title="Move the cursor to the marker"></button>
+              <div class="marker-delta" id="example-marker-delta"></div>
             </div>
             <button type="button" id="example-peak">Back to peak</button>
           </figure>
@@ -2409,17 +2416,17 @@
             <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
             <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span id="trace-baseline" class="legend" hidden><span class="line-key baseline-key"></span>Baseline</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
           </figure>
-          <div id="live-reading" class="reading">
+          <div class="reading frequency-control">
             <div class="cursor-tools">
               <label for="bin">Frequency</label>
               <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1">
-              <button type="button" id="marker-toggle" aria-controls="marker-comparison">Set marker</button>
+              <button type="button" class="marker-toggle" id="marker-toggle" aria-controls="marker-comparison">Set marker</button>
             </div>
             <output id="cursor-value" for="bin" aria-live="off"></output>
           </div>
-          <div id="marker-comparison" class="reading numeric" hidden>
-            <button type="button" id="marker-value" title="Move the cursor to the marker"></button>
-            <div id="marker-delta"></div>
+          <div id="marker-comparison" class="marker-comparison reading numeric" hidden>
+            <button type="button" class="marker-value" id="marker-value" title="Move the cursor to the marker"></button>
+            <div class="marker-delta" id="marker-delta"></div>
           </div>
           <figure class="water">
             <h3>Power over time</h3>
@@ -5914,7 +5921,7 @@
   function sampleSpectrum() {
     const baseline_db = Array.from({ length: 81 }, (_, i) => -82 + Math.sin(i * .73) * 1.8 + Math.cos(i * .21) * 2);
     const values_db = baseline_db.map((noise, i) => noise + 32 * Math.exp(-((i - 42) ** 2) / 34) + 13 * Math.exp(-((i - 23) ** 2) / 14));
-    return { start_hz: 2400000000, step_hz: 300000, values_db, baseline_db, peak: values_db.indexOf(Math.max(...values_db)) };
+    return { start_hz: 2400000000, step_hz: 300000, unit: 'dB relative', values_db, baseline_db, peak: values_db.indexOf(Math.max(...values_db)) };
   }
 
   function moveCursor(line, fraction) {
@@ -5944,6 +5951,78 @@
     chart.append(svg('path', { class: 'current', d: pathFor(frame.values_db, x, y) }));
     chart.append(svg('line', { class: 'cursor', y1: g.t, y2: g.b, 'data-axis': `${g.l},${g.r}` }));
     return { ...g, x, y };
+  }
+
+  // Bind one marker to one chart. A sample can never supply the live
+  // cursor's frequency, scale or readings, even while a report arrives.
+  function traceMarker(root, fmt, prefix, pick, available = () => true) {
+    const get = id => root.getElementById(prefix + id);
+    const chart = get('trace'), slider = get('bin'), toggle = get('marker-toggle');
+    const comparison = get('marker-comparison'), button = get('marker-value'), delta = get('marker-delta');
+    let marked, frame, scale;
+
+    function clear() {
+      if (marked === undefined) return;
+      marked = undefined;
+      toggle.textContent = 'Set marker';
+      comparison.hidden = true;
+      get('trace-marker')?.remove();
+      button.removeAttribute('aria-label');
+      button.replaceChildren();
+      delta.replaceChildren();
+    }
+
+    // Only the frequency stays fixed. Both means always belong to this trace.
+    function draw() {
+      const mean = frame.values_db[marked];
+      const frequency = fmt.mhz(frame.start_hz + marked * frame.step_hz);
+      const reading = chartReading(button, frequency, ['Marker', frequency, `mean ${fmt.num(mean)} ${frame.unit}`]);
+      button.setAttribute('aria-label', reading + '. Move the cursor here');
+      chart.append(svg('path', {
+        id: prefix + 'trace-marker', class: 'trace-marker',
+        transform: `translate(${scale.x(marked)} ${scale.y(mean)})`,
+        d: 'M0,-7 L7,0 0,7 -7,0 Z',
+      }));
+    }
+
+    const ready = () => frame && !chart.closest('[hidden]') && available();
+    toggle.addEventListener('click', () => {
+      if (!ready()) return;
+      const index = Number(slider.value);
+      if (marked === undefined) {
+        marked = index;
+        toggle.textContent = 'Clear marker';
+        comparison.hidden = false;
+        draw();
+      } else clear();
+      pick(index);
+    });
+    button.addEventListener('click', () => {
+      if (marked !== undefined && ready()) pick(marked);
+    });
+
+    return {
+      reset() {
+        clear();
+        frame = scale = undefined;
+      },
+      // The new SVG replaces all paths, including the previous diamond.
+      update(next, geometry) {
+        frame = next;
+        scale = geometry;
+        if (marked !== undefined) draw();
+      },
+      describe(index) {
+        if (marked === undefined) return '';
+        const offset = (index - marked) * frame.step_hz;
+        const change = frame.values_db[index] - frame.values_db[marked];
+        const parts = offset ? [
+          `Cursor ${fmt.frequencyWidth(Math.abs(offset))} ${offset > 0 ? 'higher' : 'lower'}`,
+          change ? `${dbAmount(fmt, change)} dB ${change > 0 ? 'stronger' : 'weaker'}` : 'same mean power',
+        ] : ['Move the cursor to compare mean power.'];
+        return ' · ' + button.textContent + ' · ' + chartReading(delta, null, parts);
+      },
+    };
   }
 
   // A review is tied to one saved decision. Never fill gaps from current receiver data.
@@ -6590,8 +6669,9 @@
     #reviewLabels = [];
     #lastSource;
     #example;
-    #traceScale;
-    #markerIndex;
+    #traceReference;
+    #liveMarker;
+    #exampleMarker;
     #heatClock;
     #activity;
     #signals;
@@ -6811,6 +6891,7 @@
         this.#sourceNav.browse();
       });
       this.$('example-toggle').addEventListener('click', () => this.#showExample(!this.#example));
+      this.#exampleMarker = traceMarker(this.shadowRoot, this.#fmt, 'example-', index => this.#pickExample(index));
       this.$('example-bin').addEventListener('input', () => this.#exampleCursor());
       this.$('example-peak').addEventListener('click', () => {
         if (this.#example) this.#pickExample(this.#example.peak);
@@ -6947,15 +7028,6 @@
         report.focus({ preventScroll: true });
       });
       this.$('bin').addEventListener('input', () => this.#cursor());
-      this.$('marker-toggle').addEventListener('click', () => {
-        if (!this.#lastSnapshot || !this.#traceScale || this.$('rf-body').closest('[hidden]')) return;
-        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
-        const bin = this.$('bin');
-        this.#markerIndex = this.#markerIndex === undefined ? Number(bin.value) : undefined;
-        this.#positionMarker(this.#data.power);
-        this.#cursor();
-        bin.focus();
-      });
       this.$('page-events').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
             this.$('review-close').hidden || !this.#inReview(event.target)) return;
@@ -6972,18 +7044,22 @@
       };
       this.$('review-back').addEventListener('click', closeReview);
       this.$('review-close').addEventListener('click', closeReview);
+      const currentTrace = () => {
+        if (!this.#lastSnapshot || this.$('rf-body').closest('[hidden]')) return false;
+        if (!overdue(this.#lastSnapshot)) return true;
+        this.#holdReadings();
+        return false;
+      };
       const moveCursorTo = index => {
-        if (index === undefined || !this.#lastSnapshot || this.$('rf-body').closest('[hidden]')) return;
-        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
         const bin = this.$('bin');
         bin.value = String(index);
         this.#cursor();
         bin.focus();
       };
+      this.#liveMarker = traceMarker(this.shadowRoot, this.#fmt, '', moveCursorTo, currentTrace);
       this.$('peak-jump').addEventListener('click', () => {
-        if (this.#data?.power) moveCursorTo(peakIndex(this.#data.power));
+        if (this.#data?.power && currentTrace()) moveCursorTo(peakIndex(this.#data.power));
       });
-      this.$('marker-value').addEventListener('click', () => moveCursorTo(this.#markerIndex));
       this.$('peak-toggle').addEventListener('change', () => {
         if (!this.#data?.power || this.$('rf-body').hidden) return;
         this.#trace(this.#data.power);
@@ -7161,6 +7237,7 @@
       const bin = this.$('example-bin');
       if (!open) {
         this.#example = undefined;
+        this.#exampleMarker.reset();
         this.$('example-trace').replaceChildren();
         this.$('example-reading').replaceChildren();
         bin.removeAttribute('aria-valuetext');
@@ -7176,6 +7253,7 @@
       const chart = this.$('example-trace');
       const g = drawPowerTrace(this.#fmt, chart, this.#example, this.#example.baseline_db, null);
       plotTarget(chart, g);
+      this.#exampleMarker.update(this.#example, g);
       this.#exampleCursor();
     }
     #pickExample(index) {
@@ -7194,9 +7272,9 @@
       const mean = sample.values_db[i];
       const delta = baselineComparison(this.#fmt, mean, sample.baseline_db[i]);
       const text = chartReading(this.$('example-reading'), frequency, [
-        frequency, `mean ${this.#fmt.num(mean)} dB relative`, delta,
+        frequency, `mean ${this.#fmt.num(mean)} ${sample.unit}`, delta,
       ]);
-      bin.setAttribute('aria-valuetext', 'Simulated · ' + text);
+      bin.setAttribute('aria-valuetext', 'Simulated · ' + text + this.#exampleMarker.describe(i));
     }
     set hass(value) {
       const first = !this.#hass;
@@ -7494,6 +7572,8 @@
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
         ? focused.closest('[role="tabpanel"]') : null;
+      // A hidden panel can miss a locale or layout change. Redraw once on return.
+      const keepSample = received && !!this.#lastSnapshot;
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
@@ -7539,7 +7619,7 @@
         bin.max = String(frame.values_db.length - 1);
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
         if (this.#lastSource !== key) {
-          this.#markerIndex = undefined;
+          this.#liveMarker.reset();
           bin.value = String(peakIndex(frame));
           this.$('heat-report').replaceChildren();
           this.#lastSource = key;
@@ -7576,7 +7656,7 @@
       this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {});
       this.#rises(data, online, sources);
       this.#sourceNav.refresh(online);
-      this.#draw();
+      this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
       if ((streamFocus || interfaceFocus) && (!current || current === focused) && online) {
         const target = focused.isConnected ? focused
@@ -10584,7 +10664,7 @@
       showReading();
     }
 
-    #draw() {
+    #draw({ keepSample = false } = {}) {
       if (!this.#data || this.$('readings').hidden) return;
       const frame = this.#data.power;
       if (frame && !this.$('rf-body').hidden) {
@@ -10597,7 +10677,8 @@
       this.#drawEvent?.();
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
-      if (!this.$('example-spectrum').hidden) this.#exampleTrace();
+      // Skip the static illustration during routine snapshot refreshes.
+      if (!keepSample && !this.$('example-spectrum').hidden) this.#exampleTrace();
     }
 
     #clearPower() {
@@ -10617,9 +10698,8 @@
       this.$('bin').removeAttribute('aria-valuetext');
       this.$('peak-jump').removeAttribute('aria-label');
       showBaselineProgress(this.$('baseline-status'), null);
-      this.#traceScale = undefined;
-      this.#markerIndex = undefined;
-      this.#positionMarker();
+      this.#traceReference = null;
+      this.#liveMarker.reset();
       this.$('trace-baseline').hidden = true;
       this.#lastSource = null;
       for (const id of ['cursor-value', 'baseline-note', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
@@ -10660,48 +10740,9 @@
       const baseline = traceBaseline(frame);
       this.$('trace-baseline').hidden = !baseline;
       const g = drawPowerTrace(this.#fmt, chart, frame, baseline, hold);
-      this.#traceScale = { x: g.x, y: g.y, baseline };
+      this.#traceReference = baseline;
       plotTarget(chart, g);
-      this.#positionMarker(frame);
-    }
-
-    // Only the frequency stays fixed. Both means always belong to this trace.
-    #positionMarker(frame) {
-      const index = this.#markerIndex;
-      const active = index !== undefined;
-      this.#text('marker-toggle', active ? 'Clear marker' : 'Set marker');
-      const comparison = this.$('marker-comparison');
-      if (comparison.hidden === active) comparison.hidden = !active;
-      this.$('trace-marker')?.remove();
-      const button = this.$('marker-value');
-      if (!active) {
-        button.removeAttribute('aria-label');
-        this.#text('marker-value', '');
-        this.#text('marker-delta', '');
-        return;
-      }
-      const { x, y } = this.#traceScale;
-      const mean = frame.values_db[index];
-      const frequency = this.#fmt.mhz(frame.start_hz + index * frame.step_hz);
-      const reading = chartReading(button, frequency, ['Marker', frequency, `mean ${this.#fmt.num(mean)} ${frame.unit}`]);
-      button.setAttribute('aria-label', reading + '. Move the cursor here');
-      this.$('trace').append(svg('path', {
-        id: 'trace-marker', transform: `translate(${x(index)} ${y(mean)})`,
-        d: 'M0,-7 L7,0 0,7 -7,0 Z',
-      }));
-    }
-
-    #compareMarker(frame, index) {
-      const marked = this.#markerIndex;
-      if (marked === undefined) return '';
-      const offset = (index - marked) * frame.step_hz;
-      const delta = frame.values_db[index] - frame.values_db[marked];
-      const parts = offset ? [
-        `Cursor ${this.#fmt.frequencyWidth(Math.abs(offset))} ${offset > 0 ? 'higher' : 'lower'}`,
-        delta ? `${dbAmount(this.#fmt, delta)} dB ${delta > 0 ? 'stronger' : 'weaker'}` : 'same mean power',
-      ] : ['Move the cursor to compare mean power.'];
-      const description = chartReading(this.$('marker-delta'), null, parts);
-      return ' · ' + this.$('marker-value').textContent + ' · ' + description;
+      this.#liveMarker.update(frame, g);
     }
 
     #heat(frame) {
@@ -10780,16 +10821,16 @@
 
     #cursor() {
       const f = this.#data?.power;
-      if (!f || !this.#traceScale || this.$('rf-body').hidden) return;
+      if (!f || this.$('rf-body').hidden) return;
       const bin = this.$('bin');
       const i = Number(bin.value);
       const peak = this.$('peak-toggle').checked && f.peak_hold_db ? `peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
-      const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceScale.baseline?.[i]);
+      const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceReference?.[i]);
       const frequency = this.#fmt.mhz(f.start_hz + f.step_hz * i);
       const text = chartReading(this.$('cursor-value'), frequency, [
         this.$('heat-report').value ? 'Latest' : '', frequency, `mean ${this.#fmt.num(f.values_db[i])} ${f.unit}`, comparison, peak,
       ]);
-      bin.setAttribute('aria-valuetext', text + this.#compareMarker(f, i));
+      bin.setAttribute('aria-valuetext', text + this.#liveMarker.describe(i));
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
         const bins = f.values_db.length;
         const columns = Number(line.dataset.columns);

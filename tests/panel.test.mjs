@@ -6689,6 +6689,60 @@ test('chart readings keep each measurement together and highlight the selected f
   assert.equal(get('bin').getAttribute('aria-valuetext'), get('cursor-value').textContent);
 });
 
+test('sample markers survive summary polls without repainting and cannot carry over to an actual receiver', async t => {
+  const timers = controlTimers(t);
+  let snapshot = empty;
+  const { root, requests, setViewer, setHidden } = mount(t, () => snapshot, {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  const calls = requests.length;
+  const slider = get('example-bin'), toggle = get('example-marker-toggle');
+  const marked = get('example-marker-value'), text = () => slider.getAttribute('aria-valuetext');
+  const move = index => {
+    slider.value = String(index);
+    slider.dispatchEvent(new dom.window.Event('input'));
+  };
+  get('example-toggle').click();
+  toggle.click();
+  const trace = get('example-trace').querySelector('.current'), point = get('example-trace-marker');
+  move(0);
+  assert.equal(root.activeElement, slider);
+  assert.match(text(), /^Simulated · 2,400 MHz · mean -80 dB relative/);
+  assert.match(text(), /Marker · 2,412\.9 MHz · mean -52\.8 dB relative · Cursor 12\.9 MHz lower · 27\.2 dB weaker$/);
+  assert.equal(get('trace-marker'), null);
+  assert.equal(get('marker-value').textContent, '');
+  assert.equal(requests.length, calls);
+  await timers.advance(2);
+  assert.equal(requests.length, calls + 2);
+  assert.ok(point && trace);
+  assert.equal(get('example-trace-marker'), point);
+  assert.equal(get('example-trace').querySelector('.current'), trace);
+  setHidden(true);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  setHidden(false);
+  await tick();
+  assert.match(text(), /Marker · 2\.412,9 MHz .*27,2 dB weaker$/);
+  marked.click();
+  assert.equal(slider.value, '43');
+  assert.match(text(), /Move the cursor/);
+  toggle.click();
+  assert.equal(get('example-trace-marker'), null);
+  assert.doesNotMatch(text(), /Marker/);
+  toggle.click();
+  marked.focus();
+  snapshot = live;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('bin'));
+  assert.equal(text(), null);
+  assert.equal(marked.textContent, '');
+  assert.equal(marked.getAttribute('aria-label'), null);
+  assert.equal(root.querySelector('.trace-marker'), null);
+  assert.doesNotMatch(get('bin').getAttribute('aria-valuetext'), /Simulated|Marker|relative/);
+  const position = get('bin').value;
+  marked.click();
+  assert.equal(get('bin').value, position);
+});
+
 test('the sample keeps the selected frequency across updates and gives way to live readings', async t => {
   const timers = controlTimers(t);
   let snapshot = empty;
