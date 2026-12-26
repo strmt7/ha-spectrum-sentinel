@@ -28,6 +28,29 @@ async def _wait_until(deadline):
         await asyncio.sleep(remaining)
 
 
+def _station_frame(report):
+    """Keep the original station schema readable by older receivers."""
+    rows = []
+    durations = {}
+    for link in report["links"]:
+        row = dict(link)
+        if airtime := row.pop("airtime", None):
+            durations[row["id"]] = airtime
+            if not any(
+                value is not None
+                for key, value in row.items()
+                if key not in ("id", "state", "interval_reason")
+            ):
+                row = {"id": row["id"], "state": "no_metrics"}
+        rows.append(row)
+    frame = {"station": {"state": report["state"], "links": rows}}
+    if durations:
+        frame["station_airtime"] = durations
+    if "interface_total" in report:
+        frame["station_interface_total"] = report["interface_total"]
+    return frame
+
+
 async def collect(args, output):
     previous = {}
     rotation = InterfaceRotation()
@@ -51,10 +74,7 @@ async def collect(args, output):
             # Never stamp an earlier, rate-limited check with a new frame time.
             report = await station.async_refresh(deadline=deadline)
             if report is not None:
-                extra["station"] = {key: report[key] for key in ("state", "links")}
-                # Older receivers require exactly two keys inside station.
-                if "interface_total" in report:
-                    extra["station_interface_total"] = report["interface_total"]
+                extra.update(_station_frame(report))
         data = None
         local_ids = {}
         if epoch == observation_clock.suspend_epoch():

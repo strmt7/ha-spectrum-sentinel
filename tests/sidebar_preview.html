@@ -306,11 +306,12 @@
         })),
       });
     }
-    if (mode === 'relay-links') {
+    if (mode === 'relay-links' || mode === 'link-airtime') {
       Object.assign(data, {
         wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,
           station: { state: 'checked', links: [
             { id: 'radio-3', state: 'reported', signal_dbm: -69, ack_avg_dbm: -71,
+              ...(mode === 'link-airtime' ? {airtime:{rx_us:2100000,tx_us:148000,rx_delta_us:12500,tx_delta_us:0,window_s:20}} : {}),
               tx_retries: 107, tx_failed: 5, retry_delta: 2, failed_delta: 0, window_s: 20 },
           ] } }],
         wifi_link: { state: 'checked', checked_at: now - 2, links: [{ id: 'radio-3', state: 'no_association' }] },

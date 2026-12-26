@@ -1493,6 +1493,9 @@
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
       .link-counts { font-variant-numeric: tabular-nums; }
+      #wifi-link-rows .link-airtime:not(:first-child) {
+        margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line);
+      }
       .link-counts, .link-terms { margin: 0; }
       .link-terms dt { color: var(--ink); font-weight: 650; }
       .link-terms dd { margin: 0 0 .6rem; }
@@ -3051,6 +3054,41 @@
     return transmitCounts(fmt, row.retry_delta, row.failed_delta);
   }
 
+  function linkAirtime(fmt, row, reasons) {
+    const data = row.airtime;
+    if (row.state !== 'reported' || !data || typeof data !== 'object') return;
+    const interrupted = ['gap', 'changed', 'unknown_identity'];
+    if (row.window_s != null && (interrupted.includes(data.interval_reason) ||
+        (data.window_s !== undefined && data.window_s !== row.window_s))) return;
+    if (data.window_s !== undefined && interrupted.includes(row.interval_reason)) return;
+    const time = us => us >= 2 ** 52 ? fmt.num(us) + ' μs'
+      : us >= 1000000 ? fmt.fine(us / 1000000) + ' s'
+      : us >= 1000 ? fmt.fine(us / 1000) + ' ms' : fmt.num(us) + ' μs';
+    const totals = [], changes = [];
+    for (const [label, total, delta] of [
+      ['Received', data.rx_us, data.rx_delta_us], ['Sent', data.tx_us, data.tx_delta_us],
+    ]) {
+      if (total === undefined && delta === undefined) continue;
+      if (!boundedInt(total, 0, Number.MAX_SAFE_INTEGER)) return;
+      totals.push(label + ' ' + time(total));
+      if (delta !== undefined) {
+        if (!boundedInt(delta, 0, total)) return;
+        changes.push(label + ' ' + time(delta));
+      }
+    }
+    if (!totals.length) return;
+    const reason = reasons.get(data.interval_reason);
+    const { list, field } = measurementList('link-counts link-airtime');
+    if (changes.length) {
+      if (data.interval_reason !== undefined || !Number.isFinite(data.window_s) ||
+          data.window_s <= 0 || data.window_s >= 40) return;
+      const span = fmt.duration(data.window_s);
+      field((span === fmt.duration(40) ? 'Airtime under ' : 'Airtime over ') + span, changes.join(' · '));
+    } else if (data.window_s !== undefined || !reason) return;
+    field('Total airtime', totals.join(' · '));
+    return { list, reason, compared: changes.length > 0, unchanged: data.rx_delta_us === 0 || data.tx_delta_us === 0 };
+  }
+
   function wifiAirtime(survey, backend) {
     if (!survey || typeof survey !== 'object') return null;
     if ('channel_scan_ms' in survey && backend !== 'nl80211') return null;
@@ -4407,8 +4445,18 @@
     { key: 'wifi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
     { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
   ];
-  const medianSignal = { key: 'median_dbm', breakKey: 'scanner_changed', style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
-  const strongestSignal = { key: 'strongest_dbm', breakKey: 'scanner_changed', style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
+  function unmatchedSignal(row) {
+    return row?.contributing_scanners === undefined && boundedInt(row?.unmatched_reports, 1, row?.count);
+  }
+
+  function historyMarker(x, y, radius, diamond, attributes) {
+    if (!diamond) return svg('circle', { cx: x, cy: y, r: radius, ...attributes });
+    const r = radius + 1;
+    return svg('polygon', { points: `${x},${y-r} ${x+r},${y} ${x},${y+r} ${x-r},${y}`, ...attributes });
+  }
+
+  const medianSignal = { key: 'median_dbm', breakKey: 'scanner_changed', isolate: unmatchedSignal, style: 'current ble-typical', marker: 'ble', color: 'var(--ble)' };
+  const strongestSignal = { key: 'strongest_dbm', breakKey: 'scanner_changed', isolate: unmatchedSignal, style: 'reference ble-strongest', marker: 'strongest', color: 'var(--ref)' };
 
   function bluetoothReading(fmt, row) {
     if (!row.count) return ['No new reading'];
@@ -4419,7 +4467,7 @@
       count += ' from ' + fmt.num(scanners) + (scanners === 1 ? '\u00a0scanner' : '\u00a0scanners');
     }
     const reports = [count];
-    if (scanners === undefined && boundedInt(unmatched, 1, row.count)) {
+    if (unmatchedSignal(row)) {
       reports.push(unmatched === row.count ? 'No matching scanner'
         : fmt.num(unmatched) + '\u00a0without a matching scanner');
     }
@@ -4526,15 +4574,17 @@
         if (g.w < 320 && f === .5) return '';
         return this.fmt.time(start + f * span);
       });
-      for (const { key, style, color, breakKey } of series) {
-        const split = i => breakKey && rows[i]?.[breakKey] === true;
+      for (const { key, style, color, breakKey, isolate } of series) {
+        // An uncertain point breaks both segments without claiming a handoff.
+        const split = i => (breakKey && rows[i]?.[breakKey] === true) ||
+          isolate?.(rows[i]) || isolate?.(rows[i - 1]);
         const values = rows.map(row => row[key]);
         chart.append(svg('path', { class: style, d: pathFor(values, x, y, split) }));
         // A single observation between gaps has no line segment of its own.
         for (const [i, value] of values.entries()) {
           if (Number.isFinite(value) && (split(i) || !Number.isFinite(values[i - 1])) &&
               (split(i + 1) || !Number.isFinite(values[i + 1]))) {
-            chart.append(svg('circle', { cx: x(i), cy: y(value), r: 3, fill: color }));
+            chart.append(historyMarker(x(i), y(value), 3, isolate?.(rows[i]), { fill: color }));
           }
         }
       }
@@ -4579,8 +4629,8 @@
       }
       this.control.setAttribute('aria-valuetext', this.renderValues ? time + ' · ' + detail.join(' · ') : this.output.textContent);
       cursor.replaceChildren(svg('line', { class: 'activity-cursor', x1: x(index), x2: x(index), y1: g.t, y2: g.b }));
-      for (const { key, marker } of this.#plot.series) if (Number.isFinite(row[key])) {
-        cursor.append(svg('circle', { class: `trend-point ${marker}`, cx: x(index), cy: y(row[key]), r: 5 }));
+      for (const { key, marker, isolate } of this.#plot.series) if (Number.isFinite(row[key])) {
+        cursor.append(historyMarker(x(index), y(row[key]), 5, isolate?.(row), { class: `trend-point ${marker}` }));
       }
     }
   }
@@ -6822,7 +6872,6 @@
         .filter(row => row && typeof row === 'object')
         .map(row => ({ ...row, relay, at })));
       this.#text('wifi-link-title', relayed ? 'Wi-Fi links' : 'Local Wi-Fi links');
-      table.setAttribute('aria-label', (relayed ? '' : 'Local ') + 'Wi-Fi association signal and transmit counters');
       const headers = table.querySelectorAll('th');
       section.hidden = !reports.length;
       table.hidden = !rows.length;
@@ -6862,7 +6911,12 @@
         ['changed', 'The connection or channel changed between checks.'],
         ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
       ]);
-      this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
+      const durations = rows.map(row => linkAirtime(this.#fmt, row, intervalReasons));
+      const hasAirtime = durations.some(Boolean);
+      this.#text('link-counters', hasAirtime ? 'Link counters' : 'Transmit counts');
+      table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
+        (hasAirtime ? 'Wi-Fi signal, transmit counts and airtime' : 'Wi-Fi association signal and transmit counters'));
+      this.$('wifi-link-rows').replaceChildren(...rows.map((row, index) => {
         const tr = element('tr', '');
         const radio = element('td', row.id);
         if (relayed) {
@@ -6896,7 +6950,8 @@
           signal.append(list);
         }
         const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
-        const counters = element('td', totals ? '' : 'Not reported');
+        const airtime = durations[index];
+        const counters = element('td', totals || airtime ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
           const change = transmitInterval(this.#fmt, row);
@@ -6911,6 +6966,14 @@
           const reason = intervalReasons.get(row.interval_reason);
           if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
         }
+        if (airtime) {
+          if (airtime.unchanged) fields.add('unchanged');
+          if (airtime.compared) fields.add('change');
+          counters.append(airtime.list);
+          if (airtime.reason && (!totals || row.interval_reason !== row.airtime.interval_reason)) {
+            counters.append(Object.assign(element('div', airtime.reason), { className: 'muted' }));
+          }
+        }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
         return tr;
@@ -6922,6 +6985,8 @@
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
+      if (hasAirtime) field('Link airtime', 'Time spent receiving from or sending to your access point. Other devices can use the channel too.' +
+        (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
       if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
       if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
       if (fields.has('counts')) {
@@ -8354,6 +8419,7 @@
         ? (readings.some(row => row.scanner_changed === true)
             ? 'Gaps mark missing readings or scanner coverage changes.'
             : 'Higher values mean stronger signals. Gaps mark missing readings.') +
+          (readings.some(unmatchedSignal) ? ' Diamonds mark checks with unmatched reports.' : '') +
           (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
         : 'Waiting for a new signal reading.';
       if (!readings.length) return this.#signals.clear();

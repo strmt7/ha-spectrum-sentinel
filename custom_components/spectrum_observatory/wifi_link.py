@@ -11,11 +11,14 @@ LINK_STALE_S = 2 * LINK_REFRESH_S
 
 
 def _deltas(
-    current: nl80211.StationLink, previous: nl80211.StationLink | None, elapsed
+    current: nl80211.StationLink,
+    previous: nl80211.StationLink | None,
+    elapsed,
+    fields: tuple[str, str] = ("tx_retries", "tx_failed"),
 ):
     if current.state != "reported":
         return None, None, None
-    if current.tx_retries is None and current.tx_failed is None:
+    if all(getattr(current, key) is None for key in fields):
         return None, None, "no_counters"
     if current.association is None or current.cache_frequency_khz is None:
         return None, None, "unknown_identity"
@@ -30,21 +33,34 @@ def _deltas(
         or current.cache_frequency_khz != previous.cache_frequency_khz
     ):
         return None, None, "changed"
-    pairs = (
-        (previous.tx_retries, current.tx_retries),
-        (previous.tx_failed, current.tx_failed),
-    )
+    pairs = [(getattr(previous, key), getattr(current, key)) for key in fields]
     if any(old is not None and new is not None and new < old for old, new in pairs):
         # The driver reset or wrapped at least one counter. Do not bridge it.
         return None, None, "reset"
-    retries, failures = (
+    changes = [
         new - old if old is not None and new is not None else None for old, new in pairs
+    ]
+    return (*changes, "baseline" if all(value is None for value in changes) else None)
+
+
+def _airtime(current, previous, elapsed):
+    """The driver can restart duration counters independently of retries."""
+    if current.state != "reported":
+        return None
+    values = {"rx_us": current.rx_duration_us, "tx_us": current.tx_duration_us}
+    totals = {key: value for key, value in values.items() if value is not None}
+    if not totals:
+        return None
+    rx, tx, reason = _deltas(
+        current, previous, elapsed, ("rx_duration_us", "tx_duration_us")
     )
-    return (
-        retries,
-        failures,
-        "baseline" if retries is None and failures is None else None,
-    )
+    if reason:
+        return {**totals, "interval_reason": reason}
+    if rx is not None:
+        totals["rx_delta_us"] = rx
+    if tx is not None:
+        totals["tx_delta_us"] = tx
+    return {**totals, "window_s": elapsed}
 
 
 def _station_details(link: nl80211.StationLink) -> dict:
@@ -168,9 +184,9 @@ class WifiLinks:
         self._epoch = epoch
         rows = []
         for link in links:
-            retry_delta, failed_delta, reason = _deltas(
-                link, self._previous.get(link.index), elapsed
-            )
+            previous = self._previous.get(link.index)
+            retry_delta, failed_delta, reason = _deltas(link, previous, elapsed)
+            airtime = _airtime(link, previous, elapsed)
             rows.append(
                 {
                     **({"interval_reason": reason} if reason else {}),
@@ -179,6 +195,7 @@ class WifiLinks:
                     "signal_dbm": link.signal_dbm,
                     "signal_avg_dbm": link.signal_avg_dbm,
                     **_station_details(link),
+                    **({"airtime": airtime} if airtime else {}),
                     "tx_retries": link.tx_retries,
                     "tx_failed": link.tx_failed,
                     "retry_delta": retry_delta,

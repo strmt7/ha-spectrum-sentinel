@@ -75,6 +75,39 @@ The synthetic driver tests in `tests/test_wifi_station.py` check both
 as equal selection across 32 inventory sizes. They do not measure radio
 performance.
 
+## Station airtime
+
+Under **Wi-Fi links**, **Airtime over 20 s** describes traffic between
+one adapter and its access point during those 20 seconds. **Received**
+is time spent receiving frames from the access point. **Sent** is time
+spent transmitting to it. **Total airtime** shows what the driver has
+counted so far. For example, **Sent 0 μs** means the counter did not
+increase. A missing direction means the driver gave no usable value.
+A zero alone can’t confirm the link was idle. A driver can supply its
+[own readings](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/ath/ath11k/mac.c#L9432-L9436)
+or [update Linux airtime accounting](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/mediatek/mt76/mt7915/mac.c#L166-L178).
+[mac80211 fills missing durations](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/mac80211/sta_info.c#L3182-L3192)
+from those counters, even if they haven’t advanced.
+
+These readings can help distinguish a busy link from a busy channel.
+Other devices can use the same channel, so use the channel survey to
+check overall activity. The panel never turns link airtime into channel
+utilization or an interference alarm.
+
+Linux reports [aggregate PPDU durations](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+in microseconds. The [station attributes](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4409-L4416)
+32 and 39 use the [64-bit encoder](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8463-L8464),
+also present in [Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6740-L6741).
+The existing station query supplies both counters. Each direction is omitted if its value
+is duplicated, malformed or larger than 2⁵³ − 1 μs. A decrease
+in either duration restarts the airtime comparison independently of
+retry counts. Both comparisons require the same verified association.
+
+With station collection enabled, the optional top-level `station_airtime`
+map uses the same radio aliases as `station.links`. Older receivers can
+ignore it. A matching row is required and the readings expire together.
+Physical availability and accuracy depend on the adapter and driver.
+
 ## Linux relays
 
 When Core cannot see a Linux adapter directly, the optional Wi-Fi collector

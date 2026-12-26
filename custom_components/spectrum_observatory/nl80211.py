@@ -106,6 +106,8 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     42,
 )
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
+STA_RX_DURATION, STA_TX_DURATION = 32, 39
+MAX_AIRTIME_US = (1 << 53) - 1  # Preserve integer microseconds in JSON clients.
 STA_INACTIVE_TIME, STA_BEACON_SIGNAL_AVG, STA_ACK_SIGNAL, STA_ACK_SIGNAL_AVG = (
     1,
     30,
@@ -309,6 +311,8 @@ class StationLink:
     beacon_avg_dbm: int | None = None
     ack_dbm: int | None = None
     ack_avg_dbm: int | None = None
+    rx_duration_us: int | None = None
+    tx_duration_us: int | None = None
 
 
 def _align4(length):
@@ -1666,6 +1670,25 @@ def _chain_levels(payload):
     return levels
 
 
+def _station_durations(payload):
+    """Reject an ambiguous optional direction without hiding the other readings."""
+    names = {STA_RX_DURATION: "rx_duration_us", STA_TX_DURATION: "tx_duration_us"}
+    durations = {}
+    seen = set()
+    for key, raw in _attr_items(payload):
+        if key not in names:
+            continue
+        name = names[key]
+        if key in seen:
+            durations.pop(name, None)
+            continue
+        seen.add(key)
+        value = _decode_scalar(raw, _U64)
+        if value is not None and value <= MAX_AIRTIME_US:
+            durations[name] = value
+    return durations
+
+
 def _station_link(messages, index, wdev, peer, frequency_khz, phy):
     if len(messages) != 1:
         raise OSError(errno.EPROTO, "Expected one station reply")
@@ -1718,6 +1741,7 @@ def _station_link(messages, index, wdev, peer, frequency_khz, phy):
         "beacon_avg_dbm": _scalar(info, STA_BEACON_SIGNAL_AVG, _S8),
         "ack_dbm": _scalar(info, STA_ACK_SIGNAL, _S8),
         "ack_avg_dbm": _scalar(info, STA_ACK_SIGNAL_AVG, _S8),
+        **_station_durations(attrs[STA_INFO]),
     }
     started = _scalar(info, STA_ASSOC_AT_BOOT, _U64)
     association = None

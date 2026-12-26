@@ -3249,6 +3249,41 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError(result)
     (output / "wifi-relay-phone.png").write_bytes(screenshot(root, session, 320, 1080))
     print("PASS: relayed station counters and shortcut at 320 CSS pixels")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-airtime', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.querySelector('#measure-signal button').click();
+        requestAnimationFrame(() => {
+          const table = root.getElementById('wifi-link-table');
+          const reading = table.querySelector('[data-link-signal] .link-airtime');
+          if (!reading) return done(false);
+          reading.scrollIntoView({block:'center', behavior:'instant'});
+          const bounds = table.getBoundingClientRect();
+          const box = reading.getBoundingClientRect();
+          done(root.activeElement === table && reading.textContent.includes('Airtime over 20 s Received 12.5 ms · Sent 0 μs') &&
+            reading.textContent.includes('Total airtime Received 2.1 s · Sent 148 ms') &&
+            box.top >= Math.max(40, bounds.top) && box.bottom <= Math.min(innerHeight, bounds.bottom) &&
+            table.scrollWidth <= table.clientWidth + 1 &&
+            root.getElementById('wifi-link-help').textContent.includes('Link airtime'));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi link airtime clipped or lost the zero transmit interval"
+        )
+    (output / "wifi-airtime-phone.png").write_bytes(
+        screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: relay link airtime kept interval and cumulative times distinct on a phone"
+    )
     result = post("/execute/async", {"script": WIFI_CHAINS, "args": []})
     if result != "ok":
         raise AssertionError(result)
@@ -4666,6 +4701,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const text = output.textContent.replaceAll(String.fromCharCode(160), ' ');
       return control.value === '0' && text.includes('17 reports') &&
         text.includes('2 without a matching scanner') && !text.includes('from 17 scanners') &&
+        root.querySelectorAll('#ble-signal polygon.trend-point').length === 2 &&
+        root.getElementById('ble-history-note').textContent.includes('Diamonds') &&
         output.textContent === control.getAttribute('aria-valuetext') &&
         output.scrollWidth <= output.clientWidth + 1;
     """,

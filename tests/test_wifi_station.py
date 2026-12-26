@@ -498,6 +498,24 @@ class StationTests(unittest.TestCase):
                 (row.beacon_avg_dbm, row.ack_dbm, row.ack_avg_dbm), (signed,) * 3
             )
 
+    def test_optional_station_airtime_is_directional_and_requires_no_more_queries(self):
+        for fields, expected in (
+            (n(32, 0, "Q"), (0, None)),
+            (n(39, 2**53 - 1, "Q"), (None, 2**53 - 1)),
+            (n(32, 2**40, "Q") + attr(33) + n(39, 7, "Q"), (2**40, 7)),
+            (n(32, 10, "Q") * 2 + n(39, 5, "Q"), (None, 5)),
+            (n(32, 0) + n(39, 2**53, "Q") + n(11, 3), (None, None)),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [station(fields=fields)]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "reported")
+                self.assertEqual((link.rx_duration_us, link.tx_duration_us), expected)
+                self.assertEqual(len(kernel.calls), 5)
+                if expected == (None, None):
+                    self.assertEqual(link.tx_retries, 3)
+
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()
         kernel.reply = [station(fields=n(42, 123_456, "Q"))]

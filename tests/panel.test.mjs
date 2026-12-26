@@ -1450,6 +1450,35 @@ test('Bluetooth identifies unmatched reports only for the selected signal interv
   }
 });
 
+test('unmatched Bluetooth readings stand alone without inventing a scanner change', async t => {
+  const timers = controlTimers(t);
+  const rows = Array.from({length:6}, (_, i) => ({
+    at:empty.at-50+i*10,count:2,median_dbm:-70+i,strongest_dbm:-60+i,
+  }));
+  rows[2].unmatched_reports = 1;
+  rows[3].unmatched_reports = 2;
+  const {root,dom} = mount(t, () => ({...empty,ble:live.ble,ble_signal_history:rows}), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const plot = get('ble-signal');
+  const path = cls => plot.querySelector('.'+cls).getAttribute('d').match(/[ML]/g).join('');
+  for (const cls of ['ble-typical','ble-strongest']) assert.equal(path(cls),'MLMMML');
+  assert.equal(plot.querySelectorAll('polygon').length,4);
+  assert.ok(get('ble-previous').hidden);
+  assert.match(get('ble-history-note').textContent,/Diamonds/);
+  const control = get('ble-cursor');
+  control.value = '2';
+  control.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(plot.querySelectorAll('polygon.trend-point').length,2);
+  assert.match(control.getAttribute('aria-valuetext'),/without a matching scanner/);
+  rows[2].unmatched_reports = 3;
+  rows[3].contributing_scanners = 1;
+  await timers.advance(1);
+  assert.equal(path('ble-typical'),'MLLLLL');
+  assert.equal(plot.querySelectorAll('polygon').length,0);
+  assert.doesNotMatch(get('ble-history-note').textContent,/Diamonds/);
+});
+
 test('Bluetooth keeps adjacent signals separate when scanner coverage changes', async t => {
   const snapshot = { ...empty, ble: live.ble, ble_signal_history: [
     { at: empty.at - 20, count: 2, median_dbm: -70, strongest_dbm: -61 },
@@ -10834,6 +10863,46 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   }
   await refresh({ state: 'reported', tx_retries: undefined, tx_failed: null, interval_reason: 'no_counters' });
   assert.equal(cells()[2].textContent, 'Not reported');
+});
+
+test('Wi-Fi link airtime separates totals, comparable windows and absent directions', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1',state:'reported',airtime:{rx_us:2000001,tx_us:500,rx_delta_us:12500,tx_delta_us:0,window_s:20}};
+  const report = {state:'checked',checked_at:empty.at,links:[local]};
+  const {root} = mount(t, () => ({...empty,wifi_link:report}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const text = () => get('wifi-link-rows').textContent;
+  assert.match(text(),/Airtime over 20 s Received 12.5 ms · Sent 0 μs/);
+  assert.match(get('wifi-link-help').textContent,/counter didn’t advance/);
+  assert.match(text(),/Total airtime Received 2.000001 s · Sent 500 μs/);
+  assert.doesNotMatch(text(),/retry|failure|%/);
+  assert.equal(get('measure-signal').textContent,'No report');
+  assert.match(get('wifi-link-help').textContent,/access point/);
+  local.airtime = {tx_us:0,interval_reason:'baseline'};
+  await timers.advance(1);
+  assert.match(text(),/Total airtime Sent 0 μs.*next check/);
+  assert.doesNotMatch(text(),/Received|Airtime over/);
+  Object.assign(local,{tx_retries:7,retry_delta:1,window_s:20});
+  for (const extra of [{tx_us:true},{tx_us:2**53},{tx_us:-1},{tx_delta_us:1,window_s:20},
+      {tx_delta_us:0,window_s:40},{rx_delta_us:1,window_s:10},{interval_reason:'reset',window_s:20,tx_delta_us:0}]) {
+    local.airtime = {tx_us:0,...extra};
+    await timers.advance(1);
+    assert.doesNotMatch(text(),/airtime/i);
+    assert.match(text(),/Over 20 s 1 retry/);
+  }
+  local.airtime = {rx_us:55,rx_delta_us:10,window_s:19};
+  await timers.advance(1);
+  assert.doesNotMatch(text(),/airtime/i);
+  local.airtime = {rx_us:55,interval_reason:'reset'};
+  await timers.advance(1);
+  assert.match(text(),/Total airtime Received 55 μs.*restarted/);
+  assert.match(text(),/Over 20 s 1 retry/);
+  report.state = 'stale';
+  report.links = [];
+  await timers.advance(1);
+  assert.equal(text(),'');
+  assert.ok(get('wifi-link-guide').hidden);
 });
 
 test('link comparisons need a valid time span and only explain fields that survived validation', async t => {

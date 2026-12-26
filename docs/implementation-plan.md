@@ -830,6 +830,16 @@ preserves sparse local receive paths from the existing managed station
 reply. A chain-only report can lead from the overview to the matching
 driver row. Association rechecks and the shared deadline still apply.
 
+**Station airtime.** The existing station reply supplies optional RX and
+TX durations. Comparisons require consecutive verified checks on the same
+association and frequency. Retry and duration resets stay independent.
+[Station airtime](local-wifi-links.md#station-airtime) documents Linux and
+driver sources. Station tests cover sparse, duplicate and large counters.
+Relay tests cover contradictory windows and expiry. A replay against
+`5492f57` preserved existing retry fields and left an airtime-only row
+at `no_metrics` on that older receiver. The isolated Core fixture checks
+local and relayed snapshots. Hosted Chrome checks the 320 px layout.
+
 **18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
 uses optional receive and transmit counters from the existing Linux survey.
 Both readers, receiver paths, relay and dashboard support either direction
@@ -1543,6 +1553,11 @@ a point with unmatched signals carries `unmatched_reports` in place of
 `contributing_scanners`. The Core fixture removes a proxy between cache
 and roster reads. Two of three readings lose their match and all three
 still contribute to the signal statistics.
+
+Both lines show unmatched intervals as isolated diamonds with
+[explanatory text](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+**Previous change** remains reserved for changes reported by the backend.
+Tests cover adjacent unmatched readings, recovery, keyboard selection and legacy data.
 No extra scan or connection is needed.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time

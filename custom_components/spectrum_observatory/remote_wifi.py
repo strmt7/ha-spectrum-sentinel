@@ -8,6 +8,7 @@ from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_life
 from .measurements import bounded_number as _number
 from .nl80211 import (
     CHANNEL_WIDTHS,
+    MAX_AIRTIME_US,
     MAX_CHAINS,
     MAX_MLO_LINKS,
     channel_centers,
@@ -434,6 +435,65 @@ def _interface_total(data, key, rows):
     return total
 
 
+def _station_airtime(raw):
+    pairs = (("rx_delta_us", "rx_us"), ("tx_delta_us", "tx_us"))
+    keys = {key for pair in pairs for key in pair}
+    if not isinstance(raw, dict) or not raw.keys() <= keys | {
+        "window_s",
+        "interval_reason",
+    }:
+        raise ValueError("Invalid station airtime")
+    if not raw.keys() & {"rx_us", "tx_us"} or any(
+        type(raw[key]) is not int or not 0 <= raw[key] <= MAX_AIRTIME_US
+        for key in raw.keys() & keys
+    ):
+        raise ValueError("Invalid station airtime counter")
+    if any(delta in raw for delta, _ in pairs):
+        if "interval_reason" in raw or any(
+            delta in raw and raw[delta] > raw.get(total, -1) for delta, total in pairs
+        ):
+            raise ValueError("Invalid station airtime delta")
+        window = _number(raw.get("window_s"), 0, LINK_STALE_S, "window_s")
+        if not 0 < window < LINK_STALE_S:
+            raise ValueError("Invalid station airtime interval")
+    elif "window_s" in raw or raw.get("interval_reason") not in (
+        "baseline",
+        "unknown_identity",
+        "gap",
+        "changed",
+        "reset",
+    ):
+        raise ValueError("Invalid station airtime baseline")
+    return dict(raw)
+
+
+def _attach_airtime(station, durations):
+    if (
+        station is None
+        or not isinstance(durations, dict)
+        or not 1 <= len(durations) <= MAX_INTERFACES
+    ):
+        raise ValueError("Invalid station airtime extension")
+    by_id = {row["id"]: row for row in station["links"]}
+    for alias, raw in durations.items():
+        row = by_id.get(alias)
+        if row is None or row["state"] not in ("reported", "no_metrics"):
+            raise ValueError("No matching station for airtime")
+        airtime = _station_airtime(raw)
+        # Both counter families come from one pair of station checks. A
+        # counter reset can affect just one family, a roam affects both.
+        interrupted = ("gap", "changed", "unknown_identity")
+        if (
+            "window_s" in airtime
+            and (
+                row.get("interval_reason") in interrupted
+                or row.get("window_s", airtime["window_s"]) != airtime["window_s"]
+            )
+        ) or ("window_s" in row and airtime.get("interval_reason") in interrupted):
+            raise ValueError("Inconsistent station counter intervals")
+        row.update(airtime=airtime, state="reported")
+
+
 def _station(raw):
     if not isinstance(raw, dict) or raw.keys() != {"state", "links"}:
         raise ValueError("Invalid station report")
@@ -587,6 +647,8 @@ class RemoteWifiFeed:
             since = _number(data["cache_since"], 0, at, "cache_since")
         total = _interface_total(data, "interface_total", clean)
         station = _station(data["station"]) if "station" in data else None
+        if "station_airtime" in data:
+            _attach_airtime(station, data["station_airtime"])
         if "station_interface_total" in data:
             if station is None:
                 raise ValueError("Missing station report")

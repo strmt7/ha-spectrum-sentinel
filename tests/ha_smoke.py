@@ -2546,6 +2546,8 @@ async def run(config_dir):
                                     beacon_avg_dbm=-72,
                                     ack_dbm=-68,
                                     ack_avg_dbm=-69,
+                                    rx_duration_us=2**40,
+                                    tx_duration_us=0,
                                 ),
                             ),
                             1,
@@ -2578,6 +2580,11 @@ async def run(config_dir):
                                 {"index": 3, "signal_dbm": None, "signal_avg_dbm": -71},
                             ],
                             "interval_reason": "baseline",
+                            "airtime": {
+                                "rx_us": 2**40,
+                                "tx_us": 0,
+                                "interval_reason": "baseline",
+                            },
                             "tx_retries": 41,
                             "tx_failed": 0,
                             "retry_delta": None,
@@ -4017,6 +4024,13 @@ async def run(config_dir):
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
                         "station_interface_total": 7,
+                        "station_airtime": {
+                            "radio-3": {
+                                "rx_us": 140000,
+                                "rx_delta_us": 13000,
+                                "window_s": 20,
+                            }
+                        },
                         "station": {
                             "state": "checked",
                             "links": [
@@ -4124,8 +4138,19 @@ async def run(config_dir):
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
                     assert remote_snapshot["station"] == {
                         **remote["station"],
+                        "links": [
+                            {
+                                **remote["station"]["links"][0],
+                                "airtime": remote["station_airtime"]["radio-3"],
+                            },
+                            *remote["station"]["links"][1:],
+                        ],
                         "interface_total": 7,
                     }
+                    assert "station_airtime" not in remote_snapshot
+                    print(
+                        "PASS: station airtime stayed with its local or relayed Wi-Fi link"
+                    )
                     assert "interface_total" not in remote_snapshot
                     print(
                         "PASS: managed link coverage stayed separate from cache coverage"

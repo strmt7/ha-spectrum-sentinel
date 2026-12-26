@@ -79,6 +79,81 @@ class StationAdmission(unittest.TestCase):
             feed.summary(192)[0]["interfaces"][0]["channel_revision"], last
         )
 
+    def test_station_airtime_extension_binds_to_one_live_row_and_expires_with_it(self):
+        feed = RemoteWifiFeed()
+        totals = {"tx_us": 2**40, "tx_delta_us": 0, "window_s": 20}
+        station = {"id": "radio-2", "state": "no_metrics"}
+        frame = {**report(station), "station_airtime": {"radio-2": totals}}
+        for invalid in (
+            {},
+            {"radio-7": totals},
+            {"radio-2": {}},
+            {"radio-2": None},
+            *(
+                {"radio-2": {**totals, **extra}}
+                for extra in (
+                    {"rx_us": True},
+                    {"tx_us": 2**53},
+                    {"tx_delta_us": -1},
+                    {"tx_delta_us": 2**40 + 1},
+                    {"rx_delta_us": 1},
+                    {"window_s": 40},
+                    {"window_s": False},
+                    {"interval_reason": "reset"},
+                    {"peer": "private"},
+                )
+            ),
+            {"radio-2": {"rx_us": 0}},
+            {"radio-2": {"rx_us": 1, "interval_reason": "no_counters"}},
+        ):
+            with self.assertRaises(ValueError):
+                feed.accept({**frame, "station_airtime": invalid}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept({**FRAME, "station_airtime": frame["station_airtime"]}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept(
+                {**frame, **report({**station, "state": "no_association"})}, 100
+            )
+        for counters in (
+            {"tx_retries": 10, "retry_delta": 1, "window_s": 19},
+            {"tx_retries": 10, "interval_reason": "changed"},
+            {"tx_retries": 10, "interval_reason": "unknown_identity"},
+        ):
+            with self.subTest(counters=counters), self.assertRaises(ValueError):
+                feed.accept(
+                    {
+                        **frame,
+                        **report({"id": "radio-2", "state": "reported", **counters}),
+                    },
+                    100,
+                )
+        feed.accept(frame, 100)
+        totals["tx_us"] = 0
+        [row] = feed.summary(139)[0]["station"]["links"]
+        self.assertEqual(row["state"], "reported")
+        self.assertEqual(row["airtime"]["tx_us"], 2**40)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_airtime_only_collector_keeps_legacy_station_schema(self):
+        station = {
+            "id": "radio-2",
+            "state": "reported",
+            "signal_dbm": None,
+            "tx_failed": None,
+            "interval_reason": "no_counters",
+            "airtime": {"rx_us": 0, "interval_reason": "baseline"},
+        }
+        frame = wifi_cache._station_frame({"state": "checked", "links": [station]})
+        self.assertEqual(
+            frame["station"],
+            {"state": "checked", "links": [{"id": "radio-2", "state": "no_metrics"}]},
+        )
+        feed = RemoteWifiFeed()
+        feed.accept({**FRAME, **frame}, 100)
+        self.assertEqual(
+            feed.summary(100)[0]["station"]["links"][0]["airtime"], station["airtime"]
+        )
+
     def test_deadlines_include_transit_time_and_bound_future_skew(self):
         for measured, budget in [(61, 1), (100, 40), (105, 40)]:
             feed = RemoteWifiFeed()
@@ -345,7 +420,8 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             inactive_ms=0,
             ack_avg_dbm=-60,
         )
-        second = replace(first, tx_retries=17)
+        first = replace(first, rx_duration_us=2**40, tx_duration_us=20)
+        second = replace(first, tx_retries=17, rx_duration_us=2**40 + 2000)
         args = Namespace(source="relay", once=False, interval=20, station_links=True)
 
         async def stop(_):
@@ -372,6 +448,9 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             await wifi_cache.collect(args, frames.append)
         self.assertEqual(reader.call_count, 2)
         self.assertNotIn("station", frames[1])
+        self.assertNotIn("station_airtime", frames[1])
+        self.assertNotIn("airtime", frames[2]["station"]["links"][0])
+        self.assertIn("station_airtime", frames[2])
         self.assertNotIn("private", json.dumps(frames))
         self.assertNotIn("2412000", json.dumps(frames))
         feed = RemoteWifiFeed()
@@ -386,6 +465,16 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(row["inactive_ms"], 0)
         self.assertEqual(row["ack_avg_dbm"], -60)
+        self.assertEqual(
+            row["airtime"],
+            {
+                "rx_us": 2**40 + 2000,
+                "tx_us": 20,
+                "rx_delta_us": 2000,
+                "tx_delta_us": 0,
+                "window_s": 20,
+            },
+        )
 
 
 class StationCLI(unittest.TestCase):
