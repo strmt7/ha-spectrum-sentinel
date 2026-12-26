@@ -1340,6 +1340,12 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+**Finding a report.** On Radio sources, **Jump to section** follows the
+headings present in the current snapshot. If a report disappears while
+its shortcut has focus, focus returns to the button. Tests cover a held
+link, access changes and keyboard navigation at 320 px with enlarged text.
+The shortcuts reuse the open page without a new Home Assistant request.
+
 **Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
 when a link is the main action and no chart or other report fills Overview.
 Use the same validated rows as Radio sources. Prefer signal, then a link

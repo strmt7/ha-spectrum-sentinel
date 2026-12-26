@@ -3005,6 +3005,7 @@ async function measure() {
   await document.fonts.ready;
   await frame();
   selected.click();
+  if (tab === 'sources') get('source-nav-toggle').click();
   await frame();
   for (const width of widths) {
     panel.style.width = width + 'px';
@@ -3025,7 +3026,7 @@ async function measure() {
     const main = bounds(root.querySelector('main'));
     if (Math.abs(app.left - main.left) > 1 || Math.abs(app.right - main.right) > 1)
       issue('header and main edges differ');
-    for (const node of root.querySelectorAll('.app-actions > *, .sheet, .section-top, .intro, .strip, .plot')) {
+    for (const node of root.querySelectorAll('.app-actions > *, .sheet, .section-top, .intro, .strip, .plot, #source-nav button')) {
       const box = bounds(node);
       if (box.width && (box.left < host.left - 1 || box.right > host.right + 1))
         issue((node.id || node.className) + ' outside panel');
@@ -3088,6 +3089,98 @@ def check_panel_widths(post):
     )
 
 
+def check_source_navigation(root, session, post, output):
+    """Use real keyboard events in a narrow, enlarged workspace."""
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 320,
+                "height": 1080,
+                "deviceScaleFactor": 1,
+                "mobile": True,
+            },
+        },
+    )
+    prior = post(
+        "/execute/async",
+        {
+            "script": """
+        const done = arguments[0], html = document.documentElement;
+        const prior = html.style.fontSize;
+        html.style.fontSize = '125%';
+        const panel = loadFixture('activity', false);
+        const get = id => panel.shadowRoot.getElementById(id);
+        requestAnimationFrame(() => {
+          get('tab-sources').click();
+          requestAnimationFrame(() => {
+            window.scrollTo(0, 0);
+            get('source-nav-toggle').focus({preventScroll:true});
+            done(prior);
+          });
+        });
+    """,
+            "args": [],
+        },
+    )
+
+    def check(script):
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const list = get('source-sections');
+          const buttons = [...list.querySelectorAll('button:not([hidden])')];
+        """
+                + script,
+                "args": [],
+            },
+        )
+        if result is not True:
+            raise AssertionError(("Radio section navigation", result))
+
+    press_key(post, "\ue007")
+    press_key(post, "\ue004")
+    check("""
+        return !list.hidden && buttons.length >= 3 && root.activeElement === buttons[0] &&
+          buttons.every(button => {
+            const box = button.getBoundingClientRect();
+            const target = get(button.getAttribute('aria-controls'));
+            return box.left >= 0 && box.right <= innerWidth && box.height >= 44 &&
+              box.bottom <= innerHeight && button.scrollWidth <= button.clientWidth + 1 &&
+              !target.closest('[hidden]') && target.textContent === button.textContent;
+          });
+    """)
+    save_capture(
+        output / "source-sections-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue00c")
+    check("return list.hidden && root.activeElement === get('source-nav-toggle');")
+    press_key(post, "\ue007")
+    check("""buttons.find(b => b.getAttribute('aria-controls') === 'ble-title').focus();
+             return root.activeElement.parentElement === list;""")
+    press_key(post, "\ue007")
+    check("""
+        const heading = get('ble-title'), box = heading.getBoundingClientRect();
+        return list.hidden && root.activeElement === heading && box.top >= 24 && box.bottom <= innerHeight;
+    """)
+    post(
+        "/execute/sync",
+        {
+            "script": """
+        document.documentElement.style.fontSize = arguments[0];
+        document.querySelector('spectrum-observatory-panel').remove();
+        window.scrollTo(0, 0);
+    """,
+            "args": [prior],
+        },
+    )
+    print("PASS: Radio sources shortcuts, Escape and focus at 320px with enlarged text")
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -3104,6 +3197,7 @@ def exercise(root, session, output):
     ):
         raise AssertionError("The shipped panel fixture did not load")
     check_panel_widths(post)
+    check_source_navigation(root, session, post, output)
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("overview-tablet", "activity", True, "overview", 960, 1200),

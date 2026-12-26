@@ -963,6 +963,11 @@
         min-height: 56px; padding-block: 6px; display: flex; align-items: center;
         flex-wrap: wrap; gap: 4px 12px;
       }
+      @container observatory (width > 38rem) {
+        .app-inner { column-gap: 0; }
+        .brand-mark { margin-inline-end: 12px; }
+        .app-inner strong { margin-inline-end: 8px; }
+      }
       #menu {
         --primary-text-color: var(--ink); --secondary-text-color: var(--muted);
         --app-header-text-color: var(--ink); color: var(--ink); flex: none;
@@ -1048,9 +1053,10 @@
         background: linear-gradient(currentColor 0 0) 50% 30% / 1px 4px no-repeat,
           linear-gradient(currentColor 0 0) 70% 55% / 4px 1px no-repeat;
       }
-      @container observatory (min-width: 56rem) {
+      @container observatory (min-width: 64rem) {
         :host(:not([data-restricted])) .strip > div {
-          display: flex; flex: 1 1 38rem; flex-wrap: wrap; gap: 4px 16px; align-items: baseline;
+          display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr);
+          flex: 1 1 38rem; gap: 4px 16px; align-items: baseline;
         }
         .strip p:not(:empty) { padding-inline-start: 16px; border-inline-start: 1px solid var(--edge-color); }
       }
@@ -1151,6 +1157,14 @@
         border-radius: var(--radius); padding: var(--inset);
       }
       .source-roster { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
+      @container observatory (width > 52rem) {
+        .overview-layout:has(#trend-body:not([hidden])) .source-roster {
+          align-self: stretch; grid-template-rows: max-content auto;
+        }
+        .source-roster .sheet:has(#measurements) { display: flex; flex-direction: column; }
+        #measurements { flex: auto; display: grid; }
+      }
+      #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
       .source-roster h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
       #measurements { font-size: var(--body); margin: 0; }
       #measurement-note { margin-top: 12px; font-size: var(--caption); }
@@ -1195,6 +1209,8 @@
       .control select { max-width: 100%; min-width: min(160px,100%); }
       #receiver { text-overflow: ellipsis; }
       .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
+      #trace + figcaption, #context-review .chart-module figcaption { justify-content: flex-start; }
+      #rf-unit, #context-review .chart-module figcaption > :last-child { margin-inline-start: auto; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
       #trend-body { container: activity / inline-size; margin-top: 12px; padding: 0; border: 0; background: transparent; }
       #trend-body figcaption { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -1450,7 +1466,7 @@
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
       #wifi-channel-bars li { padding: 0; }
       #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-      #wifi-channel-bars summary { align-items: center; cursor: pointer; min-height: 44px; padding-block: 6px; }
+      #wifi-channel-bars summary { align-items: center; color: var(--ink); cursor: pointer; min-height: 44px; padding-block: 6px; }
       #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
       #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
       #wifi-band-status:empty { margin: 0; }
@@ -1461,7 +1477,12 @@
       #wifi-interface-list button:has(small) { flex: 1 1 10rem; flex-direction: column; align-items: flex-start; text-align: start; gap: 4px; }
       #wifi-interface-list button small { color: var(--muted); font-weight: 400; }
       #wifi-interface-list button { min-height: 44px; max-width: 100%; color: var(--wave); overflow-wrap: anywhere; }
-      #wifi-band-other, #wifi-view-phy, #wifi-current-results, #wifi-alternative { justify-self: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-busy-value { text-align: end; }
+      #wifi-frequency { text-wrap: balance; }
+      #wifi-band-other, #wifi-view-phy, #wifi-current-results, #wifi-alternative {
+        justify-self: start; color: var(--wave); background: transparent; border: 0; padding: 0;
+        text-align: start; text-wrap: balance; text-decoration: underline; text-underline-offset: 3px;
+      }
       #wifi-channel-bars summary::-webkit-details-marker { display: none; }
       #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
       #wifi-channel-bars summary > span:first-child::before {
@@ -1483,7 +1504,27 @@
       #wifi-inventory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
       #wifi-inventory-filters .control { flex: 1 1 10rem; margin-top: 10px; }
       #wifi-inventory-filters select { width: 100%; text-overflow: ellipsis; }
-      #ble-title, #wifi-hardware-title { scroll-margin-block-start: 4rem; }
+      #page-sources :is(h2,h3)[tabindex="-1"] { scroll-margin-block-start: 4rem; }
+      #source-nav-toggle {
+        display: inline-flex; gap: 12px; align-items: center; padding-inline: 8px;
+        background: transparent; color: var(--wave); border-color: transparent;
+      }
+      #source-nav-toggle::after {
+        content: ''; width: .45rem; height: .45rem; flex: none; margin-block-end: 3px;
+        border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+      #source-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); margin-block: 4px 0; }
+      #source-sections {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+        gap: 4px 12px; margin-block: -4px 16px; padding-block: 8px;
+        border-block: 1px solid var(--line);
+      }
+      #source-sections button {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        background: transparent; border: 0; text-align: start; overflow-wrap: anywhere;
+      }
+      #source-sections button::after { content: '↓'; color: var(--wave); }
+      #source-nav button:hover { background: var(--wash); }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
@@ -1551,7 +1592,6 @@
       #scanner-summary dd { margin: 0; font-weight: 650; }
       #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: var(--note); }
       .source-page .coverage { margin-top: 16px; }
-      #coverage-title { scroll-margin-block-start: 4rem; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
       #scanner-review-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -1967,6 +2007,7 @@
         .workspaces .nav-icon { display: none; }
         .workspaces button { padding-inline: 4px; }
         .intro { gap: 0 4px; margin-block: -4px 8px; }
+        #source-nav-toggle, #go-sources { padding-inline-start: 0; }
         .strip { margin-bottom: 12px; }
         #signal-detail { font-size: var(--caption); }
         .source-roster, .overview-layout, .paired { gap: 12px; }
@@ -2169,7 +2210,7 @@
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in a narrow frequency range called a bin. Select a point to inspect it.</p></div>
+          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in one frequency bin. Select a point for details.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
@@ -2242,6 +2283,13 @@
       </section>
       </div>
       <div id="page-sources" class="source-page" role="tabpanel" aria-labelledby="tab-sources" tabindex="0" hidden>
+      <nav id="source-nav" aria-label="Radio source sections">
+        <div class="intro">
+          <h1>Radio sources</h1>
+          <button type="button" id="source-nav-toggle" aria-expanded="false" aria-controls="source-sections">Jump to section</button>
+        </div>
+        <div id="source-sections" hidden></div>
+      </nav>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
           <div class="section-top"><div><h2 id="wifi-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
@@ -2326,7 +2374,7 @@
           <p id="wifi-local-off" class="muted" hidden>Nearby Wi-Fi is off on this Home Assistant host. Relay reports still appear here.</p>
           <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
-            <h3 id="wifi-link-title">Local Wi-Fi links</h3>
+            <h3 id="wifi-link-title" tabindex="-1">Local Wi-Fi links</h3>
             <button type="button" id="wifi-pair-toggle" aria-expanded="false" aria-controls="wifi-pair" hidden>Compare two links</button>
             <div id="wifi-pair" hidden>
               <div id="wifi-pair-controls">
@@ -2491,7 +2539,7 @@
         </div>
       </div>
       <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
-        <h2 id="radio-title">Radio readings</h2><p class="muted subtle">The reported channel shows where the radio operates. It doesn’t measure power across the band.</p>
+        <h2 id="radio-title" tabindex="-1">Radio readings</h2><p class="muted subtle">The reported channel shows where the radio operates. It doesn’t measure power across the band.</p>
         <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="Radio readings by source">
           <table role="table" aria-labelledby="radio-title"><thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader" id="radio-source">Source</th>
@@ -2517,7 +2565,7 @@
         </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
-        <h2 id="mesh-title">Mesh availability</h2>
+        <h2 id="mesh-title" tabindex="-1">Mesh availability</h2>
         <p class="muted subtle">Select a mark or move the slider to compare the same check across networks.</p>
         <div class="mesh-legend muted subtle">
           <span><i data-state="reported" aria-hidden="true"></i>Reported or loaded</span>
@@ -6079,6 +6127,30 @@
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
+      const toggle = this.$('source-nav-toggle');
+      const sections = this.$('source-sections');
+      toggle.addEventListener('click', () => this.#sourceSections(sections.hidden));
+      this.$('source-nav').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || sections.hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#sourceSections(false);
+        toggle.focus();
+      });
+      for (const id of ['wifi-title', 'wifi-link-title', 'wifi-hardware-title', 'ble-title',
+                        'radio-title', 'mesh-title', 'coverage-title']) {
+        const heading = this.$(id);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-controls', id);
+        button.addEventListener('click', () => {
+          if (button.closest('[hidden]') || heading.closest('[hidden]')) return;
+          this.#sourceSections(false);
+          heading.focus({ preventScroll: true });
+          heading.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+        });
+        sections.append(button);
+      }
       const workspaces = this.$('workspaces');
       this.$('view-scroll').addEventListener('scroll', () => this.#updateArrows());
       this.$('views-back').addEventListener('click', () => this.#scrollTabs(-1));
@@ -6558,7 +6630,22 @@
       this.#linkPair = undefined;
       this.#wifiLinks(stationModel(this.#data));
     }
+    #sourceSections(open) {
+      const sections = this.$('source-sections');
+      if (!open && sections.hidden) return;
+      sections.hidden = !open;
+      this.$('source-nav-toggle').setAttribute('aria-expanded', String(open));
+      for (const button of sections.children) {
+        const heading = this.$(button.getAttribute('aria-controls'));
+        const visible = open && !heading.closest('[hidden]');
+        button.hidden = !visible;
+        const label = visible ? heading.textContent : '';
+        if (button.textContent !== label) button.textContent = label;
+      }
+    }
+
     #showPage(name, focus = false) {
+      this.#sourceSections(false);
       this.#closeScannerReview();
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
@@ -6730,6 +6817,7 @@
       }
       this.#closeScannerReview();
       if (this.#heldLink || this.$('wifi-pair-hold').checked) this.#closeLinkComparison();
+      this.#sourceSections(false);
       readings.hidden = true;
       this.#summaryStatus = undefined;
       this.#watch();
@@ -6988,6 +7076,7 @@
       this.#bluetoothStats(data.ble);
       this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {});
       this.#rises(data, online, sources);
+      if (!this.$('source-sections').hidden) this.#sourceSections(online);
       this.#draw();
       const current = this.shadowRoot.activeElement;
       if ((streamFocus || interfaceFocus) && (!current || current === focused) && online) {
@@ -7022,6 +7111,7 @@
     }
 
     #readingFocusTarget(focused) {
+      if (this.$('source-sections').contains(focused)) return this.$('source-nav-toggle');
       if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
       if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
@@ -7220,7 +7310,7 @@
       this.$('measurements').hidden = online && !reported;
       this.$('measurement-note').hidden = !online || reported === entries.length;
       this.#text('measurement-note', reported
-        ? 'A missing reading doesn’t tell you whether your adapter supports it.'
+        ? 'Your adapter may support a reading even when it’s missing here.'
         : 'No current readings for Wi-Fi busy time, noise, signal strength or live RF power.');
     }
 
@@ -7698,7 +7788,7 @@
         : data.receiver_health?.state === 'disabled' ? 'Reports are paused. The sender may still be running on the device connected to your receiver.'
         : data.power_sources.some(row => row.state === 'stale') ? 'The last power reading is out of date. Check that the sender is running on the device connected to your receiver.'
         : data.feed_enabled ? 'On the device running the sender, check the Home Assistant address and access key.'
-        : 'Try a sample first. To measure power by frequency at home, you’ll need a separate spectrum receiver.');
+        : 'Try a sample, or connect a separate spectrum receiver for live readings.');
     }
 
     #sensorTarget(alias) {

@@ -25,6 +25,12 @@ The [hosted browser test](tests/sidebar_browser.py) varies the panel
 from 320 to 1,920 px in a fixed desktop viewport. It checks the five
 workspaces at default and enlarged text sizes. The synthetic host
 deliberately sets different browser and Home Assistant color preferences.
+See the [source records](docs/evidence/dark-panel/receipts.json).
+
+**Jump to section** lists the visible reports on Radio sources. Keep it
+in the page flow so that enlarged text never covers the report. Enter
+moves focus to the heading. Escape returns to the button. Preserve the
+current filters and any held link while moving through the page.
 
 ## Workspaces
 
@@ -33,7 +39,7 @@ deliberately sets different browser and Home Assistant color preferences.
 | Overview | What's reporting? | Nearby activity, signal readings and a shortcut to the source |
 | Live spectrum | What's being measured? | Trace, baseline and waterfall |
 | Surveys | What did we record? | Measured bins, times and gaps |
-| Radio sources | What's available? | Wi-Fi and Bluetooth charts |
+| Radio sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
 | Events | What changed? | Measured rises and related reports |
 
 The tab list is a single keyboard stop with arrow, Home and End navigation.

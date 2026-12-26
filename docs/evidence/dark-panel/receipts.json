@@ -1,0 +1,142 @@
+[
+  {
+    "url": "https://v10.carbondesignsystem.com/guidelines/typography/productive/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c9c556d01e51db8dc3e82f9b63033aa2f101fa28c863556c5ca97c61b2baa1b0",
+    "chars": 16852,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "f7f5fbe89ead4c21549d33b16bd54fb6117b0ec91e4e6eabddbbfc7d05c72a11",
+    "chars": 41719,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0ddfa6ccabed5be43aefee16274301cb66fcda3cd640c563e271fc6aa7a6a90d",
+    "chars": 36316,
+    "reviewable": true
+  },
+  {
+    "url": "https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d4fec8e9233a2beb2f353c8144ec297bee74d9490ee757d94d588859ae685dba",
+    "chars": 129980,
+    "reviewable": true
+  },
+  {
+    "url": "https://grafana.com/developers/saga/patterns/navigation/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0ea01dd59a9a9146453f493297e134c41f03c0813412b38aa1572d74e4dc4ee2",
+    "chars": 8091,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "53ce8a67449522b07604f0e7c84fa8bc8de3fee2bbe0fa7fa036ed9c0c591f49",
+    "chars": 174497,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "cf2f61890c35bf48e17d960e318c5820a51a72ce8eb09be235f6ecf1e0750632",
+    "chars": 173742,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/frontend/architecture/hass-and-contexts/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "80e08bdac15fb00bfde0d9823fe1723d8e5ca2e34e806dc0dcf0e9bb875490d0",
+    "chars": 37450,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/layout/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e31e2a69e9d3a5f68a82e4c42faf0aa6c642224faa3262409154e08c407ccad8",
+    "chars": 31339,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/frontend/custom-ui/panel/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b3ce573967373062fdcdea1968c92e6847ebed39b9756b98b45416431512e0dd",
+    "chars": 21364,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/frontend/architecture/routing-and-panels/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9f76c5680ca7811d36e273d3046e30f4a69627f0dc0da8f64468ab32c6917159",
+    "chars": 20354,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/accessibility/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5717d0784e38a4b71c6335e9efaea353a32aef5077ed464c487d803fda586341",
+    "chars": 42535,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/spacing/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "715d9c5eccd5b46eaee67f5166352c09b2e91a1e0a1be29d78c96be79d282193",
+    "chars": 28399,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/typography/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "38f68fe55a9cbee52a6baf63067b680bdf3d0077717b11c66fc1e4a870a8cd2b",
+    "chars": 28657,
+    "reviewable": true
+  }
+]

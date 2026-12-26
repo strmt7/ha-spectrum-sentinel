@@ -11899,6 +11899,66 @@ test('expired evidence requests share the panel transport limit with refresh', a
   assert.equal(deadlines.size, 0);
 });
 
+test('radio section shortcuts follow visible reports and preserve keyboard focus across updates', async t => {
+  const timers = controlTimers(t);
+  const data = { ...empty, wifi_link: { state: 'checked', checked_at: empty.at,
+    links: [{ id: 'radio-1', state: 'reported', signal_dbm: -55 }] } };
+  const { root, requests, setViewer } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const toggle = get('source-nav-toggle'), list = get('source-sections');
+  const labels = () => [...list.querySelectorAll('button:not([hidden])')].map(button => button.textContent);
+  assert.ok(list.hidden);
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(labels(), ['Wi-Fi channels', 'Local Wi-Fi links', 'Bluetooth nearby', 'Receiver reports']);
+  const shortcut = list.querySelector('[aria-controls="wifi-link-title"]');
+  shortcut.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, shortcut);
+  delete data.wifi_link;
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle);
+  assert.deepEqual(labels(), ['Wi-Fi channels', 'Bluetooth nearby', 'Receiver reports']);
+  assert.ok(shortcut.hidden && !shortcut.textContent);
+  shortcut.click();
+  assert.equal(root.activeElement, toggle);
+  list.firstElementChild.focus();
+  list.firstElementChild.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(list.hidden);
+  assert.equal(root.activeElement, toggle);
+  toggle.click();
+  get('tab-overview').click();
+  get('tab-sources').click();
+  assert.ok(list.hidden);
+  toggle.click();
+  setViewer({ id: 'limited', is_admin: false });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.ok(list.hidden && !list.textContent);
+  assert.equal(requests.length, 3);
+});
+
+test('jumping to another radio report preserves a held link without a new request', async t => {
+  const links = [1, 2, 3, 4].map(n => ({ id: 'radio-' + n, state: 'reported', signal_dbm: -50 - n }));
+  const data = { ...empty, wifi_link: { state: 'checked', interface_total: 6, checked_at: empty.at, links } };
+  const { root, requests } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('wifi-pair-toggle').click();
+  get('wifi-pair-hold').click();
+  const held = get('wifi-pair-a-time').textContent;
+  assert.match(held, /Held/);
+  for (const id of ['ble-title', 'coverage-title', 'wifi-link-title']) {
+    get('source-nav-toggle').click();
+    get('source-sections').querySelector('[aria-controls="' + id + '"]').click();
+    assert.equal(root.activeElement, get(id));
+    assert.ok(get('source-sections').hidden);
+    assert.ok(get('wifi-pair-hold').checked);
+    assert.equal(get('wifi-pair-a-time').textContent, held);
+  }
+  assert.equal(requests.length, 1);
+});
+
 test('managed link coverage belongs to each current report, independent of cache limits', async t => {
   const report = total => ({
     state: 'checked', checked_at: empty.at, interface_total: total,
