@@ -10803,15 +10803,16 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.equal(preview.hidden,false);
   assert.equal(preview.dataset.primary,'true');
   assert.equal(get('trend-title').textContent,'Wi-Fi link');
-  assert.match(get('signal-status').textContent,/Wi-Fi connection reported by a relay/);
+  assert.match(get('signal-status').textContent,/Wi-Fi report from a relay/);
   assert.equal(get('overview-wifi').textContent,'Link reported by a relay');
   assert.equal(get('measure-signal').textContent,'No report');
   assert.equal(get('measure-power').textContent,'No report');
-  assert.equal(get('trend-empty-title').textContent,'No activity history yet');
+  assert.ok(get('trend-empty-title').hidden);
+  assert.match(get('trend-empty-detail').textContent,/chart needs saved Wi-Fi results or a Bluetooth count/);
   assert.equal(preview.querySelector('p').textContent,'Relay studio · radio-3');
   assert.equal(preview.querySelector('strong').textContent,'Over 20 s');
   assert.deepEqual([...preview.querySelectorAll('dl > div')].map(node => node.textContent),
-    ['Frames received 52','FCS errors 0','Beacon loss events 1','Receive airtime 12.5 ms','Transmitting 0 failures']);
+    ['Frames received 52','Failed frame checks 0','Beacon loss events 1','Receive airtime 12.5 ms','Failed transmissions 0']);
   assert.doesNotMatch(preview.textContent,/999|900|Packets dropped|Beacons received|%|dBm/);
   assert.equal(get('wifi-detail-link').hidden,true);
   assert.equal(get('go-sources').textContent,'View Wi-Fi link');
@@ -10822,8 +10823,8 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   get('tab-overview').click();
   relay.station.state = 'stale';
   await timers.advance(1);
-  assert.match(preview.textContent,/Home Assistant · radio-3Driver totals.*999 retries/);
-  assert.doesNotMatch(preview.textContent,/studio|FCS|Over/);
+  assert.match(preview.textContent,/Home Assistant · radio-3Driver totals.*Retries 999/);
+  assert.doesNotMatch(preview.textContent,/studio|Failed frame checks|Over/);
   assert.equal(get('overview-wifi').textContent,'Local link reported');
   data.wifi_link.state = 'stale';
   await timers.advance(1);
@@ -10831,6 +10832,8 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.equal(root.querySelector('[data-link-detail]'),null);
   assert.equal(get('go-sources').textContent,'View data sources');
   assert.equal(get('trend-title').textContent,'Nearby activity');
+  assert.ok(!get('trend-empty-title').hidden);
+  assert.doesNotMatch(get('trend-empty-detail').textContent,/chart needs/);
   relay.station.state = 'checked';
   await timers.advance(1);
   assert.match(preview.textContent,/studio/);
@@ -10865,8 +10868,16 @@ test('Idle time and baseline airtime stay useful without counters, even at zero'
   row.retry_delta = 4;
   row.window_s = 20;
   await timers.advance(1);
-  assert.match(preview.textContent,/Driver totals.*3 retries/);
-  assert.doesNotMatch(preview.textContent,/Over|4 retries/);
+  assert.match(preview.textContent,/Driver totals.*Retries 3/);
+  assert.doesNotMatch(preview.textContent,/Over|Retries 4/);
+  Object.assign(row, {retry_delta:0, tx_failed:3, failed_delta:2});
+  await timers.advance(1);
+  assert.deepEqual([...preview.querySelectorAll('dl > div')].map(node => node.textContent),
+    ['Retries 0','Failed transmissions 2']);
+  row.failed_delta = null;
+  await timers.advance(1);
+  assert.match(preview.textContent,/Over 20 sRetries 0/);
+  assert.doesNotMatch(preview.textContent,/Failed transmissions/);
   row.state = 'no_association';
   await timers.advance(1);
   assert.ok(preview.hidden && !preview.textContent);

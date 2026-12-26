@@ -327,7 +327,7 @@
         id: 'radio-' + index, state: 'reported', tx_retries: 999, interval_reason: 'baseline',
       }));
       data.wifi_sources[0].station.links = [{
-        id: 'radio-3', state: 'reported', tx_retries: 107, retry_delta: 2, window_s: 20,
+        id: 'radio-3', state: 'reported', tx_retries: 107, retry_delta: 2, tx_failed: 5, failed_delta: 0, window_s: 20,
         receive: {frames:820, frames_delta:52, fcs_errors:2, fcs_errors_delta:0, drops:1, window_s:20},
         airtime: {rx_us:2100000, rx_delta_us:12500, window_s:20},
         beacons: {received:487, received_delta:196, loss_events:3, loss_events_delta:1, window_s:20},

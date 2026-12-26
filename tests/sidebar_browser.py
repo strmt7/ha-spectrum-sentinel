@@ -3268,9 +3268,10 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           get('trend-title').textContent === 'Wi-Fi link' && panel.dataset.primary === 'true' &&
           panel.querySelector('p')?.textContent === 'Relay studio-upstairs · radio-3' &&
           panel.querySelector('strong')?.textContent === 'Over 20 s' &&
-          fields.join('|') === 'Frames received 52|FCS errors 0|Beacons received 196|Beacon loss events 1|Receive airtime 12.5 ms|Transmitting 2 retries' &&
+          fields.join('|') === 'Frames received 52|Failed frame checks 0|Beacons received 196|Beacon loss events 1|Receive airtime 12.5 ms|Retries 2|Failed transmissions 0' &&
           get('measure-signal').textContent === 'No report' && get('measure-power').textContent === 'No report' &&
-          panel.getBoundingClientRect().bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1 &&
+          get('trend-empty-title').hidden && get('trend-empty-detail').getBoundingClientRect().bottom < innerHeight &&
+          document.documentElement.scrollWidth <= innerWidth + 1 &&
           [action, panel, ...panel.querySelectorAll('dt,dd')].every(node =>
             node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1));
       }));

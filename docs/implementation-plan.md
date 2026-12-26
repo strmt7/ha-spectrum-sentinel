@@ -1231,11 +1231,21 @@ Use the same validated rows as Radio sources. Prefer signal, then a link
 with a comparable interval, then totals, then idle time. Keep a separate
 shortcut when another source has priority. The preview follows
 [summary list guidance](https://design-system.service.gov.uk/components/summary-list/).
-The [keyboard check](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
-opens a relay below four local radios at 320 CSS pixels, including a
+The [keyboard check](../tests/sidebar_browser.py)
+verifies [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+and opens a relay below four local radios at 320 CSS pixels, including a
 matching radio alias. Panel tests cover missing signal, stale rows, invalid
 intervals, zeroes, power alert priority and focus when a shortcut disappears.
 No new collection or snapshot fields are required.
+
+**Phone review.** In the `2bb912b` capture, “Transmitting” could read as
+a current radio state. Give retries and failed transmissions separate
+numeric rows, including zeroes. Use “Failed frame checks” on Overview and
+keep the technical term in the full report. Explain the chart requirement
+in one sentence below the readings. The hosted check requires that
+note to fit below all seven example readings. See
+[GOV.UK interface writing](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)
+and [GNOME label guidance](https://developer.gnome.org/hig/guidelines/writing-style.html).
 
 Overview and Receiver reports keep each Matter reading beside its own
 node count. The [Matter guide](mesh-diagnostics.md) explains the fields

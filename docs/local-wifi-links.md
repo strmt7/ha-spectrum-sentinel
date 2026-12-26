@@ -19,6 +19,11 @@ Check the source above the readings. **Home Assistant · radio-3** and
   only idle time, **At last check** shows how long the adapter had been
   idle when checked.
 
+**Failed frame checks** on Overview is the **FCS errors** row in the
+detailed table. **Retries** counts repeat attempts to send data.
+**Failed transmissions** counts failures after the radio ran out of
+retries. A retry can still succeed.
+
 When other readings take priority, look for **View Wi-Fi link** under
 **Sources** on Overview. A link can have counters without a signal reading
 or saved scan results. The counters don’t add points to Nearby activity.

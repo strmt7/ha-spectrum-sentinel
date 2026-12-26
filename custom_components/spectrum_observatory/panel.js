@@ -1065,6 +1065,7 @@
       .channel-plot[data-primary="true"] ~ .plot-empty strong { font-size: .94rem; }
       .channel-plot[data-primary="true"] ~ .plot-empty svg { display: none; }
       #link-preview { overflow-wrap: anywhere; }
+      #link-preview[data-primary="true"] ~ .plot-empty p { font-size: .88rem; margin-top: 0; }
       #link-preview strong { display: block; color: var(--wave); margin-block: .8rem .25rem; }
       #link-preview .link-readings { max-width: none; }
       #link-preview .link-readings > div { align-items: baseline; padding-block: .4rem; }
@@ -3056,19 +3057,27 @@
     return readings;
   }
 
-  function transmitCounts(fmt, retries, failures) {
+  function transmitCounts(retries, failures) {
+    const counts = {};
+    if (boundedInt(retries, 0, 0xffffffff)) counts.retries = retries;
+    if (boundedInt(failures, 0, 0xffffffff)) counts.failures = failures;
+    return counts.retries !== undefined || counts.failures !== undefined ? counts : null;
+  }
+
+  function describeTransmits(fmt, { retries, failures }) {
     const parts = [];
-    if (boundedInt(retries, 0, 0xffffffff)) parts.push(fmt.num(retries) + (retries === 1 ? ' retry' : ' retries'));
-    if (boundedInt(failures, 0, 0xffffffff)) parts.push(fmt.num(failures) + (failures === 1 ? ' failure' : ' failures'));
+    if (retries !== undefined) parts.push(fmt.num(retries) + (retries === 1 ? ' retry' : ' retries'));
+    if (failures !== undefined) parts.push(fmt.num(failures) + (failures === 1 ? ' failure' : ' failures'));
     return parts.join(' · ');
   }
-  function transmitInterval(fmt, row) {
+
+  function transmitInterval(row) {
     // Match the local and relay station contract (LINK_STALE_S).
-    if (row.interval_reason != null || !Number.isFinite(row.window_s) || row.window_s <= 0 || row.window_s >= 40) return '';
+    if (row.interval_reason != null || !Number.isFinite(row.window_s) || row.window_s <= 0 || row.window_s >= 40) return null;
     for (const [delta, total] of [[row.retry_delta, row.tx_retries], [row.failed_delta, row.tx_failed]]) {
-      if (delta != null && (!boundedInt(total, 0, 0xffffffff) || !boundedInt(delta, 0, total))) return '';
+      if (delta != null && (!boundedInt(total, 0, 0xffffffff) || !boundedInt(delta, 0, total))) return null;
     }
-    return transmitCounts(fmt, row.retry_delta, row.failed_delta);
+    return transmitCounts(row.retry_delta, row.failed_delta);
   }
 
   const receiveFields = [
@@ -3127,15 +3136,15 @@
     ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
   ]);
 
-  function stationModel(fmt, data) {
+  function stationModel(data) {
     const reports = stationReports(data);
     const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
       .filter(row => row && typeof row === 'object')
       .map(row => {
         const reported = row.state === 'reported';
         const groups = reported ? linkGroups(row, intervalReasons) : {};
-        const totals = reported && transmitCounts(fmt, row.tx_retries, row.tx_failed);
-        const change = totals && transmitInterval(fmt, row);
+        const totals = reported && transmitCounts(row.tx_retries, row.tx_failed);
+        const change = totals && transmitInterval(row);
         const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
@@ -3926,7 +3935,7 @@
     const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
     const contributions = wifiContributions(wifi, adapters);
-    const station = stationModel(fmt, data);
+    const station = stationModel(data);
     const linkSignal = station.signal;
     const measurements = {
       busy, noise,
@@ -4055,9 +4064,9 @@
     if (model.linkSignal) return ['Local Wi-Fi signal', 'Home Assistant shows when it checked the link. The signal reading may be older. This is not a spectrum measurement.', 'quiet'];
     if (model.station.detail) {
       const row = model.station.detail;
-      return [row.relay ? 'Wi-Fi connection reported by a relay' : 'Local Wi-Fi connection',
+      return [row.relay ? 'Wi-Fi report from a relay' : 'Local Wi-Fi connection',
         row.counters
-          ? 'These readings cover one adapter and its access point. Other devices can use the same channel.'
+          ? 'These readings cover one connection. The adapter didn’t report signal strength.'
           : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
@@ -6484,7 +6493,8 @@
         if (focused) this.$('go-sources').focus({ preventScroll: true });
       }
       this.#text('trend-empty-title', activityTitle);
-      this.#text('trend-empty-detail', activityDetail);
+      this.#text('trend-empty-detail', this.$('link-preview').hidden ? activityDetail
+        : 'The activity chart needs saved Wi-Fi results or a Bluetooth count.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#powerCoverage(online ? model.receivers : [], data.at);
       const multiple = online && model.receivers.length > 1;
@@ -6962,7 +6972,7 @@
         return;
       }
       const labels = {
-        frames: 'Frames received', fcs_errors: 'FCS errors', drops: 'Packets dropped',
+        frames: 'Frames received', fcs_errors: 'Failed frame checks', drops: 'Packets dropped',
         received: 'Beacons received', loss_events: 'Beacon loss events',
         rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
       };
@@ -6974,7 +6984,8 @@
         }
       }
       const sent = elapsed ? row.change : row.totals;
-      if (sent) field('Transmitting', sent);
+      if (sent?.retries !== undefined) field('Retries', this.#fmt.num(sent.retries));
+      if (sent?.failures !== undefined) field('Failed transmissions', this.#fmt.num(sent.failures));
       let period = 'Driver totals';
       if (elapsed) {
         const span = this.#fmt.duration(elapsed);
@@ -7133,9 +7144,9 @@
           if (change) {
             fields.add('change');
             const span = this.#fmt.duration(row.window_s);
-            field((span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span, change);
+            field((span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span, describeTransmits(this.#fmt, change));
           }
-          field('Driver totals', totals);
+          field('Driver totals', describeTransmits(this.#fmt, totals));
           counters.append(list);
         }
         for (const [group, title] of [[receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
@@ -8544,7 +8555,7 @@
       const setupOnly = showPreview && !noiseOnly && !linkOnly && !wifiOnly &&
         this.$('trend-empty').contains(this.$('overview-wifi-settings'));
       this.$('trend-empty').toggleAttribute('data-setup', setupOnly);
-      this.$('trend-empty-title').hidden = setupOnly;
+      this.$('trend-empty-title').hidden = setupOnly || linkOnly;
       this.#text('trend-title', sensorOnly ? 'Signal strength'
         : noiseOnly ? this.$('noise-title').textContent
         : linkOnly ? 'Wi-Fi link'
