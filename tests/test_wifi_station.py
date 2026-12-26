@@ -161,6 +161,41 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
                     for key in ("rx_packets", "tx_packets"):
                         self.assertEqual(remote.get("packets", {}).get(key), packets)
 
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_cache_only_check_breaks_counter_history_and_keeps_cooldown(self):
+        kernel = Kernel()
+        kernel.cache = [bss(extra=n(10, 4) + n(8, 0, "B"))]
+        read = partial(nl80211.read_station_snapshot, dump=kernel.query)
+        now = 10
+        clock = SimpleNamespace(monotonic=lambda: now)
+        with (
+            patch.object(nl80211, "read_station_snapshot", read),
+            patch.object(wifi_link, "monotonic", clock.monotonic),
+            patch.object(nl80211, "time", clock),
+        ):
+            reader = wifi_link.WifiLinks()
+            await reader.async_refresh()
+            now += 20
+            kernel.reply = OSError(errno.EOPNOTSUPP, "no station reader")
+            report = await reader.async_refresh()
+            [row] = report["links"]
+            sample = {"age_ms": 4, "score": 0}
+            self.assertEqual(row["cached_ap"], sample)
+            self.assertIsNone(row["tx_retries"])
+            self.assertIsNone(row["signal_dbm"])
+            self.assertEqual(
+                _station_frame(report)["station_cached_ap"], {"radio-8": sample}
+            )
+            self.assertEqual(reader.next_due, now + 20)
+            now += 19
+            await reader.async_refresh()
+            self.assertEqual(len(kernel.calls), 10)
+            kernel.reply = [station()]
+            for delta in (None, 0):
+                now = reader.next_due
+                [row] = (await reader.async_refresh())["links"]
+                self.assertEqual(row["retry_delta"], delta)
+
     def test_station_members_include_unqueried_interfaces_but_exclude_conflicts(self):
         kernel = Kernel()
         kernel.interfaces = [interface(i, 2, i) + n(1, 0) for i in range(1, 8)]
@@ -488,6 +523,150 @@ class StationTests(unittest.TestCase):
             [row] = nl80211.read_station_links(dump=kernel.query)
             self.assertEqual(row.state, "unavailable")
             self.assertIsNone(row.cached_ap)
+
+    def test_unsupported_station_keeps_only_the_confirmed_cache_sample(self):
+        kernel = Kernel()
+        kernel.reply = OSError(errno.EOPNOTSUPP, "no station reader")
+        kernel.cache = [bss(extra=n(10, 124) + n(7, -7300, "i"))]
+        for fields, expected in (
+            (n(7, -6017, "i"), {"signal_mbm": -6017}),
+            (n(8, 0, "B"), {"score": 0}),
+            (attr(19, n(3, -64, "b")), {"chains": [{"index": 3, "signal_dbm": -64}]}),
+        ):
+            kernel.calls.clear()
+            kernel.cache_after = [bss(extra=n(10, 5) + fields)]
+            [row] = nl80211.read_station_links(dump=kernel.query)
+            self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17, 32])
+            self.assertEqual(row.state, "reported")
+            self.assertEqual(
+                wifi_link._station_details(row),
+                {"cached_ap": {"age_ms": 5, **expected}},
+            )
+            self.assertIsNone(row.association)
+            self.assertIsNone(row.signal_dbm)
+            self.assertIsNone(row.tx_retries)
+            self.assertIsNone(row.tx_failed)
+
+    def test_station_capability_and_cache_matrix(self):
+        # Seven starting entries, twelve rechecks and twelve station outcomes.
+        signal = n(10, 300) + n(7, -6583, "i")
+        usable = {
+            "dbm": nl80211.CachedApSignal(300, -6583, None, ()),
+            "score": nl80211.CachedApSignal(0, None, 0, ()),
+            "chain": nl80211.CachedApSignal(1, None, None, ((2, -80),)),
+        }
+        entries = {
+            "dbm": [bss(extra=signal)],
+            "score": [bss(extra=n(10, 0) + n(8, 0, "B"))],
+            "chain": [bss(extra=n(10, 1) + attr(19, n(2, -80, "b")))],
+            "missing": [bss()],
+            "duplicate": [bss(extra=signal)] * 2,
+            "stale": [bss(extra=n(10, 120001) + n(7, -6583, "i"))],
+            "malformed": [bss(extra=signal + signal)],
+        }
+        changed = {
+            "gone": [],
+            "multi-link": [bss(mlo=True, extra=signal)],
+            "retune": [bss(offset=124, extra=signal)],
+            "device": [bss(wdev=WDEV + 1, extra=signal)],
+            "roam": [bss(OTHER_PEER, extra=signal)],
+        }
+        replies = {
+            "full": [station()],
+            "empty": [station(fields=b"")],
+            "wrong": [station(OTHER_PEER)],
+        }
+        errors = (
+            errno.EOPNOTSUPP,
+            errno.EPERM,
+            errno.EACCES,
+            errno.ENOENT,
+            errno.EBUSY,
+            errno.EAGAIN,
+            errno.ETIMEDOUT,
+            errno.EPROTO,
+            errno.ENODEV,
+        )
+        final = entries | changed
+        for before, after, outcome in product(entries, final, (*replies, *errors)):
+            with self.subTest(before=before, after=after, outcome=outcome):
+                kernel = Kernel()
+                kernel.cache = entries[before]
+                kernel.cache_after = final[after]
+                kernel.reply = (
+                    replies[outcome]
+                    if outcome in replies
+                    else OSError(outcome, "fixture")
+                )
+                [row] = nl80211.read_station_links(dump=kernel.query)
+
+                supported = outcome in ("full", "empty")
+                fallback = outcome == errno.EOPNOTSUPP and before in usable
+                recheck = supported or fallback
+                commands = [3, 5, 32, 17] + ([32] if recheck else [])
+                self.assertEqual([call[1] for call in kernel.calls], commands)
+                expected = usable.get(after) if recheck else None
+                self.assertEqual(row.cached_ap, expected)
+                if supported and after not in changed:
+                    full = outcome == "full"
+                    self.assertEqual(
+                        row.state, "reported" if full or expected else "no_metrics"
+                    )
+                    self.assertEqual(row.signal_dbm, -64 if full else None)
+                    self.assertEqual(row.tx_retries, 0 if full else None)
+                else:
+                    # No identity token, station level or counter can cross a gap.
+                    state = "reported" if expected else "unavailable"
+                    self.assertEqual(
+                        row, nl80211.StationLink(INDEX, state, cached_ap=expected)
+                    )
+
+    def test_unsupported_station_needs_device_identity_and_remaining_time(self):
+        sample = n(10, 1) + n(8, 57, "B")
+
+        def check(identity):
+            kernel = Kernel()
+            if identity is None:
+                kernel.interfaces = [message(7, n(3, INDEX), n(5, 2))]
+            kernel.reply = OSError(errno.EOPNOTSUPP, "no station reader")
+            clock = [39.9]
+
+            def query(family, command, index, deadline, *, wdev=None, peer=None):
+                self.assertEqual(deadline, 40)
+                if command == 32:
+                    self.assertEqual(wdev, identity)
+                    kernel.calls.append((family, command, index, peer))
+                    return [bss(wdev=identity, extra=sample)]
+                if command == 17 and identity is not None:
+                    clock[0] = 40
+                return kernel.query(family, command, index, deadline, peer=peer)
+
+            with patch.object(nl80211.time, "monotonic", side_effect=lambda: clock[0]):
+                [row] = nl80211.read_station_links(dump=query, deadline=40)
+            self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17])
+            self.assertEqual(row.state, "unavailable")
+            self.assertIsNone(row.cached_ap)
+
+        check(None)
+        check(WDEV)
+
+    def test_station_errors_cannot_turn_into_cache_readings(self):
+        kernel = Kernel()
+        kernel.cache = [bss(extra=n(10, 1) + n(8, 57, "B"))]
+        for reply in (
+            [station() + attr(6, PEER)],
+            [station() + n(153, WDEV + 1, "Q")],
+            [station(index=13)],
+            [],
+            [station(), station()],
+        ):
+            with self.subTest(reply=reply):
+                kernel.calls.clear()
+                kernel.reply = reply
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17])
+                self.assertEqual(row.state, "unavailable")
+                self.assertIsNone(row.cached_ap)
 
     def test_cache_age_units_and_chain_bounds_cannot_erase_station_counters(self):
         age = n(10, 0)

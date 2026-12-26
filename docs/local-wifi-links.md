@@ -734,12 +734,12 @@ on this adapter, even when it’s the only path shown.
 ### What the driver supplied
 
 The reader uses the second [scan cache lookup](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html)
-already required for the managed link. It makes no new request. Both
-lookups must agree on interface scope, peer and exact primary frequency,
-and the station response must match. Only a single associated entry
-in the second lookup can supply a sample. Other networks, multi-link
-associations and saved entries without an age are excluded. The panel
-never substitutes this sample for station signal or measured RF power.
+for the managed link. Both lookups must agree on interface scope, peer
+and exact primary frequency. Any returned station record must match
+the request. Only a single associated entry in the second lookup can
+supply a sample. Other networks, multi-link associations and saved
+entries without an age are excluded. The panel never substitutes this
+sample for station signal or measured RF power.
 
 The [Linux attributes](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L5810-L5875)
 map to `cached_ap` on that link. The optional relay map
@@ -766,6 +766,35 @@ packet signal and retry count on one link. The older receiver showed
 [wire tests](../tests/test_wifi_station.py), [relay checks](../tests/test_relay_station.py)
 and [source receipts](evidence/wifi-saved-ap/receipts.json). These
 checks cover software behavior. An adapter may omit any of these fields.
+
+### When the driver lacks station statistics
+
+You may see **Saved access point** on its own. If Linux says the station
+operation is unsupported, the observer can still show the saved signal
+or score. It checks the cache again only if the first read had a usable
+sample and the interface had a wireless device ID. It shows only the
+second sample. The next station report starts a new counter history.
+
+This adds one passive cache read on that error path. Each managed interface
+still gets at most two cache reads and one station request within the
+shared deadline. A denial, timeout, malformed station reply or missing
+peer stops the check. The observer never retries the station request.
+
+The [Linux 6.1](https://github.com/torvalds/linux/blob/830b3c68c1fb1e9176028d02ef86f3cf76aa2476/net/wireless/nl80211.c#L6605-L6611)
+and [later](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L9216-L9222)
+handlers return `EOPNOTSUPP` when `get_station` is absent. Drivers
+register [operations](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#c.cfg80211_ops)
+individually. For example, [Orinoco in Linux 6.1](https://github.com/torvalds/linux/blob/830b3c68c1fb1e9176028d02ef86f3cf76aa2476/drivers/net/wireless/intersil/orinoco/cfg.c#L286-L291)
+registered `scan` and omitted `get_station`. [brcmfmac](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L6094-L6100)
+registers both. Neither example establishes which associated entries
+a particular installation will expose.
+
+The [station matrix](../tests/test_wifi_station.py) crosses seven initial
+cache states with twelve recheck states and twelve station outcomes.
+Replaying all 1,008 combinations against `1ea7d83` changed nine reports.
+Each gained only a saved sample and changed from unavailable to reported.
+There were 36 additional passive cache reads. The other 27 rechecks
+found no usable match. Each case uses synthetic replies.
 
 ## Per-chain signal
 

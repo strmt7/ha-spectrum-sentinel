@@ -851,8 +851,11 @@ driver row. Association rechecks and the shared deadline still apply.
 
 **[Saved access point](local-wifi-links.md#saved-access-point).** Use
 the final association recheck to show optional saved signal, score and
-receive chains separately from station samples. Keep the existing query
-count and deadline. Verify changed peers, fractional frequency changes,
+receive chains separately from station samples. Keep the same query
+ceiling and deadline. When the [station operation is unsupported](local-wifi-links.md#when-the-driver-lacks-station-statistics),
+recheck only a usable saved entry with wireless device identity. Verify
+that a cache-only check interrupts counter history without shortening the
+cooldown. Test changed peers, fractional frequency changes,
 ambiguous entries, signed chain bytes and age limits with the
 [station fixture](../tests/test_wifi_station.py). Test relay compatibility,
 expiry and partial readings in Core and compare a local radio and a relay

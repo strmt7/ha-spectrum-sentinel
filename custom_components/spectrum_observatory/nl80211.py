@@ -1762,7 +1762,7 @@ def _cached_ap_signal(raw):
     return CachedApSignal(age, power, score, tuple(sorted(chains.items())))
 
 
-def _associated_bss(messages, index, wdev, *, read_signal=False):
+def _associated_bss(messages, index, wdev):
     associated = set()
     signal = None
     for message in messages:
@@ -1807,9 +1807,8 @@ def _associated_bss(messages, index, wdev, *, read_signal=False):
         khz = mhz * 1000 + offset
         if not 100_000 <= khz <= 100_000_000:
             raise OSError(errno.EPROTO, "Invalid association frequency")
-        if read_signal:
-            # Even identical duplicate rows cannot establish which sample to use.
-            signal = None if associated else _cached_ap_signal(attrs[BSS])
+        # Even identical duplicate rows cannot establish which sample to use.
+        signal = None if associated else _cached_ap_signal(attrs[BSS])
         associated.add((peer, khz))
     return associated, signal
 
@@ -2235,6 +2234,40 @@ def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink
     return read_station_snapshot(dump=dump, deadline=deadline).links
 
 
+def _read_managed_link(request, family, device):
+    """Check one managed interface within the shared snapshot deadline."""
+    index, wdev = device.index, device.wdev
+
+    def cache():
+        messages = request(family, GET_SCAN, index, wdev=wdev)
+        return _associated_bss(messages, index, wdev)
+
+    peers, initial = cache()
+    if peers is None or len(peers) > 1:
+        return StationLink(index, "ambiguous")
+    if not peers:
+        return StationLink(index, "no_association")
+    ((peer, frequency_khz),) = peers
+    try:
+        response = request(family, GET_STATION, index, peer=peer)
+    except OSError as err:
+        # A driver can publish BSS levels without implementing get_station.
+        # Only recheck a usable entry on a known wireless device. Never retry
+        # the station request or establish a counter baseline from cache data.
+        if err.errno != errno.EOPNOTSUPP or wdev is None or initial is None:
+            raise
+        link = StationLink(index, "unavailable")
+    else:
+        link = _station_link(response, index, wdev, peer, frequency_khz, device.phy)
+
+    after, signal = cache()
+    if after != peers:
+        raise OSError(errno.EAGAIN, "Association changed during station read")
+    if signal is None:
+        return link
+    return replace(link, state="reported", cached_ap=signal)
+
+
 def read_station_snapshot(
     *, dump=_kernel_dump, deadline=None, offset=0
 ) -> StationSnapshot:
@@ -2252,37 +2285,12 @@ def read_station_snapshot(
         members=members,
     )
     for device in inventory:
-        index, wdev = device.index, device.wdev
         if device.ambiguous:
-            links.append(StationLink(index, "ambiguous"))
+            links.append(StationLink(device.index, "ambiguous"))
             continue
         try:
-            peers, _ = _associated_bss(
-                request(family, GET_SCAN, index, wdev=wdev), index, wdev
-            )
-            if peers is None or len(peers) > 1:
-                link = StationLink(index, "ambiguous")
-            elif peers:
-                ((peer, frequency_khz),) = peers
-                response = request(family, GET_STATION, index, peer=peer)
-                link = _station_link(
-                    response, index, wdev, peer, frequency_khz, device.phy
-                )
-                after, signal = _associated_bss(
-                    request(family, GET_SCAN, index, wdev=wdev),
-                    index,
-                    wdev,
-                    read_signal=True,
-                )
-                if after != peers:
-                    raise OSError(
-                        errno.EAGAIN, "Association changed during station read"
-                    )
-                if signal is not None:
-                    link = replace(link, state="reported", cached_ap=signal)
-            else:
-                link = StationLink(index, "no_association")
+            link = _read_managed_link(request, family, device)
         except OSError:
-            link = StationLink(index, "unavailable")
+            link = StationLink(device.index, "unavailable")
         links.append(link)
     return StationSnapshot(tuple(links), total, following, frozenset(members))
