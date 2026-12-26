@@ -1028,13 +1028,18 @@ def _cached_tx(info):
 
 @dataclass(slots=True)
 class _Selection:
-    """Newest anonymous record time, strongest tied RSSI and optional TX metadata."""
+    """One scanner's anonymous count and newest selected reading."""
 
-    seen: float
-    dbm: float | None
-    tx_dbm: int | None
+    seen: float = -inf
+    dbm: float | None = None
+    tx_dbm: int | None = None
+    count: int = 0
+    expiring: list[float] = field(default_factory=list)
 
-    def include(self, seen, value, tx_dbm):
+    def include(self, seen, value, tx_dbm, expiry):
+        self.count += 1
+        if expiry is not None:
+            self.expiring.append(expiry)
         if seen > self.seen:
             self.seen, self.dbm, self.tx_dbm = seen, value, tx_dbm
         elif seen == self.seen:
@@ -1177,8 +1182,8 @@ def _summarize_bluetooth(
         count += 1
         tx_dbm = _cached_tx(info)
         tx = tx.add(tx_dbm)
+        expiry = seen if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S) else None
         if groups is not None:
-            expiry = seen if seen < now - (BLE_AGE_S - BLE_CHECK_STALE_S) else None
             groups.setdefault(expiry, []).append((signal, tx_dbm))
         new_signal = signal is not None and after is not None and seen > after
         if signal is not None:
@@ -1205,10 +1210,9 @@ def _summarize_bluetooth(
             key = source if scanner is not None or roster_incomplete else None
             interval_sources[key] += 1
         if scanner is not None and scanner.status is not None:
-            if source in latest:
-                latest[source].include(seen, signal, tx_dbm)
-            else:
-                latest[source] = _Selection(seen, signal, tx_dbm)
+            if source not in latest:
+                latest[source] = _Selection()
+            latest[source].include(seen, signal, tx_dbm, expiry)
     report = _ble_reading("fresh" if count else "waiting", scanners, count, values)
     tx.apply(report)
     return report, latest, incomplete, interval
@@ -1511,6 +1515,10 @@ class BluetoothCache:
             complete_roster=scanner_state is None,
             unmatched=sources[None],
         )
+        # Reuse the aggregate's expiry boundaries. At most MAX_BLE_RECORDS
+        # timestamps across the whole group, sorted once for all viewers.
+        for selection in latest.values():
+            selection.expiring.sort()
         self._scanners = sorted(
             (
                 (row, latest.get(source))
@@ -1602,6 +1610,12 @@ class BluetoothCache:
         stale = not continuous or elapsed >= BLE_CHECK_STALE_S
         stamp = {"at": self._report["measured_at"], "check_age_s": check_age}
         rows = []
+        counts_known = (
+            not stale
+            and not self._incomplete_selection
+            and self._scanner_state is None
+            and not self._report.get("window_reset")
+        )
         for scanner, selection in self._scanners:
             row = {"source": f"BLE scanner {scanner.slot}", **stamp}
             if stale:
@@ -1620,6 +1634,13 @@ class BluetoothCache:
                 else:
                     row["state"] = (
                         "partial" if self._incomplete_selection else "no_selected"
+                    )
+                if counts_known:
+                    row["selected_count"] = (
+                        selection.count
+                        - bisect_left(selection.expiring, steady - BLE_AGE_S)
+                        if selection is not None
+                        else 0
                     )
                 status = scanner.status
                 if status.mode is not None:

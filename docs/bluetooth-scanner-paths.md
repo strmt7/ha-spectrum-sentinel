@@ -66,9 +66,16 @@ takes you back to the summaries and remembers your pair until you close
 the review.
 
 **Scanning** shows whether the adapter was scanning at the last check.
-**Report chosen** shows whether Home Assistant selected a recent report
-from it. A scanner can be listening even when Home Assistant uses a
-different scanner’s report.
+**Reports chosen** counts how many addresses have a report from this
+scanner in the minute before the snapshot. Home Assistant keeps
+[one report per address](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L1721-L1726).
+If two scanners heard the same device, one can show zero even though
+both are working. [Some devices change addresses](https://www.home-assistant.io/integrations/private_ble_device/),
+so the count can also exceed the number of devices.
+
+When either count is missing, **Report chosen** shows whether Home
+Assistant selected a recent report from each scanner. A positive match
+can survive an interrupted check even when the total is unknown.
 
 **Unknown** means a report had no scanner ID or the check reached its
 limit before reading every report. You can still compare adapter settings,
@@ -498,6 +505,23 @@ The [Core fixture](../tests/ha_smoke.py) exercises the synthetic scanner's
 bookkeeping context and recovery without contacting a device. [Cache tests](../tests/test_observations.py)
 cover ambiguous flags, stale checks and retained records. [Panel tests](../tests/panel.test.mjs)
 cover partial attribution, viewer changes and an idle roster with recent records.
+
+## Selected reports per scanner
+
+The optional administrator field `selected_count` covers the same
+60-second window as the Bluetooth address count. A record exactly
+60 seconds old still counts. Records sharing a timestamp count separately,
+including those without usable RSSI. The reader counts matches during
+the existing cache pass. It sorts anonymous expiry times once for the
+current group and uses binary search between checks. There are at most
+2,048 expiry entries across all visible scanners.
+
+Only complete checks with a complete scanner list can supply a count.
+An unidentified source, a clock reset window or a stale check hides it.
+Zero belongs only to a scanner with no match. The counts in a group
+can add up to less than the overall address count. Other groups and
+records from scanners that have since left can account for the difference.
+A held review keeps the values from the original snapshot.
 
 ## Signal at the newest selected time
 

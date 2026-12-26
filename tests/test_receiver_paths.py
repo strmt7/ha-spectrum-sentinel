@@ -433,6 +433,29 @@ class ReceiverPathTests(unittest.TestCase):
             self.assertNotIn("selected_dbm", row)
             self.assertEqual("cached_tx_dbm" in row, not change, change)
 
+    def test_selected_count_must_agree_with_the_scanner_state(self):
+        base = {
+            "source": "BLE scanner 1",
+            "state": "reported",
+            "at": NOW,
+            "check_age_s": 0,
+            "selected_age_s": 60,
+            "selected_count": 2048,
+        }
+
+        def project(**changes):
+            rows = index(result(ble_scanners=({**base, **changes},)))
+            return rows["ble_scanner", "ha", "BLE scanner 1"].get("selected_count")
+
+        self.assertEqual(project(), 2048)
+        self.assertEqual(project(state="no_selected", selected_count=0), 0)
+        for invalid in (False, True, 0, -1, 2049, 1.5, "1"):
+            self.assertIsNone(project(selected_count=invalid))
+        for state in ("no_selected", "partial", "stale"):
+            self.assertIsNone(project(state=state))
+        self.assertIsNone(project(selected_age_s=61))
+        self.assertIsNone(project(state="no_selected", selected_count=False))
+
     def test_selected_scanner_signal_needs_a_current_record(self):
         base = {
             "source": "BLE scanner 1",

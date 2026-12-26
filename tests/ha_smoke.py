@@ -781,6 +781,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 "remote",
             )
             assert 0 <= seen["selected_age_s"] <= 10
+            assert seen["selected_count"] == 1 and not_selected["selected_count"] == 0
+            assert "selected_count" not in measured["ble"]
             assert seen["selected_dbm"] == -42 and "selected_dbm" not in not_selected
             assert seen["cached_tx_dbm"] == 0 and "cached_tx_dbm" not in not_selected
             assert "cached_tx_dbm" not in measured["ble"]

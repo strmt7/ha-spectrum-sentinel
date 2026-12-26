@@ -11,6 +11,7 @@ from .mesh_observations import (
 from .observations import (
     BLE_AGE_S,
     BLE_SCAN_MODES,
+    MAX_BLE_RECORDS,
     valid_cached_tx,
     valid_connection_attempts,
     valid_slot_counts,
@@ -229,11 +230,16 @@ def _ble_scanner_path(row):
             and activity in ("scanning", "not_scanning", "connecting")
         ):
             detail["scan_state"] = activity
+    count = row.get("selected_count")
+    if row["source"] and state == "no_selected" and type(count) is int and count == 0:
+        detail["selected_count"] = 0
     if state == "reported" and "selected_age_s" in row:
         detail["selected_age_s"] = row["selected_age_s"]
         signal = row.get("selected_dbm")
         age = row["selected_age_s"]
         if row["source"] and type(age) in (int, float) and 0 <= age <= BLE_AGE_S:
+            if type(count) is int and 1 <= count <= MAX_BLE_RECORDS:
+                detail["selected_count"] = count
             if type(signal) in (int, float) and -127 < signal <= 20 and signal != 0:
                 detail["selected_dbm"] = signal
             if valid_cached_tx(tx := row.get("cached_tx_dbm")):

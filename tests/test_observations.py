@@ -250,6 +250,70 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertNotIn("cached_tx_dbm", row)
         self.assertEqual(row["selected_dbm"], -58)
 
+    def test_scanner_counts_expire_between_checks_including_tied_records(self):
+        cache = BluetoothCache(enabled=True)
+        a, b = roster = [SimpleNamespace(source=f"private-{i}") for i in range(2)]
+        records = [
+            SimpleNamespace(source=radio.source, time=stamp, rssi=signal)
+            for radio, stamp, signal in (
+                (a, 80, -52),
+                (a, 42, -55),
+                (b, 70, 0),
+                (a, 42, -127),
+                (b, 40, None),
+                (a, 39, -25),
+                (a, 41, -80),
+                (a, 101, -32),
+            )
+        ]
+        cache.record(
+            iter(records), scanners=2, at=1000, steady=100, scanner_inventory=roster
+        )
+        for now, expected in (
+            (100, [4, 2]),
+            (100.01, [4, 1]),
+            (101, [4, 1]),
+            (101.01, [3, 1]),
+            (102, [3, 1]),
+            (102.01, [1, 1]),
+            (130, [1, 1]),
+            (130.01, [1, 0]),
+            (139.99, [1, 0]),
+        ):
+            with self.subTest(now=now):
+                rows = cache.scanner_paths(now)
+                self.assertEqual([row["selected_count"] for row in rows], expected)
+                self.assertEqual(cache.snapshot(now)["count"], sum(expected))
+                self.assertNotIn("private-", repr(rows))
+        self.assertTrue(
+            all("selected_count" not in row for row in cache.scanner_paths(140))
+        )
+
+    def test_scanner_counts_need_a_complete_check_and_identifiable_records(self):
+        scanner = SimpleNamespace(source="private-proxy")
+        record = SimpleNamespace(source=scanner.source, time=98, rssi=-54)
+        for records, scanners in (
+            ([record] * observations.MAX_BLE_RECORDS, 1),
+            ([record] * (observations.MAX_BLE_RECORDS + 1), 1),
+            ([record, SimpleNamespace(time=99, rssi=-66)], 1),
+            ([record], 2),
+            ([], 1),
+        ):
+            cache = BluetoothCache(enabled=True)
+            cache.record(
+                records,
+                scanners=scanners,
+                at=1000,
+                steady=100,
+                scanner_inventory=[scanner],
+            )
+            row = cache.scanner_paths(100)[0]
+            if len(records) in (0, observations.MAX_BLE_RECORDS):
+                self.assertEqual(row["selected_count"], len(records))
+            else:
+                self.assertNotIn("selected_count", row)
+                self.assertEqual(row["state"], "reported")
+
     def test_scanner_paths_use_only_selected_cache_times_and_safe_metadata(self):
         cache = BluetoothCache(enabled=True)
         wall = 1_800_000_000
@@ -284,6 +348,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "at": wall,
                 "check_age_s": 0,
                 "selected_age_s": 58,
+                "selected_count": 1,
                 "selected_dbm": -56,
                 "cached_tx_dbm": 4,
                 "mode": "active",
@@ -296,6 +361,7 @@ class BluetoothCheckTests(unittest.TestCase):
             {
                 "source": "BLE scanner 2",
                 "state": "no_selected",
+                "selected_count": 0,
                 "at": wall,
                 "check_age_s": 0,
                 "scanner_type": "remote",
@@ -393,6 +459,11 @@ class BluetoothCheckTests(unittest.TestCase):
             self.assertEqual(attempts, expected)
             attempts.clear()
             self.assertEqual([r["connection_attempts"] for r in rows[:-1]], expected)
+            self.assertEqual(
+                [r["selected_count"] for r in rows[:-1]],
+                [int(i == 32) for i in expected],
+            )
+            self.assertNotIn("selected_count", rows[-1])
             self.assertEqual(
                 [(r["source"], r["free_slots"], r["state"]) for r in rows[:-1]],
                 [

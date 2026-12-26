@@ -5647,7 +5647,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         table.querySelectorAll('th[scope="col"]').length === 3 &&
         readings.Adapter === 'UART|USB' && readings['Free slots'] === '0 of 3|—' &&
         readings['Attempts in progress'] === '1|—' &&
-        readings.Scanning === 'Yes|Yes' && readings['Report chosen'] === 'Yes|No' &&
+        readings.Scanning === 'Yes|Yes' && readings['Reports chosen'] === '14|0' &&
+        !('Report chosen' in readings) && get('scanner-review-rows').textContent.includes('one report per address') &&
         readings['Device TX power'] === '0 dBm|—' && readings['Received signal'] === '-55 dBm|—' &&
         [...table.querySelectorAll('th,td')].every(cell => {
           if (cell.scrollWidth > cell.clientWidth + 1) return false;

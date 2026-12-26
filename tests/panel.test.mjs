@@ -8980,6 +8980,45 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
 });
 
+test('Scanner counts belong to the selected minute and stay frozen in a comparison', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'reported',selected_age_s:60,selected_count:2048};
+  const b = {...a,source:'BLE scanner 2',selected_age_s:undefined,state:'no_selected',selected_count:0};
+  const snapshot = {...empty,ble:{state:'fresh',count:2048,scanners:2},receiver_paths:pathView(a,b)};
+  const {root,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const live = () => get('coverage-rows').textContent;
+  const held = () => get('scanner-review-rows').textContent;
+  await tick();
+  assert.match(live(),/Reports chosen in the last minute 2,048/);
+  assert.match(live(),/Reports chosen in the last minute 0/);
+  const before = requests.length;
+  get('scanner-review-open').click();
+  assert.equal(requests.length,before);
+  assert.match(held(),/Reports chosen2,0480/);
+  assert.match(held(),/one report per address/);
+  a.selected_count = 1;
+  snapshot.ble.count = 1;
+  await timers.advance(1);
+  assert.match(held(),/Reports chosen2,0480/);
+  get('scanner-review-close').click();
+  assert.match(live(),/Reports chosen in the last minute 1/);
+  for (const change of [{selected_age_s:61},{state:'partial'},{state:'stale'},
+    ...[undefined,true,false,0,-1,'private',1.5,2049].map(selected_count=>({selected_count}))]) {
+    snapshot.receiver_paths = pathView({...a,...change},{...b,selected_count:1});
+    await timers.advance(1);
+    assert.doesNotMatch(live(),/Reports chosen|private/);
+  }
+  snapshot.receiver_paths = pathView(a,b);
+  await timers.advance(1);
+  get('scanner-review-open').click();
+  assert.match(held(),/Reports chosen10/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(held()+live(),'');
+});
+
 test('Bluetooth attempts need a current connectable scanner and no slot estimate', async t => {
   const scanner = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
     state:'no_selected',connectable:true,connection_attempts:0};

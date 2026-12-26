@@ -21,8 +21,8 @@ packet decoding, modulation classification, or detection accuracy.
 
 ## Measured: bytes to answer a Bluetooth receiver question
 
-**Question:** For each registered scanner, is there a recent Home Assistant
-selected cache record? How old is the newest match and what is the strongest
+For each registered scanner, how many recent cache records did Home
+Assistant select? How old is the newest match and what is the strongest
 usable RSSI at that timestamp?
 
 Both paths got the same synthetic cache with four registered scanners. Three
@@ -36,24 +36,27 @@ rows, and included no synthetic device or scanner addresses.
 
 | Records | Core JSON | Path JSON | JSON ratio | Core gzip | Path gzip |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 32 | 7,457 | 1,313 | 5.68× | 489 | 278 |
-| 128 | 29,825 | 1,313 | 22.72× | 1,262 | 278 |
-| 512 | 119,297 | 1,313 | 90.86× | 3,921 | 278 |
-| 1,024 | 238,593 | 1,313 | 181.72× | 7,377 | 278 |
-| 2,048 | 477,185 | 1,313 | 363.43× | 14,247 | 278 |
+| 32 | 7,457 | 1,392 | 5.36× | 489 | 288 |
+| 128 | 29,825 | 1,392 | 21.43× | 1,262 | 289 |
+| 512 | 119,297 | 1,392 | 85.70× | 3,921 | 289 |
+| 1,024 | 238,593 | 1,395 | 171.03× | 7,377 | 289 |
+| 2,048 | 477,185 | 1,395 | 342.07× | 14,247 | 293 |
 
 All sizes are bytes. JSON is compact UTF-8 with no message framing. Only
 the two largest fixtures cleared 100×, and only before compression. An
-application sending four ages and four signal values in a shared scanner
-order could send the matched answer in 39 bytes. Ages alone take 18 bytes.
+application sending counts, ages and signals in a shared scanner order
+could send the matched answer in 52 to 55 bytes. Ages alone take 18 bytes.
 These hypothetical arrays have no stock Core endpoint. These measurements do not rank whole projects, the full
 polling snapshot, CPU cost, field coverage, or capture quality.
 
 The [original recency comparison](../benchmarks/results/bluetooth_payload_core_2026_12_2_recency.json)
 used 1,256 bytes for the path response and 264 bytes compressed. Adding
 three signals costs 57 bytes raw and 14 bytes compressed in these fixtures.
-The reference decoder independently checks both ages and RSSI, including
-records sharing a timestamp. The fourth scanner has no selected record.
+The [previous signal results](../benchmarks/results/bluetooth_payload_core_2026_12_2_signals.json)
+used 1,313 bytes raw and 278 bytes compressed. Adding four counts costs
+79 to 82 bytes raw and 10 to 15 bytes compressed. The reference decoder
+independently checks counts, ages and RSSI, including records sharing
+a timestamp. The fourth scanner has no selected record.
 
 The script fails if the scanner answers differ, a synthetic scanner or
 advertiser address appears, the fixture exceeds 1,600 bytes of path JSON,

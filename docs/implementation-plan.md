@@ -1701,6 +1701,14 @@ a missing activity flag, malformed groups, filter recovery and a group
 change that leaves the count unchanged. No group can supply the
 installation-wide scanning status.
 
+[Reports chosen](bluetooth-scanner-paths.md#selected-reports-per-scanner)
+uses the existing Home Assistant cache pass. Compare both counts in
+one [table row](https://service-manual.ons.gov.uk/data-visualisation/guidance/tables)
+when available. Keep the older yes/no question for incomplete or legacy
+snapshots. The manager fixture checks one address heard by two scanners.
+The phone fixture compares 14 with zero. [Device examples](https://espresense.com/devices/)
+show why addresses cannot establish a device total.
+
 [Scanner review](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
 provides a [pause for changing content](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
 without stopping collection. Only the matching scanner details from one
@@ -2150,9 +2158,10 @@ scorer; no running HA behavior should have changed in this phase.
 
 **Benchmark owner, after EVAL-1 and EVAL-2 for corresponding claims.** The
 [existing comparison](comparative-evidence.md) asks a narrow Bluetooth
-scanner-recency and signal question. At 2,048 selected synthetic records the compact
-Core response was 477,185 bytes versus 1,313 bytes for receiver paths,
-363.43× in that workload. The compressed sizes were 14,247 and 278 bytes.
+question about selected records per scanner, their age and signal.
+At 2,048 synthetic records the compact Core response was 477,185 bytes
+versus 1,395 bytes for receiver paths, 342.07× in that workload.
+The compressed sizes were 14,247 and 293 bytes.
 This is not the whole snapshot, an accuracy improvement or a ranking of
 projects. A narrower answer than either response could be smaller still.
 

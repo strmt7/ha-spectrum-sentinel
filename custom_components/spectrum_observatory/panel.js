@@ -312,6 +312,7 @@
       slots: scannerSlots(row) ? fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots) : undefined,
       attempts: connectableScanner(row) && boundedInt(row.connection_attempts, 0, 0xffffffff)
         ? fmt.num(row.connection_attempts) : undefined,
+      chosen: scannerCount(row) ? fmt.num(row.selected_count) : undefined,
       received: selectedScanner(row)
         ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
       signal: scannerSignal(row) ? fmt.dbm(row.selected_dbm) : undefined,
@@ -329,6 +330,7 @@
     if (values.connectable !== undefined) field('Connections', values.connectable ? 'Supported' : 'Advertisements only');
     field('Free slots at last check', values.slots);
     field('Connection attempts in progress', values.attempts);
+    field('Reports chosen in the last minute', values.chosen);
     if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
     if (values.signal) field('Received signal', element('strong', values.signal));
     if (values.tx) {
@@ -382,15 +384,18 @@
   }
 
   function scannerComparison(columns) {
+    const showCounts = columns.every(column => column.chosen !== undefined);
     const { table, missing } = comparisonGrid(columns, [
       ['adapter', 'Adapter'], ['requested', 'Mode set'], ['mode', 'Mode at check'],
       ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
       ['attempts', 'Attempts in progress'],
-      ['status', 'Report chosen'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
+      showCounts ? ['chosen', 'Reports chosen'] : ['status', 'Report chosen'],
+      ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
     ]);
     table.setAttribute('aria-labelledby', 'scanner-review-title');
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
+    if (showCounts) notes.push('Home Assistant chose one report per address in the last minute.');
     if (columns.some(column => column.uncertainField)) notes.push('Unknown means the check couldn’t confirm a report.');
     if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
@@ -4286,6 +4291,8 @@
 
   const selectedScanner = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
     row.state === 'reported' && Number.isFinite(row.selected_age_s) && row.selected_age_s >= 0 && row.selected_age_s <= 60;
+  const scannerCount = row => selectedScanner(row) ? boundedInt(row.selected_count, 1, 2048)
+    : row.kind === 'ble_scanner' && row.scope === 'ha' && row.source && row.state === 'no_selected' && row.selected_count === 0;
   const scannerTx = row => selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126);
   const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
 
