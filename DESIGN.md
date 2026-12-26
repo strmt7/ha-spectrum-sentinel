@@ -94,6 +94,12 @@ alone. Tabular numbers, quiet rules and flat surfaces keep data readable.
 
 ## Honest charts
 
+- Use the panel caption size for axis labels. Measure the formatted values
+  inside the chart, including decimal separators and the time of day.
+  Leave space between labels by removing quarter marks first, then the
+  midpoint. If even the two ends are too close, give them separate lines.
+  Keep the original precision and the same drawing area for picking a bin.
+
 - The overview uses exact observed counts. Missing samples break the trace;
   zero is used only when reported. The cursor reads a real sample in both
   series. Wi-Fi totals count reports, not unique access points across sources.

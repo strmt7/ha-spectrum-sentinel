@@ -1309,8 +1309,8 @@
       #baseline-note { font-size: var(--note); overflow-wrap: anywhere; }
       #peak-jump:hover { background: var(--wash); }
       #peak-jump:focus-visible { outline: 2px solid var(--wave); }
-      .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; }
-      .plot text { fill: currentColor; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; font-size: var(--caption); direction: ltr; }
+      .plot text { fill: currentColor; font-variant-numeric: tabular-nums; }
       .gridline { stroke: var(--line); stroke-width: 1; }
       .current, .reference, .peak-hold { fill: none; stroke-linecap: round; stroke-linejoin: round; }
       .current { stroke: var(--wave); stroke-width: 2.4; }
@@ -5317,12 +5317,12 @@
   function columnPower(values, column, columns) {
     return values[columnPeak(values, column, columns)];
   }
-  const geometry = (chart, h, left = 44) => {
-    const w = Math.max(280, Math.round(chart.clientWidth || 760));
-    chart.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    chart.setAttribute('height', h);
-    return { l: left, r: w - 13, t: 12, b: h - 25, w };
-  };
+  const plotFont = chart => chart.clientWidth && parseFloat(chart.ownerDocument.defaultView.getComputedStyle(chart).fontSize) || 12;
+  function geometry(chart, h, left = 44, font = plotFont(chart)) {
+    const w = chart.clientWidth || 760;
+    const l = Math.min(Math.ceil(left * font / 12), w - 24);
+    return { l, r: w - 13, t: Math.max(12, font), b: h - 25, w, font };
+  }
   // Keep the hit area with the drawn marks so a cleared plot cannot be picked.
   function plotTarget(chart, g) {
     chart.append(svg('rect', {
@@ -5350,15 +5350,56 @@
   const xAt = (g, proportion) => g.l + (g.r - g.l) * proportion;
   const yAt = (g, proportion) => g.b - (g.b - g.t) * proportion;
 
+  // Measure the localized strings together. A wider unit or font can make even
+  // three labels too many. Keep the plot and its pointer target in the same units.
+  function horizontalAxis(chart, g, format) {
+    const y = g.b + g.font + 6;
+    const ticks = [];
+    for (const f of [0, .25, .5, .75, 1]) {
+      const label = format(f);
+      if (!label) continue;
+      const x = xAt(g, f);
+      const node = svg('text', { class: 'axis-label', x, y,
+        'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, label);
+      ticks.push({ f, x, node, label });
+    }
+    chart.append(...ticks.map(tick => tick.node));
+    const gap = Math.max(8, g.font * .7);
+    for (const tick of ticks) {
+      const width = tick.node.getComputedTextLength?.() || tick.label.length * g.font * .65;
+      const offset = tick.f === 0 ? 0 : tick.f === 1 ? width : width / 2;
+      tick.left = tick.x - offset;
+      tick.right = tick.left + width;
+    }
+    const fits = list => list.every((tick, i) => !i ||
+      (tick.label !== list[i - 1].label && tick.left >= list[i - 1].right + gap));
+    let visible = ticks;
+    if (!fits(visible)) visible = ticks.filter(tick => tick.f !== .25 && tick.f !== .75);
+    if (!fits(visible)) visible = visible.filter(tick => tick.f !== .5);
+    for (const tick of ticks) if (!visible.includes(tick)) tick.node.remove();
+
+    // Two long endpoints get separate lines rather than losing significant digits.
+    let height = y + Math.ceil(g.font * .55);
+    if (!fits(visible)) {
+      const line = Math.ceil(g.font * 1.5);
+      visible[1].node.setAttribute('y', y + line);
+      height += line;
+    }
+    for (const { node, x, left, right } of visible) {
+      if (right > g.w - 2) node.setAttribute('x', x - (right - g.w + 2));
+      else if (left < 2) node.setAttribute('x', x + (2 - left));
+    }
+    chart.setAttribute('viewBox', `0 0 ${g.w} ${height}`);
+    chart.setAttribute('height', height);
+  }
+
   function grid(chart, g, yLabel, xLabel) {
     for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
       const y = yAt(g, fraction);
       chart.append(svg('line', { class: 'gridline', x1: g.l, x2: g.r, y1: y, y2: y }));
-      chart.append(svg('text', { x: g.l - 7, y: y + 3, 'text-anchor': 'end' }, yLabel(fraction)));
+      chart.append(svg('text', { x: g.l - 5, y: y + g.font / 3, 'text-anchor': 'end' }, yLabel(fraction)));
     }
-    for (const f of (g.w < 440 ? [0, .5, 1] : [0, .25, .5, .75, 1])) {
-      chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, xLabel(f)));
-    }
+    horizontalAxis(chart, g, xLabel);
   }
 
   // Match build_snapshot's automatic receiver priority, retaining source order on ties.
@@ -5676,8 +5717,8 @@
     }).join(' ');
   }
 
-  function drawPowerTrace(fmt, chart, frame, baseline, hold) {
-    const g = geometry(chart, 204, 74);
+  function drawPowerTrace(fmt, chart, frame, baseline, hold, font) {
+    const g = geometry(chart, 204, 74, font);
     const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
     const lo = Math.floor(Math.min(...all) / 5) * 5 - 5;
     const hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 5) * 5 + 5);
@@ -5782,12 +5823,14 @@
       inspect();
       slider.focus();
     });
-    let width, lastFormatter;
+    let width, lastFont, lastFormatter;
     return () => {
-      if (width === chart.clientWidth && lastFormatter === fmt.num) return;
+      const font = plotFont(chart);
+      if (width === chart.clientWidth && lastFont === font && lastFormatter === fmt.num) return;
+      lastFont = font;
       lastFormatter = fmt.num;
       width = chart.clientWidth;
-      plotTarget(chart, drawPowerTrace(fmt, chart, frame, frame.reference_db, null));
+      plotTarget(chart, drawPowerTrace(fmt, chart, frame, frame.reference_db, null, font));
       inspect();
     };
   }
@@ -5922,7 +5965,6 @@
           return age(f ? rows.at(-1).at : start, now, '', { axis: true });
         }
         if (span < 1) return f === .5 ? this.fmt.time(start) : '';
-        if (g.w < 320 && f === .5) return '';
         return this.fmt.time(start + f * span);
       });
       for (const { key, style, color, breakKey, isolate } of series) {
@@ -10256,10 +10298,10 @@
         chart.append(gap);
       }
       const n = frame.values_db.length - 1;
-      for (const f of [0, .5, 1]) chart.append(svg('text', { x: xAt(g, f), y: g.b + 18, 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, this.#fmt.shortFreq(frame.start_hz + frame.step_hz * n * f)));
+      horizontalAxis(chart, g, f => this.#fmt.shortFreq(frame.start_hz + frame.step_hz * n * f));
       for (const [i, row] of rows.entries()) {
         if (i !== 0 && (i !== rows.length - 1 || rows.length < 4)) continue;
-        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + 10 : g.b - 2, 'text-anchor': 'end',
+        chart.append(svg('text', { x: g.l - 5, y: i === 0 ? g.t + g.font : g.b - 2, 'text-anchor': 'end',
           'data-age': '', 'aria-label': age(row.at, this.#data.at) }, age(row.at, this.#data.at, '', { axis: true })));
       }
       chart.append(svg('line', { class: 'cursor', style: 'stroke:#fff', y1: g.t, y2: g.b, 'data-axis': `${g.l + dx / 2},${g.r - dx / 2}`, 'data-columns': columns }));

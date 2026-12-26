@@ -6721,6 +6721,61 @@ test('keeps the driver inventory local and removes its rows when stale', async t
   assert.equal(root.querySelector('#wifi-table').hidden, false);
 });
 
+test('trace and waterfall keep precise endpoints while intermediate labels adapt to space', async t => {
+  const start = 60123456781;
+  const power = { ...frame, start_hz: start, step_hz: 4, peak_hz: start + 4, rise_hz: start + 4 };
+  const {root, setViewer, requests} = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  const charts = ['trace', 'waterfall'].map(id => root.getElementById(id));
+  let width = 242;
+  for (const chart of charts) Object.defineProperty(chart, 'clientWidth', { get: () => width });
+  const locale = number_format => setViewer(adminViewer, true, { locale: { number_format, language: 'en-US' } });
+  locale('decimal_comma');
+  await tick();
+  const before = requests.length;
+  const labels = chart => [...chart.querySelectorAll('.axis-label')];
+  for (const chart of charts) {
+    const ticks = labels(chart);
+    assert.deepEqual(ticks.map(el => el.textContent), ['60.123,456781', '60.123,456793']);
+    assert.ok(+ticks[0].getAttribute('y') < +ticks[1].getAttribute('y'));
+    assert.equal(+chart.getAttribute('viewBox').split(' ')[2], width);
+    assert.ok(+chart.getAttribute('height') > +ticks[1].getAttribute('y'));
+  }
+  const cursor = root.getElementById('bin');
+  cursor.value = '3';
+  cursor.dispatchEvent(new dom.window.Event('input'));
+  for (const [w, count, style] of [[465, 3, 'comma_decimal'], [900, 5, 'decimal_comma']]) {
+    width = w;
+    locale(style);
+    await tick();
+    for (const chart of charts) {
+      const ticks = labels(chart);
+      assert.equal(ticks.length, count);
+      assert.equal(new Set(ticks.map(el => el.getAttribute('y'))).size, 1);
+      assert.equal(ticks.at(-1).textContent, count === 3 ? '60,123.456793' : '60.123,456793');
+    }
+    assert.equal(cursor.value, '3');
+  }
+  assert.equal(requests.length, before);
+});
+
+test('one hertz bins never repeat rounded ticks or lose a lone history timestamp', async t => {
+  const start = 1000000000;
+  const power = { ...frame, start_hz: start, step_hz: 1, peak_hz: start + 1, rise_hz: start + 1 };
+  const {root} = mount(t, () => ({ ...live, power, trends: [live.trends[1]] }), {}, false, 'spectrum');
+  await tick();
+  for (const id of ['trace', 'waterfall']) {
+    const labels = [...root.querySelectorAll('#' + id + ' .axis-label')].map(el => el.textContent);
+    assert.equal(labels.length, 3);
+    assert.equal(new Set(labels).size, 3);
+  }
+  root.getElementById('tab-overview').click();
+  await tick();
+  const times = root.querySelectorAll('#trend .axis-label');
+  assert.equal(times.length, 1);
+  assert.match(times[0].textContent, /\d\d:\d\d/);
+  assert.equal(times[0].getAttribute('text-anchor'), 'middle');
+});
+
 test('waterfall ages include delay since the last frame and reserve space for the whole label', async t => {
   const values_db = frame.values_db;
   const waterfall = [1200, 900, 600, 0].map(seconds => ({ at: frame.measured_at - seconds, values_db }));

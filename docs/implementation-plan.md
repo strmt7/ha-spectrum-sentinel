@@ -2260,6 +2260,17 @@ the [measurement summary](https://design-system.service.gov.uk/components/summar
 places each value opposite its label. The phone fixture checks the right
 edges, unbroken readings and the keyboard shortcut to the peak. See
 [design sources](evidence/live-metrics/receipts.json).
+
+The trace, waterfall, survey, event review, example and history plots now
+[measure formatted labels](https://developer.mozilla.org/en-US/docs/Web/API/SVGTextContentElement/getComputedTextLength)
+at the panel caption size. They [reduce tick density](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines)
+before separating long endpoints onto two lines. The embedded panel checks
+look for overlapping or clipped text. The 320 px fixture at 125% text
+(`precision-phone.png`) checks both ends of a 191 Hz span near 60 GHz and
+selects the final bin. DOM tests cover decimal commas, one-hertz steps,
+a lone timestamp and preserving the selection as space changes.
+See the [chart references](evidence/chart-labels/receipts.json).
+
 [Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes
 a possible rise from a sustained one. Each receiver shows its own learning
 progress or the age of its last reading if overdue, even on a single-receiver

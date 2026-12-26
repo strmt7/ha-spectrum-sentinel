@@ -3039,6 +3039,22 @@ async function measure() {
       if (box.width && (box.left < host.left - 1 || box.right > host.right + 1))
         issue((node.id || node.className) + ' outside panel');
     }
+    for (const chart of page.querySelectorAll('.plot')) {
+      const box = bounds(chart);
+      if (!box.width) continue;
+      const labels = [...chart.querySelectorAll('text')].filter(el => el.textContent);
+      const positions = labels.map(bounds);
+      for (const [i, rect] of positions.entries()) {
+        const name = chart.id + ' ' + labels[i].textContent;
+        if (rect.left < box.left - 1 || rect.top < box.top - 1 ||
+            rect.right > box.right + 1 || rect.bottom > box.bottom + 1) issue('clipped ' + name);
+        if (size(labels[i]) < size(html) * .75 || rect.height < size(html) * .7) issue('small ' + name);
+        for (const other of positions.slice(0, i)) {
+          if (other.right + 3 > rect.left && rect.right + 3 > other.left &&
+              other.bottom > rect.top && rect.bottom > other.top) issue('overlap ' + name);
+        }
+      }
+    }
     const grid = page.querySelector('.overview-layout, .paired');
     if (grid) {
       const [a,b] = [...grid.children].map(bounds);
@@ -8011,6 +8027,48 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
             f"Learning explanation, progress or current trace missing: {learning}"
         )
     save_capture(output / "baseline-phone.png", screenshot(root, session, 320, 1080))
+    precision = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('live', true, {precision:true}).shadowRoot;
+      const get = id => root.getElementById(id);
+      const bounds = node => node.getBoundingClientRect();
+      requestAnimationFrame(() => {
+        get('tab-spectrum').click();
+        requestAnimationFrame(() => {
+          get('trace').scrollIntoView({block:'start',behavior:'instant'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          requestAnimationFrame(() => {
+            if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px')
+              return done('Wrong phone size or text scale');
+            for (const id of ['trace', 'waterfall']) {
+              const chart = get(id);
+              const box = bounds(chart);
+              const ticks = [...chart.querySelectorAll('.axis-label')];
+              const labels = ticks.map(tick => tick.textContent);
+              if (labels.join('|') !== '60,123.456781|60,123.456972') return done(id + ' ' + labels);
+              const [first, last] = ticks.map(bounds);
+              if (first.bottom + 2 > last.top || first.left < box.left || first.right > box.right ||
+                  last.left < box.left || last.right > box.right || last.bottom > box.bottom ||
+                  first.height < 14 || last.height < 14) return done(id + ' endpoint layout');
+            }
+            const bin = get('bin');
+            bin.value = bin.max;
+            bin.dispatchEvent(new Event('input'));
+            done(get('cursor-value').textContent.includes('60,123.456972 MHz') &&
+              document.documentElement.scrollWidth <= innerWidth + 1);
+          });
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if precision is not True:
+        raise AssertionError(f"One-hertz frequency labels or cursor: {precision}")
+    save_capture(output / "precision-phone.png", screenshot(root, session, 320, 1080))
     if not post(
         "/execute/async",
         {

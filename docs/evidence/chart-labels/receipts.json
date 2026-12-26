@@ -1,0 +1,62 @@
+[
+  {
+    "url": "https://www.highcharts.com/docs/chart-concepts/axes",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9a85a51e9e3cb4dbc29e8f56df6278cb19989cfba4f2457811a5fe4e253b2608",
+    "chars": 75734,
+    "reviewable": true
+  },
+  {
+    "url": "https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "41b00490daee3b21b46ba17d97d6f5f930cf34c886fbeb1d6f1b7e23db44de3d",
+    "chars": 14952,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/SVGGraphicsElement/getBBox",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4e475591ab6e866a45ce01e8cda10dc1476d158cb4a2fae5228b4d02bf7f9c94",
+    "chars": 34775,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/SVGTextContentElement/getComputedTextLength",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "66c80b244414e1c87930ab71a76386f833666cbafc52d7f71097dd9082bb76e9",
+    "chars": 27530,
+    "reviewable": true
+  },
+  {
+    "url": "https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9e152bff8041c69e9313fd073bd11e666c1e78656879f2d3e3c57075b88c4de8",
+    "chars": 16995,
+    "reviewable": true
+  },
+  {
+    "url": "https://designsystem.digital.gov/components/data-visualizations/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b8a76a358db9e542328c6cb62da4ff2ec5bc67d3d4bd21effe888bc5180f7fac",
+    "chars": 27774,
+    "reviewable": true
+  }
+]

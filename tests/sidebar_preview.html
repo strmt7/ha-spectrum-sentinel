@@ -65,6 +65,10 @@
     const panel = document.createElement('spectrum-observatory-panel');
     const data = mode === 'live' ? { ...overview, power, feed_enabled: true, alarm: false, power_sources: [{ id: power.id, state: 'observing', measured_at: now }] } :
       ['empty', 'band-pages'].includes(mode) ? { ...overview, wifi_sources: [{ id: 'Home Assistant', state: 'waiting', backend: 'nl80211', count: null, interfaces: [{ name: 'Radio 1', state: 'waiting', channels: [], survey: [], survey_issue: 'not_supported' }] }], ble: { state: 'no_scanner', count: null }, trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [{ kind: 'wifi_cache', scope: 'core', state: 'no_recent' }] } } : { ...overview };
+    if (mode === 'live' && scenario.precision) {
+      const start_hz = 60123456781;
+      data.power = { ...power, start_hz, step_hz: 1, peak_hz: start_hz + latest.indexOf(peak) };
+    }
     if (mode === 'band-pages') {
       data.wifi_hardware = { ...overview.wifi_hardware, bands: [
         ...bands.slice(0, 2), {...bands[2], shared_centers: 8},
