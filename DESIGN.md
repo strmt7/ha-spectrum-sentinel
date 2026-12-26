@@ -127,7 +127,9 @@ later cannot explain what was known at detection.
   coverage. Exact channel and inventory details remain available in tables.
 - Mean power, dashed baseline and optional peak hold share the selected
   receiver's scale. The frequency cursor and waterfall use the same bins.
-  The waterfall labels time direction and known capture gaps.
+  The waterfall labels time direction and known capture gaps. A solid
+  diamond marks the comparison frequency on the live mean. Keep this
+  separate from the dashed baseline and the dot on an older report.
 - Surveys keep each segment's measurement time. Striped gaps carry no
   trace. The range selector scopes bandwidth, peak, time and bin count to
   the visible segments. The slider follows measured bin centers in frequency

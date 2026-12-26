@@ -1215,6 +1215,73 @@ return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
     )
 
 
+def check_live_marker(post, width, output, root, session):
+    """Mark the strongest live bin and compare the first, keeping report 15 pinned."""
+
+    def inspect(script):
+        return post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const slider = get('bin'), toggle = get('marker-toggle');
+          const marked = get('marker-value'), delta = get('marker-delta');
+          const point = get('trace-marker'), row = get('marker-comparison');
+          const reading = slider.getAttribute('aria-valuetext');
+        """
+                + script,
+                "args": [],
+            },
+        )
+
+    inspect("get('peak-jump').focus();")
+    press_key(post, "\ue007")
+    press_key(post, "\ue004")
+    if not inspect("return root.activeElement === toggle && slider.value === '133';"):
+        raise AssertionError(
+            f"Marker unreachable from the frequency cursor at {width}px"
+        )
+    press_key(post, "\ue007")
+    if not inspect("""
+      return root.activeElement === slider && !row.hidden && point &&
+        Math.abs(point.getBoundingClientRect().x + point.getBoundingClientRect().width / 2 -
+          get('trace').querySelector('.cursor').getBoundingClientRect().x) < 1 &&
+        delta.textContent.includes('Move the cursor');
+    """):
+        raise AssertionError(f"Marker missed the peak at {width}px")
+    press_key(post, "\ue011")  # Home
+    if not inspect("""
+      row.scrollIntoView({block:'center', behavior:'instant'});
+      const bounds = node => node.getBoundingClientRect();
+      return root.activeElement === slider && slider.value === '0' && point &&
+        bounds(point).width >= 10 && bounds(toggle).height >= 44 &&
+        bounds(toggle).bottom <= bounds(slider).top + 1 &&
+        get('heat-report').selectedIndex === 15 && get('heat-reading').textContent.includes('28 s ago') &&
+        marked.textContent.includes('2,436.625 MHz · mean -56.9 dBFS') &&
+        delta.textContent === 'Cursor 16.625 MHz below marker · 26.1 dB weaker' &&
+        reading === [get('cursor-value'), marked, delta].map(node => node.textContent).join(' · ') &&
+        [marked, delta, toggle, row].every(node => node.scrollWidth <= node.clientWidth + 1) &&
+        bounds(row).bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+    """):
+        raise AssertionError(
+            f"Live comparison clipped or mixed with history at {width}px"
+        )
+    size = "phone" if width == 320 else "desktop"
+    save_capture(output / f"marker-{size}.png", screenshot(root, session, width, 1080))
+    press_key(post, "\ue004")
+    press_key(post, "\ue00d")
+    if not inspect("""
+      return !point && row.hidden && !marked.textContent && !delta.textContent &&
+        root.activeElement === slider && slider.value === '0' && get('heat-report').selectedIndex === 15 &&
+        reading === get('cursor-value').textContent;
+    """):
+        raise AssertionError(
+            f"Clearing the marker changed the selected bin at {width}px"
+        )
+    print(f"PASS: live marker and pinned history at {width}px")
+
+
 def check_spectrum_picks(post, width):
     """Column 45 contains bins 67 and 68. In report 15, bin 68 is stronger."""
     pointer = pick_chart(post, width, "waterfall", 45.5 / 128, 14.5 / 28)
@@ -3269,6 +3336,13 @@ async function measure() {
   await frame();
   let slider;
   const sample = tab === 'spectrum' && mode === 'empty';
+  const live = tab === 'spectrum' && mode === 'live';
+  if (live) {
+    get('marker-toggle').click();
+    slider = get('bin');
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+  }
   if (sample) {
     get('example-toggle').click();
     get('rf-setup').open = true;
@@ -3325,6 +3399,15 @@ async function measure() {
               other.bottom > rect.top && rect.bottom > other.top) issue('overlap ' + name);
         }
       }
+    }
+    if (live) {
+      const button = bounds(get('marker-toggle')), point = get('trace-marker');
+      const area = bounds(get('trace').querySelector('.plot-target'));
+      const delta = get('marker-delta');
+      if (!point || Math.abs(bounds(point).left + bounds(point).width / 2 - area.left - area.width * 133 / 191) > 1 ||
+          button.height < 44 || button.left < bounds(page.querySelector('label[for="bin"]')).right + 5 ||
+          delta.scrollWidth > delta.clientWidth + 1 || !delta.textContent.includes('26.1 dB weaker') ||
+          root.activeElement !== slider || slider.value !== '0') issue('live marker moved or comparison clipped');
     }
     for (const output of page.querySelectorAll('.reading output, #heat-reading')) {
       if (!output.getClientRects().length) continue;
@@ -3848,6 +3931,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                 )
         if name == "spectrum-desktop":
             check_spectrum_picks(post, width)
+            check_live_marker(post, width, output, root, session)
             result = post("/execute/async", {"script": SURVEY, "args": [width]})
             if result != "ok":
                 raise AssertionError(result)
@@ -8339,6 +8423,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         raise AssertionError("Returning to the latest report lost focus or frequency")
     print("PASS: keyboard return to latest waterfall reading at the selected frequency")
     check_spectrum_picks(post, 320)
+    check_live_marker(post, 320, output, root, session)
     learning = post(
         "/execute/async",
         {
@@ -8439,6 +8524,9 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
                       bounds(get('waterfall').querySelector('.plot-target')).left) > 1)
                   return done('Age labels or chart alignment');
                 if (size === 200) {
+                  const marker = bounds(get('marker-toggle'));
+                  if (marker.top < bounds(get('bin')).bottom || marker.height < 44 ||
+                      marker.left < 0 || marker.right > innerWidth) return done('Live marker at large text');
                   const picker = bounds(get('heat-report'));
                   const button = bounds(get('heat-latest'));
                   const scale = get('heat-scale');

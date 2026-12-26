@@ -521,6 +521,26 @@ The DOM test also changes the receiver priority while the shortcut has focus
 and again after selection. The hosted phone test checks two 32-character IDs
 before and after the switch.
 
+### Live frequency comparison
+
+1. Pin an older report under **Power over time**. Return to the live
+   peak and select **Set marker**. Look for the diamond on the mean trace.
+2. Use Home to move the cursor to the first bin. Compare the two latest
+   means. The time picker should still show the older report.
+3. Choose **Clear marker**. Check the cursor stays at the first bin.
+
+The [marker comparison](https://helpfiles.keysight.com/csg/89600B/Webhelp/Subsystems/gui/content/markers_position_markertype.htm)
+uses the same trace for both points. Only the frequency stays fixed.
+The latest means can change. Neither peak hold, the learned baseline
+nor a historical report supplies either value. The [slider value](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+includes the visible comparison. Ask which readings changed and why.
+
+The browser checks use the 15th report, 16.625 MHz of separation and a
+26.1 dB difference. See `marker-phone.png` and `marker-desktop.png`.
+The DOM checks cover a new report, equal means, changes below 0.1 dB,
+locale changes and clearing on a stale report or a change of receiver,
+grid, unit, workspace or access. No marker is stored in Home Assistant.
+
 ### Waterfall inspector
 
 Select a frequency, then choose a timestamp under Power over time.
@@ -552,6 +572,14 @@ Another fixture checks missing windows before a report, expiration,
 focus recovery and clearing on a receiver change. The phone test uses End
 to reach the oldest of 28 rows and checks the dot on the frequency cursor.
 The reader uses the existing snapshot and issues no additional requests.
+
+A row combines neighboring cells with the same fill into one
+[SVG rectangle path](https://www.w3.org/TR/SVG2/paths.html). The 192-bin,
+28-report example in `tests/sidebar_preview.html` went from 3,584 rectangles
+to 942. Each column still shows its own maximum. The DOM suite checks
+every column against the source values in a 48-report, 512-bin fixture,
+including uniform rows and alternating colors. The rectangle count
+measures drawing commands, not elapsed time or memory use.
 
 The [W3C chart guidance](https://www.w3.org/WAI/tutorials/images/complex/)
 informed the textual alternative. The [slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)

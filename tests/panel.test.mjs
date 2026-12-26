@@ -6931,6 +6931,121 @@ test('waterfall ages include delay since the last frame and reserve space for th
   assert.equal(Number(trace.dataset.axis.split(',')[0]), Number(ages[0].getAttribute('x')) + 5);
 });
 
+test('a live marker compares current means without moving a pinned report or repainting either plot', async t => {
+  const timers = controlTimers(t);
+  let power = { ...frame, peak_hold_db: [-50, -23, -10, -20] };
+  const { root, requests, setViewer } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const marker = get('marker-toggle'), cursor = get('bin'), report = get('heat-report');
+  const move = i => {
+    cursor.value = String(i);
+    cursor.dispatchEvent(new dom.window.Event('input'));
+    const comparison = get('marker-delta').textContent;
+    assert.equal(cursor.getAttribute('aria-valuetext'),
+      [get('cursor-value'), get('marker-value'), get('marker-delta')].map(el => el.textContent).join(' · '));
+    return comparison;
+  };
+  report.value = String(frame.waterfall[0].at);
+  report.dispatchEvent(new dom.window.Event('change'));
+  const calls = requests.length;
+  const trace = get('trace').querySelector('.current'), heat = get('waterfall').querySelector('.heat');
+  marker.click();
+  const position = get('trace-marker').getAttribute('transform');
+  assert.equal(root.activeElement, cursor);
+  assert.equal(marker.textContent, 'Clear marker');
+  assert.equal(get('marker-comparison').hidden, false);
+  assert.equal(get('marker-value').textContent, 'Marker · 2,437.02 MHz · mean -42 dBFS');
+  assert.match(move(1), /Move the cursor/);
+  assert.equal(move(0), 'Cursor 20 kHz below marker · 31 dB weaker');
+  assert.equal(move(3), 'Cursor 40 kHz above marker · 34 dB weaker');
+  assert.equal(get('trace-marker').getAttribute('transform'), position);
+  assert.equal(get('trace').querySelector('.current'), trace);
+  assert.equal(get('waterfall').querySelector('.heat'), heat);
+  assert.equal(report.value, String(frame.waterfall[0].at));
+  assert.equal(requests.length, calls);
+
+  power = { ...power, values_db: [-43, -43, -43.01, -27], peak_db: -27,
+    peak_hz: frame.start_hz + 3 * frame.step_hz, measured_at: frame.measured_at + 1 };
+  await timers.advance(1);
+  assert.match(get('marker-value').textContent, /mean -43 dBFS/);
+  assert.notEqual(get('trace-marker').getAttribute('transform'), position);
+  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz above marker · 16 dB stronger');
+  assert.equal(move(0), 'Cursor 20 kHz below marker · same mean power');
+  assert.match(move(2), /less than 0\.1 dB weaker/);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.match(get('marker-value').textContent, /2\.437,02 MHz/);
+  assert.match(get('marker-delta').textContent, /less than 0,1 dB weaker/);
+  get('peak-jump').click();
+  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz above marker · 16 dB stronger');
+  assert.equal(report.value, String(frame.waterfall[0].at));
+  marker.click();
+  assert.equal(root.activeElement, cursor);
+  assert.equal(cursor.value, '3');
+  assert.equal(get('trace-marker'), null);
+  assert.equal(get('marker-value').textContent + get('marker-delta').textContent, '');
+  assert.equal(cursor.getAttribute('aria-valuetext'), get('cursor-value').textContent);
+  assert.equal(requests.length, calls + 1);
+
+  power = { ...frame, values_db: [-73.1, -73, -58, -76] };
+  await timers.advance(1);
+  cursor.value = '1';
+  marker.click();
+  assert.equal(move(0), 'Cursor 20 kHz below marker · 0,1 dB weaker');
+});
+
+test('a marker belongs to one receiver, frequency grid, power unit and authorized view', async t => {
+  const timers = controlTimers(t);
+  let power = frame;
+  const { root, setViewer } = mount(t, () => ({ ...live, power,
+    power_sources: [{ ...live.power_sources[0], id: power.id, start_hz: power.start_hz,
+      end_hz: power.start_hz + (power.values_db.length - 1) * power.step_hz, unit: power.unit }],
+  }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const mark = () => {
+    get('marker-toggle').click();
+    assert.ok(get('trace-marker'));
+  };
+  const cleared = () => {
+    assert.equal(get('trace-marker'), null);
+    assert.equal(get('marker-toggle').textContent, 'Set marker');
+    assert.ok(get('marker-comparison').hidden);
+    assert.equal(get('marker-value').textContent + get('marker-delta').textContent, '');
+    assert.doesNotMatch(get('bin').getAttribute('aria-valuetext') ?? '', /marker/i);
+  };
+  for (const change of [{ id: 'garage' }, { unit: 'dBm' }, { start_hz: 433e6 }, { step_hz: 2 },
+    { values_db: [-80, -60], waterfall: [{ at: frame.measured_at, values_db: [-80, -60] }] }]) {
+    mark();
+    power = { ...power, ...change };
+    power.peak_hz = power.start_hz + power.step_hz;
+    power.baseline_db = null;
+    power.rise_hz = power.peak_hz;
+    power.peak_db = power.values_db[1];
+    await timers.advance(1);
+    cleared();
+  }
+  mark();
+  get('bin').value = '0';
+  get('bin').dispatchEvent(new dom.window.Event('input'));
+  assert.equal(get('marker-delta').textContent, 'Cursor 2 Hz below marker · 20 dB weaker');
+  power = { ...power, state: 'stale' };
+  await timers.advance(1);
+  cleared();
+  power = frame;
+  await timers.advance(1);
+  mark();
+  get('tab-overview').click();
+  cleared();
+  get('tab-spectrum').click();
+  await tick();
+  mark();
+  setViewer({ id: 'guest', is_admin: false });
+  cleared();
+  get('marker-toggle').click();
+  cleared();
+});
+
 test('peak shortcut compares only the current mean and keeps the selected waterfall report', async t => {
   const timers = controlTimers(t);
   let power = { ...frame, baseline_db: [-70, -76, -58, -76.01], peak_hold_db: [-20, -40, -50, -71] };
@@ -7120,6 +7235,52 @@ test('waterfall selection follows report time through new frames and shows expir
   await tick();
   assert.equal(report.value, '');
   assert.match(get('heat-reading').textContent, /mean -42 dB relative/);
+});
+
+test('waterfall runs paint every grouped maximum at the full 48 by 512 history limit', async t => {
+  // Include single-color rows, alternating cells and runs ending at either edge.
+  const waterfall = Array.from({ length: 48 }, (_, j) => ({
+    at: frame.measured_at - 47 + j,
+    values_db: Array.from({ length: 512 }, (_, i) => {
+      const col = Math.floor(i / 4);
+      const level = j % 3 === 0 ? 0 : j % 3 === 1 ? col % 2 * 50 : Math.floor((col + j) / 5) % 11 * 5;
+      return i % 4 === (col + j) % 4 ? -90 + level : -103;
+    }),
+  }));
+  const values_db = waterfall.at(-1).values_db;
+  const power = { ...frame, values_db, baseline_db: null, waterfall,
+    peak_db: -40, peak_hz: frame.start_hz + frame.step_hz * values_db.indexOf(-40) };
+  const { root } = mount(t, () => ({ ...live, power }), {}, false, 'spectrum');
+  await tick();
+  const heat = root.getElementById('waterfall');
+  const area = heat.querySelector('.plot-target');
+  const [left, top, width, height] = ['x', 'y', 'width', 'height'].map(attr => Number(area.getAttribute(attr)));
+  const paths = [...heat.querySelectorAll('path.heat')];
+  const cells = waterfall.map(() => Array(128).fill(null));
+  const counts = Array(48).fill(0);
+  for (const [color, path] of paths.entries()) {
+    const commands = path.getAttribute('d');
+    for (const match of commands.matchAll(/M([\d.]+),([\d.]+)h([\d.]+)v([\d.]+)h-\3z/g)) {
+      const [x, y, w, h] = match.slice(1).map(Number);
+      const row = Math.round((y - top) / height * 48);
+      const first = Math.round((x - left) / width * 128);
+      const last = Math.round((x + w - left) / width * 128);
+      assert.ok(Math.abs(h - height / 48) < .2);
+      counts[row]++;
+      for (let column = first; column < last; column++) {
+        assert.equal(cells[row][column], null);
+        cells[row][column] = color;
+      }
+    }
+  }
+  for (const [j, row] of waterfall.entries()) {
+    const expected = Array.from({ length: 128 }, (_, col) => {
+      const max = Math.max(...row.values_db.slice(4 * col, 4 * col + 4));
+      return Math.min(paths.length - 1, Math.floor((max + 90) * paths.length / 50));
+    });
+    assert.deepEqual(cells[47 - j], expected);
+    assert.equal(counts[47 - j], expected.filter((value, i) => value !== expected[i - 1]).length);
+  }
 });
 
 test('waterfall picks the displayed peak, pins its time and keeps it across live frequency changes', async t => {

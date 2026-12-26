@@ -2305,6 +2305,10 @@ The phone check verifies the compact selector and single-receiver watch text.
 use separate options. A malformed watch edit cannot veto disabling active input.
 [Concurrent options](evidence/ux-1/README.md#concurrent-options) reject
 older forms after another change, including while reload is pending.
+The [live marker](evidence/ux-1/README.md#live-frequency-comparison)
+compares two mean values on one receiver grid. It needs no new request
+and leaves a pinned waterfall report in place. The full-history DOM test
+checks all 6,144 displayed cells after combining adjacent fills.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
 Tap a color to pin the report and select the frequency that produced it.
