@@ -138,5 +138,95 @@
     "digest": "38f68fe55a9cbee52a6baf63067b680bdf3d0077717b11c66fc1e4a870a8cd2b",
     "chars": 28657,
     "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "349cec0b1622c7fb2bd33d8536f87be447325581e79d3952dccd40436008d85c",
+    "chars": 15244,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e1c909cc8527eec8538e55f2c288956da4024eabfb21387f9172e81725ec3659",
+    "chars": 36569,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "bed3e17efec9d27aedf1c0b8e00224f402fa9c612bde4b7b60ec0887af9712df",
+    "chars": 42171,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "c4628bc8d55268071426d5e9b0bdc15f796318cb4c68f180a8bce84c67203fde",
+    "chars": 55609,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fb5bfa93b18240497e1ee69c028a70bd64c3b2cd23f4728b911369191c4ab06d",
+    "chars": 51499,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Techniques/failures/F110",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "08cf52d7da27ed9030477c22e677183251a49b43a60684a1cbaaa988e4ab02c3",
+    "chars": 5830,
+    "reviewable": true
+  },
+  {
+    "url": "https://design-system.service.gov.uk/components/back-link/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "946535a577a41e2c8d4fcddac02c5dfcbf8c46317a624c3d16071d03aa10e63b",
+    "chars": 23850,
+    "reviewable": true
+  },
+  {
+    "url": "https://designsystem.digital.gov/components/in-page-navigation/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9bbb8a30f9fd783b3945aa70ed525ab069dd1541cc6ebf7580e3e23620f9dd27",
+    "chars": 110210,
+    "reviewable": true
   }
 ]

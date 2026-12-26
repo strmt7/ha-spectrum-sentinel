@@ -850,6 +850,12 @@
   }
   const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
+  function matchingBandButton(list, origin) {
+    const matches = Array.from(list.querySelectorAll('button[data-band]')).filter(button =>
+      button.dataset.radio === origin.dataset.radio && button.dataset.band === origin.dataset.band);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   function visibleRadioButton(container, key) {
     return Array.from(container.querySelectorAll('button[data-radio-key]'))
       .find(button => button.dataset.radioKey === key && !button.closest('[hidden]'));
@@ -1524,7 +1530,16 @@
         background: transparent; border: 0; text-align: start; overflow-wrap: anywhere;
       }
       #source-sections button::after { content: '↓'; color: var(--wave); }
-      #source-nav button:hover { background: var(--wash); }
+      #source-nav button:hover, .source-back:hover { background: var(--wash); }
+      .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+      .source-heading > :is(h2,h3) { min-width: 0; overflow-wrap: anywhere; }
+      .source-back {
+        display: inline-flex; align-items: center; gap: 6px; padding-inline: 4px;
+        border: 0; background: transparent; color: var(--wave); font-size: var(--note);
+      }
+      .source-back::before { content: '←' / ''; font-size: var(--title); }
+      .source-back[data-menu]::before { content: '↑' / ''; }
+      .source-heading:has(.source-back:not([hidden])) > :is(h2,h3) { flex: auto; }
       #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
@@ -2292,7 +2307,7 @@
       </nav>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
-          <div class="section-top"><div><h2 id="wifi-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi channels</h2><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
+          <div class="section-top"><div><div class="source-heading"><h2 id="wifi-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi channels</h2></div><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-match-note" class="muted capture-note" hidden></p>
           <p id="wifi-allowed" class="muted capture-note" hidden></p>
@@ -2374,7 +2389,7 @@
           <p id="wifi-local-off" class="muted" hidden>Nearby Wi-Fi is off on this Home Assistant host. Relay reports still appear here.</p>
           <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
-            <h3 id="wifi-link-title" tabindex="-1">Local Wi-Fi links</h3>
+            <div class="source-heading"><h3 id="wifi-link-title" tabindex="-1">Local Wi-Fi links</h3></div>
             <button type="button" id="wifi-pair-toggle" aria-expanded="false" aria-controls="wifi-pair" hidden>Compare two links</button>
             <div id="wifi-pair" hidden>
               <div id="wifi-pair-controls">
@@ -2439,7 +2454,7 @@
             </div>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
-            <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
+            <div class="source-heading"><h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3></div>
             <p id="wifi-hardware-status" class="muted subtle"></p>
             <div id="wifi-inventory-filters">
               <label id="wifi-phy-control" class="control" hidden>Adapter<select id="wifi-phy-filter" aria-describedby="wifi-phy-status"></select></label>
@@ -2492,7 +2507,7 @@
         </section>
         <div class="stack">
           <section class="sheet" aria-labelledby="ble-title">
-            <div class="section-top"><div><h2 id="ble-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth nearby</h2><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
+            <div class="section-top"><div><div class="source-heading"><h2 id="ble-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth nearby</h2></div><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
             <div id="ble-setup" class="ble-setup">
               <a data-ble-state="no_scanner" href="/config/bluetooth/adapter-info" hidden>View Bluetooth adapters</a>
               <a data-ble-state="not_setup" href="/config/integrations" hidden>Open Devices &amp; services</a>
@@ -2539,7 +2554,7 @@
         </div>
       </div>
       <section class="sheet coverage" id="radio-telemetry" aria-labelledby="radio-title" hidden>
-        <h2 id="radio-title" tabindex="-1">Radio readings</h2><p class="muted subtle">The reported channel shows where the radio operates. It doesn’t measure power across the band.</p>
+        <div class="source-heading"><h2 id="radio-title" tabindex="-1">Radio readings</h2></div><p class="muted subtle">The reported channel shows where the radio operates. It doesn’t measure power across the band.</p>
         <div class="scroller" id="radio-table" role="region" tabindex="0" aria-label="Radio readings by source">
           <table role="table" aria-labelledby="radio-title"><thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader" id="radio-source">Source</th>
@@ -2565,7 +2580,7 @@
         </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
-        <h2 id="mesh-title" tabindex="-1">Mesh availability</h2>
+        <div class="source-heading"><h2 id="mesh-title" tabindex="-1">Mesh availability</h2></div>
         <p class="muted subtle">Select a mark or move the slider to compare the same check across networks.</p>
         <div class="mesh-legend muted subtle">
           <span><i data-state="reported" aria-hidden="true"></i>Reported or loaded</span>
@@ -2581,7 +2596,7 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <h2 id="coverage-title" tabindex="-1">Receiver reports</h2>
+        <div class="source-heading"><h2 id="coverage-title" tabindex="-1">Receiver reports</h2></div>
         <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
           <h3 id="scanner-review-title"></h3>
           <p class="muted subtle" id="scanner-review-time"></p>
@@ -6058,7 +6073,127 @@
     }
   }
 
+  // One return per report. Keep the actual caller, never a row number that
+  // could point to a different radio after a refresh.
+  class SourceNavigation {
+    #reports = new Map();
+
+    constructor(root, showOverview, onJump) {
+      this.showOverview = showOverview;
+      this.toggle = root.getElementById('source-nav-toggle');
+      this.sections = root.getElementById('source-sections');
+      this.fallback = root.getElementById('go-sources');
+      this.bands = root.getElementById('overview-wifi-bars');
+      const page = root.getElementById('page-sources');
+      this.toggle.addEventListener('click', () => this.#expand(this.sections.hidden));
+      page.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        if (!this.sections.hidden && event.target.closest('#source-nav')) {
+          this.#expand(false);
+          this.toggle.focus();
+        } else {
+          // Leave Escape to search, comparison and other controls inside a report.
+          const report = this.#report(event.target);
+          if (!report?.origin || (event.target !== report.heading && event.target !== report.back)) return;
+          this.#return(report);
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      for (const heading of page.querySelectorAll('.source-heading > :is(h2,h3)')) {
+        const shortcut = element('button', '');
+        shortcut.type = 'button';
+        shortcut.setAttribute('aria-controls', heading.id);
+        const back = element('button', '');
+        back.type = 'button';
+        back.className = 'source-back';
+        back.hidden = true;
+        const report = { heading, shortcut, back };
+        this.#reports.set(heading.id, report);
+        shortcut.addEventListener('click', () => {
+          if (shortcut.closest('[hidden]') || heading.closest('[hidden]')) return;
+          this.#expand(false);
+          onJump(heading.id);
+          this.remember(heading, shortcut);
+          heading.focus({ preventScroll: true });
+          heading.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+        });
+        back.addEventListener('click', () => this.#return(report));
+        this.sections.append(shortcut);
+        heading.after(back);
+      }
+    }
+
+    #report(node) {
+      return this.#reports.get(node.closest('section[aria-labelledby]')?.getAttribute('aria-labelledby'));
+    }
+
+    #expand(open) {
+      if (!open && this.sections.hidden) return;
+      this.sections.hidden = !open;
+      this.toggle.setAttribute('aria-expanded', String(open));
+      for (const { heading, shortcut } of this.#reports.values()) {
+        const visible = open && !heading.closest('[hidden]');
+        shortcut.hidden = !visible;
+        const label = visible ? heading.textContent : '';
+        if (shortcut.textContent !== label) shortcut.textContent = label;
+      }
+    }
+
+    remember(target, origin) {
+      const report = this.#report(target);
+      if (!report || !origin) return;
+      const menu = origin === report.shortcut;
+      const from = this.#report(origin);
+      if (from === report) return;
+      const label = menu ? 'Sections' : from?.heading.id === 'ble-title' ? 'Bluetooth'
+        : from ? from.heading.textContent : 'Overview';
+      report.origin = origin;
+      report.source = origin.dataset.interface ?? origin.dataset.observer;
+      report.back.textContent = label;
+      report.back.toggleAttribute('data-menu', menu);
+      report.back.setAttribute('aria-label', 'Back to ' + (menu ? 'sections' : label));
+      report.back.hidden = false;
+    }
+
+    forget(id) {
+      const report = this.#reports.get(id);
+      if (!report?.origin) return;
+      report.origin = report.source = undefined;
+      report.back.hidden = true;
+      report.back.removeAttribute('data-menu');
+      report.back.textContent = '';
+      report.back.removeAttribute('aria-label');
+    }
+
+    #return(report) {
+      const { origin, shortcut, source } = report;
+      if (!origin || report.back.closest('[hidden]')) return;
+      this.forget(report.heading.id);
+      const from = this.#report(origin);
+      if (origin === shortcut) this.#expand(true);
+      else if (!from) this.showOverview();
+      // Overview rebuilds its band buttons on each poll. A replaced adapter
+      // or a missing band must not transfer focus to a different measurement.
+      const current = origin.dataset.band ? matchingBandButton(this.bands, origin) : origin;
+      const usable = current?.isConnected && !current.disabled && !current.closest('[hidden], details:not([open])') &&
+        (current.dataset.interface ?? current.dataset.observer) === source;
+      const fallback = from ? from.heading : origin === shortcut ? this.toggle : this.fallback;
+      const target = usable ? current : fallback;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    }
+
+    refresh(online) {
+      if (!this.sections.hidden) this.#expand(online);
+      for (const report of this.#reports.values()) {
+        if (report.origin && (!online || report.heading.closest('[hidden]'))) this.forget(report.heading.id);
+      }
+    }
+  }
+
   class SpectrumPanel extends HTMLElement {
+    #sourceNav;
     #hass;
     #pathCounts = new Map();
     #pathScannerGroup;
@@ -6127,30 +6262,10 @@
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
-      const toggle = this.$('source-nav-toggle');
-      const sections = this.$('source-sections');
-      toggle.addEventListener('click', () => this.#sourceSections(sections.hidden));
-      this.$('source-nav').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || sections.hidden) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.#sourceSections(false);
-        toggle.focus();
+      this.#sourceNav = new SourceNavigation(this.shadowRoot, () => this.#showPage('overview'), id => {
+        if (id === 'radio-title') this.#clearRadioOrigin();
+        if (id === 'coverage-title') this.#clearSignalRow();
       });
-      for (const id of ['wifi-title', 'wifi-link-title', 'wifi-hardware-title', 'ble-title',
-                        'radio-title', 'mesh-title', 'coverage-title']) {
-        const heading = this.$(id);
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.setAttribute('aria-controls', id);
-        button.addEventListener('click', () => {
-          if (button.closest('[hidden]') || heading.closest('[hidden]')) return;
-          this.#sourceSections(false);
-          heading.focus({ preventScroll: true });
-          heading.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-        });
-        sections.append(button);
-      }
       const workspaces = this.$('workspaces');
       this.$('view-scroll').addEventListener('scroll', () => this.#updateArrows());
       this.$('views-back').addEventListener('click', () => this.#scrollTabs(-1));
@@ -6181,7 +6296,7 @@
         const row = Array.from(this.$('radio-rows').children).find(item =>
           item.hasAttribute('data-current-radio') && item.dataset.key === button.dataset.radioKey);
         if (!row) return;
-        this.#showPage('sources');
+        if (this.$('page-sources').hidden) this.#showPage('sources');
         this.#rememberRadioOrigin(event.currentTarget.id, button.dataset.radioKey);
         row.setAttribute('aria-current', 'true');
         row.focus({ preventScroll: true });
@@ -6200,7 +6315,7 @@
         const button = event.target.closest('button[data-sensor]');
         if (!button || button.closest('[hidden]')) return;
         const row = this.#signalRow(button.dataset.sensor);
-        if (row) this.#inspectSource('paths-table', 'sensor-readings', row);
+        if (row) this.#inspectSource('paths-table', button, row);
       });
       this.$('coverage-rows').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
@@ -6227,40 +6342,26 @@
       });
       this.$('wifi-count-rows').addEventListener('click', event => {
         const button = event.target.closest('button');
-        if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value);
+        if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value, button);
       });
-      this.$('ble-count-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('ble-title');
-      });
-      this.$('ble-tx-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('scanner-tx');
-      });
-      this.$('ble-group-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('scanner-group');
-      });
-      this.$('ble-reported-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('scanner-activity');
-      });
-      this.$('ble-slots-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('scanner-slots');
-      });
-      for (const mode of ['active', 'passive']) {
-        this.$('ble-' + mode).addEventListener('click', event => {
-          if (!event.currentTarget.hidden) this.#inspectSource('scanner-' + mode);
+      for (const [id, target] of [
+        ['ble-count-link', 'ble-title'], ['ble-tx-link', 'scanner-tx'], ['ble-group-link', 'scanner-group'],
+        ['ble-reported-link', 'scanner-activity'], ['ble-slots-link', 'scanner-slots'],
+        ['ble-active', 'scanner-active'], ['ble-passive', 'scanner-passive'], ['ble-activity-link', 'scanner-stopped'],
+        ['mesh-history-link', 'mesh-cursor'], ['mesh-entry-link', 'mesh-entry'],
+        ['mesh-unavailable-link', 'mesh-unavailable'], ['mesh-limit-link', 'mesh-limit'],
+        ['wifi-detail-link', 'wifi-link-detail'],
+      ]) {
+        this.$(id).addEventListener('click', ({ currentTarget }) => {
+          if (!currentTarget.closest('[hidden]')) this.#inspectSource(target, currentTarget);
         });
       }
-      this.$('ble-activity-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
-      });
       for (const id of ['wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-queue-link', 'wifi-stale-link']) {
-        this.$(id).addEventListener('click', event => {
-          const key = event.currentTarget.dataset.observer;
-          if (key) this.#inspectWifi(key);
+        this.$(id).addEventListener('click', ({ currentTarget }) => {
+          const key = currentTarget.dataset.observer;
+          if (key) this.#inspectWifi(key, currentTarget);
         });
       }
-      this.$('mesh-history-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('mesh-cursor');
-      });
       const channelFilter = this.$('channel-filter');
       channelFilter.addEventListener('input', () => this.#filterChannels(true));
       const clearChannels = () => {
@@ -6331,16 +6432,10 @@
         this.#clearPathFilter();
         filter.focus();
       });
-      this.$('mesh-entry-link').addEventListener('click', () => this.#inspectSource('mesh-entry'));
-      this.$('mesh-unavailable-link').addEventListener('click', () => this.#inspectSource('mesh-unavailable'));
-      this.$('mesh-limit-link').addEventListener('click', () => this.#inspectSource('mesh-limit'));
-      this.$('wifi-detail-link').addEventListener('click', event => {
-        if (!event.currentTarget.hidden) this.#inspectSource('wifi-link-detail');
-      });
       this.$('go-sources').addEventListener('click', () => {
         const action = this.$('go-sources');
-        if (action.dataset.observer) this.#inspectWifi(action.dataset.observer);
-        else this.#inspectSource(action.dataset.target);
+        if (action.dataset.observer) this.#inspectWifi(action.dataset.observer, action);
+        else this.#inspectSource(action.dataset.target, action);
       });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
       this.$('events-next').addEventListener('click', ({ currentTarget }) => {
@@ -6443,7 +6538,7 @@
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = button.dataset.band;
         this.#wifiBands(this.#data.wifi_hardware);
-        this.#inspectSource('wifi-hardware-title');
+        this.#inspectSource('wifi-hardware-title', button);
       });
       this.$('wifi-band-other').addEventListener('click', ({ currentTarget }) => {
         if (currentTarget.hidden || !this.#bandChoice || !this.#data?.wifi_hardware) return;
@@ -6458,7 +6553,7 @@
         this.#wifiBand = this.#removedPhy = '';
         this.#wifiPhy = currentTarget.dataset.phy;
         this.#wifiBands(this.#data.wifi_hardware);
-        this.#inspectSource('wifi-hardware-title');
+        this.#inspectSource('wifi-hardware-title', currentTarget);
       });
       this.$('wifi-interface-list').addEventListener('click', event => {
         const button = event.target.closest('button[data-observer]');
@@ -6630,22 +6725,8 @@
       this.#linkPair = undefined;
       this.#wifiLinks(stationModel(this.#data));
     }
-    #sourceSections(open) {
-      const sections = this.$('source-sections');
-      if (!open && sections.hidden) return;
-      sections.hidden = !open;
-      this.$('source-nav-toggle').setAttribute('aria-expanded', String(open));
-      for (const button of sections.children) {
-        const heading = this.$(button.getAttribute('aria-controls'));
-        const visible = open && !heading.closest('[hidden]');
-        button.hidden = !visible;
-        const label = visible ? heading.textContent : '';
-        if (button.textContent !== label) button.textContent = label;
-      }
-    }
-
     #showPage(name, focus = false) {
-      this.#sourceSections(false);
+      this.#sourceNav.refresh(false);
       this.#closeScannerReview();
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
@@ -6817,7 +6898,7 @@
       }
       this.#closeScannerReview();
       if (this.#heldLink || this.$('wifi-pair-hold').checked) this.#closeLinkComparison();
-      this.#sourceSections(false);
+      this.#sourceNav.refresh(false);
       readings.hidden = true;
       this.#summaryStatus = undefined;
       this.#watch();
@@ -7076,7 +7157,7 @@
       this.#bluetoothStats(data.ble);
       this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {});
       this.#rises(data, online, sources);
-      if (!this.$('source-sections').hidden) this.#sourceSections(online);
+      this.#sourceNav.refresh(online);
       this.#draw();
       const current = this.shadowRoot.activeElement;
       if ((streamFocus || interfaceFocus) && (!current || current === focused) && online) {
@@ -7111,7 +7192,7 @@
     }
 
     #readingFocusTarget(focused) {
-      if (this.$('source-sections').contains(focused)) return this.$('source-nav-toggle');
+      if (this.$('source-sections').contains(focused) || focused.classList.contains('source-back')) return this.$('source-nav-toggle');
       if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
       if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
@@ -7296,13 +7377,13 @@
           if (key === 'power') {
             this.#inspectPower(source.id);
           } else if (source === model.linkSignal) {
-            this.#inspectSource('wifi-link-table');
+            this.#inspectSource('wifi-link-table', button);
           } else if (scannerSignal(source)) {
-            this.#inspectSource('scanner-signal');
+            this.#inspectSource('scanner-signal', button);
           } else if (currentSignal(source)) {
-            this.#inspectSource('paths-table');
+            this.#inspectSource('paths-table', button);
           } else {
-            this.#inspectWifi(source.key);
+            this.#inspectWifi(source.key, button);
           }
         };
       }
@@ -7366,13 +7447,15 @@
       return target;
     }
 
-    #inspectWifi(key) {
+    #inspectWifi(key, origin) {
       this.#wifiSelection = key;
       this.#wifi();
-      this.#inspectSource('wifi-title');
+      this.#inspectSource('wifi-title', origin);
     }
 
     #rememberRadioOrigin(id, key) {
+      this.#clearRadioOrigin();
+      this.#sourceNav.forget('radio-title');
       this.#radioOrigin = { id, key };
       this.#text('radio-back', id === 'coverage-rows'
         ? (this.$('path-clear').hidden ? 'Back to receiver reports' : 'Back to results')
@@ -7438,8 +7521,8 @@
       target.scrollIntoView?.({ block: 'center' });
     }
 
-    #inspectSource(id, origin = 'go-sources', signalRow) {
-      this.#showPage('sources');
+    #inspectSource(id, origin, signalRow) {
+      if (this.$('page-sources').hidden) this.#showPage('sources');
       if (this.#linkChoice && (id === 'wifi-link-table' || id === 'wifi-link-detail')) {
         const station = stationModel(this.#data);
         const link = id === 'wifi-link-table' ? station.signal : station.detail;
@@ -7451,10 +7534,15 @@
         }
       }
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
-      if (id === 'radio-table') this.#rememberRadioOrigin(origin);
+      if (id === 'radio-table') this.#rememberRadioOrigin(origin.id);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
       const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner ? 'paths-table' : id);
+      if (target.id === 'paths-table') {
+        this.#closeScannerReview();
+        this.#clearSignalRow();
+      }
+      if (!signalRow && id !== 'radio-table') this.#sourceNav.remember(target, origin);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-active' ? preferredReport(target, '[data-scan-mode="active"]')
@@ -8305,7 +8393,7 @@
           button = element('button', '');
           button.type = 'button';
           button.dataset.observer = adapter.key;
-          button.onclick = () => this.#inspectWifi(button.dataset.observer);
+          button.onclick = () => this.#inspectWifi(button.dataset.observer, button);
         }
         const name = element('span', '');
         if (!sharedSource && adapter.name) name.append(adapter.sourceId + ' / ');
@@ -8505,9 +8593,7 @@
       const restore = list.contains(focused);
       list.replaceChildren(...marks);
       if (restore) {
-        const match = Array.from(list.querySelectorAll('button')).find(button =>
-          button.dataset.radio === focused.dataset.radio && button.dataset.band === focused.dataset.band);
-        (match ?? this.$('go-sources')).focus({ preventScroll: true });
+        (matchingBandButton(list, focused) ?? this.$('go-sources')).focus({ preventScroll: true });
       }
     }
 
@@ -9022,7 +9108,7 @@
         const button = status.querySelector('button') ?? document.createElement('button');
         if (!button.parentNode) {
           button.type = 'button';
-          button.onclick = () => this.#inspectSource('radio-table', 'overview-radio');
+          button.onclick = () => this.#inspectSource('radio-table', this.$('overview-radio'));
           status.replaceChildren(button);
         }
         button.textContent = 'View ' + this.#fmt.num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');

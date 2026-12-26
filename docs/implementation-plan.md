@@ -1346,6 +1346,14 @@ its shortcut has focus, focus returns to the button. Tests cover a held
 link, access changes and keyboard navigation at 320 px with enlarged text.
 The shortcuts reuse the open page without a new Home Assistant request.
 
+**Returning from a report.** [Report navigation](../DESIGN.md#report-navigation)
+restores focus to a section shortcut, the originating Overview control or
+the link to a related Bluetooth or Wi-Fi report. Moving within Radio
+sources keeps a held link even when following scanner details. The
+[panel tests](../tests/panel.test.mjs) cover source replacement and
+disappearance. The [browser checks](../tests/sidebar_browser.py) cover
+keyboard return at 320 px and button placement across the width matrix.
+
 **Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
 when a link is the main action and no chart or other report fills Overview.
 Use the same validated rows as Radio sources. Prefer signal, then a link

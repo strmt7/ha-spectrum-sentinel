@@ -5184,6 +5184,19 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   assert.equal(get('wifi-band-filter').value, JSON.stringify(['Band 9', 1300125]));
   assert.match(get('wifi-band-summary').textContent, /0–1 frequency$/);
   assert.equal(get('wifi-hardware-rows').children.length, 2);
+  const back = get('wifi-hardware-title').nextElementSibling;
+  hardware.bands = [a, b, c];
+  await timers.advance(1);
+  back.click();
+  assert.equal(root.activeElement, buttons()[1]);
+  buttons()[1].click();
+  hardware.bands = [a, c];
+  await timers.advance(1);
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  hardware.bands = [c, a, b];
+  await timers.advance(1);
+  buttons()[2].click();
   get('tab-overview').click();
   buttons()[2].focus();
   hardware.bands = [a, c];
@@ -5401,6 +5414,12 @@ test('same-name Wi-Fi replacements release both shortcuts even with no channels'
   await timers.advance(1);
   assert.equal(root.activeElement,get('wifi-title'));
   assert.ok(!jump.hidden);
+  jump.click();
+  assert.equal(root.activeElement, get('wifi-hardware-title'));
+  iface.interface_revision = 10;
+  await timers.advance(1);
+  get('wifi-hardware-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('wifi-title'));
   delete iface.interface_revision;
   await timers.advance(1);
   list.firstElementChild.focus();
@@ -7698,7 +7717,12 @@ test('return to radio search restores a visible match or falls back to the origi
   const search = get('path-filter');
   const first = () => get('coverage-rows').querySelector('button');
   get('tab-sources').click();
+  get('source-nav-toggle').click();
+  get('source-sections').querySelector('[aria-controls="radio-title"]').click();
+  const sectionBack = get('radio-title').nextElementSibling;
+  assert.ok(!sectionBack.hidden);
   first().click();
+  assert.ok(sectionBack.hidden);
   assert.equal(back.textContent, 'Back to receiver reports');
   back.click();
   assert.equal(root.activeElement, first());
@@ -11936,6 +11960,107 @@ test('radio section shortcuts follow visible reports and preserve keyboard focus
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   assert.ok(list.hidden && !list.textContent);
   assert.equal(requests.length, 3);
+});
+
+test('returning to Radio sources restores the chosen shortcut and leaves nested controls alone', async t => {
+  const timers = controlTimers(t);
+  const data = { ...empty, wifi_link: { state: 'checked', checked_at: empty.at,
+    links: [{ id: 'radio-1', state: 'reported', signal_dbm: -55 }] } };
+  const { root, requests, setViewer } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const escape = (node, options) => node.dispatchEvent(new dom.window.KeyboardEvent('keydown',
+    { key: 'Escape', bubbles: true, cancelable: true, ...options }));
+  await tick();
+  const toggle = get('source-nav-toggle'), list = get('source-sections');
+  const shortcut = list.querySelector('[aria-controls="wifi-link-title"]');
+  const heading = get('wifi-link-title'), back = heading.nextElementSibling;
+  assert.ok(back.hidden);
+  toggle.click();
+  shortcut.click();
+  assert.equal(back.getAttribute('aria-label'), 'Back to sections');
+  assert.equal(root.activeElement, heading);
+  assert.ok(escape(heading, { isComposing: true }));
+  assert.ok(escape(get('wifi-link-select')));
+  assert.ok(list.hidden);
+  assert.equal(escape(heading), false);
+  assert.ok(!list.hidden && back.hidden);
+  assert.equal(root.activeElement, shortcut);
+  shortcut.click();
+  back.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, back);
+  back.click();
+  assert.equal(root.activeElement, shortcut);
+  shortcut.click();
+  back.focus();
+  delete data.wifi_link;
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle);
+  assert.ok(back.hidden);
+  toggle.click();
+  list.firstElementChild.click();
+  const wifiBack = get('wifi-title').nextElementSibling;
+  assert.equal(wifiBack.textContent, 'Sections');
+  setViewer({ id: 'limited', is_admin: false });
+  assert.ok(wifiBack.hidden && !wifiBack.textContent && !wifiBack.hasAttribute('aria-label'));
+  assert.equal(requests.length, 3);
+});
+
+test('returning from a report resolves the original Overview action or a visible fallback', async t => {
+  const timers = controlTimers(t);
+  const data = { ...live, ble: { state: 'fresh', count: 2, scanners: 1 } };
+  const { root, requests } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const count = get('ble-count-link'), title = get('ble-title'), back = title.nextElementSibling;
+  count.click();
+  assert.equal(root.activeElement, title);
+  assert.equal(back.textContent, 'Overview');
+  back.click();
+  assert.equal(root.activeElement, count);
+  assert.ok(get('page-sources').hidden && back.hidden);
+  count.click();
+  data.ble = empty.ble;
+  await timers.advance(1);
+  assert.ok(count.hidden);
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  get('go-sources').click();
+  const wifi = get('wifi-title');
+  assert.equal(root.activeElement, wifi);
+  wifi.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(root.activeElement, get('go-sources'));
+  get('tab-sources').click();
+  assert.ok(wifi.nextElementSibling.hidden);
+  assert.equal(requests.length, 2);
+});
+
+test('following a scanner report keeps a held link and returns through Bluetooth to the menu', async t => {
+  const links = [1, 2, 3, 4].map(n => ({ id: 'radio-' + n, state: 'reported', signal_dbm: -50 - n }));
+  const scanner = { kind: 'ble_scanner', scope: 'ha', basis: 'check', source: 'BLE scanner 1',
+    state: 'no_selected', scan_state: 'scanning', mode: 'active' };
+  const data = { ...empty, ble: { state: 'fresh', count: 0, scanners: 1 }, receiver_paths: pathView(scanner),
+    wifi_link: { state: 'checked', interface_total: 6, checked_at: empty.at, links } };
+  const { root, requests } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('wifi-pair-toggle').click();
+  get('wifi-pair-hold').click();
+  get('source-nav-toggle').click();
+  const shortcut = get('source-sections').querySelector('[aria-controls="ble-title"]');
+  shortcut.click();
+  const active = get('ble-active');
+  active.click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.ok(get('wifi-pair-hold').checked);
+  const back = get('coverage-title').nextElementSibling;
+  assert.equal(back.textContent, 'Bluetooth');
+  back.click();
+  assert.equal(root.activeElement, active);
+  get('ble-title').nextElementSibling.click();
+  assert.equal(root.activeElement, shortcut);
+  assert.ok(get('wifi-pair-hold').checked);
+  assert.equal(requests.length, 1);
 });
 
 test('jumping to another radio report preserves a held link without a new request', async t => {

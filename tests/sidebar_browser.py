@@ -3037,6 +3037,20 @@ async function measure() {
       if (width <= 760 ? b.top < a.bottom : width >= 1080 && Math.abs(a.top - b.top) > 1)
         issue('columns failed to reflow');
     }
+    if (tab === 'sources') {
+      const list = get('source-sections');
+      for (const shortcut of list.querySelectorAll('button:not([hidden])')) {
+        const heading = get(shortcut.getAttribute('aria-controls'));
+        shortcut.click();
+        const back = heading.nextElementSibling;
+        const box = bounds(back), title = bounds(heading);
+        if (root.activeElement !== heading || box.height < 44 || box.left < host.left ||
+            box.right > host.right || back.scrollWidth > back.clientWidth + 1 ||
+            (box.left < title.right && box.top < title.bottom)) issue('return overlaps ' + heading.id);
+        back.click();
+        if (list.hidden || root.activeElement !== shortcut) issue('return missed ' + heading.id);
+      }
+    }
     const text = size(get('signal-detail'));
     if (text < size(html) * .75 || text >= size(panel) || size(panel) < size(html) * .875)
       issue('description scale ' + text);
@@ -3167,6 +3181,51 @@ def check_source_navigation(root, session, post, output):
         const heading = get('ble-title'), box = heading.getBoundingClientRect();
         return list.hidden && root.activeElement === heading && box.top >= 24 && box.bottom <= innerHeight;
     """)
+    press_key(post, "\ue004")
+    check("""
+        const back = root.activeElement, title = get('ble-title').getBoundingClientRect();
+        const box = back.getBoundingClientRect();
+        return back === get('ble-title').nextElementSibling && back.textContent === 'Sections' &&
+          box.top >= 24 && box.bottom <= innerHeight && box.height >= 44 &&
+          (box.left >= title.right || box.top >= title.bottom);
+    """)
+    save_capture(
+        output / "bluetooth-return-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    check("""
+        const item = root.activeElement, box = item.getBoundingClientRect();
+        return !list.hidden && item.parentElement === list &&
+          item.getAttribute('aria-controls') === 'ble-title' &&
+          box.top >= 24 && box.bottom <= innerHeight;
+    """)
+    save_capture(
+        output / "sections-restored-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    press_key(post, "\ue00c")
+    check("""
+        return !list.hidden && root.activeElement.getAttribute('aria-controls') === 'ble-title';
+    """)
+    check("""
+        get('tab-overview').click();
+        get('ble-count-link').focus();
+        return root.activeElement === get('ble-count-link');
+    """)
+    press_key(post, "\ue007")
+    check("""
+        return root.activeElement === get('ble-title') &&
+          get('ble-title').nextElementSibling.textContent === 'Overview';
+    """)
+    press_key(post, "\ue00c")
+    check("""
+        const box = get('ble-count-link').getBoundingClientRect();
+        return root.activeElement === get('ble-count-link') && !get('page-overview').hidden &&
+          box.top >= 24 && box.bottom <= innerHeight;
+    """)
+    save_capture(
+        output / "overview-restored-phone.png", screenshot(root, session, 320, 1080)
+    )
     post(
         "/execute/sync",
         {

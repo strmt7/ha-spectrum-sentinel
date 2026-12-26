@@ -27,10 +27,22 @@ workspaces at default and enlarged text sizes. The synthetic host
 deliberately sets different browser and Home Assistant color preferences.
 See the [source records](docs/evidence/dark-panel/receipts.json).
 
-**Jump to section** lists the visible reports on Radio sources. Keep it
-in the page flow so that enlarged text never covers the report. Enter
-moves focus to the heading. Escape returns to the button. Preserve the
-current filters and any held link while moving through the page.
+## Report navigation
+
+**Jump to section** lists visible reports on Radio sources. Enter moves
+focus to the selected heading. Press Escape in the list to close it.
+At a report heading, use **Sections** or Escape to reopen the list
+at the original shortcut. A report opened from Overview has an **Overview**
+button instead. Keep the return action in the page flow so it can wrap
+at large text sizes without [covering a focused control](https://www.w3.org/WAI/WCAG22/Techniques/failures/F110).
+
+Keep each report's return destination independent. For instance, a user
+can follow a scanner report back to Bluetooth and then return to the
+section list. Search, filters and comparisons retain their own Escape
+behavior. If an adapter changes while a report is open, return to a
+visible heading or the main action on Overview. See the guidance on
+[in-page navigation](https://designsystem.digital.gov/components/in-page-navigation/)
+and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
 
 ## Workspaces
 
