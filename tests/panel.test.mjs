@@ -13657,6 +13657,109 @@ test('Wi-Fi link picker cancels replaced choices and shortcuts even within a par
   assert.match(rows.textContent,/7 retries/);
 });
 
+test('Wi-Fi traffic IDs appear on demand, separate non-QoS and never replace packet totals', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1', state:'reported', tid_stats:[
+    {tid:16, retries:5, failed:0}, {tid:0, rx_msdu:0, tx_msdu:Number.MAX_SAFE_INTEGER}]};
+  const data = {...empty, wifi_link:{state:'checked', checked_at:empty.at, links:[local]}};
+  const {root, requests, setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('link-preview').textContent, /Traffic groups.*2/);
+  assert.match(get('signal-detail').textContent, /Traffic by ID/);
+  get('go-sources').click();
+  await tick();
+  const details = get('wifi-tids'), rows = get('tid-rows');
+  const before = requests.length;
+  assert.ok(!details.hidden && !details.open && !rows.childElementCount);
+  assert.equal(get('wifi-link-rows').rows[0].cells[2].textContent, '2 traffic groups');
+  details.open = true;
+  details.dispatchEvent(new dom.window.Event('toggle'));
+  assert.equal(requests.length, before);
+  assert.ok(get('tid-control').hidden && !get('tid-table').hidden);
+  assert.match(get('tid-stamp').textContent, /radio-1 · Home Assistant · Checked /);
+  assert.deepEqual([...rows.rows].map(tr => [...tr.cells].map(td => td.textContent)), [
+    ['ID 0','0','9,007,199,254,740,991','—','—'], ['Non-QoS','—','—','5','0']]);
+  assert.equal(rows.rows[0].cells[0].scope, 'row');
+  assert.equal(rows.rows[0].cells[3].getAttribute('aria-label'), 'Not reported');
+  assert.equal(rows.rows[1].cells[4].dataset.label, 'Failed');
+  const first = rows.firstChild;
+  await timers.advance(1);
+  assert.equal(rows.firstChild, first);
+  local.tid_stats = Array.from({length:17}, (_,tid) => ({tid,rx_msdu:tid}));
+  await timers.advance(1);
+  assert.equal(rows.rows.length, 17);
+  details.open = false;
+  details.dispatchEvent(new dom.window.Event('toggle'));
+  await timers.advance(1);
+  assert.equal(rows.childElementCount, 0);
+  details.open = true;
+  details.dispatchEvent(new dom.window.Event('toggle'));
+  setViewer({id:'another-viewer',is_admin:false});
+  assert.ok(!details.open && !rows.childElementCount && !get('tid-stamp').textContent);
+});
+
+test('Wi-Fi traffic IDs follow the link filter and close on replacement, rotation or expiry', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1', state:'reported', link_revision:4, tid_stats:[{tid:0,failed:9}]};
+  const remote = {...local, tid_stats:[{tid:0,failed:12}]};
+  const relay = {id:'loft',state:'no_interface',interfaces:[],measured_at:empty.at-5,
+    station:{state:'checked',links:[remote]}};
+  const data = {...empty,wifi_sources:[relay],wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const details = get('wifi-tids'), table = get('tid-table'), select = get('tid-select');
+  function open() {
+    details.open = true;
+    details.dispatchEvent(new dom.window.Event('toggle'));
+  }
+  function choose(node, value) {
+    node.value = value;
+    node.dispatchEvent(new dom.window.Event('change'));
+  }
+  open();
+  assert.deepEqual([...select.options].map(item => item.value), ['', '/radio-1/4', 'loft/radio-1/4']);
+  assert.ok(table.hidden);
+  choose(select, 'loft/radio-1/4');
+  assert.match(get('tid-stamp').textContent, /radio-1 · Relay loft · Check started/);
+  assert.equal(get('tid-rows').rows[0].cells[4].textContent, '12');
+  table.focus();
+  remote.link_revision = 5;
+  await timers.advance(1);
+  assert.ok(!details.open && table.hidden && !select.options.length && !get('tid-rows').childElementCount);
+  assert.equal(root.activeElement, get('wifi-link-table'));
+  choose(get('wifi-link-select'), 'loft/radio-1/5');
+  open();
+  assert.ok(get('tid-control').hidden);
+  assert.equal(get('tid-rows').rows[0].cells[4].textContent, '12');
+  relay.station = {state:'checked',interface_total:6,links:[2,3,4,5].map(i=>({...remote,id:'radio-'+i,link_revision:i+10}))};
+  await timers.advance(1);
+  assert.ok(details.hidden && !details.open && !get('tid-stamp').textContent);
+  choose(get('wifi-link-select'), '/radio-1/4');
+  open();
+  assert.equal(get('tid-rows').rows[0].cells[4].textContent, '9');
+  data.wifi_link = {state:'stale',links:[local]};
+  await timers.advance(1);
+  assert.ok(details.hidden && !details.open && !get('tid-rows').childElementCount);
+});
+
+test('Wi-Fi traffic IDs reject malformed groups and preserve signal', async t => {
+  const timers = controlTimers(t);
+  const row = {id:'radio-2',state:'reported',signal_dbm:-53};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[row]}};
+  const {root} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const group = {tid:0,tx_msdu:1};
+  for (const bad of [null, {}, [], [null], [group, group], [group, {tid:1}], [{tid:17,rx_msdu:0}],
+    [{...group,unknown:0}], [{...group,failed:-1}], [{...group,rx_msdu:2**53}], [{...group,retries:true}]]) {
+    row.tid_stats = bad;
+    await timers.advance(1);
+    assert.ok(root.getElementById('wifi-tids').hidden);
+    assert.match(root.getElementById('wifi-link-rows').textContent, /-53 dBm/);
+  }
+});
+
 test('Wi-Fi link picker waits through rotation and never switches to a reused alias after removal', async t => {
   const timers = controlTimers(t);
   const links = numbers => numbers.map(i => ({id:'radio-'+i,state:'reported',signal_dbm:-40-i}));

@@ -118,6 +118,10 @@ STA_AIRTIME_WEIGHT = 40
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
 STA_BEACON_LOSS, STA_BEACON_RX = 18, 29
+STA_TID_STATS = 31
+NUM_TIDS = 16  # IEEE80211_NUM_TIDS is also the index for non-QoS data.
+TID_COUNTERS = {1: "rx_msdu", 2: "tx_msdu", 3: "retries", 4: "failed"}
+_MAX_TID_BYTES = 256  # Four padded u64s plus room for optional queue statistics.
 STA_RX_DURATION, STA_TX_DURATION = 32, 39
 STA_RX_DROP_MISC, STA_RX_MPDUS, STA_FCS_ERROR_COUNT = 28, 36, 37
 MAX_SAFE_COUNTER = (1 << 53) - 1  # Preserve exact counter values in JSON clients.
@@ -352,6 +356,16 @@ class StationModulation(NamedTuple):
     ru_tones: tuple[int, ...] | None = None
 
 
+class TidStats(NamedTuple):
+    """Cumulative MSDU counts as supplied by the station driver."""
+
+    tid: int
+    rx_msdu: int | None = None
+    tx_msdu: int | None = None
+    retries: int | None = None
+    failed: int | None = None
+
+
 class StationRate(NamedTuple):
     """Unicast transmission details, with a numeric rate when supplied."""
 
@@ -400,6 +414,7 @@ class StationLink:
     airtime_weight: int | None = None
     bss_flags: tuple[str, ...] = ()
     cached_ap: CachedApSignal | None = None
+    tid_stats: tuple[TidStats, ...] = ()
 
 
 def _align4(length):
@@ -2094,12 +2109,54 @@ def _bss_parameters(payload):
     return result
 
 
+def _tid_stats(payload):
+    """Decode the one-based nl80211 nests without retaining queue data."""
+    if len(payload) > (NUM_TIDS + 1) * (4 + _MAX_TID_BYTES):
+        return ()
+    rows = {}
+    seen = set()
+    try:
+        for slot, group in _attr_items(payload):
+            tid = slot - 1
+            if not 0 <= tid <= NUM_TIDS:
+                continue
+            if tid in seen:
+                rows.pop(tid, None)
+                continue
+            seen.add(tid)
+            if len(group) > _MAX_TID_BYTES:
+                continue
+            counts = {}
+            try:
+                for key, raw in _attr_items(group):
+                    if name := TID_COUNTERS.get(key):
+                        counts[name] = (
+                            None if name in counts else _decode_scalar(raw, _U64)
+                        )
+            except OSError:
+                continue
+            valid = {
+                name: value
+                for name, value in counts.items()
+                if value is not None and value <= MAX_SAFE_COUNTER
+            }
+            if valid:
+                rows[tid] = TidStats(tid, **valid)
+    except OSError:
+        return ()
+    return tuple(rows[tid] for tid in sorted(rows))
+
+
 def _station_optional(payload):
     """Decode optional station fields once, isolating duplicate and malformed values."""
     metrics = {}
     seen = set()
-    bss = None
+    bss = tids = None
     for key, raw in _attr_items(payload):
+        if key == STA_TID_STATS:
+            tids = None if key in seen else raw
+            seen.add(key)
+            continue
         if key == STA_BSS_PARAM:
             bss = None if key in seen else raw
             seen.add(key)
@@ -2122,6 +2179,8 @@ def _station_optional(payload):
             value = _decode_scalar(raw, layout)
             if value is not None and value <= MAX_SAFE_COUNTER:
                 metrics[name] = value
+    if tids and (rows := _tid_stats(tids)):
+        metrics["tid_stats"] = rows
     if bss:
         metrics.update(_bss_parameters(bss))
     # Zero means no estimate in mac80211 and is not a scheduling weight.

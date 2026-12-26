@@ -451,6 +451,11 @@
       data.wifi_link = null;
       data.wifi_sources[0].station.links = [{
         id:'radio-3', state:'reported', expected_kbps:52123,
+        ...(scenario.tids ? {tid_stats:[
+          {tid:0,rx_msdu:1205,tx_msdu:530,retries:17,failed:0},
+          {tid:6,rx_msdu:Number.MAX_SAFE_INTEGER,tx_msdu:12,retries:0},
+          {tid:16,rx_msdu:0,tx_msdu:48,failed:2},
+        ]} : {}),
         traffic:{rx_bytes:2**40,rx_delta_bytes:1250000,tx_bytes:4000,tx_delta_bytes:0,window_s:20},
         packets:{rx_packets:1350,rx_delta_packets:1200,tx_packets:3,tx_delta_packets:1,window_s:20},
       }];

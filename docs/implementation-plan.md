@@ -1370,6 +1370,25 @@ matching radio alias. Panel tests cover missing signal, stale rows, invalid
 intervals, zeroes, power alert priority and focus when a shortcut disappears.
 No new collection or snapshot fields are required.
 
+**Traffic by ID.** [mac80211 station lookups](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/cfg.c#L1036-L1049)
+can include [per-ID counters](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/sta_info.c#L2882-L2920).
+The [link panel](local-wifi-links.md#traffic-by-id) reads them from the
+existing check. Keep each source separate. Preserve missing fields, real
+zeroes and the non-QoS group. The optional relay map leaves the legacy
+station row intact. No per-ID deltas, traffic classification or scan.
+Use [row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/)
+and [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) at
+narrow widths. Render only the selected link while expanded.
+
+[Station fixtures](../tests/test_wifi_station.py) cover old and new
+nesting, malformed fields, all 17 slots and unchanged request count.
+[Relay tests](../tests/test_relay_station.py) cover admission, size and
+expiry. [Panel tests](../tests/panel.test.mjs) cover source changes,
+rotation and access loss. [Browser checks](../tests/sidebar_browser.py)
+open the disclosure by keyboard at 320 and 1,360 px. In UX-1 ask which
+group has no failures and which has no failure reading. Synthetic
+reports don’t qualify a driver or replace the observed session.
+
 **Channel and link checks can disagree.** The Linux driver reports
 [nearby access points](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#scanning-and-bss-list-handling)
 and [station information](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#c.station_info)

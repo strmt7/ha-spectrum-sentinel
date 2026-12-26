@@ -33,6 +33,64 @@ def report(*rows):
 
 
 class StationAdmission(unittest.TestCase):
+    def test_tid_stats_full_four_link_report_stays_bounded(self):
+        maximum = 2**53 - 1
+        counts = [
+            {
+                "tid": i,
+                "rx_msdu": maximum,
+                "tx_msdu": maximum,
+                "retries": maximum,
+                "failed": maximum,
+            }
+            for i in range(17)
+        ]
+        rows = [
+            {"id": f"radio-{i}", "state": "reported", "tid_stats": counts}
+            for i in range(1, 5)
+        ]
+        payload = wifi_cache._station_frame({"state": "checked", "links": rows})
+        wire = json.dumps({**FRAME, **payload}, separators=(",", ":"))
+        self.assertLess(len(wire), 10 * 1024)
+        feed = RemoteWifiFeed()
+        feed.accept(json.loads(wire), 100)
+        self.assertEqual(feed.summary(100)[0]["station"]["links"], rows)
+
+    def test_tid_stats_validate_before_admission_and_expire_with_link(self):
+        first = {"tid": 0, "rx_msdu": 0}
+        last = {"tid": 16, "failed": 2**53 - 1}
+        feed = RemoteWifiFeed()
+
+        def submit(rows, alias="radio-2"):
+            feed.accept({**report(ROW), "station_tid_stats": {alias: rows}}, 100)
+
+        with self.assertRaises(ValueError):
+            submit([first], "radio-3")
+        for bad in (
+            None,
+            {},
+            [],
+            [1],
+            [{}],
+            [{"tid": 1}],
+            [{"rx_msdu": 0}],
+            [first, first],
+            [first] * 18,
+            [{**first, "peer": 0}],
+            *([{**first, "tid": x}] for x in (False, -1, 17, 0.0, "1", None, [])),
+            *([{**first, "failed": x}] for x in (False, -1, 2**53, 0.0, "1", None, [])),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                submit(bad)
+        submit([last, first])
+        last["failed"] = 0
+        [link] = feed.summary(100)[0]["station"]["links"]
+        self.assertEqual(link["tid_stats"], [first, {"tid": 16, "failed": 2**53 - 1}])
+        self.assertEqual(
+            feed.summary(100 + wifi_link.LINK_STALE_S)[0]["station"],
+            {"state": "stale", "links": []},
+        )
+
     def test_link_revisions_are_optional_unique_and_never_promote_empty_metrics(self):
         idle = {"id": "radio-3", "state": "no_metrics"}
         legacy = report(ROW, idle)

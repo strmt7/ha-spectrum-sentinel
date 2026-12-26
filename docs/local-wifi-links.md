@@ -8,7 +8,7 @@ each radio independently of the selected cache adapter.
 
 When several links appear, use **Show link** to follow one radio. Check
 the source name as well as the radio number. Choose **All links** to see
-the whole list again. This changes only the link table and its guide.
+the whole list again. This filters the table, traffic groups and guide.
 The channel view, Overview and background checks keep working as before.
 
 Select **Compare two links** when two or more links report readings
@@ -219,6 +219,45 @@ and a shared `window_s` greater than 0 and below 40. Without deltas,
 include an `interval_reason`. Use `totals_only` only when all byte
 counts are 32-bit. The admin snapshot exposes these maps on the matching
 row as `connected_s`, `expected_kbps`, `traffic` and `packets`. No packets are captured.
+
+## Traffic by ID
+
+Open **Traffic by ID** below **Wi-Fi links** to see how the adapter
+counts traffic on a connection. If several links have counts, choose
+one by radio number and source. If the driver supplies no counts by ID,
+the section stays hidden.
+
+Each row counts Wi-Fi data units (MSDUs). A traffic ID groups data on
+this link. It doesn’t identify a device or tell you which app sent the
+data. **Non-QoS** covers data sent without a traffic ID.
+
+| Column | What it counts |
+| --- | --- |
+| Received | Data units the adapter received |
+| Attempted | Data units it tried to send, including attempts that failed |
+| Retries | Additional attempts after the first |
+| Failed | Data units the driver reports as failed |
+
+A dash means the driver didn’t report a count. Zero is a reading. These
+are running totals and can reset. One data unit can take several tries.
+Keep these counts separate from link totals and packet counts. The
+counters alone don’t establish packet loss or interference.
+
+Linux may include [traffic groups](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8611-L8651)
+in the existing station reply. Both [older](https://github.com/torvalds/linux/blob/v6.1/net/wireless/nl80211.c#L6100-L6126)
+and current nested attribute layouts use the slot number minus one.
+Slots 1 through 16 map to IDs 0 through 15. The last slot is
+[reserved for non-QoS data](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/net/cfg80211.h#L2364-L2366).
+The integration reads only the four [MSDU counters](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4530-L4550).
+It skips queue details, padding and unknown fields. No additional
+request goes to the adapter.
+
+Relays can send `station_tid_stats`, a map from the matching radio alias
+to a list of 1–17 objects. Each needs a unique integer `tid` from 0 to 16
+(16 denotes non-QoS) and at least one of `rx_msdu`, `tx_msdu`, `retries`
+or `failed`. Use integers from 0 through 9,007,199,254,740,991 so clients
+can show exact counts. The admin snapshot attaches `tid_stats` to the
+matching link. It expires with that link. No per-ID history is stored.
 
 ## Wi-Fi link rates
 

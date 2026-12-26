@@ -1895,15 +1895,15 @@
       :is(#ble-reported-link, #ble-slots-link) > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
       :is(#ble-reported-link, #ble-slots-link) > span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,.mesh-guide) > summary {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide) > summary {
         display: flex; align-items: center; gap: 10px; min-height: 44px; padding-block: 10px;
         color: var(--wave); font-size: var(--body); font-weight: 550; list-style: none;
       }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,.mesh-guide) > summary::before {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide) > summary::before {
         content: ''; width: 8px; height: 8px; flex: none; border: solid currentColor;
         border-width: 0 2px 2px 0; transform: rotate(-45deg);
       }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,.mesh-guide)[open] > summary::before {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide)[open] > summary::before {
         transform: rotate(45deg);
       }
       :is(.mesh-guide,#wifi-link-guide,#radio-help,#wifi-band-help,.link-terms) { font-size: var(--note); }
@@ -1988,7 +1988,29 @@
       .link-counts dt { font-weight: 650; }
       .link-counts dd { margin: 0; }
       .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
-      #wifi-link-guide { margin-top: 8px; }
+      #wifi-tids, #wifi-tids[hidden] + #wifi-link-guide { margin-top: 8px; }
+      #wifi-tids { font-size: var(--note); overflow-wrap: anywhere; }
+      #tid-control { width: min(100%, 22rem); margin-block: .4rem; }
+      #tid-stamp { margin: 4px 0; font-variant-numeric: tabular-nums; }
+      #tid-table { container: tid / inline-size; margin-top: .5rem; }
+      #tid-table table { font-size: var(--note); table-layout: fixed; }
+      #tid-table :is(td, th:not(:first-child)) { text-align: end; }
+      #tid-table thead th:first-child { width: 16%; }
+      #tid-rows th { position: static; background: transparent; color: var(--wave); }
+      #tid-rows tr:last-child th { border-bottom: 0; }
+      #tid-rows td { font-variant-numeric: tabular-nums; }
+      #tid-note { margin: .55rem 0; line-height: 1.5; max-width: 76ch; }
+      @container tid (max-width: 48rem) {
+        #tid-table :is(table, tbody, th[scope="row"]) { display: block; }
+        #tid-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        #tid-rows tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+          column-gap: 1rem; padding: .5rem .3rem; }
+        #tid-rows tr + tr { border-top: 1px solid var(--line); }
+        #tid-rows th { grid-column: 1 / -1; padding: .15rem 0 .25rem; border: 0; }
+        #tid-rows td { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end;
+          gap: 0 .5rem; padding: .15rem 0; border: 0; }
+        #tid-rows td::before { content: attr(data-label) / ""; color: var(--muted); margin-inline-end: auto; }
+      }
       #wifi-link-guide[open] summary, .mesh-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: var(--body); }
@@ -2629,6 +2651,26 @@
                   <th id="link-counters" scope="col" role="columnheader">Transmit counts</th>
                 </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
               </div>
+              <details id="wifi-tids" hidden>
+                <summary>Traffic by ID</summary>
+                <label class="control" id="tid-control" hidden>Wi-Fi link
+                  <span class="link-field">
+                    <select id="tid-select" aria-controls="tid-table"></select>
+                    <span class="link-value" id="tid-value" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <p id="tid-stamp" class="muted" hidden></p>
+                <div class="scroller" id="tid-table" role="region" tabindex="0" aria-label="Traffic by ID" aria-describedby="tid-stamp tid-note" hidden>
+                  <table role="table" aria-labelledby="tid-stamp"><thead role="rowgroup"><tr role="row">
+                    <th scope="col" role="columnheader">Traffic ID</th>
+                    <th scope="col" role="columnheader">Received</th>
+                    <th scope="col" role="columnheader">Attempted</th>
+                    <th scope="col" role="columnheader">Retries</th>
+                    <th scope="col" role="columnheader">Failed</th>
+                  </tr></thead><tbody id="tid-rows" role="rowgroup"></tbody></table>
+                </div>
+                <p class="muted" id="tid-note">Each ID groups Wi-Fi data units (MSDUs). Non-QoS traffic has no ID. Retries exclude the first attempt. Counts can reset. A dash means the driver didn’t report a count.</p>
+              </details>
               <details id="wifi-link-guide" class="muted" hidden>
                 <summary>What do these Wi-Fi readings mean?</summary>
                 <div id="wifi-link-help"></div>
@@ -4134,6 +4176,20 @@
     return list;
   }
 
+  const tidCounts = ['rx_msdu', 'tx_msdu', 'retries', 'failed'];
+  function trafficById(raw) {
+    if (!Array.isArray(raw) || !raw.length || raw.length > 17) return [];
+    const groups = new Map();
+    for (const item of raw) {
+      if (!boundedInt(item?.tid, 0, 16) || groups.has(item.tid) || Object.keys(item).length < 2) return [];
+      for (const [key, count] of Object.entries(item)) {
+        if (key !== 'tid' && (!tidCounts.includes(key) || !boundedInt(count, 0, Number.MAX_SAFE_INTEGER))) return [];
+      }
+      groups.set(item.tid, tidCounts.map(key => item[key]));
+    }
+    return [...groups].sort(([a], [b]) => a - b);
+  }
+
   function stationModel(data) {
     const reports = stationReports(data);
     const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
@@ -4150,10 +4206,11 @@
         const weight = reported && boundedInt(row.airtime_weight, 1, 65535) ? row.airtime_weight : null;
         const options = reported ? stationOptions(row.bss_flags) : [];
         const cached = reported ? cachedAccessPoint(row.cached_ap) : undefined;
+        const trafficIds = reported ? trafficById(row.tid_stats) : [];
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
         const estimate = reported && boundedInt(row.expected_kbps, 1, 0xffffffff) ? row.expected_kbps : null;
-        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, beaconTu, dtim, weight, options, cached, counters, elapsed };
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, beaconTu, dtim, weight, options, cached, trafficIds, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
@@ -4166,7 +4223,8 @@
       ?? rows.find(row => row.beaconTu || row.dtim)
       ?? rows.find(row => row.weight)
       ?? rows.find(row => row.options.length)
-      ?? rows.find(row => row.cached);
+      ?? rows.find(row => row.cached)
+      ?? rows.find(row => row.trafficIds.length);
     return { reports, rows, signal, detail };
   }
 
@@ -5386,6 +5444,7 @@
           : row.idle ? 'Idle time shows how long it’s been since the adapter sent or received data.'
           : row.beaconTu || row.dtim ? 'The adapter reports the beacon schedule. It doesn’t tell us how often your devices wake up.'
           : row.weight ? 'The adapter uses this weight to schedule traffic. It doesn’t tell you how much airtime the link used.'
+          : row.trafficIds.length ? 'Open Traffic by ID to see how your adapter counts data on this link.'
           : 'These are the Wi-Fi options the adapter reports as enabled.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
@@ -6651,6 +6710,9 @@
     #wifiSelection = '';
     #airtimeKey = '';
     #linkChoice = '';
+    #tidLinks = [];
+    #tidKey = '';
+    #tidSignature;
     #linkPrevious = '';
     #linkPair;
     #heldLink;
@@ -6914,6 +6976,12 @@
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.$('wifi-tids').addEventListener('toggle', () => this.#showTraffic());
+      this.$('tid-select').addEventListener('change', event => {
+        this.#tidKey = event.target.value;
+        this.$('tid-table').scrollTop = 0;
+        this.#showTraffic();
+      });
       this.$('wifi-pair-hold').addEventListener('change', ({ currentTarget }) => {
         if (!this.#linkPair || !this.#lastSnapshot) return;
         if (overdue(this.#lastSnapshot)) return this.#holdReadings();
@@ -7289,6 +7357,7 @@
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
         this.#linkChoice = this.#linkPrevious = '';
+        this.#trafficLinks([]);
         this.#linkPair = undefined;
         this.$('wifi-queue-more').open = false;
         this.$('wifi-adapter-queues').open = false;
@@ -7394,6 +7463,7 @@
       }
       this.#closeScannerReview();
       if (this.#heldLink || this.$('wifi-pair-hold').checked) this.#closeLinkComparison();
+      this.#trafficLinks([]);
       this.#sourceNav.refresh(false);
       readings.hidden = true;
       this.#summaryStatus = undefined;
@@ -8980,6 +9050,7 @@
         if (row.connected) field('Connected for', durationText(row.connected_s, { fmt: this.#fmt }));
         if (row.idle) field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
         for (const [label, value] of stationSettings(this.#fmt, row)) field(label, value);
+        if (!list.childElementCount && !row.cached && row.trafficIds.length) field('Traffic groups', this.#fmt.num(row.trafficIds.length));
         if (!list.childElementCount && row.cached) {
           period = 'Saved access point';
           for (const [label, value] of savedReadings(this.#fmt, row.cached).slice(0, 3)) field(label, value);
@@ -9194,6 +9265,68 @@
       if (grid) result.append(grid.result);
     }
 
+    #trafficLinks(rows) {
+      const details = this.$('wifi-tids');
+      this.#tidLinks = rows.filter(row => row.trafficIds.length)
+        .map(row => ({ key: linkKey(row), counts: row.trafficIds, at: row.at }));
+      details.hidden = !this.#tidLinks.length;
+      // Never follow a replacement radio or change hosts under an open table.
+      if (details.hidden || (this.#tidKey && !this.#tidLinks.some(link => link.key === this.#tidKey))) {
+        details.open = false;
+      }
+      this.#showTraffic();
+    }
+
+    #showTraffic() {
+      const details = this.$('wifi-tids');
+      const links = details.open && !details.hidden ? this.#tidLinks : [];
+      const select = this.$('tid-select');
+      if (!links.length && !select.options.length && !this.#tidKey) return;
+      const multiple = links.length > 1;
+      this.$('tid-control').hidden = !multiple;
+      if (!multiple) this.#tidKey = links[0]?.key ?? '';
+      const options = multiple ? [['', 'Choose a link'], ...links.map(({ key }) => [key, linkLabel(key)])] : [];
+      this.#select(select, options, multiple ? this.#tidKey : '');
+      this.#text('tid-value', select.selectedOptions[0]?.text ?? '');
+      const link = links.find(item => item.key === this.#tidKey);
+      const table = this.$('tid-table');
+      const body = this.$('tid-rows');
+      table.hidden = this.$('tid-stamp').hidden = !link;
+      if (!link) {
+        this.#tidSignature = undefined;
+        body.replaceChildren();
+        table.scrollTop = 0;
+        this.#text('tid-stamp', '');
+        return;
+      }
+      const when = link.key.startsWith('/') ? 'Checked ' : 'Check started ';
+      const stamp = Number.isFinite(link.at) ? when + this.#fmt.time(link.at) : '';
+      this.#text('tid-stamp', [linkLabel(link.key), stamp].filter(Boolean).join(' · '));
+      const signature = JSON.stringify([link.key, this.#fmt.language, this.#fmt.numbers, link.counts]);
+      if (this.#tidSignature === signature) return;
+      this.#tidSignature = signature;
+      const headers = table.querySelector('thead tr').cells;
+      body.replaceChildren(...link.counts.map(([tid, counts]) => {
+        const tr = element('tr', '');
+        tr.setAttribute('role', 'row');
+        const id = element('th', tid === 16 ? 'Non-QoS' : 'ID ' + this.#fmt.num(tid));
+        id.scope = 'row';
+        id.setAttribute('role', 'rowheader');
+        tr.append(id);
+        counts.forEach((value, index) => {
+          const td = element('td', value === undefined ? '—' : this.#fmt.num(value));
+          td.setAttribute('role', 'cell');
+          td.dataset.label = headers[index + 1].textContent;
+          if (value === undefined) {
+            td.className = 'muted';
+            td.setAttribute('aria-label', 'Not reported');
+          }
+          tr.append(td);
+        });
+        return tr;
+      }));
+    }
+
     #wifiLinks(station) {
       const { reports, detail } = station;
       const picker = linkPicker(this.#fmt, station, this.#linkChoice, this.#linkPrevious);
@@ -9201,6 +9334,7 @@
       this.#linkChoice = choice;
       this.#linkPrevious = previous;
       this.#wifiComparison(station, picker);
+      this.#trafficLinks(picker.invalid || this.#linkPair ? [] : rows);
       const select = this.$('wifi-link-select');
       this.#select(select, options, choice);
       if (needsLinkChoice(choice) && options.length) select.options[0].disabled = true;
@@ -9253,7 +9387,7 @@
       const hasFormats = rows.some(row => row.rates.length);
       this.#text('link-radio', hasRates ? 'Radio and link rates' : hasEstimate ? 'Radio and estimate' : hasFormats ? 'Radio and format' : 'Radio');
       const hasAirtime = rows.some(row => row.groups.airtime);
-      const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons || row.groups.traffic || row.groups.packets);
+      const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons || row.groups.traffic || row.groups.packets || row.trafficIds.length);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
         (hasRates ? 'Wi-Fi rates, signal and counters'
@@ -9319,7 +9453,7 @@
           signal.append(element('strong', 'Saved access point'), list);
         }
         const { airtime, receive, beacons, traffic, packets } = row.groups;
-        const counters = element('td', row.counters ? '' : 'Not reported');
+        const counters = element('td', row.counters || row.trafficIds.length ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
           const { list, field } = measurementList('link-counts');
@@ -9339,6 +9473,10 @@
         if (airtime) {
           if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
           counters.append(linkAirtime(this.#fmt, airtime));
+        }
+        if (row.trafficIds.length) {
+          const count = row.trafficIds.length;
+          counters.append(element('div', count === 1 ? '1 traffic group' : this.#fmt.num(count) + ' traffic groups'));
         }
         const optional = Object.values(row.groups);
         if (optional.some(group => group?.compared)) fields.add('change');

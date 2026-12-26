@@ -13,7 +13,9 @@ from .nl80211 import (
     MAX_MLO_LINKS,
     MAX_SAFE_COUNTER,
     MAX_SURVEY_CHANNELS,
+    NUM_TIDS,
     RATE_WIDTHS,
+    TID_COUNTERS,
     channel_centers,
     channel_puncturing,
     s1g_channel,
@@ -447,6 +449,28 @@ def _chain_rows(raw):
     return [dict(chain) for chain in raw]
 
 
+def _station_tid_stats(raw):
+    """Admit only distinct traffic IDs with at least one exact count."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= NUM_TIDS + 1:
+        raise ValueError("Invalid traffic ID list")
+    rows = {}
+    for item in raw:
+        if not isinstance(item, dict) or len(item) < 2:
+            raise ValueError("Missing traffic counts")
+        tid = item.get("tid")
+        if type(tid) is not int or not 0 <= tid <= NUM_TIDS or tid in rows:
+            raise ValueError("Invalid traffic ID")
+        for key, value in item.items():
+            if key != "tid" and (
+                key not in TID_COUNTERS.values()
+                or type(value) is not int
+                or not 0 <= value <= MAX_SAFE_COUNTER
+            ):
+                raise ValueError("Invalid traffic count")
+        rows[tid] = dict(item)
+    return [rows[tid] for tid in sorted(rows)]
+
+
 def _cached_ap(raw):
     """Validate the saved access point levels independently of station signals."""
     if (
@@ -698,6 +722,8 @@ def _attach_station_extensions(station, data):
                 if type(raw) is not int or not minimum <= raw <= maximum:
                     raise ValueError(f"Invalid station {label}")
                 row[name] = raw
+            elif name == "tid_stats":
+                row[name] = _station_tid_stats(raw)
             elif name == "cached_ap":
                 row[name] = _cached_ap(raw)
             elif name == "bss_flags":

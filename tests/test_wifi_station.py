@@ -96,6 +96,97 @@ class Kernel:
 
 class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
     @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_tid_stats_entire_range_from_station_to_relay(self):
+        for flag in (0, 0x8000):
+            groups = b"".join(
+                attr(
+                    (tid + 1) | flag,
+                    attr(5)
+                    + n(1, tid, "Q")
+                    + attr(5)
+                    + n(2, 2**53 - 1, "Q")
+                    + n(3, 0, "Q")
+                    + n(4, 1, "Q")
+                    + attr(6, n(1, 21)),
+                )
+                for tid in reversed(range(17))
+            )
+            kernel = Kernel()
+            kernel.reply = [station(fields=attr(31 | flag, groups))]
+            read = partial(nl80211.read_station_snapshot, dump=kernel.query)
+            with patch.object(nl80211, "read_station_snapshot", read):
+                report = await wifi_link.WifiLinks().async_refresh()
+            self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17, 32])
+            [local] = report["links"]
+            expected = [
+                {
+                    "tid": i,
+                    "rx_msdu": i,
+                    "tx_msdu": 2**53 - 1,
+                    "retries": 0,
+                    "failed": 1,
+                }
+                for i in range(17)
+            ]
+            self.assertEqual(local["tid_stats"], expected)
+            frame = _station_frame(report)
+            self.assertEqual(
+                frame["station"]["links"], [{"id": local["id"], "state": "no_metrics"}]
+            )
+            self.assertEqual(frame["station_tid_stats"], {local["id"]: expected})
+            feed = RemoteWifiFeed()
+            feed.accept(
+                {
+                    "state": "no_interface",
+                    "interfaces": [],
+                    "measured_at": 100,
+                    "source": "synthetic",
+                    **frame,
+                },
+                100,
+            )
+            [remote] = feed.summary(100)[0]["station"]["links"]
+            self.assertEqual(remote["tid_stats"], expected)
+            self.assertEqual(remote["state"], "reported")
+
+    def test_tid_stats_faults_stay_within_their_scope(self):
+        kernel = Kernel()
+
+        def read(payload):
+            kernel.reply = [station(fields=n(7, -57, "b") + payload)]
+            [link] = nl80211.read_station_snapshot(dump=kernel.query).links
+            self.assertEqual(link.signal_dbm, -57)
+            return link.tid_stats
+
+        valid = attr(2, n(1, 0, "Q"))
+        for bad in (
+            attr(0, n(1, 1, "Q")),
+            attr(18, n(1, 1, "Q")),
+            attr(1, n(2, 0)),
+            attr(1, n(2, 2**53, "Q")),
+            attr(1, n(1, 2, "Q") * 3),
+            attr(1, n(3, 0, "Q") + b"x"),
+            attr(1, attr(6, n(1, 3))),
+            attr(1, n(1, 0, "Q")) * 3,
+            attr(1, n(3, 1, "Q") + attr(6, bytes(256))),
+        ):
+            self.assertEqual(
+                read(attr(31, valid + bad)), (nl80211.TidStats(1, rx_msdu=0),)
+            )
+        partial_row = attr(
+            17, n(1, 12, "Q") * 2 + n(2, 45) + n(3, 3, "Q") + n(4, 2**53, "Q")
+        )
+        self.assertEqual(
+            read(attr(31, partial_row)), (nl80211.TidStats(16, retries=3),)
+        )
+        for bad in (
+            attr(31, valid) * 2,
+            attr(31, valid + b"x"),
+            attr(31, valid + attr(90, bytes(4500))),
+        ):
+            self.assertEqual(read(bad), ())
+
+    @patch.object(wifi_link.sys, "platform", "linux")
     async def test_driver_to_relay_traffic_matrix(self):
         def counters(wide, short):
             return (

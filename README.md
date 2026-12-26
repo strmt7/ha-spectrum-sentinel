@@ -328,6 +328,9 @@ transmitting and receiving, so signal sample times remain unknown.
 [Wi-Fi traffic](docs/local-wifi-links.md#traffic-and-estimated-throughput)
 shows how much data the radio sent and received. Some adapters also
 estimate how fast they can send data to the access point.
+If the driver splits its counts by traffic ID, open
+[Traffic by ID](docs/local-wifi-links.md#traffic-by-id) below the link table
+to see which groups recorded retries or failed transmissions.
 If you see [Airtime weight](docs/local-wifi-links.md#airtime-weight),
 that’s a scheduling setting. To see how long the link actually spent
 sending or receiving data, look for **Airtime**.

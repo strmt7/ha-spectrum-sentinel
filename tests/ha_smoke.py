@@ -2665,6 +2665,9 @@ async def run(config_dir):
                                     beacon_interval_tu=100,
                                     dtim_period=3,
                                     airtime_weight=256,
+                                    tid_stats=(
+                                        kernel.TidStats(0, rx_msdu=0, failed=4),
+                                    ),
                                     cached_ap=kernel.CachedApSignal(
                                         825, -5850, None, ((2, -59),)
                                     ),
@@ -2722,6 +2725,7 @@ async def run(config_dir):
                                 "signal_mbm": -5850,
                                 "chains": [{"index": 2, "signal_dbm": -59}],
                             },
+                            "tid_stats": [{"tid": 0, "rx_msdu": 0, "failed": 4}],
                             "bss_flags": ["cts_protection", "short_preamble"],
                             "traffic": {
                                 "rx_bytes": 2**40,
@@ -4221,6 +4225,12 @@ async def run(config_dir):
                         "station_beacon_interval_tu": {"radio-3": 200},
                         "station_dtim_period": {"radio-3": 1},
                         "station_airtime_weight": {"radio-3": 512},
+                        "station_tid_stats": {
+                            "radio-3": [
+                                {"tid": 0, "rx_msdu": 0, "retries": 8},
+                                {"tid": 16, "tx_msdu": 120},
+                            ]
+                        },
                         "station_cached_ap": {"radio-3": {"age_ms": 0, "score": 65}},
                         "station_bss_flags": {"radio-3": ["short_slot_time"]},
                         "station_traffic": {
@@ -4417,6 +4427,7 @@ async def run(config_dir):
                                 "beacon_interval_tu": 200,
                                 "dtim_period": 1,
                                 "airtime_weight": 512,
+                                "tid_stats": remote["station_tid_stats"]["radio-3"],
                                 "cached_ap": {"age_ms": 0, "score": 65},
                                 "bss_flags": ["short_slot_time"],
                                 "traffic": remote["station_traffic"]["radio-3"],
@@ -4445,6 +4456,7 @@ async def run(config_dir):
                             "station_dtim_period",
                             "station_airtime_weight",
                             "station_cached_ap",
+                            "station_tid_stats",
                             "station_bss_flags",
                         }
                         & remote_snapshot.keys()

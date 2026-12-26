@@ -68,6 +68,7 @@ STATION_EXTENSIONS = (
     *STATION_RANGES,
     "bss_flags",
     "cached_ap",
+    "tid_stats",
 )
 
 
@@ -179,6 +180,11 @@ def _station_details(link: nl80211.StationLink) -> dict:
                 {"index": index, "signal_dbm": level} for index, level in cached.chains
             ]
         details["cached_ap"] = sample
+    if link.tid_stats:
+        details["tid_stats"] = [
+            {key: value for key, value in row._asdict().items() if value is not None}
+            for row in link.tid_stats
+        ]
     if link.bss_flags:
         details["bss_flags"] = list(link.bss_flags)
     if link.chains:

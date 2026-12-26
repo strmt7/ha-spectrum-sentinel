@@ -3587,6 +3587,76 @@ def check_panel_widths(post):
     )
 
 
+def check_traffic_ids(root, session, post, output):
+    """Open the native disclosure with a keyboard at both layout extremes."""
+    for name, width, font in (("phone", 320, "125%"), ("desktop", 1360, "100%")):
+        post(
+            "/goog/cdp/execute",
+            {
+                "cmd": "Emulation.setDeviceMetricsOverride",
+                "params": {
+                    "width": width,
+                    "height": 1080,
+                    "deviceScaleFactor": 1,
+                    "mobile": width == 320,
+                },
+            },
+        )
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+              const [font, done] = arguments;
+              document.documentElement.style.fontSize = font;
+              const root = loadFixture('link-traffic', true, {tids:true}).shadowRoot;
+              document.fonts.ready.then(() => requestAnimationFrame(() => {
+                root.getElementById('tab-sources').click();
+                const summary = root.querySelector('#wifi-tids > summary');
+                summary.focus();
+                done(root.activeElement === summary && !root.getElementById('tid-rows').childElementCount);
+              }));
+            """,
+                "args": [font],
+            },
+        ):
+            raise AssertionError(f"Traffic by ID did not start collapsed at {width}px")
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+              const [width, done] = arguments;
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const details = root.getElementById('wifi-tids');
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                const region = root.getElementById('tid-table');
+                const rows = root.getElementById('tid-rows').rows;
+                details.scrollIntoView({block:'center',behavior:'instant'});
+                done(innerWidth === width && details.open && !region.hidden &&
+                  root.activeElement === details.querySelector('summary') &&
+                  rows.length === 3 && rows[0].cells[4].textContent === '0' &&
+                  rows[1].cells[1].textContent === '9,007,199,254,740,991' &&
+                  rows[1].cells[4].getAttribute('aria-label') === 'Not reported' &&
+                  rows[2].cells[0].textContent === 'Non-QoS' &&
+                  (getComputedStyle(rows[0]).display === 'grid') === (width === 320) &&
+                  [details, region, ...region.querySelectorAll('tbody th,td')].every(node =>
+                    node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1));
+              }));
+            """,
+                "args": [width],
+            },
+        ):
+            raise AssertionError(
+                f"Traffic by ID clipped counts or lost focus at {width}px"
+            )
+        save_capture(
+            output / f"wifi-tids-{name}.png", screenshot(root, session, width, 1080)
+        )
+    print(
+        "PASS: Traffic by ID kept zeroes, missing counts and non-QoS on phone and desktop"
+    )
+
+
 def check_tab_resize(root, session, post, output):
     """Expand a narrow panel while focus is on a control about to disappear."""
     post(
@@ -3842,6 +3912,7 @@ def exercise(root, session, output):
     ):
         raise AssertionError("The shipped panel fixture did not load")
     check_panel_widths(post)
+    check_traffic_ids(root, session, post, output)
     check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)
     cases = (
