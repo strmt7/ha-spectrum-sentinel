@@ -10875,6 +10875,59 @@ test('Wi-Fi link comparison separates hosts, windows, signals and estimates with
   assert.equal(get('wifi-pair').querySelectorAll('option,table').length,0);
 });
 
+test('Wi-Fi link comparison aligns radio formats with or without bitrate, preserving direction and focus', async t => {
+  const timers = controlTimers(t);
+  const a = {id:'radio-1',state:'reported',
+    rates:{rx:{rate_100kbps:541,mode:'he',mcs:2,streams:2,width_mhz:80},
+      tx:{rate_100kbps:8667,mode:'vht',mcs:9,streams:2,width_mhz:80}},
+    modulation:{rx:{guard_ns:800},tx:{short_gi:true}}};
+  const b = {id:'radio-2',state:'reported',coding:{rx:{mode:'eht',mcs:7,streams:1}},
+    rates:{tx:{rate_100kbps:12010,mode:'he',mcs:11,streams:2,width_mhz:80}},
+    modulation:{rx:{guard_ns:1600,ru_tones:[996,996,484]},tx:{guard_ns:3200}}};
+  const {root,requests} = mount(t, () => ({...empty,wifi_link:{state:'checked',links:[a,b]}}), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const toggle = get('wifi-pair-toggle'), details = get('wifi-pair-radio');
+  const output = get('wifi-pair-result'), options = get('wifi-pair-options');
+  const pair = name => [...output.querySelectorAll('tbody tr')].find(
+    tr => tr.cells[0].textContent === name)?.textContent.slice(name.length).replaceAll(' ',' ');
+  toggle.click();
+  assert.ok(!options.hidden && !details.checked);
+  assert.equal(pair('Receive rate'),'54.1 Mbit/s—');
+  assert.equal(pair('Receive format'),'HE · MCS 2EHT · MCS 7');
+  assert.equal(pair('Transmit format'),undefined);
+  assert.equal(pair('Receive streams'),undefined);
+  details.focus();
+  details.click();
+  assert.equal(requests.length,1);
+  assert.equal(root.activeElement,details);
+  assert.equal(pair('Receive width'),'80 MHz—');
+  assert.equal(pair('Receive streams'),'21');
+  assert.equal(pair('Receive tones'),'—2 × 996 + 484');
+  assert.equal(pair('Receive guard interval'),'0.8 µs1.6 µs');
+  assert.equal(pair('Transmit format'),'VHT · MCS 9HE · MCS 11');
+  assert.equal(pair('Transmit streams'),'22');
+  assert.equal(pair('Transmit guard interval'),'Short3.2 µs');
+  b.modulation.rx.ru_tones = [26,26];
+  await timers.advance(1);
+  assert.ok(details.checked && root.activeElement === details);
+  assert.equal(pair('Receive tones'),undefined);
+  assert.equal(pair('Receive guard interval'),'0.8 µs—');
+  assert.equal(pair('Transmit guard interval'),'Short3.2 µs');
+  for (const link of [a,b]) {
+    link.rates = {rx:{rate_100kbps:100}};
+    delete link.coding;
+    delete link.modulation;
+  }
+  await timers.advance(1);
+  assert.ok(options.hidden);
+  assert.equal(root.activeElement,toggle);
+  assert.equal(pair('Receive rate'),'10 Mbit/s10 Mbit/s');
+  assert.equal(pair('Receive format'),undefined);
+  toggle.click();
+  assert.ok(!details.checked);
+});
+
 test('Wi-Fi link comparison waits for rotated rows and requires a choice after replacement or expiry', async t => {
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i,state:'reported',link_revision:i,signal_dbm:-50-i});

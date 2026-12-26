@@ -18,6 +18,13 @@ before comparing counts. A link can have more retries simply because
 its check covered more time. For example, two retries in 30 seconds
 and one in 15 seconds work out to the same rate.
 
+Select **Show radio details** when it’s available to see how each
+adapter sent and received data. Look at the format before comparing
+MCS numbers. Even with the same index, two links can use different
+widths and numbers of streams.
+If a driver reports the format alone, it stays visible even when the
+extra rows are hidden.
+
 Choose **Back to link list** for driver totals and details about each
 reading. Leaving Sources closes the comparison.
 

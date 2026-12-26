@@ -1333,6 +1333,14 @@ Test keyboard selection and reflow at 320 px in hosted Chrome. Cover reused
 numbers, partial updates, expired reports and viewer changes in DOM tests.
 The comparison adds no polling or driver requests.
 
+**Radio details in the comparison.** [WiFi Signal Pro](https://www.intuitibits.com/products/wifisignalpro/)
+shows transmit rate alongside MCS. Use the existing [Linux rate fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.rate_info)
+to align formats, width, streams, tones and guard intervals for each
+direction. Keep the extra rows optional and retain format-only readings
+when collapsed. Test mixed drivers and disappearing fields. The 320 px
+capture at `717585b` split the last letter of “throughput” onto its own
+line. Check the word itself in Chrome as well as overall table width.
+
 **Wi-Fi link replacement.** Linux can [assign a requested interface index](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/core/dev.c#L11089-L11120).
 A [wireless device ID](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/core.c#L1743-L1751)
 belongs to a [wiphy with potentially several interfaces](https://docs.kernel.org/driver-api/80211/cfg80211.html).

@@ -3401,7 +3401,12 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         node => node.textContent === label)?.parentElement.textContent;
       get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
       window.scrollBy({top:-45,behavior:'instant'});
-      return root.activeElement === b && b.value === 'studio-upstairs/radio-3' &&
+      const estimate = [...output.querySelectorAll('th')].find(cell => cell.textContent === 'Estimated throughput');
+      const word = document.createRange();
+      word.setStart(estimate.firstChild, 'Estimated '.length);
+      word.setEnd(estimate.firstChild, estimate.textContent.length);
+      return word.getClientRects().length === 1 &&
+        root.activeElement === b && b.value === 'studio-upstairs/radio-3' &&
         b.options[0].disabled && get('wifi-pair-a').options[2].disabled &&
         pair('Last packet') === 'Last packet-51 dBm-65 dBm' && pair('Interval') === 'Interval20 s30 s' &&
         pair('Retries') === 'Retries01' && output.querySelectorAll('caption').length === 2 &&
@@ -3417,6 +3422,49 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-link-comparison-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi link comparison kept hosts and intervals separate at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-compare-radio', true).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        root.getElementById('tab-sources').click();
+        root.getElementById('wifi-pair-toggle').click();
+        const b = root.getElementById('wifi-pair-b');
+        b.focus();
+        done(root.activeElement === b);
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi radio details fixture failed to open")
+    press_key(post, "\ue004")
+    if not check_link("""
+      return root.activeElement === get('wifi-pair-radio') && !get('wifi-pair-radio').checked &&
+        !get('wifi-pair-result').textContent.includes('Receive guard interval');
+    """):
+        raise AssertionError("Wi-Fi radio detail option missed keyboard focus")
+    press_key(post, "\ue00d")
+    if not check_link("""
+      const output = get('wifi-pair-result');
+      get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-45,behavior:'instant'});
+      return root.activeElement === get('wifi-pair-radio') && get('wifi-pair-radio').checked &&
+        output.textContent.includes('Receive guard interval0.8 µs1.6 µs') &&
+        output.textContent.includes('Transmit guard intervalShort3.2 µs') &&
+        output.textContent.includes('Receive formatHE · MCS 2EHT · MCS 7') &&
+        [...output.querySelectorAll('td,th,table')].every(node => node.scrollWidth <= node.clientWidth + 1);
+    """):
+        raise AssertionError(
+            "Wi-Fi radio comparison mixed formats or clipped a reading"
+        )
+    save_capture(
+        output / "wifi-link-radio-comparison-phone.png",
+        screenshot(root, session, 320, 1080),
+    )
+    print("PASS: Wi-Fi radio details by direction and keyboard at 320px")
     if not post(
         "/execute/async",
         {

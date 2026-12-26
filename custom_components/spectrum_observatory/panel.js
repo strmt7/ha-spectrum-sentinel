@@ -1455,10 +1455,16 @@
       #wifi-pair-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap: .7rem; }
       #wifi-pair-controls > div { min-width: 0; }
       #wifi-pair-controls p { margin: .2rem 0 0; }
+      #wifi-pair-options { min-height: 44px; cursor: pointer; }
+      #wifi-pair-options input { margin: 0; }
       #wifi-pair-result caption { text-align: start; font-size: .94rem; font-weight: 650; padding: .8rem 0 .25rem; }
       #wifi-pair-result :is(th,td) { position: static; text-wrap: balance; }
       #wifi-pair-result tbody tr:last-child > th { border-bottom: 0; }
       #wifi-pair-result p { margin: .65rem 0 0; }
+      @media (max-width: 24rem) {
+        #wifi-pair-result table { font-size: .82rem; }
+        #wifi-pair-result th:first-child { width: 40%; }
+      }
       #wifi-link-return { text-align: start; color: var(--wave); }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
@@ -2009,6 +2015,10 @@
                 </div>
               </div>
               <p class="muted capture-note" id="wifi-pair-status" role="status" aria-atomic="true" hidden></p>
+              <label id="wifi-pair-options" class="legend" hidden>
+                <input type="checkbox" id="wifi-pair-radio" aria-controls="wifi-pair-result">
+                Show radio details
+              </label>
               <div id="wifi-pair-result" class="reading-comparison"></div>
             </div>
             <div id="wifi-link-list">
@@ -3352,10 +3362,17 @@
         if (streams !== undefined && (mode === 'ht' || !boundedInt(streams, 1, mode === 's1g' ? 4 : 8))) continue;
       }
       const label = formatOnly ? name : name + ' rate';
-      rates.push({ label, mbps: formatOnly ? undefined : rate.rate_100kbps / 10, width, mode, mcs, streams,
+      rates.push({ name, label, mbps: formatOnly ? undefined : rate.rate_100kbps / 10, width, mode, mcs, streams,
         ...linkModulation(modulation[direction], mode, mcs, width) });
     }
     return rates;
+  }
+
+  function toneGroups(fmt, tones) {
+    const repeats = tones.filter(count => count === 996).length;
+    const groups = tones.map(count => fmt.num(count));
+    if (repeats > 1) groups.splice(0, repeats, fmt.num(repeats) + ' × ' + fmt.num(996));
+    return groups.join(' + ');
   }
 
   function rateReadings(fmt, {rates, estimate}, fields) {
@@ -3387,10 +3404,7 @@
       }
       if (parts.length) add(parts.join(' · '));
       if (tones) {
-        const repeats = tones.filter(count => count === 996).length;
-        const groups = tones.map(count => fmt.num(count));
-        if (repeats > 1) groups.splice(0, repeats, fmt.num(repeats) + ' × ' + fmt.num(996));
-        add(groups.join(' + ') + ' tones');
+        add(toneGroups(fmt, tones) + ' tones');
         fields.add('tones');
       }
       if (short || guard) {
@@ -3474,19 +3488,26 @@
 
   // Compare only like readings. A driver's running total has no common
   // starting point with another link, so it stays in the detailed list.
-  function linkComparison(fmt, rows) {
+  function linkComparison(fmt, rows, expanded) {
     const current = new Map(), changes = new Map();
+    const rates = rows.flatMap(row => row.rates);
+    // Keep an MCS-only report visible even with details collapsed. Include
+    // the other link's matching format if it supplied both speed and MCS.
+    const formats = new Set(rates.filter(rate => rate.mbps === undefined).map(rate => rate.name));
     const columns = rows.map((row, i) => {
       const column = { source: i ? 'Link B' : 'Link A', description: linkLabel(linkKey(row)) };
       for (const [name, level] of row.signals) {
         current.set(name, name);
         column[name] = fmt.dbm(level);
       }
-      for (const rate of row.rates) {
-        const label = rate.mbps === undefined ? rate.label + ' format' : rate.label;
-        current.set(label, label);
-        column[label] = rate.mbps === undefined ? rate.mode.toUpperCase() + ' · MCS ' + fmt.num(rate.mcs)
-          : fmt.num(rate.mbps) + ' Mbit/s';
+      for (const { name, mbps, mode, mcs, width, streams, tones, short, guard } of row.rates) {
+        if (mbps !== undefined) column[name + ' rate'] = fmt.num(mbps) + ' Mbit/s';
+        if (mode && (expanded || formats.has(name))) column[name + ' format'] = mode.toUpperCase() + ' · MCS ' + fmt.num(mcs);
+        if (!expanded) continue;
+        if (width) column[name + ' width'] = fmt.num(width) + ' MHz';
+        if (streams) column[name + ' streams'] = fmt.num(streams);
+        if (tones) column[name + ' tones'] = toneGroups(fmt, tones);
+        if (short || guard) column[name + ' guard interval'] = short ? 'Short' : fmt.num(guard / 1000) + ' µs';
       }
       if (row.estimate) column.estimate = linkEstimate(fmt, row.estimate).replace(' ', ' ');
       if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
@@ -3508,6 +3529,12 @@
       }
       return column;
     });
+    for (const direction of ['Receive', 'Transmit']) {
+      for (const metric of ['rate', 'format', 'width', 'streams', 'tones', 'guard interval']) {
+        const name = direction + ' ' + metric;
+        current.set(name, name);
+      }
+    }
     current.set('estimate', 'Estimated throughput').set('idle', 'Idle time');
     const result = document.createDocumentFragment();
     let missing = false;
@@ -3531,7 +3558,9 @@
       if (rows.some(row => row.signals.length)) notes.push('Signal readings can be older than the checks.');
     }
     if (notes.length) result.append(Object.assign(element('p', notes.join(' ')), { className: 'muted subtle' }));
-    return result;
+    const more = rates.some(rate => rate.width || rate.streams || rate.tones || rate.short || rate.guard ||
+      (rate.mode && !formats.has(rate.name)));
+    return { result, more };
   }
 
   function linkCountTable(fmt, counters, title) {
@@ -5594,6 +5623,9 @@
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.$('wifi-pair-radio').addEventListener('change', () => {
+        if (this.#linkPair) this.#wifiLinks(stationModel(this.#data));
+      });
       this.$('wifi-pair-toggle').addEventListener('click', event => {
         if (event.currentTarget.hidden) return;
         const station = stationModel(this.#data);
@@ -6295,6 +6327,7 @@
       }
       if (this.$('wifi-link').contains(focused)) {
         if (this.$('wifi-link').hidden) return this.$('wifi-title');
+        if (this.#linkPair) return this.$('wifi-pair-toggle');
         if (focused === this.$('wifi-link-return') && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
         if (this.$('wifi-link-table').hidden && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
@@ -7544,9 +7577,13 @@
       }
       this.#text('wifi-pair-status', notes.join(' '));
       this.$('wifi-pair-status').hidden = !notes.length;
-      if (!active) return;
-      this.#linkPair = sides.map(side => side.choice);
-      if (!notes.length) result.append(linkComparison(this.#fmt, sides.map(side => side.rows[0])));
+      const radio = this.$('wifi-pair-radio');
+      if (!active) radio.checked = false;
+      if (active) this.#linkPair = sides.map(side => side.choice);
+      const grid = active && !notes.length
+        ? linkComparison(this.#fmt, sides.map(side => side.rows[0]), radio.checked) : null;
+      this.$('wifi-pair-options').hidden = !grid?.more;
+      if (grid) result.append(grid.result);
     }
 
     #wifiLinks(station) {
