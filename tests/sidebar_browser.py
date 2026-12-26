@@ -2330,7 +2330,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (!fits(document.documentElement) || !fits(detail) || !fits(root.querySelector('#wifi-busy-viz')) ||
       detail.textContent.split('%').length !== 2 || detail.textContent.split('MHz').length !== 2 ||
       meter.getBoundingClientRect().bottom > root.querySelector('#wifi-empty').getBoundingClientRect().top ||
-      !detail.textContent.includes('1 ms busy out of 10 s active') ||
+      root.getElementById('wifi-interval').textContent !== '1 ms busy out of 10 s' ||
       !/0[.,]01%/.test(root.querySelector('#wifi-busy-value').textContent) ||
       !meter.getAttribute('aria-valuetext')?.includes('1 ms busy') ||
       meter.getBoundingClientRect().width < 200 ||
@@ -4195,12 +4195,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             root.activeElement?.id === 'wifi-title' && [document.documentElement, group, ...rows].every(fits) &&
             rows.length === 4 && meters.map(m => m.value).join('|') === '0|0.0005|70' &&
             /915[.,]005 MHz/.test(meters[0].getAttribute('aria-label')) &&
-            meters[1].getAttribute('aria-valuetext').includes('1 ms busy out of 200 s active') &&
-            !rows[2].querySelector('meter') && rows[2].textContent.includes('No new active time') &&
+            meters[1].getAttribute('aria-valuetext').includes('1 ms busy out of 200 s on this channel') &&
+            !rows[2].querySelector('meter') && rows[2].textContent.includes('logged no time on this channel') &&
             !root.getElementById('wifi-channel-noise').hidden && root.getElementById('wifi-busy-viz').hidden &&
             meters.every(m => m.offsetWidth > 0 &&
               m.previousElementSibling.getBoundingClientRect().right <= m.nextElementSibling.getBoundingClientRect().left &&
-              m.getBoundingClientRect().bottom <= m.parentElement.querySelector('small').getBoundingClientRect().top);
+              m.getBoundingClientRect().bottom <= m.parentElement.querySelector('small').getBoundingClientRect().top &&
+              m.parentElement.querySelector('small').offsetHeight <=
+                parseFloat(getComputedStyle(m.parentElement.querySelector('small')).lineHeight) + 1);
         """,
             "args": [],
         },

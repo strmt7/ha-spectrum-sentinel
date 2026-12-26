@@ -1289,6 +1289,7 @@
       #wifi-channel-busy-values :is(meter, small) { grid-column: 1 / -1; }
       #wifi-channel-busy-values meter { grid-row: 2; }
       #wifi-channel-busy-values small { font-size: .82rem; }
+      #wifi-channel-busy-values small, #wifi-interval { text-wrap: pretty; }
       #wifi-survey dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
       #wifi-survey dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-survey dt { text-wrap: balance; overflow-wrap: anywhere; }
@@ -3236,9 +3237,9 @@
     if ('active_ms' in survey || 'busy_ms' in survey) {
       const { active_ms: active, busy_ms: busy } = survey;
       if (!boundedInt(active, 1, 0xffffffff) || !boundedInt(busy, 0, active) || 100 * busy / active !== rate) return null;
-      interval = wifiDuration(fmt, busy) + ' busy out of ' + wifiDuration(fmt, active) + ' active';
+      interval = wifiDuration(fmt, busy) + ' busy out of ' + wifiDuration(fmt, active);
     }
-    const detail = label + '% busy' + (interval ? ' · ' + interval : '');
+    const detail = label + '% busy' + (interval ? ' · ' + interval + ' on this channel' : '');
     return { label: label + '%', detail, interval, rate };
   }
   const linkRows = report => report?.state === 'checked' && Array.isArray(report.links) ? report.links.slice(0, 4) : [];
@@ -3966,13 +3967,13 @@
     };
   }
   const busyIssues = new Map([
-    ['unknown_identity', 'Cannot match readings without a stable interface ID'],
-    ['baseline', 'Waiting for a second busy time reading'],
-    ['channel_changed', 'Channel changed · waiting for another reading'],
-    ['gap', 'Readings outside the comparison window'],
-    ['counters_decreased', 'Counters decreased · starting a new interval'],
-    ['no_active_time', 'No new active time on this channel'],
-    ['invalid_interval', 'Inconsistent channel timing'],
+    ['unknown_identity', 'Can’t match readings to this adapter without a stable ID.'],
+    ['baseline', 'Waiting for a second reading.'],
+    ['channel_changed', 'Waiting for a second reading on the new channel.'],
+    ['gap', 'Busy time needs two checks less than 40 seconds apart.'],
+    ['counters_decreased', 'A counter went backwards. Waiting for the next reading.'],
+    ['no_active_time', 'The adapter logged no time on this channel since the last check.'],
+    ['invalid_interval', 'The adapter reported inconsistent times.'],
   ]);
   const surveyIssues = new Map([
     ['not_supported', 'This driver can’t report busy time or noise through a channel survey.'],
@@ -4011,7 +4012,7 @@
         if (level) reported = true;
       } else if (fields === 2) {
         const missing = row.busy_issue === 'no_reading';
-        const issue = missing ? 'No busy time reported' : busyIssues.get(row.busy_issue);
+        const issue = missing ? 'No busy time reported.' : busyIssues.get(row.busy_issue);
         if (!issue) return;
         values.set(frequency, { label, issue });
         if (!missing) reported = true;
@@ -4681,7 +4682,7 @@
       const reading = model.surveySource;
       const detail = reading.measuredBusy ? 'The percentage shows how much of the time your adapter sensed activity on this channel.'
         : reading.channelBusy?.length ? 'Each percentage shows how often your adapter sensed activity while it was on that channel.'
-        : reading.busyChannels && !reading.noiseLabel ? 'Open the adapter to see why each channel is waiting for a reading.'
+        : reading.busyChannels && !reading.noiseLabel ? 'Open the Wi-Fi adapter to see what’s missing on each channel.'
         : reading.airtime ? 'Airtime measures how long your adapter spent on each activity.'
         : 'The noise floor tells you how much background noise your adapter picked up.';
       return ['Wi-Fi channel readings', detail, 'quiet'];
@@ -7839,7 +7840,7 @@
       } else if (survey) {
         kind = 'busy';
         title = 'Adapter busy time';
-        note = `${observer.label} · Reported airtime, not signal power.`;
+        note = `${observer.label} · Time the adapter sensed activity on this channel.`;
         const busy = observer.measuredBusy;
         const row = meterRow(`${this.#fmt.fine(survey.frequency_mhz)} MHz`, busy.rate, 100, busy.label);
         row.querySelector('meter').setAttribute('aria-valuetext', busy.detail);

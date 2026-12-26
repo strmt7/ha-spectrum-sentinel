@@ -1494,7 +1494,11 @@ a 40-second gap and changes in interface identity. Compare the exact
 intervals again after relay validation. Core checks opposite list orders.
 The phone exercise opens the busy time shortcut by keyboard and checks
 zero, a small positive interval and an unavailable comparison alongside
-noise. These exercises leave physical driver qualification open.
+noise. Keep the two durations on one line for the short examples in
+the phone fixture. Name the time on channel in the accessible value.
+When a comparison fails, [explain the missing information](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states)
+in [plain language](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips).
+These exercises leave physical driver qualification open.
 In UX-1 ask which channel has a measured zero, which is waiting for
 a reading and what the activity percentage measures.
 

@@ -2658,9 +2658,9 @@ test('busy time by channel keeps separate intervals and clears expired readings'
   const values = meters('wifi-channel-busy');
   assert.deepEqual(values.map(m => m.value), [0, .0005, 70]);
   assert.match(values[0].getAttribute('aria-label'), /^915[.,]005 MHz$/);
-  assert.match(values[0].getAttribute('aria-valuetext'), /0% busy · 0 ms busy out of 2[.,]5 s active/);
-  assert.match(values[1].getAttribute('aria-valuetext'), /<0[.,]001% busy · 1 ms busy out of 200 s active/);
-  assert.match(group.textContent, /5,?180 MHzNo busy time reported.*5,?955 MHz70%350 ms busy out of 500 ms active/);
+  assert.match(values[0].getAttribute('aria-valuetext'), /0% busy · 0 ms busy out of 2[.,]5 s on this channel/);
+  assert.match(values[1].getAttribute('aria-valuetext'), /<0[.,]001% busy · 1 ms busy out of 200 s on this channel/);
+  assert.match(group.textContent, /5,?180 MHzNo busy time reported\..*5,?955 MHz70%350 ms busy out of 500 ms/);
   iface.noise_by_channel = [...intervals].reverse().map(({frequency_mhz}) => ({frequency_mhz, noise_dbm:-90}));
   await refresh();
   assert.ok(!group.hidden && !get('wifi-channel-noise').hidden);
@@ -2673,7 +2673,7 @@ test('busy time by channel keeps separate intervals and clears expired readings'
   delete iface.noise_by_channel;
   iface.busy_by_channel = [missing, {frequency_mhz:2412, busy_issue:'baseline'}];
   await refresh();
-  assert.match(group.textContent, /Waiting for a second busy time reading/);
+  assert.match(group.textContent, /Waiting for a second reading/);
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(meters('wifi-channel-busy').length, 0);
   setViewer({id:'guest', is_admin:false});
@@ -2690,7 +2690,7 @@ test('busy groups reject malformed times, ambiguous centers and partial matches'
   const get = id => root.getElementById(id);
   const refresh = async () => {get('refresh').click(); await tick();};
   await tick();
-  assert.match(get('wifi-channel-busy').textContent, /comparison window/);
+  assert.match(get('wifi-channel-busy').textContent, /two checks less than 40 seconds apart/);
   for (const bad of [null, [], [a], [a,a], [a,null], [a,{...b, busy_issue:'__proto__'}],
     [{...a,busy_ms:1001},b], [{...a,busy_ms:false},b], [{...a,active_ms:'1000'},b],
     [{...a,active_ms:2 ** 32},b], [{...a,busy_pct:50},b], [{...a,frequency_mhz:915.005},b],
@@ -3070,9 +3070,9 @@ test('Wi-Fi survey keeps exact busy durations and distinguishes rounded endpoint
     assert.equal(root.querySelector('#overview-wifi-plot meter').value, busy_pct);
     assert.ok(root.querySelector('#overview-wifi-plot').textContent.replace(',', '.').includes(label));
     const amount = busy_ms < 1000 ? busy_ms + ' ms' : busy_ms / 1000 + ' s';
-    const interval = amount + ' busy out of 10 s active';
+    const interval = amount + ' busy out of 10 s';
     for (const item of [meter, root.querySelector('#overview-wifi-plot meter')]) {
-      assert.ok(item.getAttribute('aria-valuetext').replaceAll(',', '.').includes(interval));
+      assert.ok(item.getAttribute('aria-valuetext').replaceAll(',', '.').includes(interval + ' on this channel'));
     }
     assert.equal(root.querySelector('#wifi-interval').textContent.replace(',', '.'), interval);
   }
@@ -4086,10 +4086,10 @@ test('busy counter explanations expire and never substitute for a percentage', a
   await tick();
   const status = root.querySelector('#wifi-survey');
   for (const [code, label] of [
-    ['baseline', /second busy time/], ['gap', /comparison window/],
-    ['no_active_time', /No new active/], ['channel_changed', /Channel changed/],
-    ['counters_decreased', /Counters decreased/], ['invalid_interval', /Inconsistent/],
-    ['unknown_identity', /stable interface ID/], ['__proto__', /No busy time reported/],
+    ['baseline', /second reading/], ['gap', /two checks less than 40 seconds apart/],
+    ['no_active_time', /logged no time on this channel/], ['channel_changed', /second reading on the new channel/],
+    ['counters_decreased', /counter went backwards/], ['invalid_interval', /reported inconsistent times/],
+    ['unknown_identity', /match readings to this adapter without a stable ID/], ['__proto__', /No busy time reported/],
   ]) {
     survey.busy_issue = code;
     root.querySelector('#refresh').click();
