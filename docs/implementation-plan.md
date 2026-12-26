@@ -1349,15 +1349,27 @@ the reference shares the bar’s scale. Include the direction in words.
 The reference is a reading from the same source, never a target or alarm.
 
 The [cache tests](../tests/test_managed_signals.py) cover repeated values,
-retirement, owner changes, expiry and clock steps. The [Core exercise](../tests/ha_smoke.py)
-checks actual writes and the admin WebSocket. The [panel tests](../tests/panel.test.mjs)
-check search, reordering and incomplete comparisons. The [browser checks](../tests/sidebar_browser.py)
+retirement and owner changes. A [snapshot test](../tests/test_snapshot_views.py)
+checks that a clock correction can shorten either deadline, even between
+writes. The [Core exercise](../tests/ha_smoke.py) covers state removal and
+return under the same registry entry, including queued updates at capacity.
+It checks which reports reach the admin WebSocket.
+
+The [panel tests](../tests/panel.test.mjs) check search, reordering and
+incomplete comparisons. The [browser checks](../tests/sidebar_browser.py)
 measure the ticks against the scale and follow a named sensor from
-Measurements and back at 320 and 1360 CSS pixels. Ask a first-time user
+Measurements and back at 320 and 1360 CSS pixels. At 320 pixels they also
+check the marker in forced colors, [visible keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+after removal, and the reading position after scrolling past a focused
+row. Ask a first-time user
 which reports the tick compares, and whether a new report proves a new
 physical sample. The participant session remains open.
 
 **Checking a measurement.** Overview names the source beside each value.
+When two or more readings are missing, Measurements lists them once
+below the available actions. A single missing reading stays in its row.
+The panel tests follow a focused 0% as sources arrive, expire or disconnect.
+The layout check uses one reported sensor and three missing measurements.
 A single-channel survey includes its frequency. When a report changes
 hands, its shortcut loses focus and Escape returns to the main source
 button. The [panel tests](../tests/panel.test.mjs) cover retuning,
@@ -1828,7 +1840,8 @@ The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
 A search starting with `scanner 1` matches the whole Bluetooth scanner
-number. The 320-pixel keyboard exercise starts with scanners 17 and 18,
+number. The panel test excludes a similarly named relay from the count
+and keeps the next-group hint. The 320-pixel keyboard exercise starts with scanners 17 and 18,
 then checks that scanner 1 appears alone after a group change, with
 the search and keyboard focus intact.
 If a shortcut clears the filter, **Restore previous filter** brings back

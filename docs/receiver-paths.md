@@ -18,7 +18,8 @@ to find a current reading. Sensor comparisons and their timestamps stay
 out of the results when you search by value.
 
 To find **BLE scanner 1**, start with `scanner 1`. This skips scanner 17
-even when it has one free slot. Add another word, such as `scanner 1 USB`,
+even when it has one free slot. It also excludes relay names such as
+`ble-scanner-17-usb`. Add another word, such as `scanner 1 USB`,
 to narrow the results. The number refers to the current Home Assistant
 session and can be reused after a scanner leaves.
 
@@ -51,8 +52,10 @@ readings. If the panel can’t read the list, select **Refresh** to request
 a new snapshot from Home Assistant.
 
 If a shortcut clears your filter to show a report, select **Restore
-previous filter** or press Escape while the table has focus. Your
-source type and search terms return, and the search box takes focus.
+previous filter** or press Escape while the table itself has focus.
+When a sensor row or its Back button has focus, Escape returns to
+Overview instead. Restoring a filter brings back your source type and
+search terms and puts the cursor in the search box.
 The results reflect the latest readings. For example, a Bluetooth
 proxy you unplugged might no longer appear.
 

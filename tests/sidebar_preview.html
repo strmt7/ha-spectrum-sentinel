@@ -685,6 +685,9 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'many-sensors' && scenario.removeLast) {
+        scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.slice(0, -1) };
+      }
       if (mode === 'ble-three' && scenario.removeRemote) {
         scoped.ble = {...data.ble,scanners:2};
         scoped.receiver_paths = {version:1,rows:data.receiver_paths.rows.slice(0,2)};

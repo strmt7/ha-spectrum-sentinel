@@ -1360,6 +1360,116 @@ test('sensor preview reveals promoted rows after a reorder while the list is col
   assert.equal(root.getElementById('sensor-toggle').getAttribute('aria-expanded'), 'false');
 });
 
+test('sensor preview keeps offscreen focus without scrolling back when another sensor disappears', async t => {
+  const timers = controlTimers(t);
+  const rows = [1, 2, 3].map(i => signalPair(i, -61, -80));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const list = root.getElementById('sensor-readings');
+  const button = list.querySelector('[data-sensor="HA signal 2"]');
+  button.focus();
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable:true, value:dom.window.innerHeight });
+  t.after(() => { delete document.documentElement.clientHeight; });
+  button.getBoundingClientRect = () => new dom.window.DOMRect(0, -100, 150, 44);
+  let scrolls = 0;
+  button.scrollIntoView = () => scrolls++;
+  rows.pop();
+  await timers.advance(1);
+  assert.equal(list.childElementCount, 2);
+  assert.equal(root.activeElement, button);
+  assert.equal(scrolls, 0);
+});
+
+test('sensor list shortcut keeps a compatible search and scrolls to the visible sensor', async t => {
+  const paths = pathView(signalPair(1, -62, -68), signalPair(2, -88, -88),
+    { kind: 'wifi_cache', scope: 'core', state: 'disabled' });
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const sensors = get('path-groups').querySelector('[value="Sensors"]');
+  const search = get('path-filter');
+  sensors.click();
+  search.value = 'HA signal 2';
+  search.dispatchEvent(new dom.window.Event('input'));
+  const destinations = [];
+  for (const row of get('coverage-rows').children) row.scrollIntoView = () => destinations.push(row.dataset.currentSignal);
+  get('tab-overview').click();
+  assert.equal(get('go-sources').textContent, 'View signal sensors');
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(search.value, 'HA signal 2');
+  assert.ok(sensors.checked && get('path-restore').hidden);
+  assert.deepEqual(destinations, ['HA signal 2']);
+  const visible = root.querySelectorAll('#coverage-rows tr:not([hidden])');
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].dataset.currentSignal, 'HA signal 2');
+  assert.equal(requests.length, 1);
+});
+
+test('receiver report refresh respects scroll position for sensor rows, Back, radio and mesh', async t => {
+  const timers = controlTimers(t);
+  const sample = {id:'garden', medium:'sub-ghz', state:'fresh', measured_at:empty.at - 4, metrics:{rssi_dbm:-92}};
+  const paths = pathView(signalPair(1, -62, -68),
+    {kind:'radio_metrics', scope:'relay', source:sample.id, medium:sample.medium,
+      state:'reported', basis:'sample', at:sample.measured_at},
+    {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'not_loaded', entry_states:[['setup_error',1]]});
+  const { root } = mount(t, () => ({ ...empty, receiver_paths:paths, radio_sources:[sample] }));
+  await tick();
+  root.querySelector('#sensor-readings [data-sensor="HA signal 1"]').click();
+  const table = root.getElementById('paths-table');
+  const body = root.getElementById('coverage-rows');
+  const head = table.querySelector('thead');
+  const row = 'tr[data-current-signal][aria-current]';
+  assert.equal(root.activeElement, body.querySelector(row));
+
+  // The scrollport runs from 100 to 400, with 1 px borders and a 30 px sticky header.
+  const viewport = dom.window.innerHeight;
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable:true, value:viewport });
+  Object.defineProperties(table, { clientTop: { value:1 }, clientHeight: { value:300 } });
+  Object.defineProperty(head, 'offsetHeight', { value:30 });
+  const scrolled = [];
+  const proto = dom.window.HTMLElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(proto, 'scrollIntoView');
+  proto.scrollIntoView = function () { if (table.contains(this)) scrolled.push(this); };
+  t.after(() => {
+    delete document.documentElement.clientHeight;
+    if (original) Object.defineProperty(proto, 'scrollIntoView', original);
+    else delete proto.scrollIntoView;
+  });
+  let offset, previous, before, after;
+  const rect = (top, height) => new dom.window.DOMRect(0, top + offset, 240, height);
+  const bounds = dom.window.Element.prototype.getBoundingClientRect;
+  t.mock.method(dom.window.Element.prototype, 'getBoundingClientRect', function () {
+    if (this === table) return rect(99, 302);
+    if (head.contains(this)) return rect(100, 30);
+    if (body.contains(this)) return rect(this === previous ? before : after, 20);
+    return bounds.call(this);
+  });
+  async function refresh(selector, from, to, expectScroll, pageOffset = 0) {
+    offset = pageOffset;
+    before = from;
+    after = to;
+    previous = body.querySelector(selector);
+    previous.focus({ preventScroll:true });
+    scrolled.length = 0;
+    await timers.advance(1);
+    const restored = body.querySelector(selector);
+    assert.ok(restored && root.activeElement === restored, selector);
+    assert.equal(scrolled.length, Number(expectScroll), `${selector} from ${from} to ${to} at offset ${offset}`);
+    if (expectScroll) assert.equal(scrolled[0], restored);
+  }
+  await refresh(row, 105, 410, false); // Fully behind the header.
+  await refresh(row, 120, 410, true);  // Partially visible below it.
+  await refresh(row, 400, 410, false); // Starts exactly at the bottom border.
+  await refresh('.sensor-back', 410, 420, false);
+  await refresh('.sensor-back', 390, 105, true);
+  await refresh('button[data-radio-key]', 200, 410, false, viewport);
+  await refresh('button[data-radio-key]', 200, 410, true, viewport - 210);
+  await refresh('.mesh-action', 410, 420, false);
+  await refresh('.mesh-action', 180, 410, true);
+  await refresh(row, 180, 200, false);
+});
+
 test('sensor measurement opens its named report and returns to the same action only while it exists', async t => {
   const timers = controlTimers(t);
   const one = signalPair(1, -62, -68);
@@ -1390,6 +1500,54 @@ test('sensor measurement opens its named report and returns to the same action o
   root.activeElement.querySelector('.sensor-back').click();
   assert.equal(root.activeElement, get('go-sources'));
   assert.equal(requests.length, 3);
+});
+
+test('sensor Escape returns to Measurements while table Escape restores the displaced report search', async t => {
+  const timers = controlTimers(t);
+  const sensor = signalPair(1, -62, -68);
+  let paths = pathView(powerPath('Shed', 1), sensor, powerPath('Patio', 2));
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const escape = () => root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown',
+    { key: 'Escape', bubbles: true, cancelable: true }));
+  await tick();
+  const search = get('path-filter');
+  const spectrum = get('path-groups').querySelector('[value="Spectrum"]');
+  const restore = get('path-restore');
+  spectrum.click();
+  search.value = 'Shed';
+  search.dispatchEvent(new dom.window.Event('input'));
+  get('tab-overview').click();
+  const shortcut = get('measure-signal').querySelector('button');
+  shortcut.click();
+  const row = root.activeElement;
+  assert.equal(row.dataset.currentSignal, 'HA signal 1');
+  assert.ok(!restore.hidden && !spectrum.checked);
+  const note = get(row.getAttribute('aria-describedby'));
+  assert.ok(note.textContent.includes('Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.'));
+  assert.equal(escape(), false);
+  assert.equal(root.activeElement, shortcut);
+  assert.equal(search.value, '');
+
+  shortcut.click();
+  root.activeElement.querySelector('.sensor-back').focus();
+  paths = pathView(sensor, powerPath('Patio', 2), powerPath('Shed-west', 1));
+  await timers.advance(1);
+  assert.equal(root.activeElement.textContent, 'Back to measurements');
+  assert.equal(escape(), false);
+  assert.equal(root.activeElement, shortcut);
+  assert.ok(!restore.hidden && !spectrum.checked);
+
+  get('tab-sources').click();
+  get('paths-table').focus();
+  assert.equal(escape(), false);
+  assert.equal(root.activeElement, search);
+  assert.ok(restore.hidden && spectrum.checked);
+  assert.equal(search.value, 'Shed');
+  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  assert.match(root.querySelector('#coverage-rows tr:not([hidden])').textContent, /Shed-west/);
+  assert.doesNotMatch(note.textContent, /Restore previous filter/);
+  assert.equal(requests.length, 2);
 });
 
 test('sensor bars open the matching report and return by alias across polling and filtering', async t => {
@@ -3243,6 +3401,51 @@ function measurementSource(id, reading) {
   ] };
 }
 
+test('Overview compact measurements summarize only missing readings and preserve a focused zero', async t => {
+  const timers = controlTimers(t);
+  const reading = { frequency_mhz: 2412, busy_pct: 0 };
+  const data = { ...empty, wifi_sources: [measurementSource('loft', reading)] };
+  const { root, setViewer } = mount(t, () => data);
+  const list = root.getElementById('measurements');
+  const note = root.getElementById('measurement-note');
+  const visible = () => [...list.querySelectorAll('div:not([hidden]) > dd')].map(value => value.textContent);
+  await tick();
+  assert.ok(!list.hidden && !note.hidden);
+  assert.deepEqual(visible(), ['0%']);
+  for (const label of [/Wi-Fi noise/i, /signal strength/i, /live RF power/i]) assert.match(note.textContent, label);
+  assert.doesNotMatch(note.textContent, /busy time/i);
+
+  const busy = root.querySelector('#measure-busy button');
+  busy.focus();
+  reading.noise_dbm = -94;
+  await timers.advance(1);
+  assert.equal(root.activeElement, busy);
+  assert.deepEqual(visible(), ['0%', '-94 dBm']);
+  assert.ok(!note.hidden);
+  assert.match(note.textContent, /signal strength/i);
+  assert.match(note.textContent, /live RF power/i);
+  assert.doesNotMatch(note.textContent, /busy time|noise/i);
+
+  data.receiver_paths = pathView(signalPair(1, -62, -68));
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['0%', '-94 dBm', 'View signal', 'No report']);
+  assert.doesNotMatch(note.textContent, /signal strength|live RF power/i);
+  data.feed_enabled = true;
+  data.power_sources = live.power_sources;
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['0%', '-94 dBm', 'View signal', 'View spectrum']);
+  assert.ok(note.hidden);
+
+  Object.assign(data, empty, { receiver_paths: pathView() });
+  await timers.advance(1);
+  assert.ok(list.hidden && !note.hidden);
+  assert.match(note.textContent, /No current readings/);
+  setViewer(adminViewer, false);
+  await tick();
+  assert.ok(!list.hidden && note.hidden);
+  assert.deepEqual(visible(), Array(4).fill('Unavailable'));
+});
+
 test('Overview Wi-Fi measurements name each adapter and operating frequency, including shared sources', async t => {
   const timers = controlTimers(t);
   const local = { frequency_mhz: 2412, busy_pct: 0 };
@@ -3410,7 +3613,8 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   await tick();
   assert.deepEqual(values(), ['0%', 'No report', 'View signal', 'View spectrum']);
   assert.equal(root.getElementById('measurements').hidden, false);
-  assert.equal(root.getElementById('measurement-note').hidden, false);
+  assert.ok(root.getElementById('measurement-note').hidden);
+  assert.ok(!root.getElementById('measure-noise').closest('[hidden]'));
   assert.match(root.querySelector('#measure-busy button').getAttribute('aria-label'), /Wi-Fi busy time, 0%, .*other/);
   root.querySelector('#measure-busy button').click();
   assert.equal(root.querySelector('#wifi-select').value, local.id + ':other');
@@ -10960,6 +11164,49 @@ test('scanner review clears on live shortcuts, loss of a group, navigation and a
   setViewer({id:'limited',is_admin:false});
   await tick();
   cleared();
+});
+
+test('numbered scanner searches exclude similar relay names without hiding a rotating scanner hint', async t => {
+  const timers = controlTimers(t);
+  const relay = powerPath('ble-scanner-17-usb', 1);
+  const marker = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'partial', source: null };
+  const scanner = n => ({ ...marker, source: 'BLE scanner ' + n, scanner_type: 'usb',
+    state: 'no_selected', selected_count: 0 });
+  const snapshot = { ...empty, ble: { state: 'fresh', count: 0, scanners: 17, scanner_group: 2, scanner_groups: 2 },
+    receiver_paths: pathView(relay, scanner(17), marker) };
+  const { root, requests } = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const count = root.getElementById('path-count');
+  const spectrum = root.querySelector('#path-groups input[value="Spectrum"]');
+  const visible = () => [...root.querySelectorAll('#coverage-rows tr:not([hidden])')];
+  const search = text => {
+    field.value = text;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  field.focus();
+  search(relay.source);
+  assert.deepEqual(visible().map(row => row.dataset.pathKind), ['rf_power']);
+  const queries = ['scanner 1', 'BLE scanner 1', 'Bluetooth scanner 1 USB', 'scanner 1 USB'];
+  for (const query of queries) {
+    search(query);
+    assert.equal(visible().length, 0, query);
+    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
+    assert.match(count.textContent, /next scanner group/);
+  }
+  assert.equal(requests.length, 1);
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(relay, ...Array.from({ length: 16 }, (_, i) => scanner(i + 1)), marker);
+  await timers.advance(1);
+  assert.equal(root.activeElement, field);
+  assert.equal(field.value, 'scanner 1 USB');
+  for (const query of queries) {
+    search(query);
+    assert.deepEqual(visible().map(row => row.dataset.scannerAlias), ['BLE scanner 1'], query);
+    assert.equal(count.textContent, '1 of 18 reports');
+    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
+  }
+  assert.equal(requests.length, 2);
 });
 
 test('numbered scanner searches follow the exact alias across rotating reports', async t => {

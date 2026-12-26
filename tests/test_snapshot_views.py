@@ -6,6 +6,7 @@ import zlib
 from unittest.mock import patch
 
 from benchmarks.snapshot_fixtures import CASES, NOW, STEADY, fixture
+from custom_components.spectrum_observatory.managed_signals import SignalReports
 from custom_components.spectrum_observatory.snapshots import build_snapshot
 
 
@@ -68,6 +69,45 @@ class SnapshotTests(unittest.TestCase):
                         if case == "power":
                             self.assertLessEqual(cost[0] * 5, baseline[0])
                 self.assertEqual(measure(runtime), (full, baseline))
+
+    def test_snapshot_clock_expires_each_signal_report_without_reviving_it(self):
+        runtime = fixture("empty")
+        runtime.managed_signals = SignalReports()
+        for at, value in ((NOW - 110, "-68"), (NOW, "-62")):
+            runtime.managed_signals.consider(
+                "sensor.fixture",
+                owner="fixture",
+                attributes={
+                    "device_class": "signal_strength",
+                    "unit_of_measurement": "dBm",
+                },
+                value=value,
+                report_at=at,
+                now=NOW,
+                steady=STEADY,
+            )
+
+        def read(wall_offset, elapsed):
+            data = build_snapshot(
+                runtime, NOW + wall_offset, STEADY + elapsed, view="summary"
+            )
+            rows = data["receiver_paths"]["rows"]
+            [row] = [r for r in rows if r["kind"] == "ha_signal"]
+            return row
+
+        self.assertEqual(
+            read(0, 0)["previous_report"], {"at": NOW - 110, "signal_dbm": -68}
+        )
+        current = read(10, 1)
+        self.assertEqual(current["signal_dbm"], -62)
+        self.assertNotIn("previous_report", current)
+        self.assertEqual(read(2, 2), current)
+        self.assertEqual(read(119, 3), current)
+        stale = read(120, 3.25)
+        self.assertEqual(stale["state"], "stale")
+        self.assertNotIn("signal_dbm", stale)
+        self.assertNotIn("previous_report", stale)
+        self.assertEqual(read(4, 3.5), stale)
 
     def test_selection_replacement_and_expiry(self):
         runtime = fixture("multiple")

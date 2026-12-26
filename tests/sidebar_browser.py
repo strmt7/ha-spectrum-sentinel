@@ -1927,7 +1927,10 @@ const aligned = (meter, index) => {
       !item.querySelector('button').getAttribute('aria-label')?.includes(difference[index])) return false;
   const mark = tick.getBoundingClientRect(), bar = meter.getBoundingClientRect();
   const x = bar.left + bar.width * (previous[index] - meter.min) / (meter.max - meter.min);
-  return mark.width >= 2 && Math.abs(mark.left + mark.width / 2 - x) <= 1.5 &&
+  const style = getComputedStyle(tick);
+  return style.pointerEvents === 'none' && style.visibility === 'visible' &&
+    Number(style.zIndex) > (Number(getComputedStyle(meter).zIndex) || 0) &&
+    mark.width >= 2 && Math.abs(mark.left + mark.width / 2 - x) <= 1.5 &&
     Math.abs(mark.top + mark.height / 2 - bar.top - bar.height / 2) <= 1 &&
     item.scrollWidth <= item.clientWidth + 1 && label.scrollWidth <= label.clientWidth + 1;
 };
@@ -1966,7 +1969,12 @@ def check_sensor_report(post, width, capture=None):
         if (!row || row !== root.activeElement || row.dataset.currentSignal !== 'HA signal 4') return false;
         const box = row.getBoundingClientRect();
         const bounds = table.getBoundingClientRect();
-        return row.textContent.includes('-105 dBm') && row.textContent.includes('28 s ago') &&
+        const prior = row.querySelector('.signal-prior-value');
+        if (!prior || prior.textContent !== '-92 dBm') return false;
+        const unit = document.createRange();
+        unit.selectNodeContents(prior);
+        return unit.getClientRects().length === 1 &&
+          row.textContent.includes('-105 dBm') && row.textContent.includes('28 s ago') &&
           row.querySelector('.signal-comparison')?.textContent.includes('13 dB lower') &&
           row.querySelector('.signal-comparison')?.textContent.includes('-92 dBm · 48 s ago') &&
           row.querySelector('.sensor-at')?.textContent.length > 10 &&
@@ -2046,18 +2054,157 @@ def check_sensor_report(post, width, capture=None):
               active.querySelector('.sensor-back')?.innerText === 'Back to measurements' &&
               active.querySelector('.signal-comparison')?.innerText.includes('-68 dBm');
             const shortcut = root.querySelector('#measure-signal button');
+            const note = root.getElementById('measurement-note');
+            const source = root.getElementById('measure-signal-source');
+            const rows = [...root.querySelectorAll('#measurements > div')].filter(row => row.getClientRects().length);
+            const fits = node => node.offsetHeight > 0 && node.scrollWidth <= node.clientWidth + 1 &&
+              node.scrollHeight <= node.clientHeight + 1;
+            const box = shortcut.getBoundingClientRect();
             return active === shortcut && !shortcut.closest('[hidden]') &&
-              shortcut.getBoundingClientRect().bottom <= innerHeight;
+              rows.length === 1 && rows[0].contains(shortcut) && source.innerText === 'HA signal 1' &&
+              shortcut.innerText === 'View signal' && [source, shortcut, note].every(fits) &&
+              box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
+              box.left >= 0 && box.right <= innerWidth && note.getBoundingClientRect().top >= box.bottom &&
+              ['wi-fi busy time', 'noise', 'live rf power'].every(name => note.innerText.toLowerCase().includes(name)) &&
+              !/signal/i.test(note.innerText);
         """,
                 "args": [opened],
             },
         ):
             raise AssertionError(
-                f"Signal measurement lost its report or return at {width}px"
+                f"Signal measurement lost its report, return or compact summary at {width}px"
             )
     print(
         f"PASS: previous sensor levels, exact report and return at {width} CSS pixels"
     )
+
+
+def check_sensor_forced_colors(post):
+    """Keep the phone's reduced motion preference while checking the prior tick."""
+    reduced = {"name": "prefers-reduced-motion", "value": "reduce"}
+
+    def media(*features):
+        post(
+            "/goog/cdp/execute",
+            {
+                "cmd": "Emulation.setEmulatedMedia",
+                "params": {"features": [reduced, *features]},
+            },
+        )
+
+    try:
+        media({"name": "forced-colors", "value": "active"})
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+                  const panel = document.querySelector('spectrum-observatory-panel');
+                  const tick = panel.shadowRoot.querySelector('#sensor-readings .sensor-prior');
+                  const style = getComputedStyle(tick);
+                  return matchMedia('(forced-colors: active)').matches &&
+                    style.forcedColorAdjust === 'none' && style.visibility === 'visible' &&
+                    tick.offsetWidth >= 2 && tick.offsetHeight > 0 && Number(style.zIndex) > 0 &&
+                    style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    style.backgroundColor !== getComputedStyle(panel).backgroundColor;
+                """,
+                "args": [],
+            },
+        ):
+            raise AssertionError("Previous sensor tick lost in forced colors")
+    finally:
+        media()
+    print("PASS: previous sensor tick has a distinct fill in forced colors")
+
+
+def check_sensor_report_scroll(post):
+    """Reading another report should survive a poll while focus stays on a sensor."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = loadFixture('many-sensors', true).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                const shortcut = root.querySelector('#sensor-readings [data-sensor="HA signal 2"]');
+                shortcut.focus();
+                shortcut.click();
+                await frame();
+                const table = get('paths-table');
+                const selected = () => table.querySelector('[aria-current][data-current-signal="HA signal 2"]');
+                const last = () => table.querySelector('[data-current-signal="HA signal 8"]').getBoundingClientRect();
+                table.scrollIntoView({block:'center', behavior:'instant'});
+                table.scrollTop = table.scrollHeight;
+                await frame();
+                const inner = table.scrollTop, outer = window.scrollY, bottom = last().bottom;
+                const bounds = table.getBoundingClientRect();
+                if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+                    !selected() || root.activeElement !== selected() || selected().getBoundingClientRect().bottom > bounds.top ||
+                    inner <= 0 || outer <= 0 || bottom > innerHeight || Math.abs(bottom - bounds.bottom) > 2)
+                  return 'Expected sensor 2 focused above the table and sensor 8 in view';
+                get('refresh').click();
+                if (!get('refresh').disabled) return 'Refresh did not start';
+                await frame();
+                await frame();
+                if (get('refresh').disabled || !selected() || root.activeElement !== selected() ||
+                    Math.abs(table.scrollTop - inner) > 1 || Math.abs(window.scrollY - outer) > 1 ||
+                    Math.abs(last().bottom - bottom) > 1)
+                  return {active:root.activeElement?.dataset.currentSignal, before:[inner, outer, bottom],
+                    after:[table.scrollTop, window.scrollY, last().bottom]};
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Sensor report scroll at 320px: {result}")
+    print("PASS: sensor refresh kept focus and the report being read in view")
+
+
+def check_sensor_focus_loss(post):
+    """A poll removes the focused eighth sensor while the fallback is offscreen."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], scenario = {};
+              const root = loadFixture('many-sensors', true, scenario).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                get('sensor-toggle').click();
+                const last = get('sensor-readings').querySelector('li:last-child button');
+                const fallback = get('go-sources');
+                last.focus();
+                last.scrollIntoView({block:'center', behavior:'instant'});
+                await frame();
+                const header = document.querySelector('.fixture').getBoundingClientRect().bottom;
+                if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+                    root.activeElement !== last || last.dataset.sensor !== 'HA signal 8' ||
+                    fallback.getBoundingClientRect().bottom > 0) return 'Missing offscreen precondition';
+                scenario.removeLast = true;
+                get('refresh').click();
+                await frame();
+                const box = fallback.getBoundingClientRect();
+                if (last.isConnected || get('sensor-readings').childElementCount !== 7 ||
+                    root.activeElement !== fallback || box.height < 44 || box.top < header ||
+                    box.bottom > innerHeight || box.left < 0 || box.right > innerWidth)
+                  return {active:root.activeElement?.id, top:box.top, bottom:box.bottom};
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Sensor focus recovery at 320px: {result}")
+    print("PASS: focus returned to a visible shortcut after sensor removal")
 
 
 def check_reconnect(post, width):
@@ -6044,6 +6191,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             output / "sensor-report-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
+    check_sensor_report_scroll(post)
+    check_sensor_focus_loss(post)
+    check_sensor_forced_colors(post)
     check_reconnect(post, 320)
     save_capture(
         output / "disconnected-phone.png", screenshot(root, session, 320, 1080)

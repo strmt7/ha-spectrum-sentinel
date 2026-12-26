@@ -20,7 +20,9 @@ value and its report age. **Back to sensors** returns to the bar. If
 you opened the report from **Measurements**, **Back to measurements**
 returns to that shortcut. Escape works from the row or the back button.
 An existing search stays in place if it includes the report. Otherwise,
-the panel clears the filter to show the row.
+the panel clears the filter to show the row. Choose **Restore previous
+filter** to return to the search. **View signal sensors** opens the
+first current match when your search already includes a sensor.
 
 **Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read
@@ -59,7 +61,14 @@ and two readings alone cannot establish a trend.
 An outage observed by the integration, removal, owner change, expiry,
 or detected host resume breaks the comparison. The earlier reading
 expires on its original deadline, even when the current one is renewed.
-A wall clock correction can shorten the comparison window.
+The observer checks both report ages on each tick and snapshot.
+A forward clock correction can shorten either deadline. Setting the
+clock back cannot restore the lost time or revive an expired report.
+
+If Home Assistant removes the sensor state, the observer retires its
+number immediately. This works even when the registry entry stays in
+place and the state returns before the next tick. A new write gets a
+new number. The next fresh write can be compared with it.
 
 ## Scope and privacy
 
@@ -69,10 +78,15 @@ a registry values view in batches of 128, without copying every state or
 storing a separate entity inventory.[3] Discovery pauses for 60 seconds after a
 complete pass. If registry changes invalidate the cursor, it resumes on the
 next tick by skipping up to 4,096 previously examined entries, or restarts if
-the skip would be larger. The state-added callback checks at most 32 additions
-per tick interval; subsequent discovery can pick up others. It preserves slots
-with current readings before reclaiming stale or unavailable slots. This is a
-bounded view, not a count of all detectors.
+the skip would be larger.
+
+The observer uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
+It checks up to 32 additions per tick interval. If an addition has already
+been superseded when its callback runs, the observer skips it. A later
+addition or discovery can pick up the current state when space is available.
+Removal frees a tracked slot even when all eight slots are full. Only stale
+or unavailable slots can be reclaimed for a new sensor. The list shows
+a sample of the sensors Home Assistant knows about.
 
 The admin-only snapshot exposes an alias, report time, state and current
 dBm. A current row can also include `previous_report` with only `at` and

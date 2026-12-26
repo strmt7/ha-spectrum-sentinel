@@ -1,11 +1,15 @@
 """Observe signal reports already in Home Assistant's in-memory state machine."""
 
+from contextlib import ExitStack
 from itertools import islice
 from time import monotonic, time
 
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry
-from homeassistant.helpers.event import async_track_state_added_domain
+from homeassistant.helpers.event import (
+    async_track_state_added_domain,
+    async_track_state_removed_domain,
+)
 
 from . import observation_clock
 from .managed_signals import SignalReports
@@ -25,7 +29,7 @@ class ManagedSignalSource:
         self._registry = entity_registry.async_get(hass)
         self._reports = SignalReports()
         self._epoch = observation_clock.suspend_epoch()
-        self._unsubscribe = None
+        self._listeners = None
         self._next_discovery = None
         self._entries = None
         self._examined = 0
@@ -33,20 +37,28 @@ class ManagedSignalSource:
 
     @property
     def active(self):
-        return self._unsubscribe is not None
+        return self._listeners is not None
 
     @callback
     def async_start(self):
-        if not self.active:
-            self._unsubscribe = async_track_state_added_domain(
-                self._hass, "sensor", self._async_added
+        if self.active:
+            return
+        with ExitStack() as listeners:
+            listeners.callback(
+                async_track_state_added_domain(self._hass, "sensor", self._async_added)
             )
+            listeners.callback(
+                async_track_state_removed_domain(
+                    self._hass, "sensor", self._async_removed
+                )
+            )
+            self._listeners = listeners.pop_all()
 
     @callback
     def async_stop(self):
-        unsubscribe, self._unsubscribe = self._unsubscribe, None
-        if unsubscribe is not None:
-            unsubscribe()
+        listeners, self._listeners = self._listeners, None
+        if listeners is not None:
+            listeners.close()
         self._reports.clear()
         self._next_discovery = None
         self._entries = None
@@ -61,10 +73,17 @@ class ManagedSignalSource:
             self._reports.invalidate_through(time())
             self._epoch = epoch
 
-    def summary(self, steady):
+    def summary(self, steady, *, now=None):
         if self.active:
             self._check_resume()
-        return self._reports.summary(steady)
+        return self._reports.summary(steady, now=time() if now is None else now)
+
+    @callback
+    def _async_removed(self, event):
+        # A state can disappear and return under the same registry owner
+        # between ticks. Retire its slot even when admission is at capacity.
+        if self.active:
+            self._reports.forget(event.data["entity_id"])
 
     @callback
     def _async_added(self, event):
@@ -74,10 +93,14 @@ class ManagedSignalSource:
         self._check_resume()
         steady = monotonic()
         if self._reports.can_admit(steady):
-            # Use current memory, not an event's potentially superseded State.
-            self._consider(event.data["entity_id"], now=time(), steady=steady)
+            self._consider(
+                event.data["entity_id"],
+                now=time(),
+                steady=steady,
+                added=event.data.get("new_state"),
+            )
 
-    def _consider(self, entity_id, *, now, steady, entry=None):
+    def _consider(self, entity_id, *, now, steady, entry=None, added=None):
         if entry is None:
             entry = self._registry.async_get(entity_id)
         if (
@@ -89,6 +112,10 @@ class ManagedSignalSource:
             self._reports.forget(entity_id)
             return
         state = self._hass.states.get(entity_id)
+        # Core can queue add, remove and re-add in one callback. The first
+        # add must not admit the final state before the removal retires it.
+        if added is not None and added is not state:
+            return
         if state is None or state.last_reported < entry.created_at:
             # Ordinary registry edits can follow a valid write. Compare with
             # creation here; SignalReports fences a tracked change of owner.

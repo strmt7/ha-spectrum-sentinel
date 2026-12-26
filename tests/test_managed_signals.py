@@ -85,6 +85,58 @@ class SignalReportTests(unittest.TestCase):
         self.assertIn("previous_report", self.book.summary(STEADY + 119)[0])
         self.assertNotIn("previous_report", self.book.summary(STEADY + 120)[0])
 
+    def test_existing_pair_loses_only_the_expired_prior_after_a_wall_step(self):
+        for contact in ("duplicate", "snapshot"):
+            with self.subTest(contact=contact):
+                self.book = SignalReports()
+                self.write(report_at=NOW - 110)
+                self.write(value="-57")
+                self.assertIn("previous_report", self.book.summary(STEADY)[0])
+                # Only one steady second passed, but the prior is now 120 s old.
+                if contact == "duplicate":
+                    self.write(value="-57", now=NOW + 10, steady=STEADY + 1)
+                    [row] = self.book.summary(STEADY + 1)
+                else:
+                    [row] = self.book.summary(STEADY + 1, now=NOW + 10)
+                self.assertEqual(row["signal_dbm"], -57)
+                self.assertNotIn("previous_report", row)
+                self.assertEqual(self.book.summary(STEADY + 2, now=NOW + 2), [row])
+
+    def test_rollback_cannot_extend_a_shortened_existing_comparison(self):
+        self.write(report_at=NOW - 100)
+        self.write(value="-57")
+        # Five seconds remain at the snapshot, down from 19 on the steady clock.
+        [row] = self.book.summary(STEADY + 1, now=NOW + 15)
+        self.assertIn("previous_report", row)
+        self.assertEqual(self.book.summary(STEADY + 5, now=NOW + 5), [row])
+        [current] = self.book.summary(STEADY + 6, now=NOW + 6)
+        self.assertNotIn("previous_report", current)
+        self.assertEqual(current["signal_dbm"], -57)
+
+    def test_wall_expired_current_cannot_become_a_prior_after_rollback(self):
+        for contact in ("duplicate", "snapshot"):
+            with self.subTest(contact=contact):
+                self.book = SignalReports()
+                self.write()
+                if contact == "duplicate":
+                    self.write(now=NOW + REPORT_TTL_S, steady=STEADY + 1)
+                else:
+                    self.book.summary(STEADY + 1, now=NOW + REPORT_TTL_S)
+                # The first contact after rollback is a newer HA write.
+                self.write(
+                    value="-59", report_at=NOW + 2, now=NOW + 2, steady=STEADY + 2
+                )
+                [row] = self.book.summary(STEADY + 2)
+                self.assertEqual(row["signal_dbm"], -59)
+                self.assertNotIn("previous_report", row)
+                self.write(
+                    value="-58", report_at=NOW + 3, now=NOW + 3, steady=STEADY + 3
+                )
+                [renewed] = self.book.summary(STEADY + 3)
+                self.assertEqual(
+                    renewed["previous_report"], {"at": NOW + 2, "signal_dbm": -59}
+                )
+
     def test_only_alias_and_report_fields_leave_the_book(self):
         class Metadata(StrEnum):
             SIGNAL = "signal_strength"

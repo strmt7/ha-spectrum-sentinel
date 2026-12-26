@@ -198,6 +198,70 @@ def check_managed_budgets(hass, observer):
         assert checked.call_count == budget
 
 
+async def check_managed_state_readdition(hass, admin, ids, observer):
+    registry = entity_registry.async_get(hass)
+    fixtures = []
+
+    async def read_rows():
+        snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        assert "fixture_returning" not in json.dumps(snapshot)
+        return managed_paths(snapshot)
+
+    try:
+        for size in (1, 8):
+            for index in range(len(fixtures), size):
+                fixtures.append(signal_fixture(hass, f"fixture_returning_{index}"))
+            await hass.async_block_till_done()
+            entity_id = fixtures[0]
+            owner = registry.async_get(entity_id).id
+            first, *others = await read_rows()
+            assert len(others) == size - 1 and first["signal_dbm"] == -64
+
+            # Only the state disappears. The registry entry survives, and
+            # there is no observer tick before the new state arrives.
+            assert hass.states.async_remove(entity_id)
+            hass.states.async_set(entity_id, "-57", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            assert registry.async_get(entity_id).id == owner
+            *unchanged, fresh = await read_rows()
+            assert unchanged == others
+            assert fresh["source"] != first["source"] and fresh["signal_dbm"] == -57
+            assert "previous_report" not in fresh
+
+            hass.states.async_set(entity_id, "-64", HA_SIGNAL_ATTRS)
+            observer.async_tick()
+            assert await read_rows() == [
+                *others,
+                {
+                    **fresh,
+                    "at": hass.states.get(entity_id).last_reported.timestamp(),
+                    "signal_dbm": -64,
+                    "previous_report": {"at": fresh["at"], "signal_dbm": -57},
+                },
+            ]
+
+        # Core queues these changes until the outer callback returns. The
+        # first addition must not consume the final write before its removal.
+        @callback
+        def replace_twice(_event):
+            for value in ("-63", "-52"):
+                hass.states.async_remove(fixtures[0])
+                hass.states.async_set(fixtures[0], value, HA_SIGNAL_ATTRS)
+
+        trigger = f"{DOMAIN}_fixture_replace_twice"
+        hass.bus.async_listen_once(trigger, replace_twice)
+        hass.bus.async_fire(trigger)
+        await hass.async_block_till_done()
+        *unchanged, latest = await read_rows()
+        assert unchanged == others and latest["signal_dbm"] == -52
+        assert latest["source"] != fresh["source"] and "previous_report" not in latest
+    finally:
+        for entity_id in fixtures:
+            hass.states.async_remove(entity_id)
+            registry.async_remove(entity_id)
+        await hass.async_block_till_done()
+
+
 def check_managed_registry_reassignment(hass, observer_type):
     registry = entity_registry.async_get(hass)
     other = registry.async_get_or_create("sensor", "fixture_radio", "fixture_new_owner")
@@ -365,6 +429,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     cleared = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
     [waiting] = managed_paths(cleared)
     assert waiting["state"] == "waiting" and waiting["source"] is None, waiting
+    await check_managed_state_readdition(hass, admin, ids, observer)
     check_managed_budgets(hass, runtime.managed_signals)
     check_managed_registry_reassignment(hass, type(runtime.managed_signals))
     print(

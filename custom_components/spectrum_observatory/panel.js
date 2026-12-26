@@ -1148,10 +1148,15 @@
       #sensor-readings .bar-detail { font-weight: 650; }
       #sensor-readings :is(meter, .sensor-prior) { grid-area: 1 / 2; }
       .sensor-prior {
+        position: relative; z-index: 1;
         width: 2px; height: .9rem; justify-self: start; border-radius: 2px; pointer-events: none;
         background: var(--ink); box-shadow: 0 0 0 1px var(--neutral-wash);
         margin-inline-start: clamp(0px, var(--position) - 1px, 100% - 2px);
       }
+      @media (forced-colors: active) {
+        .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
+      }
+      .signal-prior-value { display: inline-block; max-width: 100%; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -1187,13 +1192,14 @@
         .source-roster .sheet:has(#measurements) {
           display: flex; flex-direction: column; min-block-size: min-content; max-block-size: 26rem;
         }
+        .source-roster .sheet:has(#measurements > div[hidden]) { align-self: start; }
         #measurements { flex: auto; display: grid; }
       }
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
       .source-roster h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
       #measurements { font-size: var(--body); margin: 0; container: readings / inline-size; }
       #measurement-note { margin-top: 12px; font-size: var(--caption); }
-      #measurements > div + div { border-top: 1px solid var(--line); }
+      #measurements > div:not([hidden]) ~ div { border-top: 1px solid var(--line); }
       #measurements > div {
         display: grid; grid-template-columns: minmax(0, 1fr) fit-content(47%);
         gap: 10px; align-items: center; min-height: 44px; overflow-wrap: anywhere;
@@ -3028,14 +3034,13 @@
       terms = query.rest;
       if (!terms.length) return true;
     }
-    if (row.dataset.pathKind === 'ble_scanner') {
-      // A scanner number belongs to its label. Signal and slot values
-      // must never turn a different scanner into a match.
-      if (query.scanner && row.dataset.scannerAlias !== query.scanner) return false;
-      terms = query.rest ?? terms;
+    if (query.scanner) {
+      // A number identifies a scanner, even if a relay name also contains it.
+      if (row.dataset.scannerAlias !== query.scanner) return false;
+      terms = query.rest;
       if (!terms.length) return true;
-      if (!scannerTermsMatch(row, terms)) return false;
     }
+    if (row.dataset.pathKind === 'ble_scanner' && !scannerTermsMatch(row, terms)) return false;
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
       for (const node of cell.childNodes) {
@@ -3088,8 +3093,7 @@
     const delta = row.signal_dbm - prior.signal_dbm;
     const amount = Math.abs(delta) < .000001 ? '<' + fmt.fine(.000001) : fmt.fine(Math.abs(delta));
     const label = delta === 0 ? 'No change' : amount + (delta > 0 ? ' dB higher' : ' dB lower');
-    const before = sensorValue(fmt, prior.signal_dbm) + ' · ' + age(prior.at, now);
-    return { level: prior.signal_dbm, label, before };
+    return { level: prior.signal_dbm, label, value: sensorValue(fmt, prior.signal_dbm), age: age(prior.at, now) };
   }
 
   function antennaRows(fmt, hardware) {
@@ -3816,6 +3820,25 @@
   const inventoryKey = row => singleCenter(row) ? JSON.stringify([row.band, row.low_khz]) : row.band;
   const inventoryBand = (fmt, row) => singleCenter(row)
     ? row.band + ' · ' + fmt.mhz(row.low_khz * 1000) : row.band;
+
+  // A user can scroll away from a focused report without moving keyboard focus.
+  function reportInView(control, table) {
+    const rect = control.getBoundingClientRect();
+    let top = 0, bottom = control.ownerDocument.documentElement.clientHeight;
+    if (table?.contains(control)) {
+      const start = table.getBoundingClientRect().top + table.clientTop;
+      top = Math.max(top, start + table.querySelector('thead').offsetHeight);
+      bottom = Math.min(bottom, start + table.clientHeight);
+    }
+    return Math.max(rect.top, top) < Math.min(rect.bottom, bottom);
+  }
+
+  function restoreReportFocus(same, fallback, table, wasVisible) {
+    const target = same ?? fallback;
+    target.focus({ preventScroll: true });
+    if (!same) target.scrollIntoView?.({ block: 'nearest' });
+    else if (wasVisible && !reportInView(same, table)) same.scrollIntoView?.({ block: 'center' });
+  }
 
   function streamControlVisible(control, table) {
     const rect = control.getBoundingClientRect();
@@ -5400,6 +5423,9 @@
 
   // A measurement can come from a different adapter than the channel chart.
   // Keep the destination stable for value updates, never across replacements.
+  const measurementNames = { busy: 'Wi-Fi busy time', noise: 'Wi-Fi noise', signal: 'signal strength', power: 'live RF power' };
+  const missingMeasurements = new Intl.ListFormat('en', { type: 'disjunction' });
+
   function measurementTarget(fmt, key, source, linkSignal, ble) {
     if (key === 'power') return { identity: ['power', source.id], label: source.id, target: 'spectrum' };
     if (source === linkSignal) {
@@ -7793,6 +7819,8 @@
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
         ? focused.closest('[role="tabpanel"]') : null;
+      const reportVisible = hadVisibleFocus && (meshPage || this.$('coverage-rows').contains(focused)) &&
+        reportInView(focused, this.$('paths-table'));
       // A hidden panel can miss a locale or layout change. Redraw once on return.
       const keepSample = received && !!this.#lastSnapshot;
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
@@ -7874,7 +7902,7 @@
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
-      this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {});
+      this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {}, reportVisible);
       this.#rises(data, online, sources);
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
@@ -7894,9 +7922,7 @@
           .find(link => link.dataset.families === focused.dataset.families && !link.closest('[hidden]'));
         const fallback = meshPage.id === 'page-overview' ? 'go-sources'
           : !this.$('paths-table').hidden ? 'paths-table' : this.$('path-tools').hidden ? 'paths-empty' : 'path-filter';
-        const target = same ?? this.$(fallback);
-        target.focus({ preventScroll: true });
-        target.scrollIntoView?.({ block: 'nearest' });
+        restoreReportFocus(same, this.$(fallback), this.$('paths-table'), reportVisible);
       }
       if (hadVisibleFocus && (!current || current === focused) &&
           (focused.closest('[hidden]') || (focused.disabled && focused.closest('.history-time')))) {
@@ -8070,6 +8096,8 @@
 
     #coverageLinks(model, online) {
       const entries = Object.entries(model.measurements);
+      const missing = entries.filter(([, source]) => !source).map(([key]) => measurementNames[key]);
+      const compact = online && missing.length >= 2 && missing.length < entries.length;
       for (const [key, source] of entries) {
         const id = 'measure-' + key;
         const value = this.$(id);
@@ -8087,6 +8115,7 @@
           else caption.textContent = name;
         }
         value.dataset.present = String(Boolean(destination));
+        value.parentElement.hidden = compact && !destination;
         let button = value.querySelector('button');
         if (button && this.#measurementIds.get(button) !== identity) {
           if (button === this.shadowRoot.activeElement) this.$('go-sources').focus();
@@ -8123,12 +8152,10 @@
         const label = [this.$(id + '-label').textContent, reading, description].filter(Boolean).join(', ');
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
-      const reported = entries.filter(([, source]) => source).length;
-      this.$('measurements').hidden = online && !reported;
-      this.$('measurement-note').hidden = !online || reported === entries.length;
-      this.#text('measurement-note', reported
-        ? 'Your adapter may support a reading even when it’s missing here.'
-        : 'No current readings for Wi-Fi busy time, noise, signal strength or live RF power.');
+      this.$('measurements').hidden = online && missing.length === entries.length;
+      const note = online && missing.length >= 2 ? 'No current readings for ' + missingMeasurements.format(missing) + '.' : '';
+      this.#text('measurement-note', note);
+      this.$('measurement-note').hidden = !note;
     }
 
     #wifiCounts(rows) {
@@ -8301,7 +8328,7 @@
         : mesh && !this.$('overview-mesh-pages').hidden
           ? target.querySelectorAll('[data-current-mesh]')[this.#previewPage.mesh * PREVIEW_SIZE]
         : mesh ? preferredReport(target, '[data-current-mesh]')
-        : id === 'paths-table' && target.querySelector('[data-current-signal]'));
+        : id === 'paths-table' && preferredReport(target, '[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
       if (signalRow) {
         if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
@@ -8630,7 +8657,9 @@
     }
 
     #sensorPreview(rows, now) {
-      const focused = this.shadowRoot.activeElement?.dataset.sensor;
+      const active = this.shadowRoot.activeElement;
+      const focused = active?.dataset.sensor;
+      const wasVisible = focused && reportInView(active);
       this.$('overview-sensor-row').hidden = !rows.length;
       this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       // Hidden sensors and prior readings share the same scale when the list opens.
@@ -8676,7 +8705,7 @@
           }
           tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
         } else tick?.remove();
-        const reading = comparison ? value + ', ' + comparison.label + ', previous report ' + comparison.before : value;
+        const reading = comparison ? value + ', ' + comparison.label + ', previous report ' + comparison.value + ' · ' + comparison.age : value;
         button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
         meter.setAttribute('aria-label', row.source);
         meter.setAttribute('aria-valuetext', reading);
@@ -8686,7 +8715,13 @@
         list.replaceChildren(...items);
       }
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
-      if (focused) this.#sensorTarget(focused).focus({ preventScroll: true });
+      if (focused) {
+        const target = this.#sensorTarget(focused);
+        if (target !== this.shadowRoot.activeElement) target.focus({ preventScroll: true });
+        if (target !== active || (wasVisible && !reportInView(target))) {
+          target.scrollIntoView?.({ block: 'center' });
+        }
+      }
     }
 
     #showSensors(expanded) {
@@ -8700,7 +8735,7 @@
       // A previously hidden row can move into the first three after a refresh.
       for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= preview;
       const previous = this.$('sensor-readings').querySelector('li:not([hidden]) .sensor-prior');
-      this.#text('sensor-key', previous ? 'Ticks mark the previous report seen for each sensor.' : '');
+      this.#text('sensor-key', previous ? 'Each tick marks a sensor’s previous report.' : '');
     }
 
     #offerWifiChannels({ adapters, primary }, rowCount) {
@@ -10629,7 +10664,7 @@
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
-      if (this.#previousPathFilter) notes.push('Press Escape in the table to restore your filter.');
+      if (this.#previousPathFilter) notes.push('Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
       const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
       if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
         notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');
@@ -10653,7 +10688,7 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #receiverPaths(paths, radio, now, online, { group, review }) {
+    #receiverPaths(paths, radio, now, online, { group, review }, reportVisible) {
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -10771,7 +10806,11 @@
           if (comparison) {
             const previous = element('div', comparison.label);
             previous.className = 'signal-comparison';
-            previous.append(element('div', 'Previous report ' + comparison.before));
+            const report = element('div', 'Previous report ');
+            const value = element('span', comparison.value);
+            value.className = 'signal-prior-value';
+            report.append(value, ' · ' + comparison.age);
+            previous.append(report);
             evidence.append(previous);
           }
         }
@@ -10813,23 +10852,18 @@
       this.#pathCounts.clear();
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
+      const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
       if (selected) {
         const same = this.#signalRow(selected.dataset.currentSignal);
         const back = same && !same.hidden ? this.#markSignalRow(same) : null;
         if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {
-          const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
-          const target = back ? (active === selected ? same : back) : fallback;
-          target.focus({ preventScroll: true });
-          target.scrollIntoView?.({ block: 'nearest' });
+          restoreReportFocus(back && active === selected ? same : back, fallback, table, reportVisible);
           return;
         }
       }
       if (radioKey) {
-        const same = visibleRadioButton(table, radioKey);
-        const target = same ?? (!rows.length ? empty : table.hidden ? this.$('path-filter') : table);
-        target.focus({ preventScroll: true });
-        target.scrollIntoView?.({ block: 'nearest' });
+        restoreReportFocus(visibleRadioButton(table, radioKey), fallback, table, reportVisible);
       } else if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();
       else if (rows.length && active === empty) table.focus({ preventScroll: true });
@@ -11331,7 +11365,7 @@
         : linkOnly ? 'Wi-Fi link'
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Choose a sensor number to open its report. Device names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+      this.#text('trend-note', sensorOnly ? 'Choose a sensor to see its report. Names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;

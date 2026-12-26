@@ -78,7 +78,10 @@ def build_snapshot(runtime, now, steady, source=None, sweep_source=None, *, view
         ble_scanners=runtime.ble.scanner_paths(steady),
         mesh=mesh_rows,
         ha_signals=(
-            (runtime.managed_signals.summary(steady) or ({"state": "waiting"},))
+            (
+                runtime.managed_signals.summary(steady, now=now)
+                or ({"state": "waiting"},)
+            )
             if runtime.managed_signals is not None
             else ({"state": "disabled"},)
         ),

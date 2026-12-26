@@ -51,16 +51,24 @@ class _Report:
     signal_dbm: float | None
     previous: _Previous | None = None
 
-    def previous_for(self, now, steady):
-        if self.signal_dbm is None:
+    def observe_clock(self, now, steady):
+        """Apply forward jumps even between writes. Never extend either deadline."""
+        self.deadline = min(
+            self.deadline, steady + (REPORT_TTL_S - (now - self.reported_at))
+        )
+        previous = self.previous
+        if previous is None:
+            return
+        limit = steady + (REPORT_TTL_S - (now - previous.at))
+        if steady >= min(previous.deadline, limit):
+            self.previous = None
+        elif limit < previous.deadline:
+            self.previous = _Previous(previous.at, previous.signal_dbm, limit)
+
+    def previous_for(self, steady):
+        if self.signal_dbm is None or steady >= self.deadline:
             return None
-        # A forward clock step can shorten the comparison window. A rollback
-        # must never extend the original monotonic deadline.
-        remaining = REPORT_TTL_S - (now - self.reported_at)
-        deadline = min(self.deadline, steady + remaining)
-        if steady >= deadline:
-            return None
-        return _Previous(self.reported_at, self.signal_dbm, deadline)
+        return _Previous(self.reported_at, self.signal_dbm, self.deadline)
 
     def state(self, steady):
         if self.signal_dbm is None:
@@ -131,6 +139,8 @@ class SignalReports:
             )
             and 0 < report_at <= now
         )
+        if old is not None and valid_time:
+            old.observe_clock(now, steady)
         if valid_time and report_at <= self._resume_through:
             return
         if dbm is None:
@@ -174,15 +184,17 @@ class SignalReports:
             reported_at=report_at,
             deadline=steady + remaining,
             signal_dbm=dbm,
-            previous=old.previous_for(now, steady)
+            previous=old.previous_for(steady)
             if old is not None and remaining > 0
             else None,
         )
         self._retired.pop(key, None)
 
-    def summary(self, steady) -> list[dict]:
+    def summary(self, steady, *, now=None) -> list[dict]:
         rows = []
         for report in self._reports.values():
+            if now is not None:
+                report.observe_clock(now, steady)
             state = report.state(steady)
             row = {
                 "source": report.source,
