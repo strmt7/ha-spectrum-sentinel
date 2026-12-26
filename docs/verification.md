@@ -13,6 +13,24 @@ npm ci --ignore-scripts && npm test     # isolated DOM; no Chromium/browser laun
 node --check custom_components/spectrum_observatory/panel.js
 ```
 
+## Panel test memory
+
+The serial DOM suite mounts a fresh panel for each fixture. Its shared
+[cleanup hook](https://nodejs.org/docs/latest-v24.x/api/test.html#contextafterfn-options)
+removes mounted elements and clears visibility and download overrides.
+Avoid capturing each panel in a cleanup closure. The suite still exercises
+disconnect and remount on the same element within a test.
+
+A local diagnostic on Windows used Node 24.22.3, the locked jsdom 27.4.0
+and the 42 tests matching `^Wi-Fi`. With a 480 MiB old-space limit, the
+probe waited one event-loop turn after every tenth test, requested garbage
+collection and sampled `process.memoryUsage().heapUsed`. At test 40 the
+per-mount closure retained 211 MiB and the shared hook retained 98 MiB,
+rounded to the nearest MiB. Both versions passed the same 42 tests.
+These are test-process observations on one machine. They do not measure
+Home Assistant memory, peak resident memory or the whole suite.
+Regular checks need no forced collection or extra Node flags.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

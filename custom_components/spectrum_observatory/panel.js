@@ -182,7 +182,7 @@
   function powerCaption(unit) {
     const reference = unit === 'dBFS' ? 'digital full scale'
       : unit === 'dBm' ? '0 dBm = 1 mW' : 'source-specific scale';
-    return `${unit} per bin · ${reference} · frequency in MHz`;
+    return `${unit} per bin (${reference}). Frequency in MHz.`;
   }
   const stateNames = {
     fresh: 'Reporting', reporting: 'Reporting', observing: 'Monitoring', candidate: 'Checking a possible rise', elevated: 'Sustained rise', learning: 'Learning baseline',
@@ -1407,7 +1407,10 @@
       #sweep-peak { display: block; }
       #sweep-back { display: block; margin: 6px 0 10px auto; font-size: var(--note); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: var(--body); }
-      #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
+      #sweep-segment { flex: 1 1 25ch; display: grid; overflow-wrap: anywhere; }
+      #sweep-segment span:first-child { font-size: var(--note); color: var(--muted); }
+      #sweep-back span { display: inline-block; max-width: 100%; }
+      #sweep-unit, #rf-unit { text-wrap: pretty; overflow-wrap: anywhere; }
       #sweep-gaps { display: flex; align-items: center; gap: .5rem; font-size: var(--body); }
       #sweep-gap-key { flex: 1; overflow-wrap: anywhere; }
       #sweep-gap-next { padding-inline: .35rem; color: var(--wave); }
@@ -2136,7 +2139,7 @@
         #sweep-body .metrics > div:nth-child(even) { text-align: end; }
         #sweep-body .metrics > div:nth-child(4) { grid-column: span 2; }
         #sweep-peak span:last-child { display: block; font-size: var(--body); font-weight: 500; }
-        #sweep-back { width: 100%; }
+        #sweep-back, #sweep-isolate { width: 100%; }
         #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
@@ -5757,9 +5760,9 @@
     return text;
   }
 
-  function measurementText(node, text, separator) {
-    if (node.textContent === text) return;
-    const units = text.split(separator).map(part => element('span', part));
+  function measurementText(node, parts, separator) {
+    if (node.textContent === parts.join(separator)) return;
+    const units = parts.map(part => element('span', part));
     node.replaceChildren(...units.flatMap((unit, i) => i ? [separator, unit] : [unit]));
   }
 
@@ -5817,7 +5820,7 @@
     if (overlap && isolated === undefined) bins.sort((a, b) => a.hz - b.hz);
     const covered = selected ? hi - lo : view.covered_hz;
     const gaps = selected ? 0 : view.bands_hz.length - 1;
-    const range = `${fmt.mhz(lo)} – ${fmt.mhz(hi)}`;
+    const range = [fmt.mhz(lo), fmt.mhz(hi)];
     const coverage = isolated !== undefined ? `Segment ${isolated + 1} of ${available.length}` :
       gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${fmt.mhz(hi - lo - covered)} unmeasured` :
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
@@ -10311,11 +10314,11 @@
       const bands = view.bands_hz.map(([lo, hi], index) => [String(index), `${this.#fmt.mhz(lo)} – ${this.#fmt.mhz(hi)}`]);
       this.#select(this.$('sweep-band'), [['', 'All measured ranges'], ...bands], this.#sweepBand);
       if (view.backend === 'ath9k_ht40_lower' || view.backend === 'ath9k_ht40_upper') {
-        this.#text('sweep-unit', 'dB relative to the strongest bin in this half only · MHz · Center and two adjacent bins omitted · Zero codes shown at −120 dB');
+        this.#text('sweep-unit', 'dB relative to the strongest bin in this half only. Frequency in MHz. Center and two adjacent bins omitted. Zero codes shown at −120 dB.');
         return;
       }
       const chipset = view.backend === 'ath9k_fft' || view.backend === 'ath10k_fft';
-      this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample · frequency in MHz' : powerCaption(view.unit));
+      this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample. Frequency in MHz.' : powerCaption(view.unit));
     }
 
     #wideband(view, anchor) {
@@ -10351,7 +10354,7 @@
       const period = first === last ? clock(last) : `${clock(first)} to ${clock(last)}`;
       measurementText(this.$('sweep-time'), [
         `${view.id} · ${surveyName(view.backend)}`, 'Measured ' + period, age(last, this.#data.at, 'Newest sample'),
-      ].join('\n'), '\n');
+      ], '\n');
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
       if (anchor) {
@@ -10373,7 +10376,7 @@
       if (key !== this.#sweepBinKey || anchor || !gaps) this.#sweepGap = 0;
       this.#sweepBinKey = key;
       const chart = this.$('sweep-chart');
-      chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range}. ${coverage}. Peak ${peakText}. Inspect each reading with the measured bin slider.`);
+      chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range.join(' – ')}. ${coverage}. Peak ${peakText}. Inspect each reading with the frequency slider.`);
       const g = geometry(chart, 184);
       const floor = Math.floor(scope.lowest / 5) * 5 - 5;
       const ceiling = Math.max(floor + 10, Math.ceil(peak.db / 5) * 5 + 5);
@@ -10448,8 +10451,10 @@
         const { hz, db, at, widthLabel, segment } = bins[index];
         const [start, end] = scope.available[segment];
         const part = scope.overlap ? `Segment ${segment + 1} of ${scope.available.length}` : '';
-        const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
-        this.#text('sweep-segment', scope.overlap ? `${context} · ${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}` : '');
+        measurementText(this.$('sweep-segment'), scope.overlap ? [
+          isolated ? 'Isolated segment' : 'Selected segment',
+          `${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}`,
+        ] : [], '\n');
         const frequency = this.#fmt.mhz(hz);
         const description = chartReading(this.$('sweep-reading'), frequency, [
           `${index + 1} of ${bins.length}`, frequency, `${this.#fmt.num(db)} ${view.unit}`,
@@ -10464,8 +10469,10 @@
       const showReturn = () => {
         const previous = this.#sweepReturn?.from;
         back.hidden = !previous;
-        const segment = previous && scope.overlap && !isolated ? ' · segment ' + this.#fmt.num(previous.segment + 1) : '';
-        this.#text('sweep-back', previous ? 'Back to ' + this.#fmt.mhz(previous.hz) + segment : '');
+        if (!previous) return this.#text('sweep-back', '');
+        const label = ['Back to ' + this.#fmt.mhz(previous.hz)];
+        if (scope.overlap && !isolated) label.push('in segment ' + this.#fmt.num(previous.segment + 1));
+        measurementText(back, label, ' ');
       };
       const selectReading = index => {
         if (this.#sweepGap) showGap(0);

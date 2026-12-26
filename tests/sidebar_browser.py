@@ -1100,7 +1100,7 @@ def check_survey_peak(post, width, overlap=False, capture=None):
     if not inspect("""
       return root.activeElement === slider && !back.hidden && !get('chart').querySelector('.gap-marker') &&
         get('reading').textContent === reading && (arguments[0]
-          ? reading.includes('91.5 MHz · -40 dBFS') && back.textContent === 'Back to 91.5 MHz · segment 1'
+          ? reading.includes('91.5 MHz · -40 dBFS') && back.textContent === 'Back to 91.5 MHz in segment 1'
           : reading.includes('111.5 MHz · -45 dB relative') && back.textContent === 'Back to 106.25 MHz');
     """):
         raise AssertionError(
@@ -1109,7 +1109,13 @@ def check_survey_peak(post, width, overlap=False, capture=None):
     press_key(post, "\ue004")
     if not inspect("""
       back.scrollIntoView({block:'center', behavior:'instant'});
-      return root.activeElement === back && fits(back);
+      const groups = [...back.children];
+      return root.activeElement === back && fits(back) && groups.length === (arguments[0] ? 2 : 1) &&
+        groups.every(group => {
+          const line = document.createRange();
+          line.selectNodeContents(group);
+          return line.getClientRects().length === 1;
+        });
     """):
         raise AssertionError(f"Survey return action missing or clipped at {width}px")
     if capture:

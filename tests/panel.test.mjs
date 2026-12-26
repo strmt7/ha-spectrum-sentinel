@@ -26,6 +26,16 @@ const live = { ...empty, feed_enabled: true, alarm: true, power: frame,
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const adminViewer = { id: 'fixture-admin', is_admin: true };
 const pathView = (...rows) => ({ version: 1, rows });
+// A per-mount cleanup closure can keep the panel and its shadow tree alive
+// for the rest of the test run. The document belongs to this serial suite.
+function resetDocument() {
+  document.body.replaceChildren();
+  delete document.hidden;
+  delete document.visibilityState;
+  delete dom.window.URL.createObjectURL;
+  delete dom.window.URL.revokeObjectURL;
+}
+
 function mount(t, response, connection = {}, hidden = false, page = 'overview') {
   function visibility(value) {
     Object.defineProperties(document, {
@@ -35,13 +45,7 @@ function mount(t, response, connection = {}, hidden = false, page = 'overview') 
   }
   visibility(hidden);
   const node = dom.window.document.createElement('spectrum-observatory-panel');
-  t.after(() => {
-    node.remove();
-    delete document.hidden;
-    delete document.visibilityState;
-    delete dom.window.URL.createObjectURL;
-    delete dom.window.URL.revokeObjectURL;
-  });
+  t.after(resetDocument);
   const requests = [];
   function setViewer(user, connected = true, profile = {}) {
     async function callWS(request) {
@@ -8248,6 +8252,7 @@ test('live power explains the reported scale and preserves narrow bin spacing', 
     await tick();
     assert.equal(root.getElementById('bin-size').textContent.replace(',', '.'), spacing);
     assert.ok(root.getElementById('rf-unit').textContent.includes(reference));
+    assert.match(root.getElementById('rf-unit').textContent, /\. Frequency in MHz\.$/);
     assert.equal(root.getElementById('bin').getAttribute('aria-describedby'), 'rf-unit');
   }
 });
@@ -8339,7 +8344,9 @@ test('survey peak jumps to the exact overlapping reading and returns without fet
   assert.match(get('reading').textContent, /91.5 MHz · -40 dBFS.*Segment 2 of 2/);
   assert.equal(slider.value, '2');
   assert.equal(back.hidden, false);
-  assert.match(back.textContent, /91.5 MHz.*segment 1/i);
+  assert.equal(back.textContent, 'Back to 91.5 MHz in segment 1');
+  assert.deepEqual([...back.children].map(part => part.textContent), ['Back to 91.5 MHz', 'in segment 1']);
+  assert.deepEqual([...get('segment').children].map(part => part.textContent), ['Selected segment', '91 MHz – 93 MHz']);
   assert.equal(get('chart').querySelector('.sweep-trace'), trace);
   assert.equal(requests.length, 1);
   back.focus();
@@ -8621,7 +8628,7 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   await tick();
   assert.match(root.querySelector('#sweep-time').textContent, /ath10k FFT recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
-  assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample/);
+  assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample\. Frequency in MHz\./);
   assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
   assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
