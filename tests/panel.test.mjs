@@ -10928,6 +10928,205 @@ test('Wi-Fi link comparison aligns radio formats with or without bitrate, preser
   assert.ok(!details.checked);
 });
 
+test('Hold Link A compares disjoint groups without polling or treating the held check as live', async t => {
+  const timers = controlTimers(t);
+  const make = i => ({id:'radio-'+i, state:'reported', link_revision:100+i, signal_dbm:-50-i,
+    tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60,
+    rates:{rx:{rate_100kbps:i*100,mode:'he',mcs:2}}, modulation:{rx:{ru_tones:[106]}}});
+  const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
+  const data = {...empty,wifi_link:report};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const a = get('wifi-pair-a'), b = get('wifi-pair-b'), hold = get('wifi-pair-hold');
+  const result = get('wifi-pair-result'), status = get('wifi-pair-status');
+  const pair = label => [...result.querySelectorAll('tbody tr')].find(
+    tr => tr.cells[0].textContent === label)?.textContent.slice(label.length).replaceAll(' ',' ');
+  get('wifi-pair-toggle').click();
+  assert.ok(!hold.checked && !hold.closest('[hidden]'));
+  hold.focus();
+  hold.click();
+  const captured = get('wifi-pair-a-time').textContent;
+  assert.match(captured,/Held · Checked at/);
+  assert.ok(a.disabled && hold.checked && !b.disabled);
+  assert.equal(root.activeElement,hold);
+  assert.equal(requests.length,1);
+  assert.equal(result.querySelector('caption').textContent,'Readings at each check');
+  assert.equal(result.querySelector('thead tr').cells[1].getAttribute('aria-label'),'Link A (held) · radio-1 · Home Assistant');
+  report.links[0].signal_dbm = -100;
+  report.links[0].modulation.rx.ru_tones[0] = 26;
+  report.links[0].connected_s = 1200;
+  report.checked_at += 20;
+  await timers.advance(1);
+  assert.equal(pair('Last packet'),'-51 dBm-52 dBm');
+  assert.equal(pair('Connected for'),'1 min2 min');
+  assert.equal(get('wifi-pair-a-time').textContent,captured);
+  a.value = '/radio-3/103';
+  a.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(a.value,'/radio-1/101');
+  report.links = [5,6,7,8].map(make);
+  report.checked_at += 20;
+  await timers.advance(1);
+  assert.ok(hold.checked && a.disabled);
+  assert.equal(b.value,'/radio-2/102');
+  assert.equal(result.childElementCount,0);
+  assert.match(status.textContent,/Link B isn’t in this update/);
+  b.focus();
+  b.value = '/radio-8/108';
+  b.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,3);
+  assert.equal(root.activeElement,b);
+  assert.equal(pair('Last packet'),'-51 dBm-58 dBm');
+  assert.equal(pair('Retries'),'18');
+  assert.equal(pair('Receive rate'),'10 Mbit/s80 Mbit/s');
+  get('wifi-pair-radio').click();
+  assert.equal(pair('Receive tones'),'106106');
+  assert.doesNotMatch(result.textContent,/Latest readings/);
+  assert.equal(get('wifi-pair-a-time').textContent,captured);
+  assert.doesNotMatch(get('wifi-link-rows').textContent,/radio-1/);
+  report.links[3].signal_dbm = -67;
+  report.checked_at += 20;
+  await timers.advance(1);
+  assert.equal(pair('Last packet'),'-51 dBm-67 dBm');
+  hold.focus();
+  hold.click();
+  assert.ok(!hold.checked && !a.disabled && hold.closest('[hidden]'));
+  assert.equal(root.activeElement,a);
+  assert.match(status.textContent,/Link A isn’t in this update/);
+  assert.equal(result.childElementCount,0);
+  assert.equal(get('wifi-pair-a-time').textContent,'');
+  a.value = '/radio-6/106';
+  a.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(pair('Last packet'),'-56 dBm-67 dBm');
+  assert.equal(result.querySelector('caption').textContent,'Latest readings');
+});
+
+test('one reporting interface can be held until another group arrives, with no automatic substitute', async t => {
+  const timers = controlTimers(t);
+  const group = id => Array.from({length:4}, (_,i) => i
+    ? {id:'radio-'+(id+i),state:'no_association'}
+    : {id:'radio-'+id,state:'reported',signal_dbm:-60-id});
+  const station = {state:'checked',links:group(1),interface_total:8};
+  const relay = {id:'loft',state:'no_interface',measured_at:empty.at,interfaces:[],station};
+  const data = {...empty,wifi_sources:[relay]};
+  const {root,dom} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const toggle = get('wifi-pair-toggle'), hold = get('wifi-pair-hold');
+  const result = get('wifi-pair-result'), b = get('wifi-pair-b');
+  toggle.click();
+  assert.equal(b.value,'');
+  assert.ok([...b.options].every(option => option.disabled));
+  assert.match(get('wifi-pair-status').textContent,/Hold Link A/);
+  hold.click();
+  assert.match(get('wifi-pair-a-time').textContent,/Held · Check started/);
+  station.links = group(5);
+  relay.measured_at += 40;
+  await timers.advance(1);
+  assert.equal(b.value,'');
+  assert.equal(result.childElementCount,0);
+  assert.equal(get('wifi-pair-status').textContent,'Choose Link B.');
+  b.value = 'loft/radio-5';
+  b.dispatchEvent(new dom.window.Event('change'));
+  assert.match(result.textContent,/-61 dBm-65 dBm/);
+  relay.state = 'stale';
+  await timers.advance(1);
+  assert.ok(!hold.checked && toggle.hidden);
+  assert.doesNotMatch(get('wifi-pair').textContent,/loft|dBm|Held ·/);
+  relay.state = 'no_interface';
+  delete relay.measured_at;
+  await timers.advance(1);
+  assert.ok(toggle.hidden);
+  relay.measured_at = empty.at;
+  delete station.interface_total;
+  await timers.advance(1);
+  assert.ok(toggle.hidden);
+});
+
+test('a held Wi-Fi reading ends on replacement, suspension, removal, navigation or loss of access', async t => {
+  const timers = controlTimers(t);
+  const make = i => ({id:'radio-'+i, state:'reported', link_revision:i, signal_dbm:-60-i});
+  const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
+  const data = {...empty,wifi_link:report};
+  const {root,setViewer,setHidden} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const toggle = get('wifi-pair-toggle'), hold = get('wifi-pair-hold');
+  const result = get('wifi-pair-result'), a = get('wifi-pair-a');
+  function open() {
+    toggle.click();
+    hold.focus();
+    hold.click();
+    assert.ok(hold.checked && a.disabled);
+  }
+  function cleared() {
+    assert.ok(!hold.checked && !a.disabled);
+    assert.equal(result.childElementCount,0);
+    assert.doesNotMatch(get('wifi-pair-a-time').textContent,/Held/);
+  }
+  open();
+  report.links[0].link_revision = 22;
+  await timers.advance(1);
+  cleared();
+  assert.equal(a.value,'changed');
+  assert.equal(root.activeElement,toggle);
+  toggle.click();
+  open();
+  report.links = [2,3,4].map(make);
+  delete report.interface_total;
+  await timers.advance(1);
+  cleared();
+  assert.equal(a.value,'missing');
+  toggle.click();
+  report.links = [1,2,3,4].map(make);
+  report.interface_total = 8;
+  await timers.advance(1);
+  open();
+  get('tab-overview').click();
+  cleared();
+  get('tab-sources').click();
+  open();
+  setHidden(true);
+  cleared();
+  setHidden(false);
+  await tick();
+  open();
+  setViewer({id:'another-viewer',is_admin:false});
+  await tick();
+  cleared();
+  assert.doesNotMatch(get('wifi-pair').textContent,/radio-1|Home Assistant|dBm/);
+});
+
+test('Hold Link A refuses an overdue snapshot and releases a held check on a failed refresh', async t => {
+  const timers = controlTimers(t);
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  t.mock.method(performance, 'now', () => 1);
+  const links = [1,2,3,4].map(i => ({id:'radio-'+i,state:'reported',signal_dbm:-55-i}));
+  const data = {...empty,wifi_link:{state:'checked',interface_total:5,checked_at:empty.at,links}};
+  let failed = false;
+  const {root,requests} = mount(t, () => {
+    if (failed) throw new Error('test outage');
+    return data;
+  }, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const toggle = get('wifi-pair-toggle'), hold = get('wifi-pair-hold');
+  await tick();
+  toggle.click();
+  wall += 8000;
+  hold.click();
+  assert.ok(get('readings').hidden && get('wifi-pair').hidden && !hold.checked);
+  assert.equal(requests.length,1);
+  await timers.advance(1);
+  toggle.click();
+  hold.click();
+  assert.ok(hold.checked && !get('readings').hidden);
+  failed = true;
+  await timers.advance(1);
+  assert.ok(!hold.checked && get('wifi-pair').hidden);
+  assert.doesNotMatch(get('wifi-pair').textContent,/radio-1|dBm|Held ·/);
+});
+
 test('Wi-Fi link comparison waits for rotated rows and requires a choice after replacement or expiry', async t => {
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i,state:'reported',link_revision:i,signal_dbm:-50-i});

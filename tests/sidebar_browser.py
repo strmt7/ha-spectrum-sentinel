@@ -3471,6 +3471,74 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      window.linkGroup = {next:false};
+      const root = loadFixture('link-groups', true, window.linkGroup).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        root.getElementById('tab-sources').click();
+        root.getElementById('wifi-pair-toggle').click();
+        const a = root.getElementById('wifi-pair-a');
+        a.focus();
+        done(root.activeElement === a && a.value === '/radio-1/101');
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi comparison missed the first group")
+    press_key(post, "\ue004")
+    if not check_link("""
+      return root.activeElement === get('wifi-pair-hold') && !get('wifi-pair-hold').checked;
+    """):
+        raise AssertionError("Tab missed Hold Link A")
+    press_key(post, "\ue00d")
+    if not post(
+        "/execute/async",
+        {
+            "script": link_script
+            + """
+      const done = arguments[arguments.length - 1];
+      const time = get('wifi-pair-a-time').textContent;
+      window.linkGroup.next = true;
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        done(root.activeElement === get('wifi-pair-hold') && get('wifi-pair-hold').checked &&
+          get('wifi-pair-a').disabled && get('wifi-pair-a-time').textContent === time &&
+          time.startsWith('Held') && get('wifi-pair-status').textContent.includes('Link B isn’t in this update') &&
+          !get('wifi-pair-result').childElementCount && rows.textContent.includes('radio-8'));
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("A Wi-Fi group change displaced the held reading or focus")
+    press_key(post, "\ue004")
+    press_key(post, "\ue011")  # Home selects the first link in the new group.
+    if not check_link("""
+      const result = get('wifi-pair-result');
+      get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-45,behavior:'instant'});
+      return root.activeElement === get('wifi-pair-b') && get('wifi-pair-b').value === '/radio-5/105' &&
+        result.textContent.includes('Readings at each check') && result.textContent.includes('Last packet-51 dBm-55 dBm') &&
+        get('wifi-pair-a-time').textContent !== get('wifi-pair-b-time').textContent &&
+        innerWidth === 320 && [get('wifi-pair'),...get('wifi-pair').querySelectorAll(
+          '.link-value,#wifi-pair-controls p,th,td,table')].every(node => {
+          const box = node.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && node.clientWidth > 0 &&
+            node.scrollWidth <= node.clientWidth + 1;
+        });
+    """):
+        raise AssertionError(
+            "Wi-Fi comparison clipped or mixed readings from two groups"
+        )
+    save_capture(
+        output / "wifi-link-hold-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Held Wi-Fi link compared across rotating groups by keyboard")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       window.linkScenario = {relayName:'r'.repeat(31) + '7', revision:80};
       const root = loadFixture('link-overview', true, window.linkScenario).shadowRoot;
       document.fonts.ready.then(() => requestAnimationFrame(() => {

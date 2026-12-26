@@ -11,7 +11,8 @@ the source name as well as the radio number. Choose **All links** to see
 the whole list again. This changes only the link table and its guide.
 The channel view, Overview and background checks keep working as before.
 
-When two or more links report readings, select **Compare two links**.
+Select **Compare two links** when two or more links report readings
+or when one link reports in a [rotating group](#more-than-four-managed-interfaces).
 Your selected link appears under **Link A**. Choose either column to
 change it. A dash means that reading is missing. Check the interval
 before comparing counts. A link can have more retries simply because
@@ -131,6 +132,23 @@ the second check a chance to show how the counters changed. The table shows
 only the latest group. A row can leave the table even when its connection
 is fine. The [saved Wi-Fi results](observation-continuity.md#sharing-the-four-interface-limit)
 rotate through their own list. The two groups may differ.
+
+To compare two links that never appear together, choose **Compare two
+links**. Select the first one under **Link A** and check **Hold Link A**.
+When the other group appears, select the second link under **Link B**.
+If only one link has readings, you can still hold it and wait for the next
+group. Nothing changes on the radios.
+
+**Link A (held)** keeps its readings from the check shown above the table.
+Link B keeps updating. Check both dates, times and intervals before comparing
+counts. Clear **Hold Link A** to follow the latest reports again. If Link A
+has rotated out, its readings will return with its group.
+
+The panel holds one reading in memory. It clears the reading when you
+close the comparison, leave Sources, hide the page or lose access. A
+failed refresh, expired report, confirmed removal or detected replacement
+also clears it. A link missing from a partial report may have disconnected
+since the held check.
 
 Each check uses the current inventory. [Device selection](observation-continuity.md#sharing-the-four-interface-limit)
 puts distinct devices first. The reader passes over conflicting identities

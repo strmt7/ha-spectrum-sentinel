@@ -1333,6 +1333,18 @@ Test keyboard selection and reflow at 320 px in hosted Chrome. Cover reused
 numbers, partial updates, expired reports and viewer changes in DOM tests.
 The comparison adds no polling or driver requests.
 
+**Compare different Wi-Fi groups.** With eight managed interfaces,
+two groups can alternate without ever showing a chosen pair together.
+[Grafana Explore](https://grafana.com/docs/grafana/latest/visualizations/explore/get-started-with-explore/)
+lets readers compare separate time ranges. Give Link A an optional
+[hold control](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
+for rotating groups. Keep one reading in the visible panel, label it in
+each table and show both check times. Link B follows live reports.
+Keep the four-interface limit, cadence and counter validation unchanged.
+Test keyboard navigation across groups in hosted Chrome and cover
+replacement, missing readings, expiry, suspension and access changes
+in the panel suite. See [Wi-Fi groups](local-wifi-links.md#more-than-four-managed-interfaces).
+
 **Connection duration.** [WiFi Signal Pro](https://docs.intuitibits.com/wifisignalpro/review-connection-history)
 records individual roams. Our periodic checks can miss events between
 reports. Show [the driver's connection timer](local-wifi-links.md)

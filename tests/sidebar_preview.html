@@ -306,7 +306,7 @@
         })),
       });
     }
-    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview', 'link-compare', 'link-compare-radio', 'link-traffic', 'link-rates', 'link-format', 'link-modulation'].includes(mode)) {
+    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview', 'link-compare', 'link-compare-radio', 'link-groups', 'link-traffic', 'link-rates', 'link-format', 'link-modulation'].includes(mode)) {
       Object.assign(data, {
         wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,
           station: { state: 'checked', links: [
@@ -744,6 +744,18 @@
               s1g_channels: [{center_khz: 915500, primary_2mhz: true}] },
           ],
         }];
+      }
+      if (mode === 'link-groups') {
+        scoped.wifi_sources = [];
+        scoped.at = scenario.next ? now + 40 : now;
+        scoped.wifi_link = {
+          state:'checked', interface_total:8, checked_at:scoped.at - 1,
+          links:Array.from({length:4}, (_, i) => {
+            const index = (scenario.next ? 5 : 1) + i;
+            return {id:'radio-' + index, state:'reported', link_revision:100 + index,
+              signal_dbm:-50-index, tx_retries:50, retry_delta:index, window_s:20};
+          }),
+        };
       }
       if (mode === 'link-overview' && scenario.revision) {
         const [source] = data.wifi_sources;

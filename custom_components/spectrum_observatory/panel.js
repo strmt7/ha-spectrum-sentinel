@@ -1455,8 +1455,12 @@
       #wifi-pair-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap: .7rem; }
       #wifi-pair-controls > div { min-width: 0; }
       #wifi-pair-controls p { margin: .2rem 0 0; }
-      #wifi-pair-options { min-height: 44px; cursor: pointer; }
-      #wifi-pair-options input { margin: 0; }
+      #wifi-pair .legend { min-height: 44px; cursor: pointer; }
+      #wifi-pair .legend input { margin: 0; }
+      #wifi-pair-hold-note { line-height: 1.4; }
+      #wifi-pair-a:disabled + .link-value { border-style: dashed; background: var(--wash); }
+      #wifi-pair-a:disabled + .link-value::after { display: none; }
+      #wifi-pair-controls [data-held] { color: var(--wave); }
       #wifi-pair-result caption { text-align: start; font-size: .94rem; font-weight: 650; padding: .8rem 0 .25rem; }
       #wifi-pair-result :is(th,td) { position: static; text-wrap: balance; }
       #wifi-pair-result tbody tr:last-child > th { border-bottom: 0; }
@@ -2003,6 +2007,14 @@
                     </span>
                   </label>
                   <p class="muted subtle" id="wifi-pair-a-time"></p>
+                  <div id="wifi-pair-hold-control" hidden>
+                    <label class="legend">
+                      <input type="checkbox" id="wifi-pair-hold" aria-controls="wifi-pair-result"
+                        aria-describedby="wifi-pair-a-time wifi-pair-hold-note">
+                      Hold Link A
+                    </label>
+                    <p class="muted subtle" id="wifi-pair-hold-note"></p>
+                  </div>
                 </div>
                 <div>
                   <label class="control">Link B
@@ -3173,6 +3185,24 @@
     return { options, choice, previous, result, rows: choice ? rows.filter(row => linkKey(row) === choice) : rows };
   }
 
+  function canHoldLink(station, row) {
+    return row?.state === 'reported' && Number.isFinite(row.at) && Math.abs(row.at) <= 8640000000000 &&
+      station.reports.some(({ relay, report }) => row.relay === relay && partialLinks(report));
+  }
+
+  // Keep only one validated reading in this panel. The nested measurements
+  // are freshly projected by stationModel, apart from the raw tone arrays.
+  function heldLinkReading(row) {
+    const { id, relay, at, link_revision, signals, rates, estimate, connected, connected_s,
+      idle, inactive_ms, elapsed, change, groups } = row;
+    return {
+      id, relay, at, state: 'reported', signals, estimate, connected, idle, elapsed, change, groups,
+      link_revision: boundedInt(link_revision, 1, Number.MAX_SAFE_INTEGER) ? link_revision : undefined,
+      connected_s: connected ? connected_s : undefined, inactive_ms: idle ? inactive_ms : undefined,
+      rates: rates.map(rate => ({ ...rate, tones: rate.tones?.slice() })),
+    };
+  }
+
   function stationReports(data) {
     const reports = data.wifi_link ? [{ report: data.wifi_link, relay: null, at: data.wifi_link.checked_at }] : [];
     for (const source of data.wifi_sources.slice(0, 9)) {
@@ -3489,14 +3519,15 @@
 
   // Compare only like readings. A driver's running total has no common
   // starting point with another link, so it stays in the detailed list.
-  function linkComparison(fmt, rows, expanded) {
+  function linkComparison(fmt, rows, expanded, held) {
     const current = new Map(), changes = new Map();
     const rates = rows.flatMap(row => row.rates);
     // Keep an MCS-only report visible even with details collapsed. Include
     // the other link's matching format if it supplied both speed and MCS.
     const formats = new Set(rates.filter(rate => rate.mbps === undefined).map(rate => rate.name));
     const columns = rows.map((row, i) => {
-      const column = { source: i ? 'Link B' : 'Link A', description: linkLabel(linkKey(row)) };
+      const source = i ? 'Link B' : held ? 'Link A (held)' : 'Link A';
+      const column = { source, description: linkLabel(linkKey(row)) };
       for (const [name, level] of row.signals) {
         current.set(name, name);
         column[name] = fmt.dbm(level);
@@ -3541,7 +3572,7 @@
     const result = document.createDocumentFragment();
     let missing = false;
     for (const [caption, fields] of [
-      ['Latest readings', current],
+      [held ? 'Readings at each check' : 'Latest readings', current],
       ['Changes between checks', [['duration', 'Interval'], ...changes, ['retries', 'Retries'], ['failures', 'Failed sends']]],
     ]) {
       const grid = comparisonGrid(columns, fields);
@@ -5387,6 +5418,7 @@
     #linkChoice = '';
     #linkPrevious = '';
     #linkPair;
+    #heldLink;
     #channelIndex = [];
     #wifiPhy = '';
     #removedPhy = '';
@@ -5630,6 +5662,15 @@
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.$('wifi-pair-hold').addEventListener('change', ({ currentTarget }) => {
+        if (!this.#linkPair || !this.#lastSnapshot) return;
+        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
+        const station = stationModel(this.#data);
+        const row = station.rows.find(item => linkKey(item) === this.#linkPair[0]);
+        this.#heldLink = currentTarget.checked && canHoldLink(station, row) ? heldLinkReading(row) : undefined;
+        this.#wifiLinks(station);
+        if (this.$('wifi-pair-hold-control').hidden) this.$('wifi-pair-a').focus();
+      });
       this.$('wifi-pair-radio').addEventListener('change', () => {
         if (this.#linkPair) this.#wifiLinks(stationModel(this.#data));
       });
@@ -5639,11 +5680,12 @@
         if (this.#linkPair) {
           this.#linkPair = undefined;
         } else {
-          const keys = station.rows.filter(row => row.state === 'reported').map(linkKey);
-          const first = keys.includes(this.#linkChoice) ? this.#linkChoice : keys[0];
-          const second = keys.find(key => key !== first);
-          if (!second) return;
-          this.#linkPair = [first, second];
+          const available = station.rows.filter(row => row.state === 'reported');
+          const first = available.find(row => linkKey(row) === this.#linkChoice)
+            ?? available.find(row => canHoldLink(station, row)) ?? available[0];
+          if (!first) return;
+          const second = available.find(row => row !== first);
+          this.#linkPair = [linkKey(first), second ? linkKey(second) : ''];
         }
         this.#wifiLinks(station);
         if (event.currentTarget.hidden) {
@@ -5653,7 +5695,7 @@
       for (const [index, id] of ['wifi-pair-a', 'wifi-pair-b'].entries()) {
         this.$(id).addEventListener('change', ({ currentTarget }) => {
           if (!this.#linkPair) return;
-          if (currentTarget.selectedOptions[0]?.disabled === false) this.#linkPair[index] = currentTarget.value;
+          if (!currentTarget.disabled && currentTarget.selectedOptions[0]?.disabled === false) this.#linkPair[index] = currentTarget.value;
           this.#wifiLinks(stationModel(this.#data));
         });
       }
@@ -5842,12 +5884,14 @@
       else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;
       this.#updateArrows();
     }
+    #closeLinkComparison() {
+      if (!this.#linkPair) return;
+      this.#linkPair = undefined;
+      this.#wifiLinks(stationModel(this.#data));
+    }
     #showPage(name, focus = false) {
       this.#closeScannerReview();
-      if (this.#linkPair) {
-        this.#linkPair = undefined;
-        this.#wifiLinks(stationModel(this.#data));
-      }
+      this.#closeLinkComparison();
       this.#clearRadioOrigin();
       this.#clearSignalRow();
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
@@ -6017,6 +6061,7 @@
         this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
       }
       this.#closeScannerReview();
+      if (this.#heldLink || this.$('wifi-pair-hold').checked) this.#closeLinkComparison();
       readings.hidden = true;
       this.#summaryStatus = undefined;
       this.#watch();
@@ -7541,6 +7586,25 @@
       if (this.$('wifi-link-tools').hidden) this.$('wifi-link-table').focus();
     }
 
+    #renderLinkHold(station, first) {
+      const latest = first?.rows[0];
+      // A partial inventory can omit A. A complete removal, expiry or a
+      // new revision breaks the selection before we can display it again.
+      if (this.#heldLink && (first?.choice !== linkKey(this.#heldLink) || (latest && latest.state !== 'reported'))) {
+        this.#heldLink = undefined;
+      }
+      const held = Boolean(this.#heldLink);
+      const offer = held || canHoldLink(station, latest);
+      this.$('wifi-pair-hold-control').hidden = !offer;
+      this.$('wifi-pair-hold').checked = held;
+      this.$('wifi-pair-a').disabled = held;
+      this.$('wifi-pair-a-time').toggleAttribute('data-held', held);
+      this.#text('wifi-pair-hold-note', !offer ? '' : held
+        ? 'Link B keeps updating. Clear this box to resume Link A.'
+        : 'This source checks four links at a time. Hold this reading to compare it with another group.');
+      return held;
+    }
+
     #wifiComparison(station, picker) {
       const toggle = this.$('wifi-pair-toggle');
       const available = station.rows.filter(row => row.state === 'reported');
@@ -7548,7 +7612,8 @@
       // use the same explicit reselection rules as the single-link picker.
       if (!station.rows.length || picker.invalid) this.#linkPair = undefined;
       const active = Boolean(this.#linkPair);
-      toggle.hidden = !active && (available.length < 2 || needsLinkChoice(picker.choice) ||
+      const single = available.length === 1 && canHoldLink(station, available[0]);
+      toggle.hidden = !active && ((!single && available.length < 2) || needsLinkChoice(picker.choice) ||
         (picker.choice && picker.rows[0]?.state !== 'reported') || !picker.options.length);
       toggle.setAttribute('aria-expanded', String(active));
       this.#text('wifi-pair-toggle', active ? 'Back to link list' : 'Compare two links');
@@ -7559,24 +7624,35 @@
       const result = this.$('wifi-pair-result');
       result.replaceChildren();
       const notes = [];
-      const sides = this.#linkPair?.map(key => linkPicker(this.#fmt, station, key, ''));
+      const sides = this.#linkPair?.map(key => key ? linkPicker(this.#fmt, station, key, '') : {
+        choice: '', rows: [], options: [['', 'Choose a link'], ...available.map(row => [linkKey(row), linkLabel(linkKey(row))])],
+      });
+      const held = this.#renderLinkHold(station, sides?.[0]);
+      const rows = sides?.map((side, index) => !index && held ? this.#heldLink : side.rows[0]);
       const keys = new Set(available.map(linkKey));
       for (const [index, id] of ['wifi-pair-a', 'wifi-pair-b'].entries()) {
         const select = this.$(id);
         const side = sides?.[index];
         const choice = side?.choice ?? '';
-        const row = side?.rows[0];
+        const row = rows?.[index];
         const options = side?.options.filter(([key]) => key === choice || keys.has(key)) ?? [];
         this.#select(select, options, choice);
         for (const option of select.options) {
-          option.disabled = needsLinkChoice(option.value) || option.value === sides[1 - index].choice;
+          option.disabled = !option.value || needsLinkChoice(option.value) || option.value === sides[1 - index].choice;
         }
         select.nextElementSibling.textContent = select.selectedOptions[0]?.text ?? '';
-        this.#text(id + '-time', row ? (row.relay ? 'Check started ' : 'Checked at ') + this.#fmt.time(row.at) : '');
+        const prefix = row?.relay ? 'Check started ' : 'Checked at ';
+        const stamp = row && (held ? this.#fmt.stamp(row.at) : this.#fmt.time(row.at));
+        this.#text(id + '-time', row ? (held && !index ? 'Held · ' : '') + prefix + stamp : '');
         if (!side) continue;
         const name = index ? 'Link B' : 'Link A';
         if (!row) {
-          if (choice === 'changed') notes.push(name + ' needs a new selection. The radio number may have been reused.');
+          if (!choice) {
+            if (available.some(item => linkKey(item) !== sides[0].choice)) notes.push('Choose Link B.');
+            else if (held) notes.push('Choose Link B when another link reports.');
+            else if (canHoldLink(station, rows[0])) notes.push('Hold Link A to compare it with the next group.');
+            else notes.push('Waiting for another link to report.');
+          } else if (choice === 'changed') notes.push(name + ' needs a new selection. The radio number may have been reused.');
           else if (choice === 'missing') notes.push(name + ' is no longer available. Choose another link.');
           else notes.push(name + ' isn’t in this update. Wait for the next check or choose another link.');
         } else if (row.state !== 'reported') {
@@ -7589,7 +7665,7 @@
       if (!active) radio.checked = false;
       if (active) this.#linkPair = sides.map(side => side.choice);
       const grid = active && !notes.length
-        ? linkComparison(this.#fmt, sides.map(side => side.rows[0]), radio.checked) : null;
+        ? linkComparison(this.#fmt, rows, radio.checked, held) : null;
       this.$('wifi-pair-options').hidden = !grid?.more;
       if (grid) result.append(grid.result);
     }
