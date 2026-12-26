@@ -6810,8 +6810,23 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if result != "ok":
         raise AssertionError(result)
     save_capture(output / "wifi-stale-phone.png", screenshot(root, session, 320, 1080))
-    press_key(post, "\ue004")  # Source picker
-    press_key(post, "\ue004")  # Named alternative
+    for selector in ("#wifi-title + .source-back", "#wifi-select", "#wifi-alternative"):
+        press_key(post, "\ue004")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const control = root.querySelector(arguments[0]);
+          if (!control || root.activeElement !== control) return false;
+          const box = control.getBoundingClientRect();
+          return box.top >= 24 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
+            (!control.classList.contains('source-back') || control.textContent === 'Overview');
+        """,
+                "args": [selector],
+            },
+        ):
+            raise AssertionError(f"Stale Wi-Fi keyboard recovery missed {selector}")
     press_key(post, "\ue007")  # Enter
     if not post(
         "/execute/sync",
@@ -6826,6 +6841,22 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Keyboard recovery did not open the named Wi-Fi adapter")
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const link = root.getElementById('wifi-stale-link');
+          const box = link.getBoundingClientRect();
+          return root.activeElement === link && box.top >= 24 && box.bottom <= innerHeight;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Recovery did not return to the stale report shortcut on Overview"
+        )
     print(
         "PASS: stale Wi-Fi source beside a working adapter and keyboard recovery at 320 CSS pixels"
     )

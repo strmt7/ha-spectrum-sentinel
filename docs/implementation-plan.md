@@ -1353,6 +1353,9 @@ sources keeps a held link even when following scanner details. The
 [panel tests](../tests/panel.test.mjs) cover source replacement and
 disappearance. The [browser checks](../tests/sidebar_browser.py) cover
 keyboard return at 320 px and button placement across the width matrix.
+For a stale Wi-Fi source, they check focus on the return control, source
+picker and named alternative in sequence, then follow Escape from the
+working report heading back to the original Overview shortcut.
 
 **Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
 when a link is the main action and no chart or other report fills Overview.
