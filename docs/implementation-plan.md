@@ -1827,7 +1827,9 @@ changes. The [phone exercise](../tests/sidebar_browser.py) opens both
 At `27247a2` the adapter number wrapped onto a line of its own in Radio
 sources. Narrow panels now put each bar below its label and count. The
 390-pixel exercise [measures the text](https://developer.mozilla.org/en-US/docs/Web/API/Range/getClientRects)
-and checks that each bar spans the row.
+and checks that each bar spans the row. Keep the [legend](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text)
+specific to the visible rows. In the seven-row test, only page two has
+stripes, and all three pages use the same 24-frequency scale.
 [First-use observation](evidence/ux-1/README.md) remains open.
 
 The [Wi-Fi limits](observation-continuity.md#wi-fi-transmit-limits) show

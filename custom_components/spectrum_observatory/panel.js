@@ -3165,8 +3165,9 @@
 
   // Keep the count axis fixed across radios, views and filters.
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
+  const frequencyCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' frequency' : ' frequencies');
   const inventoryKeyText = rows => rows.some(row => row.disabled)
-    ? 'Stripes mark disabled frequencies. The count excludes them.'
+    ? 'Stripes mark disabled frequencies. Only the total includes them.'
     : 'None of the frequencies shown are disabled.';
   function inventoryMeters(fmt, rows, max, { filtered = false } = {}) {
     return rows.map(row => {
@@ -3177,7 +3178,7 @@
       const item = meterRow(filtered ? radio : label, count, max, detail);
       const meter = item.querySelector('meter');
       if (filtered) meter.setAttribute('aria-label', `${label}: ${detail}`);
-      meter.setAttribute('aria-valuetext', `${fmt.num(count)} ${count === 1 ? 'frequency' : 'frequencies'}, ${inventoryCounts(fmt, row)}`);
+      meter.setAttribute('aria-valuetext', `${frequencyCount(fmt, count)}, ${inventoryCounts(fmt, row)}`);
       const scale = element('span', '');
       scale.className = 'band-scale';
       scale.style.setProperty('--count-width', (100 * count / max) + '%');
@@ -4491,7 +4492,7 @@
       return ['No recent Wi-Fi count', 'Open Radio sources to check when Home Assistant last read the Wi-Fi results.'];
     }
     if (model.hasInventory && !cache) {
-      return ['No recent counts', 'The driver reports what your adapter supports. Counting nearby networks requires recent Wi-Fi results.'];
+      return ['No recent counts', 'The driver lists what each adapter supports. Activity history needs saved Wi-Fi results or a Bluetooth count.'];
     }
     if (ble.state === 'no_scanner') return ['No Bluetooth scanner', 'Check your adapters or proxies under Settings → Connectivity → Bluetooth → Adapters.'];
     if (ble.state !== 'disabled') return ['No recent counts', bluetoothStatus(ble)];
@@ -7663,7 +7664,7 @@
         const max = inventoryScale(inventory);
         title = 'Wi-Fi bands';
         const preview = this.#bandPreview(inventory);
-        note = inventoryKeyText(inventory) + ' Bars run from 0 to ' + this.#fmt.num(max) + ' frequencies.';
+        note = inventoryKeyText(preview) + ' Bars run from 0 to ' + frequencyCount(this.#fmt, max) + '.';
         marks = inventoryMeters(this.#fmt, preview, max);
         if (inventoryOptions(this.#fmt, inventory).size) {
           marks.forEach((item, index) => {
@@ -8092,7 +8093,7 @@
         filtered: Boolean(this.#wifiBand),
       }));
       const scope = this.#wifiPhy ? 'Adapter ' + this.#wifiPhy + ' · ' : '';
-      const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${this.#fmt.num(max)} frequencies`;
+      const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${frequencyCount(this.#fmt, max)}`;
       const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
       this.#text('wifi-band-summary', bands.length ? title + limit : '');
       const comparable = all.length === hardware?.bands?.length && comparableRadios(all)

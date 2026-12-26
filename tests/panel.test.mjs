@@ -4410,7 +4410,7 @@ test('inventory-only overview leads to the local driver and yields to readings',
   const action = get('go-sources');
   const before = requests.length;
   assert.equal(action.textContent, 'View Wi-Fi bands');
-  assert.match(get('trend-empty-detail').textContent, /adapter supports/);
+  assert.match(get('trend-empty-detail').textContent, /each adapter supports.*saved Wi-Fi results or a Bluetooth count/);
   assert.doesNotMatch(get('trend-empty-detail').textContent, /Settings/);
   assert.equal(get('measure-power').textContent, 'No report');
   action.click();
@@ -4530,7 +4530,8 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   const get = id => root.getElementById(id);
   const buttons = () => [...get('overview-wifi-bars').querySelectorAll('button')];
   assert.equal(buttons().length, 3);
-  assert.match(get('overview-wifi-note').textContent, /None of the frequencies shown are disabled/);
+  assert.equal(get('overview-wifi-note').textContent,
+    'None of the frequencies shown are disabled. Bars run from 0 to 1 frequency.');
   buttons()[1].focus();
   hardware.bands = [c, a, b];
   await timers.advance(1);
@@ -4540,6 +4541,7 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   assert.equal(requests.length, before);
   assert.equal(root.activeElement, get('wifi-hardware-title'));
   assert.equal(get('wifi-band-filter').value, JSON.stringify(['Band 9', 1300125]));
+  assert.match(get('wifi-band-summary').textContent, /0–1 frequency$/);
   assert.equal(get('wifi-hardware-rows').children.length, 2);
   get('tab-overview').click();
   buttons()[2].focus();
@@ -4570,7 +4572,10 @@ test('Overview pages through every adapter band without reloading or rescaling',
   const bars = get('overview-wifi-bars');
   const buttons = () => [...bars.querySelectorAll('button')];
   const before = requests.length;
+  const note = () => get('overview-wifi-note').textContent;
+  const clearPage = 'None of the frequencies shown are disabled. Bars run from 0 to 24 frequencies.';
   assert.equal(get('signal-status').textContent,'8 Wi-Fi adapters found');
+  assert.equal(note(), clearPage);
   assert.equal(controls.hidden,false);
   assert.equal(back.getAttribute('aria-disabled'),'true');
   back.click();
@@ -4580,11 +4585,13 @@ test('Overview pages through every adapter band without reloading or rescaling',
   assert.equal(root.activeElement,next);
   assert.equal(range.textContent,'Rows 4–6 of 7');
   assert.deepEqual(buttons().map(b => b.dataset.radio),['3','4','5']);
+  assert.equal(note(), 'Stripes mark disabled frequencies. Only the total includes them. Bars run from 0 to 24 frequencies.');
   assert.deepEqual([...bars.querySelectorAll('meter')].map(m => [m.value,m.max]),[[6,24],[5,24],[6,24]]);
   next.click();
   assert.equal(next.getAttribute('aria-disabled'),'true');
   next.click();
   assert.equal(range.textContent,'Row 7 of 7');
+  assert.equal(note(), clearPage);
   assert.equal(bars.children.length,1);
   assert.equal(bars.querySelector('meter').max,24);
   assert.equal(requests.length,before);
