@@ -32,7 +32,8 @@ BEACONS = (
     CounterField("beacon_loss_count", "loss_events", "loss_events_delta", 0xFFFFFFFF),
 )
 STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE, "beacons": BEACONS}
-STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding")
+# Decode modulation last so the relay can verify the format in each direction.
+STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding", "modulation")
 
 
 def _changes(current, previous, elapsed, fields):
@@ -114,8 +115,19 @@ def _station_details(link: nl80211.StationLink) -> dict:
             continue
         group = "rates" if rate.rate_100kbps is not None else "coding"
         details.setdefault(group, {})[direction] = {
-            key: value for key, value in rate._asdict().items() if value is not None
+            key: value
+            for key, value in rate._asdict().items()
+            if value is not None and key != "modulation"
         }
+        if rate.modulation is not None:
+            options = {
+                key: value
+                for key, value in rate.modulation._asdict().items()
+                if value is not None
+            }
+            if "ru_tones" in options:
+                options["ru_tones"] = list(options["ru_tones"])
+            details.setdefault("modulation", {})[direction] = options
     if link.chains:
         details["chains"] = [
             {

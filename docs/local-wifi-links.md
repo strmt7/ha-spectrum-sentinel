@@ -169,6 +169,38 @@ expiry rules. It requires `mode` and `mcs`, allows `width_mhz` and
 appear in only one map for a given radio. Core puts these fields under
 `coding` on the same station row. Older receivers ignore the extra map.
 
+### Resource units and guard intervals
+
+Open **Wi-Fi links** to see how the radio used the channel. Look below
+**Receive** and **Transmit**. Each direction can have different readings.
+
+- **106 tones** means the radio used a group of 106 subcarriers, called a
+  [resource unit](https://blogs.cisco.com/networking/wi-fi-6-ofdma-resource-unit-ru-allocations-and-mappings).
+  [Several groups can be used together](https://www.cisco.com/c/en/us/products/collateral/networking/wireless/wifi7-future-of-wireless-dg.html#MultipleResourceUnitMRU).
+  **3 × 996 + 484** spells out the sizes the driver reported. The numbers
+  tell you neither where the groups sit in the channel nor how busy it is.
+- **Guard 0.8 µs** is the [extra time added to each symbol](https://www.cisco.com/c/en/us/products/collateral/wireless/white-paper-c11-740788.html#351OFDMAandresourceunitallocation)
+  to handle reflections. **Short guard** means the driver set a flag
+  without giving a duration. A blank entry leaves the interval unknown.
+
+[Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3608-L3699)
+and the [reviewed kernel revision](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/uapi/linux/nl80211.h#L4053-L4161)
+define different tables for HE and EHT. Index 2 means 106 tones in HE
+and 52 + 26 in EHT. Use attributes 15 and 17 for HE, 21 and 22 for EHT
+and [UHR](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/mac80211/sta_info.c#L2624-L2644).
+Attribute 4 carries the short guard flag for HT, VHT and S1G.
+Require an explicit allocation without a width flag. Apply the
+[kernel restrictions for MCS 14](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/util.c#L1773-L1787).
+An ambiguous option leaves other valid readings intact.
+
+For relays, `station_modulation` uses the same aliases, directions and
+40-second lifetime as `station_rates` and `station_coding`. Each direction
+must match a format in the same frame. HT, VHT and S1G can carry
+`short_gi: true`. HE, EHT and UHR can carry `guard_ns` (800, 1600 or 3200)
+and an ordered `ru_tones` array of one to four integers. Core validates
+the whole frame before storing it and exposes `modulation` on the matching
+row. Older receivers ignore the separate map.
+
 ## Receive counts
 
 In **Wi-Fi links**, look under **Link counters**. The first number for a

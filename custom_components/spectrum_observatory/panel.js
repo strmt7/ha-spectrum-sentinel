@@ -3157,10 +3157,30 @@
     return row.rates.some(rate => rate.mbps !== undefined);
   }
 
+  const heTones = new Set(['26', '52', '106', '242', '484', '996', '996+996']);
+  const ehtTones = new Set([...heTones, '52+26', '106+26', '484+242', '996+484', '996+484+242',
+    '996+996+484', '996+996+996', '996+996+996+484', '996+996+996+996']);
+
+  function linkModulation(data, mode, mcs, width) {
+    if (!mode || !data || typeof data !== 'object' || Array.isArray(data) ||
+        Object.keys(data).some(key => !['short_gi', 'guard_ns', 'ru_tones'].includes(key))) return {};
+    const { short_gi: short, guard_ns: guard, ru_tones: tones } = data;
+    const modern = ['he', 'eht', 'uhr'].includes(mode);
+    if (short !== undefined && (short !== true || modern)) return {};
+    if (guard !== undefined && (!modern || ![800, 1600, 3200].includes(guard))) return {};
+    if (tones !== undefined) {
+      if (!modern || width !== undefined || !Array.isArray(tones) || !boundedInt(tones.length, 1, 4) ||
+          !tones.every(Number.isInteger) || !(mode === 'he' ? heTones : ehtTones).has(tones.join('+'))) return {};
+      if (mcs === 14 && (tones.length === 3 || !tones.every(t => t === 996))) return {};
+    }
+    return { short, guard, tones };
+  }
+
   function linkRates(row) {
     if (row.state !== 'reported') return [];
     const numeric = rateDirections(row.rates);
     const coding = rateDirections(row.coding);
+    const modulation = rateDirections(row.modulation);
     const rates = [];
     for (const [direction, name] of [['rx', 'Receive'], ['tx', 'Transmit']]) {
       const formatOnly = Object.hasOwn(coding, direction);
@@ -3182,14 +3202,15 @@
         if (streams !== undefined && (mode === 'ht' || !boundedInt(streams, 1, mode === 's1g' ? 4 : 8))) continue;
       }
       const label = formatOnly ? name : name + ' rate';
-      rates.push({ label, mbps: formatOnly ? undefined : rate.rate_100kbps / 10, width, mode, mcs, streams });
+      rates.push({ label, mbps: formatOnly ? undefined : rate.rate_100kbps / 10, width, mode, mcs, streams,
+        ...linkModulation(modulation[direction], mode, mcs, width) });
     }
     return rates;
   }
 
   function rateReadings(fmt, rates, fields) {
     const { list, field } = measurementList('link-readings link-rates');
-    for (const { label, mbps, width, mode, mcs, streams } of rates) {
+    for (const { label, mbps, width, mode, mcs, streams, short, guard, tones } of rates) {
       const format = mode && mode.toUpperCase() + ' · MCS ' + fmt.num(mcs);
       const reading = field(label, mbps === undefined ? format : fmt.num(mbps) + ' Mbit/s');
       if (mbps === undefined) reading.firstElementChild.setAttribute('aria-label', label + ' format');
@@ -3197,8 +3218,12 @@
       fields.add(mbps === undefined ? 'formatOnly' : 'rates');
       const note = element('dd', '');
       note.className = 'muted rate-note';
+      const add = text => {
+        if (note.childElementCount) note.append(' ');
+        note.append(element('span', text));
+      };
       if (format) {
-        if (mbps !== undefined) note.append(element('span', format));
+        if (mbps !== undefined) add(format);
         fields.add('coding');
       }
       const parts = [];
@@ -3210,9 +3235,17 @@
         parts.push(fmt.num(width) + ' MHz');
         fields.add('width');
       }
-      if (parts.length) {
-        if (note.childElementCount) note.append(' ');
-        note.append(element('span', parts.join(' · ')));
+      if (parts.length) add(parts.join(' · '));
+      if (tones) {
+        const repeats = tones.filter(count => count === 996).length;
+        const groups = tones.map(count => fmt.num(count));
+        if (repeats > 1) groups.splice(0, repeats, fmt.num(repeats) + ' × ' + fmt.num(996));
+        add(groups.join(' + ') + ' tones');
+        fields.add('tones');
+      }
+      if (short || guard) {
+        add(short ? 'Short guard' : 'Guard ' + fmt.num(guard / 1000) + ' µs');
+        fields.add('guard');
       }
       if (note.childElementCount) reading.append(note);
     }
@@ -7279,6 +7312,8 @@
       if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
       if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
       if (fields.has('width')) field('Reported width', 'The bandwidth for this direction can be narrower than the channel.');
+      if (fields.has('tones')) field('Tones', 'A tone is a narrow slice of a Wi-Fi channel. The radio gets a group of tones called a resource unit. A plus sign joins groups used together. For example, 52 + 26 means two groups.');
+      if (fields.has('guard')) field('Guard interval', 'The radio adds a little extra time to each symbol to help the receiver handle echoes. Some adapters only tell you when the interval is short.');
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');

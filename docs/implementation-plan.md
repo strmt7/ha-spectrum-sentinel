@@ -875,6 +875,16 @@ wrapped only the receive value. Use [short labels](https://learn.microsoft.com/e
 for the two directions and keep the full term for screen readers. Chrome
 checks that each label lines up with its value at 320 px.
 
+**Wi-Fi resource units and guard intervals.** Use the [existing station reply](local-wifi-links.md#resource-units-and-guard-intervals)
+to show the tone allocation and guard interval for each direction under
+Wi-Fi links. [MediaTek](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/mediatek/mt76/mt7996/mac.c#L354-L363)
+and [Qualcomm](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/ath/ath11k/dp_rx.c#L1482-L1485)
+illustrate different driver paths. Synthetic cases exercise seven HE and
+sixteen EHT allocations, malformed options and expiry. Four replays against
+`0b4033d` preserved rates, formats and counters when present. The isolated
+Core fixture checks both sources. The phone test keeps these details out
+of Overview and checks the full allocation at 320 px. No new polling or scans.
+
 **Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
 provide optional drop, frame and FCS error counts. The existing query and
 connection checks cover all three. Parser and relay tests cover sparse

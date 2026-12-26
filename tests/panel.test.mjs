@@ -10873,6 +10873,57 @@ test('Wi-Fi formats without a rate stay distinct on Overview and the connection 
   assert.ok(preview.hidden && !preview.textContent);
 });
 
+test('Wi-Fi tones and guard intervals stay in the details of the matching direction', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',
+    rates:{rx:{rate_100kbps:540,mode:'eht',mcs:2,streams:2}},
+    coding:{tx:{mode:'he',mcs:0}},
+    modulation:{rx:{guard_ns:800,ru_tones:[996,996,996,484]},tx:{guard_ns:3200,ru_tones:[106]}}};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const notes = () => [...get('wifi-link-rows').querySelectorAll('.rate-note')].map(node => node.textContent);
+  await tick();
+  assert.doesNotMatch(get('link-preview').textContent,/tones|Guard|µs/);
+  get('go-sources').click();
+  assert.deepEqual(notes(),['EHT · MCS 2 2 streams 3 × 996 + 484 tones Guard 0.8 µs','106 tones Guard 3.2 µs']);
+  assert.match(get('wifi-link-help').textContent,/resource unit.*Guard interval.*echoes/);
+  assert.doesNotMatch(get('wifi-link-help').textContent,/Reported width/);
+  setViewer(adminViewer,true,{locale:{number_format:'decimal_comma'}});
+  await tick();
+  assert.match(notes()[0],/Guard 0,8 µs/);
+  for (const invalid of [{guard_ns:0},{guard_ns:'800'},{short_gi:true},{guard_ns:400},
+      {ru_tones:[52,26]},{ru_tones:[26,52]},{ru_tones:['26']},{ru_tones:[996,996,996,996,996]},
+      {ru_tones:[26],peer:'private'},{ru_tones:null}]) {
+    local.modulation.tx = invalid;
+    await timers.advance(1);
+    assert.deepEqual(notes(),['EHT · MCS 2 2 streams 3 × 996 + 484 tones Guard 0,8 µs']);
+    assert.match(get('wifi-link-rows').textContent,/HE · MCS 0/);
+  }
+  local.rates.rx.mcs = 14;
+  local.coding.tx = {mode:'s1g',mcs:1};
+  local.modulation.tx = {short_gi:true};
+  await timers.advance(1);
+  assert.deepEqual(notes(),['EHT · MCS 14 2 streams','Short guard']);
+  local.modulation.rx = {ru_tones:[996,996]};
+  await timers.advance(1);
+  assert.match(notes()[0],/2 × 996 tones/);
+  local.rates.rx.width_mhz = 80;
+  local.modulation.tx = {short_gi:1};
+  await timers.advance(1);
+  assert.deepEqual(notes(),['EHT · MCS 14 2 streams · 80 MHz']);
+  assert.doesNotMatch(get('wifi-link-help').textContent,/Guard interval|resource unit/);
+  delete local.rates;
+  local.coding.tx = {mode:'uhr',mcs:23};
+  local.modulation.tx = {guard_ns:1600,ru_tones:[52,26]};
+  await timers.advance(1);
+  assert.deepEqual(notes(),['52 + 26 tones Guard 1,6 µs']);
+  data.wifi_link.state = 'stale';
+  await timers.advance(1);
+  assert.deepEqual(notes(),[]);
+  assert.equal(get('wifi-link-help').textContent,'');
+});
+
 test('A malformed rate leaves the other direction, signal and counters independent', async t => {
   const timers = controlTimers(t);
   const local = {id:'radio-1',state:'reported',signal_dbm:-55,tx_retries:7,interval_reason:'baseline',

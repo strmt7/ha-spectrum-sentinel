@@ -12,6 +12,7 @@ from custom_components.spectrum_observatory import wifi_link
 from custom_components.spectrum_observatory.nl80211 import (
     ChainSignal,
     StationLink,
+    StationModulation,
     StationRate,
     StationSnapshot,
 )
@@ -308,6 +309,100 @@ class StationAdmission(unittest.TestCase):
         self.assertEqual(
             feed.summary(100)[0]["station"]["links"][0]["coding"], {"rx": valid}
         )
+
+    def test_station_modulation_tracks_each_direction_and_expires_with_the_rate(self):
+        link = StationLink(
+            2,
+            "reported",
+            rx_rate=StationRate(
+                540, 40, "ht", 2, modulation=StationModulation(short_gi=True)
+            ),
+            tx_rate=StationRate(
+                None, None, "eht", 1, 2, StationModulation(1600, None, (996, 484, 242))
+            ),
+        )
+        row = {"id": "radio-2", "state": "reported", **wifi_link._station_details(link)}
+        projection = wifi_cache._station_frame({"state": "checked", "links": [row]})
+        expected = {
+            "rx": {"short_gi": True},
+            "tx": {"guard_ns": 1600, "ru_tones": [996, 484, 242]},
+        }
+        self.assertEqual(projection["station_modulation"], {"radio-2": expected})
+        self.assertEqual(
+            projection["station_rates"]["radio-2"]["rx"],
+            {"rate_100kbps": 540, "width_mhz": 40, "mode": "ht", "mcs": 2},
+        )
+        self.assertEqual(
+            projection["station_coding"]["radio-2"]["tx"],
+            {"mode": "eht", "mcs": 1, "streams": 2},
+        )
+        feed = RemoteWifiFeed()
+        feed.accept({**FRAME, **projection}, 100)
+        projection["station_modulation"]["radio-2"]["tx"]["ru_tones"][0] = 52
+        [saved] = feed.summary(139)[0]["station"]["links"]
+        self.assertEqual(saved["modulation"], expected)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_modulation_must_match_a_rate_in_the_same_report(self):
+        feed = RemoteWifiFeed()
+        he = {"mode": "he", "mcs": 1}
+        ru = {"ru_tones": [106]}
+        frame = {**report(ROW), "station_coding": {"radio-2": {"tx": he}}}
+        for options in (
+            None,
+            {},
+            {"guard_ns": None},
+            {"guard_ns": 800.0},
+            {"guard_ns": 0},
+            {"guard_ns": 400},
+            {"short_gi": True},
+            {"ru_tones": [106.0]},
+            {"ru_tones": [52, 26]},
+            {"ru_tones": []},
+            {"ru_tones": [996] * 5},
+            {"ru_tones": [[52]]},
+            {"ru_tones": "106"},
+            {"peer": "private"},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                feed.accept(
+                    {**frame, "station_modulation": {"radio-2": {"tx": options}}}, 100
+                )
+        for bad in (
+            {"radio-3": {"tx": ru}},
+            {"radio-2": {"rx": ru}},
+            {"radio-2": {"other": ru}},
+            {"radio-2": {}},
+        ):
+            with self.assertRaises(ValueError):
+                feed.accept({**frame, "station_modulation": bad}, 100)
+        for coding, invalid in (
+            ({**he, "width_mhz": 40}, ru),
+            ({"mode": "eht", "mcs": 14}, ru),
+            ({"mode": "ht", "mcs": 2}, {"short_gi": 1}),
+            ({"mode": "vht", "mcs": 2}, {"guard_ns": 800}),
+        ):
+            with self.assertRaises(ValueError):
+                feed.accept(
+                    {
+                        **frame,
+                        "station_coding": {"radio-2": {"tx": coding}},
+                        "station_modulation": {"radio-2": {"tx": invalid}},
+                    },
+                    100,
+                )
+        feed.accept({**frame, "station_modulation": {"radio-2": {"tx": ru}}}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept(
+                {
+                    **report(ROW),
+                    "measured_at": 101,
+                    "station_modulation": {"radio-2": {"tx": ru}},
+                },
+                101,
+            )
+        feed.accept({**frame, "measured_at": 101}, 101)
+        self.assertNotIn("modulation", feed.summary(101)[0]["station"]["links"][0])
 
     def test_bad_station_rates_are_rejected_before_consuming_timestamp(self):
         feed = RemoteWifiFeed()

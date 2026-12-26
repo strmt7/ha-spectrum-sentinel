@@ -14,7 +14,10 @@ from .nl80211 import (
     channel_centers,
     channel_puncturing,
     s1g_channel,
+    valid_guard,
     valid_rate_mode,
+    valid_short_gi,
+    valid_tones,
     valid_tx_level,
 )
 from .observations import (
@@ -509,6 +512,44 @@ def _station_rates(raw, *, coding_only):
     return rates
 
 
+def _station_modulation(raw, row):
+    """Match the extra fields to the same radio and direction in this frame."""
+    if not isinstance(raw, dict) or not raw or not raw.keys() <= {"rx", "tx"}:
+        raise ValueError("Invalid station modulation")
+    result = {}
+    for direction, fields in raw.items():
+        rate = row.get("rates", {}).get(direction) or row.get("coding", {}).get(
+            direction
+        )
+        if not rate or "mode" not in rate:
+            raise ValueError("Missing station rate format")
+        if (
+            not isinstance(fields, dict)
+            or not fields
+            or not fields.keys() <= {"short_gi", "guard_ns", "ru_tones"}
+        ):
+            raise ValueError("Unexpected station modulation fields")
+        mode = rate["mode"]
+        if "short_gi" in fields and not valid_short_gi(mode, fields["short_gi"]):
+            raise ValueError("Invalid short guard")
+        if "guard_ns" in fields and not valid_guard(mode, fields["guard_ns"]):
+            raise ValueError("Invalid guard interval")
+        options = dict(fields)
+        if "ru_tones" in fields:
+            tones = fields["ru_tones"]
+            if (
+                "width_mhz" in rate
+                or not isinstance(tones, list)
+                or not 1 <= len(tones) <= 4
+                or not all(type(t) is int for t in tones)
+                or not valid_tones(mode, rate["mcs"], tuple(tones))
+            ):
+                raise ValueError("Invalid resource unit allocation")
+            options["ru_tones"] = list(tones)
+        result[direction] = options
+    return result
+
+
 def _attach_station_extensions(station, data):
     if station is None:
         raise ValueError("Missing station report")
@@ -524,11 +565,12 @@ def _attach_station_extensions(station, data):
             row = by_id.get(alias)
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
-            row[name] = (
-                _station_rates(raw, coding_only=name == "coding")
-                if name in ("rates", "coding")
-                else _station_counters(raw, STATION_GROUPS[name])
-            )
+            if name in ("rates", "coding"):
+                row[name] = _station_rates(raw, coding_only=name == "coding")
+            elif name == "modulation":
+                row[name] = _station_modulation(raw, row)
+            else:
+                row[name] = _station_counters(raw, STATION_GROUPS[name])
             row["state"] = "reported"
 
     # Every family shares one pair of checks. A roam interrupts all of them.

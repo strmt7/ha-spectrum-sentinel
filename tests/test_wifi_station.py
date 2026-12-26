@@ -638,6 +638,109 @@ class StationTests(unittest.TestCase):
             nl80211.StationRate(5, 40),
         )
 
+    def test_station_guards_and_tones_follow_the_reported_format(self):
+        he = [(26,), (52,), (106,), (242,), (484,), (996,), (996, 996)]
+        eht = [
+            (26,),
+            (52,),
+            (52, 26),
+            (106,),
+            (106, 26),
+            (242,),
+            (484,),
+            (484, 242),
+            (996,),
+            (996, 484),
+            (996, 484, 242),
+            (996, 996),
+            (996, 996, 484),
+            (996, 996, 996),
+            (996, 996, 996, 484),
+            (996, 996, 996, 996),
+        ]
+        for key, gi, ru, groups in (
+            (13, 15, 17, he),
+            (19, 21, 22, eht),
+            (30, 21, 22, eht),
+        ):
+            for idx, tones in enumerate(groups):
+                for code, guard in enumerate((800, 1600, 3200)):
+                    fields = n(key, 0, "B") + n(gi, code, "B") + n(ru, idx, "B")
+                    with self.subTest(key=key, ru=idx, gi=code):
+                        rate = nl80211._station_rate(fields)
+                        self.assertIsNone(rate.rate_100kbps)
+                        self.assertIsNone(rate.width_mhz)
+                        self.assertEqual(
+                            rate.modulation,
+                            nl80211.StationModulation(guard, None, tones),
+                        )
+            self.assertIsNone(
+                nl80211._station_rate(
+                    n(key, 1, "B") + n(ru, len(groups), "B")
+                ).modulation
+            )
+        for key in (2, 6, 23):
+            fields = n(key, 1, "B")
+            self.assertEqual(
+                nl80211._station_rate(fields + attr(4)).modulation,
+                nl80211.StationModulation(short_gi=True),
+            )
+            for bad in (
+                b"",
+                n(4, 1, "B"),
+                attr(4) * 2,
+                attr(4) + n(15, 0, "B"),
+                n(17, 0, "B"),
+            ):
+                self.assertIsNone(nl80211._station_rate(fields + bad).modulation)
+
+    def test_invalid_modulation_never_invents_width_or_loses_a_valid_rate(self):
+        base = n(5, 100) + n(13, 1, "B")
+        gi = n(15, 0, "B")
+        ru = n(17, 0, "B")
+        for invalid in (
+            n(15, 3, "B"),
+            n(15, 1),
+            gi * 2,
+            gi + attr(4),
+            n(21, 1, "B"),
+            gi + n(21, 1, "B"),
+        ):
+            self.assertEqual(
+                nl80211._station_rate(base + invalid + ru),
+                nl80211.StationRate(
+                    100, None, "he", 1, None, nl80211.StationModulation(ru_tones=(26,))
+                ),
+            )
+        for invalid in (
+            n(17, 7, "B"),
+            n(17, 1),
+            ru * 2,
+            ru + attr(3),
+            ru + attr(9),
+            n(22, 0, "B"),
+            ru + n(22, 0, "B"),
+        ):
+            self.assertEqual(
+                nl80211._station_rate(base + gi + invalid),
+                nl80211.StationRate(
+                    100, None, "he", 1, None, nl80211.StationModulation(800)
+                ),
+            )
+        for key in (19, 30):
+            for idx in range(16):
+                rate = nl80211._station_rate(n(key, 14, "B") + n(22, idx, "B"))
+                self.assertEqual(rate.modulation is not None, idx in (8, 11, 15))
+        self.assertIsNone(nl80211._station_rate(gi + ru))
+        kernel = Kernel()
+        kernel.reply = [
+            station(fields=attr(8, base + gi + ru) + attr(14, n(6, 1, "B") + attr(4)))
+        ]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertTrue(link.rx_rate.modulation.short_gi)
+        self.assertEqual(link.tx_rate.modulation.ru_tones, (26,))
+        self.assertEqual(len(kernel.calls), 5)
+
     def test_rate_width_and_coding_need_explicit_unambiguous_driver_fields(self):
         value = n(5, 1201)
         for key, width in (

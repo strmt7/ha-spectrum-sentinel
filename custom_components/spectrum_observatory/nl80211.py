@@ -299,6 +299,14 @@ class ChainSignal(NamedTuple):
     average: int | None
 
 
+class StationModulation(NamedTuple):
+    """Optional details of one direction, separate from the numeric rate."""
+
+    guard_ns: int | None = None
+    short_gi: bool | None = None
+    ru_tones: tuple[int, ...] | None = None
+
+
 class StationRate(NamedTuple):
     """Unicast transmission details, with a numeric rate when supplied."""
 
@@ -307,6 +315,7 @@ class StationRate(NamedTuple):
     mode: str | None = None
     mcs: int | None = None
     streams: int | None = None
+    modulation: StationModulation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1728,11 +1737,40 @@ _RATE_MODES = {
 }
 _RATE_NSS = frozenset(key for _, key in _RATE_MODES.values() if key is not None)
 _BITRATE16, _BITRATE32 = 1, 5
+_SHORT_GI, _HE_GI, _EHT_GI = 4, 15, 21
+_HE_RU, _EHT_RU = 17, 22
+_GUARDS = {_SHORT_GI, _HE_GI, _EHT_GI}
+_RESOURCE_UNITS = {_HE_RU, _EHT_RU}
 # Reserved 80+80 flag and explicit HE/EHT resource units.
-_OTHER_WIDTH_FIELDS = {9, 17, 22}
+_OTHER_WIDTH_FIELDS = {9} | _RESOURCE_UNITS
+# nl80211_he_ru_alloc and nl80211_eht_ru_alloc are different enumerations.
+_HE_TONES = ((26,), (52,), (106,), (242,), (484,), (996,), (996, 996))
+_EHT_TONES = (
+    (26,),
+    (52,),
+    (52, 26),
+    (106,),
+    (106, 26),
+    (242,),
+    (484,),
+    (484, 242),
+    (996,),
+    (996, 484),
+    (996, 484, 242),
+    (996, 996),
+    (996, 996, 484),
+    (996, 996, 996),
+    (996, 996, 996, 484),
+    (996, 996, 996, 996),
+)
+_GUARD_NS = (800, 1600, 3200)
+_SHORT_MODES = {"ht", "vht", "s1g"}
+_RU_MODES = {"he": _HE_TONES, "eht": _EHT_TONES, "uhr": _EHT_TONES}
+
 _RATE_FIELDS = (
     {_BITRATE16, _BITRATE32}
     | _OTHER_WIDTH_FIELDS
+    | _GUARDS
     | _RATE_WIDTHS.keys()
     | _RATE_MODES.keys()
     | _RATE_NSS
@@ -1783,12 +1821,66 @@ def valid_rate_mode(mode, mcs, streams, width, *, coding_only=False):
     )
 
 
+def valid_guard(mode, guard_ns):
+    return mode in _RU_MODES and type(guard_ns) is int and guard_ns in _GUARD_NS
+
+
+def valid_short_gi(mode, flag):
+    return mode in _SHORT_MODES and flag is True
+
+
+def valid_tones(mode, mcs, tones):
+    """Accept exact UAPI groups. EHT MCS 14 uses only 996, 2x996 or 4x996."""
+    return tones in _RU_MODES.get(mode, ()) and (
+        mcs != 14 or (len(tones) in (1, 2, 4) and all(t == 996 for t in tones))
+    )
+
+
+def _station_modulation(info, mode, mcs):
+    """Decode explicit options independently. Never infer a normal guard."""
+    guard = short = tones = None
+    guard_fields = info.keys() & _GUARDS
+    if mode in _SHORT_MODES:
+        if guard_fields == {_SHORT_GI} and info[_SHORT_GI] == b"":
+            short = True
+    else:
+        gi_key, ru_key = (_HE_GI, _HE_RU) if mode == "he" else (_EHT_GI, _EHT_RU)
+        if guard_fields == {gi_key}:
+            index = _scalar(info, gi_key, _U8)
+            if index is not None and index < len(_GUARD_NS):
+                guard = _GUARD_NS[index]
+        if info.keys() & _OTHER_WIDTH_FIELDS == {ru_key} and info.keys().isdisjoint(
+            _RATE_WIDTHS
+        ):
+            index = _scalar(info, ru_key, _U8)
+            allocations = _RU_MODES[mode]
+            if (
+                index is not None
+                and index < len(allocations)
+                and valid_tones(mode, mcs, allocations[index])
+            ):
+                tones = allocations[index]
+    if guard is None and short is None and tones is None:
+        return None
+    return StationModulation(guard, short, tones)
+
+
 def _station_rate(payload):
     """Read the kernel's rate in 100 kbit/s units. Never calculate one from MCS."""
     if not payload or len(payload) > 512:
         return None
     try:
-        info = _unique_fields(payload, _RATE_FIELDS)
+        info = {}
+        for key, raw in _attr_items(payload):
+            if key not in _RATE_FIELDS:
+                continue
+            if key in info:
+                # A duplicate option should not erase a valid bitrate. Keep
+                # its key so a conflicting width or guard remains ambiguous.
+                if key not in _GUARDS and key not in _RESOURCE_UNITS:
+                    return None
+                raw = None
+            info[key] = raw
     except OSError:
         return None
     if not info:
@@ -1816,7 +1908,9 @@ def _station_rate(payload):
             and (nss_key not in info or streams is not None)
             and valid_rate_mode(mode, mcs, streams, width, coding_only=coding_only)
         ):
-            return StationRate(rate, width, mode, mcs, streams)
+            return StationRate(
+                rate, width, mode, mcs, streams, _station_modulation(info, mode, mcs)
+            )
     return None if coding_only else StationRate(rate, width)
 
 
