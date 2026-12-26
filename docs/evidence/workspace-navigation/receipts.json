@@ -1,0 +1,92 @@
+[
+  {
+    "url": "https://ux.redhat.com/elements/tabs/accessibility/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4f330466b7bf9f6b30cf3ed1e4ba6a789e0621ed28a44705d279a630a4044eca",
+    "chars": 15786,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d83fbee7a6ee0f812351d19398003aa79f645b41afbd5a25dd782464ea620f4e",
+    "chars": 46326,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/layout/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5202bf68ac8e249e14da97fa226bb1d697631f9f141631b745c27f011133842f",
+    "chars": 31339,
+    "reviewable": true
+  },
+  {
+    "url": "https://ux.redhat.com/elements/tabs/guidelines/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2d2ec02ae7fb7ab044d9cd61b4d49d9e632655bb5739f72baac5cc617e28bbc4",
+    "chars": 22086,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "05d490d73bb7c4cf8743adb85e8aed01dc3ffb882a53fe27af2e67fca533ceb6",
+    "chars": 9711,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fb5bfa93b18240497e1ee69c028a70bd64c3b2cd23f4728b911369191c4ab06d",
+    "chars": 51499,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "83520d72d20b9e280673983ae6d1d386052d7a284ab393d7ee2366f9a6c8bf4d",
+    "chars": 23240,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-snap-type",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e57d7a838b543f817bf3e73495689e9c0e6bee977bd15e292b2c788b4292066c",
+    "chars": 175291,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "15e3dcef132736ae26c22a6e6d7d6126dc8830fb39ca543bf76a198c3498022b",
+    "chars": 26555,
+    "reviewable": true
+  }
+]

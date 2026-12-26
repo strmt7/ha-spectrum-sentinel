@@ -54,7 +54,13 @@ and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interfac
 | Radio sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
 | Events | What changed? | Measured rises and related reports |
 
-The tab list is a single keyboard stop with arrow, Home and End navigation.
+The [tab list](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) is a single
+keyboard stop with arrow, Home and End navigation. Keep full labels when
+space is tight. Remove icons and reduce padding before adding
+[scroll buttons](https://ux.redhat.com/elements/tabs/guidelines/#overflow).
+If a focused scroll button disappears on resize, focus follows the active
+tab. Selecting the active tab again leaves the current report intact.
+
 Overview, Radio sources and Events share a summary. Moving between them
 reuses that snapshot. Entering Live spectrum or Surveys requests only
 the matching detail. Returning to a summary requests no measurement arrays.

@@ -1035,6 +1035,10 @@
         scroll-snap-type: x mandatory;
         clip-path: inset(0 var(--edge));
       }
+      .workspaces[data-compact] .nav-icon { display: none; }
+      .workspaces[data-compact] button { padding-inline: 5px; }
+      .workspaces[data-compact]:not([data-paged]) { min-width: 100%; }
+      .workspaces[data-compact]:not([data-paged]) button { flex-grow: 1; }
       .workspaces[data-paged] button {
         width: var(--tab-width); flex: none; scroll-snap-align: start;
         white-space: normal; overflow-wrap: anywhere;
@@ -2042,8 +2046,6 @@
       }
       @container observatory (max-width: 28.125rem) {
         main, .app-inner { padding-inline: 12px; }
-        .workspaces .nav-icon { display: none; }
-        .workspaces button { padding-inline: 4px; }
         .intro { gap: 0 4px; margin-block: -4px 8px; }
         #source-nav-toggle, #go-sources { padding-inline-start: 0; }
         .strip { margin-bottom: 12px; }
@@ -6733,10 +6735,13 @@
       const selected = tabs.querySelector('[aria-selected="true"]');
       const rail = this.$('view-scroll');
       if (resize || !tabs.hasAttribute('data-paged')) {
-        // Measure the unwrapped labels before allocating equal slots. Only a
-        // resize or initial layout needs this pass, never a scroll event.
+        // Keep all five names in reach before spending space on scroll controls.
+        // Measure against the full panel, even if arrows occupy the rail right now.
         tabs.removeAttribute('data-paged');
-        const fits = tabs.offsetWidth <= nav.clientWidth;
+        tabs.removeAttribute('data-compact');
+        const width = nav.clientWidth;
+        if (tabs.offsetWidth > width) tabs.setAttribute('data-compact', '');
+        const fits = tabs.offsetWidth <= width;
         for (const id of ['views-back', 'views-next']) {
           const button = this.$(id);
           if (fits && this.shadowRoot.activeElement === button) selected.focus({ preventScroll: true });
@@ -6767,6 +6772,12 @@
       this.#wifiLinks(stationModel(this.#data));
     }
     #showPage(name, focus = false) {
+      const current = this.$('workspaces').querySelector('[aria-selected="true"]');
+      if (current?.dataset.page === name) {
+        if (focus) current.focus();
+        this.#revealTab();
+        return;
+      }
       this.#sourceNav.refresh(false);
       this.#closeScannerReview();
       this.#closeLinkComparison();

@@ -3112,6 +3112,105 @@ def check_panel_widths(post):
     )
 
 
+def check_tab_resize(root, session, post, output):
+    """Expand a narrow panel while focus is on a control about to disappear."""
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 600,
+                "height": 960,
+                "deviceScaleFactor": 1,
+                "mobile": False,
+            },
+        },
+    )
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[0], html = document.documentElement;
+      const panel = loadFixture('activity', false);
+      const root = panel.shadowRoot;
+      const get = id => root.getElementById(id);
+      const tabs = [...get('workspaces').children];
+      const labels = tabs.map(tab => tab.textContent.trim());
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      async function resize() {
+        await document.fonts.ready;
+        html.style.fontSize = '200%';
+        panel.style.width = '320px';
+        await frame();
+        for (const tab of tabs) {
+          tab.click();
+          await frame();
+          const rail = get('view-scroll').getBoundingClientRect();
+          const box = tab.getBoundingClientRect();
+          if (box.left < rail.left - 1 || box.right > rail.right + 1 ||
+              tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1 ||
+              parseFloat(getComputedStyle(tab).fontSize) < 28 || !tab.innerText.trim())
+            return 'Clipped or reduced tab at 200%: ' + tab.id;
+        }
+        get('tab-sources').click();
+        get('source-nav-toggle').click();
+        await frame();
+        const arrow = get('views-back');
+        arrow.focus();
+        if (root.activeElement !== arrow || arrow.getAttribute('aria-disabled') !== 'false')
+          return 'Back arrow unavailable';
+        html.style.fontSize = '100%';
+        panel.style.width = '600px';
+        await frame();
+        if (root.activeElement !== get('tab-sources') || !arrow.hidden || !get('views-next').hidden)
+          return 'Focus lost or arrows remained at 600px';
+        const rail = get('view-scroll').getBoundingClientRect();
+        for (const [i, tab] of tabs.entries()) {
+          const box = tab.getBoundingClientRect();
+          if (box.height < 44 || box.left < rail.left - 1 || box.right > rail.right + 1 ||
+              tab.innerText.trim() !== labels[i] || tab.scrollWidth > tab.clientWidth + 1 ||
+              tab.scrollHeight > tab.clientHeight + 1)
+            return 'Missing or clipped label at 600px: ' + tab.id;
+        }
+        window.scrollTo(0, 0);
+        return 'ok';
+      }
+      resize().then(done, error => done(String(error)));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return !root.getElementById('source-sections').hidden &&
+        root.activeElement === root.getElementById('tab-sources') &&
+        getComputedStyle(root.getElementById('tab-sources').querySelector('svg')).display === 'none';
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Reselecting the compact tab lost the section list or focus"
+        )
+    save_capture(
+        output / "workspace-tabs-compact.png", screenshot(root, session, 600, 960)
+    )
+    post(
+        "/execute/sync",
+        {
+            "script": "document.documentElement.style.removeProperty('font-size');",
+            "args": [],
+        },
+    )
+    print("PASS: tab labels at 200%, arrow focus recovery and five full names at 600px")
+
+
 def check_source_navigation(root, session, post, output):
     """Use real keyboard events in a narrow, enlarged workspace."""
     post(
@@ -3268,6 +3367,7 @@ def exercise(root, session, output):
     ):
         raise AssertionError("The shipped panel fixture did not load")
     check_panel_widths(post)
+    check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),

@@ -552,6 +552,65 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
   assert.equal(next.getAttribute('aria-disabled'), 'true');
 });
 
+test('five full labels fit before the tab bar spends space on scroll controls', async t => {
+  const {root,requests} = mount(t, () => empty);
+  await tick();
+  const get = id => root.getElementById(id);
+  const tabs = get('workspaces'), rail = get('view-scroll'), next = get('views-next');
+  const current = get('tab-overview');
+  const before = requests.length;
+  let width = 560;
+  Object.defineProperty(get('view-nav'), 'clientWidth', {get: () => width});
+  Object.defineProperty(tabs, 'offsetWidth', {get: () => tabs.hasAttribute('data-compact') ? 500 : 700});
+  rail.getBoundingClientRect = () => ({left:0,right:width - 100});
+  for (const [i,tab] of Array.from(tabs.children).entries()) {
+    tab.getBoundingClientRect = () => ({width:100,left:i*100,right:i*100+100});
+  }
+  current.click();
+  assert.ok(next.hidden && get('views-back').hidden);
+  assert.ok(tabs.hasAttribute('data-compact') && !tabs.hasAttribute('data-paged'));
+  width = 700;
+  current.click();
+  assert.ok(next.hidden && !tabs.hasAttribute('data-compact'));
+  width = 480;
+  current.click();
+  assert.ok(!next.hidden && !get('views-back').hidden);
+  assert.ok(tabs.hasAttribute('data-compact') && tabs.hasAttribute('data-paged'));
+  assert.equal(requests.length,before);
+});
+
+test('selecting the active tab keeps scanner comparisons and the section list intact', async t => {
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected'};
+  const data = {...empty,ble:{state:'fresh',count:0,scanners:3},
+    receiver_paths:pathView(a,{...a,source:'BLE scanner 2'},{...a,source:'BLE scanner 3'})};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const before = requests.length;
+  const tab = get('tab-sources'), toggle = get('source-nav-toggle');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  tab.click();
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  toggle.click();
+  get('scanner-review-open').click();
+  get('scanner-pair-toggle').click();
+  const first = get('scanner-first');
+  first.selectedIndex = 2;
+  first.dispatchEvent(new dom.window.Event('change'));
+  const table = get('scanner-pair-result').querySelector('table');
+  assert.match(table.textContent,/BLE scanner 3/);
+  tab.focus();
+  tab.querySelector('svg').dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true}));
+  assert.equal(root.activeElement,tab);
+  assert.ok(!get('scanner-review').hidden);
+  assert.equal(get('scanner-pair-result').querySelector('table'),table);
+  assert.equal(first.selectedIndex,2);
+  get('tab-overview').click();
+  assert.ok(get('scanner-review').hidden && !table.isConnected);
+  assert.equal(requests.length,before);
+});
+
 test('empty data never implies protection or draws a fake spectrum', async t => {
   const { root } = mount(t, () => empty);
   await tick();

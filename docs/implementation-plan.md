@@ -1695,12 +1695,21 @@ three rows. They now share one row. Swipe or use the arrows to see more
 tabs without changing what you're reading. Selecting a view brings its
 name into sight. The [Carbon tab guidelines](https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines)
 inform the scrolling controls. The [W3C tabs example](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/)
-covers keyboard selection. When the row overflows, the panel measures
-the widest tab and fits as many whole labels as the available width allows.
+covers keyboard selection. Before adding arrows, the panel drops the icons
+and tightens the padding to keep all five names visible when possible.
+If the labels still overflow, the panel measures the widest tab and fits
+as many whole labels as the available width allows.
 [Scroll snapping](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_snap/Basic_concepts)
 aligns the row after a swipe. Hosted browser checks test every visible
 label and reach all five tabs in both directions at 125% text size.
 Scrolling alone leaves the selected view and its readings unchanged.
+Selecting the current tab keeps the report menu and comparisons open.
+The [hosted resize check](../tests/sidebar_browser.py) visits each tab
+at 320 px with [200% text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html).
+It then widens the panel to 600 px at default text size, checks all five
+names and presses Enter after focus moves from the disappearing arrow
+to Radio sources. Inspect `workspace-tabs-compact.png` and the
+[source records](evidence/workspace-navigation/receipts.json).
 
 Live spectrum, Surveys and Events keep their own status when nearby
 Wi-Fi or Bluetooth results arrive. Past events can still be reviewed
