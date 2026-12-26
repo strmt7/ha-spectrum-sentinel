@@ -1476,9 +1476,15 @@ for power, radar, narrow widths and restrictions.
 when a driver marks several frequencies in use. Preserve the single-channel
 contract for timers. [Wire fixtures](../tests/test_nl80211.py) cover offsets,
 duplicates, a separate radio counter and a fresh baseline after the group
-disappears. [Core](../tests/ha_smoke.py) exercises the relay and admin
-snapshot. The [phone exercise](../tests/sidebar_browser.py) opens four
+disappears. Both Linux readers must agree across 384 cases. The test
+varies the order of three channels and gives each a missing value,
+−127 dBm, −89 dBm or 0 dBm.
+[Core](../tests/ha_smoke.py) exercises the relay and admin snapshot.
+The [phone exercise](../tests/sidebar_browser.py) opens four
 frequencies from a three-row preview at 320 CSS pixels and 125% text.
+Give the source name its own line. Keep the visible channel action at
+the [start of the accessible name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
+so a voice command can use the same words.
 In UX-1 ask which frequency has no reading and whether these readings
 establish how busy any channel is.
 

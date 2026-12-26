@@ -4111,7 +4111,12 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             if (!button) return done(false);
             button.focus();
             button.scrollIntoView({block:'center', behavior:'instant'});
+            const name = button.querySelector('.noise-name');
+            const pair = button.querySelector('.noise-pair');
             done(root.activeElement === button && button.scrollWidth <= button.clientWidth + 1 &&
+              name && pair && name.clientWidth === pair.clientWidth &&
+              name.offsetHeight <= 2 * parseFloat(getComputedStyle(name).lineHeight) + 1 &&
+              button.getAttribute('aria-label').startsWith('View all 4 channels, studio-upstairs / radio-1') &&
               button.querySelectorAll('.noise-pair').length === 3 &&
               button.textContent.includes('View all 4 channels') &&
               !button.textContent.includes('-97 dBm') && root.getElementById('measure-busy').textContent === 'No report');

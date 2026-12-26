@@ -2645,8 +2645,9 @@ test('multiple in-use channels show each noise floor without a shared busy time'
   assert.equal(get('measure-noise').textContent, 'By channel');
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(get('measure-power').textContent, 'No report');
-  assert.match(list.textContent, /4 channels.*915 MHz-127 dBm.*915[.,]005 MHz-91 dBm.*No reading.*View all 4 channels/);
-  assert.match(list.firstElementChild.getAttribute('aria-label'), /office \/ radio-1.*4 channels.*915 MHz -127 dBm/);
+  assert.match(list.textContent, /office \/ radio-1.*915 MHz-127 dBm.*915[.,]005 MHz-91 dBm.*No reading.*View all 4 channels/);
+  assert.equal(list.textContent.match(/4 channels/g).length, 1);
+  assert.match(list.firstElementChild.getAttribute('aria-label'), /^View all 4 channels, office \/ radio-1, 915 MHz -127 dBm/);
   list.firstElementChild.click();
   assert.equal(root.activeElement, get('wifi-title'));
   assert.equal(requests.length, 1);
@@ -2672,6 +2673,8 @@ test('multiple in-use channels show each noise floor without a shared busy time'
   iface.noise_by_channel = levels.slice(2);
   await refresh();
   assert.ok(!group.hidden);
+  assert.equal(list.querySelector('.noise-action').textContent, 'View 2 channels');
+  assert.match(list.firstElementChild.getAttribute('aria-label'), /^View 2 channels, office \/ radio-1/);
   iface.survey = [level(2412, -89)];
   await refresh();
   assert.ok(group.hidden && get('wifi-survey').hidden);

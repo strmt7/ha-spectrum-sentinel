@@ -1140,6 +1140,10 @@
         grid-column: 2; grid-row: 1; text-align: end; font-size: 1.1rem;
         color: var(--wave); font-variant-numeric: tabular-nums;
       }
+      #noise-list .noise-name { grid-column: 1 / -1; margin-bottom: .3rem; }
+      #noise-list .noise-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
+      #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
+      #noise-list .noise-action { color: var(--wave); font-weight: 600; margin-top: .35rem; }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
       .overview-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
@@ -1283,8 +1287,6 @@
       #wifi-survey dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
       #wifi-survey dt { text-wrap: balance; overflow-wrap: anywhere; }
       #wifi-survey dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-      #noise-list .noise-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
-      #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
@@ -7329,7 +7331,7 @@
       if (channels) {
         const { list, field } = measurementList('channel-noise');
         for (const [frequency, level] of channels) field(frequency, level);
-        const note = element('p', 'The driver marked several channels in use. Busy time needs a single channel to compare across checks.');
+        const note = element('p', 'Busy time is unavailable because the driver reported more than one active channel.');
         note.className = 'muted subtle';
         group.append(list, note);
       }
@@ -7630,17 +7632,20 @@
         const name = element('span', sharedSource ? adapter.name : adapter.label);
         if (adapter.noiseChannels) {
           const channels = adapter.noiseChannels;
-          const count = this.#fmt.num(channels.length) + ' channels';
-          const rows = channels.slice(0, PREVIEW_SIZE).map(([frequency, level]) => {
+          name.className = 'noise-name';
+          const preview = channels.slice(0, PREVIEW_SIZE);
+          const action = element('small', (channels.length > preview.length ? 'View all ' : 'View ') +
+            this.#fmt.num(channels.length) + ' channels');
+          action.className = 'noise-action';
+          const rows = preview.map(([frequency, level]) => {
             const row = element('small', frequency);
             row.className = 'noise-pair';
             row.append(element('span', level));
             return row;
           });
-          button.replaceChildren(name, element('strong', count), ...rows);
-          if (channels.length > rows.length) button.append(element('small', 'View all ' + count));
-          button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, count,
-            ...channels.slice(0, PREVIEW_SIZE).map(pair => pair.join(' '))].join(', '));
+          button.replaceChildren(name, ...rows, action);
+          button.setAttribute('aria-label', [action.textContent, adapter.label,
+            ...preview.map(pair => pair.join(' '))].join(', '));
           return button;
         }
         const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';

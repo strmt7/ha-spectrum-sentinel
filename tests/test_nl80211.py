@@ -6,6 +6,7 @@ import sys
 import time
 import unittest
 from functools import partial
+from itertools import permutations, product
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -628,6 +629,32 @@ class NetlinkTests(unittest.TestCase):
         self.assertIsNone(snap.survey)
         self.assertTrue(snap.records)
         self.assertEqual(snap.noise_by_channel, ((2412, -95), (5180, None)))
+
+    def test_multi_channel_noise_agrees_across_linux_readers(self):
+        frequencies = (2412, 5180, 5955)
+        for levels in product((None, -127, -89, 0), repeat=3):
+            values = tuple(zip(frequencies, levels, strict=True))
+            expected = values if any(v is not None for v in levels) else ()
+            for records in permutations(values):
+                native = [genl(51, attr(84, number(1, 2462) + number(2, -88, "b")))]
+                text = "frequency: 2462 MHz\nnoise: -88 dBm\n"
+                for frequency, noise in records:
+                    fields = number(1, frequency) + attr(3)
+                    text += (
+                        f"Survey data from wifi0\nfrequency: {frequency} MHz [in use]\n"
+                    )
+                    if noise is not None:
+                        fields += number(2, noise, "b")
+                        text += f"noise: {noise} dBm\n"
+                    native.append(genl(51, attr(84, fields)))
+                with self.subTest(records=records):
+                    self.assertEqual(
+                        nl80211._surveys(native, 8, None), (None, None, expected)
+                    )
+                    self.assertEqual(
+                        observations._survey(text, None, interface="wifi0"),
+                        ([], None, expected),
+                    )
 
     def test_in_use_noise_keeps_offsets_and_rejects_ambiguous_sets(self):
         def row(freq, noise, extra=b""):
