@@ -367,7 +367,8 @@
     const line = element('span', '');
     const showStatus = (!values.activity && !slots) || row.state === 'partial';
     if (showStatus) line.append(element('span', status));
-    if (values.activity) line.append(element('span', values.activity));
+    const mode = runningScanMode(row);
+    if (values.activity) line.append(element('span', mode ? values.mode + ' scan' : values.activity));
     if (slots) line.append(element(values.slots && row.free_slots > 0 ? 'strong' : 'span', slots));
     summary.append(title, line);
     card.append(summary);
@@ -1420,6 +1421,11 @@
       }
       .ble-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 0; }
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
+      @container (max-width: 24rem) {
+        .ble-stats { grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
+        .ble-stats > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; }
+        .ble-stats dd { margin: 0; font-size: .86rem; }
+      }
       #ble-tx-summary { border-top: 1px solid var(--line); margin: 12px 0 0; padding-block-start: 10px; }
       #ble-tx-summary div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
       #ble-tx-summary dt { font-size: .86rem; }
@@ -1430,6 +1436,11 @@
       #scanner-summary > div {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
         border-top: 1px solid var(--line); padding-block: 7px;
+      }
+      #ble-mode-info { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; }
+      #ble-mode-info button {
+        min-height: 44px; padding: 0; border: 0; color: var(--wave);
+        text-decoration: underline; text-underline-offset: 3px; font-size: .86rem;
       }
       #scanner-summary dd { margin: 0; font-weight: 650; }
       #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: .8rem; }
@@ -2287,7 +2298,9 @@
             <p class="muted capture-note" id="ble-group" hidden></p>
             <button type="button" id="ble-group-link" aria-controls="paths-table" hidden>View this group</button>
             <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
-              <div id="ble-activity" hidden></div>
+              <div id="ble-activity" hidden><dt id="ble-activity-label"></dt><dd id="ble-activity-count"></dd><dd
+                id="ble-mode-info" hidden><button type="button" id="ble-active" aria-controls="paths-table" hidden></button><button
+                type="button" id="ble-passive" aria-controls="paths-table" hidden></button><span id="ble-activity-note"></span></dd></div>
               <div id="ble-connections" hidden></div>
             </dl>
             <p id="ble-reporting" class="muted" hidden>Scanners reporting</p>
@@ -4564,6 +4577,13 @@
     ['reported', 'no_selected', 'partial'].includes(row.state) && scanStates.has(row.scan_state);
   const scannerStopped = row => scannerActivity(row) && row.scan_state !== 'scanning';
 
+  // An adapter can keep its mode while paused. Auto alone doesn't tell us
+  // whether the scanner was listening or asking devices for more details.
+  function runningScanMode(row) {
+    if (scannerActivity(row) && row.scan_state === 'scanning' &&
+        (row.mode === 'active' || row.mode === 'passive')) return row.mode;
+  }
+
   function validScannerNames(rows) {
     return rows.length <= 16 && new Set(rows.map(row => row.source)).size === rows.length &&
       rows.every(row => typeof row.source === 'string' && /^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source));
@@ -4669,9 +4689,20 @@
           ? (paused === 1 ? 'The scanner paused' : 'All scanners paused') + ' while connecting.'
           : (paused === 1 ? 'One scanner' : fmt.num(paused) + ' scanners') + ' paused while connecting.';
       }
+      const modes = { active: 0, passive: 0 };
+      if (summary.review === 'list') {
+        for (const row of activity) {
+          const mode = runningScanMode(row);
+          if (mode) modes[mode]++;
+        }
+      }
+      const knownModes = modes.active + modes.passive;
+      const notes = [];
+      if (knownModes && knownModes < scanning) notes.push('Mode unknown for ' + fmt.num(scanning - knownModes));
+      if (paused) notes.push(fmt.num(paused) + ' paused while connecting');
       summary.activity = {
         value: fmt.num(scanning) + ' of ' + fmt.num(rows.length),
-        note: paused ? fmt.num(paused) + ' paused while connecting' : '',
+        modes, note: notes.join(' · '),
       };
     }
     if (rows.every(row => typeof row.connectable === 'boolean')) {
@@ -5918,6 +5949,11 @@
       this.$('ble-slots-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-slots');
       });
+      for (const mode of ['active', 'passive']) {
+        this.$('ble-' + mode).addEventListener('click', event => {
+          if (!event.currentTarget.hidden) this.#inspectSource('scanner-' + mode);
+        });
+      }
       this.$('ble-activity-link').addEventListener('click', event => {
         if (!event.currentTarget.hidden) this.#inspectSource('scanner-stopped');
       });
@@ -6197,6 +6233,24 @@
 
     $(id) { return this.shadowRoot.getElementById(id); }
     #text(id, text) { if (this.$(id).textContent !== text) this.$(id).textContent = text; }
+
+    #scanActivity(activity) {
+      this.$('ble-activity').hidden = !activity;
+      this.#text('ble-activity-label', activity ? 'Scanning at last check' : '');
+      this.#text('ble-activity-count', activity?.value || '');
+      this.#text('ble-activity-note', activity?.note || '');
+      this.$('ble-mode-info').hidden = !activity?.note && !activity?.modes.active && !activity?.modes.passive;
+      for (const mode of ['active', 'passive']) {
+        const count = activity?.modes[mode];
+        const id = 'ble-' + mode;
+        const button = this.$(id);
+        button.hidden = !count;
+        const text = count ? bleModes.get(mode) + ' · ' + this.#fmt.num(count) : '';
+        this.#text(id, text);
+        if (!count) button.removeAttribute('aria-label');
+        else button.setAttribute('aria-label', text + (count === 1 ? ' scanner' : ' scanners') + '. View report');
+      }
+    }
 
     #scannerCoverage(id, label, count, group, fallback = '') {
       const button = this.$(id);
@@ -6748,7 +6802,7 @@
 
     #readingFocusTarget(focused) {
       if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
-      if (['ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
+      if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
@@ -7088,10 +7142,12 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
-      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
+      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
       const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner ? 'paths-table' : id);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
+        : id === 'scanner-active' ? preferredReport(target, '[data-scan-mode="active"]')
+        : id === 'scanner-passive' ? preferredReport(target, '[data-scan-mode="passive"]')
         : id === 'scanner-stopped' ? preferredReport(target, '[data-scanner-stopped]')
         : id === 'scanner-activity' ? preferredReport(target, '[data-scanner-stopped]') ?? preferredReport(target, '[data-scanner-activity]')
         : id === 'scanner-tx' ? preferredReport(target, '[data-scanner-tx]')
@@ -7362,16 +7418,13 @@
       this.#scannerCoverage('ble-slots-link', 'Connection slots', scanners.slotCoverage, group,
         scanners.slots ? 'View connection slots' : '');
       this.$('scanner-summary').hidden = !scanners.activity && !scanners.connections;
-      for (const [id, label, reading] of [
-        ['ble-activity', 'Scanning at last check', scanners.activity],
-        ['ble-connections', 'Connection support', scanners.connections],
-      ]) {
-        const row = this.$(id);
-        row.hidden = !reading;
-        row.replaceChildren();
-        if (!reading) continue;
-        row.append(element('dt', label), element('dd', reading.value));
-        if (reading.note) row.append(element('dd', reading.note));
+      this.#scanActivity(scanners.activity);
+      const connections = this.$('ble-connections');
+      connections.hidden = !scanners.connections;
+      connections.replaceChildren();
+      if (scanners.connections) {
+        connections.append(element('dt', 'Connection support'), element('dd', scanners.connections.value));
+        if (scanners.connections.note) connections.append(element('dd', scanners.connections.note));
       }
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
@@ -9274,6 +9327,8 @@
           if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           if (scannerActivity(row)) tr.dataset.scannerActivity = '';
+          const mode = runningScanMode(row);
+          if (mode) tr.dataset.scanMode = mode;
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
             if (review && row.source && row.scope === 'ha') tr.dataset.reviewScanner = '';

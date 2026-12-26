@@ -8785,6 +8785,84 @@ test('signal coverage selects the named Bluetooth scanner and clears when its re
   assert.equal(root.querySelector('[data-scanner-signal]'), null);
 });
 
+test('scan modes count running scanners and lead to matching Bluetooth reports without another poll', async t => {
+  const timers = controlTimers(t);
+  const scanner = (n,mode,extra={}) => ({kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner '+n,
+    state:'no_selected',scan_state:'scanning',mode,...extra});
+  const rows = [
+    scanner(1,'active',{scan_state:'connecting'}), scanner(2,'passive',{scan_state:'not_scanning'}),
+    scanner(3,'passive',{scanner_type:'uart',connectable:true}),
+    scanner(4,'active',{requested_mode:'auto',scanner_type:'remote',connectable:false}),
+    scanner(5,'auto',{requested_mode:'active'}), scanner(6,undefined), scanner(7,'unsupported'),
+    scanner(8,'passive',{scanner_type:'usb'}),
+  ];
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:rows.length},receiver_paths:pathView(...rows)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const active = get('ble-active'), passive = get('ble-passive');
+  await tick();
+  assert.equal(get('ble-activity-count').textContent,'6 of 8');
+  assert.equal(get('ble-activity-note').textContent,'Mode unknown for 3 · 1 paused while connecting');
+  assert.equal(active.getAttribute('aria-label'),'Active · 1 scanner. View report');
+  assert.equal(passive.getAttribute('aria-label'),'Passive · 2 scanners. View report');
+  assert.ok(!active.hidden && !passive.hidden);
+  const destinations = [];
+  for (const row of get('coverage-rows').children) row.scrollIntoView = () => destinations.push(row);
+  const before = requests.length;
+  const search = get('path-filter');
+  search.value = 'scanner 8';
+  search.dispatchEvent(new dom.window.Event('input'));
+  passive.click();
+  assert.match(destinations.at(-1).textContent,/BLE scanner 8.*Mode at check Passive/);
+  assert.equal(search.value,'scanner 8');
+  active.click();
+  assert.match(destinations.at(-1).textContent,/BLE scanner 4.*Requested mode Auto.*Mode at check Active.*Advertisements only/);
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.ok(!get('path-restore').hidden);
+  assert.equal(requests.length,before);
+  active.focus();
+  rows[2].mode = 'active';
+  await timers.advance(1);
+  assert.equal(root.activeElement,active);
+  assert.equal(active.textContent,'Active · 2');
+  assert.equal(passive.textContent,'Passive · 1');
+  rows[2].scan_state = 'not_scanning';
+  rows[3].mode = 'passive';
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('ble-title'));
+  assert.ok(active.hidden && !active.hasAttribute('aria-label'));
+  assert.equal(passive.textContent,'Passive · 2');
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(get('ble-mode-info').hidden && passive.hidden);
+  assert.equal(get('ble-mode-info').textContent,'');
+  assert.ok(!passive.hasAttribute('aria-label'));
+});
+
+test('scan mode shortcuts require a complete, current list and explicit scanning activity', async t => {
+  const timers = controlTimers(t);
+  const base = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',source:'BLE scanner 1',
+    scan_state:'scanning',mode:'active',selected_age_s:2};
+  const ble = {state:'fresh',count:1,scanners:1};
+  const snapshot = {...empty,ble,receiver_paths:pathView(base)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.equal(get('ble-active').textContent,'Active · 1');
+  for (const [changes,rows] of [
+    [{state:'stale'},[base]], [{state:'partial'},[base]], [{scanners:2},[base,base]],
+    [{scanners:2},[base,{...base,source:'BLE scanner 2',scan_state:undefined}]],
+    [{scanners:17,scanner_groups:2,scanner_group:2},[base,{...base,source:null,state:'partial'}]],
+    [{},[{...base,state:'partial'}]], [{},[{...base,mode:'auto'}]], [{},[{...base,scan_state:'not_scanning'}]],
+  ]) {
+    snapshot.ble = {...ble,...changes};
+    snapshot.receiver_paths = pathView(...rows);
+    await timers.advance(1);
+    assert.ok(get('ble-mode-info').hidden && get('ble-active').hidden && get('ble-passive').hidden);
+    assert.equal(get('ble-mode-info').textContent,'');
+  }
+});
+
 test('Bluetooth scanner activity stays independent of cached records, mode and connection support', async t => {
   const first = {kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1', mode: 'active', scan_state: 'not_scanning'};
   const other = {...first, source: 'BLE scanner 2', state: 'no_selected', mode: 'passive', scan_state: 'connecting'};

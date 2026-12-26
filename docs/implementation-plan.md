@@ -1826,6 +1826,17 @@ snapshots. The manager fixture checks one address heard by two scanners.
 The phone fixture compares 14 with zero. [Device examples](https://espresense.com/devices/)
 show why addresses cannot establish a device total.
 
+For [scan modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes),
+pair the reported mode with activity from the same check. Count only
+running scanners with a known mode. Keep paused scanners and unknown
+modes separate. [Auto can switch](https://www.home-assistant.io/connectivity/bluetooth/#scanning-modes)
+and [connection support is independent](https://developers.esphome.io/architecture/components/bluetooth/).
+Use the existing report filter and [visible control names](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
+The panel tests cover mode changes, unavailable activity, incomplete
+groups, filters and loss of access. The phone test follows Passive to
+a USB adapter with Tab and Enter. In UX-1 ask which scanner was only
+listening and whether opening its report changed the mode.
+
 [Scanner review](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
 provides a [pause for changing content](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
 without stopping collection. Only the matching scanner details from one

@@ -601,6 +601,25 @@ See the [source receipts](evidence/bleexpiry/receipts.json).
 
 ## Requested and current scanning modes
 
+In **Radio sources → Bluetooth nearby**, look under **Scanning at last
+check**. Choose **Active** to see a scanner set to request extra
+details, or **Passive** for one that was listening. The number beside
+each link counts scanners. For example, **Active · 1** and **Passive · 2**
+mean one scanner was in active mode and two were in passive mode.
+A matching report already in your filtered list takes priority.
+
+The links appear when every scanner reported its activity and at least
+one running scanner reported Active or Passive. **Mode unknown for 1**
+means another scanner was running but its exact mode wasn’t available.
+A scanner that paused while connecting stays out of both counts.
+An incomplete list or a rotating group has no overall breakdown.
+In **Review scanners**, each row can still show **Active scan** or
+**Passive scan** for a running scanner in that group.
+
+An [advertisement-only proxy](https://esphome.io/components/bluetooth_proxy/#platform-support)
+can scan actively. Check **Connections** separately to see whether it
+can connect to a device. Choosing a mode link only opens a report.
+
 If **Requested mode** says **Auto** and **Mode at check** says **Active**,
 the scanner may be working as expected. Home Assistant
 [uses brief active windows](https://contributors.home-assistant.io/core/integrations/bluetooth/)

@@ -6005,16 +6005,51 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       requestAnimationFrame(() => {
         get('tab-sources').click();
         requestAnimationFrame(() => {
-          const open = get('scanner-review-open');
-          open.focus();
-          done(root.activeElement === open && open.textContent === 'Compare scanners' &&
-            open.getBoundingClientRect().height >= 44 && open.scrollWidth <= open.clientWidth + 1);
+          const active = get('ble-active'), passive = get('ble-passive');
+          active.focus();
+          get('ble-activity').scrollIntoView({block:'center',behavior:'instant'});
+          done(innerWidth === 320 && root.activeElement === active &&
+            active.textContent === 'Active · 1' && passive.textContent === 'Passive · 1' &&
+            [active,passive].every(button => button.getBoundingClientRect().height >= 44 &&
+              button.scrollWidth <= button.clientWidth + 1 &&
+              button.getAttribute('aria-label').startsWith(button.textContent)) &&
+            document.documentElement.scrollWidth <= innerWidth + 1);
         });
       });
     """,
             "args": [],
         },
     ):
+        raise AssertionError("Active and passive scan modes were missing or clipped")
+    press_key(post, "\ue004")  # Tab
+    if not check_link("""
+      const active = get('ble-active').getBoundingClientRect();
+      const passive = get('ble-passive').getBoundingClientRect();
+      return root.activeElement === get('ble-passive') && active.top >= 40 &&
+        passive.bottom <= innerHeight && active.right + 6 <= passive.left;
+    """):
+        raise AssertionError("Scan mode links overlap or lost keyboard focus")
+    save_capture(
+        output / "scanner-modes-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")  # Enter
+    if not check_link("""
+      const reports = get('paths-table');
+      const scanner = reports.querySelector('[data-scan-mode="passive"]');
+      const box = scanner.querySelector('.scanner-details').getBoundingClientRect();
+      const bounds = reports.getBoundingClientRect();
+      return root.activeElement === reports && scanner.textContent.includes('BLE scanner 2') &&
+        scanner.textContent.includes('Mode at check Passive') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1;
+    """):
+        raise AssertionError("Passive scan shortcut missed the USB adapter")
+    print("PASS: active and passive scan counts and keyboard navigation at 320px")
+    if not check_link("""
+      const open = get('scanner-review-open');
+      open.focus();
+      return root.activeElement === open && open.textContent === 'Compare scanners' &&
+        open.getBoundingClientRect().height >= 44 && open.scrollWidth <= open.clientWidth + 1;
+    """):
         raise AssertionError("Two local Bluetooth adapters could not be compared")
     press_key(post, "\ue007")
     if not post(
@@ -6093,6 +6128,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         labels[0].textContent.includes('BLE scanner 3') && labels[0].textContent.includes('Free slots 2 of 3') &&
         labels[1].textContent.includes('Free slots 0 of 3') && labels[2].textContent.includes('No slot count') &&
         labels[3].textContent.includes('Advertisements only') &&
+        labels[0].textContent.includes('Passive scan') && labels[1].textContent.includes('Active scan') &&
+        labels[2].textContent.includes('Paused while connecting') && !labels[2].textContent.includes('Active scan') &&
+        labels[3].textContent.includes('Active scan') &&
         facts.length === 8 && facts.every(singleLine) &&
         labels.every((el,i) => !el.parentElement.open && el.getBoundingClientRect().height >= 44 &&
           (!i || el.getBoundingClientRect().top >= labels[i-1].getBoundingClientRect().bottom)) &&

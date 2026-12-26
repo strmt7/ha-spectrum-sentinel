@@ -123,6 +123,11 @@ choose **View scanner activity** on Overview to see the affected
 scanner. A connection can temporarily pause scanning while earlier
 advertisements remain visible.
 
+To see which scanners were set to ask for more details, choose
+**Active** under **Radio sources → Bluetooth nearby**. Choose **Passive**
+for a scanner that was only listening. These [scan mode links](docs/bluetooth-scanner-paths.md#requested-and-current-scanning-modes)
+open reports without changing how Home Assistant scans.
+
 In **Radio sources → Bluetooth nearby**, the chart shows the signal strength
 of new reports at each check. A gap can appear while the one-minute count
 still includes earlier reports. If the latest check has no new signal,
