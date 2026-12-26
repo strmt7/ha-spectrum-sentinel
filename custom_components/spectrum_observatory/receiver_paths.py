@@ -8,7 +8,13 @@ from .mesh_observations import (
     MAX_SERVER_ENDPOINTS,
     zwave_controller_info,
 )
-from .observations import BLE_AGE_S, BLE_SCAN_MODES, valid_cached_tx, valid_slot_counts
+from .observations import (
+    BLE_AGE_S,
+    BLE_SCAN_MODES,
+    valid_cached_tx,
+    valid_connection_attempts,
+    valid_slot_counts,
+)
 
 _DIRECT_STATES = frozenset(
     {
@@ -213,6 +219,9 @@ def _ble_scanner_path(row):
             total, free = row.get("connection_slots"), row.get("free_slots")
             if row["connectable"] and valid_slot_counts(total, free):
                 detail.update(connection_slots=total, free_slots=free)
+            attempts = row.get("connection_attempts")
+            if row["connectable"] and valid_connection_attempts(attempts):
+                detail["connection_attempts"] = attempts
         activity = row.get("scan_state")
         if (
             row["source"]

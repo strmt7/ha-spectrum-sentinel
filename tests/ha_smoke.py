@@ -900,6 +900,28 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert "private-slot-address" not in json.dumps(restored)
             assert "free_slots" not in restored["ble"]
             print("PASS: scanner slot counts excluded connected addresses")
+            assert third["connection_attempts"] == 0
+            assert "connection_attempts" not in first
+            # Exercise the real aggregate with two synthetic attempts for
+            # one address. No adapter, connection or pause is requested.
+            target = "02:00:00:00:09:FE"
+            newcomer._add_connecting(target)
+            newcomer._add_connecting(target)
+            try:
+                runtime._read_bluetooth_cache()
+                busy = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                assert scanner_rows(busy)[2]["connection_attempts"] == 2
+                assert scanner_rows(busy)[2]["scan_state"] == "scanning"
+                assert "connection_attempts" not in busy["ble"]
+                assert target not in json.dumps(busy)
+                with patch.object(runtime.ble, "_checked", time.monotonic() - 41):
+                    expired = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+                    assert scanner_rows(expired)[2]["state"] == "stale"
+                    assert "connection_attempts" not in scanner_rows(expired)[2]
+            finally:
+                newcomer._finished_connecting(target, True)
+                newcomer._finished_connecting(target, True)
+            print("PASS: Bluetooth attempts counted without target addresses")
             assert "connectable" not in restored["ble"]
             print(
                 "PASS: scanner connection support stayed separate from scanning mode and selected advertisements"
@@ -921,6 +943,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 runtime._read_bluetooth_cache()
                 paused = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
                 assert scanner_rows(paused)[2]["scan_state"] == "connecting"
+                assert scanner_rows(paused)[2]["connection_attempts"] == 0
                 assert scanner_rows(paused)[1]["mode"] == "passive"
                 assert paused["ble"]["count"] == 1
                 assert newcomer_id not in json.dumps(paused)

@@ -5102,6 +5102,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       return root.activeElement === table && free.textContent.includes('USB adapter') &&
         free.textContent.includes('Free slots at last check 2 of 4') &&
         full.textContent.includes('Free slots at last check 0 of 3') &&
+        free.textContent.includes('Connection attempts in progress 0') &&
+        full.textContent.includes('Connection attempts in progress 1') &&
         box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
         table.scrollWidth <= table.clientWidth + 1;
     """,
@@ -5566,6 +5568,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       return root.activeElement === get('scanner-review-close') &&
         table.querySelectorAll('th[scope="col"]').length === 3 &&
         readings.Adapter === 'UART|USB' && readings['Free slots'] === '0 of 3|—' &&
+        readings['Attempts in progress'] === '1|—' &&
         readings.Scanning === 'Yes|Yes' && readings['Report chosen'] === 'Yes|No' &&
         readings['Device TX power'] === '0 dBm|—' && readings['Received signal'] === '-55 dBm|—' &&
         [...table.querySelectorAll('th,td')].every(cell => {

@@ -586,6 +586,7 @@ class ReceiverPathTests(unittest.TestCase):
             connection_slots=3,
             free_slots=0,
             allocated=["private"],
+            connection_attempts=0,
         )
 
         def project(**extra):
@@ -595,6 +596,25 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertEqual(project()["free_slots"], 0)
         self.assertEqual(project(state="partial")["connection_slots"], 3)
         self.assertNotIn("allocated", project())
+        self.assertEqual(project()["connection_attempts"], 0)
+        self.assertEqual(
+            project(state="partial", free_slots=None, connection_attempts=6)[
+                "connection_attempts"
+            ],
+            6,
+        )
+        for extra in (
+            dict(source=None),
+            dict(connectable=False),
+            dict(connectable=1),
+            dict(state="stale"),
+            dict(state="unavailable"),
+            *(
+                dict(connection_attempts=value)
+                for value in (True, 1.0, -1, 2**32, "private")
+            ),
+        ):
+            self.assertNotIn("connection_attempts", project(**extra))
         for extra in (
             dict(source=None),
             dict(connectable=False),

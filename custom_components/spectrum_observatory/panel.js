@@ -293,9 +293,13 @@
     return { list, field };
   }
 
-  function scannerSlots(row) {
+  function connectableScanner(row) {
     return row.scope === 'ha' && row.source && row.connectable === true &&
-      ['reported', 'no_selected', 'partial'].includes(row.state) &&
+      ['reported', 'no_selected', 'partial'].includes(row.state);
+  }
+
+  function scannerSlots(row) {
+    return connectableScanner(row) &&
       boundedInt(row.connection_slots, 1, 0xffffffff) && boundedInt(row.free_slots, 0, row.connection_slots);
   }
 
@@ -306,6 +310,8 @@
       activity: scanStates.get(row.scan_state),
       connectable: typeof row.connectable === 'boolean' ? row.connectable : undefined,
       slots: scannerSlots(row) ? fmt.num(row.free_slots) + ' of ' + fmt.num(row.connection_slots) : undefined,
+      attempts: connectableScanner(row) && boundedInt(row.connection_attempts, 0, 0xffffffff)
+        ? fmt.num(row.connection_attempts) : undefined,
       received: selectedScanner(row)
         ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
       signal: scannerSignal(row) ? fmt.dbm(row.selected_dbm) : undefined,
@@ -322,6 +328,7 @@
     field('Activity', values.activity);
     if (values.connectable !== undefined) field('Connections', values.connectable ? 'Supported' : 'Advertisements only');
     field('Free slots at last check', values.slots);
+    field('Connection attempts in progress', values.attempts);
     if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
     if (values.signal) field('Received signal', element('strong', values.signal));
     if (values.tx) {
@@ -378,6 +385,7 @@
     const { table, missing } = comparisonGrid(columns, [
       ['adapter', 'Adapter'], ['requested', 'Mode set'], ['mode', 'Mode at check'],
       ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
+      ['attempts', 'Attempts in progress'],
       ['status', 'Report chosen'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
     ]);
     table.setAttribute('aria-labelledby', 'scanner-review-title');

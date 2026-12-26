@@ -149,6 +149,12 @@ Do not use the private Node test package's version as the release number.
    overflow and the visible bounds of the row separately at 320 CSS pixels.
    [Scanner activity](bluetooth-scanner-paths.md#scanner-activity-at-the-last-check)
    distinguishes a temporary connection pause from an expired observation.
+   [Connection attempts](bluetooth-scanner-paths.md#connection-attempts)
+   use the scanner's optional aggregate. Keep it independent of slot
+   availability, mode and pause state. The [Core fixture](../tests/ha_smoke.py)
+   counts two attempts for one synthetic target, then checks a pause with
+   zero attempts. The phone test compares a UART reading with a missing
+   USB reading. No connection is opened.
    The [activity shortcut](bluetooth-scanner-paths.md#inspect-scanner-activity)
    opens the first scanner that was not scanning, independently of the
    scanner supplying the selected signal reading.

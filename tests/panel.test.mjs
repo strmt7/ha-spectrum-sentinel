@@ -8247,7 +8247,7 @@ test('two local Bluetooth adapters compare cached readings without treating miss
   const timers = controlTimers(t);
   const local = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
     state:'reported',selected_age_s:2,scanner_type:'uart',connectable:true,
-    connection_slots:3,free_slots:0,scan_state:'scanning',selected_dbm:-55,cached_tx_dbm:0};
+    connection_slots:3,free_slots:0,connection_attempts:1,scan_state:'scanning',selected_dbm:-55,cached_tx_dbm:0};
   const usb = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 2',
     state:'no_selected',scanner_type:'usb',connectable:false,mode:'passive',selected_dbm:-12,cached_tx_dbm:3};
   const snapshot = {...empty,ble:{state:'fresh',count:3,scanners:2},receiver_paths:pathView(local,usb)};
@@ -8271,6 +8271,7 @@ test('two local Bluetooth adapters compare cached readings without treating miss
   assert.deepEqual(values['Report chosen'],['Yes','No']);
   assert.deepEqual(values['Can connect'],['Yes','No']);
   assert.deepEqual(values['Free slots'],['0 of 3','—']);
+  assert.deepEqual(values['Attempts in progress'],['1','—']);
   assert.deepEqual(values['Received signal'],['-55 dBm','—']);
   assert.deepEqual(values['Device TX power'],['0 dBm','—']);
   assert.deepEqual(values['Mode at check'],['—','Passive']);
@@ -8278,15 +8279,17 @@ test('two local Bluetooth adapters compare cached readings without treating miss
   assert.ok(!('Mode set' in values));
   assert.match(get('scanner-review').textContent,/older than/);
   assert.doesNotMatch(get('scanner-review').textContent,/Group|3 dBm|-12 dBm/);
-  snapshot.receiver_paths = pathView({...local,free_slots:2,scan_state:'connecting'}, {...usb,scan_state:'not_scanning'});
+  snapshot.receiver_paths = pathView({...local,free_slots:2,connection_attempts:0,scan_state:'connecting'}, {...usb,scan_state:'not_scanning'});
   await timers.advance(1);
   assert.match(table.textContent,/0 of 3/);
+  assert.match(table.textContent,/Attempts in progress1—/);
   get('scanner-review-close').click();
   assert.equal(root.activeElement,open);
   assert.match(get('coverage-rows').textContent,/2 of 3/);
   open.click();
   const comparison = get('scanner-review-rows');
   assert.match(comparison.textContent,/ScanningPausedNo/);
+  assert.match(comparison.textContent,/Attempts in progress0—/);
   assert.match(comparison.textContent,/Scanning paused while connecting/);
   get('scanner-review-close').click();
   const filter = get('path-filter');
@@ -8856,6 +8859,34 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   assert.doesNotMatch(slots.textContent,/of 3/);
   assert.ok(get('ble-reporting').hidden);
   assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
+});
+
+test('Bluetooth attempts need a current connectable scanner and no slot estimate', async t => {
+  const scanner = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'no_selected',connectable:true,connection_attempts:0};
+  const snapshot = {...empty,ble:{state:'fresh',count:1,scanners:1},receiver_paths:pathView(scanner)};
+  const {root,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const rows = get('coverage-rows');
+  const refresh = async changes => {
+    snapshot.receiver_paths = pathView({...scanner,...changes});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  assert.match(rows.textContent,/Connection attempts in progress 0/);
+  assert.doesNotMatch(rows.textContent,/Free slots|Paused/);
+  for (const bad of [{connectable:1}, {connectable:false}, {state:'stale'}, {source:null},
+    ...[true,-1,1.5,2**32,'private',undefined].map(connection_attempts => ({connection_attempts}))]) {
+    await refresh(bad);
+    assert.doesNotMatch(rows.textContent,/attempts in progress|private/);
+  }
+  await refresh({state:'partial',connection_attempts:2,scan_state:'scanning'});
+  assert.match(rows.textContent,/Scanning.*Connection attempts in progress 2/);
+  assert.ok(get('ble-slots-link').hidden);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(rows.childElementCount,0);
 });
 
 test('Bluetooth slot counts stay with the scanner and never imply shared capacity', async t => {

@@ -984,6 +984,7 @@ class _ScannerStatus:
     connectable: bool | None
     scan_state: str | None
     slots: tuple[int, int] | None
+    attempts: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1253,16 +1254,31 @@ def valid_slot_counts(total, free):
     )
 
 
+def valid_connection_attempts(value):
+    """A missing counter is distinct from a reported zero."""
+    return type(value) is int and 0 <= value <= 0xFFFFFFFF
+
+
+def _scanner_diagnostic(scanner, name):
+    """Read an optional synchronous diagnostic once, without starting tasks."""
+    try:
+        read = getattr(scanner, name, None)
+        if not callable(read) or iscoroutinefunction(read):
+            return None
+        result = read()
+        if iscoroutine(result):
+            result.close()
+            return None
+        return result
+    except Exception:
+        # A scanner may unload mid-check. Provider errors can contain addresses.
+        return None
+
+
 def _scanner_slots(scanner):
     """Copy only counts from the synchronous scanner diagnostics API."""
     try:
-        read = getattr(scanner, "get_allocations", None)
-        if not callable(read) or iscoroutinefunction(read):
-            return None
-        allocation = read()
-        if iscoroutine(allocation):
-            allocation.close()
-            return None
+        allocation = _scanner_diagnostic(scanner, "get_allocations")
         if allocation is None:
             return None
         total, free = allocation.slots, allocation.free
@@ -1287,6 +1303,9 @@ def _scan_state(scanner):
 def _scanner_status(scanner):
     """Read optional diagnostics only for this check's group."""
     connectable = _scanner_flag(scanner, "connectable")
+    attempts = (
+        _scanner_diagnostic(scanner, "connections_in_progress") if connectable else None
+    )
     return _ScannerStatus(
         mode=_scanner_field(scanner, "current_mode", BLE_SCAN_MODES),
         requested_mode=_scanner_field(scanner, "requested_mode", BLE_SCAN_MODES),
@@ -1295,6 +1314,7 @@ def _scanner_status(scanner):
         ),
         connectable=connectable,
         slots=_scanner_slots(scanner) if connectable else None,
+        attempts=attempts if valid_connection_attempts(attempts) else None,
         scan_state=_scan_state(scanner),
     )
 
@@ -1612,6 +1632,8 @@ class BluetoothCache:
                     row["connectable"] = status.connectable
                 if status.slots is not None:
                     row["connection_slots"], row["free_slots"] = status.slots
+                if status.attempts is not None:
+                    row["connection_attempts"] = status.attempts
                 if status.scan_state is not None:
                     row["scan_state"] = status.scan_state
             rows.append(row)

@@ -361,8 +361,10 @@ class BluetoothCheckTests(unittest.TestCase):
     def test_scanner_groups_keep_aliases_and_signal_across_reordering(self):
         cache = BluetoothCache(enabled=True)
         calls = []
+        attempts = []
         roster = [
             SimpleNamespace(
+                connections_in_progress=lambda i=i: attempts.append(i) or i,
                 source=f"private-{i}",
                 connectable=True,
                 get_allocations=lambda i=i: (
@@ -388,6 +390,9 @@ class BluetoothCheckTests(unittest.TestCase):
             rows = cache.scanner_paths(now)
             expected = list(range(33))[(group - 1) * 16 : group * 16]
             self.assertEqual(calls, expected)
+            self.assertEqual(attempts, expected)
+            attempts.clear()
+            self.assertEqual([r["connection_attempts"] for r in rows[:-1]], expected)
             self.assertEqual(
                 [(r["source"], r["free_slots"], r["state"]) for r in rows[:-1]],
                 [
@@ -891,6 +896,61 @@ class BluetoothCheckTests(unittest.TestCase):
                 self.assertNotIn("connecting_count", row)
                 self.assertEqual(cache.snapshot(now)["count"], 1)
         self.assertNotIn("scan_state", cache.scanner_paths(now + 40)[0])
+
+    def test_connection_attempts_are_independent_of_pauses_slots_and_selection(self):
+        cache = BluetoothCache(enabled=True)
+        calls = []
+
+        def broken():
+            raise RuntimeError("private address")
+
+        async def unsupported():
+            raise AssertionError("Only synchronous diagnostics are supported")
+
+        scanner = SimpleNamespace(
+            source="private",
+            connectable=True,
+            scanning=False,
+            connecting_count=1,
+            get_allocations=lambda: SimpleNamespace(slots=3, free=2),
+        )
+
+        def check(now, read):
+            scanner.connections_in_progress = read
+            cache.record(
+                [], scanners=1, at=now, steady=now, scanner_inventory=[scanner]
+            )
+            [row] = cache.scanner_paths(now)
+            self.assertNotIn("connection_attempts", cache.snapshot(now))
+            self.assertNotIn("private", str(row))
+            self.assertEqual(row["state"], "no_selected")
+            self.assertEqual(row["scan_state"], "connecting")
+            if scanner.connectable:
+                self.assertEqual(row["free_slots"], 2)
+            return row.get("connection_attempts")
+
+        self.assertEqual(check(100, lambda: calls.append(1) or 0), 0)
+        self.assertEqual(cache.scanner_paths(105)[0]["connection_attempts"], 0)
+        self.assertNotIn("connection_attempts", cache.scanner_paths(140)[0])
+        self.assertEqual(check(141, lambda: 0xFFFFFFFF), 0xFFFFFFFF)
+        for now, read in enumerate(
+            (
+                broken,
+                unsupported,
+                lambda: unsupported(),
+                lambda: True,
+                lambda: -1,
+                lambda: 2**32,
+                lambda: 1.0,
+                lambda: "private",
+                None,
+            ),
+            142,
+        ):
+            self.assertIsNone(check(now, read))
+        scanner.connectable = False
+        self.assertIsNone(check(160, lambda: calls.append(2) or 1))
+        self.assertEqual(calls, [1])
 
     def test_scanner_slots_use_only_current_anonymous_counts(self):
         cache = BluetoothCache(enabled=True)

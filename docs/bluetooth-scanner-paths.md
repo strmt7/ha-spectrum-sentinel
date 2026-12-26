@@ -332,19 +332,47 @@ report. An incomplete list hides the summary and shortcut. Individual
 reports remain available.
 
 During the existing bounded Bluetooth check the integration reads
-[scanner diagnostics](https://contributors.home-assistant.io/core/integrations/bluetooth/)
-only for slot counts on connectable registrations. The optional
+[slot counts](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+only on connectable registrations. The optional
 [synchronous method](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L202-L216)
 can return no data. [Bleak scanners](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/scanner_bleak.py#L300-L304)
 use the slot manager. [Management scanners](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/scanner_mgmt.py#L342-L356)
 track their own connections. A [zero limit means unknown](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L2402-L2415).
 
-Only the integer pair `connection_slots` and `free_slots` reaches the
-admin scanner row. The total must be positive, and free slots must
+The admin scanner row keeps just two allocation fields, `connection_slots`
+and `free_slots`. The total must be positive, and free slots must
 fall between zero and the total. Both values expire with scanner
 metadata after 40 seconds or a timing gap. The integration never reads
 the allocation's device list or reserves a slot. These counts have
 no effect on the signal chart, sensors or alarms.
+
+## Connection attempts
+
+In **Radio sources → Receiver reports**, look for **Connection attempts
+in progress**. A **2** means Home Assistant had two connection attempts
+underway through that scanner at the last check. Both attempts could be
+for the same device. **0** means the scanner reported no attempts in
+progress. A dash in **Compare scanners** means the reading was missing.
+
+Check **Activity** and **Free slots** separately. An attempt can be in
+progress while a scanner reports scanning. A scanner can also pause
+while this count is zero. [Hardware varies](https://bleak.readthedocs.io/en/latest/api/client.html)
+in how it handles scanning and connections. The count cannot tell you
+how many devices are connected or whether an attempt will succeed.
+
+The optional administrator field `connection_attempts` comes from
+[connections_in_progress()](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/base_scanner.py#L253-L287).
+The integration reads this synchronous count once per connectable
+scanner in the current group, up to 16 per check. It accepts integers
+from 0 through 4,294,967,295. Unsupported methods, errors and invalid
+values leave the field out. The live reading expires with the scanner
+check after 40 seconds or a timing gap. The comparison keeps the value
+at capture. No target addresses or per-device histories enter the panel.
+
+Home Assistant's [automatic scan scheduler](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/auto_scheduler.py#L104-L119)
+already considers pending connections when choosing a scanner. Spectrum
+Observatory leaves that choice to Home Assistant and never requests a
+connection, reserves a slot or changes the scan mode.
 
 ## Cached advertiser TX power
 
