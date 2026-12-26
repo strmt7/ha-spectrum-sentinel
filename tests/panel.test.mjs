@@ -8692,6 +8692,63 @@ test('overview distinguishes HA scanner selection, partial attribution and hidde
   assert.doesNotMatch(overview.textContent, /incomplete|scanners/);
 });
 
+test('scanner searches distinguish a running scan from a mode setting or a pause', async t => {
+  const timers = controlTimers(t);
+  const scanner = (n,mode,scan_state) => ({kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner '+n,
+    state:'no_selected',mode,scan_state,scanner_type:'remote'});
+  const rows = [
+    scanner(1,'active','scanning'), scanner(2,'passive','scanning'), scanner(3,'active','connecting'),
+    scanner(4,'active','not_scanning'), scanner(5,'passive'), scanner(6,'auto','scanning'),
+    {...scanner(7,'passive','scanning'),requested_mode:'active'},scanner(8,'active','private'),
+  ];
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:rows.length},receiver_paths:pathView(...rows)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const input = get('path-filter'), start = get('scanner-review-open');
+  const matches = () => [...get('coverage-rows').children].filter(row => !row.hidden).map(row => row.dataset.scannerAlias);
+  const filter = (value,...indices) => {
+    input.value = value;
+    input.dispatchEvent(new dom.window.Event('input'));
+    assert.deepEqual(matches(), indices.map(i => 'BLE scanner '+i),value);
+  };
+  await tick();
+  const before = requests.length;
+  input.focus();
+  filter('active scan',1);
+  filter('Remote PASSIVE   SCAN',2,7);
+  assert.equal(start.textContent,'Compare scanners');
+  filter('BLE scanner 1 active scanning',1);
+  filter('scanner 7 active scan');
+  filter('scanning',1,2,6,7);
+  filter('not scanning',4);
+  filter('paused',3);
+  filter('activity unknown',5,8);
+  assert.doesNotMatch(get('coverage-rows').textContent,/private/);
+  filter('active',1,3,4,7,8);
+  assert.match(get('paths-note').textContent,/“active scan”/);
+  filter('scanner 8 active',8);
+  assert.doesNotMatch(get('paths-note').textContent,/“active scan”/);
+  filter('active scan',1);
+  assert.equal(root.activeElement,input);
+  assert.equal(requests.length,before);
+  start.click();
+  rows[0].scan_state = 'connecting';
+  rows[3].scan_state = 'scanning';
+  await timers.advance(1);
+  assert.match(get('scanner-review-rows').textContent,/BLE scanner 1.*Activity Scanning/);
+  get('scanner-review-close').click();
+  assert.equal(input.value,'active scan');
+  assert.deepEqual(matches(),['BLE scanner 4']);
+  filter('activity unknown',5,8);
+  start.click();
+  assert.match(get('scanner-review-rows').textContent,/Neither scanner reported whether it was scanning/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(input.value,'');
+  assert.equal(get('scanner-review-rows').textContent,'');
+  assert.equal(get('coverage-rows').childElementCount,0);
+});
+
 test('scanner search matches readings and modes without following the report timer', async t => {
   const timers = controlTimers(t);
   const scanner = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1',
@@ -8708,7 +8765,7 @@ test('scanner search matches readings and modes without following the report tim
   const values = () => [...root.querySelectorAll('.scanner-details > div')].map(pair =>
     [pair.querySelector('dt').textContent, ...[...pair.querySelectorAll('dd')].map(node => node.textContent)]);
   assert.deepEqual(values(), [
-    ['Requested mode', 'Auto'], ['Mode at check', 'Active'], ['Report received', '37 s ago'],
+    ['Requested mode', 'Auto'], ['Mode at check', 'Active'], ['Activity', 'Unknown'], ['Report received', '37 s ago'],
     ['Received signal', '-48 dBm'], ['Device TX power', '0 dBm', 'This saved value may be older than the report.'],
   ]);
   assert.equal(search('37'), true);
@@ -8717,7 +8774,7 @@ test('scanner search matches readings and modes without following the report tim
   scanner.selected_age_s = 38;
   await timers.advance(1);
   assert.equal(root.getElementById('paths-table').hidden, false);
-  assert.equal(values()[2][1], '38 s ago');
+  assert.equal(values()[3][1], '38 s ago');
   scanner.mode = 'passive';
   await timers.advance(1);
   assert.equal(root.getElementById('paths-table').hidden, true);

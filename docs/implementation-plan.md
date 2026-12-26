@@ -1837,8 +1837,14 @@ groups, filters and loss of access. The phone test follows Passive to
 a USB adapter with Tab and Enter. At 320 CSS pixels it also checks
 that each reading shares the first line of its label and all four
 [values align](https://service-manual.ons.gov.uk/data-visualisation/guidance/tables).
-In UX-1 ask which scanner was only
-listening and whether opening its report changed the mode.
+Keep [status filters](https://www.home-assistant.io/docs/organizing/tables/#filtering-entities-by-status)
+separate from settings. Searching for `active scan` requires matching
+activity and mode on the same scanner. The phone test types `active`,
+then ` scan`, and checks the [result count](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+changes from three to two without losing focus. Panel tests cover missing
+flags, paused adapters, a mode change during review and exact scanner
+numbers. In UX-1 ask which scanner was only listening and whether opening
+its report changed the mode.
 
 [Scanner review](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
 provides a [pause for changing content](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)

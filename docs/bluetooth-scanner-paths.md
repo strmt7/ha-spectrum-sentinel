@@ -608,6 +608,16 @@ each link counts scanners. For example, **Active · 1** and **Passive · 2**
 mean one scanner was in active mode and two were in passive mode.
 A matching report already in your filtered list takes priority.
 
+In **Receiver reports**, search for `active scan` or `passive scan` to
+see all matching scanners in the current group. Try `scanner 3 passive
+scan` to check a particular one. Searching for `active` alone also finds
+a requested mode, even when the adapter was paused or listening passively.
+
+Search for `scanning` to see which scanners were running, including
+those without a known mode. Use `not scanning` for scanners that reported
+they had stopped, or `paused` for a connection pause. If a scanner gives
+a mode without saying whether it was running, look for `activity unknown`.
+
 The links appear when every scanner reported its activity and at least
 one running scanner reported Active or Passive. **Mode unknown for 1**
 means another scanner was running but its exact mode wasn’t available.

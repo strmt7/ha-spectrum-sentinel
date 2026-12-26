@@ -6176,6 +6176,33 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     """):
         raise AssertionError("Closing the scanner review kept the captured order")
     print("PASS: scanner slot ordering, disclosure and keyboard return at 320px")
+    if not check_link("""
+      get('path-filter').focus();
+      return root.activeElement === get('path-filter') && !get('path-filter').value;
+    """):
+        raise AssertionError("Could not search the live scanner list")
+    for key in "active":
+        press_key(post, key)
+    if not check_link("""
+      const note = get('paths-note');
+      return get('path-count').textContent === '3 of 4 reports' &&
+        note.innerText.includes('“active scan”') && note.scrollWidth <= note.clientWidth + 1;
+    """):
+        raise AssertionError("A mode search did not explain how to check activity")
+    for key in " scan":
+        press_key(post, key)
+    if not check_link("""
+      const found = [...get('coverage-rows').querySelectorAll('tr:not([hidden])')];
+      const input = get('path-filter');
+      return root.activeElement === input && input.value === 'active scan' &&
+        get('path-count').getAttribute('role') === 'status' &&
+        get('path-count').textContent === '2 of 4 reports' && get('paths-note').hidden &&
+        found.map(row => row.dataset.scannerAlias).join('|') === 'BLE scanner 1|BLE scanner 4' &&
+        get('scanner-review-open').textContent === 'Compare scanners' &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """):
+        raise AssertionError("Active scans included a paused scanner or lost focus")
+    print("PASS: typing active scan excludes the paused adapter at 320px")
     if not post(
         "/execute/async",
         {

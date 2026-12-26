@@ -325,7 +325,7 @@
     if (!row.source) return list;
     field('Requested mode', values.requested);
     field('Mode at check', values.mode);
-    field('Activity', values.activity);
+    field('Activity', values.activity ?? (values.mode ? 'Unknown' : undefined));
     if (values.connectable !== undefined) field('Connections', values.connectable ? 'Supported' : 'Advertisements only');
     field('Free slots at last check', values.slots);
     field('Connection attempts in progress', values.attempts);
@@ -369,6 +369,7 @@
     if (showStatus) line.append(element('span', status));
     const mode = runningScanMode(row);
     if (values.activity) line.append(element('span', mode ? values.mode + ' scan' : values.activity));
+    else if (values.mode) line.append(element('span', 'Activity unknown'));
     if (slots) line.append(element(values.slots && row.free_slots > 0 ? 'strong' : 'span', slots));
     summary.append(title, line);
     card.append(summary);
@@ -429,6 +430,9 @@
     if (missing) notes.push('A dash means no reading.');
     if (showCounts) notes.push('Home Assistant chose one report per address in the last minute.');
     if (columns.some(column => column.uncertainField)) notes.push('Unknown means the check couldn’t confirm a report.');
+    if (columns.some(column => column.mode) && columns.every(column => !column.activity)) {
+      notes.push('Neither scanner reported whether it was scanning.');
+    }
     if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
@@ -2483,14 +2487,29 @@
     return { terms, scanner: 'BLE scanner ' + number, number: Number(number), rest: terms.slice(start + 2) };
   }
 
+  function scannerTermsMatch(row, terms) {
+    // "Active scan" must not match "requested mode active" plus "scanner".
+    // Unqualified mode names still search both requested and current settings.
+    return terms.every((term, index) => {
+      const previous = terms[index - 1];
+      if ((term === 'scan' || term === 'scanning') && (previous === 'active' || previous === 'passive')) {
+        return row.dataset.scanMode === previous;
+      }
+      if (term === 'scanning') return row.dataset.scannerActivity === (previous === 'not' ? 'not_scanning' : 'scanning');
+      if (term === 'unknown' && previous === 'activity') return !row.dataset.scannerActivity;
+      return true;
+    });
+  }
+
   function pathMatches(row, query) {
     let { terms } = query;
-    if (query.scanner && row.dataset.pathKind === 'ble_scanner') {
+    if (row.dataset.pathKind === 'ble_scanner') {
       // A scanner number belongs to its label. Signal and slot values
       // must never turn a different scanner into a match.
-      if (row.dataset.scannerAlias !== query.scanner) return false;
-      terms = query.rest;
+      if (query.scanner && row.dataset.scannerAlias !== query.scanner) return false;
+      terms = query.rest ?? terms;
       if (!terms.length) return true;
+      if (!scannerTermsMatch(row, terms)) return false;
     }
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
@@ -9249,6 +9268,10 @@
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
       if (this.#previousPathFilter) notes.push('Press Escape in the table to restore your filter.');
+      const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
+      if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
+        notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');
+      }
       if (rotating && (count || !waitingForScanner)) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
@@ -9330,7 +9353,7 @@
           tr.className = 'scanner-row';
           if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
-          if (scannerActivity(row)) tr.dataset.scannerActivity = '';
+          if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
           const mode = runningScanMode(row);
           if (mode) tr.dataset.scanMode = mode;
           detail = '';
