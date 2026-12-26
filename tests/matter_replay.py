@@ -157,6 +157,8 @@ def _check_profiles(profiles, read, combined, *, extended, roles=False):
         wifi["rssi_reports"],
         wifi["beacons_lost_reports"],
     ) == (26, 26, 1)
+    assert thread["channel_nodes"] == ((11, 2), (15, 8), (20, 1), (25, 31))
+    assert wifi["channel_nodes"] == ((1, 5), (3, 1), (6, 11), (10, 1), (11, 8))
     assert "beacons_received_reports" not in wifi
     if roles:
         assert thread["thread_roles"] == ((2, 18), (3, 1), (4, 7), (5, 16))

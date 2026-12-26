@@ -541,6 +541,8 @@ class MeshObservationTests(unittest.TestCase):
             thread, wifi = matter_rows(nodes)
             self.assertEqual(thread["channel_reports"], 1)
             self.assertEqual(thread["channels"], (15, 22))
+            self.assertEqual(thread["channel_nodes"], ((15, 1), (22, 1)))
+            self.assertEqual(wifi["channel_nodes"], ((1, 255), (6, 1)))
             self.assertEqual(thread["cca_reports"], 1)
             self.assertEqual(thread["busy_reports"], 256)
             self.assertNotIn("fcs_reports", thread)
@@ -642,6 +644,7 @@ class MeshObservationTests(unittest.TestCase):
         for nodes in ([bridge, peer, offline], [offline, peer, bridge]):
             [row] = matter_rows(nodes)
             self.assertEqual(row["wifi_versions"], ((0, 1), (5, 2)))
+            self.assertEqual(row["channel_nodes"], ((6, 2), (36, 1), (44, 1)))
             self.assertEqual(row["channel_reports"], 2)
 
     def test_matter_channel_only_and_overflow(self):
@@ -651,6 +654,7 @@ class MeshObservationTests(unittest.TestCase):
             "state": "reported",
             "channels": tuple(range(1, 17)),
             "channel_reports": 16,
+            "channel_nodes": tuple((i, 1) for i in range(1, 17)),
         }
         self.assertEqual(matter_rows(nodes[1:]), (row,))
         self.assertEqual(

@@ -626,20 +626,36 @@
     }
     return pairs;
   }
+  function channelDistribution(row, channels) {
+    const pairs = row.channel_nodes;
+    const total = row.channel_reports;
+    const truncated = row.channels_truncated === true;
+    if (!Array.isArray(pairs) || channels.length < 2 || channels.length !== row.channels.length ||
+        pairs.length !== channels.length || !boundedInt(total, 1, 256) ||
+        (truncated && (row.family !== 'matter_wifi' || channels.length !== 16))) return;
+    let sum = 0;
+    for (const [i, pair] of pairs.entries()) {
+      if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== channels[i] ||
+          (i && channels[i] <= channels[i - 1]) || !boundedInt(pair[1], 1, total)) return;
+      sum += pair[1];
+    }
+    if (truncated ? sum >= 4096 : sum < total || sum > 4096) return;
+    return { pairs, total, truncated, overlap: sum > total };
+  }
   const meshMeasurements = (fmt, row) => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${fmt.num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
-    function add(text, count, term) {
+    function add(text, count, term, distribution) {
       const unit = row.family === 'zigbee' ? 'device' : 'node';
       const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + ' ' + unit + (count === 1 ? '' : 's') : '';
-      values.push({ text, nodes, term });
+      values.push({ text, nodes, term, distribution });
     }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
       const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
       const more = wifi && row.channels_truncated === true ? ' and more' : '';
-      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports, 'channel');
+      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports, 'channel', channelDistribution(row, channels));
     }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(fmt, row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
@@ -666,16 +682,33 @@
     }
     return values;
   };
-  function appendMeshReadings(parent, readings, terms) {
-    for (const { text, nodes, term } of readings) {
-      const reading = element(parent.localName === 'ul' ? 'li' : 'span', text);
+  function appendChannelBars(parent, fmt, { pairs, total, truncated, overlap }, nodes) {
+    const bars = element('ul', '');
+    bars.className = 'bar-list matter-channels';
+    bars.setAttribute('aria-label', 'Nodes by channel');
+    for (const [channel, count] of pairs) {
+      const bar = meterRow('Channel ' + fmt.num(channel), count, total, fmt.num(count));
+      bar.querySelector('meter').setAttribute('aria-valuetext', fmt.num(count) + ' of ' + nodes);
+      bars.append(bar);
+    }
+    parent.append(bars);
+    if (truncated) parent.append(element('small', 'Only the first 16 channels are shown.'));
+    if (overlap) parent.append(element('small', 'A node can appear on more than one channel.'));
+  }
+  function appendMeshReadings(parent, fmt, readings, terms) {
+    for (const { text, nodes, term, distribution } of readings) {
+      const wrap = distribution && parent.localName === 'ul';
+      const target = wrap ? element('li', '') : parent;
+      const reading = element(target.localName === 'ul' ? 'li' : 'span', distribution ? 'By channel' : text);
       if (term) terms?.add(term);
       if (nodes) {
         terms?.add('nodes');
         reading.className = 'node-reading';
         reading.append(element('small', ' ' + nodes));
       }
-      parent.append(reading);
+      target.append(reading);
+      if (distribution) appendChannelBars(target, fmt, distribution, nodes);
+      if (wrap) parent.append(target);
     }
   }
 
@@ -962,6 +995,8 @@
       #setup-preview small { font-size: .85rem; color: var(--muted); line-height: 1.4; }
       #mesh-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #mesh-preview .bar-list { grid-template-columns: minmax(0, 1.4fr) minmax(2rem, 1fr) auto; margin: 0; }
+      #mesh-preview .matter-channels, .mesh-readings .matter-channels { grid-template-columns: minmax(0, max-content) minmax(2rem, 1fr) auto; margin: 0; }
+      .mesh-readings .matter-channels ~ small { display: block; color: var(--muted); }
       #mesh-preview > li { display: grid; gap: .3rem; padding: .8rem 0; }
       #mesh-preview > li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
@@ -6825,7 +6860,7 @@
         if (row.family === 'zwave') {
           appendControllerReport(item, this.#fmt, row);
         } else {
-          appendMeshReadings(item, meshMeasurements(this.#fmt, row), row.family === 'zigbee' ? zigbeeTerms : matterTerms);
+          appendMeshReadings(item, this.#fmt, meshMeasurements(this.#fmt, row), row.family === 'zigbee' ? zigbeeTerms : matterTerms);
           const roles = zigbeeRoles(this.#fmt, row);
           if (roles) {
             zigbeeTerms.add('roles');
@@ -8705,7 +8740,7 @@
               const list = element('ul', '');
               list.className = 'mesh-readings';
               list.setAttribute('role', 'list');
-              appendMeshReadings(list, readings);
+              appendMeshReadings(list, this.#fmt, readings);
               evidence.classList.add('mesh-evidence');
               evidence.append(list);
             }

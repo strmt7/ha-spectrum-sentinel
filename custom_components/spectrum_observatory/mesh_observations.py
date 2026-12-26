@@ -4,7 +4,7 @@ These adapters never start a companion integration, subscribe to a device,
 request RF statistics, or turn a cache check into a sample timestamp.
 """
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Mapping
 from inspect import getattr_static
 from itertools import islice
@@ -60,7 +60,7 @@ _THREAD_ROLE = "53/1"
 _UINT32 = (1 << 32) - 1
 _WIFI_VERSION = "54/2"
 _WIFI_CHANNEL = "54/3"
-_WIFI_CHANNEL_LIMIT = 16
+MAX_MATTER_CHANNELS = 16
 _THREAD_RANGES = (
     ("53/36", "cca_errors", "cca_reports", 0, _UINT32),
     ("53/38", "busy_errors", "busy_reports", 0, _UINT32),
@@ -302,6 +302,16 @@ def _merge_ranges(row, fields, attributes, endpoint, contributed):
             contributed.add(counter)
 
 
+def _add_channels(row, counts):
+    """Keep the original node total even if some channels are omitted."""
+    channels = tuple(sorted(counts)[:MAX_MATTER_CHANNELS])
+    row["channels"] = channels
+    if len(channels) > 1:
+        row["channel_nodes"] = tuple((ch, counts[ch]) for ch in channels)
+    if len(counts) > MAX_MATTER_CHANNELS:
+        row["channels_truncated"] = True
+
+
 def matter_rows(nodes):
     """Read selected cached values, never refresh attributes or topology."""
     records = tuple(islice(nodes, MAX_NODES + 1))
@@ -324,13 +334,14 @@ def matter_rows(nodes):
             return (_row("matter", "partial", cache_limit="endpoints"),)
         caches.append((endpoints, attributes, size))
 
-    thread_channels, wifi_channels = set(), set()
+    thread_channels, wifi_channels = Counter(), Counter()
     thread, wifi = {}, {}
     role_counts = [0] * 7  # RoutingRoleEnum, excluding unspecified (0)
     version_counts = [0] * 7  # WiFiVersionEnum a, b, g, n, ac, ax, ah
     wired_reports = 0
     for endpoints, attributes, size in caches:
         thread_fields, wifi_fields = set(), set()
+        node_thread, node_wifi = set(), set()
         roles = set()
         versions = set()
         wired = False
@@ -343,7 +354,7 @@ def matter_rows(nodes):
                 continue
             channel = _integer(attributes.get(f"{endpoint}/{_THREAD_CHANNEL}"), 11, 26)
             if channel is not None:
-                thread_channels.add(channel)
+                node_thread.add(channel)
                 thread_fields.add("channel_reports")
                 role = _integer(attributes.get(f"{endpoint}/{_THREAD_ROLE}"), 1, 6)
                 if role is not None:
@@ -352,7 +363,7 @@ def matter_rows(nodes):
             _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint, wifi_fields)
             channel = _integer(attributes.get(f"{endpoint}/{_WIFI_CHANNEL}"), 1, 65534)
             if channel is not None:
-                wifi_channels.add(channel)
+                node_wifi.add(channel)
                 wifi_fields.add("channel_reports")
                 # Some caches report a version alongside a null channel.
                 # Never borrow a channel from another endpoint on the bridge.
@@ -376,6 +387,8 @@ def matter_rows(nodes):
         for row, fields in ((thread, thread_fields), (wifi, wifi_fields)):
             for field in sorted(fields):
                 row[field] = row.get(field, 0) + 1
+        thread_channels.update(node_thread)
+        wifi_channels.update(node_wifi)
         for role in roles:
             role_counts[role] += 1
         for version in versions:
@@ -388,22 +401,14 @@ def matter_rows(nodes):
                 (r, n) for r, n in enumerate(role_counts) if n
             )
         thread.setdefault("cca_reports", 0)
-        rows.append(
-            _row(
-                "matter_thread",
-                "reported",
-                channels=tuple(sorted(thread_channels)),
-                **thread,
-            )
-        )
+        _add_channels(thread, thread_channels)
+        rows.append(_row("matter_thread", "reported", **thread))
     if wifi_channels:
-        wifi["channels"] = tuple(sorted(wifi_channels)[:_WIFI_CHANNEL_LIMIT])
+        _add_channels(wifi, wifi_channels)
         if any(version_counts):
             wifi["wifi_versions"] = tuple(
                 (v, n) for v, n in enumerate(version_counts) if n
             )
-        if len(wifi_channels) > _WIFI_CHANNEL_LIMIT:
-            wifi["channels_truncated"] = True
     if wifi:
         rows.append(_row("matter_wifi", "reported", **wifi))
     if wired_reports:

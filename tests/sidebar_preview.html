@@ -490,6 +490,20 @@
         ] },
       });
     }
+    if (mode === 'matter-channels') {
+      const row = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', state: 'reported',
+        at: now - 4, check_age_s: 4, basis: 'cache_check' };
+      Object.assign(data, {
+        wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
+        trends: [], ble_signal_history: [],
+        receiver_paths: { version: 1, rows: [
+          { ...row, family: 'matter_wifi', channels: [1, 6, 11], channel_reports: 8,
+            channel_nodes: [[1, 2], [6, 6], [11, 1]], rssi_dbm: [-71, -53], rssi_reports: 5 },
+          { ...row, family: 'matter_thread', channels: [15, 20, 25], channel_reports: 5,
+            channel_nodes: [[15, 1], [20, 1], [25, 3]] },
+        ] },
+      });
+    }
     if (mode === 'diagnostics') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', state: 'reported',
         at: now - 4, check_age_s: 4, basis: 'cache_check' };

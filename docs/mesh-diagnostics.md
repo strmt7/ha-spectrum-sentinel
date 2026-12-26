@@ -58,6 +58,12 @@ reports** for help with the fields on screen. For example, four nodes might
 report a Wi-Fi channel while only two report signal strength. You can't
 tell which two from the counts alone.
 
+If nodes report several channels, **By channel** shows how many reported
+each one. A bridge on channels 1 and 6 counts once on each bar and once
+in the total. The longest bar shows where the most nodes reported.
+You can't tell how busy a channel is from the number of nodes on it.
+For Wi-Fi, the panel lists up to 16 channel numbers in ascending order.
+
 A failed channel check means a Thread radio found the channel busy before
 sending. The radio may try again. A busy channel error means it couldn't
 send. A frame check failure happens at the receiving end when a frame

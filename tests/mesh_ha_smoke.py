@@ -150,6 +150,8 @@ def seed_matter(hass, session):
                 "0/54/2": 5,
                 "0/54/4": -57,
                 "0/54/3": 6,
+                "1/54/3": 1,
+                "2/54/3": 6,
                 "0/54/5": 0,
                 "0/54/6": 7,
             },
@@ -543,7 +545,9 @@ async def exercise(hass):
                 assert rows["matter_thread"]["thread_roles"] == [[2, 1]]
                 assert rows["matter_thread"]["busy_errors"] == [0, 0]
                 assert rows["matter_thread"]["fcs_errors"] == [3, 3]
-                assert rows["matter_wifi"]["channels"] == [6]
+                assert rows["matter_wifi"]["channels"] == [1, 6]
+                assert rows["matter_wifi"]["channel_nodes"] == [[1, 1], [6, 1]]
+                print("PASS: Matter channel counts across bridge endpoints")
                 assert rows["matter_wifi"]["wifi_versions"] == [[5, 1]]
                 assert rows["matter_wifi"]["beacons_lost"] == [0, 0]
                 assert rows["matter_wifi"]["beacons_received"] == [7, 7]
@@ -717,6 +721,7 @@ async def exercise(hass):
                                     "controller_info",
                                     "thread_roles",
                                     "wifi_versions",
+                                    "channel_nodes",
                                     "rx",
                                     "rssi_dbm",
                                     "background_dbm",

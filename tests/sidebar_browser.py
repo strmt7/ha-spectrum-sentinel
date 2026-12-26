@@ -2332,6 +2332,30 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+MATTER_CHANNELS = """
+const next = arguments[arguments.length - 1];
+const root = loadFixture('matter-channels', true).shadowRoot;
+document.fonts.ready.then(() => requestAnimationFrame(() => {
+  const preview = root.querySelector('#mesh-preview');
+  preview.scrollIntoView({block:'start', behavior:'instant'});
+  window.scrollBy({top:-45, behavior:'instant'});
+  const meters = [...preview.querySelectorAll('.matter-channels meter')];
+  const values = view => [...view.querySelectorAll('.matter-channels meter')]
+    .map(m => m.value + '/' + m.max).sort().join(' ');
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+      !fits(document.documentElement) || !fits(preview) ||
+      !preview.textContent.includes('A node can appear') ||
+      values(preview) !== '1/5 1/5 1/8 2/8 3/5 6/8' ||
+      values(root.querySelector('#coverage-rows')) !== values(preview) ||
+      meters.some(m => m.min !== 0 || !fits(m.parentElement) || m.clientWidth < 40 ||
+        m.previousElementSibling.getBoundingClientRect().right > m.getBoundingClientRect().left ||
+        m.nextElementSibling.getBoundingClientRect().left < m.getBoundingClientRect().right))
+    return next('Incorrect or clipped Matter channel bars');
+  next('ok');
+}));
+"""
+
 DIAGNOSTICS = """
 const next = arguments[arguments.length - 1];
 const panel = loadFixture('diagnostics', true);
@@ -6047,6 +6071,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
     )
+    result = post("/execute/async", {"script": MATTER_CHANNELS, "args": []})
+    if result != "ok":
+        raise AssertionError(result)
+    save_capture(
+        output / "matter-channels-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Matter channel bars at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": EXTERNAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

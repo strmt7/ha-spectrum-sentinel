@@ -1014,6 +1014,14 @@ if only cache-check time exists, graph availability, not new measurements.
 | Matter | Thread CCA and [cached roles](evidence/matter-replay/README.md#cached-thread-roles), Wi-Fi RSSI and reported version with a matching channel, Ethernet presence | Active route, border router identity or maximum radio capabilities |
 | Managed signals | Explicit source, unit and HA write | RF sample time |
 
+Overview and Receiver reports now show [Matter nodes by channel](evidence/matter-replay/README.md#nodes-by-channel).
+Count each node once per channel within a server and transport. Reuse
+the cached channels and keep the original total for older clients.
+The [phone check](../tests/sidebar_browser.py) compares both views at
+320 CSS pixels and 125% text. The next usability check should ask a new
+user which channel has the most reports and what that tells them about
+traffic. The counts alone say nothing about airtime.
+
 In the ZHA preview, role bars use the distinct device count as their
 denominator. They show how many cached entries supplied either metric.
 The [phone check](../tests/sidebar_browser.py) exercises labels and

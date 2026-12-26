@@ -3,7 +3,9 @@
 from .mesh_observations import (
     ENTRY_STATES,
     MAX_BRIDGES,
+    MAX_MATTER_CHANNELS,
     MAX_NODES,
+    MAX_SERVER_ENDPOINTS,
     zwave_controller_info,
 )
 from .observations import BLE_AGE_S, BLE_SCAN_MODES, valid_cached_tx, valid_slot_counts
@@ -300,6 +302,31 @@ def _channel_counts(values, reports, minimum):
     return values
 
 
+def _channel_nodes(values, channels, reports, truncated):
+    """Each endpoint contributes at most one channel per transport."""
+    if (
+        type(values) is not tuple
+        or not 2 <= len(values) == len(channels)
+        or reports is None
+        or (truncated and len(channels) != MAX_MATTER_CHANNELS)
+    ):
+        return ()
+    previous = total = 0
+    for ch, pair in zip(channels, values, strict=True):
+        if type(pair) is not tuple or len(pair) != 2:
+            return ()
+        code, count = pair
+        if type(code) is not int or code != ch or ch <= previous:
+            return ()
+        if type(count) is not int or not 1 <= count <= reports:
+            return ()
+        previous = ch
+        total += count
+    if truncated:
+        return values if total < MAX_SERVER_ENDPOINTS else ()
+    return values if reports <= total <= MAX_SERVER_ENDPOINTS else ()
+
+
 def _zigbee_roles(row, detail):
     """Count the union of the two sets of devices, without identifiers."""
     roles = row.get("device_roles")
@@ -369,9 +396,17 @@ def _mesh_path(row):
         low, high = (1, 65534) if family == "matter_wifi" else (11, 26)
         if (
             type(channels) is tuple
-            and 1 <= len(channels) <= 16
+            and 1 <= len(channels) <= MAX_MATTER_CHANNELS
             and all(type(ch) is int and low <= ch <= high for ch in channels)
         ):
+            distribution = _channel_nodes(
+                row.get("channel_nodes"),
+                channels,
+                detail.get("channel_reports"),
+                detail.get("channels_truncated") is True,
+            )
+            if distribution:
+                detail["channel_nodes"] = distribution
             counts = _channel_counts(
                 row.get(key), detail.get("channel_reports"), minimum
             )

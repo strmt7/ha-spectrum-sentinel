@@ -655,6 +655,54 @@ test('mesh setup rejects inconsistent counts and yields to device evidence', asy
   }
 });
 
+test('Matter channels count each node once per channel in both views', async t => {
+  const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',
+    channels:[11,26], channel_reports:2, channel_nodes:[[11,1],[26,2]]};
+  const wifi = {...thread, family:'matter_wifi', channels:[1,6], channel_nodes:[[1,1],[6,1]]};
+  let paths = pathView(thread, wifi);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const views = ['#mesh-preview','#coverage-rows'].map(selector => root.querySelector(selector));
+  const refresh = async changes => {
+    paths = pathView({...wifi, ...changes});
+    root.querySelector('#refresh').click();
+    await tick();
+  };
+  for (const view of views) {
+    const charts = [...view.querySelectorAll('.matter-channels')];
+    assert.equal(charts.length, 2);
+    const meters = charts.flatMap(chart => [...chart.querySelectorAll('meter')]);
+    assert.deepEqual(meters.map(m => m.getAttribute('aria-valuetext')).sort(),
+      ['1 of 2 nodes','1 of 2 nodes','1 of 2 nodes','2 of 2 nodes']);
+    assert.ok(meters.some(m => m.getAttribute('aria-label') === 'Channel 26: 2'));
+    assert.equal(view.textContent.split('A node can appear').length, 2);
+  }
+  for (const channel_nodes of [null, [], [[1,1]], [[1,1],[1,1]], [[1,1],[6,0]],
+    [[1,true],[6,1]], [[1,3],[6,1]], [[1,1],['private',1]], [[1,1],[6,1,1]]]) {
+    await refresh({channel_nodes});
+    for (const view of views) {
+      assert.equal(view.querySelector('.matter-channels'), null);
+      assert.match(view.textContent, /Channels 1, 6/);
+      assert.doesNotMatch(view.textContent, /private/);
+    }
+  }
+  for (const change of [{state:'stale'}, {channel_reports:3}, {channels_truncated:true},
+    {channels:[1,1],channel_nodes:[[1,1],[1,1]]}, {channels:[6,1],channel_nodes:[[6,1],[1,1]]}]) {
+    await refresh(change);
+    for (const view of views) assert.equal(view.querySelector('.matter-channels'), null);
+  }
+  const channels = Array.from({length:16}, (_, i) => i+1);
+  await refresh({channels, channels_truncated:true, channel_reports:17, channel_nodes:channels.map(ch => [ch,1])});
+  for (const view of views) {
+    assert.equal(view.querySelectorAll('.matter-channels meter').length, 16);
+    assert.equal(view.querySelector('.matter-channels meter').getAttribute('aria-valuetext'), '1 of 17 nodes');
+    assert.match(view.textContent, /Only the first 16 channels/);
+  }
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  for (const view of views) assert.equal(view.querySelector('.matter-channels'), null);
+});
+
 test('Matter Thread roles require current channel evidence and administrator access', async t => {
   const labels = ['Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
   const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',

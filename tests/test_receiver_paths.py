@@ -64,6 +64,53 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_matter_channel_counts_match_the_visible_channels(self):
+        def project(**changes):
+            row = dict(
+                family="matter_thread",
+                state="reported",
+                at=NOW,
+                channels=(11, 12),
+                channel_reports=2,
+                channel_nodes=((11, 1), (12, 2)),
+            )
+            row.update(changes)
+            return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
+
+        self.assertEqual(project()["channel_nodes"], ((11, 1), (12, 2)))
+        for changes in (
+            dict(state="stale"),
+            dict(family="zigbee"),
+            dict(channel_reports=True),
+            dict(channel_reports=4),
+            dict(channel_nodes=((11, 1),)),
+            dict(channel_nodes=((11, 0), (12, 1))),
+            dict(channel_nodes=((11, 3), (12, 1))),
+            dict(channel_nodes=((11, True), (12, 1))),
+            dict(channel_nodes=((11, 1), ["private", 1])),
+            dict(channel_nodes=((11, 1), (13, 1))),
+            dict(channels=(11, 11), channel_nodes=((11, 1), (11, 2))),
+            dict(channels=(12, 11), channel_nodes=((12, 1), (11, 2))),
+        ):
+            self.assertNotIn("channel_nodes", project(**changes), changes)
+        channels = tuple(range(1, 17))
+        wifi = dict(
+            family="matter_wifi",
+            channels=channels,
+            channel_nodes=tuple((ch, 1) for ch in channels),
+            channel_reports=17,
+        )
+        self.assertNotIn("channel_nodes", project(**wifi))
+        self.assertEqual(
+            project(**wifi, channels_truncated=True)["channel_nodes"],
+            wifi["channel_nodes"],
+        )
+        wifi.update(
+            channel_nodes=tuple((ch, 256) for ch in channels), channel_reports=256
+        )
+        self.assertIn("channel_nodes", project(**wifi))
+        self.assertNotIn("channel_nodes", project(**wifi, channels_truncated=True))
+
     def test_thread_roles_require_current_thread_channel_coverage(self):
         def project(**changes):
             row = dict(

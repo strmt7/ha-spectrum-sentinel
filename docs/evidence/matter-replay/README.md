@@ -191,6 +191,32 @@ also checks counts through the administrator summary. The phone fixture
 uses deliberately different counts and synthesized beacon values.
 [Research receipts](node-receipts.json) use the crawler credited below.
 
+## Nodes by channel
+
+A [Matter node](https://developers.home.google.com/matter/primer/device-data-model)
+can have [multiple endpoints](https://docs.silabs.com/matter/2.3.0/matter-bridge/readme-overview).
+For each available node, collect distinct channel numbers separately for
+Thread and Wi-Fi. Each number gains one count per node. A bridge can
+contribute to several bars. A channel number alone cannot identify a
+network, a frequency band or a source of interference.
+
+The [replay](../../../tests/matter_replay.py) checks all three projections
+of the same 137 examples. Counts describe the pinned files only.
+
+| Transport | Nodes reporting a channel | Channel → node count |
+| --- | ---: | --- |
+| Thread | 42 | 11 → 2, 15 → 8, 20 → 1, 25 → 31 |
+| Wi-Fi | 26 | 1 → 5, 3 → 1, 6 → 11, 10 → 1, 11 → 8 |
+
+With multiple channels the optional `channel_nodes` pairs follow the
+order of `channels` on a current administrator row. Each bar starts at
+[zero](https://service-manual.ons.gov.uk/data-visualisation/chart-types/bar-charts)
+and ends at the server's `channel_reports` total for that transport,
+even when only the lowest 16 Wi-Fi channels fit. Each
+[meter](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter)
+gives the count and total in words for screen readers. Older reports
+keep their channel list. No additional attribute reads are required.
+
 ## Large bridges
 
 [Home Assistant](https://www.home-assistant.io/integrations/matter/#using-a-matter-bridge)
