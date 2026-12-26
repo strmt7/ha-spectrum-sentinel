@@ -411,6 +411,7 @@
     return comparison;
   }
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote Bluetooth scanner']]);
+  const PREVIEW_SIZE = 3;
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
     ['matter_thread', 'Matter · Thread'], ['matter_wifi', 'Matter · Wi-Fi'],
@@ -771,6 +772,7 @@
     nodes ? text + ' · ' + nodes : text);
   const currentMesh = (fmt, row, controller) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && (row.family === 'zwave' ? controller ?? controllerGroups(fmt, row) : meshMeasurements(fmt, row)).length > 0;
+  const meshReports = (fmt, paths) => paths?.filter(row => currentMesh(fmt, row)) ?? [];
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
   const meshCoverage = (fmt, row) => [
     serverClosed(row) ? 'No server connection' : '',
@@ -1140,12 +1142,12 @@
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
-      #overview-band-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
-      #overview-band-pages button { padding: 0; min-width: 44px; color: var(--wave); }
-      #overview-band-pages button[aria-disabled=true] { color: var(--muted); background: transparent; cursor: default; }
-      #overview-band-pages .nav-icon { margin: 0; }
-      #overview-band-pages:dir(rtl) .nav-icon { transform: scaleX(-1); }
-      #overview-band-range { font-size: .85rem; text-align: center; font-variant-numeric: tabular-nums; }
+      .overview-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+      .overview-pages button { padding: 0; min-width: 44px; color: var(--wave); }
+      .overview-pages button[aria-disabled=true] { color: var(--muted); background: transparent; cursor: default; }
+      .overview-pages .nav-icon { margin: 0; }
+      .overview-pages:dir(rtl) .nav-icon { transform: scaleX(-1); }
+      .overview-pages output { font-size: .85rem; text-align: center; font-variant-numeric: tabular-nums; }
       #receiver-other, #rf-empty, #capture-summary, #sweep-other, #sweep-empty, #sweep-time { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
@@ -1817,6 +1819,11 @@
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
+            <div id="overview-mesh-pages" class="overview-pages" role="group" aria-label="Device diagnostics" hidden>
+              <button type="button" id="overview-mesh-back" aria-label="Previous diagnostic reports" aria-controls="mesh-preview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <output id="overview-mesh-range" for="overview-mesh-back overview-mesh-next" aria-atomic="true"></output>
+              <button type="button" id="overview-mesh-next" aria-label="Next diagnostic reports" aria-controls="mesh-preview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <details id="zigbee-guide" class="muted mesh-guide" hidden>
               <summary>How to read Zigbee reports</summary>
@@ -1858,7 +1865,7 @@
             <section id="link-preview" class="channel-plot" aria-labelledby="trend-title" hidden></section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
-              <div id="overview-band-pages" role="group" aria-label="Wi-Fi bands" hidden>
+              <div id="overview-band-pages" class="overview-pages" role="group" aria-label="Wi-Fi bands" hidden>
                 <button type="button" id="overview-band-back" aria-label="Previous Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
                 <output id="overview-band-range" for="overview-band-back overview-band-next" aria-atomic="true"></output>
                 <button type="button" id="overview-band-next" aria-label="Next Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
@@ -4457,7 +4464,7 @@
     const paths = evidenceViewer ? receiverRows(data.receiver_paths) : null;
     const reports = evidenceViewer ? radioReports(fmt, data) : [];
     const radio = reports.filter(row => row.fresh);
-    const mesh = paths?.filter(row => currentMesh(fmt, row)) ?? [];
+    const mesh = meshReports(fmt, paths);
     const setup = paths?.filter(row => meshSetup(fmt, row)) ?? [];
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
@@ -5533,7 +5540,7 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
-    #bandPage = 0;
+    #previewPage = { band: 0, mesh: 0 };
     #bandChoice;
     #localWifiInterfaces;
     #wifiRows = new Map();
@@ -5825,14 +5832,10 @@
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
-      for (const [id, step] of [['overview-band-back', -1], ['overview-band-next', 1]]) {
-        this.$(id).addEventListener('click', ({ currentTarget }) => {
-          if (currentTarget.closest('[hidden]') || currentTarget.getAttribute('aria-disabled') === 'true') return;
-          if (this.$('overview-wifi-bars').contains(this.shadowRoot.activeElement)) currentTarget.focus({ preventScroll: true });
-          this.#bandPage += step;
-          this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware));
-        });
-      }
+      this.#bindPreviewPages('band', () => this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
+      this.#bindPreviewPages('mesh', () => {
+        if (this.#evidenceViewer) this.#meshPreview(meshReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
+      });
       this.$('overview-wifi-bars').addEventListener('click', event => {
         const button = event.target.closest('button[data-band]');
         if (!button || !this.#data?.wifi_hardware) return;
@@ -6080,7 +6083,7 @@
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
-        this.#bandPage = 0;
+        this.#previewPage = { band: 0, mesh: 0 };
         this.#bandChoice = undefined;
         this.#lastSource = undefined;
       }
@@ -6486,7 +6489,7 @@
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle') ||
-          this.$('overview-band-pages').contains(focused)) return this.$('go-sources');
+          focused.closest('.overview-pages')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
         return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
       }
@@ -6830,6 +6833,8 @@
         : id === 'mesh-unavailable' ? preferredReport(target, '[data-mesh-unavailable]')
         : id === 'mesh-limit' ? preferredReport(target, '[data-mesh-limit]')
         : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-setup]')
+        : mesh && !this.$('overview-mesh-pages').hidden
+          ? target.querySelectorAll('[data-current-mesh]')[this.#previewPage.mesh * PREVIEW_SIZE]
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
@@ -6923,26 +6928,16 @@
       return activity;
     }
 
-    #overview(data, online, model) {
-      const { primary, adapters } = model.observers;
-      this.#wifiPreview(primary, model.inventory.all);
-      this.#noisePreview(primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
-        ? adapters.filter(item => item.noiseLabel) : []);
-      const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
-      this.#coverageLinks(model, online);
-      const hasSurvey = model.surveySource || model.observers.radioSource;
-      this.#sensorPreview(sensors, data.at);
+    #meshPreview(rows) {
+      const shown = this.#previewRows('mesh', rows);
       const preview = this.$('mesh-preview');
-      const hasChart = sensors.length || data.trends.some(hasActivity);
-      this.#radio(model.reports, model.radio, !hasChart);
-      const shown = hasChart || model.radio.length ? [] : mesh.slice(0, 3);
-      this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
       const zigbeeTerms = new Set();
       const matterTerms = new Set();
       preview.hidden = !shown.length;
       preview.replaceChildren(...shown.map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
+        if (row.source) item.append(element('small', row.source));
         if (row.family === 'zwave') {
           appendControllerReport(item, this.#fmt, row);
         } else {
@@ -6968,15 +6963,30 @@
               ...settings.map(setting => element('span', setting)));
           }
         }
-        const context = [row.source, meshCoverage(this.#fmt, row)].filter(Boolean).join(' · ');
+        const context = meshCoverage(this.#fmt, row);
         if (context) item.append(element('small', context));
         this.#appendMeshAction(item, row);
         return item;
       }));
       zigbeeGuide(this.$('zigbee-guide'), zigbeeTerms);
       matterGuide(this.$('matter-guide'), matterTerms);
-      preview.dataset.total = String(mesh.length);
       this.#meshActions(this.$('page-overview'));
+    }
+
+    #overview(data, online, model) {
+      const { primary, adapters } = model.observers;
+      this.#wifiPreview(primary, model.inventory.all);
+      this.#noisePreview(primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
+        ? adapters.filter(item => item.noiseLabel) : []);
+      const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
+      this.#coverageLinks(model, online);
+      const hasSurvey = model.surveySource || model.observers.radioSource;
+      this.#sensorPreview(sensors, data.at);
+      const hasChart = sensors.length || data.trends.some(hasActivity);
+      this.#radio(model.reports, model.radio, !hasChart);
+      const shown = hasChart || model.radio.length ? [] : mesh;
+      this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
+      this.#meshPreview(shown);
       if (online) {
         const power = signalSummary(this.#fmt, data, model);
         this.#summaryStatus = { power, activity: power ? null : activitySummary(this.#fmt, data, model) };
@@ -7638,24 +7648,40 @@
       section.append(element('strong', period), list);
     }
 
-    #bandPreview(inventory) {
-      const size = 3;
-      const focused = this.shadowRoot.activeElement;
-      if (this.$('overview-wifi-bars').contains(focused)) {
-        const match = inventory.findIndex(row => String(row.phy) === focused.dataset.radio &&
-          inventoryKey(row) === focused.dataset.band);
-        if (match >= 0) this.#bandPage = Math.floor(match / size);
+    #bindPreviewPages(kind, render) {
+      for (const [direction, step] of [['back', -1], ['next', 1]]) {
+        this.$('overview-' + kind + '-' + direction).addEventListener('click', ({ currentTarget }) => {
+          if (currentTarget.closest('[hidden]') || currentTarget.getAttribute('aria-disabled') === 'true') return;
+          const list = this.$(currentTarget.getAttribute('aria-controls'));
+          if (list.contains(this.shadowRoot.activeElement)) currentTarget.focus({ preventScroll: true });
+          this.#previewPage[kind] += step;
+          render();
+        });
       }
-      this.#bandPage = Math.max(0, Math.min(this.#bandPage, Math.ceil(inventory.length / size) - 1));
-      const start = this.#bandPage * size;
-      const end = Math.min(start + size, inventory.length);
+    }
+
+    #previewRows(kind, rows, focusedIndex = -1) {
+      const id = 'overview-' + kind + '-';
+      const page = focusedIndex >= 0 ? Math.floor(focusedIndex / PREVIEW_SIZE) : this.#previewPage[kind];
+      this.#previewPage[kind] = Math.max(0, Math.min(page, Math.ceil(rows.length / PREVIEW_SIZE) - 1));
+      const start = this.#previewPage[kind] * PREVIEW_SIZE;
+      const end = Math.min(start + PREVIEW_SIZE, rows.length);
       const num = this.#fmt.num;
-      const range = end === start + 1 ? 'Row ' + num(end) : 'Rows ' + num(start + 1) + '–' + num(end);
-      this.#text('overview-band-range', inventory.length > size ? range + ' of ' + num(inventory.length) : '');
-      this.$('overview-band-back').setAttribute('aria-disabled', String(start === 0));
-      this.$('overview-band-next').setAttribute('aria-disabled', String(end === inventory.length));
-      this.$('overview-band-pages').hidden = inventory.length <= size;
-      return inventory.slice(start, end);
+      const noun = kind === 'mesh' ? 'Report' : 'Row';
+      const range = end === start + 1 ? noun + ' ' + num(end) : noun + 's ' + num(start + 1) + '–' + num(end);
+      this.#text(id + 'range', rows.length > PREVIEW_SIZE ? range + ' of ' + num(rows.length) : '');
+      this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));
+      this.$(id + 'next').setAttribute('aria-disabled', String(end === rows.length));
+      this.$(id + 'pages').hidden = rows.length <= PREVIEW_SIZE;
+      return rows.slice(start, end);
+    }
+
+    #bandPreview(inventory) {
+      const focused = this.shadowRoot.activeElement;
+      const match = this.$('overview-wifi-bars').contains(focused)
+        ? inventory.findIndex(row => String(row.phy) === focused.dataset.radio && inventoryKey(row) === focused.dataset.band)
+        : -1;
+      return this.#previewRows('band', inventory, match);
     }
 
     #wifiPreview(observer, inventory) {
@@ -7704,9 +7730,7 @@
         }
       }
       if (kind !== 'inventory') {
-        this.#bandPage = 0;
-        this.$('overview-band-pages').hidden = true;
-        this.#text('overview-band-range', '');
+        this.#previewRows('band', []);
       }
       plot.hidden = !marks.length;
       plot.dataset.kind = kind;
@@ -9355,13 +9379,11 @@
       }
       if (setup || !mesh.hidden) {
         this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
-        const total = Number(mesh.dataset.total);
-        const limit = total > mesh.childElementCount ? 'Showing ' + this.#fmt.num(mesh.childElementCount) + ' of ' + this.#fmt.num(total) + ' reports. ' : '';
-        this.#text('trend-note', limit + (setup
+        this.#text('trend-note', setup
           ? (this.$('setup-preview').dataset.limited === 'true'
             ? 'Some diagnostics were skipped. Radio reception is unknown.'
             : 'There’s no recent signal reading for these integrations.')
-          : 'Home Assistant has these readings but doesn’t know when they were taken.'));
+          : 'Home Assistant has these readings but doesn’t know when they were taken.');
         this.$('trend-body').hidden = true;
         return this.#activity.clear();
       }

@@ -53,10 +53,15 @@ when the driver updated these values. The radio may have measured them
 earlier. **No acknowledgement** counts messages the controller didn't
 acknowledge in time.
 
-When **Device diagnostics** appears on Overview, open **How to read Matter
-reports** for help with the fields on screen. For example, four nodes might
-report a Wi-Fi channel while only two report signal strength. You can't
-tell which two from the counts alone.
+**Device diagnostics** on Overview shows up to three reports at a time.
+Use the arrows above the list to see more. Check the source above each
+reading. Two servers can report the same channel. **View diagnostics**
+opens Receiver reports at the first report on the current page. If that
+report was hidden by a search, press Escape in the table to restore the search.
+
+Open **How to read Matter reports** for help with the fields on screen.
+For example, four nodes might report a Wi-Fi channel while only two report
+signal strength. You can't tell which two from the counts alone.
 
 If nodes report several channels, **By channel** shows how many reported
 each one. A bridge on channels 1 and 6 counts once on each bar and once

@@ -500,7 +500,7 @@
         ] },
       });
     }
-    if (mode === 'matter-channels') {
+    if (mode === 'matter-channels' || mode === 'mesh-pages') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', state: 'reported',
         at: now - 4, check_age_s: 4, basis: 'cache_check' };
       Object.assign(data, {
@@ -513,6 +513,16 @@
             channel_nodes: [[15, 1], [20, 1], [25, 3]] },
         ] },
       });
+      if (mode === 'mesh-pages') {
+        const second = { ...row, source: 'Matter server 2' };
+        data.receiver_paths.rows.push(
+          { ...row, family: 'matter_ethernet', wired_reports: 1 },
+          { ...second, family: 'matter_wifi', channels: [6, 11], channel_reports: 4,
+            channel_nodes: [[6, 3], [11, 1]], rssi_dbm: [-64, -57], rssi_reports: 2 },
+          { ...second, family: 'matter_thread', channels: [15, 25], channel_reports: 5,
+            channel_nodes: [[15, 4], [25, 1]] },
+        );
+      }
     }
     if (mode === 'diagnostics') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', state: 'reported',

@@ -6160,6 +6160,52 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "matter-channels-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Matter channel bars at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('mesh-pages', true).shadowRoot;
+      requestAnimationFrame(() => {
+        const next = root.getElementById('overview-mesh-next');
+        next.focus();
+        done(root.activeElement === next &&
+          root.getElementById('overview-mesh-range').textContent === 'Reports 1–3 of 5');
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing first page of Matter reports")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const next = get('overview-mesh-next');
+      const controls = get('overview-mesh-pages');
+      const list = get('mesh-preview');
+      const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+      controls.scrollIntoView({block:'start', behavior:'instant'});
+      window.scrollBy({top:-45, behavior:'instant'});
+      return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+        root.activeElement === next && next.getAttribute('aria-disabled') === 'true' &&
+        get('overview-mesh-range').textContent === 'Reports 4–5 of 5' &&
+        [...controls.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44) &&
+        [controls, list, document.documentElement].every(fits) && list.childElementCount === 2 &&
+        [...list.children].every(item => item.children[1].textContent === 'Matter server 2') &&
+        list.textContent.includes('-64') && !list.textContent.includes('Matter server 1');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Second Matter server missed keyboard focus, readings or phone bounds"
+        )
+    save_capture(output / "mesh-pages-phone.png", screenshot(root, session, 320, 1080))
+    print("PASS: Matter server paging at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": EXTERNAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

@@ -890,12 +890,95 @@ test('mesh preview bounds reports, keeps partial coverage and yields to history'
   const preview = root.querySelector('#mesh-preview');
   assert.equal(preview.childElementCount, 3);
   assert.match(preview.textContent, /Link quality 0.*1 of 2 entries loaded/);
-  assert.match(root.querySelector('#trend-note').textContent, /3 of 5/);
+  const range = root.getElementById('overview-mesh-range');
+  assert.equal(range.textContent, 'Reports 1–3 of 5');
+  root.getElementById('overview-mesh-next').click();
+  assert.equal(range.textContent, 'Reports 4–5 of 5');
+  assert.match(preview.textContent, /Controller 3.*Controller 4/);
   trends = [{ at: empty.at, wifi: 0, ble: null }];
   root.querySelector('#refresh').click();
   await tick();
   assert.equal(preview.hidden, true);
+  assert.equal(range.textContent, '');
+  assert.equal(root.getElementById('overview-mesh-pages').hidden, true);
   assert.equal(root.querySelector('#trend-body').hidden, false);
+});
+
+test('mesh preview pages reach every server, open the visible report and follow changes in coverage', async t => {
+  const base = { kind:'mesh_cache', scope:'ha_mesh', state:'reported' };
+  const controllers = [1,2,3,4].map(i => ({...base, family:'zwave', source:'Controller ' + i, rx:0}));
+  const matter = [1,2,3,4].flatMap(i => {
+    const row = {...base, source:'Matter server ' + i, coverage:'partial', loaded:1, eligible:2,
+      entry_states:[['migration_error',1]]};
+    return [{...row, family:'matter_thread', channels:[15], channel_reports:1},
+      {...row, family:'matter_wifi', channels:[6], channel_reports:1},
+      {...row, family:'matter_ethernet', wired_reports:1}];
+  });
+  const all = [{...base, family:'zigbee', source:'ZHA', lqi:[0,0]}, ...controllers, ...matter];
+  const stale = {...matter[0], state:'stale'};
+  let paths = pathView(stale, ...all);
+  const {root, requests, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const preview = get('mesh-preview'), pages = get('overview-mesh-pages');
+  const range = get('overview-mesh-range'), back = get('overview-mesh-back'), next = get('overview-mesh-next');
+  const sources = () => [...preview.children].map(item => item.children[1].textContent);
+  const actions = id => get(id).querySelectorAll('.mesh-action:not([hidden])').length;
+  assert.deepEqual([...range.htmlFor], [back.id, next.id]);
+  assert.equal(back.getAttribute('aria-disabled'), 'true');
+  back.click();
+  const seen = sources();
+  next.focus();
+  for (let i = 1; i < 6; i++) {
+    next.click();
+    assert.equal(root.activeElement, next);
+    assert.equal(actions('mesh-preview'), 1);
+    seen.push(...sources());
+  }
+  assert.deepEqual(seen, all.map(row => row.source));
+  assert.equal(next.getAttribute('aria-disabled'), 'true');
+  next.click();
+  assert.equal(range.textContent, 'Reports 16–17 of 17');
+  back.click();
+  assert.equal(range.textContent, 'Reports 13–15 of 17');
+  const destinations = [];
+  for (const row of get('coverage-rows').children) row.scrollIntoView = () => destinations.push(row);
+  const filter = get('path-filter');
+  filter.value = 'ZHA';
+  filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(destinations.at(-1), get('coverage-rows').children[13]);
+  assert.ok(!get('path-restore').hidden);
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  const refresh = async (...rows) => {
+    paths = pathView(...rows);
+    get('refresh').click();
+    await tick();
+  };
+  back.focus();
+  await refresh(...controllers);
+  assert.equal(range.textContent, 'Report 4 of 4');
+  assert.deepEqual(sources(), ['Controller 4']);
+  assert.equal(root.activeElement, back);
+  await refresh(...matter.slice(0, 3).map(({family}) => ({
+    ...base, family, state:'not_loaded', loaded:0, eligible:1, entry_states:[['migration_error',1]],
+  })));
+  assert.equal(pages.hidden, true);
+  assert.equal(range.textContent, '');
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(actions('setup-preview'), 1);
+  await refresh(...matter);
+  assert.equal(range.textContent, 'Reports 1–3 of 12');
+  assert.equal(actions('mesh-preview'), 1);
+  next.click();
+  assert.deepEqual(sources(), Array(3).fill('Matter server 2'));
+  setViewer({id:'guest', is_admin:false});
+  await tick();
+  next.click();
+  assert.ok(pages.hidden && preview.hidden);
+  assert.equal(range.textContent + preview.textContent, '');
 });
 
 test('overview distinguishes a quiet receiver, delayed reports, paused intake and first setup', async t => {

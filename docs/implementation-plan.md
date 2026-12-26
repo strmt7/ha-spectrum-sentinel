@@ -1038,6 +1038,16 @@ The [phone check](../tests/sidebar_browser.py) compares both views at
 user which channel has the most reports and what that tells them about
 traffic. The counts alone say nothing about airtime.
 
+Overview now pages through cached device diagnostics three reports at a
+time. [Home Assistant can have several Thread networks](https://www.home-assistant.io/integrations/thread/).
+Keep each reading with its reporting source. A common channel or a server
+number cannot establish network identity. The [paging controls](https://www.w3.org/WAI/tutorials/carousels/functionality/)
+keep keyboard focus and announce the range. [Panel tests](../tests/panel.test.mjs)
+exercise 17 mixed reports, a conflicting filter, lost coverage and a viewer
+change. The [phone fixture](../tests/sidebar_browser.py) reaches a second
+Matter server with Enter. In UX-1, ask a new user to find its Wi-Fi reading
+and open the matching report without losing a saved search.
+
 In the ZHA preview, role bars use the distinct device count as their
 denominator. They show how many cached entries supplied either metric.
 The [phone check](../tests/sidebar_browser.py) exercises labels and
