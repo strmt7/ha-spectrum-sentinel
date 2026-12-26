@@ -1993,14 +1993,17 @@
       #tid-control { width: min(100%, 22rem); margin-block: .4rem; }
       #tid-stamp { margin: 4px 0; font-variant-numeric: tabular-nums; }
       #tid-table { container: tid / inline-size; margin-top: .5rem; }
-      #tid-table table { font-size: var(--note); table-layout: fixed; }
+      #tid-table table { font-size: var(--note); }
       #tid-table :is(td, th:not(:first-child)) { text-align: end; }
-      #tid-table thead th:first-child { width: 16%; }
+      #tid-table thead th:first-child { width: 5.5rem; }
+      #tid-table :where(td, th) { padding-inline: .35rem; }
       #tid-rows th { position: static; background: transparent; color: var(--wave); }
       #tid-rows tr:last-child th { border-bottom: 0; }
       #tid-rows td { font-variant-numeric: tabular-nums; }
       #tid-note { margin: .55rem 0; line-height: 1.5; max-width: 76ch; }
-      @container tid (max-width: 48rem) {
+      /* The wide two-column Sources view gives Wi-Fi about 46rem. Let
+         a long count borrow space from shorter columns in that view. */
+      @container tid (max-width: 44rem) {
         #tid-table :is(table, tbody, th[scope="row"]) { display: block; }
         #tid-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         #tid-rows tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

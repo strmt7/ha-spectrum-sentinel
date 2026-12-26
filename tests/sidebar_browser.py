@@ -3621,7 +3621,7 @@ def check_traffic_ids(root, session, post, output):
         ):
             raise AssertionError(f"Traffic by ID did not start collapsed at {width}px")
         press_key(post, "\ue007")
-        if not post(
+        result = post(
             "/execute/async",
             {
                 "script": """
@@ -3632,23 +3632,28 @@ def check_traffic_ids(root, session, post, output):
                 const region = root.getElementById('tid-table');
                 const rows = root.getElementById('tid-rows').rows;
                 details.scrollIntoView({block:'center',behavior:'instant'});
-                done(innerWidth === width && details.open && !region.hidden &&
-                  root.activeElement === details.querySelector('summary') &&
+                const display = rows.length && getComputedStyle(rows[0]).display;
+                const count = document.createRange();
+                if (rows.length === 3) count.selectNodeContents(rows[1].cells[1]);
+                const clipped = [details, region, ...region.querySelectorAll('tbody th,td')]
+                  .filter(node => !node.clientWidth || node.scrollWidth > node.clientWidth + 1);
+                const focused = root.activeElement === details.querySelector('summary');
+                const valid = innerWidth === width && details.open && !region.hidden && focused &&
                   rows.length === 3 && rows[0].cells[4].textContent === '0' &&
                   rows[1].cells[1].textContent === '9,007,199,254,740,991' &&
                   rows[1].cells[4].getAttribute('aria-label') === 'Not reported' &&
                   rows[2].cells[0].textContent === 'Non-QoS' &&
-                  (getComputedStyle(rows[0]).display === 'grid') === (width === 320) &&
-                  [details, region, ...region.querySelectorAll('tbody th,td')].every(node =>
-                    node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1));
+                  display === (width === 320 ? 'grid' : 'table-row') &&
+                  count.getClientRects().length === 1 && !clipped.length;
+                done(valid ? null : {display, focused, rows:rows.length, available:region.clientWidth,
+                  lines:count.getClientRects().length, overflow:clipped.map(node => node.tagName)});
               }));
             """,
                 "args": [width],
             },
-        ):
-            raise AssertionError(
-                f"Traffic by ID clipped counts or lost focus at {width}px"
-            )
+        )
+        if result is not None:
+            raise AssertionError(f"Traffic by ID at {width}px: {result}")
         save_capture(
             output / f"wifi-tids-{name}.png", screenshot(root, session, width, 1080)
         )
