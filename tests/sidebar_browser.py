@@ -3819,6 +3819,36 @@ def check_panel_widths(post):
     )
 
 
+def check_missing_measurements(post, width):
+    """Keep each missing reading and its punctuation on the same line."""
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const labels = [...root.querySelectorAll('#measurement-note > span')];
+              const names = ['Wi-Fi busy time', 'noise', 'signal strength', 'live RF power'];
+              const line = document.createRange();
+              return innerWidth === arguments[0] && labels.length === names.length && labels.every((label, i) => {
+                line.selectNodeContents(label);
+                const rects = line.getClientRects();
+                if (label.textContent !== names[i] || rects.length !== 1 || rects[0].width <= 0 ||
+                    rects[0].left < 0 || rects[0].right > innerWidth) return false;
+                const suffix = label.nextSibling;
+                if (suffix?.nodeType !== Node.TEXT_NODE || suffix.data[0] !== (i === names.length - 1 ? '.' : ','))
+                  return false;
+                line.setStart(suffix, 0);
+                line.setEnd(suffix, 1);
+                const mark = line.getBoundingClientRect();
+                return mark.width > 0 && Math.abs(mark.top - rects[0].top) <= 1;
+              });
+            """,
+            "args": [width],
+        },
+    ):
+        raise AssertionError(f"Measurement label or punctuation wrapped at {width}px")
+
+
 def check_measurements(root, session, post, output):
     """Follow two adapters with one alias, then inspect an Overview channel."""
     readings = [
@@ -4459,6 +4489,8 @@ def exercise(root, session, output):
         )
         if result != {"view": page, "mode": mode, "width": width}:
             raise AssertionError((name, result))
+        if name == "overview-empty-phone":
+            check_missing_measurements(post, width)
         selectors = marks.get((page, mode), ())
         if page == "overview" and mode == "activity" and width >= 700:
             selectors += ("#overview-wifi-plot meter",)
@@ -5550,16 +5582,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           requestAnimationFrame(() => {
             const link = get('overview-wifi-settings');
             const links = get('page-overview').querySelectorAll('a[href^="/config/"]:not([hidden])');
-            const labels = [...root.querySelectorAll('#measurement-note > span')];
-            const names = ['Wi-Fi busy time', 'noise', 'signal strength', 'live RF power'];
-            const line = document.createRange();
-            if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
-                labels.length !== names.length || !labels.every((label, i) => {
-                  line.selectNodeContents(label);
-                  const rects = line.getClientRects();
-                  return label.textContent === names[i] && getComputedStyle(label).display === 'inline-block' &&
-                    rects.length === 1 && rects[0].width > 0 && rects[0].left >= 0 && rects[0].right <= innerWidth;
-                })) return done(false);
+            if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px')
+              return done(false);
             if (links.length !== 1 || link !== links[0] || link.parentElement !== get('trend-empty') ||
                 !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
@@ -5576,9 +5600,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             "args": [],
         },
     ):
-        raise AssertionError(
-            "Missing or clipped local monitoring settings or measurement labels"
-        )
+        raise AssertionError("Missing or clipped local monitoring settings")
+    check_missing_measurements(post, 320)
     save_capture(
         output / "monitoring-off-phone.png", screenshot(root, session, 320, 1080)
     )

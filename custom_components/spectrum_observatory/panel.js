@@ -1159,7 +1159,7 @@
       @media (forced-colors: active) {
         .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
       }
-      .signal-prior-value, .signal-prior-age, .signal-current-age, #measurement-note > span {
+      .signal-prior-value, .signal-prior-age, .signal-current-age {
         display: inline-block; max-width: 100%;
       }
       .signal-comparison {
@@ -1203,7 +1203,14 @@
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
       .source-roster h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
       #measurements { font-size: var(--body); margin: 0; container: readings / inline-size; }
-      #measurement-note { margin-top: 12px; font-size: var(--caption); }
+      #measurement-note {
+        margin-top: 12px; font-size: var(--caption); overflow-wrap: anywhere;
+        container: measurement-note / inline-size;
+      }
+      /* Inline text keeps a following comma on the same line. Let names reflow in tighter spaces. */
+      @container measurement-note (min-width: 10em) {
+        #measurement-note > span { white-space: nowrap; }
+      }
       #measurements > div:not([hidden]) ~ div { border-top: 1px solid var(--line); }
       #measurements > div {
         display: grid; grid-template-columns: minmax(0, 1fr) fit-content(47%);

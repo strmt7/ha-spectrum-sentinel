@@ -1371,6 +1371,9 @@ for each cell. The 320-pixel exercise fits three adjacent summaries at
 125% text and checks scrolling at a shorter height. It checks sensor
 numbers, both report ages and missing measurement names for split
 lines and verifies the dark panel reaches the bottom of a light host.
+Measurement names use [inline text](https://www.w3.org/TR/css-text-3/#line-breaking)
+so a comma stays with the name. The browser check measures both on the
+same line, including when monitoring is off.
 Each [grid row](https://www.w3.org/TR/css-grid-1/#abspos)
 contains its own visually hidden labels. Ask a first-time user
 which reports the tick compares and whether a new report proves a new
