@@ -3568,13 +3568,21 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     press_key(post, "\ue007")
     if not check_link("""
       const output = get('wifi-pair-result');
+      const saved = output.querySelector('table:last-of-type tbody');
+      const singleLine = cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getClientRects().length === 1;
+      };
       const pairs = [...output.querySelectorAll('tbody tr')].map(tr =>
         [...tr.cells].map(cell => cell.textContent).join('|'));
       get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
       window.scrollBy({top:-45,behavior:'instant'});
       return innerWidth === 320 && root.activeElement === get('wifi-pair-toggle') &&
         [...output.querySelectorAll('caption')].map(el => el.textContent).join('|') === 'Latest readings|Saved access point' &&
-        pairs.join('/') === 'Last packet|-53 dBm|—/Entry age|16.25 s|850 ms/Signal|-60.17 dBm|—/Adapter score|—|72 / 100/Chain 3|-62 dBm|—' &&
+        pairs.join('/') === 'Last packet|-53 dBm|—/Entry age (s)|16.25|0.85/Signal (dBm)|-60.17|—/Score (0–100)|—|72/Chain 3 (dBm)|-62|—' &&
+        saved.querySelectorAll('th[scope="row"]').length === 4 &&
+        [...saved.querySelectorAll('td')].every(singleLine) &&
         output.textContent.includes('signal can be older') &&
         [document.documentElement,output,...output.querySelectorAll('td,th,table,p')].every(node =>
           node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1) &&

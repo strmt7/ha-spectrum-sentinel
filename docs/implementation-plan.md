@@ -857,6 +857,8 @@ ambiguous entries, signed chain bytes and age limits with the
 [station fixture](../tests/test_wifi_station.py). Test relay compatibility,
 expiry and partial readings in Core and compare a local radio and a relay
 with the same alias in the [phone exercise](../tests/sidebar_browser.py).
+Check that each saved value fits on one line at 320 px. Test both columns
+in seconds down to 1 ms and distinguish a zero score from a missing one.
 In UX-1 ask which value came from a packet and what the entry age measures.
 Physical signal accuracy and driver coverage remain unqualified.
 

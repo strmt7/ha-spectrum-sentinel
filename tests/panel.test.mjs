@@ -12122,7 +12122,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   assert.equal(pair('Beacon interval'),'102.4 ms204.8 ms');
   assert.equal(pair('DTIM period'),'Every beaconEvery 2 beacons');
   assert.equal(pair('Airtime weight'),'100200');
-  assert.equal(pair('Chain 1'),'-41 dBm-42 dBm');
+  assert.equal(pair('Chain 1 (dBm)'),'-41-42');
   assert.equal(pair('CTS protection'),'On—');
   assert.equal(pair('Short slot time'),'—On');
   assert.equal(pair('Short preamble'),undefined);
@@ -12929,10 +12929,18 @@ test('saved access point readings keep cache age and adapter units apart from st
   const tables = () => [...result.querySelectorAll('table')];
   assert.deepEqual(tables().map(table => table.caption.textContent),['Latest readings','Saved access point']);
   assert.doesNotMatch(tables()[0].textContent,/60.17|score|Entry age/);
-  assert.match(tables()[1].textContent,/Entry age0 ms120 s.*Signal-60.17 dBm—/);
-  assert.match(tables()[1].textContent,/Adapter score—0 \/ 100/);
+  const savedRows = () => [...tables()[1].tBodies[0].rows].map(row => [...row.cells].map(cell => cell.textContent));
+  assert.deepEqual(savedRows(), [
+    ['Entry age (s)','0','120'], ['Signal (dBm)','-60.17','—'], ['Score (0–100)','—','0'],
+    ['Chain 0 (dBm)','-62','—'], ['Chain 3 (dBm)','-55','—'],
+  ]);
   assert.doesNotMatch(result.textContent,/Changes between checks|%/);
-  assert.match(result.textContent,/signal can be older/);
+  assert.match(result.textContent,/signal can be older than the saved entry.*Compare scores only on the same adapter/);
+  assert.doesNotMatch(result.textContent,/older than the checks/);
+  local.cached_ap.age_ms = 1;
+  peer.cached_ap.age_ms = 119999;
+  await timers.advance(1);
+  assert.deepEqual(savedRows()[0], ['Entry age (s)','0.001','119.999']);
   delete local.cached_ap;
   source.state = 'stale';
   await timers.advance(1);

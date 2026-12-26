@@ -720,6 +720,8 @@ Under **Radio sources → Wi-Fi links**, look for **Saved access point**.
 A radio can have a saved reading for the access point you’re connected
 to even if the driver leaves out **Last packet**. In a comparison, the
 saved readings have their own [table and caption](https://www.w3.org/WAI/tutorials/tables/caption-summary/).
+Look for the [units in the row labels](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/).
+Both columns show entry age in seconds, so **850 ms** appears as **0.85**.
 
 For example, **Entry age 16.25 s** and **Signal −60.17 dBm** mean the
 cache entry was 16.25 seconds old when checked. The signal may be older.

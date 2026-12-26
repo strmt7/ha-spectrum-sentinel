@@ -1624,6 +1624,7 @@
       @media (max-width: 24rem) {
         #wifi-pair-result table { font-size: .82rem; }
         #wifi-pair-result th:first-child { width: 40%; }
+        #wifi-pair-result .saved-levels th:first-child { width: 44%; }
       }
       #wifi-link-return { text-align: start; color: var(--wave); }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
@@ -3835,8 +3836,10 @@
   // starting point with another link, so it stays in the detailed list.
   function linkComparison(fmt, rows, expanded, held) {
     const current = new Map(), changes = new Map();
-    const saved = ['Entry age', 'Signal', 'Adapter score', 'Chain 0', 'Chain 1', 'Chain 2', 'Chain 3']
-      .map(label => ['cached ' + label, label]);
+    const saved = [
+      ['cachedAge', 'Entry age (s)'], ['cachedDbm', 'Signal (dBm)'], ['cachedScore', 'Score (0–100)'],
+      ...[0, 1, 2, 3].map(index => ['cachedChain' + index, 'Chain ' + index + ' (dBm)']),
+    ];
     const rates = rows.flatMap(row => row.rates);
     // Keep an MCS-only report visible even with details collapsed. Include
     // the other link's matching format if it supplied both speed and MCS.
@@ -3862,9 +3865,11 @@
       if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
       for (const [label, value] of stationSettings(fmt, row)) column[label] = value;
       if (row.cached) {
-        for (const [label, value] of savedReadings(fmt, row.cached)) {
-          column['cached ' + label] = value;
-        }
+        const { age, power, score, levels } = row.cached;
+        column.cachedAge = fmt.fine(age / 1000);
+        if (power !== undefined) column.cachedDbm = fmt.limit(power / 100);
+        if (score !== undefined) column.cachedScore = fmt.num(score);
+        for (const [index, level] of levels) column['cachedChain' + index] = fmt.num(level);
       }
       if (row.elapsed) {
         const span = fmt.duration(row.elapsed);
@@ -3904,6 +3909,7 @@
       const grid = comparisonGrid(columns, fields);
       if (!grid.table.tBodies[0].rows.length) continue;
       grid.table.createCaption().textContent = caption;
+      if (fields === saved) grid.table.className = 'saved-levels';
       result.append(grid.table);
       missing ||= grid.missing;
     }
@@ -3918,9 +3924,9 @@
       if (rows.every(row => row.elapsed) && columns[0].duration !== columns[1].duration) {
         notes.push('One link was checked over a longer interval, so its counts may be higher.');
       }
-      if (rows.some(row => row.signals.length)) notes.push('Signal readings can be older than the checks.');
-      if (rows.some(row => row.cached)) notes.push('Entry age is for the saved record at each check. Its signal can be older.');
-      if (rows.some(row => row.cached?.score !== undefined)) notes.push('Each adapter uses its own scoring scale.');
+      if (rows.some(row => row.cached)) notes.push('The signal can be older than the saved entry.');
+      else if (rows.some(row => row.signals.length)) notes.push('Signal readings can be older than the checks.');
+      if (rows.some(row => row.cached?.score !== undefined)) notes.push('Compare scores only on the same adapter.');
       if (rows.some(row => row.weight)) notes.push('Each adapter uses its own weights to schedule traffic. They don’t show airtime used.');
     }
     if (notes.length) result.append(Object.assign(element('p', notes.join(' ')), { className: 'muted subtle' }));
