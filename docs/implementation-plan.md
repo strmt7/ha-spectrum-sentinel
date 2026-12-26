@@ -1321,6 +1321,18 @@ for keyboard, touch and assistive technology. Let its visible text
 [wrap at 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
 Check the full 32-character relay name, focus outline and pointer target.
 
+**Compare two Wi-Fi links.** In Sources, let readers put two existing
+reports side by side. Start with the selected link. Use
+[signal and retry readings](https://help.ui.com/hc/en-us/articles/32064585817495-WiFi-Troubleshooting-Guide)
+as separate clues. Keep [driver estimates](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+apart from measured traffic. Show both check times and each counter
+interval. Leave lifetime totals in the list because drivers can restart
+independently. Share the Bluetooth table layout with
+[row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/).
+Test keyboard selection and reflow at 320 px in hosted Chrome. Cover reused
+numbers, partial updates, expired reports and viewer changes in DOM tests.
+The comparison adds no polling or driver requests.
+
 **Wi-Fi link replacement.** Linux can [assign a requested interface index](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/core/dev.c#L11089-L11120).
 A [wireless device ID](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/core.c#L1743-L1751)
 belongs to a [wiphy with potentially several interfaces](https://docs.kernel.org/driver-api/80211/cfg80211.html).

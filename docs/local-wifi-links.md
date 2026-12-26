@@ -11,6 +11,16 @@ the source name as well as the radio number. Choose **All links** to see
 the whole list again. This changes only the link table and its guide.
 The channel view, Overview and background checks keep working as before.
 
+When two or more links report readings, select **Compare two links**.
+Your selected link appears under **Link A**. Choose either column to
+change it. A dash means that reading is missing. Check the interval
+before comparing counts. A link can have more retries simply because
+its check covered more time. For example, two retries in 30 seconds
+and one in 15 seconds work out to the same rate.
+
+Choose **Back to link list** for driver totals and details about each
+reading. Leaving Sources closes the comparison.
+
 If a source has more than four managed interfaces, its reports can rotate
 through them. When your radio is missing from a partial report, the table
 waits for it without showing old readings. If the radio disappears from

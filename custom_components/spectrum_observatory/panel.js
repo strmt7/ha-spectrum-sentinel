@@ -340,32 +340,30 @@
     return {
       ...values, source: row.source, adapter: scannerTypes.get(row.scanner_type),
       status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
-      uncertain: row.state === 'partial', paused: row.scan_state === 'connecting',
+      uncertainField: row.state === 'partial' ? 'status' : null, paused: row.scan_state === 'connecting',
       connections: values.connectable === undefined ? undefined : values.connectable ? 'Yes' : 'No',
     };
   }
 
-  function scannerComparison(columns) {
+  function comparisonGrid(columns, fields) {
     const table = element('table', '');
-    table.setAttribute('aria-labelledby', 'scanner-review-title');
     const header = table.createTHead().insertRow();
-    for (const name of ['Reading', ...columns.map(column => column.source)]) {
-      header.append(Object.assign(element('th', name), { scope: 'col' }));
+    header.append(Object.assign(element('th', 'Reading'), { scope: 'col' }));
+    for (const column of columns) {
+      const heading = Object.assign(element('th', column.source), { scope: 'col' });
+      if (column.description) heading.setAttribute('aria-label', column.source + ' · ' + column.description);
+      header.append(heading);
     }
     const body = table.createTBody();
     let missing = false;
-    for (const [key, title] of [
-      ['adapter', 'Adapter'], ['requested', 'Mode set'], ['mode', 'Mode at check'],
-      ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
-      ['status', 'Report chosen'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
-    ]) {
+    for (const [key, title] of fields) {
       if (!columns.some(values => values[key])) continue;
       const line = body.insertRow();
       line.append(Object.assign(element('th', title), { scope: 'row' }));
       for (const values of columns) {
         const cell = line.insertCell();
         cell.textContent = values[key] ?? '—';
-        if (key === 'status' && values.uncertain) cell.className = 'unknown-report';
+        if (key === values.uncertainField) cell.className = 'unknown-report';
         if (!values[key]) {
           missing = true;
           cell.setAttribute('aria-label', 'Unavailable');
@@ -373,14 +371,24 @@
         }
       }
     }
+    return { table, missing };
+  }
+
+  function scannerComparison(columns) {
+    const { table, missing } = comparisonGrid(columns, [
+      ['adapter', 'Adapter'], ['requested', 'Mode set'], ['mode', 'Mode at check'],
+      ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
+      ['status', 'Report chosen'], ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
+    ]);
+    table.setAttribute('aria-labelledby', 'scanner-review-title');
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
-    if (columns.some(column => column.uncertain)) notes.push('Unknown means the check couldn’t confirm a report.');
+    if (columns.some(column => column.uncertainField)) notes.push('Unknown means the check couldn’t confirm a report.');
     if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
     if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
     const comparison = element('div', '');
-    comparison.className = 'scanner-comparison';
+    comparison.className = 'scanner-comparison reading-comparison';
     comparison.append(table);
     if (notes.length) {
       const note = element('p', notes.join(' '));
@@ -1330,17 +1338,17 @@
         display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
         gap: 16px 24px; margin-top: 16px;
       }
-      .scanner-comparison { grid-column: 1 / -1; max-width: 46rem; min-width: 0; }
-      .scanner-comparison table { table-layout: fixed; font-variant-numeric: tabular-nums; }
-      .scanner-comparison :is(th,td) { padding: 6px 2px; vertical-align: middle; line-height: 1.25; }
-      .scanner-comparison :is(th,td):not(:first-child) { text-align: center; }
-      .scanner-comparison tbody td { font-weight: 500; }
+      .reading-comparison { grid-column: 1 / -1; max-width: 46rem; min-width: 0; }
+      .reading-comparison table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+      .reading-comparison :is(th,td) { padding: 6px 2px; vertical-align: middle; line-height: 1.25; }
+      .reading-comparison :is(th,td):not(:first-child) { text-align: center; }
+      .reading-comparison tbody td { font-weight: 500; }
       .scanner-comparison .unknown-report { font-size: .78rem; }
-      .scanner-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
-      .scanner-comparison thead th { color: var(--wave); }
-      .scanner-comparison th:first-child { width: 36%; }
-      .scanner-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
-      .scanner-comparison tbody tr:hover { background: var(--wash); }
+      .reading-comparison tbody td + td { border-inline-start: 1px solid var(--line); }
+      .reading-comparison thead th { color: var(--wave); }
+      .reading-comparison th:first-child { width: 36%; }
+      .reading-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
+      .reading-comparison tbody tr:hover { background: var(--wash); }
       #scanner-review .scanner-comparison p { margin: 10px 0 0; line-height: 1.35; }
       #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
       #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
@@ -1425,23 +1433,32 @@
       #wifi-link-control { width: min(100%, 22rem); }
       /* Keep the native menu and hit area. Its single-line display can cut
          off the only characters that distinguish two relay names. */
-      #wifi-link-field { position: relative; min-width: 0; }
-      #wifi-link-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 1; }
-      #wifi-link-value {
+      .link-field { position: relative; min-width: 0; }
+      .link-field select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 1; }
+      .link-value {
         display: flex; align-items: center; justify-content: space-between; gap: .6rem;
         min-height: 44px; padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px;
         background: var(--panel); font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance;
       }
-      #wifi-link-value::after {
+      .link-value::after {
         content: ''; flex: none; width: .43rem; height: .43rem; transform: translateY(-2px) rotate(45deg);
         border: solid currentColor; border-width: 0 2px 2px 0;
       }
-      #wifi-link-select:hover + #wifi-link-value { background: var(--wash); }
-      #wifi-link-select:focus + #wifi-link-value { outline: 2px solid var(--wave); outline-offset: 3px; }
+      .link-field select:hover + .link-value { background: var(--wash); }
+      .link-field select:focus + .link-value { outline: 2px solid var(--wave); outline-offset: 3px; }
       @media (forced-colors: active) {
-        #wifi-link-value { border-color: ButtonText; }
-        #wifi-link-select:focus + #wifi-link-value { outline-color: Highlight; }
+        .link-value { border-color: ButtonText; }
+        .link-field select:focus + .link-value { outline-color: Highlight; }
       }
+      #wifi-pair-toggle { color: var(--wave); margin-block: .4rem; }
+      #wifi-pair { max-width: 46rem; overflow-wrap: anywhere; }
+      #wifi-pair-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap: .7rem; }
+      #wifi-pair-controls > div { min-width: 0; }
+      #wifi-pair-controls p { margin: .2rem 0 0; }
+      #wifi-pair-result caption { text-align: start; font-size: .94rem; font-weight: 650; padding: .8rem 0 .25rem; }
+      #wifi-pair-result :is(th,td) { position: static; text-wrap: balance; }
+      #wifi-pair-result tbody tr:last-child > th { border-bottom: 0; }
+      #wifi-pair-result p { margin: .65rem 0 0; }
       #wifi-link-return { text-align: start; color: var(--wave); }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
@@ -1969,29 +1986,56 @@
           <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
-            <div id="wifi-link-tools" hidden>
-              <label class="control" id="wifi-link-control">Show link
-                <span id="wifi-link-field">
-                  <select id="wifi-link-select" aria-controls="wifi-link-table" aria-describedby="wifi-link-result"></select>
-                  <span id="wifi-link-value" aria-hidden="true"></span>
-                </span>
-              </label>
-              <button type="button" id="wifi-link-return" aria-controls="wifi-link-table" hidden></button>
+            <button type="button" id="wifi-pair-toggle" aria-expanded="false" aria-controls="wifi-pair" hidden>Compare two links</button>
+            <div id="wifi-pair" hidden>
+              <div id="wifi-pair-controls">
+                <div>
+                  <label class="control">Link A
+                    <span class="link-field">
+                      <select id="wifi-pair-a" aria-controls="wifi-pair-result" aria-describedby="wifi-pair-a-time wifi-pair-status"></select>
+                      <span class="link-value" aria-hidden="true"></span>
+                    </span>
+                  </label>
+                  <p class="muted subtle" id="wifi-pair-a-time"></p>
+                </div>
+                <div>
+                  <label class="control">Link B
+                    <span class="link-field">
+                      <select id="wifi-pair-b" aria-controls="wifi-pair-result" aria-describedby="wifi-pair-b-time wifi-pair-status"></select>
+                      <span class="link-value" aria-hidden="true"></span>
+                    </span>
+                  </label>
+                  <p class="muted subtle" id="wifi-pair-b-time"></p>
+                </div>
+              </div>
+              <p class="muted capture-note" id="wifi-pair-status" role="status" aria-atomic="true" hidden></p>
+              <div id="wifi-pair-result" class="reading-comparison"></div>
             </div>
-            <p id="wifi-link-result" class="muted capture-note" role="status" aria-atomic="true" hidden></p>
-            <p id="wifi-link-note" class="muted subtle" hidden>The driver may have measured the signal before this check.</p>
-            <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
-            <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
-              <table role="table"><thead role="rowgroup"><tr role="row">
-                <th id="link-radio" scope="col" role="columnheader">Radio</th>
-                <th id="link-signal" scope="col" role="columnheader">Received signal</th>
-                <th id="link-counters" scope="col" role="columnheader">Transmit counts</th>
-              </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
+            <div id="wifi-link-list">
+              <div id="wifi-link-tools" hidden>
+                <label class="control" id="wifi-link-control">Show link
+                  <span class="link-field" id="wifi-link-field">
+                    <select id="wifi-link-select" aria-controls="wifi-link-table" aria-describedby="wifi-link-result"></select>
+                    <span class="link-value" id="wifi-link-value" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <button type="button" id="wifi-link-return" aria-controls="wifi-link-table" hidden></button>
+              </div>
+              <p id="wifi-link-result" class="muted capture-note" role="status" aria-atomic="true" hidden></p>
+              <p id="wifi-link-note" class="muted subtle" hidden>The driver may have measured the signal before this check.</p>
+              <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
+              <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
+                <table role="table"><thead role="rowgroup"><tr role="row">
+                  <th id="link-radio" scope="col" role="columnheader">Radio</th>
+                  <th id="link-signal" scope="col" role="columnheader">Received signal</th>
+                  <th id="link-counters" scope="col" role="columnheader">Transmit counts</th>
+                </tr></thead><tbody id="wifi-link-rows" role="rowgroup"></tbody></table>
+              </div>
+              <details id="wifi-link-guide" class="muted" hidden>
+                <summary>What do these Wi-Fi readings mean?</summary>
+                <div id="wifi-link-help"></div>
+              </details>
             </div>
-            <details id="wifi-link-guide" class="muted" hidden>
-              <summary>What do these Wi-Fi readings mean?</summary>
-              <div id="wifi-link-help"></div>
-            </details>
           </section>
           <section class="wifi-hardware" id="wifi-hardware" aria-labelledby="wifi-hardware-title" hidden>
             <h3 id="wifi-hardware-title" tabindex="-1" aria-describedby="wifi-hardware-status">Local Wi-Fi bands</h3>
@@ -3090,7 +3134,7 @@
       /^radio-[1-9][0-9]{0,9}$/.test(row.id) &&
       (row.relay === null || /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(row.relay)));
     if (!valid || !rows.length || (rows.length === 1 && !choice && !previous)) {
-      return { options: [], choice: choice ? 'missing' : '', previous: '', result: '', rows };
+      return { options: [], choice: choice ? 'missing' : '', previous: '', result: '', rows, invalid: !valid };
     }
     // A visible alias with a different revision is a break in continuity,
     // even if the rest of that source's inventory is still rotating.
@@ -3120,7 +3164,7 @@
   }
 
   function stationReports(data) {
-    const reports = data.wifi_link ? [{ report: data.wifi_link, relay: null }] : [];
+    const reports = data.wifi_link ? [{ report: data.wifi_link, relay: null, at: data.wifi_link.checked_at }] : [];
     for (const source of data.wifi_sources.slice(0, 9)) {
       if (source.station && source.state !== 'stale' && source.id) {
         reports.push({ report: source.station, relay: source.id, at: source.measured_at });
@@ -3356,7 +3400,7 @@
       if (note.childElementCount) reading.append(note);
     }
     if (estimate) {
-      field('Estimated throughput', estimate < 1000 ? fmt.num(estimate) + ' kbit/s' : fmt.fine(estimate / 1000) + ' Mbit/s');
+      field('Estimated throughput', linkEstimate(fmt, estimate));
       fields?.add('estimate');
     }
     return list;
@@ -3423,6 +3467,72 @@
     received: 'Beacons received', loss_events: 'Beacon loss events',
     rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
   };
+
+  function linkEstimate(fmt, kbps) {
+    return kbps < 1000 ? fmt.num(kbps) + ' kbit/s' : fmt.fine(kbps / 1000) + ' Mbit/s';
+  }
+
+  // Compare only like readings. A driver's running total has no common
+  // starting point with another link, so it stays in the detailed list.
+  function linkComparison(fmt, rows) {
+    const current = new Map(), changes = new Map();
+    const columns = rows.map((row, i) => {
+      const column = { source: i ? 'Link B' : 'Link A', description: linkLabel(linkKey(row)) };
+      for (const [name, level] of row.signals) {
+        current.set(name, name);
+        column[name] = fmt.dbm(level);
+      }
+      for (const rate of row.rates) {
+        const label = rate.mbps === undefined ? rate.label + ' format' : rate.label;
+        current.set(label, label);
+        column[label] = rate.mbps === undefined ? rate.mode.toUpperCase() + ' · MCS ' + fmt.num(rate.mcs)
+          : fmt.num(rate.mbps) + ' Mbit/s';
+      }
+      if (row.estimate) column.estimate = linkEstimate(fmt, row.estimate).replace(' ', ' ');
+      if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
+      if (row.elapsed) {
+        const span = fmt.duration(row.elapsed);
+        column.duration = span === fmt.duration(40) ? 'Under ' + span : span;
+        for (const group of Object.values(row.groups)) {
+          if (!group?.compared) continue;
+          for (const { key, delta } of group.values) {
+            if (delta === undefined) continue;
+            const traffic = group === row.groups.traffic;
+            changes.set(key, traffic ? (key === 'rx_bytes' ? 'Data received' : 'Data sent') : linkCountLabels[key]);
+            column[key] = traffic ? linkBytes(fmt, delta).replace(' ', ' ')
+              : group === row.groups.airtime ? linkTime(fmt, delta) : fmt.num(delta);
+          }
+        }
+        if (row.change?.retries !== undefined) column.retries = fmt.num(row.change.retries);
+        if (row.change?.failures !== undefined) column.failures = fmt.num(row.change.failures);
+      }
+      return column;
+    });
+    current.set('estimate', 'Estimated throughput').set('idle', 'Idle time');
+    const result = document.createDocumentFragment();
+    let missing = false;
+    for (const [caption, fields] of [
+      ['Latest readings', current],
+      ['Changes between checks', [['duration', 'Interval'], ...changes, ['retries', 'Retries'], ['failures', 'Failed sends']]],
+    ]) {
+      const grid = comparisonGrid(columns, fields);
+      if (!grid.table.tBodies[0].rows.length) continue;
+      grid.table.createCaption().textContent = caption;
+      result.append(grid.table);
+      missing ||= grid.missing;
+    }
+    const notes = [];
+    if (!result.childElementCount) notes.push('No readings to compare yet. The link list shows the driver totals.');
+    else {
+      if (missing) notes.push('A dash means no reading.');
+      if (rows.every(row => row.elapsed) && columns[0].duration !== columns[1].duration) {
+        notes.push('One link was checked over a longer interval, so its counts may be higher.');
+      }
+      if (rows.some(row => row.signals.length)) notes.push('Signal readings can be older than the checks.');
+    }
+    if (notes.length) result.append(Object.assign(element('p', notes.join(' ')), { className: 'muted subtle' }));
+    return result;
+  }
 
   function linkCountTable(fmt, counters, title) {
     const span = counters.compared ? fmt.duration(counters.window) : '';
@@ -5240,6 +5350,7 @@
     #wifiSelection = '';
     #linkChoice = '';
     #linkPrevious = '';
+    #linkPair;
     #channelIndex = [];
     #wifiPhy = '';
     #removedPhy = '';
@@ -5483,6 +5594,30 @@
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.$('wifi-pair-toggle').addEventListener('click', event => {
+        if (event.currentTarget.hidden) return;
+        const station = stationModel(this.#data);
+        if (this.#linkPair) {
+          this.#linkPair = undefined;
+        } else {
+          const keys = station.rows.filter(row => row.state === 'reported').map(linkKey);
+          const first = keys.includes(this.#linkChoice) ? this.#linkChoice : keys[0];
+          const second = keys.find(key => key !== first);
+          if (!second) return;
+          this.#linkPair = [first, second];
+        }
+        this.#wifiLinks(station);
+        if (event.currentTarget.hidden) {
+          this.$(this.$('wifi-link-tools').hidden ? 'wifi-link-table' : 'wifi-link-select').focus();
+        }
+      });
+      for (const [index, id] of ['wifi-pair-a', 'wifi-pair-b'].entries()) {
+        this.$(id).addEventListener('change', ({ currentTarget }) => {
+          if (!this.#linkPair) return;
+          if (currentTarget.selectedOptions[0]?.disabled === false) this.#linkPair[index] = currentTarget.value;
+          this.#wifiLinks(stationModel(this.#data));
+        });
+      }
       this.$('wifi-link-select').addEventListener('change', ({ currentTarget }) => {
         if (this.$('wifi-link-tools').hidden) return;
         this.#chooseLink(currentTarget.value);
@@ -5670,6 +5805,10 @@
     }
     #showPage(name, focus = false) {
       this.#closeScannerReview();
+      if (this.#linkPair) {
+        this.#linkPair = undefined;
+        this.#wifiLinks(stationModel(this.#data));
+      }
       this.#clearRadioOrigin();
       this.#clearSignalRow();
       for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
@@ -5734,6 +5873,7 @@
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
         this.#linkChoice = this.#linkPrevious = '';
+        this.#linkPair = undefined;
         this.$('wifi-queue-more').open = false;
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
@@ -7360,12 +7500,62 @@
       if (this.$('wifi-link-tools').hidden) this.$('wifi-link-table').focus();
     }
 
+    #wifiComparison(station, picker) {
+      const toggle = this.$('wifi-pair-toggle');
+      const available = station.rows.filter(row => row.state === 'reported');
+      // Keep both keys while an interface rotates out. Expiry and replacements
+      // use the same explicit reselection rules as the single-link picker.
+      if (!station.rows.length || picker.invalid) this.#linkPair = undefined;
+      const active = Boolean(this.#linkPair);
+      toggle.hidden = !active && (available.length < 2 || needsLinkChoice(picker.choice) ||
+        (picker.choice && picker.rows[0]?.state !== 'reported') || !picker.options.length);
+      toggle.setAttribute('aria-expanded', String(active));
+      this.#text('wifi-pair-toggle', active ? 'Back to link list' : 'Compare two links');
+      const panel = this.$('wifi-pair');
+      this.$('wifi-link-list').hidden = active;
+      if (!active && panel.hidden) return;
+      panel.hidden = !active;
+      const result = this.$('wifi-pair-result');
+      result.replaceChildren();
+      const notes = [];
+      const sides = this.#linkPair?.map(key => linkPicker(this.#fmt, station, key, ''));
+      const keys = new Set(available.map(linkKey));
+      for (const [index, id] of ['wifi-pair-a', 'wifi-pair-b'].entries()) {
+        const select = this.$(id);
+        const side = sides?.[index];
+        const choice = side?.choice ?? '';
+        const row = side?.rows[0];
+        const options = side?.options.filter(([key]) => key === choice || keys.has(key)) ?? [];
+        this.#select(select, options, choice);
+        for (const option of select.options) {
+          option.disabled = needsLinkChoice(option.value) || option.value === sides[1 - index].choice;
+        }
+        select.nextElementSibling.textContent = select.selectedOptions[0]?.text ?? '';
+        this.#text(id + '-time', row ? (row.relay ? 'Check started ' : 'Checked at ') + this.#fmt.time(row.at) : '');
+        if (!side) continue;
+        const name = index ? 'Link B' : 'Link A';
+        if (!row) {
+          if (choice === 'changed') notes.push(name + ' needs a new selection. The radio number may have been reused.');
+          else if (choice === 'missing') notes.push(name + ' is no longer available. Choose another link.');
+          else notes.push(name + ' isn’t in this update. Wait for the next check or choose another link.');
+        } else if (row.state !== 'reported') {
+          notes.push(name + ' has no current readings.');
+        }
+      }
+      this.#text('wifi-pair-status', notes.join(' '));
+      this.$('wifi-pair-status').hidden = !notes.length;
+      if (!active) return;
+      this.#linkPair = sides.map(side => side.choice);
+      if (!notes.length) result.append(linkComparison(this.#fmt, sides.map(side => side.rows[0])));
+    }
+
     #wifiLinks(station) {
       const { reports, detail } = station;
       const picker = linkPicker(this.#fmt, station, this.#linkChoice, this.#linkPrevious);
       const { rows, options, choice, previous, result } = picker;
       this.#linkChoice = choice;
       this.#linkPrevious = previous;
+      this.#wifiComparison(station, picker);
       const select = this.$('wifi-link-select');
       this.#select(select, options, choice);
       if (needsLinkChoice(choice) && options.length) select.options[0].disabled = true;

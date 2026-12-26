@@ -3369,6 +3369,59 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-compare', true).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        root.getElementById('tab-sources').click();
+        const toggle = root.getElementById('wifi-pair-toggle');
+        toggle.focus();
+        done(root.activeElement === toggle && !toggle.hidden);
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi comparison action was unavailable")
+    press_key(post, "\ue007")
+    if not check_link("""
+      const toggle = get('wifi-pair-toggle');
+      return root.activeElement === toggle && toggle.getAttribute('aria-expanded') === 'true' &&
+        get('wifi-link-list').hidden && !get('wifi-pair').hidden &&
+        get('wifi-pair-a').value === '/radio-3' && get('wifi-pair-b').value === '/radio-5';
+    """):
+        raise AssertionError("Wi-Fi comparison failed to open by keyboard")
+    for side in ("a", "b"):
+        press_key(post, "\ue004")
+        if not check_link(f"return root.activeElement === get('wifi-pair-{side}');"):
+            raise AssertionError(f"Tab missed Wi-Fi comparison selector {side}")
+    press_key(post, "\ue010")
+    if not check_link("""
+      const output = get('wifi-pair-result');
+      const b = get('wifi-pair-b');
+      const pair = label => [...output.querySelectorAll('th[scope="row"]')].find(
+        node => node.textContent === label)?.parentElement.textContent;
+      get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-45,behavior:'instant'});
+      return root.activeElement === b && b.value === 'studio-upstairs/radio-3' &&
+        b.options[0].disabled && get('wifi-pair-a').options[2].disabled &&
+        pair('Last packet') === 'Last packet-51 dBm-65 dBm' && pair('Interval') === 'Interval20 s30 s' &&
+        pair('Retries') === 'Retries01' && output.querySelectorAll('caption').length === 2 &&
+        innerWidth === 320 && [get('wifi-pair'), ...get('wifi-pair').querySelectorAll(
+          '.link-value,th,td,table')].every(node => {
+          const box = node.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && node.clientWidth > 0 &&
+            node.scrollWidth <= node.clientWidth + 1;
+        });
+    """):
+        raise AssertionError("Wi-Fi link comparison clipped or mixed the two sources")
+    save_capture(
+        output / "wifi-link-comparison-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi link comparison kept hosts and intervals separate at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       window.linkScenario = {relayName:'r'.repeat(31) + '7', revision:80};
       const root = loadFixture('link-overview', true, window.linkScenario).shadowRoot;
       document.fonts.ready.then(() => requestAnimationFrame(() => {
