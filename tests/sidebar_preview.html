@@ -709,6 +709,11 @@
           ],
         }];
       }
+      if (mode === 'link-overview' && scenario.revision) {
+        const [source] = data.wifi_sources;
+        const links = source.station.links.map(row => ({...row, link_revision:scenario.revision}));
+        scoped.wifi_sources = [{...source, station:{...source.station, links}}];
+      }
       if (mode === 'channel-search' && scenario.revision) {
         const [source] = data.wifi_sources;
         scoped.wifi_sources = [{ ...source, interfaces: [{ ...source.interfaces[0], channel_revision: scenario.revision }] }];

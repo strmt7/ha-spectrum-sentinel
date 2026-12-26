@@ -2565,6 +2565,7 @@ async def run(config_dir):
                                 ),
                             ),
                             1,
+                            members=frozenset({(3, 2**60, 7)}),
                         ),
                     ) as read_links:
                         # Exercise the link reader without scheduling a cache refresh
@@ -2579,9 +2580,12 @@ async def run(config_dir):
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
                     assert own_link["wifi_link"]["state"] == "checked", own_link
+                    revision = own_link["wifi_link"]["links"][0]["link_revision"]
+                    assert type(revision) is int and 1 <= revision < 2**53
                     assert own_link["wifi_link"]["links"] == [
                         {
                             "id": "radio-3",
+                            "link_revision": revision,
                             "state": "reported",
                             "signal_dbm": -63,
                             "signal_avg_dbm": -66,
@@ -4062,6 +4066,7 @@ async def run(config_dir):
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
                         "station_interface_total": 7,
+                        "station_link_revision": {"radio-3": 1234},
                         "station_modulation": {
                             "radio-3": {"tx": {"guard_ns": 1600, "ru_tones": [106]}}
                         },
@@ -4200,6 +4205,7 @@ async def run(config_dir):
                         "links": [
                             {
                                 **remote["station"]["links"][0],
+                                "link_revision": 1234,
                                 "airtime": remote["station_airtime"]["radio-3"],
                                 "receive": remote["station_receive"]["radio-3"],
                                 "beacons": remote["station_beacons"]["radio-3"],
@@ -4214,6 +4220,10 @@ async def run(config_dir):
                     assert "station_airtime" not in remote_snapshot
                     assert "station_receive" not in remote_snapshot
                     assert "station_beacons" not in remote_snapshot
+                    assert "station_link_revision" not in remote_snapshot
+                    print(
+                        "PASS: Local and relay link revisions reached the admin snapshot"
+                    )
                     assert "station_modulation" not in remote_snapshot
                     print(
                         "PASS: Wi-Fi guard intervals and tone allocations stayed on their own links"

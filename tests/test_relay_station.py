@@ -33,6 +33,35 @@ def report(*rows):
 
 
 class StationAdmission(unittest.TestCase):
+    def test_link_revisions_are_optional_unique_and_never_promote_empty_metrics(self):
+        idle = {"id": "radio-3", "state": "no_metrics"}
+        legacy = report(ROW, idle)
+        revisions = {"radio-2": 1, "radio-3": 2**53 - 1}
+        links = [{**row, "link_revision": revisions[row["id"]]} for row in (ROW, idle)]
+        frame = wifi_cache._station_frame({"state": "checked", "links": links})
+        self.assertEqual(frame["station"], legacy["station"])
+        self.assertEqual(frame["station_link_revision"], revisions)
+        feed = RemoteWifiFeed()
+        for invalid in (
+            None,
+            {},
+            {"missing": 8},
+            {"radio-2": 1, "radio-3": 1},
+            *({"radio-2": x} for x in (False, 1.0, "1", 0, -1, 2**53, [])),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                feed.accept({**legacy, "station_link_revision": invalid}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept(
+                {
+                    **report(ROW, {**idle, "state": "ambiguous"}),
+                    "station_link_revision": revisions,
+                },
+                100,
+            )
+        feed.accept({**FRAME, **frame}, 100)
+        self.assertEqual(feed.summary(100)[0]["station"]["links"], links)
+
     def test_cache_start_cannot_extend_lifetime_or_consume_a_rejected_timestamp(self):
         feed = RemoteWifiFeed()
         data = {

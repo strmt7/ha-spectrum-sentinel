@@ -1295,6 +1295,16 @@ for keyboard, touch and assistive technology. Let its visible text
 [wrap at 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
 Check the full 32-character relay name, focus outline and pointer target.
 
+**Wi-Fi link replacement.** Linux can [assign a requested interface index](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/core/dev.c#L11089-L11120).
+A [wireless device ID](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/core.c#L1743-L1751)
+belongs to a [wiphy with potentially several interfaces](https://docs.kernel.org/driver-api/80211/cfg80211.html).
+Use the existing inventory to track [link revisions](local-wifi-links.md#linux-relays)
+without extra requests. Invalidate both the selection and any return shortcut
+when their own interface changes. Preserve keyboard focus and
+[explain how to continue](https://design-system.service.gov.uk/components/error-message/).
+Cover rotation, gaps, ambiguous claims, older relay frames, Core snapshots
+and deliberate reselection at 320 px in the hosted browser test.
+
 **Phone review.** In the `2bb912b` capture, “Transmitting” could read as
 a current radio state. Give retries and failed transmissions separate
 numeric rows, including zeroes. Use “Failed frame checks” on Overview and

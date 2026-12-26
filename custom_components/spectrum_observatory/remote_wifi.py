@@ -10,6 +10,7 @@ from .nl80211 import (
     CHANNEL_WIDTHS,
     MAX_CHAINS,
     MAX_MLO_LINKS,
+    MAX_SAFE_COUNTER,
     RATE_WIDTHS,
     channel_centers,
     channel_puncturing,
@@ -563,6 +564,17 @@ def _attach_station_extensions(station, data):
             raise ValueError("Invalid station extension")
         for alias, raw in groups.items():
             row = by_id.get(alias)
+            if name == "link_revision":
+                if (
+                    row is None
+                    or row["state"] == "ambiguous"
+                    or type(raw) is not int
+                    or not 1 <= raw <= MAX_SAFE_COUNTER
+                    or any(other.get(name) == raw for other in by_id.values())
+                ):
+                    raise ValueError("Invalid link revision")
+                row[name] = raw
+                continue
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
             if name in ("rates", "coding"):

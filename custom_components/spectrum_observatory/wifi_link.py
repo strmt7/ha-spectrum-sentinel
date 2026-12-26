@@ -1,6 +1,7 @@
 """Rate-limited local Wi-Fi link telemetry, separate from measured RF."""
 
 import asyncio
+import secrets
 import sys
 from time import monotonic, time
 from typing import NamedTuple
@@ -32,8 +33,8 @@ BEACONS = (
     CounterField("beacon_loss_count", "loss_events", "loss_events_delta", 0xFFFFFFFF),
 )
 STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE, "beacons": BEACONS}
-# Decode modulation last so the relay can verify the format in each direction.
-STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding", "modulation")
+# Decode modulation after rates and coding so the relay can verify each format.
+STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding", "modulation", "link_revision")
 
 
 def _changes(current, previous, elapsed, fields):
@@ -161,6 +162,8 @@ class WifiLinks:
         self._checked: float | None = None
         self._rotation = nl80211.InterfaceRotation()
         self._previous: dict[int, nl80211.StationLink] = {}
+        self._revisions: dict[nl80211.InterfaceIdentity, int] = {}
+        self._revision = secrets.randbelow(nl80211.MAX_SAFE_COUNTER)
         self.report = {"state": "waiting", "checked_at": None, "links": []}
 
     @property
@@ -175,7 +178,24 @@ class WifiLinks:
     def discard_baseline(self) -> None:
         """Forget undelivered counters without shortening the worker cooldown."""
         self._previous.clear()
+        self._revisions.clear()
         self._rotation.interrupt()
+
+    def _link_revisions(
+        self, members: frozenset[nl80211.InterfaceIdentity], elapsed: float
+    ) -> dict[int, int]:
+        """Keep private selectors across window rotation, never across a gap."""
+        previous = self._revisions if 0 < elapsed < LINK_STALE_S else {}
+        self._revisions = {}
+        for member in members:
+            revision = previous.get(member)
+            if revision is None:
+                # A random starting point separates collector lifetimes. No part
+                # of the published number encodes the driver or associated AP.
+                self._revision = self._revision % nl80211.MAX_SAFE_COUNTER + 1
+                revision = self._revision
+            self._revisions[member] = revision
+        return {member[0]: revision for member, revision in self._revisions.items()}
 
     def snapshot(self, steady: float) -> dict:
         if (
@@ -235,6 +255,12 @@ class WifiLinks:
             self._rotation.interrupt()
         else:
             self._rotation.advance(result.total, result.next_offset)
+        revisions = self._link_revisions(
+            result.members
+            if state == "checked" and result is not None
+            else frozenset(),
+            elapsed,
+        )
         self._epoch = epoch
         rows = []
         for link in links:
@@ -250,6 +276,11 @@ class WifiLinks:
                 {
                     **({"interval_reason": reason} if reason else {}),
                     "id": f"radio-{link.index}",
+                    **(
+                        {"link_revision": revisions[link.index]}
+                        if link.index in revisions and link.state != "ambiguous"
+                        else {}
+                    ),
                     "state": link.state,
                     "signal_dbm": link.signal_dbm,
                     "signal_avg_dbm": link.signal_avg_dbm,

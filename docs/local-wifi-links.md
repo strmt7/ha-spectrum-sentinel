@@ -13,9 +13,15 @@ The channel view, Overview and background checks keep working as before.
 
 If a source has more than four managed interfaces, its reports can rotate
 through them. When your radio is missing from a partial report, the table
-waits for it without showing old readings. If a complete report drops
-the radio while others remain, choose another link. The same radio number
-can later refer to a different interface.
+waits for it without showing old readings. If the radio disappears from
+a complete report, the panel asks you to choose again when links are
+available.
+
+Linux can reuse a radio number. When the driver supplies enough information,
+the panel also checks whether the number still belongs to the same interface.
+You may need to choose again after a restart or a break in reporting. Older
+relays and drivers without those details can only match by source and radio
+number. They can miss a swap between checks.
 
 If an Overview shortcut opens a different link, use **Back to** above the
 table to restore your selection while it’s available.
@@ -417,6 +423,19 @@ of the cache's `interface_total`. Both totals accept integers from 5 through
 2147483647 only alongside their own four rows. The station object on the
 wire still contains just `state` and `links`. Core displays the optional total
 inside the station summary as `interface_total` until the link check expires.
+
+The optional `station_link_revision` map pairs each unambiguous radio alias
+with a distinct integer from 1 through 9007199254740991. Core places it
+on the matching row as `link_revision`. This value is local to the link
+reader. It cannot be compared with the channel view’s `interface_revision`
+or used to identify a physical adapter. A revision alone adds no readings.
+
+The reader compares the interface index, wireless device ID and PHY from
+each managed interface inventory before rotating the four queries. It
+keeps those selectors private. A missing or conflicting identity, failed
+inventory, expired check, suspend or discarded relay delivery breaks
+continuity. A roam on the same interface can keep the selection even when
+the counter comparison restarts.
 
 Add the station member to a Wi-Fi cache frame. Only `checked` includes rows
 (one to four unique aliases). Other states are `unavailable`, `unsupported`

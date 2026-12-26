@@ -13,6 +13,46 @@ FIRST = StationLink(8, "reported", 2_437_000, -64, -68, 21, 4, IDENTITY)
 
 
 class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_link_revision_tracks_interface_across_rotation_but_not_reuse(self):
+        source = wifi_link.WifiLinks()
+        identity = (8, 2**60, 7)
+        with (
+            patch.object(wifi_link, "monotonic") as clock,
+            patch.object(wifi_link.nl80211, "read_station_snapshot") as query,
+        ):
+
+            async def check(at, member=identity, link=FIRST):
+                clock.return_value = at
+                query.return_value = StationSnapshot(
+                    (link,), 1, members=frozenset({member} if member else ())
+                )
+                report = await source.async_refresh()
+                self.assertNotIn(str(identity[1]), repr(report))
+                return report["links"][0].get("link_revision")
+
+            first = await check(10)
+            self.assertTrue(1 <= first < 2**53)
+            self.assertEqual(
+                first, await check(30, link=replace(FIRST, association=b"roam"))
+            )
+            self.assertIsNone(await check(50, link=replace(FIRST, index=2)))
+            self.assertEqual(first, await check(70))
+            replacement = await check(90, (8, 2**60 + 1, 7))
+            moved = await check(110, (8, 2**60 + 1, 8))
+            self.assertIsNone(await check(130, None))
+            restored = await check(150)
+            gap = await check(190)
+            source.discard_baseline()
+            restarted = await check(210)
+            self.assertEqual(
+                len({first, replacement, moved, restored, gap, restarted}), 6
+            )
+            self.assertIsNone(await check(230, link=StationLink(8, "ambiguous")))
+            self.assertEqual(
+                restarted, await check(250, link=StationLink(8, "no_association"))
+            )
+
     def test_interval_reasons_do_not_expose_association_or_invent_deltas(self):
         for row, elapsed, reason in (
             (FIRST, 40, "gap"),

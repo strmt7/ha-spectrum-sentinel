@@ -10833,6 +10833,65 @@ test('Wi-Fi link picker keeps local and relay aliases separate and restores a di
   assert.equal(rows.childElementCount,2);
 });
 
+test('Wi-Fi link picker cancels replaced choices and shortcuts even within a partial update', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-3',state:'reported',tx_retries:7,interval_reason:'baseline',link_revision:19};
+  const link = {id:'radio-3',state:'reported',ack_dbm:-53,link_revision:19};
+  const others = [1,2,4].map(i => ({id:'radio-'+i,state:'no_association'}));
+  const station = {state:'checked',interface_total:8,links:[...others,link]};
+  const relay = {id:'loft',state:'no_interface',interfaces:[],measured_at:empty.at-5,station};
+  const data = {...empty,wifi_sources:[relay],wifi_link:{state:'checked',links:[local]}};
+  const {root,dom} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const select = get('wifi-link-select');
+  const rows = get('wifi-link-rows');
+  const back = get('wifi-link-return');
+  const choose = value => {
+    select.focus();
+    select.value = value;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  choose('/radio-3/19');
+  get('tab-overview').click();
+  get('go-sources').click();
+  assert.equal(select.value,'loft/radio-3/19');
+  assert.equal(back.textContent,'Back to radio-3 · Home Assistant');
+  back.focus();
+  local.link_revision++;
+  await timers.advance(1);
+  assert.ok(back.hidden && !back.textContent);
+  assert.equal(root.activeElement,select);
+  assert.match(rows.textContent,/-53 dBm/);
+  station.links = [...others,{id:'radio-5',state:'unavailable'}];
+  await timers.advance(1);
+  assert.match(get('wifi-link-result').textContent,/isn’t in this update/);
+  station.links = [...others,{...link,link_revision:20,ack_dbm:-73}];
+  await timers.advance(1);
+  assert.equal(select.value,'changed');
+  assert.ok(select.selectedOptions[0].disabled && !rows.childElementCount);
+  assert.equal(root.activeElement,select);
+  await timers.advance(1);
+  assert.match(get('wifi-link-result').textContent,/different link/);
+  choose('loft/radio-3/20');
+  assert.equal(get('wifi-link-value').textContent,'radio-3 · Relay loft');
+  assert.match(rows.textContent,/-73 dBm/);
+  delete station.links.at(-1).link_revision;
+  await timers.advance(1);
+  assert.equal(select.value,'changed');
+  choose('/radio-3/20');
+  data.wifi_link = {state:'no_interface',links:[]};
+  data.wifi_sources = [];
+  await timers.advance(1);
+  assert.equal(select.options.length,0);
+  data.wifi_link = {state:'checked',links:[{...local,link_revision:21}]};
+  await timers.advance(1);
+  assert.equal(select.value,'missing');
+  assert.equal(rows.childElementCount,0);
+  choose('/radio-3/21');
+  assert.match(rows.textContent,/7 retries/);
+});
+
 test('Wi-Fi link picker waits through rotation and never switches to a reused alias after removal', async t => {
   const timers = controlTimers(t);
   const links = numbers => numbers.map(i => ({id:'radio-'+i,state:'reported',signal_dbm:-40-i}));

@@ -1006,13 +1006,16 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
     )
     # Resolve continuity before the four-interface query window rotates.
     # An ambiguous or missing selector cannot establish an inventory match.
+    candidates = stations if stations_only else devices.keys()
     if members is not None:
         members.update(
             (index, wdev, phys[index])
             for index, wdev in devices.items()
-            if index not in ambiguous and wdev is not None and phys[index] is not None
+            if index in candidates
+            and index not in ambiguous
+            and wdev is not None
+            and phys[index] is not None
         )
-    candidates = stations if stations_only else devices.keys()
     selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
@@ -2026,6 +2029,7 @@ class StationSnapshot:
     links: tuple[StationLink, ...]
     total: int
     next_offset: int = 0
+    members: frozenset[InterfaceIdentity] = field(default_factory=frozenset, repr=False)
 
 
 def read_station_links(*, dump=_kernel_dump, deadline=None) -> tuple[StationLink, ...]:
@@ -2042,8 +2046,12 @@ def read_station_snapshot(
     if family is None:
         return StationSnapshot((), 0)
     links = []
+    members: set[InterfaceIdentity] = set()
     inventory, total, following = _interface_inventory(
-        request(family, GET_INTERFACE), stations_only=True, offset=offset
+        request(family, GET_INTERFACE),
+        stations_only=True,
+        offset=offset,
+        members=members,
     )
     for device in inventory:
         index, wdev = device.index, device.wdev
@@ -2074,4 +2082,4 @@ def read_station_snapshot(
         except OSError:
             link = StationLink(index, "unavailable")
         links.append(link)
-    return StationSnapshot(tuple(links), total, following)
+    return StationSnapshot(tuple(links), total, following, frozenset(members))

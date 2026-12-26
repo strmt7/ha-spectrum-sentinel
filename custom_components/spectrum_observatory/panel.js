@@ -3068,23 +3068,30 @@
 
   // Neither source aliases nor radio IDs can contain a slash. An empty
   // source is local, even when a relay happens to be named "local".
-  const linkKey = row => (row.relay ?? '') + '/' + row.id;
+  const linkAlias = row => (row.relay ?? '') + '/' + row.id;
+  const linkKey = row => linkAlias(row) + (boundedInt(row.link_revision, 1, Number.MAX_SAFE_INTEGER)
+    ? '/' + row.link_revision : '');
   function linkLabel(key) {
     const [relay, radio] = key.split('/');
     return radio + ' · ' + (relay ? 'Relay ' + relay : 'Home Assistant');
   }
 
+  const needsLinkChoice = key => key === 'missing' || key === 'changed';
   function linkPicker(fmt, station, choice, previous) {
     const { rows, reports } = station;
     const keys = new Set(rows.map(linkKey));
-    const valid = keys.size === rows.length && rows.every(row =>
+    const aliases = new Set(rows.map(linkAlias));
+    const valid = aliases.size === rows.length && rows.every(row =>
       /^radio-[1-9][0-9]{0,9}$/.test(row.id) &&
       (row.relay === null || /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(row.relay)));
     if (!valid || !rows.length || (rows.length === 1 && !choice && !previous)) {
-      return { options: [], choice: '', previous: '', result: '', rows };
+      return { options: [], choice: choice ? 'missing' : '', previous: '', result: '', rows };
     }
-    const rotating = key => reports.some(({ relay, report }) =>
-      partialLinks(report) && key.startsWith((relay ?? '') + '/'));
+    // A visible alias with a different revision is a break in continuity,
+    // even if the rest of that source's inventory is still rotating.
+    const aliasVisible = key => aliases.has(key.split('/', 2).join('/'));
+    const rotating = key => !aliasVisible(key) &&
+      reports.some(({ relay, report }) => partialLinks(report) && key.startsWith((relay ?? '') + '/'));
     const options = [['', 'All links (' + fmt.num(rows.length) + ')'],
       ...Array.from(keys, key => [key, linkLabel(key)])];
     let result = '';
@@ -3093,10 +3100,12 @@
         options.push([choice, linkLabel(choice)]);
         result = linkLabel(choice) + ' isn’t in this update. Wait for the next check or choose another link.';
       } else {
-        // A complete report dropped this alias. Never follow a later reuse.
-        choice = 'missing';
+        // A deliberate selection is required before showing this number again.
+        choice = choice === 'changed' || aliasVisible(choice) ? 'changed' : 'missing';
         options.unshift([choice, 'Choose a link']);
-        result = 'That link is no longer available. Choose another link or show all links.';
+        result = choice === 'changed'
+          ? 'That radio number may now belong to a different link. Choose a link to see its readings.'
+          : 'That link is no longer available. Choose another link or show all links.';
       }
     } else if (choice) {
       result = rows.length > 1 ? 'Showing 1 of ' + fmt.num(rows.length) + ' links.' : 'Only this link is available.';
@@ -7298,7 +7307,7 @@
       this.#linkPrevious = previous;
       const select = this.$('wifi-link-select');
       this.#select(select, options, choice);
-      if (choice === 'missing') select.options[0].disabled = true;
+      if (needsLinkChoice(choice) && options.length) select.options[0].disabled = true;
       this.#text('wifi-link-value', select.selectedOptions[0]?.text ?? '');
       this.$('wifi-link-tools').hidden = !options.length;
       this.$('wifi-link-return').hidden = !previous;
@@ -7325,7 +7334,7 @@
         unsupported: 'Linux required.', stale: 'Check expired.',
       };
       const notices = reports.map(({ relay, report }) => {
-        if (choice && choice !== 'missing' && !choice.startsWith((relay ?? '') + '/')) return '';
+        if (choice && !needsLinkChoice(choice) && !choice.startsWith((relay ?? '') + '/')) return '';
         if (report.state !== 'checked') {
           return relay ? 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.') : messages[report.state];
         }

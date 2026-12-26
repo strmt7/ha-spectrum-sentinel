@@ -82,6 +82,29 @@ class Kernel:
 
 
 class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
+    def test_station_members_include_unqueried_interfaces_but_exclude_conflicts(self):
+        kernel = Kernel()
+        kernel.interfaces = [interface(i, 2, i) + n(1, 0) for i in range(1, 8)]
+        kernel.interfaces += [
+            interface(8, 3, 7) + n(1, 1),  # Another role claims WDEV 7.
+            interface(9, 3, 9) + n(1, 1),
+            interface(10, 2, 10),  # No PHY.
+            message(7, n(3, 11), n(5, 2), n(1, 1)),  # No WDEV.
+        ]
+        queries = []
+
+        def query(family, cmd, index, deadline, *, wdev=None):
+            if cmd == 32:
+                queries.append(index)
+                return []
+            return kernel.query(family, cmd, index, deadline)
+
+        snapshot = nl80211.read_station_snapshot(dump=query)
+        self.assertEqual(len(queries), 4)
+        self.assertEqual(snapshot.total, 9)
+        self.assertEqual(snapshot.members, {(i, i, 0) for i in range(1, 7)})
+        self.assertNotIn("members", repr(snapshot))
+
     @patch.object(wifi_link.sys, "platform", "linux")
     async def test_paired_checks_reach_every_managed_interface_at_both_cadences(self):
         calls = []

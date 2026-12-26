@@ -3369,7 +3369,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
-      const root = loadFixture('link-overview', true, {relayName:'r'.repeat(31) + '7'}).shadowRoot;
+      window.linkScenario = {relayName:'r'.repeat(31) + '7', revision:80};
+      const root = loadFixture('link-overview', true, window.linkScenario).shadowRoot;
       document.fonts.ready.then(() => requestAnimationFrame(() => {
         root.getElementById('tab-sources').click();
         const select = root.getElementById('wifi-link-select');
@@ -3410,6 +3411,39 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-link-long-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi link picker kept the full 32-character name and native hit area")
+    if not post(
+        "/execute/async",
+        {
+            "script": link_script
+            + """
+      const done = arguments[arguments.length - 1];
+      window.linkScenario.revision++;
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        get('wifi-link-title').scrollIntoView({block:'start', behavior:'instant'});
+        window.scrollBy({top:-45, behavior:'instant'});
+        done(root.activeElement === select && table.hidden && !rows.childElementCount &&
+          select.selectedOptions[0]?.disabled && get('wifi-link-value').textContent === 'Choose a link' &&
+          get('wifi-link-result').textContent.includes('different link') &&
+          document.documentElement.scrollWidth <= innerWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi link picker followed a replacement interface")
+    save_capture(
+        output / "wifi-link-replaced-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue010")
+    if not check_link("""
+      return root.activeElement === select && select.value.endsWith('/radio-3/81') &&
+        rows.childElementCount === 1 && !table.hidden && rows.textContent.includes('107 retries');
+    """):
+        raise AssertionError("Could not choose the replacement Wi-Fi link by keyboard")
+    print(
+        "PASS: Wi-Fi link picker required a fresh selection after interface replacement"
+    )
     if not post(
         "/execute/async",
         {
