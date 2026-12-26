@@ -10,9 +10,11 @@ from .nl80211 import (
     CHANNEL_WIDTHS,
     MAX_CHAINS,
     MAX_MLO_LINKS,
+    RATE_WIDTHS,
     channel_centers,
     channel_puncturing,
     s1g_channel,
+    valid_rate_mode,
     valid_tx_level,
 )
 from .observations import (
@@ -32,7 +34,7 @@ from .observations import (
     valid_tx_queue,
     wifi_channel,
 )
-from .wifi_link import LINK_STALE_S, STATION_GROUPS
+from .wifi_link import LINK_STALE_S, STATION_EXTENSIONS, STATION_GROUPS
 
 WIFI_TTL = 45
 _NODE_STATES = {
@@ -467,22 +469,62 @@ def _station_counters(raw, fields):
     return dict(raw)
 
 
-def _attach_station_counters(station, data):
+def _station_rates(raw):
+    """Admit only explicit rates. These readings have no interval or delta."""
+    if not isinstance(raw, dict) or not raw or not raw.keys() <= {"rx", "tx"}:
+        raise ValueError("Invalid station rates")
+    rates = {}
+    for direction, fields in raw.items():
+        if not isinstance(fields, dict) or not fields.keys() <= {
+            "rate_100kbps",
+            "width_mhz",
+            "mode",
+            "mcs",
+            "streams",
+        }:
+            raise ValueError("Unexpected rate fields")
+        rate = fields.get("rate_100kbps")
+        if type(rate) is not int or not 1 <= rate <= 0xFFFFFFFF:
+            raise ValueError("Invalid station bitrate")
+        if "width_mhz" in fields and (
+            type(fields["width_mhz"]) is not int
+            or fields["width_mhz"] not in RATE_WIDTHS
+        ):
+            raise ValueError("Invalid rate width")
+        if fields.keys() & {"mode", "mcs", "streams"} and (
+            ("streams" in fields and fields["streams"] is None)
+            or not valid_rate_mode(
+                fields.get("mode"),
+                fields.get("mcs"),
+                fields.get("streams"),
+                fields.get("width_mhz"),
+            )
+        ):
+            raise ValueError("Invalid station rate coding")
+        rates[direction] = dict(fields)
+    return rates
+
+
+def _attach_station_extensions(station, data):
     if station is None:
         raise ValueError("Missing station report")
     by_id = {row["id"]: row for row in station["links"]}
-    for name, fields in STATION_GROUPS.items():
+    for name in STATION_EXTENSIONS:
         key = "station_" + name
         if key not in data:
             continue
         groups = data[key]
         if not isinstance(groups, dict) or not 1 <= len(groups) <= MAX_INTERFACES:
-            raise ValueError("Invalid station counter extension")
+            raise ValueError("Invalid station extension")
         for alias, raw in groups.items():
             row = by_id.get(alias)
             if row is None or row["state"] not in ("reported", "no_metrics"):
-                raise ValueError("No matching station for counters")
-            row[name] = _station_counters(raw, fields)
+                raise ValueError("No matching station for extension")
+            row[name] = (
+                _station_rates(raw)
+                if name == "rates"
+                else _station_counters(raw, STATION_GROUPS[name])
+            )
             row["state"] = "reported"
 
     # Every family shares one pair of checks. A roam interrupts all of them.
@@ -652,8 +694,8 @@ class RemoteWifiFeed:
             since = _number(data["cache_since"], 0, at, "cache_since")
         total = _interface_total(data, "interface_total", clean)
         station = _station(data["station"]) if "station" in data else None
-        if any("station_" + name in data for name in STATION_GROUPS):
-            _attach_station_counters(station, data)
+        if any("station_" + name in data for name in STATION_EXTENSIONS):
+            _attach_station_extensions(station, data)
         if "station_interface_total" in data:
             if station is None:
                 raise ValueError("Missing station report")

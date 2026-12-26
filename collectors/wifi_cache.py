@@ -16,7 +16,7 @@ from custom_components.spectrum_observatory.observations import (
 )
 from custom_components.spectrum_observatory.wifi_link import (
     LINK_REFRESH_S,
-    STATION_GROUPS,
+    STATION_EXTENSIONS,
     WifiLinks,
 )
 
@@ -38,7 +38,7 @@ def _station_frame(report):
     frame = {"station": {"state": report["state"], "links": rows}}
     for link in report["links"]:
         row = dict(link)
-        for name in STATION_GROUPS:
+        for name in STATION_EXTENSIONS:
             if name in row:
                 frame.setdefault("station_" + name, {})[row["id"]] = row.pop(name)
         if row["state"] == "reported" and not any(

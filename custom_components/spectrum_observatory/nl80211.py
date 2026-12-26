@@ -105,6 +105,7 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     13,
     42,
 )
+STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
 STA_BEACON_LOSS, STA_BEACON_RX = 18, 29
 STA_RX_DURATION, STA_TX_DURATION = 32, 39
@@ -298,6 +299,16 @@ class ChainSignal(NamedTuple):
     average: int | None
 
 
+class StationRate(NamedTuple):
+    """One reported unicast rate and any explicit transmission details."""
+
+    rate_100kbps: int
+    width_mhz: int | None = None
+    mode: str | None = None
+    mcs: int | None = None
+    streams: int | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class StationLink:
     index: int
@@ -320,6 +331,8 @@ class StationLink:
     rx_dropped_misc: int | None = None
     rx_beacon: int | None = None
     beacon_loss_count: int | None = None
+    rx_rate: StationRate | None = None
+    tx_rate: StationRate | None = None
 
 
 def _align4(length):
@@ -1688,22 +1701,146 @@ _OPTIONAL_STATION_COUNTERS = {
 }
 
 
-def _station_counters(payload):
-    """Reject duplicate or malformed counters without discarding other readings."""
-    counters = {}
+# nl80211_rate_info. Only explicit width flags are readings. Missing flags
+# can also mean a resource unit, so there is no default width here.
+_RATE_WIDTHS = {
+    3: 40,
+    8: 80,
+    10: 160,
+    11: 10,
+    12: 5,
+    18: 320,
+    25: 1,
+    26: 2,
+    27: 4,
+    28: 8,
+    29: 16,
+}
+RATE_WIDTHS = frozenset(_RATE_WIDTHS.values())
+# MCS attribute -> (modulation family, spatial stream attribute).
+_RATE_MODES = {
+    2: ("ht", None),
+    6: ("vht", 7),
+    13: ("he", 14),
+    19: ("eht", 20),
+    23: ("s1g", 24),
+    30: ("uhr", 20),
+}
+_RATE_NSS = frozenset(key for _, key in _RATE_MODES.values() if key is not None)
+_BITRATE16, _BITRATE32 = 1, 5
+# Reserved 80+80 flag and explicit HE/EHT resource units.
+_OTHER_WIDTH_FIELDS = {9, 17, 22}
+_RATE_FIELDS = (
+    {_BITRATE16, _BITRATE32}
+    | _OTHER_WIDTH_FIELDS
+    | _RATE_WIDTHS.keys()
+    | _RATE_MODES.keys()
+    | _RATE_NSS
+)
+# Match cfg80211_calculate_bitrate, including extended VHT and HE indices.
+_RATE_INDICES = {
+    "ht": range(32),
+    "vht": range(12),
+    "he": range(14),
+    "eht": range(16),
+    "s1g": range(11),
+    "uhr": (*range(16), 17, 19, 20, 23),
+}
+
+
+_MODE_WIDTHS = {
+    "ht": (40,),
+    "vht": (40, 80, 160),
+    "he": (40, 80, 160),
+    "eht": (40, 80, 160, 320),
+    "uhr": (40, 80, 160, 320),
+    "s1g": (1, 2, 4, 8, 16),
+}
+
+
+def valid_rate_mode(mode, mcs, streams, width):
+    """Check optional coding details without inferring an antenna count."""
+    return (
+        isinstance(mode, str)
+        and type(mcs) is int
+        and mcs in _RATE_INDICES.get(mode, ())
+        and (width is None or width in _MODE_WIDTHS[mode])
+        and not (mode == "s1g" and mcs == 10 and width not in (None, 1))
+        and not (mode in ("eht", "uhr") and mcs == 14 and width == 40)
+        and (
+            streams is None
+            or (
+                mode != "ht"
+                and type(streams) is int
+                and 1 <= streams <= (4 if mode == "s1g" else 8)
+            )
+        )
+    )
+
+
+def _station_rate(payload):
+    """Read the kernel's rate in 100 kbit/s units. Never calculate one from MCS."""
+    if not payload or len(payload) > 512:
+        return None
+    try:
+        info = _unique_fields(payload, _RATE_FIELDS)
+    except OSError:
+        return None
+    if not info:
+        return None
+    # Kernels can publish both sizes, but the values must agree.
+    legacy = _scalar(info, _BITRATE16, _U16)
+    rate = _scalar(info, _BITRATE32, _U32) if _BITRATE32 in info else legacy
+    if not rate or (_BITRATE16 in info and legacy != rate):
+        return None
+    widths = info.keys() & _RATE_WIDTHS.keys()
+    width = None
+    if len(widths) == 1 and info.keys().isdisjoint(_OTHER_WIDTH_FIELDS):
+        key = widths.pop()
+        if not info[key]:
+            width = _RATE_WIDTHS[key]
+    modes = info.keys() & _RATE_MODES.keys()
+    if len(modes) == 1:
+        key = modes.pop()
+        mode, nss_key = _RATE_MODES[key]
+        mcs = _scalar(info, key, _U8)
+        streams = _scalar(info, nss_key, _U8)
+        if (
+            (info.keys() & _RATE_NSS) <= {nss_key}
+            and (nss_key not in info or streams is not None)
+            and valid_rate_mode(mode, mcs, streams, width)
+        ):
+            return StationRate(rate, width, mode, mcs, streams)
+    return StationRate(rate, width)
+
+
+_STATION_RATES = {STA_TX_BITRATE: "tx_rate", STA_RX_BITRATE: "rx_rate"}
+
+
+def _station_optional(payload):
+    """Decode optional station fields once, isolating duplicate and malformed values."""
+    metrics = {}
     seen = set()
     for key, raw in _attr_items(payload):
-        if key not in _OPTIONAL_STATION_COUNTERS:
+        if key in _STATION_RATES:
+            name = _STATION_RATES[key]
+            layout = None
+        elif key in _OPTIONAL_STATION_COUNTERS:
+            name, layout = _OPTIONAL_STATION_COUNTERS[key]
+        else:
             continue
-        name, layout = _OPTIONAL_STATION_COUNTERS[key]
         if key in seen:
-            counters.pop(name, None)
+            metrics.pop(name, None)
             continue
         seen.add(key)
-        value = _decode_scalar(raw, layout)
-        if value is not None and value <= MAX_SAFE_COUNTER:
-            counters[name] = value
-    return counters
+        if layout is None:
+            if (rate := _station_rate(raw)) is not None:
+                metrics[name] = rate
+        else:
+            value = _decode_scalar(raw, layout)
+            if value is not None and value <= MAX_SAFE_COUNTER:
+                metrics[name] = value
+    return metrics
 
 
 def _station_link(messages, index, wdev, peer, frequency_khz, phy):
@@ -1758,7 +1895,7 @@ def _station_link(messages, index, wdev, peer, frequency_khz, phy):
         "beacon_avg_dbm": _scalar(info, STA_BEACON_SIGNAL_AVG, _S8),
         "ack_dbm": _scalar(info, STA_ACK_SIGNAL, _S8),
         "ack_avg_dbm": _scalar(info, STA_ACK_SIGNAL_AVG, _S8),
-        **_station_counters(attrs[STA_INFO]),
+        **_station_optional(attrs[STA_INFO]),
     }
     started = _scalar(info, STA_ASSOC_AT_BOOT, _U64)
     association = None

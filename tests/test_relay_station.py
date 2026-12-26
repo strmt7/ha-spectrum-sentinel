@@ -12,6 +12,7 @@ from custom_components.spectrum_observatory import wifi_link
 from custom_components.spectrum_observatory.nl80211 import (
     ChainSignal,
     StationLink,
+    StationRate,
     StationSnapshot,
 )
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
@@ -204,6 +205,102 @@ class StationAdmission(unittest.TestCase):
         self.assertEqual(row["receive"]["frames_delta"], 50)
         self.assertEqual(row["airtime"]["tx_delta_us"], 5)
         self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_rate_only_report_round_trip_and_expiration(self):
+        link = StationLink(
+            2,
+            "reported",
+            rx_rate=StationRate(8667, 80, "vht", 9, 2),
+            tx_rate=StationRate(540),
+        )
+        rates = {
+            "rx": {
+                "rate_100kbps": 8667,
+                "width_mhz": 80,
+                "mode": "vht",
+                "mcs": 9,
+                "streams": 2,
+            },
+            "tx": {"rate_100kbps": 540},
+        }
+        projection = wifi_cache._station_frame(
+            {
+                "state": "checked",
+                "links": [
+                    {
+                        "id": "radio-2",
+                        "state": "reported",
+                        "interval_reason": "no_counters",
+                        **wifi_link._station_details(link),
+                    }
+                ],
+            }
+        )
+        self.assertEqual(
+            projection["station"]["links"], [{"id": "radio-2", "state": "no_metrics"}]
+        )
+        self.assertEqual(projection["station_rates"], {"radio-2": rates})
+        feed = RemoteWifiFeed()
+        feed.accept({**FRAME, **projection}, 100)
+        projection["station_rates"]["radio-2"]["rx"]["streams"] = 7
+        [row] = feed.summary(139)[0]["station"]["links"]
+        self.assertEqual(row, {"id": "radio-2", "state": "reported", "rates": rates})
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_bad_station_rates_are_rejected_before_consuming_timestamp(self):
+        feed = RemoteWifiFeed()
+        frame = report(ROW)
+        valid = {"rate_100kbps": 12010, "mode": "he", "mcs": 11, "streams": 2}
+        for change in (
+            {"rate_100kbps": 0},
+            {"rate_100kbps": True},
+            {"rate_100kbps": 2**32},
+            {"rate_100kbps": 1.5},
+            {"width_mhz": True},
+            {"width_mhz": 20},
+            {"mode": []},
+            {"streams": None},
+            {"streams": 0},
+            {"streams": 9},
+            {"mode": "ht"},
+            {"width_mhz": 320},
+            {"mode": "eht", "mcs": 14, "width_mhz": 40},
+            {"mode": "s1g", "mcs": 10, "width_mhz": 8},
+            {"mcs": False},
+            {"mcs": 14},
+            {"window_s": 20},
+            {"name": "private"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                feed.accept(
+                    {
+                        **frame,
+                        "station_rates": {"radio-2": {"tx": {**valid, **change}}},
+                    },
+                    100,
+                )
+        for invalid in (
+            None,
+            {},
+            {"radio-3": {"rx": valid}},
+            {"radio-2": {}},
+            {"radio-2": {"rx": None}},
+            {"radio-2": {"tx": {"mcs": 1}}},
+            {"radio-2": {"rx": valid, "other": valid}},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                feed.accept({**frame, "station_rates": invalid}, 100)
+        extra = {"station_rates": {"radio-2": {"tx": valid}}}
+        with self.assertRaises(ValueError):
+            feed.accept({**FRAME, **extra}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept(
+                {**report({"id": "radio-2", "state": "no_association"}), **extra}, 100
+            )
+        feed.accept({**frame, **extra}, 100)
+        self.assertEqual(
+            feed.summary(100)[0]["station"]["links"][0]["rates"], {"tx": valid}
+        )
 
     def test_beacon_extension_validates_event_width_and_shared_window(self):
         feed = RemoteWifiFeed()
@@ -513,6 +610,7 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             tx_retries=17,
             rx_duration_us=2**40 + 2000,
             rx_mpdus=90,
+            tx_rate=StationRate(12010, 80, "he", 11, 2),
             beacon_loss_count=1,
             rx_dropped_misc=5,
         )
@@ -545,6 +643,8 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("station_airtime", frames[1])
         self.assertNotIn("station_receive", frames[1])
         self.assertNotIn("station_beacons", frames[1])
+        self.assertNotIn("station_rates", frames[1])
+        self.assertNotIn("rates", frames[2]["station"]["links"][0])
         self.assertNotIn("beacons", frames[2]["station"]["links"][0])
         self.assertEqual(
             frames[2]["station_beacons"]["radio-2"]["loss_events_delta"], 1
@@ -570,6 +670,7 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(row["inactive_ms"], 0)
         self.assertEqual(row["ack_avg_dbm"], -60)
+        self.assertEqual(row["rates"]["tx"]["rate_100kbps"], 12010)
         self.assertEqual(
             row["receive"],
             {

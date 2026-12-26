@@ -1498,6 +1498,8 @@
       :is(.scanner-details, .link-readings) dd { margin: 0; }
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
+      #wifi-link-rows .link-rates { margin-top: .55rem; }
+      .link-rates .rate-note { flex-basis: 100%; font-size: .88rem; font-weight: 400; }
       .link-counts { font-variant-numeric: tabular-nums; }
       .link-receive { table-layout: fixed; font-variant-numeric: tabular-nums; }
       .link-receive caption { text-align: start; font-weight: 650; padding-bottom: .35rem; }
@@ -3136,6 +3138,63 @@
     ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
   ]);
 
+  const rateWidths = new Set([1, 2, 4, 5, 8, 10, 16, 40, 80, 160, 320]);
+  const rateModes = new Map([
+    ['ht', [31, [40]]], ['vht', [11, [40, 80, 160]]], ['he', [13, [40, 80, 160]]],
+    ['eht', [15, [40, 80, 160, 320]]], ['uhr', [15, [40, 80, 160, 320]]], ['s1g', [10, [1, 2, 4, 8, 16]]],
+  ]);
+  function linkRates(row) {
+    const data = row.rates;
+    if (row.state !== 'reported' || !data || typeof data !== 'object' ||
+        Object.keys(data).some(key => key !== 'rx' && key !== 'tx')) return [];
+    const rates = [];
+    for (const [direction, label] of [['rx', 'Receive rate'], ['tx', 'Transmit rate']]) {
+      const rate = data[direction];
+      if (!rate || !boundedInt(rate.rate_100kbps, 1, 0xffffffff) ||
+          Object.keys(rate).some(key => !['rate_100kbps', 'width_mhz', 'mode', 'mcs', 'streams'].includes(key))) continue;
+      const { mode, mcs, streams, width_mhz: width } = rate;
+      if (width !== undefined && !rateWidths.has(width)) continue;
+      if (mode !== undefined || mcs !== undefined || streams !== undefined) {
+        const extra = mode === 'uhr' && [17, 19, 20, 23].includes(mcs);
+        if (!rateModes.has(mode)) continue;
+        const [maxMcs, widths] = rateModes.get(mode);
+        if (!extra && !boundedInt(mcs, 0, maxMcs)) continue;
+        if (width !== undefined && (!widths.includes(width) || (mode === 's1g' && mcs === 10 && width !== 1) ||
+            (mcs === 14 && width === 40 && ['eht', 'uhr'].includes(mode)))) continue;
+        if (streams !== undefined && (mode === 'ht' || !boundedInt(streams, 1, mode === 's1g' ? 4 : 8))) continue;
+      }
+      rates.push({ label, mbps: rate.rate_100kbps / 10, width, mode, mcs, streams });
+    }
+    return rates;
+  }
+
+  function rateReadings(fmt, rates, fields) {
+    const { list, field } = measurementList('link-readings link-rates');
+    for (const { label, mbps, width, mode, mcs, streams } of rates) {
+      const reading = field(label, fmt.num(mbps) + ' Mbit/s');
+      if (!fields) continue;
+      const parts = [];
+      if (mode) {
+        parts.push(mode.toUpperCase(), 'MCS ' + fmt.num(mcs));
+        fields.add('coding');
+      }
+      if (streams) {
+        parts.push(fmt.num(streams) + (streams === 1 ? ' stream' : ' streams'));
+        fields.add('streams');
+      }
+      if (width) {
+        parts.push(fmt.num(width) + ' MHz');
+        fields.add('width');
+      }
+      if (parts.length) {
+        const note = element('dd', parts.join(' · '));
+        note.className = 'muted rate-note';
+        reading.append(note);
+      }
+    }
+    return list;
+  }
+
   function stationModel(data) {
     const reports = stationReports(data);
     const rows = reports.flatMap(({ report, relay, at }) => linkRows(report)
@@ -3148,12 +3207,13 @@
         const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
-        return { ...row, relay, at, signals: linkSignals(row), groups, totals, change, idle, counters, elapsed };
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), groups, totals, change, idle, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
     const detail = rows.find(row => row.elapsed)
       ?? rows.find(row => row.counters)
+      ?? rows.find(row => row.rates.length)
       ?? rows.find(row => row.idle);
     return { reports, rows, signal, detail };
   }
@@ -4065,8 +4125,8 @@
     if (model.station.detail) {
       const row = model.station.detail;
       return [row.relay ? 'Wi-Fi report from a relay' : 'Local Wi-Fi connection',
-        row.counters
-          ? 'These readings cover one connection. The adapter didn’t report signal strength.'
+        row.rates.length ? 'Link rates describe the Wi-Fi connection to your access point. Internet speeds can be slower.'
+          : row.counters ? 'These readings cover one connection. The adapter didn’t report signal strength.'
           : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
@@ -6966,6 +7026,10 @@
       const source = (row.relay ? 'Relay ' + row.relay : 'Home Assistant') + ' · ' + row.id;
       const { list, field } = measurementList('link-readings');
       section.append(element('p', source));
+      if (row.rates.length) {
+        section.append(element('strong', 'Link rates'), rateReadings(this.#fmt, row.rates));
+        if (!row.signals.length && !row.counters) return;
+      }
       if (row.signals.length) {
         for (const [name, level] of row.signals.slice(0, 3)) field(name, this.#fmt.dbm(level));
         section.append(element('strong', 'Signal strength'), list);
@@ -7097,11 +7161,14 @@
         no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
+      const hasRates = rows.some(row => row.rates.length);
+      this.#text('link-radio', hasRates ? 'Radio and link rates' : 'Radio');
       const hasAirtime = rows.some(row => row.groups.airtime);
       const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
-        (extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
+        (hasRates ? 'Wi-Fi rates, signal and counters'
+          : extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         if (row === detail) tr.dataset.linkDetail = '';
@@ -7123,6 +7190,10 @@
         if (row.idle) {
           fields.add('idle');
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
+        }
+        if (row.rates.length) {
+          fields.add('rates');
+          radio.append(rateReadings(this.#fmt, row.rates, fields));
         }
         const { signals, totals, change } = row;
         const signal = element('td', signals.length ? '' : 'Not reported');
@@ -7172,6 +7243,10 @@
       const guide = this.$('wifi-link-guide');
       const { list, field } = measurementList('link-terms');
       if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
+      if (fields.has('rates')) field('Link rates', 'Receive is from your access point. Transmit is toward it. The adapter can report an older rate, especially when idle. These readings don’t measure internet speed.');
+      if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
+      if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
+      if (fields.has('width')) field('Rate width', 'The bandwidth the driver reported for this rate. It can be narrower than the channel.');
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');

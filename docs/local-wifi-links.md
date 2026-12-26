@@ -97,6 +97,59 @@ The synthetic driver tests in `tests/test_wifi_station.py` check both
 as equal selection across 32 inventory sizes. They do not measure radio
 performance.
 
+## Wi-Fi link rates
+
+Open **Radio sources** and find **Wi-Fi links** or **Local Wi-Fi links**.
+The first column shows the adapter and any link rates it reported.
+When a link is the main reading on **Overview**, its rates appear there
+too. An adapter may report one direction, both or neither.
+
+- **Receive rate** is the rate of the last data frame sent directly to
+  the adapter by its access point.
+- **Transmit rate** is the rate the driver reports for sending data to
+  the access point.
+
+For example, an adapter can show 866.7 Mbit/s for receiving and 1,201 Mbit/s
+for sending. Both describe the Wi-Fi link. A file download also depends
+on how much time the channel is available, other network links and the
+server. This panel runs no speed test. An idle adapter can keep showing an
+older rate. Check the source and time before comparing two radios.
+
+Under each rate, look for details the driver supplied. In
+**HE · MCS 11 · 2 streams · 80 MHz**, HE identifies the radio format.
+The modulation and coding scheme (MCS) describes how the radio encodes
+data. Two streams carried data in parallel. The 80 MHz width belongs to
+this rate. The adapter may support other widths and more streams.
+
+### Driver and relay contract
+
+The existing station query reads nested
+[transmit and receive attributes](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3840-L3855)
+8 and 14. The kernel reports [integer rates in 100 kbit/s units](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3704-L3719).
+Read attribute 5 (u32), falling back to attribute 1 (u16) only when
+5 is absent. If both appear they must agree. Zero, duplicates, malformed
+payloads and contradictory rate values suppress that direction. A reply
+with only an MCS index supplies no numeric rate.
+
+[Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6528-L6548)
+and the [reviewed kernel revision](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8072-L8214)
+emit the same two integer encodings. Missing width flags can mean a
+20 MHz rate or a resource unit allocation. Leave width blank in either case.
+Use explicit HT, VHT, HE, EHT, S1G or UHR fields when available.
+The [kernel rate calculations](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/util.c#L1420-L2020)
+also cover extended VHT and HE indices. The panel never estimates a rate,
+stream count, maximum speed or signal strength from those indices.
+
+With station reports enabled, the optional `station_rates` map uses the
+same radio aliases and 40-second expiry as other link readings. Each entry
+contains `rx`, `tx` or both. Each direction requires a positive unsigned
+32-bit `rate_100kbps`. Optional fields are an explicit `width_mhz`,
+a paired `mode` and `mcs`, and `streams` when the format reports it.
+Core validates the extension before accepting the frame and places
+`rates` on the matching row. Rates have no delta or comparison window.
+An older receiver still gets the original station fields. A rate-only
+report appears as `no_metrics` there.
+
 ## Receive counts
 
 In **Wi-Fi links**, look under **Link counters**. The first number for a

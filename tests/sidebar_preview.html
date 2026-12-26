@@ -306,7 +306,7 @@
         })),
       });
     }
-    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview'].includes(mode)) {
+    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview', 'link-rates'].includes(mode)) {
       Object.assign(data, {
         wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,
           station: { state: 'checked', links: [
@@ -321,6 +321,14 @@
         wifi_hardware: null, ble: { state: 'no_scanner', count: null },
         trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [] },
       });
+    }
+    if (mode === 'link-rates') {
+      data.wifi_sources[0].station.links = [{
+        id: 'radio-3', state: 'reported', rates: {
+          rx: {rate_100kbps:8667, mode:'vht', mcs:9, streams:2, width_mhz:80},
+          tx: {rate_100kbps:12010, mode:'he', mcs:11, streams:2, width_mhz:80},
+        },
+      }];
     }
     if (mode === 'link-overview') {
       data.wifi_link.links = [1, 2, 3, 4].map(index => ({

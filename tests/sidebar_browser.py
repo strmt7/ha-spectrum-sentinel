@@ -3307,6 +3307,54 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             "Wi-Fi shortcut missed a relay with a matching local alias"
         )
     print("PASS: Wi-Fi overview opened the matching relay by keyboard without RSSI")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-rates', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        const panel = get('link-preview');
+        const action = get('go-sources');
+        action.focus();
+        const rates = [...panel.querySelectorAll('.link-rates dd')].map(node => node.textContent);
+        done(root.activeElement === action && rates.join('|') === '866.7 Mbit/s|1,201 Mbit/s' &&
+          get('measure-signal').textContent === 'No report' && get('measure-power').textContent === 'No report' &&
+          panel.scrollWidth <= panel.clientWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi rates missing or confused with signal strength")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      requestAnimationFrame(() => {
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const table = root.getElementById('wifi-link-table');
+        const rates = table.querySelector('[data-link-detail] .link-rates');
+        if (!rates) return done(false);
+        const box = rates.getBoundingClientRect();
+        const bounds = table.getBoundingClientRect();
+        const notes = [...rates.querySelectorAll('.rate-note')].map(el => el.textContent);
+        done(root.activeElement === table && !table.querySelector('[data-link-signal]') &&
+          notes.join('|') === 'VHT · MCS 9 · 2 streams · 80 MHz|HE · MCS 11 · 2 streams · 80 MHz' &&
+          box.top >= Math.max(25, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) &&
+          [...rates.querySelectorAll('dt,dd')].every(cell => cell.clientWidth > 0 &&
+            cell.scrollWidth <= cell.clientWidth + 1) && table.scrollWidth <= table.clientWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi rate shortcut clipped the radio details")
+    save_capture(output / "wifi-rates-phone.png", screenshot(root, session, 320, 1080))
+    print("PASS: Wi-Fi link rates and stream counts opened by keyboard on a phone")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)

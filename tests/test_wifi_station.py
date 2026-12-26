@@ -563,6 +563,104 @@ class StationTests(unittest.TestCase):
                     else "no_metrics",
                 )
 
+    def test_rates_support_old_and_wide_encodings_and_independent_directions(self):
+        for fields, expected in (
+            (n(1, 540, "H"), 540),
+            (n(1, 65535, "H") + n(5, 65535), 65535),
+            (n(5, 65536), 65536),
+            (n(5, 0xFFFFFFFF) + attr(99, b"future"), 0xFFFFFFFF),
+            (n(1, 0, "H"), None),
+            (n(5, 0), None),
+            (n(1, 540, "H") + n(5, 541), None),
+            (n(5, 540, "H") + n(1, 540, "H"), None),
+            (n(1, 540), None),
+            (n(5, 540) * 2, None),
+            (n(13, 9, "B"), None),
+            (n(5, 540) + b"x", None),
+            (n(5, 540) + attr(99, bytes(512)), None),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [
+                    station(
+                        fields=attr(8, fields)
+                        + attr(14 | 0x8000, n(5, 8667))
+                        + n(11, 0)
+                    )
+                ]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(
+                    link.tx_rate, nl80211.StationRate(expected) if expected else None
+                )
+                self.assertEqual(link.rx_rate, nl80211.StationRate(8667))
+                self.assertEqual(link.tx_retries, 0)
+                self.assertEqual(len(kernel.calls), 5)
+        kernel = Kernel()
+        kernel.reply = [station(fields=attr(8, n(5, 1)) * 2 + attr(14, n(5, 2)))]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "reported")
+        self.assertIsNone(link.tx_rate)
+        self.assertEqual(link.rx_rate, nl80211.StationRate(2))
+        kernel.calls.clear()
+        kernel.cache_after = [bss(OTHER_PEER)]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertIsNone(link.rx_rate)
+
+    def test_rate_width_and_coding_need_explicit_unambiguous_driver_fields(self):
+        value = n(5, 1201)
+        for key, width in (
+            (3, 40),
+            (8, 80),
+            (10, 160),
+            (11, 10),
+            (12, 5),
+            (18, 320),
+            (25, 1),
+            (26, 2),
+            (27, 4),
+            (28, 8),
+            (29, 16),
+        ):
+            self.assertEqual(nl80211._station_rate(value + attr(key)).width_mhz, width)
+        for fields in (
+            b"",
+            attr(9),
+            attr(8) + attr(3),
+            n(8, 1, "B"),
+            attr(8) + n(17, 0, "B"),
+            attr(18) + n(22, 1, "B"),
+        ):
+            self.assertEqual(
+                nl80211._station_rate(value + fields), nl80211.StationRate(1201)
+            )
+        for mode, key, index, stream_key, count in (
+            ("ht", 2, 0, None, None),
+            ("vht", 6, 11, 7, 2),
+            ("he", 13, 13, 14, 8),
+            ("eht", 19, 15, 20, 1),
+            ("s1g", 23, 10, 24, 4),
+            ("uhr", 30, 23, 20, 1),
+        ):
+            fields = n(key, index, "B") + (
+                n(stream_key, count, "B") if stream_key else b""
+            )
+            self.assertEqual(
+                nl80211._station_rate(value + fields),
+                nl80211.StationRate(1201, None, mode, index, count),
+            )
+        for extra in (
+            n(13, 14, "B"),
+            n(30, 16, "B"),
+            n(2, 2, "B") + n(6, 8, "B"),
+            n(13, 3, "B") + n(7, 1, "B"),
+            n(19, 0, "B") + n(20, 9, "B"),
+            n(23, 1, "B") + n(24, 5, "B"),
+            n(6, 8, "B") + n(7, 2),
+        ):
+            self.assertEqual(
+                nl80211._station_rate(value + extra), nl80211.StationRate(1201)
+            )
+
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()
         kernel.reply = [station(fields=n(42, 123_456, "Q"))]

@@ -843,6 +843,23 @@ Relay tests cover contradictory windows and expiry. A replay against
 at `no_metrics` on that older receiver. The isolated Core fixture checks
 local and relayed snapshots. Hosted Chrome checks the 320 px layout.
 
+**[Wi-Fi link rates](local-wifi-links.md#wi-fi-link-rates).** Use the
+existing station reply, as in [iw](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
+[Realtek](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/realtek/rtw89/mac80211.c#L1106-L1107)
+can supply a transmit rate. [Broadcom](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3244-L3254)
+can supply each direction independently. Keep the two rates separate
+as in [Android](https://developer.android.com/reference/android/net/wifi/WifiInfo)
+and [Windows](https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/ns-wlanapi-wlan_association_attributes).
+Explain the [difference from internet speed](https://www.tp-link.com/us/support/faq/2435/).
+No changes to polling, driver settings or scan permissions.
+
+Synthetic tests cover legacy and wide rates, sparse driver fields,
+inconsistent coding, roaming, expiry and malformed relay data. Four
+replays against `9cf2b30` preserved retry and airtime readings when present.
+The isolated Core fixture checks local transmit and relay receive data.
+The 320 px browser exercise follows the rate-only shortcut by keyboard
+and checks the reported format, MCS, width and stream count.
+
 **Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
 provide optional drop, frame and FCS error counts. The existing query and
 connection checks cover all three. Parser and relay tests cover sparse
@@ -1228,7 +1245,7 @@ An observed first-use session remains open.
 **Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
 when a link is the main action and no chart or other report fills Overview.
 Use the same validated rows as Radio sources. Prefer signal, then a link
-with a comparable interval, then totals, then idle time. Keep a separate
+with a comparable interval, then totals, then a link rate, then idle time. Keep a separate
 shortcut when another source has priority. The preview follows
 [summary list guidance](https://design-system.service.gov.uk/components/summary-list/).
 The [keyboard check](../tests/sidebar_browser.py)
