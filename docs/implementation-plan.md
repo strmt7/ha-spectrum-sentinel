@@ -1448,7 +1448,14 @@ If history is missing, a current Wi-Fi measurement or band list appears
 above the explanation. The activity chart takes its place once readings arrive.
 When the visible noise readings share one source, its name appears once
 above the radios. Each button keeps its full source and radio name for
-screen readers.
+screen readers. The noise preview now pages through every valid reading
+in the snapshot, three radios at a time. Linux reports [channel noise in
+dBm only when supplied](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info).
+Keep it with the reported frequency and skip missing values. The
+[phone check](../tests/sidebar_browser.py) opens the second source’s
+radio even when the first source uses the same name. The [panel test](../tests/panel.test.mjs)
+follows a focused radio across pages after a refresh and checks access loss.
+This leaves the per-source collection limit unchanged.
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.
 **All listed frequencies** shows disabled centers, limits on initiating

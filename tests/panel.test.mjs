@@ -2631,6 +2631,67 @@ test('Noise rows with matching radio names retain their source as adapters chang
   assert.doesNotMatch(list.textContent, /kitchen/);
 });
 
+test('noise pages keep duplicate radio names with the right source across page boundaries', async t => {
+  const radio = (name, noise_dbm) => ({ name, state:'waiting', channels:[],
+    survey:[{frequency_mhz:5180, noise_dbm}] });
+  const a = {id:'office', state:'waiting', interfaces:[
+    radio('radio-1', -97), radio('radio-2', -91), radio('radio-3', -92), radio('radio-4', -93),
+  ]};
+  const b = {id:'kitchen', state:'waiting', interfaces:[
+    radio('radio-1', -88), radio('radio-2', null), radio('radio-3', -128),
+  ]};
+  const sources = [a,b];
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:sources}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('noise-list'), label = get('noise-source');
+  const pages = get('overview-noise-pages'), range = get('overview-noise-range');
+  const back = get('overview-noise-back'), next = get('overview-noise-next');
+  const refresh = async () => { get('refresh').click(); await tick(); };
+  assert.deepEqual([...range.htmlFor], [back.id, next.id]);
+  assert.equal(next.getAttribute('aria-controls'), list.id);
+  assert.equal(next.getAttribute('aria-label'), 'Next noise readings');
+  assert.equal(range.textContent, 'Radios 1–3 of 5');
+  assert.equal(label.textContent, 'Source · office');
+  list.firstElementChild.focus();
+  next.click();
+  assert.equal(root.activeElement, next);
+  assert.equal(range.textContent, 'Radios 4–5 of 5');
+  assert.equal(next.getAttribute('aria-disabled'), 'true');
+  assert.ok(label.hidden);
+  assert.match(list.textContent, /office \/ radio-4.*-93 dBm.*kitchen \/ radio-1.*-88 dBm/);
+  list.lastElementChild.click();
+  assert.equal(get('wifi-select').value, 'kitchen:radio-1');
+  assert.match(get('wifi-survey').textContent, /-88 dBm/);
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  list.lastElementChild.focus();
+  sources.reverse();
+  await refresh();
+  assert.equal(root.activeElement, list.firstElementChild);
+  assert.equal(root.activeElement.dataset.observer, 'kitchen:radio-1');
+  assert.equal(range.textContent, 'Radios 1–3 of 5');
+  next.click();
+  assert.equal(label.textContent, 'Source · office');
+  back.focus();
+  a.interfaces.splice(1);
+  await refresh();
+  assert.ok(pages.hidden && label.hidden);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(range.textContent, '');
+  assert.match(list.textContent, /kitchen \/ radio-1.*office \/ radio-1/);
+  a.interfaces.push(radio('radio-2', -90), radio('radio-3', -87));
+  await refresh();
+  next.click();
+  assert.equal(range.textContent, 'Radio 4 of 4');
+  assert.match(list.textContent, /office \/ radio-3.*-87 dBm/);
+  setViewer({id:'guest', is_admin:false});
+  await tick();
+  back.click();
+  assert.ok(pages.hidden);
+  assert.equal(range.textContent + list.textContent + label.textContent, '');
+});
+
 test('noise-only preview keeps measured values, adapter identity and focus through changes', async t => {
   const iface = (name, noise_dbm, frequency_mhz = 915.005) => ({
     name, state: 'waiting', channels: [], survey: [{ frequency_mhz, noise_dbm }],
@@ -2645,12 +2706,12 @@ test('noise-only preview keeps measured values, adapter identity and focus throu
   await tick();
   const get = id => root.getElementById(id);
   const preview = get('noise-preview');
-  const buttons = () => [...preview.querySelectorAll('button')];
+  const buttons = () => [...get('noise-list').children];
   const refresh = async () => { get('refresh').click(); await tick(); };
   assert.equal(preview.hidden, false);
   assert.equal(buttons().length, 3);
   assert.equal(preview.querySelector('meter, b'), null);
-  assert.match(preview.textContent, /3 of 4/);
+  assert.equal(get('overview-noise-range').textContent, 'Radios 1–3 of 4');
   assert.equal(get('noise-source').textContent, 'Source · relay');
   assert.equal(get('noise-source').hidden, false);
   assert.doesNotMatch(buttons()[0].textContent, /relay/);

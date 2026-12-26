@@ -1807,6 +1807,11 @@
         <p id="receiver-message" role="status" tabindex="-1"><span id="receiver-summary"></span><span id="receiver-absent"></span></p>
         <div id="receiver-actions"></div>
       </div>
+      <template id="overview-page-controls">
+        <button type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <output aria-atomic="true"></output>
+        <button type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </template>
       <div id="readings">
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
@@ -1819,11 +1824,7 @@
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
-            <div id="overview-mesh-pages" class="overview-pages" role="group" aria-label="Device diagnostics" hidden>
-              <button type="button" id="overview-mesh-back" aria-label="Previous diagnostic reports" aria-controls="mesh-preview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-              <output id="overview-mesh-range" for="overview-mesh-back overview-mesh-next" aria-atomic="true"></output>
-              <button type="button" id="overview-mesh-next" aria-label="Next diagnostic reports" aria-controls="mesh-preview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-            </div>
+            <div id="overview-mesh-pages" class="overview-pages" role="group" aria-label="Device diagnostics" hidden></div>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
             <details id="zigbee-guide" class="muted mesh-guide" hidden>
               <summary>How to read Zigbee reports</summary>
@@ -1859,17 +1860,14 @@
             <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
               <h3 id="noise-title">Operating channel noise</h3>
               <p class="muted" id="noise-note"></p>
+              <div id="overview-noise-pages" class="overview-pages" role="group" aria-label="Wi-Fi noise readings" hidden></div>
               <p id="noise-source" hidden></p>
               <div id="noise-list"></div>
             </section>
             <section id="link-preview" class="channel-plot" aria-labelledby="trend-title" hidden></section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
-              <div id="overview-band-pages" class="overview-pages" role="group" aria-label="Wi-Fi bands" hidden>
-                <button type="button" id="overview-band-back" aria-label="Previous Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-                <output id="overview-band-range" for="overview-band-back overview-band-next" aria-atomic="true"></output>
-                <button type="button" id="overview-band-next" aria-label="Next Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-              </div>
+              <div id="overview-band-pages" class="overview-pages" role="group" aria-label="Wi-Fi bands" hidden></div>
               <ul id="overview-wifi-bars" class="bar-list"></ul>
             </figure>
             <div id="trend-empty" class="empty plot-empty">
@@ -5540,7 +5538,7 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
-    #previewPage = { band: 0, mesh: 0 };
+    #previewPage = { band: 0, mesh: 0, noise: 0 };
     #bandChoice;
     #localWifiInterfaces;
     #wifiRows = new Map();
@@ -5832,8 +5830,11 @@
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
-      this.#bindPreviewPages('band', () => this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
-      this.#bindPreviewPages('mesh', () => {
+      this.#bindPreviewPages('band', 'overview-wifi-bars', 'Wi-Fi bands', () =>
+        this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
+      this.#bindPreviewPages('noise', 'noise-list', 'noise readings', () =>
+        this.#noisePreview(wifiObservers(this.#fmt, this.#data.wifi_sources)));
+      this.#bindPreviewPages('mesh', 'mesh-preview', 'diagnostic reports', () => {
         if (this.#evidenceViewer) this.#meshPreview(meshReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
       });
       this.$('overview-wifi-bars').addEventListener('click', event => {
@@ -6083,7 +6084,7 @@
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
-        this.#previewPage = { band: 0, mesh: 0 };
+        this.#previewPage = { band: 0, mesh: 0, noise: 0 };
         this.#bandChoice = undefined;
         this.#lastSource = undefined;
       }
@@ -6976,8 +6977,7 @@
     #overview(data, online, model) {
       const { primary, adapters } = model.observers;
       this.#wifiPreview(primary, model.inventory.all);
-      this.#noisePreview(primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
-        ? adapters.filter(item => item.noiseLabel) : []);
+      this.#noisePreview(model.observers);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource || model.observers.radioSource;
@@ -7565,12 +7565,15 @@
       }
     }
 
-    #noisePreview(adapters) {
+    #noisePreview({ primary, adapters }) {
+      const readings = primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
+        ? adapters.filter(item => item.noiseLabel) : [];
       const section = this.$('noise-preview');
       const list = this.$('noise-list');
       const active = this.shadowRoot.activeElement;
       const focused = list.contains(active) ? active.dataset.observer : null;
-      const shown = adapters.slice(0, 3);
+      const match = focused ? readings.findIndex(row => row.key === focused) : -1;
+      const shown = this.#previewRows('noise', readings, match);
       const sharedSource = shown.length > 1 && shown.every(row => row.name && row.sourceId === shown[0].sourceId);
       this.$('noise-source').hidden = !sharedSource;
       this.#text('noise-source', sharedSource ? 'Source · ' + shown[0].sourceId : '');
@@ -7594,8 +7597,7 @@
         if (focused) (buttons.find(button => button.dataset.observer === focused) ?? this.$('go-sources')).focus({ preventScroll: true });
       }
       section.hidden = !shown.length;
-      const limit = adapters.length > shown.length ? 'Showing 3 of ' + this.#fmt.num(adapters.length) + ' adapters. ' : '';
-      this.#text('noise-note', shown.length ? limit + 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
+      this.#text('noise-note', shown.length ? 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
     }
 
     #linkPreview(row) {
@@ -7648,12 +7650,21 @@
       section.append(element('strong', period), list);
     }
 
-    #bindPreviewPages(kind, render) {
-      for (const [direction, step] of [['back', -1], ['next', 1]]) {
-        this.$('overview-' + kind + '-' + direction).addEventListener('click', ({ currentTarget }) => {
-          if (currentTarget.closest('[hidden]') || currentTarget.getAttribute('aria-disabled') === 'true') return;
-          const list = this.$(currentTarget.getAttribute('aria-controls'));
-          if (list.contains(this.shadowRoot.activeElement)) currentTarget.focus({ preventScroll: true });
+    #bindPreviewPages(kind, listId, label, render) {
+      const id = 'overview-' + kind + '-';
+      const pages = this.$(id + 'pages');
+      pages.append(this.$('overview-page-controls').content.cloneNode(true));
+      const [back, range, next] = pages.children;
+      back.id = id + 'back';
+      next.id = id + 'next';
+      range.id = id + 'range';
+      range.setAttribute('for', back.id + ' ' + next.id);
+      for (const [button, step, action] of [[back, -1, 'Previous'], [next, 1, 'Next']]) {
+        button.setAttribute('aria-controls', listId);
+        button.setAttribute('aria-label', action + ' ' + label);
+        button.addEventListener('click', () => {
+          if (button.closest('[hidden]') || button.getAttribute('aria-disabled') === 'true') return;
+          if (this.$(listId).contains(this.shadowRoot.activeElement)) button.focus({ preventScroll: true });
           this.#previewPage[kind] += step;
           render();
         });
@@ -7667,7 +7678,7 @@
       const start = this.#previewPage[kind] * PREVIEW_SIZE;
       const end = Math.min(start + PREVIEW_SIZE, rows.length);
       const num = this.#fmt.num;
-      const noun = kind === 'mesh' ? 'Report' : 'Row';
+      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Radio' : 'Row';
       const range = end === start + 1 ? noun + ' ' + num(end) : noun + 's ' + num(start + 1) + '–' + num(end);
       this.#text(id + 'range', rows.length > PREVIEW_SIZE ? range + ' of ' + num(rows.length) : '');
       this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));

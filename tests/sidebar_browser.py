@@ -718,7 +718,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await document.fonts.ready;
   await frame();
   const preview = root.querySelector('#noise-preview');
-  const buttons = Array.from(preview.querySelectorAll('button'));
+  const buttons = Array.from(root.getElementById('noise-list').children);
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
   const aligned = buttons.every(button => {
     const value = button.querySelector('strong');
@@ -4038,6 +4038,67 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError("Noise reading lost its adapter on Enter")
     print(
         "PASS: Wi-Fi noise values and Enter navigation at 320 CSS pixels and 125% text"
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('noise-pages', true).shadowRoot;
+          requestAnimationFrame(() => {
+            const next = root.getElementById('overview-noise-next');
+            next.focus();
+            done(root.activeElement === next &&
+              root.getElementById('overview-noise-range').textContent === 'Radios 1–3 of 5');
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing Wi-Fi noise pages")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const preview = get('noise-preview');
+          const readings = [...get('noise-list').children];
+          const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+          if (root.activeElement !== get('overview-noise-next') || !get('noise-source').hidden ||
+              get('overview-noise-range').textContent !== 'Radios 4–5 of 5' || readings.length !== 2 ||
+              !readings[0].textContent.includes('studio-upstairs / radio-4') ||
+              !readings[1].textContent.includes('kitchen / radio-1') ||
+              ![document.documentElement, preview, ...readings].every(fits)) return false;
+          readings[1].focus();
+          preview.scrollIntoView({block:'center', behavior:'instant'});
+          return root.activeElement === readings[1] && innerWidth === 320 &&
+            parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing or clipped noise readings on page two")
+    save_capture(
+        output / "wifi-noise-pages-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          return root.activeElement?.id === 'wifi-title' &&
+            root.getElementById('wifi-observer').textContent === 'kitchen / radio-1' &&
+            root.getElementById('wifi-survey').textContent.includes('-89 dBm');
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Noise navigation opened the wrong radio")
+    print(
+        "PASS: Wi-Fi noise page two opens the correct source with a repeated radio name"
     )
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
