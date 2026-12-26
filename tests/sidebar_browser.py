@@ -3631,14 +3631,20 @@ def check_measurements(root, session, post, output):
                   range.selectNodeContents(button);
                   const fits = rect => rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
                     rect.right <= width && rect.top >= top && rect.bottom <= innerHeight;
+                  const groups = label.querySelectorAll('bdi');
+                  if (groups.length !== 2 || groups[0].innerText !== source + ' / radio-1' ||
+                      groups[1].innerText !== '(' + frequency + ')' || [...groups].some(group => {
+                        const text = document.createRange();
+                        text.selectNodeContents(group);
+                        return text.getClientRects().length !== 1;
+                      })) return done('Split adapter name or frequency for ' + key);
                   const separate = width === 320
                     ? cue.top >= box.bottom - 1 && cue.width >= list.clientWidth - 1
                     : cue.right <= box.left;
                   if (!fits(cue) || !fits(box) || !separate ||
                       label.scrollWidth > label.clientWidth + 1 || button.scrollWidth > button.clientWidth + 1 ||
                       box.height < 44 || box.width < 44 || range.getClientRects().length !== 1 ||
-                      button.textContent !== value || !label.innerText.includes(source + ' / radio-1') ||
-                      !label.innerText.includes(frequency) || !button.getAttribute('aria-label')?.includes(label.innerText))
+                      button.textContent !== value || !button.getAttribute('aria-label')?.includes(label.textContent))
                     return done({key, label:label.innerText, value:button.textContent, cue, box});
                 }
                 root.querySelector('#measure-noise button').focus({preventScroll:true});

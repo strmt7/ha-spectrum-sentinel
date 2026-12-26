@@ -1352,9 +1352,10 @@ Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)
 exercise the disclosure and two adapters sharing an alias at 320 px with
-125% text and 1360 px with default text. They check channel number wrapping,
-source labels and [signal group alignment](../DESIGN.md). The mixed scales are a
-synthetic test case. Hardware qualification and observed first use remain open.
+125% text and 1360 px with default text. They check line breaks in channel
+numbers, adapter names and frequencies, plus [signal group alignment](../DESIGN.md).
+The mixed scales are a synthetic test case. Hardware qualification and
+observed first use remain open.
 
 **Finding a report.** On Radio sources, **Jump to section** follows the
 headings present in the current snapshot. If a report disappears while

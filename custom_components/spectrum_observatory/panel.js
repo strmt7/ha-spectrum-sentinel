@@ -1192,6 +1192,7 @@
         font-size: var(--caption); line-height: 1.4; font-variant-numeric: tabular-nums;
       }
       .measurement-source:empty { display: none; }
+      .measurement-source bdi { display: inline-block; max-inline-size: 100%; vertical-align: top; }
       #measurements dd { margin: 0; color: var(--muted); font-weight: 620; text-align: end; }
       #measurements dd[data-present="true"] { color: var(--wave); }
       #measurements button {
@@ -5381,7 +5382,8 @@
     const context = key === 'signal' ? source.channel_revision : frequency || source.surveyFrequencies;
     return {
       identity: ['wifi', wifiInterfaceKey(source), context],
-      label: frequency ? source.label + ' (' + fmt.fine(frequency) + ' MHz)' : source.label,
+      label: source.label,
+      frequency: frequency ? '(' + fmt.fine(frequency) + ' MHz)' : '',
       target: 'wifi-title',
     };
   }
@@ -8040,7 +8042,14 @@
         if (key === 'signal') this.#text(id + '-label', source && scannerSignal(source)
           ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
           : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength');
-        this.#text(id + '-source', destination?.label ?? '');
+        const caption = this.$(id + '-source');
+        const name = destination?.label ?? '';
+        const frequency = destination?.frequency;
+        const description = frequency ? name + ' ' + frequency : name;
+        if (caption.textContent !== description) {
+          if (frequency) caption.replaceChildren(element('bdi', name), ' ', element('bdi', frequency));
+          else caption.textContent = name;
+        }
         value.dataset.present = String(Boolean(destination));
         let button = value.querySelector('button');
         if (button && this.#measurementIds.get(button) !== identity) {
@@ -8071,7 +8080,7 @@
         const reading = key === 'busy' ? source.measuredBusy?.label ?? 'By channel' : key === 'noise' ? source.noiseLabel
           : key === 'power' ? 'View spectrum' : 'View signal';
         if (button.textContent !== reading) button.textContent = reading;
-        const label = [this.$(id + '-label').textContent, reading, destination.label].filter(Boolean).join(', ');
+        const label = [this.$(id + '-label').textContent, reading, description].filter(Boolean).join(', ');
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
       const reported = entries.filter(([, source]) => source).length;
@@ -9248,8 +9257,8 @@
       if (channels.length) {
         kind = 'channels';
         title = 'Wi-Fi results by channel';
-        note = observer.label + ' · ' + (channels.length > 3 ? 'Three channels with the most saved results.' : 'Saved results.') +
-          ' Expand a channel to see signal strength.';
+        note = observer.label + ' · ' + (channels.length > 3 ? 'Top 3 by result count.' : 'Saved results.') +
+          ' Expand for signal strength.';
         marks = channels.slice(0, 3);
       } else if (survey) {
         kind = 'busy';

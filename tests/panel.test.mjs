@@ -3106,6 +3106,8 @@ test('Overview Wi-Fi measurements name each adapter and operating frequency, inc
   const home = /Home Assistant \/ radio-1.*2,?412\sMHz/;
   check('busy', home);
   check('noise', /loft \/ radio-1.*5,?180\.005\sMHz/);
+  const parts = key => [...cue(key).querySelectorAll('bdi')].map(part => part.textContent);
+  assert.deepEqual(parts('noise'), ['loft / radio-1', '(5,180.005 MHz)']);
   assert.equal(root.querySelector('#measure-busy button').textContent, '0%');
   assert.equal(root.querySelector('#measure-noise button').textContent, '-94 dBm');
   relay.state = 'stale';
@@ -3113,6 +3115,7 @@ test('Overview Wi-Fi measurements name each adapter and operating frequency, inc
   await timers.advance(1);
   check('busy', home);
   check('noise', home);
+  assert.deepEqual(parts('noise'), ['Home Assistant / radio-1', '(2,412 MHz)']);
   delete local.noise_dbm;
   await timers.advance(1);
   assert.ok(!cue('noise')?.textContent);
