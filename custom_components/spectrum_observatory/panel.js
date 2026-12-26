@@ -1499,7 +1499,12 @@
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
       #wifi-link-rows .link-rates { margin-top: .55rem; }
-      .link-rates .rate-note { flex-basis: 100%; font-size: .88rem; font-weight: 400; }
+      .link-rates .rate-note {
+        display: flex; flex-wrap: wrap; column-gap: .8rem; flex-basis: 100%;
+        font-size: .88rem; font-weight: 400;
+      }
+      .link-rates .rate-note span { max-width: 100%; }
+      .link-rates > div + div { margin-top: .25rem; padding-top: .4rem; }
       .link-counts { font-variant-numeric: tabular-nums; }
       .link-receive { table-layout: fixed; font-variant-numeric: tabular-nums; }
       .link-receive caption { text-align: start; font-weight: 650; padding-bottom: .35rem; }
@@ -3171,26 +3176,28 @@
   function rateReadings(fmt, rates, fields) {
     const { list, field } = measurementList('link-readings link-rates');
     for (const { label, mbps, width, mode, mcs, streams } of rates) {
-      const reading = field(label, fmt.num(mbps) + ' Mbit/s');
+      const reading = field(label, fmt.num(mbps) + ' Mbit/s');
       if (!fields) continue;
-      const parts = [];
+      const note = element('dd', '');
+      note.className = 'muted rate-note';
       if (mode) {
-        parts.push(mode.toUpperCase(), 'MCS ' + fmt.num(mcs));
+        note.append(element('span', mode.toUpperCase() + ' · MCS ' + fmt.num(mcs)));
         fields.add('coding');
       }
+      const parts = [];
       if (streams) {
-        parts.push(fmt.num(streams) + (streams === 1 ? ' stream' : ' streams'));
+        parts.push(fmt.num(streams) + (streams === 1 ? ' stream' : ' streams'));
         fields.add('streams');
       }
       if (width) {
-        parts.push(fmt.num(width) + ' MHz');
+        parts.push(fmt.num(width) + ' MHz');
         fields.add('width');
       }
       if (parts.length) {
-        const note = element('dd', parts.join(' · '));
-        note.className = 'muted rate-note';
-        reading.append(note);
+        if (mode) note.append(' ');
+        note.append(element('span', parts.join(' · ')));
       }
+      if (note.childElementCount) reading.append(note);
     }
     return list;
   }
@@ -7183,6 +7190,7 @@
           note.colSpan = 2;
           tr.append(radio, note);
           labelTableRow(tr, headers);
+          radio.dataset.label = 'Radio';
           note.headers = 'link-signal link-counters';
           note.dataset.label = 'Connection status';
           return tr;
@@ -7237,13 +7245,14 @@
         }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
+        if (!row.rates.length) radio.dataset.label = 'Radio';
         return tr;
       }));
       this.$('wifi-link-note').hidden = !fields.has('signal');
       const guide = this.$('wifi-link-guide');
       const { list, field } = measurementList('link-terms');
       if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
-      if (fields.has('rates')) field('Link rates', 'Receive is from your access point. Transmit is toward it. The adapter can report an older rate, especially when idle. These readings don’t measure internet speed.');
+      if (fields.has('rates')) field('Link rates', 'Receive shows the rate of the last data frame from your access point. Transmit shows the rate your adapter reports for sending data. Both can be older than the last check. These readings don’t measure internet speed.');
       if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
       if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
       if (fields.has('width')) field('Rate width', 'The bandwidth the driver reported for this rate. It can be narrower than the channel.');

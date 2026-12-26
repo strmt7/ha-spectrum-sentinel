@@ -10802,7 +10802,7 @@ test('Wi-Fi link rates stand alone without signal, power, traffic counts or a sp
   assert.equal(get('measure-power').textContent,'No report');
   assert.ok(get('trend-body').hidden);
   assert.equal(requests.length,1);
-  assert.deepEqual([...preview.querySelectorAll('dd')].map(el => el.textContent),['866.7 Mbit/s','1,201 Mbit/s']);
+  assert.deepEqual([...preview.querySelectorAll('dd')].map(el => el.textContent),['866.7 Mbit/s','1,201 Mbit/s']);
   assert.doesNotMatch(preview.textContent,/dBm|Driver totals|MCS|Idle time|Last /);
   get('go-sources').click();
   assert.equal(root.activeElement,get('wifi-link-table'));
@@ -10811,17 +10811,17 @@ test('Wi-Fi link rates stand alone without signal, power, traffic counts or a sp
   assert.equal(detail().cells[1].textContent,'Not reported');
   assert.equal(detail().cells[2].textContent,'Not reported');
   assert.deepEqual([...detail().querySelectorAll('.rate-note')].map(el => el.textContent),
-    ['VHT · MCS 9 · 2 streams · 80 MHz','HE · MCS 11 · 2 streams · 80 MHz']);
+    ['VHT · MCS 9 2 streams · 80 MHz','HE · MCS 11 2 streams · 80 MHz']);
   assert.match(get('wifi-link-help').textContent,/internet speed.*modulation and coding.*Streams.*width/);
   delete local.rates.tx;
   local.rates.rx = {rate_100kbps:1};
   await timers.advance(1);
-  assert.match(detail().textContent,/Receive rate 0.1 Mbit\/s/);
+  assert.match(detail().textContent,/Receive rate 0\.1 Mbit\/s/);
   assert.doesNotMatch(detail().textContent,/Transmit rate|MHz/);
   assert.doesNotMatch(get('wifi-link-help').textContent,/MCS|Streams|width/);
   setViewer(adminViewer,true,{locale:{number_format:'decimal_comma'}});
   await tick();
-  assert.match(detail().textContent,/0,1 Mbit\/s/);
+  assert.match(detail().textContent,/0,1 Mbit\/s/);
   data.wifi_link.state = 'stale';
   await timers.advance(1);
   assert.equal(detail(),null);
@@ -10846,16 +10846,16 @@ test('A malformed rate leaves the other direction, signal and counters independe
       {mode:'he',mcs:0,width_mhz:320},{mode:'uhr',mcs:14,width_mhz:40},{mode:'s1g',mcs:10,width_mhz:4}]) {
     local.rates.tx = {rate_100kbps:650,...fields};
     await timers.advance(1);
-    assert.match(row().textContent,/7,205.8 Mbit\/s.*320 MHz.*-55 dBm.*7 retries/);
+    assert.match(row().textContent,/7,205\.8 Mbit\/s.*320 MHz.*-55 dBm.*7 retries/);
     assert.doesNotMatch(row().textContent,/Transmit rate/);
-    assert.match(get('link-preview').textContent,/7,205.8 Mbit\/s.*-55 dBm/);
+    assert.match(get('link-preview').textContent,/7,205\.8 Mbit\/s.*-55 dBm/);
   }
   local.rates.tx = {rate_100kbps:100,mode:'uhr',mcs:23,streams:1};
   await timers.advance(1);
-  assert.match(row().textContent,/Transmit rate 10 Mbit\/sUHR · MCS 23 · 1 stream/);
+  assert.match(row().textContent,/Transmit rate 10 Mbit\/sUHR · MCS 23 1 stream/);
   local.rates = {rx:{rate_100kbps:1,mode:'s1g',mcs:0,width_mhz:1}};
   await timers.advance(1);
-  assert.match(row().textContent,/S1G · MCS 0 · 1 MHz/);
+  assert.match(row().textContent,/S1G · MCS 0 1 MHz/);
   local.state = 'unavailable';
   await timers.advance(1);
   assert.doesNotMatch(row().textContent,/Mbit|S1G/);

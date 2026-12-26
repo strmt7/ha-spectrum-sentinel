@@ -3319,7 +3319,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         const action = get('go-sources');
         action.focus();
         const rates = [...panel.querySelectorAll('.link-rates dd')].map(node => node.textContent);
-        done(root.activeElement === action && rates.join('|') === '866.7 Mbit/s|1,201 Mbit/s' &&
+        done(root.activeElement === action && rates.join('|') === '866.7 Mbit/s|1,201 Mbit/s' &&
           get('measure-signal').textContent === 'No report' && get('measure-power').textContent === 'No report' &&
           panel.scrollWidth <= panel.clientWidth + 1);
       }));
@@ -3341,9 +3341,19 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         if (!rates) return done(false);
         const box = rates.getBoundingClientRect();
         const bounds = table.getBoundingClientRect();
-        const notes = [...rates.querySelectorAll('.rate-note')].map(el => el.textContent);
+        const notes = [...rates.querySelectorAll('.rate-note span')];
+        const singleLine = node => {
+          const value = document.createRange();
+          value.selectNodeContents(node);
+          const rects = [...value.getClientRects()];
+          return rects.length > 0 && Math.max(...rects.map(rect => rect.top)) < Math.min(...rects.map(rect => rect.bottom));
+        };
         done(root.activeElement === table && !table.querySelector('[data-link-signal]') &&
-          notes.join('|') === 'VHT · MCS 9 · 2 streams · 80 MHz|HE · MCS 11 · 2 streams · 80 MHz' &&
+          innerWidth === 320 && getComputedStyle(document.documentElement).fontSize === '20px' &&
+          notes.map(node => node.textContent).join('|') ===
+            'VHT · MCS 9|2 streams · 80 MHz|HE · MCS 11|2 streams · 80 MHz' &&
+          notes.every(singleLine) && [...rates.querySelectorAll('dd:not(.rate-note)')].every(singleLine) &&
+          table.querySelector('.link-state').previousElementSibling.dataset.label === 'Radio' &&
           box.top >= Math.max(25, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) &&
           [...rates.querySelectorAll('dt,dd')].every(cell => cell.clientWidth > 0 &&
             cell.scrollWidth <= cell.clientWidth + 1) && table.scrollWidth <= table.clientWidth + 1);

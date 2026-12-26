@@ -859,6 +859,10 @@ replays against `9cf2b30` preserved retry and airtime readings when present.
 The isolated Core fixture checks local transmit and relay receive data.
 The 320 px browser exercise follows the rate-only shortcut by keyboard
 and checks the reported format, MCS, width and stream count.
+In the `649b983` phone capture the width unit wrapped by itself.
+Keep [numbers with their units](https://www.stylemanual.gov.au/grammar-punctuation-and-conventions/numbers-and-measurements/measurement-and-units)
+and [wrap related fields together](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items).
+Chrome measures each rendered group at 125% text size.
 
 **Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
 provide optional drop, frame and FCS error counts. The existing query and

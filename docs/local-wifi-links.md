@@ -116,7 +116,7 @@ server. This panel runs no speed test. An idle adapter can keep showing an
 older rate. Check the source and time before comparing two radios.
 
 Under each rate, look for details the driver supplied. In
-**HE · MCS 11 · 2 streams · 80 MHz**, HE identifies the radio format.
+**HE · MCS 11** and **2 streams · 80 MHz**, HE identifies the radio format.
 The modulation and coding scheme (MCS) describes how the radio encodes
 data. Two streams carried data in parallel. The 80 MHz width belongs to
 this rate. The adapter may support other widths and more streams.
