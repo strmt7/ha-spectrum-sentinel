@@ -341,6 +341,12 @@ Promise.all(images.map(decode)).then(pixels => done(measure(...pixels, width, he
 """
 
 
+def save_capture(path: Path, image: bytes) -> None:
+    """A later fixture must never replace evidence from an earlier one."""
+    with path.open("xb") as target:
+        target.write(image)
+
+
 def screenshot(root, session, width, height):
     raw = base64.b64decode(request(root, session + "/screenshot"), validate=True)
     if (
@@ -2153,8 +2159,8 @@ def check_channel_search(post, output, root, session):
         if result != "ok":
             raise AssertionError(f"Wi-Fi search with {expected} rows: {result}")
         if expected == 2:
-            (output / "wifi-search-phone.png").write_bytes(
-                screenshot(root, session, 320, 1080)
+            save_capture(
+                output / "wifi-search-phone.png", screenshot(root, session, 320, 1080)
             )
     print("PASS: Wi-Fi channel search and Escape at 320 CSS pixels")
     result = post(
@@ -3070,7 +3076,7 @@ def exercise(root, session, output):
         if failed:
             failures.append((name, failed))
         else:
-            (output / f"{name}.png").write_bytes(raw)
+            save_capture(output / f"{name}.png", raw)
             print(f"PASS: {name} at {width}×{height}", flush=True)
         if name == "event-review-desktop":
             check_event_pick(post, width)
@@ -3131,8 +3137,9 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": ACCESSIBILITY, "args": []})
     if result != {"tabs": 5}:
         raise AssertionError(result)
-    (output / "coverage-large-text-phone.png").write_bytes(
-        screenshot(root, session, width, height)
+    save_capture(
+        output / "coverage-large-text-phone.png",
+        screenshot(root, session, width, height),
     )
     print(
         "PASS: keyboard navigation and partial coverage at 125% root text with reduced motion"
@@ -3141,14 +3148,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "mesh-large-text-phone.png").write_bytes(
-        screenshot(root, session, width, height)
+    save_capture(
+        output / "mesh-large-text-phone.png", screenshot(root, session, width, height)
     )
     print("PASS: mesh availability with 40 checks on phone at 125% root text")
     press_key(post, "\ue004")
     press_key(post, "\ue007")
-    (output / "mesh-change-phone.png").write_bytes(
-        screenshot(root, session, width, height)
+    save_capture(
+        output / "mesh-change-phone.png", screenshot(root, session, width, height)
     )
 
     post(
@@ -3172,8 +3179,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": BLE_RESET, "args": ["pause"]})
     if result != "ok":
         raise AssertionError(result)
-    (output / "bluetooth-activity-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-activity-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     result = post(
@@ -3200,15 +3207,15 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": BLE_RESET, "args": ["scanner"]})
     if result != "ok":
         raise AssertionError(result)
-    (output / "bluetooth-modes-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-modes-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: requested and current Bluetooth modes at 320 CSS pixels")
     result = post("/execute/async", {"script": BLE_RESET, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "bluetooth-reset-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-reset-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: shorter Bluetooth observation window at 320 CSS pixels")
     if not post(
@@ -3240,14 +3247,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError("Bluetooth count or TX power lost without RSSI")
-    (output / "bluetooth-no-strength-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-no-strength-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth without RSSI kept TX power and a single explanation")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-relay-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-relay-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: relayed station counters and shortcut at 320 CSS pixels")
     if not post(
         "/execute/async",
@@ -3278,8 +3285,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError(
             "Wi-Fi link airtime clipped or lost the zero transmit interval"
         )
-    (output / "wifi-airtime-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-link-airtime-phone.png", screenshot(root, session, 320, 1080)
     )
     print(
         "PASS: relay link airtime kept interval and cumulative times distinct on a phone"
@@ -3287,7 +3294,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": WIFI_CHAINS, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-chains-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-chains-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue004")
     press_key(post, "\ue007")
     if not post(
@@ -3309,8 +3316,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError(
             "Wi-Fi guide clipped, unreachable or unrelated to the displayed readings"
         )
-    (output / "wifi-link-help-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-link-help-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     print("PASS: keyboard Wi-Fi link guide at 320 CSS pixels")
@@ -3339,8 +3346,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError("Bluetooth adapter link lost focus or did not fit")
-    (output / "bluetooth-setup-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-setup-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth adapter link at 320 CSS pixels and 125% root text")
     if not post(
@@ -3370,14 +3377,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError("Missing or clipped local monitoring settings")
-    (output / "monitoring-off-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "monitoring-off-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: one settings link for disabled local monitoring at 320 CSS pixels")
     result = post("/execute/async", {"script": WIFI_NOISE, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-noise-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-noise-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue007")
     result = post(
         "/execute/sync",
@@ -3399,7 +3406,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-counts-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-counts-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue007")
     if not post(
         "/execute/sync",
@@ -3419,8 +3426,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     result = post("/execute/async", {"script": WIFI_PARTIAL, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-partial-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-partial-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     result = post(
@@ -3446,7 +3453,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         result = post("/execute/async", {"script": WIFI_RADIO, "args": [secondary]})
         if result != "ok":
             raise AssertionError(f"{name}: {result}")
-        (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+        save_capture(output / f"{name}-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: whole-radio timing at 320 CSS pixels and 125% root text")
     result = post(
         "/execute/async",
@@ -3505,8 +3512,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-transmit-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-transmit-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi transmit levels on a secondary adapter at 320 CSS pixels")
     result = post(
@@ -3536,7 +3543,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         raise AssertionError(
             "S1G settings missing, clipped or mixed with previous radio"
         )
-    (output / "wifi-s1g-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-s1g-phone.png", screenshot(root, session, 320, 1080))
     result = post(
         "/execute/async",
         {
@@ -3566,7 +3573,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if not result:
         raise AssertionError("60 GHz capabilities missing or clipped on phone")
-    (output / "wifi-edmg-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-edmg-phone.png", screenshot(root, session, 320, 1080))
     result = post(
         "/execute/async",
         {
@@ -3597,8 +3604,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if not result:
         raise AssertionError("Band stream limits missing or clipped on phone")
-    (output / "wifi-band-streams-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-band-streams-phone.png", screenshot(root, session, 320, 1080)
     )
     result = post(
         "/execute/async",
@@ -3624,7 +3631,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if not result:
         raise AssertionError("Wi-Fi modes crossed roles or were clipped on phone")
-    (output / "wifi-roles-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-roles-phone.png", screenshot(root, session, 320, 1080))
     result = post(
         "/execute/async",
         {
@@ -3657,8 +3664,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if not result:
         raise AssertionError("Wi-Fi stream limits missing or clipped on phone")
-    (output / "wifi-streams-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-streams-phone.png", screenshot(root, session, 320, 1080)
     )
     result = post(
         "/execute/async",
@@ -3689,7 +3696,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if not result:
         raise AssertionError("Wi-Fi 7 stream limits mixed with Wi-Fi 6 or clipped")
-    (output / "wifi-eht-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-eht-phone.png", screenshot(root, session, 320, 1080))
     result = post(
         "/execute/async",
         {
@@ -3742,8 +3749,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         raise AssertionError(result)
     check_mesh_changes(post, 320)
     check_bluetooth_history(post, 320)
-    (output / "bluetooth-coverage-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-coverage-phone.png", screenshot(root, session, 320, 1080)
     )
     check_midnight_history(post, 320)
     check_receiver_warning(post, 320)
@@ -3759,39 +3766,39 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "args": [],
         },
     )
-    (output / "sensor-list-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "sensor-list-phone.png", screenshot(root, session, 320, 1080))
     check_sensor_report(
         post,
         320,
-        lambda: (output / "sensor-report-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        lambda: save_capture(
+            output / "sensor-report-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_reconnect(post, 320)
-    (output / "disconnected-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "disconnected-phone.png", screenshot(root, session, 320, 1080)
     )
     check_path_filter(
         post,
         320,
-        lambda: (output / "filtered-paths-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        lambda: save_capture(
+            output / "filtered-paths-phone.png", screenshot(root, session, 320, 1080)
         ),
-        lambda: (output / "restore-filter-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        lambda: save_capture(
+            output / "restore-filter-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_account_change(post, 320)
-    (output / "access-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "access-phone.png", screenshot(root, session, 320, 1080))
     check_wifi_focus(
         post,
         320,
-        lambda: (output / "wifi-restrictions-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        lambda: save_capture(
+            output / "wifi-restrictions-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
-    (output / "wifi-comparison-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-comparison-phone.png", screenshot(root, session, 320, 1080)
     )
     post(
         "/execute/sync",
@@ -3829,8 +3836,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Radio and band selection lost scope, scale or keyboard focus"
         )
-    (output / "wifi-radio-filter-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-radio-filter-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue015")
     if not post(
@@ -3889,8 +3896,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Physical radios crossed adapters or lost a frequency range"
         )
-    (output / "wifi-physical-radios-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-physical-radios-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: physical radios and their frequency ranges fit on a narrow phone")
     if not post(
@@ -3930,8 +3937,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "A replacement kept its previous adapter shortcut or lost focus"
         )
-    (output / "wifi-match-pending-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-match-pending-phone.png", screenshot(root, session, 320, 1080)
     )
     if not post(
         "/execute/async",
@@ -3966,8 +3973,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Wi-Fi source groups lost a sibling, focus or adapter label"
         )
-    (output / "wifi-interface-groups-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-interface-groups-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi interfaces grouped by adapter without a hardware inventory")
     if not post(
@@ -4002,8 +4009,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("A partial Wi-Fi inventory hid or mislabeled an interface")
-    (output / "wifi-partial-inventory-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-partial-inventory-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     print(
         "PASS: a partial Wi-Fi inventory kept independent interface readings on a phone"
@@ -4047,7 +4055,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             },
         ):
             raise AssertionError(f"Wi-Fi details did not fit for {issue}")
-        (output / filename).write_bytes(screenshot(root, session, 320, 1080))
+        save_capture(output / filename, screenshot(root, session, 320, 1080))
     print(
         "PASS: an unconfirmed interface lost its adapter shortcut and kept keyboard focus in Wi-Fi channels"
     )
@@ -4098,8 +4106,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Adapter queue values or meter clipped after keyboard expansion"
         )
-    (output / "wifi-adapter-queues-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-adapter-queues-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: adapter queue limits and backlog fit on a narrow phone")
     result = post(
@@ -4192,8 +4200,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-missing-band-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-missing-band-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -4242,8 +4250,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Narrow channel widths or frequency counts clipped on a phone"
         )
-    (output / "wifi-narrow-widths-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-narrow-widths-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: narrow width counts fit on a phone")
     if not post(
@@ -4265,8 +4273,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Wi-Fi limit frequencies missing or clipped")
-    (output / "wifi-limit-centers-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-limit-centers-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi limit frequencies and ties fit on a phone")
     if not post(
@@ -4297,8 +4305,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Operating channel limits missing or clipped on a phone")
-    (output / "wifi-survey-limits-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-survey-limits-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: operating channel limits and noise fit together on a phone")
     for fixture, selector, expected in (
@@ -4423,8 +4431,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
                 f"{fixture} frequency details missing, split or clipped on a phone"
             )
         capture = f"wifi{selector}" if fixture == "wifi-rules" else fixture
-        (output / f"{capture}-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        save_capture(
+            output / f"{capture}-phone.png", screenshot(root, session, 320, 1080)
         )
         print(f"PASS: {capture} frequency details opened by keyboard on a phone")
     if not post(
@@ -4452,8 +4460,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Bluetooth slot summary or link clipped on a phone")
-    (output / "bluetooth-slots-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-slots-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -4476,8 +4484,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Bluetooth slot link missed the scanner with capacity")
-    (output / "bluetooth-free-slots-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-free-slots-phone.png", screenshot(root, session, 320, 1080)
     )
     if not post(
         "/execute/async",
@@ -4511,8 +4519,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Mixed Bluetooth scanner links clipped or showed totals")
-    (output / "bluetooth-mixed-scanners-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-mixed-scanners-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     press_key(post, "\ue007")
     if not post(
@@ -4568,8 +4577,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Bluetooth group summary or link clipped on a phone")
-    (output / "bluetooth-groups-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-groups-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -4653,8 +4662,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Bluetooth TX shortcut missed the device power reading")
-    (output / "bluetooth-group-tx-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-group-tx-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth TX shortcut found the grouped reading on a phone")
     if not post(
@@ -4686,8 +4695,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Bluetooth chart missed a contributor change or clipped its readout"
         )
-    (output / "bluetooth-contributors-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-contributors-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     print("PASS: Bluetooth chart showed 17 contributors at the selected handoff")
     press_key(post, "\ue012")  # Left, before the handoff
@@ -4712,8 +4722,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Bluetooth chart lost the unmatched reports before a handoff"
         )
-    (output / "bluetooth-unmatched-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-unmatched-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth chart distinguished unmatched reports from scanner counts")
     if not post(
@@ -4744,8 +4754,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Incomplete Bluetooth groups missing or clipped")
-    (output / "bluetooth-partial-group-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "bluetooth-partial-group-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     print(
         "PASS: partial Bluetooth groups separated visible and available scanners on a phone"
@@ -4791,8 +4802,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Scanner 1 matched scanner 17 or the rotation notice clipped"
         )
-    (output / "scanner-search-wait-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-search-wait-phone.png", screenshot(root, session, 320, 1080)
     )
     if not post(
         "/execute/async",
@@ -4817,8 +4828,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Scanner search lost the query, focus or exact report after rotation"
         )
-    (output / "scanner-search-match-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-search-match-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: scanner search followed the exact number through a group change")
     if not post(
@@ -4876,8 +4887,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             f"Held scanner group failed during rotation: {review_checks}"
         )
-    (output / "scanner-review-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-review-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue00c")
     if not post(
@@ -4949,8 +4960,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Scanner comparison clipped or mixed up the two adapters")
-    (output / "scanner-comparison-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-comparison-phone.png", screenshot(root, session, 320, 1080)
     )
     print(
         "PASS: UART and USB scanner comparison kept zeros and missing measurements distinct"
@@ -4999,8 +5010,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Keyboard selection failed or the scanner pair overflowed")
-    (output / "scanner-pair-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-pair-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue00c")
     if not post(
@@ -5048,8 +5059,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Incomplete Bluetooth report attribution hid or clipped scanner diagnostics"
         )
-    (output / "scanner-unknown-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "scanner-unknown-phone.png", screenshot(root, session, 320, 1080)
     )
     print(
         "PASS: missing report attribution kept scanner activity and zero free slots visible"
@@ -5086,7 +5097,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Wi-Fi transmit queue groups or numbers overlap on a phone"
         )
-    (output / "wifi-queue-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-queue-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue007")
     if not post(
         "/execute/sync",
@@ -5111,8 +5122,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Extra transmit queue counters overlapped or did not open by keyboard"
         )
-    (output / "wifi-queue-expanded-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-queue-expanded-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: transmit queue backlog and interval counts fit on a narrow phone")
     result = post(
@@ -5137,8 +5148,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     if not result:
         raise AssertionError("Missing or clipped local interface shortcut")
-    (output / "wifi-radio-shortcut-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-radio-shortcut-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -5183,8 +5194,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     if not result:
         raise AssertionError("Missing or clipped interfaces on the selected radio")
-    (output / "wifi-radio-interfaces-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-radio-interfaces-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -5240,7 +5251,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-stale-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-stale-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue004")  # Source picker
     press_key(post, "\ue004")  # Named alternative
     press_key(post, "\ue007")  # Enter
@@ -5263,8 +5274,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     result = post("/execute/async", {"script": WIFI_REMOVAL, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-removal-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-removal-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue015")  # Arrow down to the remaining observer.
     if (
@@ -5293,8 +5304,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     result = post("/execute/async", {"script": WIFI_SIGNALS, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-signals-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "wifi-signals-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: mixed Wi-Fi signal scales at 320 CSS pixels and 125% root text")
     if not post(
@@ -5377,8 +5388,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         if result != "ok":
             raise AssertionError(f"Wi-Fi channel expanded={expanded}: {result}")
         if expanded:
-            (output / "wifi-channel-details-phone.png").write_bytes(
-                screenshot(root, session, 320, 1080)
+            save_capture(
+                output / "wifi-channel-details-phone.png",
+                screenshot(root, session, 320, 1080),
             )
     print("PASS: keyboard channel details at 320 CSS pixels")
     check_channel_search(post, output, root, session)
@@ -5386,19 +5398,20 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         result = post("/execute/async", {"script": WIFI_AIRTIME, "args": [scan]})
         if result != "ok":
             raise AssertionError(f"{name}: {result}")
-        (output / f"{name}-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+        save_capture(output / f"{name}-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: independent Wi-Fi RX and TX at 320 CSS pixels and 125% root text")
     print("PASS: noise and airtime shortcuts preserved distinct adapters and focus")
     result = post("/execute/async", {"script": WIFI_BUSY, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "wifi-busy-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "wifi-busy-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: Wi-Fi busy duration at 320 CSS pixels and 125% root text")
     result = post("/execute/async", {"script": DIAGNOSTICS, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "diagnostics-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "diagnostics-large-text-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     press_key(post, "\ue004")
     press_key(post, "\ue007")
@@ -5420,15 +5433,15 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Matter guide missed a reading, keyboard input or phone bounds"
         )
-    (output / "matter-guide-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "matter-guide-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     print("PASS: keyboard Matter guide at 320 CSS pixels")
     if post("/execute/sync", {"script": DIAGNOSTIC_TARGET, "args": []}) is not True:
         raise AssertionError("Diagnostic shortcut missed the first usable row")
-    (output / "matter-report-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "matter-report-phone.png", screenshot(root, session, 320, 1080)
     )
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
@@ -5436,13 +5449,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     result = post("/execute/async", {"script": EXTERNAL, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "external-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     if post("/execute/sync", {"script": EXTERNAL_TARGET, "args": []}) is not True:
         raise AssertionError("Telemetry shortcut or table headers failed")
-    (output / "external-table-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-table-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue004")  # Back to overview
     press_key(post, "\ue004")  # Reading guide
@@ -5466,8 +5479,8 @@ return help.open && root.activeElement === help.querySelector('summary') &&
         raise AssertionError(
             "Keyboard radio help lost the current metrics or overflowed"
         )
-    (output / "external-help-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-help-phone.png", screenshot(root, session, 320, 1080)
     )
     print(
         "PASS: external radio metrics, table headers and selection at 320 CSS pixels and 125% text"
@@ -5523,8 +5536,8 @@ return row.matches('tr[data-current-radio]') && row.cells[0].textContent === 'ga
         },
     ):
         raise AssertionError("Radio selection missed or clipped the chosen report")
-    (output / "external-selected-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-selected-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue00c")
     if not post(
@@ -5580,8 +5593,8 @@ return button.matches('button[data-radio-key]') && button.textContent === 'garde
         },
     ):
         raise AssertionError("Filtered radio source was clipped or unreachable")
-    (output / "external-filtered-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-filtered-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -5614,8 +5627,8 @@ return current.length === 1 && current[0].cells[0].textContent === 'garden-east'
         },
     ):
         raise AssertionError("Missing or clipped return to search results")
-    (output / "external-return-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "external-return-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -5649,15 +5662,17 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         )
         if result != "ok":
             raise AssertionError(result)
-        (output / f"{mode}-large-text-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        save_capture(
+            output / f"{mode}-large-text-phone.png",
+            screenshot(root, session, 320, 1080),
         )
         print(f"PASS: {mode} shortcut at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": THREAD_SETUP, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "thread-setup-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "thread-setup-large-text-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     if post("/execute/sync", {"script": SETUP_TARGET, "args": []}) is not True:
         raise AssertionError("Setup shortcut missed the Thread entry")
@@ -5683,8 +5698,8 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     result = post("/execute/async", {"script": ZIGBEE, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "zigbee-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "zigbee-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     post(
         "/execute/sync",
@@ -5711,22 +5726,22 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         },
     ):
         raise AssertionError("Zigbee guide clipped, mixed with Matter or unreachable")
-    (output / "zigbee-guide-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "zigbee-guide-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: ZHA diagnostics and keyboard guide at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": CONTROLLER_SETTINGS, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "controller-settings-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "controller-settings-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: cached Z-Wave controller settings without readings at 320 CSS pixels")
     result = post("/execute/async", {"script": CONTROLLER, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "controller-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "controller-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     if not post(
         "/execute/sync",
@@ -5754,19 +5769,19 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         raise AssertionError(
             "Z-Wave report missed focus, a controller group or phone bounds"
         )
-    (output / "controller-report-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "controller-report-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Z-Wave controller cache at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": SURVEY, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "survey-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "survey-phone.png", screenshot(root, session, 320, 1080))
     check_survey_picks(
         post,
         320,
-        lambda: (output / "survey-gap-phone.png").write_bytes(
-            screenshot(root, session, 320, 1080)
+        lambda: save_capture(
+            output / "survey-gap-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     press_key(post, "\ue011")
@@ -5803,8 +5818,8 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         },
     ):
         raise AssertionError("Selected survey range retained global readings")
-    (output / "survey-range-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "survey-range-phone.png", screenshot(root, session, 320, 1080)
     )
     result = post(
         "/execute/async",
@@ -5835,8 +5850,8 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     )
     if result != "ok":
         raise AssertionError(result)
-    (output / "survey-stale-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "survey-stale-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -5956,8 +5971,9 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         ):
             raise AssertionError("Keyboard inspection lost the selected survey segment")
         if isolated:
-            (output / "survey-isolated-phone.png").write_bytes(
-                screenshot(root, session, 320, 1080)
+            save_capture(
+                output / "survey-isolated-phone.png",
+                screenshot(root, session, 320, 1080),
             )
         if step < 2:
             press_key(post, "\ue007")
@@ -5999,7 +6015,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
     )
     if result != "ok":
         raise AssertionError(result)
-    (output / "live-stale-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "live-stale-phone.png", screenshot(root, session, 320, 1080))
     press_key(post, "\ue007")
     if not post(
         "/execute/async",
@@ -6056,7 +6072,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         },
     ):
         raise AssertionError("Waterfall keyboard selection missed the oldest report")
-    (output / "waterfall-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "waterfall-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: waterfall keyboard reading at 320 CSS pixels and 125% text")
     post(
         "/execute/sync",
@@ -6149,7 +6165,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         },
     ):
         raise AssertionError("Learning explanation, progress or current trace missing")
-    (output / "baseline-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "baseline-phone.png", screenshot(root, session, 320, 1080))
     if not post(
         "/execute/async",
         {
@@ -6182,8 +6198,8 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
     ):
         raise AssertionError("Mixed receiver coverage missing or clipped")
     press_key(post, "\ue004")
-    (output / "receiver-coverage-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "receiver-coverage-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")
     if not post(
@@ -6236,8 +6252,8 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         raise AssertionError(
             "Missing receiver unavailable or another source substituted"
         )
-    (output / "missing-receiver-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "missing-receiver-phone.png", screenshot(root, session, 320, 1080)
     )
     post(
         "/execute/sync",
@@ -6335,11 +6351,11 @@ requestAnimationFrame(() => {
         },
     ):
         raise AssertionError("Case-sensitive receiver selection was lost")
-    (output / "receiver-id-phone.png").write_bytes(screenshot(root, session, 320, 1080))
+    save_capture(output / "receiver-id-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: case-only spelling difference preserves the selected ID and fault")
     check_event_list(post, 320, "125%")
-    (output / "events-large-text-phone.png").write_bytes(
-        screenshot(root, session, 320, 1080)
+    save_capture(
+        output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
 
     post(
@@ -6379,8 +6395,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     )
     if not result:
         raise AssertionError("Missing or clipped receiver guidance on Events")
-    (output / "events-empty-phone.png").write_bytes(
-        screenshot(root, session, width, height)
+    save_capture(
+        output / "events-empty-phone.png", screenshot(root, session, width, height)
     )
     press_key(post, "\ue007")
     if not post(
@@ -6395,11 +6411,11 @@ return root.activeElement === root.querySelector('#tab-sources') && !root.queryS
     ):
         raise AssertionError("Events shortcut did not focus Radio sources")
     check_event_list(post, width, "100%")
-    (output / "events-phone.png").write_bytes(screenshot(root, session, width, height))
+    save_capture(output / "events-phone.png", screenshot(root, session, width, height))
     result = post("/execute/async", {"script": REVIEW, "args": []})
     if result != "ok":
         raise AssertionError(result)
-    (output / "review-phone.png").write_bytes(screenshot(root, session, width, height))
+    save_capture(output / "review-phone.png", screenshot(root, session, width, height))
     print("PASS: prepared evidence and late telemetry on phone")
     press_key(post, "\ue004")  # Tab from Save JSON to the saved spectrum.
     press_key(post, "\ue010")  # End
@@ -6419,8 +6435,8 @@ return root.activeElement === root.querySelector('#tab-sources') && !root.queryS
     ):
         raise AssertionError("Keyboard selection missed the last event bin")
     check_event_pick(post, width)
-    (output / "review-selected-phone.png").write_bytes(
-        screenshot(root, session, width, height)
+    save_capture(
+        output / "review-selected-phone.png", screenshot(root, session, width, height)
     )
     press_key(post, "\ue004")
     press_key(post, "\ue007")  # Event frequency

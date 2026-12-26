@@ -607,7 +607,10 @@ browser. Use approved hosted synthetic rendering for layout proof.
 4. Keep `tests/sidebar_preview.html` synthetic. In `tests/sidebar_browser.py`
    use the existing mask/restore priming cycle, then the two measured
    cycles, layout bounds and negative controls. Check the actual downloaded
-   PNGs. Never relax thresholds to conceal a timing issue.
+   PNGs. Each capture uses exclusive creation so a duplicate filename
+   fails the run. Check `wifi-link-airtime-phone.png` for one connection
+   and `wifi-airtime-phone.png` for channel activity. Never relax thresholds
+   to conceal a timing issue.
 
 **Accept:** no work after disconnect, no growth beyond caps, no evicted
 state returning, no private label in public evidence, no clipped controls
