@@ -205,6 +205,35 @@ class StationAdmission(unittest.TestCase):
         self.assertEqual(row["airtime"]["tx_delta_us"], 5)
         self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_beacon_extension_validates_event_width_and_shared_window(self):
+        feed = RemoteWifiFeed()
+        frame = report({"id": "radio-2", "state": "no_metrics"})
+        frame["station_receive"] = {
+            "radio-2": {"frames": 5, "frames_delta": 2, "window_s": 20}
+        }
+        counts = {
+            "received": 2**40,
+            "loss_events": 1,
+            "loss_events_delta": 0,
+            "window_s": 20,
+        }
+        for change in (
+            {"received": 2**53},
+            {"loss_events": 2**32},
+            {"loss_events_delta": 2},
+            {"window_s": 18},
+            {"received_delta": False},
+            {"missed": 1},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                feed.accept(
+                    {**frame, "station_beacons": {"radio-2": {**counts, **change}}}, 100
+                )
+        feed.accept({**frame, "station_beacons": {"radio-2": counts}}, 100)
+        [row] = feed.summary(100)[0]["station"]["links"]
+        self.assertEqual(row["beacons"], counts)
+        self.assertEqual(row["receive"]["frames_delta"], 2)
+
     def test_deadlines_include_transit_time_and_bound_future_skew(self):
         for measured, budget in [(61, 1), (100, 40), (105, 40)]:
             feed = RemoteWifiFeed()
@@ -472,13 +501,19 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             ack_avg_dbm=-60,
         )
         first = replace(
-            first, rx_duration_us=2**40, tx_duration_us=20, rx_mpdus=10, fcs_errors=0
+            first,
+            rx_duration_us=2**40,
+            tx_duration_us=20,
+            rx_mpdus=10,
+            fcs_errors=0,
+            beacon_loss_count=0,
         )
         second = replace(
             first,
             tx_retries=17,
             rx_duration_us=2**40 + 2000,
             rx_mpdus=90,
+            beacon_loss_count=1,
             rx_dropped_misc=5,
         )
         args = Namespace(source="relay", once=False, interval=20, station_links=True)
@@ -509,6 +544,11 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("station", frames[1])
         self.assertNotIn("station_airtime", frames[1])
         self.assertNotIn("station_receive", frames[1])
+        self.assertNotIn("station_beacons", frames[1])
+        self.assertNotIn("beacons", frames[2]["station"]["links"][0])
+        self.assertEqual(
+            frames[2]["station_beacons"]["radio-2"]["loss_events_delta"], 1
+        )
         self.assertNotIn("receive", frames[2]["station"]["links"][0])
         self.assertEqual(
             frames[0]["station_receive"]["radio-2"],

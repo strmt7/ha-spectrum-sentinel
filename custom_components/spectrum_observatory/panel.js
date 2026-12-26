@@ -1173,7 +1173,7 @@
       table { width: 100%; border-collapse: collapse; font-size: .87rem; text-align: start; }
       th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: start; }
       th { font-weight: 660; background: var(--panel); position: sticky; inset-block-start: 0; z-index: 1; }
-      tr:last-child td { border-bottom: 0; }
+      tr:last-child > td { border-bottom: 0; }
       tr:focus-within { background: var(--wash); }
       td:first-child { overflow-wrap: anywhere; }
       #wifi-table { container: channels / inline-size; font-variant-numeric: tabular-nums; }
@@ -1497,9 +1497,10 @@
       .link-receive caption { text-align: start; font-weight: 650; padding-bottom: .35rem; }
       .link-receive :is(th,td) { position: static; padding: .3rem .1rem; text-align: end; overflow-wrap: anywhere; }
       .link-receive th:first-child { width: 37%; text-align: start; }
-      .link-receive th { font-weight: 500; color: var(--muted); }
+      .link-receive th { font-weight: 500; color: var(--muted); text-wrap: balance; }
+      .link-receive th span { display: inline-block; max-width: 100%; }
       .link-receive tr:last-child th[scope="row"] { border-bottom: 0; }
-      .link-receive-wide dd { font-variant-numeric: tabular-nums; }
+      .link-receive-wide dl { margin-top: .35rem; }
       #wifi-link-rows :is(.link-airtime,.link-receive,.link-receive-wide):not(:first-child) {
         margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line);
       }
@@ -3068,6 +3069,10 @@
     ['FCS errors', 'fcs_errors', 'fcs_errors_delta', 0xffffffff],
     ['Drops', 'drops', 'drops_delta', Number.MAX_SAFE_INTEGER],
   ];
+  const beaconFields = [
+    ['Received', 'received', 'received_delta', Number.MAX_SAFE_INTEGER],
+    ['Loss events', 'loss_events', 'loss_events_delta', 0xffffffff],
+  ];
   const airtimeFields = [
     ['Received', 'rx_us', 'rx_delta_us', Number.MAX_SAFE_INTEGER],
     ['Sent', 'tx_us', 'tx_delta_us', Number.MAX_SAFE_INTEGER],
@@ -3093,7 +3098,18 @@
       if (data.interval_reason !== undefined || !Number.isFinite(data.window_s) ||
           data.window_s <= 0 || data.window_s >= 40) return;
     } else if (data.window_s !== undefined || !reason) return;
-    return { values, reason, compared, window: data.window_s };
+    return { values, reason, compared, window: data.window_s, interrupted: interrupted.includes(data.interval_reason) };
+  }
+
+  function linkGroups(row, reasons) {
+    const airtime = linkCounters(row, row.airtime, airtimeFields, reasons);
+    const receive = linkCounters(row, row.receive, receiveFields, reasons);
+    const beacons = linkCounters(row, row.beacons, beaconFields, reasons);
+    const groups = [airtime, receive, beacons].filter(Boolean);
+    const windows = new Set(groups.filter(group => group.compared).map(group => group.window));
+    // With no transmit interval, the optional groups must still agree.
+    if (windows.size > 1 || (windows.size && groups.some(group => group.interrupted))) return {};
+    return { airtime, receive, beacons };
   }
 
   function linkAirtime(fmt, counters) {
@@ -3111,27 +3127,37 @@
     return list;
   }
 
-  function receiveTable(fmt, counters) {
+  function linkCountTable(fmt, counters, title) {
     const span = counters.compared ? fmt.duration(counters.window) : '';
-    const period = (span === fmt.duration(40) ? 'Under ' : 'Last ') + span;
+    const prefix = span === fmt.duration(40) ? 'Under ' : 'Last ';
+    const period = prefix + span;
     // Large driver totals need the full cell width on a phone.
     if (counters.values.some(item => fmt.num(item.total).length > 6)) {
-      const { list, field } = measurementList('link-counts link-receive-wide');
+      const group = element('div', '');
+      group.className = 'link-receive-wide';
+      const { list, field } = measurementList('link-counts');
+      group.append(element('strong', title), list);
       for (const { label, total, delta } of counters.values) {
         const value = element('span', 'Total ' + fmt.num(total));
-        if (delta !== undefined) value.prepend(period + ' · ' + fmt.num(delta), element('br', ''));
+        if (counters.compared) {
+          value.prepend(delta === undefined ? 'No comparison' : period + ' · ' + fmt.num(delta), element('br', ''));
+        }
         field(label, value);
       }
-      return list;
+      return group;
     }
     const table = element('table', '');
     table.className = 'link-receive';
-    table.createCaption().textContent = 'Receive counts';
+    table.createCaption().textContent = title;
     const header = table.createTHead().insertRow();
-    const titles = counters.compared ? ['Reading', period] : ['Reading'];
-    for (const title of [...titles, 'Total']) {
-      header.append(Object.assign(element('th', title), { scope: 'col' }));
+    const column = title => Object.assign(element('th', title), { scope: 'col' });
+    header.append(column('Reading'));
+    if (counters.compared) {
+      const interval = column(prefix);
+      interval.append(element('span', span));
+      header.append(interval);
     }
+    header.append(column('Total'));
     const body = table.createTBody();
     for (const { label, total, delta } of counters.values) {
       const line = body.insertRow();
@@ -6968,10 +6994,9 @@
         ['changed', 'The connection or channel changed between checks.'],
         ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
       ]);
-      const durations = rows.map(row => linkCounters(row, row.airtime, airtimeFields, intervalReasons));
-      const received = rows.map(row => linkCounters(row, row.receive, receiveFields, intervalReasons));
-      const hasAirtime = durations.some(Boolean);
-      const extended = hasAirtime || received.some(Boolean);
+      const groups = rows.map(row => linkGroups(row, intervalReasons));
+      const hasAirtime = groups.some(group => group.airtime);
+      const extended = hasAirtime || groups.some(group => group.receive || group.beacons);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
         (extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
@@ -7009,9 +7034,8 @@
           signal.append(list);
         }
         const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
-        const airtime = durations[index];
-        const receive = received[index];
-        const counters = element('td', totals || airtime || receive ? '' : 'Not reported');
+        const { airtime, receive, beacons } = groups[index];
+        const counters = element('td', totals || airtime || receive || beacons ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
           const change = transmitInterval(this.#fmt, row);
@@ -7024,16 +7048,18 @@
           field('Driver totals', totals);
           counters.append(list);
         }
-        if (receive) {
-          receive.values.forEach(item => fields.add(item.key));
-          counters.append(receiveTable(this.#fmt, receive));
+        for (const [group, title] of [[receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
+          if (!group) continue;
+          group.values.forEach(item => fields.add(item.key));
+          counters.append(linkCountTable(this.#fmt, group, title));
         }
         if (airtime) {
           if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
           counters.append(linkAirtime(this.#fmt, airtime));
         }
-        if (receive?.compared || airtime?.compared) fields.add('change');
-        const reasons = new Set([totals && intervalReasons.get(row.interval_reason), receive?.reason, airtime?.reason]);
+        const optional = [receive, beacons, airtime];
+        if (optional.some(group => group?.compared)) fields.add('change');
+        const reasons = new Set([totals && intervalReasons.get(row.interval_reason), ...optional.map(group => group?.reason)]);
         for (const reason of reasons) {
           if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
         }
@@ -7048,6 +7074,8 @@
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
+      if (fields.has('received')) field('Beacons received', 'Your access point sends regular announcements. Power saving can filter some of them before the driver counts them.');
+      if (fields.has('loss_events')) field('Beacon loss events', 'The adapter stopped hearing announcements from the access point. One event can cover several missed beacons. The connection may have stayed up.');
       if (fields.has('frames')) field('Frames', 'Wi-Fi frames received from your access point. One transfer can use many frames.');
       if (fields.has('fcs_errors')) field('FCS errors', 'Frames that failed an integrity check. If the sender’s address was damaged, the adapter may have missed the error.');
       if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');

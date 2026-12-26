@@ -10865,6 +10865,41 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   assert.equal(cells()[2].textContent, 'Not reported');
 });
 
+test('Wi-Fi beacon loss events stay distinct from missed beacons and packet counts', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1',state:'reported',beacons:{
+    received:70,received_delta:30,loss_events:2,loss_events_delta:0,window_s:20}};
+  const report = {state:'checked',checked_at:empty.at,links:[local]};
+  const {root,requests} = mount(t, () => ({...empty,wifi_link:report}), {}, false, 'sources');
+  await tick();
+  const links = root.getElementById('wifi-link-rows');
+  const help = root.getElementById('wifi-link-help');
+  const captions = () => [...links.querySelectorAll('caption')].map(node => node.textContent);
+  assert.deepEqual(captions(),['Wi-Fi beacons']);
+  assert.deepEqual([...links.querySelectorAll('td td')].map(cell => cell.textContent),['30','70','0','2']);
+  assert.match(help.textContent,/Power saving.*One event can cover several missed beacons/);
+  assert.doesNotMatch(links.textContent,/%|dBm|missed|Frames/);
+  assert.equal(requests.length,1);
+  local.receive = {frames:80,frames_delta:5,window_s:20};
+  await timers.advance(1);
+  assert.deepEqual(captions(),['Receive counts','Wi-Fi beacons']);
+  local.beacons.window_s = 18;
+  await timers.advance(1);
+  assert.deepEqual(captions(),[]);
+  local.beacons = {received:1,interval_reason:'changed'};
+  await timers.advance(1);
+  assert.deepEqual(captions(),[]);
+  local.beacons = {loss_events:1,interval_reason:'reset'};
+  await timers.advance(1);
+  assert.deepEqual(captions(),['Receive counts','Wi-Fi beacons']);
+  assert.match(links.textContent,/Loss events.*restarted/);
+  assert.doesNotMatch(help.textContent,/Power saving/);
+  local.beacons = {loss_events:2**32,interval_reason:'reset'};
+  await timers.advance(1);
+  assert.deepEqual(captions(),['Receive counts']);
+  assert.doesNotMatch(help.textContent,/Beacon loss events/);
+});
+
 test('Wi-Fi receive counters distinguish missing intervals, zeroes and independent resets', async t => {
   const timers = controlTimers(t);
   const local = {id:'radio-1',state:'reported',receive:{frames:300,frames_delta:10,
@@ -10901,10 +10936,12 @@ test('Wi-Fi receive counters distinguish missing intervals, zeroes and independe
   local.airtime = {rx_us:30,rx_delta_us:10,window_s:20};
   await timers.advance(1);
   assert.ok(table() && root.querySelector('.link-airtime'));
-  local.receive = {drops:2**40,drops_delta:0,window_s:20};
+  local.receive = {frames:34,drops:2**40,drops_delta:0,window_s:20};
   await timers.advance(1);
   assert.equal(table(),null);
   const wide = root.querySelector('.link-receive-wide');
+  assert.equal(wide.querySelector('strong').textContent,'Receive counts');
+  assert.match(wide.textContent,/Frames No comparison.*Total 34/);
   assert.match(wide.textContent,/Drops Last 20 s · 0/);
   assert.ok(wide.textContent.replace(/\D/g,'').endsWith(String(2**40)));
   report.state='stale';

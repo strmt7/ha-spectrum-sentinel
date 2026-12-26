@@ -27,7 +27,11 @@ RECEIVE = (
     CounterField("fcs_errors", "fcs_errors", "fcs_errors_delta", 0xFFFFFFFF),
     CounterField("rx_dropped_misc", "drops", "drops_delta", nl80211.MAX_SAFE_COUNTER),
 )
-STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE}
+BEACONS = (
+    CounterField("rx_beacon", "received", "received_delta", nl80211.MAX_SAFE_COUNTER),
+    CounterField("beacon_loss_count", "loss_events", "loss_events_delta", 0xFFFFFFFF),
+)
+STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE, "beacons": BEACONS}
 
 
 def _changes(current, previous, elapsed, fields):

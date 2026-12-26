@@ -239,6 +239,37 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(airtime(FIRST, old, 20))
 
+    def test_beacon_events_stop_at_roam_and_do_not_reset_frame_counts(self):
+        first = replace(FIRST, rx_beacon=10, beacon_loss_count=2, rx_mpdus=40)
+        current = replace(first, rx_beacon=14, rx_mpdus=42)
+
+        def beacons(**changes):
+            return wifi_link._counter_group(
+                replace(current, **changes), first, 20, wifi_link.BEACONS
+            )
+
+        self.assertEqual(
+            beacons(),
+            {
+                "received": 14,
+                "received_delta": 4,
+                "loss_events": 2,
+                "loss_events_delta": 0,
+                "window_s": 20,
+            },
+        )
+        self.assertEqual(beacons(association=b"other")["interval_reason"], "changed")
+        self.assertEqual(beacons(rx_beacon=1)["interval_reason"], "reset")
+        self.assertEqual(beacons(beacon_loss_count=0)["interval_reason"], "reset")
+        self.assertEqual(
+            beacons(rx_beacon=None, beacon_loss_count=3),
+            {"loss_events": 3, "loss_events_delta": 1, "window_s": 20},
+        )
+        counts = wifi_link._counter_group(
+            replace(current, rx_beacon=1), first, 20, wifi_link.RECEIVE
+        )
+        self.assertEqual(counts["frames_delta"], 2)
+
     def test_receive_counts_keep_zeroes_and_never_cross_resets_or_roams(self):
         first = replace(FIRST, rx_mpdus=100, fcs_errors=3, rx_dropped_misc=2**40)
         current = replace(first, rx_mpdus=145, rx_dropped_misc=2**40 + 2, tx_retries=0)

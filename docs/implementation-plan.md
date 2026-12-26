@@ -853,6 +853,20 @@ and [aligned numbers](https://design-system.service.gov.uk/components/table/).
 Large totals use full-width rows. No loss percentage is inferred.
 Four relay replays against `5ff0ef7` preserved retry and airtime readings
 when present. A receive-only link stayed at `no_metrics` on that receiver.
+At [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
+Chrome checks that the interval and unit share a line and row dividers
+reach the totals. Large counts keep the same heading and name missing
+comparisons explicitly.
+
+**[Wi-Fi beacons](local-wifi-links.md#wi-fi-beacons).** Linux
+[tracks received beacons](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/mac80211/sta_info.c#L3102-L3117)
+and [counts loss events separately](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/mac80211/mlme.c#L5202-L5206).
+Reuse the station read and the existing 20 s schedule. Keep the two units
+visible in separate rows. Tests cover sparse replies, counter resets,
+roaming and contradictory windows without transmit data. The isolated
+Core fixture checks local and relay readings. Four replays against
+`1e1997a` kept older retry and airtime fields intact when present.
+Hosted Chrome checks both tables on a 320 px screen.
 
 **18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
 uses optional receive and transmit counters from the existing Linux survey.

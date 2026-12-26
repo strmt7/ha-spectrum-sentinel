@@ -541,6 +541,28 @@ class StationTests(unittest.TestCase):
         self.assertEqual(link.state, "unavailable")
         self.assertIsNone(link.fcs_errors)
 
+    def test_beacon_events_and_received_announcements_are_independent(self):
+        for fields, expected in (
+            (n(18, 0), (0, None)),
+            (n(29, 2**40, "Q"), (None, 2**40)),
+            (n(18, 2**32 - 1) + n(29, 0, "Q"), (2**32 - 1, 0)),
+            (n(18, 1, "Q") + n(29, 4, "Q"), (None, 4)),
+            (n(18, 4) + n(29, 4), (4, None)),
+            (n(18, 1) * 2 + n(29, 2**53, "Q"), (None, None)),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [station(fields=fields)]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual((link.beacon_loss_count, link.rx_beacon), expected)
+                self.assertEqual(len(kernel.calls), 5)
+                self.assertEqual(
+                    link.state,
+                    "reported"
+                    if any(v is not None for v in expected)
+                    else "no_metrics",
+                )
+
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()
         kernel.reply = [station(fields=n(42, 123_456, "Q"))]

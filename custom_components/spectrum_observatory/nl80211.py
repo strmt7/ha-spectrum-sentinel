@@ -106,6 +106,7 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     42,
 )
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
+STA_BEACON_LOSS, STA_BEACON_RX = 18, 29
 STA_RX_DURATION, STA_TX_DURATION = 32, 39
 STA_RX_DROP_MISC, STA_RX_MPDUS, STA_FCS_ERROR_COUNT = 28, 36, 37
 MAX_SAFE_COUNTER = (1 << 53) - 1  # Preserve exact counter values in JSON clients.
@@ -317,6 +318,8 @@ class StationLink:
     rx_mpdus: int | None = None
     fcs_errors: int | None = None
     rx_dropped_misc: int | None = None
+    rx_beacon: int | None = None
+    beacon_loss_count: int | None = None
 
 
 def _align4(length):
@@ -1677,6 +1680,8 @@ def _chain_levels(payload):
 _OPTIONAL_STATION_COUNTERS = {
     STA_RX_DURATION: ("rx_duration_us", _U64),
     STA_TX_DURATION: ("tx_duration_us", _U64),
+    STA_BEACON_RX: ("rx_beacon", _U64),
+    STA_BEACON_LOSS: ("beacon_loss_count", _U32),
     STA_RX_DROP_MISC: ("rx_dropped_misc", _U64),
     STA_RX_MPDUS: ("rx_mpdus", _U32),
     STA_FCS_ERROR_COUNT: ("fcs_errors", _U32),

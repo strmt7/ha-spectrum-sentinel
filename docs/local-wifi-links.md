@@ -114,6 +114,32 @@ airtime changes. The optional relay map `station_receive` uses the same
 station aliases and expiry as `station_airtime`. Both extensions and retry
 counts must agree on the elapsed time whenever they include changes.
 
+## Wi-Fi beacons
+
+An access point sends regular announcements called beacons. **Received**
+shows how many this adapter counted. With power saving on, the radio can
+[filter announcements](https://docs.kernel.org/driver-api/80211/mac80211-advanced.html#c.ieee80211_beacon_loss)
+before the driver sees them.
+
+**Loss events** counts times the adapter stopped hearing those announcements.
+One event can cover several missed beacons. If you see 196 received and
+one loss event, you can’t tell how many beacons went missing or whether
+the connection dropped. A driver may report either counter on its own.
+
+Linux [station information](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+defines these separately. The existing station reply carries
+[loss events](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6784)
+as attribute 18 (u32) and [received beacons](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6819)
+as attribute 29 (u64). The integration keeps exact JSON integers through
+2⁵³ − 1. It reads only the station totals and never adds per-link copies.
+
+The relay’s optional `station_beacons` map uses the same aliases, interval
+and expiry checks as `station_receive`. Each alias can supply `received`
+and `loss_events` with their respective `received_delta` and
+`loss_events_delta` or a reason comparisons are unavailable. A drop in
+either counter starts a new baseline for beacons alone. Core puts the
+validated readings under `beacons` on the matching station row.
+
 ## Station airtime
 
 Under **Wi-Fi links**, **Airtime over 20 s** describes traffic between

@@ -3301,17 +3301,26 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         root.querySelector('#measure-signal button').click();
         requestAnimationFrame(() => {
           const region = root.getElementById('wifi-link-table');
-          const table = region.querySelector('[data-link-signal] .link-receive');
-          if (!table) return done(false);
+          const [table, beacons] = region.querySelectorAll('[data-link-signal] .link-receive');
+          if (!table || !beacons || beacons.caption.textContent !== 'Wi-Fi beacons') return done(false);
           table.scrollIntoView({block:'center', behavior:'instant'});
           const bounds = region.getBoundingClientRect();
           const box = table.getBoundingClientRect();
-          const readings = [...table.rows].map(row => [...row.cells].map(cell => cell.textContent).join('|'));
-          done(root.activeElement === region && readings.join('/') ===
+          const readings = grid => [...grid.rows].map(row => [...row.cells].map(cell => cell.textContent).join('|')).join('/');
+          const period = document.createRange();
+          period.selectNodeContents(table.tHead.rows[0].cells[1].querySelector('span'));
+          const rows = [...table.tBodies[0].rows];
+          const ruled = rows.every((row, i) => [...row.cells].every(cell =>
+            (parseFloat(getComputedStyle(cell).borderBottomWidth) > 0) === (i < rows.length - 1)));
+          done(root.activeElement === region &&
+            readings(beacons) === 'Reading|Last 20 s|Total/Received|196|487/Loss events|1|3' &&
+            readings(table) ===
             'Reading|Last 20 s|Total/Frames|52|820/FCS errors|0|2/Drops|—|1' &&
+            period.getClientRects().length === 1 && ruled &&
             box.top >= Math.max(40, bounds.top) && box.bottom <= Math.min(innerHeight, bounds.bottom) &&
             region.scrollWidth <= region.clientWidth + 1 &&
-            [...table.querySelectorAll('th,td')].every(cell => cell.offsetWidth > 15 && cell.scrollWidth <= cell.clientWidth + 1));
+            [...region.querySelectorAll('.link-receive :is(th,td)')].every(cell =>
+              cell.offsetWidth > 15 && cell.scrollWidth <= cell.clientWidth + 1));
         });
       });
     """,
@@ -3319,7 +3328,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError(
-            "Wi-Fi receive counts lost an interval or clipped a phone table cell"
+            "Wi-Fi receive counts lost a reading, split a unit or broke phone table alignment"
         )
     save_capture(
         output / "wifi-receive-phone.png", screenshot(root, session, 320, 1080)
