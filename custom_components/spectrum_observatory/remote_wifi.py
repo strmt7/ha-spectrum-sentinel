@@ -590,6 +590,11 @@ def _attach_station_extensions(station, data):
                 if type(raw) is not int or not 0 <= raw <= 0xFFFFFFFF:
                     raise ValueError("Invalid station connection duration")
                 row[name] = raw
+            elif name in ("beacon_interval_tu", "dtim_period"):
+                maximum = 0xFFFF if name == "beacon_interval_tu" else 0xFF
+                if type(raw) is not int or not 1 <= raw <= maximum:
+                    raise ValueError("Invalid station beacon schedule")
+                row[name] = raw
             elif name == "expected_kbps":
                 if type(raw) is not int or not 1 <= raw <= 0xFFFFFFFF:
                     raise ValueError("Invalid station throughput estimate")

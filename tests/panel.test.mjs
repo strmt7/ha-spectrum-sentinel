@@ -11150,7 +11150,7 @@ test('Wi-Fi link comparison aligns radio formats with or without bitrate, preser
 test('Hold Link A compares disjoint groups without polling or treating the held check as live', async t => {
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i, state:'reported', link_revision:100+i, signal_dbm:-50-i,
-    tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60,
+    tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60, beacon_interval_tu:i*100, dtim_period:i,
     rates:{rx:{rate_100kbps:i*100,mode:'he',mcs:2}}, modulation:{rx:{ru_tones:[106]}}});
   const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
   const data = {...empty,wifi_link:report};
@@ -11175,10 +11175,14 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   report.links[0].signal_dbm = -100;
   report.links[0].modulation.rx.ru_tones[0] = 26;
   report.links[0].connected_s = 1200;
+  report.links[0].beacon_interval_tu = 500;
+  report.links[0].dtim_period = 6;
   report.checked_at += 20;
   await timers.advance(1);
   assert.equal(pair('Last packet'),'-51 dBm-52 dBm');
   assert.equal(pair('Connected for'),'1 min2 min');
+  assert.equal(pair('Beacon interval'),'102.4 ms204.8 ms');
+  assert.equal(pair('DTIM period'),'Every beaconEvery 2 beacons');
   assert.equal(get('wifi-pair-a-time').textContent,captured);
   a.value = '/radio-3/103';
   a.dispatchEvent(new dom.window.Event('change'));
@@ -11947,6 +11951,51 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.ok(preview.hidden && !preview.textContent);
   assert.doesNotMatch(get('wifi-link-rows').textContent,/studio/);
   assert.equal(get('signal-status').textContent,'Administrator access required');
+});
+
+test('Wi-Fi beacon schedules stand alone and never imply reception or a wake schedule', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',beacon_interval_tu:100,dtim_period:3};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const text = id => get(id).textContent;
+  await tick();
+  assert.match(text('link-preview'),/At last checkBeacon interval 102\.4 ms DTIM period Every 3 beacons/);
+  assert.match(text('signal-detail'),/beacon schedule.*wake up/);
+  assert.doesNotMatch(text('link-preview'),/Idle|Driver totals|received|loss|dBm/i);
+  assert.match(text('wifi-link-help'),/time unit.*1\.024 ms.*multicast/);
+  const count = requests.length;
+  get('go-sources').click();
+  assert.equal(requests.length,count);
+  assert.match(text('wifi-link-rows'),/102\.4 ms \(100 TU\).*Every 3 beacons/);
+  for (const bad of [false,null,1.9,-1,0,'20',65536]) {
+    local.beacon_interval_tu = bad;
+    await timers.advance(1);
+    assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Beacon interval/);
+    assert.match(text('wifi-link-rows'),/Every 3 beacons/);
+    local.beacon_interval_tu = 1;
+    local.dtim_period = bad === 65536 ? 256 : bad;
+    await timers.advance(1);
+    assert.match(text('wifi-link-rows'),/1\.024 ms \(1 TU\)/);
+    assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/DTIM period/);
+    local.dtim_period = 3;
+  }
+  local.beacon_interval_tu = 65535;
+  local.dtim_period = 255;
+  const station = {state:'checked',links:[{id:'radio-2',state:'reported',dtim_period:1}]};
+  const source = {id:'loft',state:'no_interface',measured_at:empty.at-5,interfaces:[],station};
+  data.wifi_sources = [source];
+  await timers.advance(1);
+  get('wifi-pair-toggle').click();
+  assert.match(text('wifi-pair-result'),/Beacon interval67,107\.84 ms—DTIM periodEvery 255 beaconsEvery beacon/);
+  assert.doesNotMatch(text('wifi-pair-result'),/Changes between checks/);
+  source.state = 'stale';
+  local.state = 'no_association';
+  await timers.advance(1);
+  assert.equal(text('wifi-pair-result'),'');
+  assert.ok(get('link-preview').hidden);
+  assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Beacon interval|DTIM period/);
 });
 
 test('Wi-Fi connection time stays at the check and separate from idle time, totals and stale links', async t => {

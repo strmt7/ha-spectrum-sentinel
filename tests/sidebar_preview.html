@@ -367,14 +367,14 @@
     }
     if (mode === 'link-compare') {
       data.wifi_link.links = [
-        {id:'radio-3', state:'reported', signal_dbm:-51, signal_avg_dbm:-55, expected_kbps:52123, connected_s:93784,
+        {id:'radio-3', state:'reported', signal_dbm:-51, signal_avg_dbm:-55, expected_kbps:52123, connected_s:93784, beacon_interval_tu:100, dtim_period:3,
           tx_retries:30, retry_delta:0, window_s:20,
           traffic:{rx_bytes:8000000, rx_delta_bytes:1250000, window_s:20},
           airtime:{rx_us:1526000, rx_delta_us:12500, window_s:20}},
         {id:'radio-5', state:'reported', signal_dbm:-73},
       ];
       data.wifi_sources[0].station.links = [{
-        id:'radio-3', state:'reported', signal_dbm:-65, expected_kbps:47800, connected_s:65,
+        id:'radio-3', state:'reported', signal_dbm:-65, expected_kbps:47800, connected_s:65, beacon_interval_tu:200, dtim_period:1,
         tx_retries:107, retry_delta:1, window_s:30,
         traffic:{rx_bytes:5100000, rx_delta_bytes:738000, window_s:30},
         airtime:{rx_us:2540000, rx_delta_us:31500, window_s:30},

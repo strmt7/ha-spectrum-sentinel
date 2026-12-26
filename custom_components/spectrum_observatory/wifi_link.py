@@ -59,6 +59,8 @@ STATION_EXTENSIONS = (
     "link_revision",
     "expected_kbps",
     "connected_s",
+    "beacon_interval_tu",
+    "dtim_period",
 )
 
 
@@ -135,6 +137,8 @@ def _station_details(link: nl80211.StationLink) -> dict:
     fields = {
         "inactive_ms": link.inactive_ms,
         "connected_s": link.connected_s,
+        "beacon_interval_tu": link.beacon_interval_tu,
+        "dtim_period": link.dtim_period,
         "expected_kbps": link.expected_kbps,
         "beacon_avg_dbm": link.beacon_avg_dbm,
         "ack_dbm": link.ack_dbm,

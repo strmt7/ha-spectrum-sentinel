@@ -365,7 +365,21 @@ counts must agree on the elapsed time whenever they include changes.
 
 ## Wi-Fi beacons
 
-An access point sends regular announcements called beacons. **Received**
+An access point sends regular announcements called beacons. Open
+**Radio sources** and find your Wi-Fi link. If the driver reports its
+[beacon schedule](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/ieee80211/power-savings.html),
+you can compare two settings across links.
+
+- **Beacon interval** is the scheduled time between announcements.
+  A reading of 100 Wi-Fi time units (TU) means 102.4 ms.
+- **DTIM period** tells you how often a beacon can announce buffered
+  broadcasts and multicast traffic. With a period of 3, that happens
+  every third beacon. Devices can follow their own wake schedules.
+
+Either reading can appear on its own. Neither tells you how many
+beacons arrived, when a device woke up or how much power it used.
+
+**Received**
 shows how many this adapter counted. With power saving on, the radio can
 [filter announcements](https://docs.kernel.org/driver-api/80211/mac80211-advanced.html#c.ieee80211_beacon_loss)
 before the driver sees them.
@@ -388,6 +402,24 @@ and `loss_events` with their respective `received_delta` and
 `loss_events_delta` or a reason comparisons are unavailable. A drop in
 either counter starts a new baseline for beacons alone. Core puts the
 validated readings under `beacons` on the matching station row.
+
+### Beacon settings on the wire
+
+The [station reply](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8568-L8584)
+can contain [BSS parameters](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4362-L4382)
+in station attribute 15. Read only the top-level station values.
+Skip zero, a wrong width or a repeated field. A duplicate group or
+broken nested layout suppresses both settings. Other metrics survive.
+
+| Optional relay map | Station field | Nested attribute | Range |
+| --- | --- | --- | --- |
+| `station_beacon_interval_tu` | `beacon_interval_tu` | 5 (u16) | 1–65,535 TU |
+| `station_dtim_period` | `dtim_period` | 4 (u8) | 1–255 beacon intervals |
+
+Each map uses the station’s radio aliases and expires with the report.
+An older reader sees `no_metrics` when the schedule is the only reading.
+The schedule never establishes an association, starts a counter interval
+or triggers a scan.
 
 ## Station airtime
 

@@ -1378,6 +1378,16 @@ maps. Keep the association timestamp private and preserve the existing
 identity checks. Test zero, malformed fields, expiry, older clients,
 admin snapshots, Overview and two sources on a 320 px screen.
 
+**Beacon schedule.** Read the [two optional settings](local-wifi-links.md#beacon-settings-on-the-wire)
+from the existing station reply. Both [mac80211](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/sta_info.c#L3477-L3480)
+and [brcmfmac](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3062-L3064)
+can supply them. Checked the enum positions in `include/uapi/linux/nl80211.h`
+and integer widths in `net/wireless/nl80211.c` at Linux v4.19, v5.4, v5.10,
+v5.15, v6.1, v6.6, v6.12, v6.18 and `a79543c10b20`. All nine match.
+This checks the Linux interface only. Test missing and repeated fields,
+local and relay expiry, held comparisons and the same radio number on
+two hosts. Keep settings separate from measured beacon counts.
+
 **Radio details in the comparison.** [WiFi Signal Pro](https://www.intuitibits.com/products/wifisignalpro/)
 shows transmit rate alongside MCS. Use the existing [Linux rate fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.rate_info)
 to align formats, width, streams, tones and guard intervals for each

@@ -3277,9 +3277,9 @@
   // are freshly projected by stationModel, apart from the raw tone arrays.
   function heldLinkReading(row) {
     const { id, relay, at, link_revision, signals, rates, estimate, connected, connected_s,
-      idle, inactive_ms, elapsed, change, groups } = row;
+      idle, inactive_ms, beaconTu, dtim, elapsed, change, groups } = row;
     return {
-      id, relay, at, state: 'reported', signals, estimate, connected, idle, elapsed, change, groups,
+      id, relay, at, state: 'reported', signals, estimate, connected, idle, beaconTu, dtim, elapsed, change, groups,
       link_revision: boundedInt(link_revision, 1, Number.MAX_SAFE_INTEGER) ? link_revision : undefined,
       connected_s: connected ? connected_s : undefined, inactive_ms: idle ? inactive_ms : undefined,
       rates: rates.map(rate => ({ ...rate, tones: rate.tones?.slice() })),
@@ -3544,10 +3544,12 @@
         const change = totals && transmitInterval(row);
         const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
         const connected = reported && boundedInt(row.connected_s, 0, 0xffffffff);
+        const beaconTu = reported && boundedInt(row.beacon_interval_tu, 1, 65535) ? row.beacon_interval_tu : null;
+        const dtim = reported && boundedInt(row.dtim_period, 1, 255) ? row.dtim_period : null;
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
         const estimate = reported && boundedInt(row.expected_kbps, 1, 0xffffffff) ? row.expected_kbps : null;
-        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, counters, elapsed };
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, beaconTu, dtim, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
@@ -3556,7 +3558,8 @@
       ?? rows.find(hasBitrate)
       ?? rows.find(row => row.estimate)
       ?? rows.find(row => row.rates.length)
-      ?? rows.find(row => row.connected || row.idle);
+      ?? rows.find(row => row.connected || row.idle)
+      ?? rows.find(row => row.beaconTu || row.dtim);
     return { reports, rows, signal, detail };
   }
 
@@ -3600,6 +3603,16 @@
     return kbps < 1000 ? fmt.num(kbps) + ' kbit/s' : fmt.fine(kbps / 1000) + ' Mbit/s';
   }
 
+  function beaconReadings(fmt, { beaconTu, dtim }, showUnits = false) {
+    const readings = [];
+    if (beaconTu) {
+      const ms = fmt.fine(beaconTu * 1024 / 1000) + ' ms';
+      readings.push(['Beacon interval', showUnits ? ms + ' (' + fmt.num(beaconTu) + ' TU)' : ms]);
+    }
+    if (dtim) readings.push(['DTIM period', dtim === 1 ? 'Every beacon' : 'Every ' + fmt.num(dtim) + ' beacons']);
+    return readings;
+  }
+
   // Compare only like readings. A driver's running total has no common
   // starting point with another link, so it stays in the detailed list.
   function linkComparison(fmt, rows, expanded, held) {
@@ -3627,6 +3640,7 @@
       if (row.estimate) column.estimate = linkEstimate(fmt, row.estimate).replace(' ', ' ');
       if (row.connected) column.connected = durationText(row.connected_s, { fmt });
       if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
+      for (const [label, value] of beaconReadings(fmt, row)) column[label] = value;
       if (row.elapsed) {
         const span = fmt.duration(row.elapsed);
         column.duration = span === fmt.duration(40) ? 'Under ' + span : span;
@@ -3651,7 +3665,8 @@
         current.set(name, name);
       }
     }
-    current.set('estimate', 'Estimated throughput').set('connected', 'Connected for').set('idle', 'Idle time');
+    current.set('estimate', 'Estimated throughput').set('connected', 'Connected for').set('idle', 'Idle time')
+      .set('Beacon interval', 'Beacon interval').set('DTIM period', 'DTIM period');
     const result = document.createDocumentFragment();
     let missing = false;
     for (const [caption, fields] of [
@@ -4587,7 +4602,8 @@
           : row.rates.length ? 'The adapter reported how it encodes data but didn’t give a link rate.'
           : row.counters ? 'These readings cover one connection. The adapter didn’t report signal strength.'
           : row.connected ? 'The adapter reports how long it’s been connected to the access point. Sleep time may be excluded.'
-          : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
+          : row.idle ? 'Idle time shows how long it’s been since the adapter sent or received data.'
+          : 'The adapter reports the beacon schedule. It doesn’t tell us how often your devices wake up.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
@@ -7610,6 +7626,7 @@
         period = 'At last check';
         if (row.connected) field('Connected for', durationText(row.connected_s, { fmt: this.#fmt }));
         if (row.idle) field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
+        for (const [label, value] of beaconReadings(this.#fmt, row)) field(label, value);
       }
       section.append(element('strong', period), list);
     }
@@ -7887,6 +7904,14 @@
         if (row.rates.length || row.estimate) {
           radio.append(rateReadings(this.#fmt, row, fields));
         }
+        if (row.beaconTu || row.dtim) {
+          const { list, field } = measurementList('link-readings');
+          for (const [label, value] of beaconReadings(this.#fmt, row, true)) {
+            fields.add(label);
+            field(label, value);
+          }
+          radio.append(list);
+        }
         const { signals, totals, change } = row;
         const signal = element('td', signals.length ? '' : 'Not reported');
         if (signals.length) {
@@ -7962,6 +7987,8 @@
         (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
       if (fields.has('connected')) field('Connected for', 'How long the adapter had been connected to this access point at the last check. Some drivers leave out time spent asleep.');
       if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
+      if (fields.has('Beacon interval')) field('Beacon interval', 'How far apart the access point schedules its beacons. One Wi-Fi time unit (TU) is 1.024 ms.');
+      if (fields.has('DTIM period')) field('DTIM period', 'How often a beacon announces queued broadcasts and multicast traffic. Each device can follow its own wake schedule.');
       if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
       if (fields.has('counts')) {
         field('Retries and failures', 'A retry is another attempt to send data. A failure means the radio ran out of retries without a reply.');

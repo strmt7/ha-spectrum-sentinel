@@ -2572,6 +2572,8 @@ async def run(config_dir):
                                     rx_mpdus=400,
                                     expected_kbps=62500,
                                     connected_s=0,
+                                    beacon_interval_tu=100,
+                                    dtim_period=3,
                                     rx_bytes=2**40,
                                     tx_bytes32=500,
                                     rx_packets=4,
@@ -2617,6 +2619,8 @@ async def run(config_dir):
                             "link_revision": revision,
                             "expected_kbps": 62500,
                             "connected_s": 0,
+                            "beacon_interval_tu": 100,
+                            "dtim_period": 3,
                             "traffic": {
                                 "rx_bytes": 2**40,
                                 "tx_bytes32": 500,
@@ -4112,6 +4116,8 @@ async def run(config_dir):
                         "station_link_revision": {"radio-3": 1234},
                         "station_expected_kbps": {"radio-3": 52123},
                         "station_connected_s": {"radio-3": 3605},
+                        "station_beacon_interval_tu": {"radio-3": 200},
+                        "station_dtim_period": {"radio-3": 1},
                         "station_traffic": {
                             "radio-3": {
                                 "tx_bytes": 4000,
@@ -4267,6 +4273,8 @@ async def run(config_dir):
                                 "link_revision": 1234,
                                 "expected_kbps": 52123,
                                 "connected_s": 3605,
+                                "beacon_interval_tu": 200,
+                                "dtim_period": 1,
                                 "traffic": remote["station_traffic"]["radio-3"],
                                 "packets": remote["station_packets"]["radio-3"],
                                 "airtime": remote["station_airtime"]["radio-3"],
@@ -4289,6 +4297,8 @@ async def run(config_dir):
                             "station_packets",
                             "station_expected_kbps",
                             "station_connected_s",
+                            "station_beacon_interval_tu",
+                            "station_dtim_period",
                         }
                         & remote_snapshot.keys()
                     )

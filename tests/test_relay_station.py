@@ -263,6 +263,35 @@ class StationAdmission(unittest.TestCase):
                 self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
                 self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_beacon_schedule_stays_on_its_radio_and_expires_with_station(self):
+        base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
+        rows = [
+            {
+                **base[0],
+                "state": "reported",
+                "beacon_interval_tu": 65535,
+                "dtim_period": 1,
+            },
+            {**base[1], "state": "reported", "dtim_period": 255},
+        ]
+        frame = wifi_cache._station_frame({"state": "checked", "links": rows})
+        self.assertEqual(frame["station"]["links"], base)
+        self.assertEqual(frame["station_beacon_interval_tu"], {"radio-2": 65535})
+        self.assertEqual(frame["station_dtim_period"], {"radio-2": 1, "radio-3": 255})
+        feed = RemoteWifiFeed()
+        for key, limit in (
+            ("station_beacon_interval_tu", 65536),
+            ("station_dtim_period", 256),
+        ):
+            for bad in (None, False, True, 0, -1, 1.0, "3", limit):
+                with self.subTest(key=key, bad=bad), self.assertRaises(ValueError):
+                    feed.accept({**FRAME, **frame, key: {"radio-2": bad}}, 100)
+            with self.assertRaises(ValueError):
+                feed.accept({**FRAME, **frame, key: {"radio-1": 1}}, 100)
+        feed.accept({**FRAME, **frame}, 100)
+        self.assertEqual(feed.summary(139)[0]["station"]["links"], rows)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
     def test_connection_duration_is_optional_and_expires_with_its_source(self):
         empty = {"id": "radio-2", "state": "no_metrics"}
         for seconds in (0, 60, 2**32 - 1):

@@ -622,6 +622,52 @@ class StationTests(unittest.TestCase):
                 self.assertEqual((link.rx_packets, link.tx_packets), (0, 0xFFFFFFFF))
                 self.assertEqual(len(kernel.calls), 5)
 
+    def test_beacon_settings_are_optional_and_independent_of_other_metrics(self):
+        period = n(4, 3, "B")
+        interval = n(5, 100, "H")
+        for fields, expected in (
+            (attr(0x8000 | 15, attr(1, b"") + period + interval), (100, 3)),
+            (attr(15, n(5, 65535, "H") + n(4, 255, "B")), (65535, 255)),
+            (attr(15, n(5, 1, "H")), (1, None)),
+            (attr(15, n(4, 1, "B")), (None, 1)),
+            (attr(15, n(4, 0, "B") + interval), (100, None)),
+            (attr(15, n(5, 0, "H") + period), (None, 3)),
+            (attr(15, n(4, 3, "H") + interval), (100, None)),
+            (attr(15, n(5, 100) + period), (None, 3)),
+            (attr(15, interval + period * 3), (100, None)),
+            (attr(15, interval * 2 + period), (None, 3)),
+            (attr(15, period) + attr(15, interval), (None, None)),
+            (attr(15, period + interval) * 3, (None, None)),
+            (attr(15, interval + b"x"), (None, None)),
+            (attr(15, attr(3, b"")), (None, None)),
+        ):
+            for extra in (b"", n(7, -65, "b") + n(16, 0)):
+                with self.subTest(fields=fields, extra=extra):
+                    kernel = Kernel()
+                    kernel.reply = [station(fields=fields + extra)]
+                    [link] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(
+                        [cmd for _, cmd, _, _ in kernel.calls], [3, 5, 32, 17, 32]
+                    )
+                    self.assertEqual(
+                        (link.beacon_interval_tu, link.dtim_period), expected
+                    )
+                    self.assertIsNone(link.association)
+                    self.assertEqual(link.signal_dbm, -65 if extra else None)
+                    self.assertEqual(
+                        link.state,
+                        "reported" if extra or any(expected) else "no_metrics",
+                    )
+                    wanted = dict(
+                        zip(
+                            ("beacon_interval_tu", "dtim_period"), expected, strict=True
+                        )
+                    )
+                    details = {k: v for k, v in wanted.items() if v is not None}
+                    if extra:
+                        details["connected_s"] = 0
+                    self.assertEqual(wifi_link._station_details(link), details)
+
     def test_connection_duration_is_independent_of_identity_and_activity(self):
         for fields, expected in (
             (n(16, 0), 0),

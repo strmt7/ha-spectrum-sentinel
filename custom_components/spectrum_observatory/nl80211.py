@@ -108,7 +108,8 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
 STA_RX_BYTES, STA_TX_BYTES = 2, 3
 STA_RX_PACKETS, STA_TX_PACKETS = 9, 10
 STA_RX_BYTES64, STA_TX_BYTES64 = 23, 24
-STA_CONNECTED_TIME = 16
+STA_BSS_PARAM, STA_CONNECTED_TIME = 15, 16
+STA_BSS_DTIM_PERIOD, STA_BSS_BEACON_INTERVAL = 4, 5
 STA_EXPECTED_THROUGHPUT = 27
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
@@ -362,6 +363,8 @@ class StationLink:
     rx_packets: int | None = None
     tx_packets: int | None = None
     connected_s: int | None = None
+    beacon_interval_tu: int | None = None
+    dtim_period: int | None = None
 
 
 def _align4(length):
@@ -1962,11 +1965,43 @@ def _station_rate(payload):
 _STATION_RATES = {STA_TX_BITRATE: "tx_rate", STA_RX_BITRATE: "rx_rate"}
 
 
+_BEACON_FIELDS = {
+    STA_BSS_BEACON_INTERVAL: ("beacon_interval_tu", _U16),
+    STA_BSS_DTIM_PERIOD: ("dtim_period", _U8),
+}
+
+
+def _beacon_schedule(payload):
+    """Keep each unambiguous positive setting from the station's BSS parameters."""
+    result = {}
+    seen = set()
+    try:
+        for key, raw in _attr_items(payload):
+            if key not in _BEACON_FIELDS:
+                continue
+            name, layout = _BEACON_FIELDS[key]
+            if key in seen:
+                result.pop(name, None)
+                continue
+            seen.add(key)
+            if value := _decode_scalar(raw, layout):
+                result[name] = value
+    except OSError:
+        # A broken nested attribute cannot establish either setting.
+        return {}
+    return result
+
+
 def _station_optional(payload):
     """Decode optional station fields once, isolating duplicate and malformed values."""
     metrics = {}
     seen = set()
+    bss = None
     for key, raw in _attr_items(payload):
+        if key == STA_BSS_PARAM:
+            bss = None if key in seen else raw
+            seen.add(key)
+            continue
         if key in _STATION_RATES:
             name = _STATION_RATES[key]
             layout = None
@@ -1985,6 +2020,8 @@ def _station_optional(payload):
             value = _decode_scalar(raw, layout)
             if value is not None and value <= MAX_SAFE_COUNTER:
                 metrics[name] = value
+    if bss:
+        metrics.update(_beacon_schedule(bss))
     # mac80211 uses zero when it has no throughput estimate.
     if metrics.get("expected_kbps") == 0:
         del metrics["expected_kbps"]
