@@ -2944,7 +2944,8 @@ def check_sample_spectrum(root, session, post, output):
     press_key(post, "\ue007")  # Back to peak.
     if not check("""
       const sample = get('example-spectrum');
-      sample.scrollIntoView({block:'center', behavior:'instant'});
+      get('rf-empty-title').scrollIntoView({block:'start', behavior:'instant'});
+      window.scrollBy({top:-document.querySelector('.fixture').offsetHeight - 10, behavior:'instant'});
       const box = sample.getBoundingClientRect();
       return root.activeElement === slider && value.includes('412.9 MHz') &&
         box.top >= document.querySelector('.fixture').offsetHeight && box.bottom <= innerHeight &&
@@ -3251,6 +3252,20 @@ async function measure() {
           if (other.right + 3 > rect.left && rect.right + 3 > other.left &&
               other.bottom > rect.top && rect.bottom > other.top) issue('overlap ' + name);
         }
+      }
+    }
+    for (const output of page.querySelectorAll('.reading output, #heat-reading')) {
+      if (!output.getClientRects().length) continue;
+      const parts = [...output.children].filter(part => !part.classList.contains('separator'));
+      const box = bounds(output);
+      if (parts.length < 3 || !output.querySelector('strong')?.textContent.endsWith(' MHz') ||
+          parts.map(part => part.textContent).join(' · ') !== output.textContent ||
+          [...output.querySelectorAll('.separator')].some(item => bounds(item).width > 1) ||
+          output.scrollWidth > output.clientWidth + 1) issue('ungrouped or clipped ' + output.id);
+      for (const part of parts) {
+        const rect = bounds(part);
+        if (rect.left < box.left - 1 || rect.right > box.right + 1 || !rect.height)
+          issue('value outside ' + output.id);
       }
     }
     if (sample) {
@@ -3760,6 +3775,38 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             if result != "ok":
                 raise AssertionError(result)
             check_survey_picks(post, width)
+            if not post(
+                "/execute/async",
+                {
+                    "script": """
+              const done = arguments[arguments.length - 1];
+              const root = loadFixture('empty', false).shadowRoot;
+              const get = id => root.getElementById(id);
+              const box = id => get(id).getBoundingClientRect();
+              requestAnimationFrame(() => {
+                get('tab-spectrum').click();
+                requestAnimationFrame(() => {
+                  get('example-toggle').click();
+                  get('rf-setup').open = true;
+                  window.scrollTo({top:0, behavior:'instant'});
+                  const action = box('rf-sources'), toggle = box('example-toggle');
+                  const chart = box('example-spectrum'), setup = box('rf-setup');
+                  done(action.height >= 44 && action.left > box('rf-empty').right &&
+                    Math.abs(action.top - toggle.top) < 1 && chart.top > toggle.bottom &&
+                    chart.height > 200 && setup.top > chart.bottom && setup.bottom <= innerHeight &&
+                    Math.abs(toggle.right - chart.right) < 1 && Math.abs(setup.left - chart.left) < 1);
+                });
+              });
+            """,
+                    "args": [],
+                },
+            ):
+                raise AssertionError(
+                    "Desktop sample actions, chart or setup misaligned"
+                )
+            save_capture(
+                output / "sample-desktop.png", screenshot(root, session, width, height)
+            )
         if mode == "sensors":
             result = post(
                 "/execute/sync",

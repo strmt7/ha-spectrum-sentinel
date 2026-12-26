@@ -1291,6 +1291,15 @@
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       #rf-welcome { padding: clamp(10px, 2cqw, 18px); }
       #rf-empty, #rf-setup p { max-width: 68ch; font-size: var(--note); }
+      @container observatory (min-width: 62rem) {
+        #rf-welcome:has(#rf-sources:not([hidden])) {
+          display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px;
+        }
+        #rf-welcome:has(#rf-sources:not([hidden])) .inline-actions {
+          grid-area: 1 / 2 / 3 / 3; align-self: center; margin: 0;
+        }
+        #rf-setup, #example-spectrum { grid-column: 1 / -1; min-width: 0; }
+      }
       #rf-setup { margin-top: 12px; border-top: 1px solid var(--line); }
       #rf-setup summary { min-height: 44px; padding-block: 12px; font-weight: 600; overflow-wrap: anywhere; }
       #rf-setup p { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -1299,8 +1308,6 @@
       #example-note strong { font-size: var(--body); color: var(--ink); }
       .sample-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; font-size: var(--note); color: var(--muted); }
       .sample-key > :last-child { margin-inline-start: auto; }
-      #example-reading { font-variant-numeric: tabular-nums; }
-      #example-reading span { display: inline-block; max-width: 100%; }
       #example-peak { margin-top: 6px; font-size: var(--note); }
       @container observatory (max-width: 28.125rem) {
         #rf-sources, #example-toggle, #example-peak { width: 100%; }
@@ -1341,7 +1348,12 @@
       input[type="range"] { cursor: pointer; }
       input[type="range"]:disabled { cursor: default; }
       .reading output, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
-      .reading output { text-align: end; overflow-wrap: anywhere; }
+      .reading output, #heat-reading {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .reading output { justify-content: end; text-align: end; }
+      .reading output strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
       #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: var(--body); }
@@ -1352,7 +1364,6 @@
       #heat-inspector .numeric { flex: 2 1 22ch; min-width: 0; overflow-wrap: anywhere; }
       #heat-at { display: block; margin-bottom: 4px; }
       #heat-change { margin-top: 4px; font-weight: 620; }
-      #cursor-value span, #heat-reading span { display: inline-block; max-width: 100%; vertical-align: top; }
       .water h3 { margin-bottom: 5px; }
       figcaption { font-size: var(--note); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 15px; }
       .legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -1391,7 +1402,7 @@
       .sweep-pickers select { width: 100%; max-width: 23ch; }
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: var(--body); margin-bottom: 8px; overflow-wrap: anywhere; }
       #sweep-time { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
-      #sweep-time span, #sweep-peak span, #sweep-reading span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
+      #sweep-time span, #sweep-peak span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: var(--body); }
       #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
@@ -1782,7 +1793,7 @@
       #mesh-readout bdi { display: inline-block; max-width: 100%; font-weight: 620; }
       #mesh-readout .position { color: var(--muted); }
       /* Keep the spoken separator out of the way when the count wraps to its own line. */
-      #mesh-readout .separator { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #mesh-readout .separator, .reading .separator, #heat-reading .separator { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       #wifi-link-status, #wifi-link-result, #wifi-link-return { overflow-wrap: anywhere; }
       #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .8rem; margin-block: .5rem; }
       #wifi-link-control { width: min(100%, 22rem); }
@@ -2115,7 +2126,7 @@
         .inline-actions :is(#receiver-other, #receiver-auto, #sweep-other, #sweep-newest) { width: 100%; }
         h1 { font-size: max(1.25rem, var(--title)); }
         .reading { grid-template-columns: minmax(0,1fr); }
-        .reading output { text-align: start; }
+        .reading output { justify-content: start; text-align: start; }
         #sweep-time { display: grid; grid-template-columns: minmax(0, 1fr); }
         #sweep-body .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
         #sweep-body .metrics > div { grid-column: span 3; min-width: 0; }
@@ -2324,7 +2335,7 @@
             <button id="rf-sources" type="button" hidden>Browse radio sources</button>
             <button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false" hidden>Try a sample</button>
           </div>
-          <figure id="example-spectrum" class="example chart-module" hidden>
+          <figure id="example-spectrum" class="chart-module" hidden>
             <figcaption id="example-note">
               <strong>Sample spectrum</strong>
               <span>These simulated readings are not from your radios. They won’t be saved or trigger alerts.</span>
@@ -5572,12 +5583,12 @@
     return 'Latest mean is ' + fmt.num(Math.abs(delta)) + (delta > 0 ? ' dB higher' : ' dB lower');
   }
 
-  function baselineComparison(fmt, mean, reference, prefix = ' · ') {
+  function baselineComparison(fmt, mean, reference) {
     if (!Number.isFinite(mean) || !Number.isFinite(reference)) return '';
     const delta = mean - reference;
-    if (!delta) return prefix + 'at baseline';
+    if (!delta) return 'at baseline';
     const amount = Math.abs(delta) < .1 ? 'less than ' + fmt.num(.1) : fmt.num(Math.abs(delta));
-    return `${prefix}${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
+    return `${amount} dB ${delta > 0 ? 'above' : 'below'} baseline`;
   }
 
   function baselineProgress(fmt, source, frame) {
@@ -5663,7 +5674,7 @@
     if (enabled) {
       return { title: 'Waiting for the first reading', message: 'Check that your sender uses the Home Assistant address and access key you set up.', preview: true };
     }
-    return { title: 'Explore your radio sources', message: 'See what Home Assistant can read from your devices, even without a spectrum receiver.', preview: true, setup: true };
+    return { title: 'Explore your radio sources', message: 'Check Wi-Fi, Bluetooth and sensor readings in Home Assistant without a spectrum receiver.', preview: true, setup: true };
   }
 
   function receiverOptions(sources, pinned, labels) {
@@ -5723,7 +5734,26 @@
     return { message: next ? [message, next].join(' ') : message, alternative: alternative?.id };
   }
 
-  function measurementText(node, text, separator = ' · ') {
+  // Lay out complete quantities. Keep punctuation in text alternatives and copied text.
+  function chartReading(node, frequency, fields) {
+    const parts = fields.filter(Boolean);
+    const text = parts.join(' · ');
+    if (node.textContent !== text) {
+      const row = [];
+      for (const part of parts) {
+        if (row.length) {
+          const separator = element('span', ' · ');
+          separator.className = 'separator';
+          row.push(separator);
+        }
+        row.push(element(part === frequency ? 'strong' : 'span', part));
+      }
+      node.replaceChildren(...row);
+    }
+    return text;
+  }
+
+  function measurementText(node, text, separator) {
     if (node.textContent === text) return;
     const units = text.split(separator).map(part => element('span', part));
     node.replaceChildren(...units.flatMap((unit, i) => i ? [separator, unit] : [unit]));
@@ -5897,7 +5927,7 @@
       levels.className = 'levels muted';
       levels.append(element('span', 'Mean ' + fmt.num(mean) + ' ' + frame.unit),
         ' ', element('span', 'Baseline ' + fmt.num(reference) + ' ' + frame.unit));
-      output.replaceChildren(element('strong', baselineComparison(fmt, mean, reference, '')), ' ',
+      output.replaceChildren(element('strong', baselineComparison(fmt, mean, reference)), ' ',
         element('span', frequency), ' ', levels);
       slider.setAttribute('aria-valuetext', output.textContent);
     }
@@ -7065,8 +7095,9 @@
       const frequency = this.#fmt.mhz(sample.start_hz + i * sample.step_hz);
       const mean = sample.values_db[i];
       const delta = baselineComparison(this.#fmt, mean, sample.baseline_db[i]);
-      const text = `${frequency} · mean ${this.#fmt.num(mean)} dB relative${delta}`;
-      measurementText(this.$('example-reading'), text);
+      const text = chartReading(this.$('example-reading'), frequency, [
+        frequency, `mean ${this.#fmt.num(mean)} dB relative`, delta,
+      ]);
       bin.setAttribute('aria-valuetext', 'Simulated · ' + text);
     }
     set hass(value) {
@@ -10387,12 +10418,15 @@
         const index = Number(slider.value);
         const { hz, db, at, widthLabel, segment } = bins[index];
         const [start, end] = scope.available[segment];
-        const part = scope.overlap ? ` · Segment ${segment + 1} of ${scope.available.length}` : '';
+        const part = scope.overlap ? `Segment ${segment + 1} of ${scope.available.length}` : '';
         const context = isolated ? 'Isolated segment' : 'Survey has overlaps · Selected segment';
         this.#text('sweep-segment', scope.overlap ? `${context} · ${this.#fmt.mhz(start)} – ${this.#fmt.mhz(end)}` : '');
-        const description = `${index + 1} of ${bins.length} · ${this.#fmt.mhz(hz)} · ${this.#fmt.num(db)} ${view.unit} · ${widthLabel} wide · ${clock(at)}${part}`;
+        const frequency = this.#fmt.mhz(hz);
+        const description = chartReading(this.$('sweep-reading'), frequency, [
+          `${index + 1} of ${bins.length}`, frequency, `${this.#fmt.num(db)} ${view.unit}`,
+          widthLabel + ' wide', clock(at), part,
+        ]);
         slider.setAttribute('aria-valuetext', description);
-        measurementText(this.$('sweep-reading'), description);
         guide.setAttribute('x1', x(hz));
         guide.setAttribute('x2', x(hz));
         dot.setAttribute('cx', x(hz));
@@ -10557,11 +10591,12 @@
       if (!f || this.$('rf-body').hidden) return;
       const bin = this.$('bin');
       const i = Number(bin.value);
-      const peak = this.$('peak-toggle').checked && f.peak_hold_db ? ` · peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
+      const peak = this.$('peak-toggle').checked && f.peak_hold_db ? `peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
       const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceReference?.[i]);
-      const label = this.$('heat-report').value ? 'Latest · ' : '';
-      const text = `${label}${this.#fmt.mhz(f.start_hz + f.step_hz * i)} · mean ${this.#fmt.num(f.values_db[i])} ${f.unit}${comparison}${peak}`;
-      measurementText(this.$('cursor-value'), text);
+      const frequency = this.#fmt.mhz(f.start_hz + f.step_hz * i);
+      const text = chartReading(this.$('cursor-value'), frequency, [
+        this.$('heat-report').value ? 'Latest' : '', frequency, `mean ${this.#fmt.num(f.values_db[i])} ${f.unit}`, comparison, peak,
+      ]);
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
         const bins = f.values_db.length;
@@ -10606,7 +10641,8 @@
       const hz = frame.start_hz + frame.step_hz * bin;
       const bins = row.values_db.length;
       const mean = row.values_db[bin];
-      const parts = [age(row.at, this.#data.at), this.#fmt.mhz(hz), `mean ${this.#fmt.num(mean)} ${frame.unit}`];
+      const frequency = this.#fmt.mhz(hz);
+      const parts = [age(row.at, this.#data.at), frequency, `mean ${this.#fmt.num(mean)} ${frame.unit}`];
       if (columnStart(column + 1, bins, columns) - columnStart(column, bins, columns) > 1) {
         const highest = columnPower(row.values_db, column, columns);
         if (mean === highest) parts.push('strongest in this column');
@@ -10614,7 +10650,7 @@
         else parts.push(`column max ${this.#fmt.num(highest)} ${frame.unit}`);
       }
       if (row.missing_before) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
-      measurementText(this.$('heat-reading'), parts.join(' · '));
+      chartReading(this.$('heat-reading'), frequency, parts);
     }
 
     #trend(rows) {

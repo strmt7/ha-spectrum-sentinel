@@ -2359,6 +2359,14 @@ adds the expanded sample and setup at 14 panel widths and two text sizes.
 At 320 px with 125% text, it checks Home, End, Back to peak, Escape and
 the trip to Radio sources. Keep the human observation gate open.
 
+The enlarged phone capture exposed trailing separators when readings
+wrapped. Live, sample, waterfall and survey readouts now group complete
+measurements with [flex gaps](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items)
+and highlight the selected frequency. The text equivalent keeps its
+separators. The embedded tests check each group inside its own output,
+including [320 px reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+Compare `sample-phone.png` with `sample-desktop.png` from the same run.
+
 - Test no receiver, reporting, delayed reports, wrong configuration,
   rotation, quiet receiver, revoked access, restart and removal. Preserve
   opt-outs across upgrades and unchanged form submissions. Make it clear

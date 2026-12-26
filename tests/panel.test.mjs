@@ -6661,6 +6661,30 @@ test('the sample spectrum is opt-in and never replaces missing measurements or e
   assert.equal(requests.length, count);
 });
 
+test('chart readings keep each measurement together and highlight the selected frequency', async t => {
+  const { root, setViewer } = mount(t, () => live, {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  const check = (id, frequency) => {
+    const output = get(id);
+    const values = [...output.children].filter(part => !part.classList.contains('separator'));
+    assert.equal(output.querySelector('strong')?.textContent, frequency);
+    assert.ok(values.length >= 3);
+    assert.equal(values.map(part => part.textContent).join(' · '), output.textContent);
+    assert.equal(output.querySelectorAll('.separator').length, values.length - 1);
+  };
+  check('cursor-value', '2,437.02 MHz');
+  check('heat-reading', '2,437.02 MHz');
+  get('heat-report').value = String(frame.waterfall[0].at);
+  get('heat-report').dispatchEvent(new dom.window.Event('change'));
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.match(get('cursor-value').textContent, /^Latest · /);
+  check('cursor-value', '2.437,02 MHz');
+  check('heat-reading', '2.437,02 MHz');
+  assert.match(get('heat-reading').textContent, /mean -76 dBFS/);
+  assert.equal(get('bin').getAttribute('aria-valuetext'), get('cursor-value').textContent);
+});
+
 test('the sample keeps the selected frequency across updates and gives way to live readings', async t => {
   const timers = controlTimers(t);
   let snapshot = empty;
@@ -6673,6 +6697,7 @@ test('the sample keeps the selected frequency across updates and gives way to li
   toggle.click();
   const peak = reading();
   assert.match(peak, /^Simulated · .*412\.9 MHz .*31\.1 dB above baseline/);
+  assert.equal(get('example-reading').querySelector('strong')?.textContent, '2,412.9 MHz');
   assert.equal(range.max, '80');
   range.value = '0';
   range.dispatchEvent(new dom.window.Event('input'));
@@ -8195,6 +8220,8 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   await tick();
   assert.equal(root.querySelector('#sweep-body').hidden, false);
   assert.match(root.querySelector('#sweep-width').textContent, /4 MHz/);
+  assert.equal(root.querySelector('#sweep-reading strong')?.textContent, '111.5 MHz');
+  assert.equal(root.getElementById('sweep-reading').textContent, root.getElementById('sweep-bin').getAttribute('aria-valuetext'));
   const trace = () => root.querySelector('#sweep-chart .sweep-trace').getAttribute('d');
   assert.equal((trace().match(/M/g) ?? []).length, 2);
   const select = root.querySelector('#sweep-band');
