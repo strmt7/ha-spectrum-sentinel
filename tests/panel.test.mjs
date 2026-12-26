@@ -10772,6 +10772,9 @@ test('Wi-Fi link picker keeps local and relay aliases separate and restores a di
   };
   assert.deepEqual([...select.options].map(opt => opt.text),['All links (2)','radio-3 · Home Assistant','radio-3 · Relay local']);
   const option = select.options[1];
+  const value = get('wifi-link-value');
+  assert.equal(value.getAttribute('aria-hidden'),'true');
+  assert.equal(value.textContent,'All links (2)');
   table.scrollTop = 500;
   choose('/radio-3');
   assert.equal(table.scrollTop,0);
@@ -10793,6 +10796,7 @@ test('Wi-Fi link picker keeps local and relay aliases separate and restores a di
   get('go-sources').click();
   assert.equal(root.activeElement,table);
   assert.equal(select.value,'local/radio-3');
+  assert.equal(value.textContent,'radio-3 · Relay local');
   assert.equal(rows.childElementCount,1);
   assert.match(rows.textContent,/Relay localradio-3Check started.*Last ACK -53 dBm/);
   assert.ok(get('wifi-link-status').hidden);
@@ -10820,6 +10824,7 @@ test('Wi-Fi link picker keeps local and relay aliases separate and restores a di
   setViewer({id:'guest',is_admin:false});
   await tick();
   assert.equal(select.options.length,0);
+  assert.equal(value.textContent,'');
   assert.equal(get('wifi-link-result').textContent,'');
   relay.station.state = 'checked';
   setViewer(adminViewer);
@@ -10865,6 +10870,7 @@ test('Wi-Fi link picker waits through rotation and never switches to a reused al
   await timers.advance(1);
   assert.ok(table.hidden && !rows.textContent);
   assert.match(result.textContent,/no longer available/);
+  assert.equal(get('wifi-link-value').textContent,'Choose a link');
   assert.equal(select.selectedOptions[0].disabled,true);
   station.links = links([2,3,4,5]);
   await timers.advance(1);

@@ -1289,6 +1289,12 @@ shortcuts. Follow [predictable input behavior](https://www.w3.org/WAI/WCAG22/Und
 and [announce changes](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 without reading out every poll timestamp.
 
+The `4b75003` capture clipped a relay name in the closed menu. Retain the
+[native select](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)
+for keyboard, touch and assistive technology. Let its visible text
+[wrap at 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+Check the full 32-character relay name, focus outline and pointer target.
+
 **Phone review.** In the `2bb912b` capture, “Transmitting” could read as
 a current radio state. Give retries and failed transmissions separate
 numeric rows, including zeroes. Use “Failed frame checks” on Overview and

@@ -351,6 +351,7 @@
       }];
     }
     if (mode === 'link-overview') {
+      if (scenario.relayName) data.wifi_sources[0].id = scenario.relayName;
       data.wifi_link.links = [1, 2, 3, 4].map(index => ({
         id: 'radio-' + index, state: 'reported', tx_retries: 999, interval_reason: 'baseline',
       }));

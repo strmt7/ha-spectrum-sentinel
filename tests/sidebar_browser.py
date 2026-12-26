@@ -3369,6 +3369,52 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-overview', true, {relayName:'r'.repeat(31) + '7'}).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        root.getElementById('tab-sources').click();
+        const select = root.getElementById('wifi-link-select');
+        select.focus();
+        done(root.activeElement === select);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi link picker could not take focus")
+    press_key(post, "\ue010")  # End selects the relay.
+    if not check_link("""
+      get('wifi-link-title').scrollIntoView({block:'start', behavior:'instant'});
+      window.scrollBy({top:-45, behavior:'instant'});
+      const value = get('wifi-link-value');
+      const box = value.getBoundingClientRect();
+      const bounds = select.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(value);
+      const lines = [...text.getClientRects()];
+      return root.activeElement === select && innerWidth === 320 &&
+        value.textContent === 'radio-3 · Relay ' + 'r'.repeat(31) + '7' &&
+        value.textContent === select.selectedOptions[0].text &&
+        getComputedStyle(value).outlineStyle === 'solid' && box.height >= 44 &&
+        box.left >= 0 && box.right <= innerWidth && box.top >= 24 && box.bottom < innerHeight &&
+        lines.length > 1 && lines.every(rect => rect.left >= box.left && rect.right <= box.right &&
+          rect.top >= box.top && rect.bottom <= box.bottom) &&
+        bounds.width === box.width && bounds.height === box.height &&
+        root.elementFromPoint(box.left + 5, box.top + 5) === select &&
+        root.elementFromPoint(box.right - 10, box.bottom - 10) === select &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """):
+        raise AssertionError(
+            "Wi-Fi relay alias clipped, unfocused or outside the native control"
+        )
+    save_capture(
+        output / "wifi-link-long-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi link picker kept the full 32-character name and native hit area")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('link-rates', true).shadowRoot;
       const get = id => root.getElementById(id);
       document.fonts.ready.then(() => requestAnimationFrame(() => {

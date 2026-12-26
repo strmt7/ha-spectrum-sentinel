@@ -876,7 +876,7 @@
         font-size: .9rem; font-weight: 620; text-decoration: none; text-align: center;
       }
       select { text-align: start; }
-      #wifi-select, #wifi-link-select { text-overflow: ellipsis; }
+      #wifi-select { text-overflow: ellipsis; }
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
@@ -1421,8 +1421,27 @@
       #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
       #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
       #wifi-link-status, #wifi-link-result, #wifi-link-return { overflow-wrap: anywhere; }
-      #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .3rem .8rem; margin-block: .5rem; }
+      #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .8rem; margin-block: .5rem; }
       #wifi-link-control { width: min(100%, 22rem); }
+      /* Keep the native menu and hit area. Its single-line display can cut
+         off the only characters that distinguish two relay names. */
+      #wifi-link-field { position: relative; min-width: 0; }
+      #wifi-link-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 1; }
+      #wifi-link-value {
+        display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+        min-height: 44px; padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px;
+        background: var(--panel); font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance;
+      }
+      #wifi-link-value::after {
+        content: ''; flex: none; width: .43rem; height: .43rem; transform: translateY(-2px) rotate(45deg);
+        border: solid currentColor; border-width: 0 2px 2px 0;
+      }
+      #wifi-link-select:hover + #wifi-link-value { background: var(--wash); }
+      #wifi-link-select:focus + #wifi-link-value { outline: 2px solid var(--wave); outline-offset: 3px; }
+      @media (forced-colors: active) {
+        #wifi-link-value { border-color: ButtonText; }
+        #wifi-link-select:focus + #wifi-link-value { outline-color: Highlight; }
+      }
       #wifi-link-return { text-align: start; color: var(--wave); }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
@@ -1947,7 +1966,10 @@
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
             <div id="wifi-link-tools" hidden>
               <label class="control" id="wifi-link-control">Show link
-                <select id="wifi-link-select" aria-controls="wifi-link-table" aria-describedby="wifi-link-result"></select>
+                <span id="wifi-link-field">
+                  <select id="wifi-link-select" aria-controls="wifi-link-table" aria-describedby="wifi-link-result"></select>
+                  <span id="wifi-link-value" aria-hidden="true"></span>
+                </span>
               </label>
               <button type="button" id="wifi-link-return" aria-controls="wifi-link-table" hidden></button>
             </div>
@@ -7277,6 +7299,7 @@
       const select = this.$('wifi-link-select');
       this.#select(select, options, choice);
       if (choice === 'missing') select.options[0].disabled = true;
+      this.#text('wifi-link-value', select.selectedOptions[0]?.text ?? '');
       this.$('wifi-link-tools').hidden = !options.length;
       this.$('wifi-link-return').hidden = !previous;
       this.#text('wifi-link-return', previous ? 'Back to ' + linkLabel(previous) : '');
