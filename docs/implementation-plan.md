@@ -611,6 +611,8 @@ browser. Use approved hosted synthetic rendering for layout proof.
    text, no-data guidance, stale intervals and the example label. Test all
    five workspaces at 14 panel widths and two text sizes while the desktop
    stays the same width. Verify selected tabs and chart bounds after resize.
+   At 320 px with 125% text, check that the in-use frequency table keeps
+   each value on one line and headings no larger than their values.
    Check the chart cursor when history is evicted. Report any manual
    assistive-technology testing separately from DOM assertions.
 4. Keep `tests/sidebar_preview.html` synthetic. In `tests/sidebar_browser.py`

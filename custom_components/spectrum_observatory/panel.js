@@ -1370,7 +1370,7 @@
       table { width: 100%; border-collapse: collapse; font-size: var(--body); text-align: start; }
       th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: start; }
       th { font-weight: 600; background: var(--panel); position: sticky; inset-block-start: 0; z-index: 1; }
-      thead th { font-size: var(--note); background: var(--neutral-wash); color: var(--muted); }
+      thead th { font-size: min(1em, var(--note)); background: var(--neutral-wash); color: var(--muted); }
       tbody tr:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); }
       .scroller :focus-visible { outline-offset: -2px; }
       :is(td, dd, output) { font-variant-numeric: tabular-nums; }
@@ -1418,10 +1418,15 @@
       #wifi-survey-limits { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits h4 { margin: 0; font-size: var(--body); }
       #wifi-survey-limits-table { container-type: inline-size; }
-      #wifi-survey-limits table { margin-block: 6px; font-size: clamp(.74rem, 6cqi, .86rem); font-variant-numeric: tabular-nums; }
+      #wifi-survey-limits table {
+        margin-block: 6px; font-size: clamp(var(--caption), 5.7cqi, var(--body));
+        font-variant-numeric: tabular-nums;
+      }
       #wifi-survey-limits :is(th, td) { padding: 7px 1px; overflow-wrap: anywhere; }
       #wifi-survey-limits :is(th, td):not(:first-child) { text-align: end; padding-inline-start: 4px; }
       #wifi-survey-limits th { position: static; background: transparent; vertical-align: bottom; }
+      /* Reserve enough space for each value before wrapping longer headings. */
+      #wifi-survey-limits tbody :is(th,td) { overflow-wrap: break-word; }
       #wifi-survey-limits thead small { display: block; font-size: var(--caption); font-weight: 400; color: var(--muted); }
       #wifi-survey-limits tbody th { font-weight: 550; }
       #wifi-survey-limits tbody tr:last-child th { border: 0; }

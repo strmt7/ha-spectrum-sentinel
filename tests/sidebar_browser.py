@@ -5482,6 +5482,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
               survey.scrollIntoView({block:'center', behavior:'instant'});
               const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
               const cells = [...table.querySelectorAll('tbody :is(th,td)')];
+              const font = el => parseFloat(getComputedStyle(el).fontSize);
               const rows = [...table.tBodies[0].rows];
               const line = el => {
                 const range = document.createRange();
@@ -5496,6 +5497,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
                 rows.map(row => row.cells[1].textContent + '/' + row.cells[2].textContent).join('|') ===
                   '12/Unknown|17.5/-6|Unknown/0|20/Unknown' &&
                 [document.documentElement,survey,limits,table,...cells].every(fits) && cells.every(line) &&
+                font(table) >= 15 && [...table.tHead.rows[0].cells].every(th => font(th) <= font(table)) &&
                 limits.getBoundingClientRect().top >= 40 && limits.getBoundingClientRect().bottom <= innerHeight &&
                 root.getElementById('wifi-channel-noise').querySelectorAll('dd').length === 4);
             });
