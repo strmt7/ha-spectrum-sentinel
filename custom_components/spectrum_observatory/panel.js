@@ -320,10 +320,9 @@
     };
   }
 
-  function scannerDetails(fmt, row, review = false) {
+  function scannerDetails(row, values, review = false) {
     const { list, field } = measurementList('scanner-details');
     if (!row.source) return list;
-    const values = scannerReadings(fmt, row, review);
     field('Requested mode', values.requested);
     field('Mode at check', values.mode);
     field('Activity', values.activity);
@@ -344,8 +343,42 @@
   const scanningAtCheck = new Map([['scanning', 'Yes'], ['not_scanning', 'No'], ['connecting', 'Paused']]);
   const reportSelected = new Map([['reported', 'Yes'], ['no_selected', 'No'], ['partial', 'Unknown']]);
 
-  function scannerColumn(fmt, row) {
-    const values = scannerReadings(fmt, row, true);
+  function scannerArticle(row, details) {
+    const card = element('article', '');
+    const description = [bleTypes.get(row.scanner_type), pathState.get(row.state)].filter(Boolean);
+    const status = element('p', description.join(' · '));
+    status.className = 'muted subtle';
+    card.append(element('h4', row.source), status);
+    if (details.childElementCount) card.append(details);
+    return card;
+  }
+
+  function scannerDisclosure(row, values) {
+    const details = scannerDetails(row, values, true);
+    if (!details.childElementCount) return scannerArticle(row, details);
+    const card = element('details', '');
+    const summary = element('summary', '');
+    const title = element('span', row.source);
+    const type = scannerTypes.get(row.scanner_type);
+    if (type) title.append(element('span', type));
+    const status = pathState.get(row.state);
+    const slots = values.slots ? 'Free slots ' + values.slots
+      : values.connectable === false ? 'Advertisements only' : values.connectable ? 'No slot count' : '';
+    const line = element('span', values.activity || '');
+    if (slots) {
+      if (values.activity) line.append(' · ');
+      line.append(values.slots && row.free_slots > 0 ? element('strong', slots) : slots);
+    }
+    const showStatus = !line.textContent || row.state === 'partial';
+    if (showStatus) line.prepend(status + (line.textContent ? ' · ' : ''));
+    summary.append(title, line);
+    card.append(summary);
+    if (!showStatus) card.append(element('p', status));
+    card.append(details);
+    return card;
+  }
+
+  function scannerColumn(row, values) {
     return {
       ...values, source: row.source, adapter: scannerTypes.get(row.scanner_type),
       status: reportSelected.get(row.state), activity: scanningAtCheck.get(row.scan_state),
@@ -1431,6 +1464,27 @@
       .reading-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
       .reading-comparison tbody tr:hover { background: var(--wash); }
       #scanner-review .scanner-comparison p { margin: 10px 0 0; line-height: 1.35; }
+      #scanner-order { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; cursor: pointer; }
+      #scanner-order input { width: 1.1rem; height: 1.1rem; accent-color: var(--wave); margin: 0; }
+      #scanner-review-rows:has(details) { align-items: start; row-gap: 0; margin-top: 8px; }
+      #scanner-review-rows details { min-width: 0; border-top: 1px solid var(--line); }
+      #scanner-review-rows details[open] { padding-block-end: 14px; }
+      #scanner-review-rows summary {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+        gap: 3px 12px; min-height: 44px; padding: 12px 4px; cursor: pointer; list-style: none;
+      }
+      #scanner-review-rows summary::-webkit-details-marker { display: none; }
+      #scanner-review-rows summary::after {
+        content: ""; grid-column: 2; grid-row: 1 / 3; width: .44rem; height: .44rem;
+        border: solid var(--wave); border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+      #scanner-review-rows details[open] summary::after { transform: rotate(225deg); }
+      #scanner-review-rows summary:hover { background: var(--wash); }
+      #scanner-review-rows summary > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-weight: 650; }
+      #scanner-review-rows summary span span, #scanner-review-rows summary > span + span {
+        font-size: .85rem; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums;
+      }
+      #scanner-review-rows summary strong { color: var(--wave); font-weight: 600; }
       #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
       #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
       #scanner-review-open, #scanner-review-close { min-height: 44px; max-width: 100%; }
@@ -2311,6 +2365,10 @@
             <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time">Back to live reports</button>
             <button type="button" id="scanner-pair-toggle" aria-expanded="false" aria-controls="scanner-pair" hidden>Compare two scanners</button>
           </div>
+          <label id="scanner-order" hidden>
+            <input id="scanner-free-first" type="checkbox" aria-controls="scanner-review-rows">
+            <span id="scanner-order-label"></span>
+          </label>
           <div id="scanner-pair" hidden>
             <fieldset>
               <legend>Compare scanners</legend>
@@ -5889,6 +5947,9 @@
       filter.addEventListener('input', () => this.#filterPaths(true));
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
+      this.$('scanner-free-first').addEventListener('change', () => {
+        if (this.#scannerPair?.sortable && this.$('scanner-pair').hidden) this.#orderScanners();
+      });
       this.$('scanner-pair-toggle').addEventListener('click', () => {
         if (this.#scannerPair) this.#showScannerPair(this.$('scanner-pair').hidden);
       });
@@ -5896,8 +5957,8 @@
         this.$(id).addEventListener('change', event => {
           const pair = this.#scannerPair;
           if (!pair || this.$('scanner-pair').hidden) return;
-          const choice = event.target.selectedIndex;
-          if (pair.columns[choice] && pair.selected[1 - index] !== choice) pair.selected[index] = choice;
+          const choice = pair.items[event.target.selectedIndex];
+          if (choice && pair.selected[1 - index] !== choice) pair.selected[index] = choice;
           this.#showScannerPair(true);
         });
       }
@@ -8957,25 +9018,29 @@
       const rows = receiverRows(this.#data.receiver_paths)?.filter(row =>
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
       if (!rows?.length || rows.length > 16) return;
-      // Keep only the formatted diagnostics. The live table continues to rotate.
-      const columns = rows.map(row => scannerColumn(this.#fmt, row));
-      if (columns.length > 2) {
-        this.#scannerPair = { columns, selected: [0, 1] };
-        for (const id of ['scanner-first', 'scanner-second']) {
-          this.$(id).replaceChildren(...columns.map(({ source, adapter }) =>
-            Object.assign(element('option', source.replace(/^BLE scanner /, 'Scanner ') + (adapter ? ' · ' + adapter : '')), { value: source })));
-        }
+      // Keep formatted readings from one check. The live group can rotate.
+      const readings = rows.map(row => scannerReadings(this.#fmt, row, true));
+      if (rows.length > 2) {
+        const items = rows.map((row, index) => {
+          const values = readings[index];
+          return {
+            index, free: scannerSlots(row) && row.free_slots > 0,
+            column: scannerColumn(row, values),
+            card: scannerDisclosure(row, values),
+          };
+        });
+        const sortable = items.some((item, index) => item.free && index > 0 && !items[index - 1].free);
+        this.#scannerPair = { items, sortable };
+        this.#orderScanners();
+        this.#text('scanner-order-label', sortable ? 'Free slots first' : '');
+        this.$('scanner-order').hidden = !sortable;
         this.$('scanner-pair-toggle').hidden = false;
+      } else {
+        const item = rows.length === 2
+          ? scannerComparison(rows.map((row, index) => scannerColumn(row, readings[index])))
+          : scannerArticle(rows[0], scannerDetails(rows[0], readings[0], true));
+        this.$('scanner-review-rows').replaceChildren(item);
       }
-      const items = rows.length === 2 ? [scannerComparison(columns)] : rows.map(row => {
-        const card = element('article', '');
-        const description = [bleTypes.get(row.scanner_type), pathState.get(row.state)].filter(Boolean);
-        const status = element('p', description.join(' · '));
-        status.className = 'muted subtle';
-        card.append(element('h4', row.source), status, scannerDetails(this.#fmt, row, true));
-        return card;
-      });
-      this.$('scanner-review-rows').replaceChildren(...items);
       const title = rows.length === 2 ? 'Scanner comparison' : 'Scanner review';
       this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
       const partial = this.#scannerReviewKind === 'partial' || group?.partial;
@@ -8987,7 +9052,20 @@
       this.$('coverage-title').scrollIntoView?.({ block: 'start' });
     }
 
+    #orderScanners() {
+      const { items } = this.#scannerPair;
+      const freeFirst = this.$('scanner-free-first').checked;
+      // Keep the DOM, keyboard order and both menus in sync. Reuse open details.
+      items.sort((a, b) => freeFirst && a.free !== b.free ? (a.free ? -1 : 1) : a.index - b.index);
+      this.$('scanner-review-rows').replaceChildren(...items.map(item => item.card));
+      for (const id of ['scanner-first', 'scanner-second']) {
+        this.$(id).replaceChildren(...items.map(({ column: { source, adapter } }) =>
+          Object.assign(element('option', source.replace(/^BLE scanner /, 'Scanner ') + (adapter ? ' · ' + adapter : '')), { value: source })));
+      }
+    }
+
     #showScannerPair(open) {
+      this.$('scanner-order').hidden = open || !this.#scannerPair?.sortable;
       this.$('scanner-pair').hidden = !open;
       this.$('scanner-review-rows').hidden = open;
       this.$('scanner-pair-toggle').setAttribute('aria-expanded', String(open));
@@ -8997,13 +9075,14 @@
         output.replaceChildren();
         return;
       }
-      const { columns, selected } = this.#scannerPair;
+      const { items } = this.#scannerPair;
+      const selected = this.#scannerPair.selected ??= items.slice(0, 2);
       for (const [index, id] of ['scanner-first', 'scanner-second'].entries()) {
         const control = this.$(id);
-        for (const option of control.options) option.disabled = option.index === selected[1 - index];
-        control.selectedIndex = selected[index];
+        for (const option of control.options) option.disabled = items[option.index] === selected[1 - index];
+        control.selectedIndex = items.indexOf(selected[index]);
       }
-      output.replaceChildren(scannerComparison(selected.map(index => columns[index])));
+      output.replaceChildren(scannerComparison(selected.map(item => item.column)));
     }
 
     #closeScannerReview(restoreFocus = false) {
@@ -9011,6 +9090,8 @@
       this.$('scanner-review').hidden = true;
       if (this.#scannerPair) {
         this.#scannerPair = undefined;
+        this.$('scanner-free-first').checked = false;
+        this.#text('scanner-order-label', '');
         this.#showScannerPair(false);
         this.$('scanner-pair-toggle').hidden = true;
         this.$('scanner-first').replaceChildren();
@@ -9202,7 +9283,7 @@
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
             else if (type) evidence.append(' · ' + type);
-            const details = scannerDetails(this.#fmt, row);
+            const details = scannerDetails(row, scannerReadings(this.#fmt, row, false));
             if (details.childElementCount) evidence.append(details);
           }
         }

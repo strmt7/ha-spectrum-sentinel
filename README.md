@@ -129,6 +129,11 @@ still includes earlier reports. If the latest check has no new signal,
 choose **Last reading** to see the most recent signal in the chart.
 **Show latest** returns to the newest check, even when it’s a gap.
 
+To find a Bluetooth adapter or proxy with room for another connection,
+open **Radio sources → Receiver reports → Review scanners**. With three
+or more matches, [Free slots first](docs/bluetooth-scanner-paths.md#read-a-group-before-it-changes)
+can move scanners with space to the top. Slot counts reflect the last check.
+
 In **Radio sources → Receiver reports**, a Bluetooth scanner can also show
 **Cached advertiser TX power**. This optional value describes what the
 remote device advertised. Its update time is unknown. Use the separate

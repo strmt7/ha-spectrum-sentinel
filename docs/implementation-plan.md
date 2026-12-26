@@ -1848,6 +1848,16 @@ in a [shared fieldset](https://www.w3.org/WAI/tutorials/forms/grouping/).
 Panel tests cover filtered choices, duplicate prevention, rotation and
 access changes. Hosted Chrome selects a different pair by keyboard on
 the phone layout and checks that Escape restores focus and clears the menus.
+Keep activity and available capacity visible in [expandable summaries](https://design-system.service.gov.uk/components/details/).
+For mixed lists, **Free slots first** moves only confirmed openings up.
+Keep the original order within both sets. The [keyboard order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+and both comparison menus follow the list. Never change which scanner
+Home Assistant uses. The [panel tests](../tests/panel.test.mjs) cover
+16 scanners, partial details, open rows, held pairs and access loss.
+The [phone exercise](../tests/sidebar_browser.py) uses Space, Tab, Enter
+and Escape at 320 CSS pixels. In UX-1 ask which scanner had room at the
+last check and which one didn’t supply a count.
+
 A complete scanner list remains reviewable if the cache check stops early
 or a report lacks a source. The panel shows **Unknown** for unconfirmed
 matches and withholds selection totals. Python tests check that both cases

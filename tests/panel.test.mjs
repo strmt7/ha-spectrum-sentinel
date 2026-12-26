@@ -9065,6 +9065,124 @@ test('two local Bluetooth adapters compare cached readings without treating miss
   assert.equal(get('scanner-review-rows').childElementCount,0);
 });
 
+test('scanner review puts verified free slots first without losing open rows or a chosen pair', async t => {
+  const timers = controlTimers(t);
+  const scanner = (n,extra = {}) => ({kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner '+n,
+    state:'reported',selected_age_s:2,scanner_type:'remote',connectable:true,connection_slots:3,...extra});
+  const rows = [
+    scanner(1,{free_slots:0,scan_state:'scanning',connection_attempts:1}),
+    scanner(2,{free_slots:1,scan_state:'connecting',selected_dbm:-55}),
+    scanner(3,{free_slots:4}),scanner(4,{free_slots:3,connectable:false}),
+    scanner(5,{free_slots:3}),scanner(6,{free_slots:true}),scanner(7,{free_slots:1,connectable:undefined}),
+  ];
+  const snapshot = {...empty,ble:{state:'fresh',count:7,scanners:7},receiver_paths:pathView(...rows)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const list = get('scanner-review-rows'), order = get('scanner-free-first'), toggle = get('scanner-pair-toggle');
+  const first = get('scanner-first'), second = get('scanner-second');
+  const headings = () => [...get('scanner-pair-result').querySelectorAll('thead th')].slice(1).map(th => th.textContent);
+  const sequence = () => [...list.querySelectorAll('summary')].map(el => el.firstChild.firstChild.data);
+  const names = (...ids) => ids.map(id => 'BLE scanner '+id);
+  await tick();
+  const before = requests.length;
+  get('scanner-review-open').click();
+  assert.ok(!get('scanner-order').hidden && !order.checked);
+  const cards = [...list.querySelectorAll('details')];
+  assert.equal(cards.length,7);
+  assert.ok(cards.every(card => !card.open));
+  const summary = i => cards[i].querySelector('summary').textContent;
+  assert.match(summary(0),/Scanning.*Free slots 0 of 3/);
+  assert.match(summary(1),/Paused while connecting.*Free slots 1 of 3/);
+  assert.match(summary(2),/No slot count/);
+  assert.match(summary(3),/Advertisements only/);
+  assert.doesNotMatch(summary(3)+summary(5)+summary(6),/Free slots/);
+  assert.match(cards[0].textContent,/Connection attempts in progress 1/);
+  cards[0].open = cards[1].open = true;
+  order.focus();
+  order.click();
+  const expected = names(2,5,1,3,4,6,7);
+  assert.equal(root.activeElement,order);
+  assert.deepEqual(sequence(),expected);
+  assert.deepEqual([...first.options].map(opt => opt.value),expected);
+  assert.ok(list.children[0].open && list.children[2].open);
+  toggle.click();
+  assert.ok(get('scanner-order').hidden);
+  assert.deepEqual(headings(),names(2,5));
+  second.value = 'BLE scanner 1';
+  second.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,before);
+  rows[0].free_slots = 3;
+  rows[1].free_slots = 0;
+  await timers.advance(1);
+  assert.deepEqual(headings(),names(2,1));
+  assert.match(get('scanner-pair-result').textContent,/Free slots1 of 30 of 3/);
+  toggle.click();
+  assert.ok(order.checked && !get('scanner-order').hidden);
+  order.click();
+  assert.deepEqual(sequence(),names(1,2,3,4,5,6,7));
+  assert.ok(list.children[1].open);
+  toggle.click();
+  assert.deepEqual(headings(),names(2,1));
+  assert.ok(second.options[1].disabled && first.options[0].disabled);
+  assert.equal(requests.length,before+1);
+  toggle.click();
+  order.click();
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(get('scanner-order').hidden && !order.checked && !list.childElementCount);
+  assert.equal(get('scanner-order-label').textContent,'');
+  assert.equal(first.options.length+second.options.length,0);
+});
+
+test('partial scanner reviews keep incomplete checks visible and skip empty disclosures', async t => {
+  const base = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial'};
+  const rows = [
+    {...base,source:'BLE scanner 1',scanner_type:'uart'},
+    {...base,source:'BLE scanner 2',connectable:true,connection_slots:1,free_slots:1},
+    {...base,source:'BLE scanner 3',scan_state:'scanning'},
+  ];
+  const snapshot = {...empty,ble:{state:'partial',count:1,scanners:3},receiver_paths:pathView(...rows)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  get('scanner-review-open').click();
+  const list = get('scanner-review-rows');
+  assert.match(list.querySelector('article').textContent,/BLE scanner 1.*UART adapter.*Partial check/);
+  assert.equal(list.querySelectorAll('details').length,2);
+  get('scanner-free-first').click();
+  assert.match(list.firstChild.querySelector('summary').textContent,/Partial check.*Free slots 1 of 1/);
+  assert.match(list.lastChild.querySelector('summary').textContent,/Partial check.*Scanning/);
+  assert.equal(list.querySelectorAll('details dl:empty').length,0);
+});
+
+test('scanner ordering is scoped to the current group and shown only when useful', async t => {
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const rows = Array.from({length:16},(_,i) => ({...marker,source:'BLE scanner '+(i+1),state:'no_selected',
+    connectable:true,connection_slots:1,free_slots:i === 15 ? 1 : 0}));
+  const snapshot = {...empty,ble:{state:'fresh',count:1,scanners:17,scanner_group:1,scanner_groups:2},
+    receiver_paths:pathView(...rows,marker)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('scanner-review-open').click();
+  const list = get('scanner-review-rows'), order = get('scanner-free-first');
+  order.click();
+  assert.equal(list.querySelectorAll('details').length,16);
+  assert.match(list.querySelector('summary').textContent,/BLE scanner 16.*Free slots 1 of 1/);
+  get('scanner-review-close').click();
+  assert.ok(!order.checked && get('scanner-order').hidden);
+  for (const active of [0,1,16]) {
+    rows.forEach((row,i) => {row.free_slots = i < active ? 1 : 0;});
+    snapshot.receiver_paths = pathView(...rows,marker);
+    get('refresh').click();
+    await tick();
+    get('scanner-review-open').click();
+    assert.equal(list.querySelectorAll('details').length,16);
+    assert.ok(get('scanner-order').hidden);
+    get('scanner-review-close').click();
+  }
+});
+
 test('a scanner pair stays with the filtered snapshot through live rotation and access changes', async t => {
   const timers = controlTimers(t);
   const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};

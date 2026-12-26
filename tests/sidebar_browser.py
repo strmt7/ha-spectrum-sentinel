@@ -6061,6 +6061,63 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-slot-order', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        get('tab-sources').click();
+        get('scanner-review-open').click();
+        const order = get('scanner-free-first');
+        order.focus();
+        done(root.activeElement === order && !order.checked &&
+          get('scanner-order').getBoundingClientRect().height >= 44);
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Scanner ordering was unavailable")
+    press_key(post, "\ue00d")  # Space
+    press_key(post, "\ue004")  # Tab
+    if not check_link("""
+      const list = get('scanner-review-rows');
+      const labels = [...list.querySelectorAll('summary')];
+      get('coverage-title').scrollIntoView({block:'start',behavior:'instant'});
+      return innerWidth === 320 && get('scanner-free-first').checked &&
+        labels.length === 4 && root.activeElement === labels[0] &&
+        labels[0].textContent.includes('BLE scanner 3') && labels[0].textContent.includes('Free slots 2 of 3') &&
+        labels[1].textContent.includes('Free slots 0 of 3') && labels[2].textContent.includes('No slot count') &&
+        labels[3].textContent.includes('Advertisements only') &&
+        labels.every((el,i) => !el.parentElement.open && el.getBoundingClientRect().height >= 44 &&
+          (!i || el.getBoundingClientRect().top >= labels[i-1].getBoundingClientRect().bottom)) &&
+        list.getBoundingClientRect().bottom <= innerHeight &&
+        [document.documentElement,list,get('scanner-order'),...labels].every(el => el.scrollWidth <= el.clientWidth + 1);
+    """):
+        raise AssertionError(
+            "Scanner order clipped or lost the first available scanner"
+        )
+    save_capture(
+        output / "scanner-order-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")  # Enter
+    if not check_link("""
+      const card = get('scanner-review-rows').querySelector('details');
+      return card.open && root.activeElement === card.querySelector('summary') &&
+        card.innerText.includes('Free slots at last check') && card.innerText.includes('2 of 3') &&
+        card.scrollWidth <= card.clientWidth + 1;
+    """):
+        raise AssertionError("Keyboard could not expand the selected scanner")
+    press_key(post, "\ue00c")  # Escape
+    if not check_link("""
+      return root.activeElement === get('scanner-review-open') && !get('scanner-free-first').checked &&
+        !get('scanner-review-rows').childElementCount;
+    """):
+        raise AssertionError("Closing the scanner review kept the captured order")
+    print("PASS: scanner slot ordering, disclosure and keyboard return at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       const root = loadFixture('ble-three', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {

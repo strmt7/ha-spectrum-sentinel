@@ -57,10 +57,21 @@ can have different connection limits.
 Under **Receiver reports**, search for the scanners you want to inspect.
 With two matches, choose **Compare scanners** to read their settings and
 measurements side by side. With one match, choose **Review scanner**.
-With more than two, **Review scanners** shows a separate summary for each
-match. The review holds up to 16 scanners from the current list or group.
-Choose **Compare two scanners** to see the first two side by side. Use
-the menus to pick a different pair. Both columns show the same check,
+With three to 16 matches, **Review scanners** shows a short list. Open
+a scanner to see its readings. You can leave several open at once.
+A scanner with no further details shows just its status.
+
+Choose **Free slots first** to move scanners that reported room for a
+connection to the top. The checkbox appears only when it would change
+the order. **Free slots 0 of 3** means all three slots were in use.
+**No slot count** means the scanner supports connections but didn’t
+report a usable count. **Advertisements only** means the scanner can
+listen but can’t connect. The order applies only to this snapshot.
+Home Assistant still chooses which scanner to use for a connection.
+
+Choose **Compare two scanners** to see the first two in the list side by
+side. Use the menus to pick a different pair. Changing the order keeps
+your comparison and any open rows. Both columns show the same check,
 even if Home Assistant has moved on to another group. **Show scanner list**
 takes you back to the summaries and remembers your pair until you close
 the review.
@@ -335,8 +346,8 @@ counts, the summary shows how many supplied them. With a complete list
 but missing connection flags, look under **Scanners reporting**. A count
 of **1 of 2** beside **Connection slots** means one scanner supplied
 counts. Select **Connection slots** to open that scanner's
-report. An incomplete list hides the summary and shortcut. Individual
-reports remain available.
+report. With an incomplete list, you can still open individual slot
+reports. The panel leaves out the overall count.
 
 During the existing bounded Bluetooth check the integration reads
 [slot counts](https://contributors.home-assistant.io/core/integrations/bluetooth/)
