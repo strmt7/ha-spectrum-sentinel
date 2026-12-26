@@ -1523,6 +1523,17 @@ interval and noise floor under one frequency. The [operating channel limits](obs
 come from a separate local inventory check. The phone exercise shows
 a 6 GHz survey alongside both limits. Tests switch adapters, change
 the center by 1 kHz and check that ambiguous or stale matches disappear.
+For several active frequencies, show only limits confirmed on the same
+local adapter. The [Core fixture](../tests/ha_smoke.py) keeps centers
+5 kHz apart through two updates, then replaces the wireless device.
+The [panel tests](../tests/panel.test.mjs) exercise all 16 combinations
+of four repeating disable flags across 16 frequencies. Keep unknown
+cells distinct from zero. The [phone exercise](../tests/sidebar_browser.py)
+checks [row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/),
+partial limits and line wrapping at 320 CSS pixels and 125% text.
+In UX-1 ask whether a listed limit reveals current output power.
+These fixtures do not verify a physical adapter.
+
 The native reader checks interface continuity across inventory reads,
 including interfaces outside the current rotation. A Core exercise
 replaces a wireless device while keeping its interface and adapter numbers.

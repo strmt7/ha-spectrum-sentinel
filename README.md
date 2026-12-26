@@ -44,6 +44,13 @@ shows how many caches are unavailable. Select that count to inspect the
 first affected adapter. The **Source** menu marks the others. A radio
 with an unreadable cache may still report channel noise or busy time.
 
+Under **Wi-Fi channels**, a local adapter can show
+[power limits](docs/observation-continuity.md#wi-fi-transmit-limits)
+for each frequency in use. **Transmit** is the driver’s power limit.
+**Density** is its power spectral density limit. Neither tells you how
+much power the adapter is sending. **Unknown** means Home Assistant
+couldn’t confirm a value for that frequency.
+
 With one Wi-Fi source, **Radio sources** shows its name without a menu.
 If the selected source disappears, its readings disappear too. Choose
 another source or wait for the same source and interface to return. **Overview** continues to show available readings.

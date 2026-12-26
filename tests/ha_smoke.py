@@ -1789,11 +1789,14 @@ async def check_wifi_entity_expiry(hass, entry, integration):
     print("PASS: Wi-Fi entity expired local and relay counts without polling")
 
 
-async def refresh_fixture_inventory(runtime, kernel, phys, checked):
+async def refresh_fixture_inventory(runtime, kernel, phys, checked, *, extra=()):
     """Complete an independent, synthetic adapter check between interface reads."""
     module = sys.modules[f"custom_components.{DOMAIN}.wifi_hardware"]
-    channels = tuple(
-        kernel.PhyChannel(phy, 1, 5180000, False, tx_limit_mbm=1750) for phy in phys
+    channels = (
+        tuple(
+            kernel.PhyChannel(phy, 1, 5180000, False, tx_limit_mbm=1750) for phy in phys
+        )
+        + extra
     )
     runtime.wifi_hardware._next_due = None
     with (
@@ -1964,6 +1967,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             (base + 2, 1000, 185, 40),
             (base + 2, 1100, 200, 40),
             (base + 2, 1200, 215, 40),
+            (base + 2, 1300, 230, 40),
+            (base + 2, 1400, 245, 40),
+            (base + 3, 1500, 260, 40),
             None,
         ]
     )
@@ -2033,10 +2039,22 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
             global_info = attr(7, struct.pack("=Q", active // 2)) + attr(
                 9, struct.pack("=Q", 0)
             )
-            return [
+            records = [
                 message(51, interface, attr(84, info)),
                 message(51, interface, attr(84, global_info)),
             ]
+            if sample_index >= 13:
+                # The same whole MHz, a different center. Keep the two scopes
+                # independent, even when the kernel changes their order.
+                extra = (
+                    info
+                    + attr(12, struct.pack("=I", 5))
+                    + attr(2, struct.pack("=b", -92))
+                )
+                records.insert(
+                    sample_index % 2, message(51, interface, attr(84, extra))
+                )
+            return records
 
         result = read_snapshot(dump=dump, deadline=deadline, offset=offset)
         if sample and sample[1] == 500:
@@ -2056,7 +2074,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     ):
         initial = time.monotonic()
         for index, offset in enumerate(
-            (0, 1, 2, 3, 4, 5, 46, 47, 48, 49, 50, 51, 52, 53)
+            (0, 1, 2, 3, 4, 5, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56)
         ):
             with (
                 patch.object(
@@ -2081,7 +2099,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 for r in view["receiver_paths"]["rows"]
                 if r["kind"] == "wifi_survey" and r["scope"] == "core"
             ]
-            if index in (5, 13):
+            if index in (5, 16):
                 if index == 5:
                     assert observer["state"] == "stale"
                     assert not runtime.survey_counters
@@ -2110,7 +2128,9 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 assert (
                     interface["local_phy"] == 17 and interface["local_radio_mask"] == 2
                 )
-                assert interface["inventory_matched"] is (index in (1, 3)), interface
+                assert interface["inventory_matched"] is (index in (1, 3, 13, 14)), (
+                    interface
+                )
             if index == 8:
                 assert interface["inventory_issue"] == "missing_wdev"
                 assert interface["survey"] and not paths
@@ -2137,7 +2157,19 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 print(
                     "PASS: physical radio permissions reached only the matching local interface"
                 )
-            comparable = index in (1, 7, 11)
+            if index == 12:
+                await refresh_fixture_inventory(
+                    runtime,
+                    kernel,
+                    (17,),
+                    initial + offset + 0.5,
+                    extra=(
+                        kernel.PhyChannel(
+                            17, 1, 5180005, False, tx_limit_mbm=0, psd_limit_dbm=-6
+                        ),
+                    ),
+                )
+            comparable = index in (1, 7, 11, 13, 14)
             expected_queue = {"backlog_packets": 0}
             if comparable:
                 expected_queue.update(elapsed_ms=1000, drops=100)
@@ -2158,6 +2190,37 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
                 assert interface["survey_issue"] == "unavailable"
                 assert not interface["survey"] and not paths
                 print("PASS: confirmed adapter match survived a missing survey")
+                continue
+            if index >= 13:
+                assert not interface["survey"] and len(paths) == 1
+                assert interface["noise_by_channel"] == [
+                    {"frequency_mhz": 5180, "noise_dbm": None},
+                    {"frequency_mhz": 5180.005, "noise_dbm": -92},
+                ]
+                [band] = view["wifi_hardware"]["bands"]
+                assert band["phy"] == 17 and band["power_centers"] == [
+                    [5180000, 1750, None],
+                    [5180005, 0, -6],
+                ]
+                if index == 14:
+                    assert interface["airtime_by_channel"] == [
+                        {
+                            "frequency_mhz": f,
+                            "channel_times_ms": {
+                                "active": 100,
+                                "bss_rx": 15,
+                                "ext_busy": 0,
+                            },
+                            "channel_scan_ms": {"active": 100, "scan": 10},
+                        }
+                        for f in (5180, 5180.005)
+                    ]
+                else:
+                    assert "airtime_by_channel" not in interface
+                if index == 15:
+                    print(
+                        "PASS: exact multi-channel centers survived while replacement retired the inventory match"
+                    )
                 continue
             [survey] = interface["survey"]
             assert survey["busy_pct"] is None and survey["noise_dbm"] is None

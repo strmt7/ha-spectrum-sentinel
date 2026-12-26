@@ -1287,6 +1287,14 @@
       #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits h4 { margin: 0; font-size: .9rem; }
+      #wifi-survey-limits-table { container-type: inline-size; }
+      #wifi-survey-limits table { margin-block: 6px; font-size: clamp(.74rem, 6cqi, .86rem); font-variant-numeric: tabular-nums; }
+      #wifi-survey-limits :is(th, td) { padding: 7px 1px; overflow-wrap: anywhere; }
+      #wifi-survey-limits :is(th, td):not(:first-child) { text-align: end; padding-inline-start: 4px; }
+      #wifi-survey-limits th { position: static; background: transparent; vertical-align: bottom; }
+      #wifi-survey-limits thead small { display: block; font-size: .74rem; font-weight: 400; color: var(--muted); }
+      #wifi-survey-limits tbody th { font-weight: 550; }
+      #wifi-survey-limits tbody tr:last-child th { border: 0; }
       #wifi-channel-busy-values { grid-template-columns: minmax(0, 1fr) auto; }
       #wifi-channel-busy-values li { row-gap: 4px; overflow-wrap: anywhere; }
       #wifi-channel-busy-values :is(meter, small) { grid-column: 1 / -1; }
@@ -2034,6 +2042,7 @@
             <section id="wifi-survey-limits" aria-labelledby="wifi-survey-limits-title" hidden>
               <h4 id="wifi-survey-limits-title"></h4>
               <dl id="wifi-survey-limits-values"></dl>
+              <div id="wifi-survey-limits-table" hidden></div>
               <p class="muted subtle" id="wifi-survey-limits-note"></p>
             </section>
             <p id="wifi-survey-issue" class="muted subtle" hidden></p>
@@ -2784,40 +2793,45 @@
       element('small', 'These are the adapter’s capabilities. The list can include disabled channels.'), list);
   }
 
+  function frequencyTable(title, headings, populate) {
+    const table = element('table', '');
+    table.setAttribute('aria-label', title);
+    const header = table.createTHead().insertRow();
+    for (const [label, unit] of [['Frequency', 'MHz'], ...headings]) {
+      const cell = element('th', label);
+      cell.scope = 'col';
+      if (unit) cell.append(' ', element('small', unit));
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    populate((frequency, values) => {
+      const row = body.insertRow();
+      const key = element('th', frequency);
+      key.scope = 'row';
+      row.append(key);
+      for (const value of values) {
+        const cell = row.insertCell();
+        if (Array.isArray(value) && value.length > 1) {
+          const list = element('ul', '');
+          for (const label of value) list.append(element('li', label));
+          cell.append(list);
+        } else {
+          cell.textContent = (Array.isArray(value) ? value[0] : value) ?? 'Unknown';
+          if (value === null) cell.className = 'muted';
+        }
+      }
+      return row;
+    });
+    return table;
+  }
+
   function frequencyDetails(item, name, title, note, headings, populate) {
     const details = element('details', '');
     details.className = 'frequency-details ' + name;
     details.append(element('summary', title));
     details.addEventListener('toggle', () => {
       if (!details.isConnected || !details.open || details.querySelector('table')) return;
-      const table = element('table', '');
-      table.setAttribute('aria-label', title);
-      const header = table.createTHead().insertRow();
-      for (const [label, unit] of [['Frequency', 'MHz'], ...headings]) {
-        const cell = element('th', label);
-        cell.scope = 'col';
-        if (unit) cell.append(' ', element('small', unit));
-        header.append(cell);
-      }
-      const body = table.createTBody();
-      populate((frequency, values) => {
-        const row = body.insertRow();
-        const key = element('th', frequency);
-        key.scope = 'row';
-        row.append(key);
-        for (const value of values) {
-          const cell = row.insertCell();
-          if (Array.isArray(value) && value.length > 1) {
-            const list = element('ul', '');
-            for (const label of value) list.append(element('li', label));
-            cell.append(list);
-          } else {
-            cell.textContent = (Array.isArray(value) ? value[0] : value) ?? 'Unknown';
-            if (value === null) cell.className = 'muted';
-          }
-        }
-        return row;
-      });
+      const table = frequencyTable(title, headings, populate);
       details.append(element('small', note), table);
     });
     item.append(details);
@@ -3041,51 +3055,76 @@
     if (tx || psd) return { centers, tx, psd };
   }
 
-  function surveyPowerLimits(fmt, hardware, observed, now, bands) {
-    // iw can omit sub-MHz offsets. A rounded survey cannot identify a limit.
-    if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !observed.surveyReading ||
+  function surveyPowerLimits(hardware, observed, now, bands) {
+    // Only the native reader preserves sub-MHz offsets. The inventory and
+    // survey refresh independently, so require a confirmed interface match.
+    const frequencies = observed.surveyReading ? [observed.surveyReading.frequency_mhz] : observed.surveyFrequencies;
+    if (observed.backend !== 'nl80211' || observed.inventory_matched !== true || !frequencies ||
         !Number.isFinite(hardware?.checked_at) || !Number.isFinite(now) || hardware.checked_at > now) return;
-    const khz = Math.round(observed.surveyReading.frequency_mhz * 1000);
-    let match;
+    const centers = frequencies.map(mhz => Math.round(mhz * 1000));
+    const matches = new Map();
     for (const band of bands) {
-      if (band.phy !== observed.local_phy || khz < band.low_khz || khz > band.high_khz) continue;
+      if (band.phy !== observed.local_phy) continue;
+      const candidates = centers.filter(khz => khz >= band.low_khz && khz <= band.high_khz);
+      if (!candidates.length) continue;
       const channels = channelIndex(band);
-      if (!channels) return;
-      if (!band.channel_map.some(([center]) => center === khz)) continue;
-      if (match || !channels.enabled.has(khz)) return;
-      match = { band, channels };
+      if (!channels) {
+        for (const khz of candidates) matches.set(khz, null);
+        continue;
+      }
+      const details = powerDetails(band, channels);
+      const single = band.reported === 1 && band.power_centers === undefined;
+      const tx = powerRange(band, false);
+      const psd = powerRange(band, true);
+      const wanted = new Set(candidates);
+      // Both validated lists are in ascending kHz. Only enabled centers
+      // occupy a row in the power table, including those with no values.
+      let position = 0;
+      for (const [khz, disabled] of band.channel_map) {
+        const entry = disabled ? undefined : details?.centers[position++];
+        if (!wanted.has(khz)) continue;
+        if (matches.has(khz) || disabled) {
+          matches.set(khz, null);
+          continue;
+        }
+        const power = single ? tx?.low : (tx && details?.tx ? entry[1] : null);
+        const density = single ? psd?.low : (psd && details?.psd ? entry[2] : null);
+        matches.set(khz, [power ?? null, density ?? null]);
+      }
     }
-    if (!match) return;
-    const { band, channels } = match;
-    const details = powerDetails(band, channels);
-    const entry = details?.centers.find(([center]) => center === khz);
-    const rows = [];
-    for (const density of [false, true]) {
-      const range = powerRange(band, density);
-      if (!range) continue;
-      // The inventory omits the per-frequency table for a single center.
-      let value;
-      if (band.reported === 1 && band.power_centers === undefined) value = range.low;
-      else if (entry && (density ? details.psd : details.tx)) value = entry[density ? 2 : 1];
-      if (value != null) rows.push(driverMetric(density ? 'Power spectral density' : 'Transmit',
-        fmt.limit(value / range.scale) + ' dBm'));
-    }
-    if (rows.length) return rows;
+    const rows = centers.map(khz => [khz, ...(matches.get(khz) ?? [null, null])]);
+    const tx = rows.some(row => row[1] !== null);
+    const psd = rows.some(row => row[2] !== null);
+    if (tx || psd) return { centers: rows, tx, psd };
   }
 
-  function appendPowerCenters(item, fmt, { centers, tx, psd }) {
+  function surveyLimitRows(fmt, limits) {
+    const [, power, density] = limits.centers[0];
+    const rows = [];
+    if (limits.tx) rows.push(driverMetric('Transmit', fmt.limit(power / 100) + ' dBm'));
+    if (limits.psd) rows.push(driverMetric('Power spectral density', fmt.limit(density) + ' dBm'));
+    return rows;
+  }
+
+  function powerTable(fmt, { centers, tx, psd }) {
     const headings = [];
     if (tx) headings.push(['Transmit', 'dBm']);
     if (psd) headings.push(['Density', 'dBm']);
+    const populate = add => {
+      for (const [khz, power, density] of centers) {
+        const values = [];
+        if (tx) values.push(power === null ? null : fmt.limit(power / 100));
+        if (psd) values.push(density === null ? null : fmt.limit(density));
+        add(fmt.shortFreq(khz * 1000), values);
+      }
+    };
+    return { headings, populate };
+  }
+
+  function appendPowerCenters(item, fmt, details) {
+    const { headings, populate } = powerTable(fmt, details);
     frequencyDetails(item, 'power-frequencies', 'Power limits by frequency',
-      'The driver reports these limits. Actual output can differ.', headings, add => {
-        for (const [khz, power, density] of centers) {
-          const values = [];
-          if (tx) values.push(power === null ? null : fmt.limit(power / 100));
-          if (psd) values.push(density === null ? null : fmt.limit(density));
-          add(fmt.shortFreq(khz * 1000), values);
-        }
-      });
+      'The driver reports these limits. Actual output can differ.', headings, populate);
   }
 
   function powerRange(row, density) {
@@ -4094,7 +4133,7 @@
       return ['unknown_identity', 'channel_changed', 'gap', 'no_active_time'].includes(code) ||
         (active !== undefined && active !== reading.active);
     })) return {};
-    return { noiseChannels, busyChannels, airtimeChannels,
+    return { noiseChannels, busyChannels, airtimeChannels, surveyFrequencies: centers,
       channelBusy: busyChannels?.filter(item => item.reading) };
   }
 
@@ -4137,13 +4176,13 @@
       measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
       const survey = operatingSurvey(observed);
-      const { noiseChannels, busyChannels, channelBusy, airtimeChannels } = channelSurvey(fmt, observed);
+      const { noiseChannels, busyChannels, channelBusy, airtimeChannels, surveyFrequencies } = channelSurvey(fmt, observed);
       const firstAirtime = airtimeChannels?.find(item => item.reading);
       const measuredBusy = wifiBusy(fmt, survey);
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
-        ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseChannels, busyChannels, channelBusy,
+        ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, surveyFrequencies, noiseChannels, busyChannels, channelBusy,
         noiseLabel: noiseChannels ? 'By channel' : wifiNoise(fmt, survey), measuredBusy,
         airtimeChannels, airtime: firstAirtime?.reading ?? wifiAirtime(survey, observed.backend),
         airtimeFrequency: firstAirtime?.frequency ?? survey?.frequency_mhz,
@@ -7465,7 +7504,6 @@
       const channels = observed?.noiseChannels;
       const intervals = observed?.busyChannels;
       const issue = survey || channels || intervals ? '' : surveyIssue(observed);
-      this.$('wifi-survey').hidden = !survey && !issue && !channels && !intervals;
       this.$('wifi-channel-busy').hidden = !intervals;
       this.#text('wifi-channel-busy-title', intervals ? 'Busy time by channel' : '');
       this.$('wifi-channel-busy-values').replaceChildren(...(intervals ?? []).map(item => {
@@ -7508,10 +7546,22 @@
       const hardware = this.#data?.wifi_hardware;
       const now = this.#data?.at;
       const limits = this.#localWifiInterfaces.linked.has(observed)
-        ? surveyPowerLimits(this.#fmt, hardware, observed, now, bands) : undefined;
+        ? surveyPowerLimits(hardware, observed, now, bands) : undefined;
+      const multiple = limits?.centers.length > 1;
+      this.$('wifi-survey').hidden = !survey && !issue && !channels && !intervals && !limits;
       this.$('wifi-survey-limits').hidden = !limits;
-      this.#text('wifi-survey-limits-title', limits ? 'Adapter ' + observed.local_phy + ' power limits' : '');
-      this.$('wifi-survey-limits-values').replaceChildren(...(limits ?? []));
+      const title = limits ? 'Adapter ' + observed.local_phy + ' power limits' : '';
+      this.#text('wifi-survey-limits-title', title);
+      const values = this.$('wifi-survey-limits-values');
+      values.hidden = !limits || multiple;
+      values.replaceChildren(...(values.hidden ? [] : surveyLimitRows(this.#fmt, limits)));
+      const table = this.$('wifi-survey-limits-table');
+      table.hidden = !multiple;
+      table.replaceChildren();
+      if (multiple) {
+        const { headings, populate } = powerTable(this.#fmt, limits);
+        table.append(frequencyTable(title, headings, populate));
+      }
       this.#text('wifi-survey-limits-note', limits
         ? age(hardware.checked_at, now, 'Checked') + '. Actual output can vary.' : '');
       this.$('wifi-survey-issue').hidden = !issue;

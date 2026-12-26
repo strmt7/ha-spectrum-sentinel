@@ -2943,6 +2943,127 @@ test('coverage follows actual driver fields across interfaces and drops stale re
   assert.equal(root.getElementById('measurement-note').hidden, false);
 });
 
+test('channel limits match exact in-use centers without borrowing across adapters or gaps', async t => {
+  const values = [5180,5180.005,5200,5220,5955];
+  const iface = {name:'radio-4',state:'waiting',local_phy:17,inventory_matched:true,channels:[],survey:[],
+    noise_by_channel:values.map(frequency_mhz => ({frequency_mhz,noise_dbm:-92})).reverse()};
+  const source = {id:'Home Assistant',state:'waiting',backend:'nl80211',interfaces:[iface]};
+  const band = {phy:17,band:'5 GHz',low_khz:5180000,high_khz:5220000,reported:4,disabled:1,
+    no_ir:0,radar_required:0,channel_map:[5180000,5180005,5200000,5220000].map(khz => [khz,khz === 5200000,false,false]),
+    tx_limits:{count:2,low_mbm:0,high_mbm:1750},psd_limits:{count:2,low_dbm:-6,high_dbm:0},
+    power_centers:[[5180000,1750,null],[5180005,0,-6],[5220000,null,0]]};
+  const single = (phy,khz,power) => ({phy,band:'6 GHz',low_khz:khz,high_khz:khz,reported:1,disabled:0,
+    no_ir:0,radar_required:0,channel_map:[[khz,false,false,false]],tx_limits:{count:1,low_mbm:power,high_mbm:power}});
+  const other = single(9,5180000,2100);
+  const hardware = {state:'reported',checked_at:empty.at-4,bands:[other,band,single(17,5955000,-125)]};
+  const {root,setViewer} = mount(t, () => ({...empty,wifi_sources:[source],wifi_hardware:hardware}), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const panel = get('wifi-survey-limits');
+  const refresh = async () => {get('refresh').click(); await tick();};
+  const rows = () => [...panel.querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(cell => cell.textContent));
+  await tick();
+  const expected = [
+    ['5,180','17.5','Unknown'],['5,180.005','0','-6'],['5,200','Unknown','Unknown'],
+    ['5,220','Unknown','0'],['5,955','-1.25','Unknown'],
+  ];
+  assert.deepEqual(rows(),expected);
+  assert.equal(panel.querySelector('table').getAttribute('aria-label'),'Adapter 17 power limits');
+  assert.deepEqual([...panel.querySelectorAll('[scope=col]')].map(th => th.textContent),
+    ['Frequency MHz','Transmit dBm','Density dBm']);
+  assert.equal(panel.querySelectorAll('[scope=row]').length,5);
+  assert.ok(get('wifi-survey-limits-values').hidden);
+  assert.match(get('wifi-survey-limits-note').textContent,/Checked 4 s ago.*Actual output can vary/);
+  assert.equal(get('measure-power').textContent,'No report');
+  hardware.bands.push(single(17,5180000,1750));
+  await refresh();
+  assert.deepEqual(rows(),[['5,180','Unknown','Unknown'], ...expected.slice(1)]);
+  hardware.bands.pop();
+  band.tx_limits.low_mbm = -1;
+  await refresh();
+  assert.deepEqual(rows()[1],['5,180.005','Unknown','-6']);
+  band.tx_limits.low_mbm = 0;
+  iface.local_phy = 9;
+  await refresh();
+  assert.deepEqual(rows(),expected.map(([f],i) => [f,i ? 'Unknown' : '21']));
+  iface.local_phy = 17;
+  for (const [object,key,value] of [
+    [source,'backend','iw'],[source,'id','relay'],[source,'state','stale'],[iface,'local_phy',undefined],
+    [iface,'inventory_matched',undefined],[iface,'inventory_matched',false],[iface,'inventory_issue','missing_wdev'],
+    [hardware,'state','stale'],[hardware,'checked_at',empty.at+1],
+    [iface,'busy_by_channel',[5180,5200].map(frequency_mhz => ({frequency_mhz,active_ms:20,busy_ms:5}))],
+  ]) {
+    const saved = object[key];
+    object[key] = value;
+    await refresh();
+    assert.ok(panel.hidden && !panel.textContent.trim() && !panel.querySelector('table'), key);
+    object[key] = saved;
+    await refresh();
+    assert.deepEqual(rows(),expected);
+  }
+  setViewer({id:'guest',is_admin:false});
+  await tick();
+  assert.ok(panel.hidden && !panel.textContent.trim() && !panel.querySelector('table'));
+});
+
+test('channel limits work with airtime or busy time alone and disappear on ambiguous matches', async t => {
+  const iface = {name:'radio-1',state:'unavailable',local_phy:0,inventory_matched:true,channels:[],survey:[],
+    airtime_by_channel:[{frequency_mhz:2412,airtime_ms:{active:200,tx:0}},{frequency_mhz:2437}]};
+  const source = {id:'Home Assistant',state:'unavailable',backend:'nl80211',interfaces:[iface]};
+  const band = {phy:0,band:'2.4 GHz',low_khz:2412000,high_khz:2437000,reported:2,disabled:0,
+    no_ir:0,radar_required:0,channel_map:[[2412000,false,false,false],[2437000,false,false,false]],
+    tx_limits:{count:2,low_mbm:1000,high_mbm:1500},power_centers:[[2412000,1000,null],[2437000,1500,null]]};
+  const hardware = {state:'reported',checked_at:empty.at,bands:[band]};
+  const {root} = mount(t, () => ({...empty,wifi_sources:[source],wifi_hardware:hardware}), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  const limits = get('wifi-survey-limits');
+  await tick();
+  assert.ok(!get('wifi-survey').hidden && !limits.hidden && !get('wifi-airtime').hidden);
+  assert.equal(limits.querySelectorAll('tbody td').length,2);
+  assert.ok(get('wifi-frequency').hidden);
+  iface.inventory_matched = false;
+  await refresh();
+  assert.ok(get('wifi-survey').hidden && !get('wifi-airtime').hidden);
+  iface.inventory_matched = true;
+  delete iface.airtime_by_channel;
+  iface.busy_by_channel = [2412,2437].map(frequency_mhz => ({frequency_mhz,active_ms:200,busy_ms:0}));
+  await refresh();
+  assert.equal(limits.querySelectorAll('tbody td').length,2);
+  assert.ok(!get('wifi-channel-busy').hidden && get('wifi-airtime').hidden);
+  hardware.bands.push({...band});
+  await refresh();
+  assert.ok(limits.hidden && !get('wifi-channel-busy').hidden);
+  hardware.bands.pop();
+  delete band.power_centers;
+  await refresh();
+  assert.ok(limits.hidden && !get('wifi-channel-busy').hidden);
+});
+
+test('channel limits keep enabled rows aligned through every four-channel disable mask', async t => {
+  const khz = Array.from({length:16}, (_,i) => 915000 + i);
+  const iface = {name:'radio-1',state:'waiting',local_phy:1,inventory_matched:true,channels:[],survey:[],
+    noise_by_channel:khz.map(value => ({frequency_mhz:value / 1000,noise_dbm:-90})).reverse()};
+  const source = {id:'Home Assistant',state:'waiting',backend:'nl80211',interfaces:[iface]};
+  const band = {phy:1,band:'Sub-1 GHz',low_khz:khz[0],high_khz:khz.at(-1),reported:16,no_ir:0,radar_required:0};
+  const hardware = {state:'reported',checked_at:empty.at,bands:[band]};
+  const {root} = mount(t, () => ({...empty,wifi_sources:[source],wifi_hardware:hardware}), {}, false, 'sources');
+  await tick();
+  for (let mask = 0; mask < 16; mask++) {
+    const disabled = i => Boolean(mask & (1 << (i % 4)));
+    band.channel_map = khz.map((value,i) => [value,disabled(i),false,false]);
+    band.power_centers = khz.flatMap((value,i) => disabled(i) ? [] : [[value,i*100,null]]);
+    const count = band.power_centers.length;
+    band.disabled = khz.length - count;
+    band.tx_limits = count ? {count,low_mbm:band.power_centers[0][1],high_mbm:band.power_centers.at(-1)[1]} : null;
+    root.getElementById('refresh').click();
+    await tick();
+    const cells = root.querySelectorAll('#wifi-survey-limits-table tbody td');
+    assert.deepEqual([...cells].map(cell => cell.textContent),
+      count ? khz.map((_,i) => disabled(i) ? 'Unknown' : String(i)) : [], 'mask ' + mask);
+  }
+  assert.equal(root.querySelectorAll('#wifi-channel-noise dd').length,16);
+});
+
 test('operating limits follow one native adapter and exact center without borrowing a band range', async t => {
   const reading = {frequency_mhz:5260.001,noise_dbm:-92};
   const iface = {name:'radio-17',state:'waiting',local_phy:0,inventory_matched:true,channels:[],survey:[reading]};

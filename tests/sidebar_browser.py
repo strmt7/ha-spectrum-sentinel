@@ -5261,6 +5261,51 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "wifi-survey-limits-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: operating channel limits and noise fit together on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('wifi-group-limits', true).shadowRoot;
+          requestAnimationFrame(() => {
+            root.getElementById('go-sources').click();
+            requestAnimationFrame(() => {
+              const limits = root.getElementById('wifi-survey-limits');
+              const survey = root.getElementById('wifi-survey');
+              const table = limits.querySelector('table');
+              if (!table) return done(false);
+              survey.scrollIntoView({block:'center', behavior:'instant'});
+              const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+              const cells = [...table.querySelectorAll('tbody :is(th,td)')];
+              const rows = [...table.tBodies[0].rows];
+              const line = el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getClientRects().length === 1;
+              };
+              done(innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+                root.activeElement?.id === 'wifi-title' && !survey.hidden && !limits.hidden &&
+                table.getAttribute('aria-label') === 'Adapter 2 power limits' &&
+                table.querySelectorAll('th[scope=col]').length === 3 && rows.length === 4 &&
+                rows.every(row => row.cells[0].scope === 'row') &&
+                rows.map(row => row.cells[1].textContent + '/' + row.cells[2].textContent).join('|') ===
+                  '12/Unknown|17.5/-6|Unknown/0|20/Unknown' &&
+                [document.documentElement,survey,limits,table,...cells].every(fits) && cells.every(line) &&
+                limits.getBoundingClientRect().top >= 40 && limits.getBoundingClientRect().bottom <= innerHeight &&
+                root.getElementById('wifi-channel-noise').querySelectorAll('dd').length === 4);
+            });
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "In-use channel limits clipped, wrapped or changed frequency"
+        )
+    save_capture(
+        output / "wifi-group-limits-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: power limits by in-use frequency at 320 CSS pixels and 125% text")
     for fixture, selector, expected in (
         (
             "wifi-map",

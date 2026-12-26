@@ -1388,22 +1388,38 @@ No additional request, scan or change to RF alarms is involved.
 
 ## Wi-Fi transmit limits
 
-Under **Wi-Fi channels**, the operating channel can show the adapter’s
-transmit and power spectral density limits below the noise floor.
+Under **Wi-Fi channels**, a local adapter can show transmit and power
+spectral density limits beside its channel readings. With several
+frequencies in use, compare the rows under **Adapter power limits**.
 **Checked** tells you when Home Assistant read the limits. The
 [survey](https://docs.kernel.org/6.6/driver-api/80211/cfg80211.html#c.survey_info)
 and the adapter inventory update independently. A limit describes
 what the driver reports for that frequency. It doesn’t measure how
 much power the radio is transmitting.
 
-The panel matches the selected local interface to one adapter and
-one non-disabled center in kHz. Only the native Linux reader preserves
+The panel matches the selected local interface to one adapter. It checks
+each frequency against one non-disabled center in kHz on that adapter. Only the native Linux reader preserves
 the [survey offset](#linux-frequency-offsets) for this comparison.
 A missing or ambiguous match leaves the survey visible on its own.
 The first survey after installation or an adapter change may arrive
 before the next inventory check. Home Assistant keeps showing the survey
 and waits to add limits until the same interface appears on both sides
 of that check. No extra radio request is made.
+
+A valid [noise](#noise-by-channel), [busy time](#busy-time-by-channel) or
+[airtime](#airtime-by-channel) list can supply the in-use frequencies.
+The table shows only columns with at least one confirmed value.
+**Unknown** means there’s no confirmed limit for that cell. For example,
+an adapter might report 0 dBm for one frequency and leave the next one
+blank. Only the first has a known limit. Missing or conflicting values
+never inherit the band maximum. If no limit can be confirmed, the table
+disappears and the channel readings remain.
+
+Linux carries the [frequency offset and signed density](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1521-L1526)
+separately from the [transmit limit in mBm](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1634-L1636).
+The table converts only the transmit column by dividing by 100. It keeps
+the [driver’s dBm unit](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_channel)
+for density. The panel never estimates total output from density.
 
 Core compares the interface index, wireless device identifier and adapter
 number from the existing [Linux interface list](https://docs.kernel.org/netlink/specs/nl80211.html).
