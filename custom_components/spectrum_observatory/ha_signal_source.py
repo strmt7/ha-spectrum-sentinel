@@ -1,5 +1,6 @@
 """Observe signal reports already in Home Assistant's in-memory state machine."""
 
+from asyncio import Handle, get_running_loop
 from contextlib import ExitStack
 from itertools import islice
 from time import monotonic, time
@@ -34,6 +35,8 @@ class ManagedSignalSource:
         self._entries = None
         self._examined = 0
         self._added_budget = ADDED_PER_TICK
+        self._pending: dict[str, None] = {}
+        self._drain: Handle | None = None
 
     @property
     def active(self):
@@ -59,6 +62,10 @@ class ManagedSignalSource:
         listeners, self._listeners = self._listeners, None
         if listeners is not None:
             listeners.close()
+        if self._drain is not None:
+            self._drain.cancel()
+            self._drain = None
+        self._pending.clear()
         self._reports.clear()
         self._next_discovery = None
         self._entries = None
@@ -83,7 +90,9 @@ class ManagedSignalSource:
         # A state can disappear and return under the same registry owner
         # between ticks. Retire its slot even when admission is at capacity.
         if self.active:
-            self._reports.forget(event.data["entity_id"])
+            key = event.data["entity_id"]
+            self._pending.pop(key, None)
+            self._reports.forget(key)
 
     @callback
     def _async_added(self, event):
@@ -91,16 +100,24 @@ class ManagedSignalSource:
             return
         self._added_budget -= 1
         self._check_resume()
-        steady = monotonic()
-        if self._reports.can_admit(steady):
-            self._consider(
-                event.data["entity_id"],
-                now=time(),
-                steady=steady,
-                added=event.data.get("new_state"),
-            )
+        # Nested Core events may replace the state again before dispatch ends.
+        # Read current memory once per key on the next loop turn, in arrival order.
+        self._pending[event.data["entity_id"]] = None
+        if self._drain is None:
+            self._drain = get_running_loop().call_soon(self._read_additions)
 
-    def _consider(self, entity_id, *, now, steady, entry=None, added=None):
+    @callback
+    def _read_additions(self):
+        self._drain = None
+        pending, self._pending = self._pending, {}
+        self._check_resume()
+        now, steady = time(), monotonic()
+        for key in pending:
+            if not self._reports.can_admit(steady):
+                break
+            self._consider(key, now=now, steady=steady)
+
+    def _consider(self, entity_id, *, now, steady, entry=None):
         if entry is None:
             entry = self._registry.async_get(entity_id)
         if (
@@ -112,10 +129,6 @@ class ManagedSignalSource:
             self._reports.forget(entity_id)
             return
         state = self._hass.states.get(entity_id)
-        # Core can queue add, remove and re-add in one callback. The first
-        # add must not admit the final state before the removal retires it.
-        if added is not None and added is not state:
-            return
         if state is None or state.last_reported < entry.created_at:
             # Ordinary registry edits can follow a valid write. Compare with
             # creation here; SignalReports fences a tracked change of owner.
@@ -135,7 +148,7 @@ class ManagedSignalSource:
     def async_tick(self):
         if not self.active:
             return
-        self._added_budget = ADDED_PER_TICK
+        self._added_budget = ADDED_PER_TICK - len(self._pending)
         self._check_resume()
         now, steady = time(), monotonic()
         for entity_id in self._reports.ids():

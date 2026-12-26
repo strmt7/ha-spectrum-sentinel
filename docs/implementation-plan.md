@@ -1353,7 +1353,11 @@ retirement and owner changes. A [snapshot test](../tests/test_snapshot_views.py)
 checks that a clock correction can shorten either deadline, even between
 writes. The [Core exercise](../tests/ha_smoke.py) covers state removal and
 return under the same registry entry, including queued updates at capacity.
-It checks which reports reach the admin WebSocket.
+It checks which reports reach the admin WebSocket. When a batch starts
+with an unavailable state, the observer reads the latest state
+[on the next loop turn](https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.call_soon).
+The same exercise verifies the 32-event limit across a tick, duplicate
+additions, cancellation on removal and shutdown.
 
 The [panel tests](../tests/panel.test.mjs) check search, reordering and
 incomplete comparisons. The [browser checks](../tests/sidebar_browser.py)
@@ -1361,8 +1365,11 @@ measure the ticks against the scale and follow a named sensor from
 Measurements and back at 320 and 1360 CSS pixels. At 320 pixels they also
 check the marker in forced colors, [visible keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
 after removal, and the reading position after scrolling past a focused
-row. Ask a first-time user
-which reports the tick compares, and whether a new report proves a new
+row. When all visible reports are current sensors, a narrow table groups
+the repeated labels and keeps the [header associations](https://www.w3.org/WAI/tutorials/tables/one-header/)
+for each cell. The 320-pixel exercise fits three adjacent summaries at
+125% text and checks scrolling at a shorter height. Ask a first-time user
+which reports the tick compares and whether a new report proves a new
 physical sample. The participant session remains open.
 
 **Checking a measurement.** Overview names the source beside each value.

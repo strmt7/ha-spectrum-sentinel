@@ -29,6 +29,17 @@ Home Assistant. It is enabled by default and can be turned off with **Read
 existing Home Assistant signal-strength sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
 
+If the row says **Waiting**, check **Settings → Devices & services →
+Entities**. Look under **Disabled** as well as **Enabled**. In the
+[Home Assistant table](https://www.home-assistant.io/docs/organizing/tables/),
+filter by activation first. A disabled entity has no state, so filtering by
+device class can hide it. Spectrum Observatory never enables a sensor.
+
+For example, [Matter Wi-Fi diagnostics](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/matter/sensor.py)
+can include a received signal reading that starts disabled. [iBeacon](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/ibeacon/sensor.py)
+uses the same device class and unit for received strength and advertised
+power. Check what the source measures before interpreting a change.
+
 Any loaded integration can supply an eligible report. The source must be an
 existing, enabled HA registry sensor with `signal_strength` as its device class,
 a finite reading in `dBm` from −200 to +100, and a valid report time.[1][2]
@@ -81,9 +92,14 @@ next tick by skipping up to 4,096 previously examined entries, or restarts if
 the skip would be larger.
 
 The observer uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
-It checks up to 32 additions per tick interval. If an addition has already
-been superseded when its callback runs, the observer skips it. A later
-addition or discovery can pick up the current state when space is available.
+It accepts up to 32 addition events per tick interval. On the next event
+loop turn it reads the latest state once per pending entity, in arrival
+order. This lets a sensor return as unavailable and then supply a reading
+in the same Home Assistant callback. The queue holds only local IDs.
+Duplicates consume budget. Removal drops the pending ID and stopping the
+observer cancels the queued work. Pending IDs count against the next
+budget if a tick occurs before the read. Later discovery can pick up
+other current states when space is available.
 Removal frees a tracked slot even when all eight slots are full. Only stale
 or unavailable slots can be reclaimed for a new sensor. The list shows
 a sample of the sensors Home Assistant knows about.

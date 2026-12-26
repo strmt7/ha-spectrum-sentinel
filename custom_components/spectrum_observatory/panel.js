@@ -233,6 +233,9 @@
     if (row.state === 'missing') return 'Check that the receiver and its collector are running.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
+    if (row.state === 'waiting' && row.kind === 'ha_signal' && row.scope === 'ha_entity') {
+      return 'Look for signal sensors in Settings → Devices & services → Entities. Some are disabled by default. Only reports in dBm appear here.';
+    }
     if (row.state === 'waiting') return 'The first update will appear here.';
     if (row.kind === 'ha_signal' && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
     if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
@@ -2209,6 +2212,27 @@
         #coverage-rows [data-current-signal] .sensor-at,
         #coverage-rows [data-current-signal] .sensor-back { margin-inline-start: calc(-1 * var(--label-width)); }
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
+        /* Shared sensor metadata stays in the accessible table. Mixed rows keep every visible label. */
+        #paths-table[data-signals-only] #coverage-rows tr {
+          display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+          grid-template-rows: auto 1fr; column-gap: .35rem; padding: .65rem .3rem;
+        }
+        #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
+        #paths-table[data-signals-only] #coverage-rows td::before { content: none; }
+        #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared) {
+          position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+        }
+        #paths-table[data-signals-only] td[headers="path-evidence"] {
+          grid-column: 2; grid-row: 1 / 3; text-align: end;
+        }
+        #paths-table[data-signals-only] td[headers="path-time"] {
+          grid-column: 1; grid-row: 2; color: var(--muted); font-size: var(--note);
+        }
+        #paths-table[data-signals-only] tr[aria-current] td[headers="path-time"] {
+          grid-column: 1 / -1; grid-row: 3; margin-top: .35rem;
+        }
+        #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) { margin-inline-start: 0; }
+        #paths-table[data-signals-only] .sensor-back { font-size: var(--body); }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
         #coverage-rows .scanner-row td:nth-child(2)::before { position: static; display: block; }
       }
@@ -8683,7 +8707,8 @@
           button.dataset.sensor = row.source;
           name.replaceChildren(button, Object.assign(element('span', ''), { className: 'muted' }));
         }
-        name.lastElementChild.textContent = age(row.at, now);
+        const received = age(row.at, now);
+        name.lastElementChild.textContent = received;
         const value = sensorValue(this.#fmt, row.signal_dbm);
         const detail = mark.querySelector('.bar-detail');
         detail.textContent = value;
@@ -8705,7 +8730,8 @@
           }
           tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
         } else tick?.remove();
-        const reading = comparison ? value + ', ' + comparison.label + ', previous report ' + comparison.value + ' · ' + comparison.age : value;
+        const reading = value + ', ' + received + (comparison
+          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age : '');
         button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
         meter.setAttribute('aria-label', row.source);
         meter.setAttribute('aria-valuetext', reading);
@@ -10674,7 +10700,11 @@
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
       if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
-      if (table.querySelector('[data-current-signal]:not([hidden])')) {
+      const hasSignals = !!table.querySelector('[data-current-signal]:not([hidden])');
+      const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden]):not([data-current-signal])');
+      table.toggleAttribute('data-signals-only', signalsOnly);
+      if (hasSignals) {
+        if (signalsOnly) notes.push('Times show when Home Assistant received each report.');
         notes.push('Sensors can repeat an older reading. Signal strength alone can’t tell you the frequency.');
       }
       this.#text('paths-note', notes.join(' '));
@@ -10742,6 +10772,7 @@
           }
         }
         if (validSignal) {
+          evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
           tr.dataset.currentSignal = row.source;
           tr.setAttribute('aria-describedby', 'paths-note');
           tr.dataset.reportAt = String(row.at);
@@ -10837,7 +10868,13 @@
             status.append(line);
           }
         }
-        tr.append(source, evidence, status, element('td', when));
+        const time = element('td', when);
+        if (validSignal && when.startsWith(basis + ' ')) {
+          const prefix = element('span', basis + ' ');
+          prefix.className = 'signal-shared';
+          time.replaceChildren(prefix, when.slice(basis.length + 1));
+        }
+        tr.append(source, evidence, status, time);
         labelTableRow(tr, headers);
         return tr;
       }));

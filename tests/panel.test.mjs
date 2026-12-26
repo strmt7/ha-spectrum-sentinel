@@ -1202,7 +1202,7 @@ test('signal disclosure keeps one scale, survives updates and releases focus whe
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.deepEqual(visible().map(m => m.value), rows.map(r => r.signal_dbm));
   assert.ok(visible().every(m => m.min === -110 && m.max === 10));
-  assert.equal(visible()[3].getAttribute('aria-valuetext'), '-109 dBm');
+  assert.match(visible()[3].getAttribute('aria-valuetext'), /-109 dBm.*\b3 s ago/);
   rows[4].signal_dbm = -44;
   await timers.advance(1);
   assert.equal(root.activeElement, toggle);
@@ -1260,7 +1260,12 @@ test('sensor comparisons distinguish higher, lower and equal reports and share a
   assert.equal(list.querySelectorAll('.sensor-prior').length, 5);
   assert.match(get('sensor-note').textContent, /previous report/i);
   const first = list.querySelector('button');
-  assert.match(first.getAttribute('aria-label'), /HA signal 1, -62 dBm.*6\.25 dB higher.*-68\.25 dBm.*27 s ago/);
+  const label = first.getAttribute('aria-label');
+  assert.match(label, /HA signal 1, -62 dBm.*6\.25 dB higher/);
+  for (const reading of [label, list.querySelector('meter').getAttribute('aria-valuetext')]) {
+    assert.match(reading, /-62 dBm.*\b7 s ago.*previous report.*-68\.25 dBm.*\b27 s ago/i);
+    assert.deepEqual(reading.match(/\b\d+ s ago/g), ['7 s ago', '27 s ago']);
+  }
   assert.match(get('coverage-rows').textContent, /-62 dBm.*6\.25 dB higher.*-68\.25 dBm.*27 s ago/);
   first.focus();
   rows[0] = signalPair(1, -62.25, -62);
@@ -1327,6 +1332,52 @@ test('sensor report search distinguishes aliases, current values and previous re
   assert.deepEqual(results('27 s ago'), []);
 });
 
+test('sensor reports use compact styling only when every visible row is a current sensor', async t => {
+  const timers = controlTimers(t);
+  const one = signalPair(1, -62, -68), ten = signalPair(10, -70, -75);
+  const mixed = pathView(one, ten,
+    { kind:'ha_signal', scope:'ha_entity', basis:'ha_report', source:'HA signal 3', state:'stale', at:empty.at - 150 },
+    { kind:'wifi_cache', scope:'core', state:'waiting' });
+  let paths = mixed;
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths:paths }), {}, false, 'sources');
+  await tick();
+  const table = root.getElementById('paths-table');
+  const field = root.getElementById('path-filter');
+  const search = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  const check = (count, compact) => {
+    assert.equal(table.querySelectorAll('tbody tr:not([hidden])').length, count);
+    assert.equal(table.hidden, count === 0);
+    assert.equal(table.hasAttribute('data-signals-only'), compact);
+  };
+  check(4, false);
+  root.querySelector('#path-groups input[value="Sensors"]').click();
+  check(3, false);
+  search('reported');
+  check(2, true);
+  search('HA signal 1 reported');
+  check(1, true);
+  const row = table.querySelector('tbody tr:not([hidden])');
+  assert.equal(row.dataset.currentSignal, 'HA signal 1');
+  assert.match(row.textContent, /Home Assistant sensor.*Signal strength.*-62 dBm.*Reported.*Received by Home Assistant 7 s ago/);
+  root.getElementById('path-clear').click();
+  check(4, false);
+  search('signal 1');
+  check(2, true);
+  search('HA signal 9');
+  check(0, false);
+  root.getElementById('path-clear').click();
+  paths = pathView(one, ten);
+  await timers.advance(1);
+  check(2, true);
+  paths = mixed;
+  await timers.advance(1);
+  check(4, false);
+  assert.equal(requests.length, 3);
+});
+
 test('sensor legend follows visible comparisons and clears the marker on an ordinary refresh', async t => {
   const timers = controlTimers(t);
   const rows = [1, 2, 3, 4].map(i => signalPair(i, -61, -80));
@@ -1343,7 +1394,10 @@ test('sensor legend follows visible comparisons and clears the marker on an ordi
   await timers.advance(1);
   assert.doesNotMatch(note.textContent, /previous report/i);
   assert.doesNotMatch(meter.getAttribute('aria-label'), /-61/);
-  assert.equal(meter.getAttribute('aria-valuetext'), '-63 dBm');
+  for (const reading of [meter.getAttribute('aria-valuetext'), meter.closest('li').querySelector('button').getAttribute('aria-label')]) {
+    assert.match(reading, /-63 dBm.*\b7 s ago/);
+    assert.doesNotMatch(reading, /previous report|27 s ago/i);
+  }
   assert.equal(root.querySelector('#sensor-readings .sensor-prior'), null);
 });
 
@@ -12413,6 +12467,38 @@ test('receiver times distinguish the Home Assistant update, check and reading', 
   ]);
   assert.match(rows[2].textContent, /Report received 47 s ago/);
   assert.doesNotMatch(rows[3].textContent, /Report received/);
+});
+
+test('waiting signal sensors give passive entity guidance without changing other reports or search results', async t => {
+  const timers = controlTimers(t);
+  const sensor = { kind:'ha_signal', scope:'ha_entity', state:'waiting', source:null, at:null, basis:'ha_report' };
+  let paths = pathView(sensor, { ...sensor, scope:'relay' }, { kind:'wifi_cache', scope:'core', state:'waiting' });
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths:paths }), {}, false, 'sources');
+  await tick();
+  const rows = root.getElementById('coverage-rows');
+  const guide = index => rows.children[index].querySelector('.path-guide').textContent;
+  assert.match(guide(0), /Settings → Devices & services → Entities/);
+  assert.match(guide(0), /disabled/i);
+  assert.match(guide(0), /dBm/);
+  assert.equal(rows.querySelector('a, button, input, [role="button"]'), null);
+  assert.equal(guide(1), 'The first update will appear here.');
+  assert.equal(guide(2), 'The first update will appear here.');
+  const filter = root.getElementById('path-filter');
+  for (const term of ['Entities', 'disabled', 'dBm']) {
+    filter.value = term;
+    filter.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(rows.querySelector('tr:not([hidden])'), null, term);
+  }
+  root.getElementById('path-clear').click();
+  assert.equal(requests.length, 1);
+  paths = pathView({ ...sensor, state:'disabled' });
+  await timers.advance(1);
+  assert.match(guide(0), /integration options/i);
+  assert.doesNotMatch(guide(0), /Entities|dBm/);
+  paths = pathView(signalPair(1, -62, -68));
+  await timers.advance(1);
+  assert.equal(rows.querySelector('.path-guide'), null);
+  assert.equal(requests.length, 3);
 });
 
 test('receiver paths show only reported finite HA signal strength without implying measured RF', async t => {

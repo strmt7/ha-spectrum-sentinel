@@ -17,6 +17,11 @@ also matches sensor numbers starting with 1, such as 10. Type `-62 dBm`
 to find a current reading. Sensor comparisons and their timestamps stay
 out of the results when you search by value.
 
+On a narrow screen, a list of current sensors shows each sensor number,
+reading, change and report age together. The time is when Home Assistant
+received the report. If a stale sensor or another source is visible, the
+table shows full labels for each report.
+
 To find **BLE scanner 1**, start with `scanner 1`. This skips scanner 17
 even when it has one free slot. It also excludes relay names such as
 `ble-scanner-17-usb`. Add another word, such as `scanner 1 USB`,

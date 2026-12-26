@@ -1971,18 +1971,36 @@ def check_sensor_report(post, width, capture=None):
         const bounds = table.getBoundingClientRect();
         const prior = row.querySelector('.signal-prior-value');
         if (!prior || prior.textContent !== '-92 dBm') return false;
+        if (arguments[0] === 320) {
+          const headers = [...table.querySelectorAll('thead th[scope="col"]')];
+          const adjacent = [...table.querySelectorAll('tbody tr')].slice(0, 3);
+          if (innerWidth !== 320 || innerHeight !== 1080 ||
+              parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+              headers.length !== 4 || adjacent.length !== 3 || adjacent[2].nextElementSibling !== row ||
+              ![...adjacent, row].every(item => headers.every((header, i) =>
+                header.getClientRects().length && header.id && item.cells[i]?.headers === header.id))) return false;
+          // Measure three consecutive summaries together, leaving the selected report room for details.
+          const span = adjacent[2].getBoundingClientRect().bottom - adjacent[0].getBoundingClientRect().top;
+          if (span > Math.min(table.clientHeight, innerHeight * .6) + 1 ||
+              !adjacent.every((item, i) => item.offsetHeight && !item.hasAttribute('aria-current') &&
+                item.innerText.includes('HA signal ' + (i + 1)) &&
+                item.cells[3].innerText.split(/\\s+/).slice(-3).join(' ') === (i + 1) * 7 + ' s ago' &&
+                item.innerText.includes(['-62 dBm', '-84 dBm', '-51 dBm'][i]) &&
+                item.innerText.includes(['6 dB higher', '4 dB lower', 'No change'][i]))) return false;
+        }
         const unit = document.createRange();
         unit.selectNodeContents(prior);
         return unit.getClientRects().length === 1 &&
-          row.textContent.includes('-105 dBm') && row.textContent.includes('28 s ago') &&
+          row.textContent.includes('-105 dBm') && row.cells[3].innerText.includes('28 s ago') &&
           row.querySelector('.signal-comparison')?.textContent.includes('13 dB lower') &&
           row.querySelector('.signal-comparison')?.textContent.includes('-92 dBm · 48 s ago') &&
           row.querySelector('.sensor-at')?.textContent.length > 10 &&
+          row.querySelector('.sensor-at').offsetHeight > 0 &&
           box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
           row.querySelector('.sensor-back').offsetHeight >= 44 &&
           table.scrollWidth <= table.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
     """,
-            "args": [],
+            "args": [width],
         },
     ):
         raise AssertionError(f"Signal shortcut missed the fourth sensor at {width}px")
@@ -2129,22 +2147,23 @@ def check_sensor_report_scroll(post):
               (async () => {
                 await document.fonts.ready;
                 await frame();
-                const shortcut = root.querySelector('#sensor-readings [data-sensor="HA signal 2"]');
+                const shortcut = root.querySelector('#sensor-readings [data-sensor="HA signal 1"]');
                 shortcut.focus();
                 shortcut.click();
                 await frame();
                 const table = get('paths-table');
-                const selected = () => table.querySelector('[aria-current][data-current-signal="HA signal 2"]');
+                const selected = () => table.querySelector('[aria-current][data-current-signal="HA signal 1"]');
                 const last = () => table.querySelector('[data-current-signal="HA signal 8"]').getBoundingClientRect();
                 table.scrollIntoView({block:'center', behavior:'instant'});
                 table.scrollTop = table.scrollHeight;
                 await frame();
                 const inner = table.scrollTop, outer = window.scrollY, bottom = last().bottom;
                 const bounds = table.getBoundingClientRect();
-                if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+                if (innerWidth !== 320 || innerHeight !== 720 ||
+                    parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
                     !selected() || root.activeElement !== selected() || selected().getBoundingClientRect().bottom > bounds.top ||
                     inner <= 0 || outer <= 0 || bottom > innerHeight || Math.abs(bottom - bounds.bottom) > 2)
-                  return 'Expected sensor 2 focused above the table and sensor 8 in view';
+                  return 'Expected sensor 1 focused above the table and sensor 8 in view';
                 get('refresh').click();
                 if (!get('refresh').disabled) return 'Refresh did not start';
                 await frame();
@@ -2185,7 +2204,8 @@ def check_sensor_focus_loss(post):
                 last.scrollIntoView({block:'center', behavior:'instant'});
                 await frame();
                 const header = document.querySelector('.fixture').getBoundingClientRect().bottom;
-                if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
+                if (innerWidth !== 320 || innerHeight !== 1080 ||
+                    parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
                     root.activeElement !== last || last.dataset.sensor !== 'HA signal 8' ||
                     fallback.getBoundingClientRect().bottom > 0) return 'Missing offscreen precondition';
                 scenario.removeLast = true;
@@ -4616,18 +4636,21 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "mesh-change-phone.png", screenshot(root, session, width, height)
     )
 
-    post(
-        "/goog/cdp/execute",
-        {
-            "cmd": "Emulation.setDeviceMetricsOverride",
-            "params": {
-                "width": 320,
-                "height": 1080,
-                "deviceScaleFactor": 1,
-                "mobile": True,
+    def phone_height(height):
+        post(
+            "/goog/cdp/execute",
+            {
+                "cmd": "Emulation.setDeviceMetricsOverride",
+                "params": {
+                    "width": 320,
+                    "height": height,
+                    "deviceScaleFactor": 1,
+                    "mobile": True,
+                },
             },
-        },
-    )
+        )
+
+    phone_height(1080)
     result = post("/execute/async", {"script": PANEL_WAKE, "args": []})
     if result != "ok":
         raise AssertionError(result)
@@ -6191,7 +6214,11 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             output / "sensor-report-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
-    check_sensor_report_scroll(post)
+    try:
+        phone_height(720)
+        check_sensor_report_scroll(post)
+    finally:
+        phone_height(1080)
     check_sensor_focus_loss(post)
     check_sensor_forced_colors(post)
     check_reconnect(post, 320)

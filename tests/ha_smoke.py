@@ -139,7 +139,7 @@ def managed_paths(snapshot):
     return [r for r in snapshot["receiver_paths"]["rows"] if r["kind"] == "ha_signal"]
 
 
-def check_managed_budgets(hass, observer):
+async def check_managed_budgets(hass, observer):
     source = sys.modules[f"custom_components.{DOMAIN}.ha_signal_source"]
     batch = source.DISCOVERY_BATCH
     budget = source.ADDED_PER_TICK
@@ -191,11 +191,61 @@ def check_managed_budgets(hass, observer):
             "Repeated registry changes blocked discovery progress"
         )
 
-    with patch.object(observer, "_consider", wraps=observer._consider) as checked:
-        event = SimpleNamespace(data={"entity_id": "sensor.fixture_not_registered"})
-        for _ in range(2 * budget):
-            observer._async_added(event)
-        assert checked.call_count == budget
+    # A separate observer has no periodic tick to replenish its budget.
+    probe = type(observer)(hass)
+    assert budget == 32
+    events = [
+        SimpleNamespace(data={"entity_id": f"sensor.fixture_not_registered_{index}"})
+        for index in range(2 * budget)
+    ]
+    registry = entity_registry.async_get(hass)
+    with patch.object(probe, "_registry", wraps=registry) as watched:
+        lookup = watched.async_get
+        probe.async_start()
+        try:
+            for event in events:
+                probe._async_added(event)
+            lookup.assert_not_called()
+            await hass.async_block_till_done()
+            assert lookup.call_count == budget
+            assert len({call.args[0] for call in lookup.call_args_list}) == budget
+            probe._async_added(events[-1])
+            await hass.async_block_till_done()
+            assert lookup.call_count == budget
+
+            # A tick can run before the queued reads. Carry two keys into
+            # the next interval and leave room for only 30 more.
+            lookup.reset_mock()
+            with patch.object(probe, "_next_discovery", float("inf")):
+                probe.async_tick()
+                for event in events[:2]:
+                    probe._async_added(event)
+                probe.async_tick()
+            for event in events[2:]:
+                probe._async_added(event)
+            lookup.assert_not_called()
+            await hass.async_block_till_done()
+            assert [call.args[0] for call in lookup.call_args_list] == [
+                event.data["entity_id"] for event in events[:budget]
+            ]
+        finally:
+            probe.async_stop()
+
+        lookup.reset_mock()
+        probe.async_start()
+        try:
+            probe._async_added(events[0])
+            probe._async_added(SimpleNamespace(data=dict(events[0].data)))
+            probe._async_added(events[1])
+            probe._async_removed(events[1])
+            await hass.async_block_till_done()
+            lookup.assert_called_once_with(events[0].data["entity_id"])
+            lookup.reset_mock()
+            probe._async_added(events[2])
+        finally:
+            probe.async_stop()
+        await hass.async_block_till_done()
+        lookup.assert_not_called()
 
 
 async def check_managed_state_readdition(hass, admin, ids, observer):
@@ -255,6 +305,25 @@ async def check_managed_state_readdition(hass, admin, ids, observer):
         *unchanged, latest = await read_rows()
         assert unchanged == others and latest["signal_dbm"] == -52
         assert latest["source"] != fresh["source"] and "previous_report" not in latest
+
+        # The final write is an update, so Core sends no second addition.
+        @callback
+        def add_then_update(_event):
+            hass.states.async_remove(fixtures[0])
+            hass.states.async_set(fixtures[0], "unavailable", HA_SIGNAL_ATTRS)
+            hass.states.async_set(fixtures[0], "-48", HA_SIGNAL_ATTRS)
+
+        trigger = f"{DOMAIN}_fixture_add_then_update"
+        hass.bus.async_listen_once(trigger, add_then_update)
+        hass.bus.async_fire(trigger)
+        await hass.async_block_till_done()
+        *unchanged, updated = await read_rows()
+        assert unchanged == others
+        assert updated["state"] == "reported" and updated["signal_dbm"] == -48
+        assert updated["at"] == hass.states.get(fixtures[0]).last_reported.timestamp()
+        assert (
+            updated["source"] != latest["source"] and "previous_report" not in updated
+        )
     finally:
         for entity_id in fixtures:
             hass.states.async_remove(entity_id)
@@ -262,7 +331,7 @@ async def check_managed_state_readdition(hass, admin, ids, observer):
         await hass.async_block_till_done()
 
 
-def check_managed_registry_reassignment(hass, observer_type):
+async def check_managed_registry_reassignment(hass, observer_type):
     registry = entity_registry.async_get(hass)
     other = registry.async_get_or_create("sensor", "fixture_radio", "fixture_new_owner")
     entity_id = signal_fixture(hass, "fixture_reused_name")
@@ -293,6 +362,7 @@ def check_managed_registry_reassignment(hass, observer_type):
             timestamp=cached.last_reported.timestamp(),
         )
         assert hass.states.get(entity_id).last_reported == cached.last_reported
+        await hass.async_block_till_done()
         observer.async_tick()
         assert not observer.summary(time.monotonic()), (
             "Reassigned registry ID accepted a delayed old write"
@@ -430,8 +500,8 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     [waiting] = managed_paths(cleared)
     assert waiting["state"] == "waiting" and waiting["source"] is None, waiting
     await check_managed_state_readdition(hass, admin, ids, observer)
-    check_managed_budgets(hass, runtime.managed_signals)
-    check_managed_registry_reassignment(hass, type(runtime.managed_signals))
+    await check_managed_budgets(hass, runtime.managed_signals)
+    await check_managed_registry_reassignment(hass, type(runtime.managed_signals))
     print(
         "PASS: managed signal states are private, passive and separate from RF alerts"
     )
