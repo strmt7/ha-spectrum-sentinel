@@ -3445,6 +3445,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         pair('Connected for').replaceAll(' ', ' ') === 'Connected for1 d 2 h 3 min 4 s1 min 5 s' &&
         pair('Beacon interval') === 'Beacon interval102.4 ms204.8 ms' &&
         pair('DTIM period') === 'DTIM periodEvery 3 beaconsEvery beacon' &&
+        pair('Airtime weight') === 'Airtime weight25665,535' &&
+        output.textContent.includes('Each adapter uses its own weights') &&
         pair('Retries') === 'Retries01' && output.querySelectorAll('caption').length === 2 &&
         innerWidth === 320 && [get('wifi-pair'), ...get('wifi-pair').querySelectorAll(
           '.link-value,th,td,table')].every(node => {

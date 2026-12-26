@@ -2652,6 +2652,7 @@ async def run(config_dir):
                                     connected_s=0,
                                     beacon_interval_tu=100,
                                     dtim_period=3,
+                                    airtime_weight=256,
                                     rx_bytes=2**40,
                                     tx_bytes32=500,
                                     rx_packets=4,
@@ -2699,6 +2700,7 @@ async def run(config_dir):
                             "connected_s": 0,
                             "beacon_interval_tu": 100,
                             "dtim_period": 3,
+                            "airtime_weight": 256,
                             "traffic": {
                                 "rx_bytes": 2**40,
                                 "tx_bytes32": 500,
@@ -4196,6 +4198,7 @@ async def run(config_dir):
                         "station_connected_s": {"radio-3": 3605},
                         "station_beacon_interval_tu": {"radio-3": 200},
                         "station_dtim_period": {"radio-3": 1},
+                        "station_airtime_weight": {"radio-3": 512},
                         "station_traffic": {
                             "radio-3": {
                                 "tx_bytes": 4000,
@@ -4389,6 +4392,7 @@ async def run(config_dir):
                                 "connected_s": 3605,
                                 "beacon_interval_tu": 200,
                                 "dtim_period": 1,
+                                "airtime_weight": 512,
                                 "traffic": remote["station_traffic"]["radio-3"],
                                 "packets": remote["station_packets"]["radio-3"],
                                 "airtime": remote["station_airtime"]["radio-3"],
@@ -4413,6 +4417,7 @@ async def run(config_dir):
                             "station_connected_s",
                             "station_beacon_interval_tu",
                             "station_dtim_period",
+                            "station_airtime_weight",
                         }
                         & remote_snapshot.keys()
                     )
@@ -4420,6 +4425,9 @@ async def run(config_dir):
                         "PASS: Wi-Fi traffic and throughput estimates stayed on their own links"
                     )
                     print("PASS: Wi-Fi connection time stayed with each source")
+                    print(
+                        "PASS: Wi-Fi airtime weights stayed with the local and relay links"
+                    )
                     assert "station_link_revision" not in remote_snapshot
                     print(
                         "PASS: Local and relay link revisions reached the admin snapshot"

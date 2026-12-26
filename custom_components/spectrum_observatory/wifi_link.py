@@ -50,6 +50,14 @@ STATION_GROUPS = {
     "traffic": TRAFFIC,
     "packets": PACKETS,
 }
+# Scalar settings and estimates never participate in counter intervals.
+STATION_RANGES = {
+    "expected_kbps": (1, 0xFFFFFFFF, "throughput estimate"),
+    "connected_s": (0, 0xFFFFFFFF, "connection duration"),
+    "beacon_interval_tu": (1, 0xFFFF, "beacon schedule"),
+    "dtim_period": (1, 0xFF, "beacon schedule"),
+    "airtime_weight": (1, 0xFFFF, "airtime weight"),
+}
 # Decode modulation after rates and coding so the relay can verify each format.
 STATION_EXTENSIONS = (
     *STATION_GROUPS,
@@ -57,10 +65,7 @@ STATION_EXTENSIONS = (
     "coding",
     "modulation",
     "link_revision",
-    "expected_kbps",
-    "connected_s",
-    "beacon_interval_tu",
-    "dtim_period",
+    *STATION_RANGES,
 )
 
 
@@ -136,10 +141,7 @@ def _station_details(link: nl80211.StationLink) -> dict:
         return {}
     fields = {
         "inactive_ms": link.inactive_ms,
-        "connected_s": link.connected_s,
-        "beacon_interval_tu": link.beacon_interval_tu,
-        "dtim_period": link.dtim_period,
-        "expected_kbps": link.expected_kbps,
+        **{name: getattr(link, name) for name in STATION_RANGES},
         "beacon_avg_dbm": link.beacon_avg_dbm,
         "ack_dbm": link.ack_dbm,
         "ack_avg_dbm": link.ack_avg_dbm,

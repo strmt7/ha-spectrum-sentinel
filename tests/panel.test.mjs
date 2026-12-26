@@ -11830,7 +11830,7 @@ test('Wi-Fi link comparison aligns radio formats with or without bitrate, preser
 test('Hold Link A compares disjoint groups without polling or treating the held check as live', async t => {
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i, state:'reported', link_revision:100+i, signal_dbm:-50-i,
-    tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60, beacon_interval_tu:i*100, dtim_period:i,
+    tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60, beacon_interval_tu:i*100, dtim_period:i, airtime_weight:i*100,
     rates:{rx:{rate_100kbps:i*100,mode:'he',mcs:2}}, modulation:{rx:{ru_tones:[106]}}});
   const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
   const data = {...empty,wifi_link:report};
@@ -11857,12 +11857,14 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   report.links[0].connected_s = 1200;
   report.links[0].beacon_interval_tu = 500;
   report.links[0].dtim_period = 6;
+  report.links[0].airtime_weight = 875;
   report.checked_at += 20;
   await timers.advance(1);
   assert.equal(pair('Last packet'),'-51 dBm-52 dBm');
   assert.equal(pair('Connected for'),'1 min2 min');
   assert.equal(pair('Beacon interval'),'102.4 ms204.8 ms');
   assert.equal(pair('DTIM period'),'Every beaconEvery 2 beacons');
+  assert.equal(pair('Airtime weight'),'100200');
   assert.equal(get('wifi-pair-a-time').textContent,captured);
   a.value = '/radio-3/103';
   a.dispatchEvent(new dom.window.Event('change'));
@@ -12631,6 +12633,51 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.ok(preview.hidden && !preview.textContent);
   assert.doesNotMatch(get('wifi-link-rows').textContent,/studio/);
   assert.equal(get('signal-status').textContent,'Administrator access required');
+});
+
+test('airtime weight stays a per-adapter setting even when it is the only link detail', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',airtime_weight:256};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const text = id => get(id).textContent;
+  await tick();
+  assert.match(text('link-preview'),/At last checkAirtime weight 256/);
+  assert.match(text('signal-detail'),/schedule traffic.*airtime the link used/);
+  assert.doesNotMatch(text('link-preview'),/beacon|Driver totals|received|%|dBm/i);
+  assert.equal(text('measure-power'),'No report');
+  const count = requests.length;
+  get('go-sources').click();
+  assert.equal(requests.length,count);
+  assert.match(text('wifi-link-rows'),/Airtime weight 256/);
+  assert.match(text('wifi-link-help'),/same adapter/);
+  for (const bad of [false,null,1.9,-1,0,'20',65536,undefined]) {
+    local.airtime_weight = bad;
+    await timers.advance(1);
+    assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Airtime weight/);
+    assert.ok(get('link-preview').hidden);
+  }
+  local.airtime_weight = 65535;
+  const peer = {id:'radio-2',state:'reported',airtime_weight:1};
+  const source = {id:'loft',state:'no_interface',measured_at:empty.at-5,interfaces:[],
+    station:{state:'checked',links:[peer]}};
+  data.wifi_sources = [source];
+  await timers.advance(1);
+  get('wifi-pair-toggle').click();
+  assert.match(text('wifi-pair-result'),/Airtime weight65,5351.*Each adapter uses its own weights/);
+  assert.doesNotMatch(text('wifi-pair-result'),/Changes between checks|%/);
+  delete peer.airtime_weight;
+  peer.airtime = {tx_us:0,interval_reason:'baseline'};
+  await timers.advance(1);
+  assert.match(text('wifi-pair-result'),/Airtime weight65,535—/);
+  assert.match(text('wifi-link-rows'),/Total airtime Sent 0 μs/);
+  source.state = 'stale';
+  local.state = 'no_association';
+  await timers.advance(1);
+  assert.equal(text('wifi-pair-result'),'');
+  assert.ok(get('link-preview').hidden);
+  assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Airtime weight/);
 });
 
 test('Wi-Fi beacon schedules stand alone and never imply reception or a wake schedule', async t => {

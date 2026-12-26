@@ -41,7 +41,7 @@ from .observations import (
     valid_tx_queue,
     wifi_channel,
 )
-from .wifi_link import LINK_STALE_S, STATION_EXTENSIONS, STATION_GROUPS
+from .wifi_link import LINK_STALE_S, STATION_EXTENSIONS, STATION_GROUPS, STATION_RANGES
 
 WIFI_TTL = 45
 _NODE_STATES = {
@@ -666,18 +666,10 @@ def _attach_station_extensions(station, data):
                 continue
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
-            if name == "connected_s":
-                if type(raw) is not int or not 0 <= raw <= 0xFFFFFFFF:
-                    raise ValueError("Invalid station connection duration")
-                row[name] = raw
-            elif name in ("beacon_interval_tu", "dtim_period"):
-                maximum = 0xFFFF if name == "beacon_interval_tu" else 0xFF
-                if type(raw) is not int or not 1 <= raw <= maximum:
-                    raise ValueError("Invalid station beacon schedule")
-                row[name] = raw
-            elif name == "expected_kbps":
-                if type(raw) is not int or not 1 <= raw <= 0xFFFFFFFF:
-                    raise ValueError("Invalid station throughput estimate")
+            if name in STATION_RANGES:
+                minimum, maximum, label = STATION_RANGES[name]
+                if type(raw) is not int or not minimum <= raw <= maximum:
+                    raise ValueError(f"Invalid station {label}")
                 row[name] = raw
             elif name in ("rates", "coding"):
                 row[name] = _station_rates(raw, coding_only=name == "coding")

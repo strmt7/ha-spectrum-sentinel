@@ -111,6 +111,7 @@ STA_RX_BYTES64, STA_TX_BYTES64 = 23, 24
 STA_BSS_PARAM, STA_CONNECTED_TIME = 15, 16
 STA_BSS_DTIM_PERIOD, STA_BSS_BEACON_INTERVAL = 4, 5
 STA_EXPECTED_THROUGHPUT = 27
+STA_AIRTIME_WEIGHT = 40
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
 STA_BEACON_LOSS, STA_BEACON_RX = 18, 29
@@ -384,6 +385,7 @@ class StationLink:
     connected_s: int | None = None
     beacon_interval_tu: int | None = None
     dtim_period: int | None = None
+    airtime_weight: int | None = None
 
 
 def _align4(length):
@@ -1790,6 +1792,7 @@ _OPTIONAL_STATION_SCALARS = {
     # Duration at this check only. Never use as an association identifier.
     STA_CONNECTED_TIME: ("connected_s", _U32),
     STA_EXPECTED_THROUGHPUT: ("expected_kbps", _U32),
+    STA_AIRTIME_WEIGHT: ("airtime_weight", _U16),
     STA_RX_BYTES64: ("rx_bytes", _U64),
     STA_TX_BYTES64: ("tx_bytes", _U64),
     STA_RX_BYTES: ("rx_bytes32", _U32),
@@ -2070,9 +2073,10 @@ def _station_optional(payload):
                 metrics[name] = value
     if bss:
         metrics.update(_beacon_schedule(bss))
-    # mac80211 uses zero when it has no throughput estimate.
-    if metrics.get("expected_kbps") == 0:
-        del metrics["expected_kbps"]
+    # Zero means no estimate in mac80211 and is not a scheduling weight.
+    for name in ("expected_kbps", "airtime_weight"):
+        if metrics.get(name) == 0:
+            del metrics[name]
     # nl80211 also emits the low word for older readers. Never fall back
     # to that word when a full counter is malformed or too large for JSON.
     for wide, narrow in (

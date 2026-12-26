@@ -622,6 +622,40 @@ class StationTests(unittest.TestCase):
                 self.assertEqual((link.rx_packets, link.tx_packets), (0, 0xFFFFFFFF))
                 self.assertEqual(len(kernel.calls), 5)
 
+    def test_airtime_weight_is_a_setting_not_an_airtime_counter(self):
+        for fields, expected in (
+            (b"", None),
+            (n(40, 1, "H"), 1),
+            (n(40, 256, "H"), 256),
+            (n(40, 65535, "H"), 65535),
+            (n(40, 0, "H"), None),
+            (n(40, 2, "B"), None),
+            (n(40, 256), None),
+            (n(40, 256, "H") * 3, None),
+            (n(40, 256, "H") + n(40, 1, "H"), None),
+            (attr(15, n(40, 256, "H")), None),
+            (n(41, 256), None),
+        ):
+            for extra in (b"", n(7, -57, "b") + n(39, 0, "Q")):
+                with self.subTest(fields=fields, extra=extra):
+                    kernel = Kernel()
+                    kernel.reply = [station(fields=fields + extra)]
+                    [link] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(
+                        [cmd for _, cmd, _, _ in kernel.calls], [3, 5, 32, 17, 32]
+                    )
+                    self.assertEqual(link.airtime_weight, expected)
+                    self.assertEqual(link.signal_dbm, -57 if extra else None)
+                    self.assertEqual(link.tx_duration_us, 0 if extra else None)
+                    self.assertIsNone(link.association)
+                    self.assertEqual(
+                        link.state, "reported" if extra or expected else "no_metrics"
+                    )
+                    self.assertEqual(
+                        wifi_link._station_details(link),
+                        {"airtime_weight": expected} if expected else {},
+                    )
+
     def test_beacon_settings_are_optional_and_independent_of_other_metrics(self):
         period = n(4, 3, "B")
         interval = n(5, 100, "H")

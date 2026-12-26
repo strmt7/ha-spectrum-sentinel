@@ -421,6 +421,32 @@ An older reader sees `no_metrics` when the schedule is the only reading.
 The schedule never establishes an association, starts a counter interval
 or triggers a scan.
 
+## Airtime weight
+
+Under **Wi-Fi links**, an adapter may report **Airtime weight**. When
+several links compete for time on the same adapter, a higher weight
+can give one link more chances to send. A weight of 512 on one adapter
+and 256 on another tells you nothing about their relative speeds.
+For time spent sending or receiving, see [Station airtime](#station-airtime).
+
+Linux can [include the weight](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8515-L8517)
+in a station reply when the adapter advertises airtime fairness.
+[mac80211](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/tx.c#L4418-L4429)
+uses it to replenish the link’s scheduling allowance. The integration
+reads [station attribute 40](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4509-L4516)
+from the existing top-level station report. It accepts a single
+[positive 16-bit value](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1116).
+An absent, malformed or repeated value leaves other readings intact.
+A driver’s default weight is still a setting. It doesn’t establish
+that the link competed with another link or that any traffic passed.
+
+An optional `station_airtime_weight` relay map associates each radio
+alias with an integer from 1 to 65,535. Home Assistant puts it under
+`airtime_weight` on that station until the report expires. The base
+station row remains `no_metrics` for older readers if the weight is
+the only value. Changes to the weight never start a counter interval
+or alter the adapter’s settings.
+
 ## Station airtime
 
 Under **Wi-Fi links**, **Airtime over 20 s** describes traffic between

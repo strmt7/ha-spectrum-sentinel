@@ -1388,6 +1388,24 @@ maps. Keep the association timestamp private and preserve the existing
 identity checks. Test zero, malformed fields, expiry, older clients,
 admin snapshots, Overview and two sources on a 320 px screen.
 
+**[Airtime weight](local-wifi-links.md#airtime-weight).** The driver may
+supply a [scheduling weight](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#c.station_info)
+for a managed link. For example, [mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L459-L461)
+advertises airtime fairness. Use the existing station reply and optional
+relay map. Keep each adapter’s setting separate from measured durations.
+The [Linux v4.19 header](https://github.com/torvalds/linux/blob/v4.19/include/uapi/linux/nl80211.h)
+lacks the field. The header and station writer agree on attribute 40
+and u16 at v5.4, v5.10, v5.15, v6.1, v6.6, v6.12, v6.18 and
+`a79543c10b20`. These checks cover source compatibility only.
+
+[Station tests](../tests/test_wifi_station.py) check query count and
+invalid fields. [Relay tests](../tests/test_relay_station.py) check
+expiry, rejected updates and older frames. The [Core fixture](../tests/ha_smoke.py)
+keeps local and relay settings separate. [Panel tests](../tests/panel.test.mjs)
+include a weight-only report and a held comparison. The [phone check](../tests/sidebar_browser.py)
+compares two sources with the same alias at 320 CSS pixels. In UX-1
+ask where to find the time actually spent sending data.
+
 **Beacon schedule.** Read the [two optional settings](local-wifi-links.md#beacon-settings-on-the-wire)
 from the existing station reply. Both [mac80211](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/sta_info.c#L3477-L3480)
 and [brcmfmac](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3062-L3064)

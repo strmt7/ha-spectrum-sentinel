@@ -263,6 +263,34 @@ class StationAdmission(unittest.TestCase):
                 self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
                 self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_airtime_weight_is_optional_bounded_and_scoped_to_its_station(self):
+        base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
+        rows = [
+            {**base[0], "state": "reported", "airtime_weight": 1},
+            {**base[1], "state": "reported", "airtime_weight": 65535},
+        ]
+        frame = wifi_cache._station_frame({"state": "checked", "links": rows})
+        self.assertEqual(frame["station"]["links"], base)
+        key = "station_airtime_weight"
+        self.assertEqual(frame[key], {"radio-2": 1, "radio-3": 65535})
+        feed = RemoteWifiFeed()
+        feed.accept({**FRAME, **frame}, 100)
+        update = {**FRAME, **frame, "measured_at": 101}
+        for bad in (None, False, True, 0, -1, 1.0, "256", 65536):
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(ValueError, "Invalid station airtime weight"),
+            ):
+                feed.accept({**update, key: {"radio-2": 256, "radio-3": bad}}, 101)
+        for invalid in ({}, {"radio-1": 256}, {"radio-2": {"tx_us": 256}}):
+            with self.assertRaises(ValueError):
+                feed.accept({**update, key: invalid}, 101)
+        self.assertEqual(feed.summary(139)[0]["station"]["links"], rows)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+        del frame[key]
+        feed.accept({**FRAME, **frame, "measured_at": 141}, 141)
+        self.assertEqual(feed.summary(141)[0]["station"]["links"], base)
+
     def test_beacon_schedule_stays_on_its_radio_and_expires_with_station(self):
         base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
         rows = [
