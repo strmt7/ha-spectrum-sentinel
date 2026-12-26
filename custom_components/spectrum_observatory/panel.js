@@ -1944,12 +1944,24 @@
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
       #rises-rows li+li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
       .evidence-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 10px; }
-      #context-review { margin-top: 16px; padding: var(--inset); border: 1px solid var(--edge-color); border-radius: var(--radius); overflow-wrap: anywhere; }
-      #context-review > p { font-size: var(--note); color: var(--muted); }
-      #context-review > h3 { font-size: var(--title); }
-      #context-review .chart-module p { font-size: var(--note); color: var(--muted); }
+      #context-review { container: review / inline-size; margin-top: 16px; padding: var(--inset); border: 1px solid var(--edge-color); border-radius: var(--radius); overflow-wrap: anywhere; }
+      #context-review h3 { font-size: var(--title); }
+      #context-review p { font-size: var(--note); color: var(--muted); }
+      .review-summary, .review-comparison { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; column-gap: 20px; }
+      .review-summary { font-variant-numeric: tabular-nums; }
+      .review-comparison { margin-top: 12px; row-gap: 16px; }
+      .review-comparison > * { min-width: 0; }
+      @container review (min-width: 56rem) {
+        .review-summary, .review-comparison:has(.chart-module) {
+          grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        }
+      }
       #context-review h4 { margin: 14px 0 4px; color: var(--wave); }
       #context-review p { margin: 6px 0; }
+      #context-review .review-summary p { margin: 4px 0 0; }
+      #context-review .review-reports > h4:first-child { margin-top: 0; }
+      #context-review .review-reports time { font-variant-numeric: tabular-nums; }
+      #context-review .review-reports details { margin-top: 6px; border-top: 1px solid var(--line); }
       #context-review ul { list-style: none; padding: 0; margin: 0; }
       #context-review li { padding: 10px 0; border-top: 1px solid var(--line); }
       #context-review li:last-child { padding-bottom: 0; }
@@ -1971,7 +1983,7 @@
       #rises-empty { margin: 8px 0 16px; max-width: 56ch; overflow-wrap: anywhere; }
       #rises-table td { overflow-wrap: anywhere; }
       #review-close { margin-top: 12px; }
-      #context-review .chart-module { margin: 12px 0; }
+      #context-review .chart-module { margin: 0; }
       #context-review .chart-module h4 { margin: 0 0 8px; color: var(--ink); }
       .event-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block: 8px; }
       #event-bin { flex: 1 1 9rem; min-width: 0; margin: 0; min-height: 44px; }
@@ -9473,16 +9485,27 @@
         if (report) item.append(labelled('div', () => metricText(this.#fmt, report.metrics)));
         list.append(item);
       }
-      section.append(labelled('h3', () => rise.source + ' · +' + this.#fmt.num(rise.rise_db) + ' dB'),
-        labelled('p', () => this.#fmt.mhz(rise.frequency_hz) + ' · ' + power()),
-        measured, received);
+      const summary = element('div', '');
+      summary.className = 'review-summary';
+      const measurement = element('div', '');
+      measurement.append(labelled('h3', () => rise.source + ' · +' + this.#fmt.num(rise.rise_db) + ' dB'),
+        labelled('p', () => this.#fmt.mhz(rise.frequency_hz) + ' · ' + power()));
+      const times = element('div', '');
+      times.append(measured, received);
+      summary.append(measurement, times);
+      const comparison = element('div', '');
+      comparison.className = 'review-comparison';
       const spectrum = eventSpectrum(file);
-      if (spectrum) this.#drawEvent = buildEventPlot(this.#fmt, section, spectrum);
-      section.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
+      if (spectrum) this.#drawEvent = buildEventPlot(this.#fmt, comparison, spectrum);
+      const reports = element('div', '');
+      reports.className = 'review-reports';
+      reports.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
         element('h4', 'When you opened this review'), exported,
         element('p', 'Each source shows its latest report. Some sources share a radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
-      if (exact.childElementCount > 1) section.append(exact);
+      if (exact.childElementCount > 1) reports.append(exact);
+      comparison.append(reports);
+      section.append(summary, comparison);
       this.#reviewTimes();
       section.hidden = false;
       this.#drawEvent?.();

@@ -3102,7 +3102,7 @@ def check_sessions(post, output):
 # Change only the room left for the panel, as when HA opens its sidebar.
 # Keep the desktop viewport fixed so media queries cannot pass for container queries.
 PANEL_WIDTHS = """
-const [mode, tab, hostDark, font, widths, done] = arguments;
+const [mode, tab, hostDark, font, widths, review, done] = arguments;
 const html = document.documentElement;
 const prior = html.style.fontSize;
 html.style.fontSize = font;
@@ -3121,6 +3121,16 @@ async function measure() {
   selected.click();
   if (tab === 'sources') get('source-nav-toggle').click();
   await frame();
+  let slider;
+  if (review) {
+    root.querySelector('.prepare-evidence').click();
+    await frame();
+    get('context-review').querySelector('details').open = true;
+    slider = get('event-bin');
+    slider.focus({preventScroll:true});
+    slider.value = '5';
+    slider.dispatchEvent(new Event('input'));
+  }
   for (const width of widths) {
     panel.style.width = width + 'px';
     panel.narrow = width < 600;
@@ -3160,6 +3170,21 @@ async function measure() {
               other.bottom > rect.top && rect.bottom > other.top) issue('overlap ' + name);
         }
       }
+    }
+    if (review) {
+      const section = get('context-review');
+      const comparison = section.querySelector('.review-comparison');
+      const figure = bounds(comparison.querySelector('figure'));
+      const reports = bounds(comparison.querySelector('.review-reports'));
+      const sideBySide = bounds(comparison).width >= 56 * size(html);
+      if (sideBySide ? figure.right + 16 > reports.left || Math.abs(figure.top - reports.top) > 1
+                     : reports.top < figure.bottom + 12 || Math.abs(figure.width - reports.width) > 1)
+        issue('event chart and reports misaligned');
+      if (section.scrollWidth > section.clientWidth + 1 || !section.querySelector('details').open ||
+          get('event-bin') !== slider || root.activeElement !== slider || slider.value !== '5' ||
+          get('event-value').textContent !== slider.getAttribute('aria-valuetext') ||
+          Math.abs(get('event-trace').viewBox.baseVal.width - bounds(get('event-trace')).width) > 1)
+        issue('review clipped, redrawn at the wrong width or selection lost');
     }
     const grid = page.querySelector('.overview-layout, .paired');
     if (grid) {
@@ -3211,22 +3236,26 @@ def check_panel_widths(post):
         },
     )
     views = (
-        ("activity", "overview"),
-        ("live", "spectrum"),
-        ("survey", "surveys"),
-        ("activity", "sources"),
-        ("review", "events"),
+        ("activity", "overview", False),
+        ("live", "spectrum", False),
+        ("survey", "surveys", False),
+        ("activity", "sources", False),
+        ("review", "events", False),
+        ("review", "events", True),
     )
     widths = [320, 360, 390, 450, 480, 600, 720, 760, 834, 960, 1080, 1280, 1440, 1920]
     failures = []
-    for mode, tab in views:
+    for mode, tab, review in views:
         for host_dark, font in ((False, "100%"), (True, "125%")):
             result = post(
                 "/execute/async",
-                {"script": PANEL_WIDTHS, "args": [mode, tab, host_dark, font, widths]},
+                {
+                    "script": PANEL_WIDTHS,
+                    "args": [mode, tab, host_dark, font, widths, review],
+                },
             )
             if result != []:
-                failures.append((tab, font, result))
+                failures.append((tab, font, review, result))
     if failures:
         raise AssertionError(f"Panel sizing: {failures}")
     print(

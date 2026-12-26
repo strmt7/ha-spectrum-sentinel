@@ -11980,6 +11980,9 @@ test('event chart follows the archived measurements through live updates and cle
   assert.equal(slider.value, '0');
   assert.match(slider.getAttribute('aria-valuetext'), /24 dB above baseline.*event frequency.*Mean -43 dBFS.*Baseline -67 dBFS/);
   const chart = get('event-trace');
+  const comparison = get('context-review').querySelector('.review-comparison');
+  assert.ok(comparison.firstElementChild.contains(chart));
+  assert.match(comparison.lastElementChild.textContent, /At detection.*When you opened this review/);
   assert.ok(chart.querySelector('.reference'));
   const position = name => chart.querySelector(name).getAttribute('x1');
   assert.equal(position('.cursor'), position('.hot'));
@@ -12041,6 +12044,9 @@ test('a missing or inconsistent saved spectrum never borrows the live trace', as
     root.querySelector('.prepare-evidence').click();
     await tick();
     assert.equal(root.querySelector('#event-trace'), null);
+    const comparison = root.querySelector('#context-review .review-comparison');
+    assert.equal(comparison.childElementCount, 1);
+    assert.match(comparison.textContent, /At detection.*No saved radio reports/);
     assert.equal(root.getElementById('evidence-save').hidden, false);
     assert.equal(root.getElementById('context-review').hidden, false);
   }

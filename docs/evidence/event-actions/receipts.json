@@ -68,5 +68,45 @@
     "digest": "4abfeeffd352f812947ba0c4be4455524ef05cba3b4a1fbf4be587aede89f9db",
     "chars": 31352,
     "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Common_grid_layouts",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5d0d90788466de0fcc9beb677667f8b574015954d5d0be1581bf398834cfbad1",
+    "chars": 185699,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/foundations/layout/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b0056f08f4321730864bdefe6a27f6674c6f6ba543be780bef7590135cf0ef8b",
+    "chars": 31339,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b3456761a41bec8e324d90f80ffd2e6e0bf602570e0b212cfaf2881fd2e4b678",
+    "chars": 14483,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_size_and_style_queries",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0ba9f317ed46c09e478d1b6c819a54eb822b6887388b9fffe9a1769a3f176c59",
+    "chars": 196983,
+    "reviewable": true
   }
 ]

@@ -2120,6 +2120,16 @@ beside that event. A late reply cannot take focus back from another control.
 The 320 px fixture at 125% text checks a failed request, Enter to retry,
 Shift+Tab from the download and Enter to close. See
 [review references](evidence/event-actions/receipts.json).
+
+An open review places the saved trace beside the radio reports once the
+[review itself](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_size_and_style_queries)
+has 56 rem available. Narrower reviews keep the chart first in the same
+[reading order](https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html).
+An event without a valid saved trace still shows its reports at full width.
+The browser checks the open review at 14 panel widths and two type scales
+in addition to the five main views. Each of the 28 extra cases checks
+that the selected frequency retains focus and UTC timestamps stay open.
+
 The panel follows the [Home Assistant profile](https://www.home-assistant.io/docs/configuration/user-configuration/)
 for local or server time and 12/24-hour display. As in the
 [frontend time zone resolver](https://github.com/home-assistant/frontend/blob/d9abfed1477585610483fc77f96560705a6c6747/src/common/datetime/resolve-time-zone.ts#L25-L28),

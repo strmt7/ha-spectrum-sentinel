@@ -92,6 +92,14 @@ plum marks Bluetooth and optionally displayed peak power, and amber marks a
 sustained rise. Legends, line patterns, and status text never depend on color
 alone. Tabular numbers, quiet rules and flat surfaces keep data readable.
 
+## Event review
+
+Show the saved spectrum and related radio reports together when the review
+has enough space for both. The time of the measurement and the time it
+arrived stay separate. Keep the report list after the chart in reading
+order, including when a narrower panel stacks them. A report that arrived
+later cannot explain what was known at detection.
+
 ## Honest charts
 
 - Use the panel caption size for axis labels. Measure the formatted values
