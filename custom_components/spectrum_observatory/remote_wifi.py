@@ -275,26 +275,46 @@ _CHANNEL_INTERVALS = {
 }
 
 
-def _noise_by_channel(raw, backend, channels):
-    """Accept separate noise floors, never link identities or interval counters."""
+def _survey_group(raw, backend, channels, *, busy):
+    """Validate one complete group without guessing the order of its frequencies."""
     if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_SURVEY_CHANNELS:
         raise ValueError("Invalid Wi-Fi survey channels")
-    levels = {}
+    rows = {}
+    reported = False
     for row in raw:
-        if not isinstance(row, dict) or row.keys() != {"frequency_mhz", "noise_dbm"}:
-            raise ValueError("Invalid channel noise fields")
+        if not isinstance(row, dict):
+            raise ValueError("Invalid Wi-Fi survey entry")
         frequency = _frequency(row)
-        if frequency in levels or (backend == "iw" and not isinstance(frequency, int)):
+        if frequency in rows or (backend == "iw" and not isinstance(frequency, int)):
             raise ValueError("Ambiguous Wi-Fi survey frequency")
-        value = row["noise_dbm"]
-        levels[frequency] = (
-            None if value is None else _number(value, -127, 0, "noise_dbm")
-        )
-    if backend == "iw" and iw_offset_conflict(levels, channels):
+        item = {"frequency_mhz": frequency}
+        if not busy:
+            if row.keys() != {"frequency_mhz", "noise_dbm"}:
+                raise ValueError("Invalid channel noise fields")
+            value = row["noise_dbm"]
+            item["noise_dbm"] = (
+                None if value is None else _number(value, -127, 0, "noise_dbm")
+            )
+            reported |= value is not None
+        elif row.keys() == {"frequency_mhz", "busy_issue"}:
+            issue = row["busy_issue"]
+            if not isinstance(issue, str) or issue not in BUSY_ISSUES | {"no_reading"}:
+                raise ValueError("Invalid channel timing status")
+            item["busy_issue"] = issue
+            reported |= issue != "no_reading"
+        elif row.keys() == {"frequency_mhz", "active_ms", "busy_ms"} and valid_duration(
+            row["active_ms"], row["busy_ms"]
+        ):
+            item.update(active_ms=row["active_ms"], busy_ms=row["busy_ms"])
+            reported = True
+        else:
+            raise ValueError("Invalid channel timing fields")
+        rows[frequency] = item
+    if backend == "iw" and iw_offset_conflict(rows, channels):
         raise ValueError("Imprecise Wi-Fi survey frequency")
-    if all(level is None for level in levels.values()):
-        raise ValueError("Missing channel noise")
-    return [{"frequency_mhz": f, "noise_dbm": levels[f]} for f in sorted(levels)]
+    if not reported:
+        raise ValueError("Missing channel readings")
+    return [rows[f] for f in sorted(rows)]
 
 
 def _survey(raw, *, backend=None):
@@ -770,12 +790,20 @@ class RemoteWifiFeed:
                 if backend != "nl80211" or not valid_radio_times(times):
                     raise ValueError("Invalid whole-radio Wi-Fi interval")
                 interface["radio_times_ms"] = dict(times)
-            if "noise_by_channel" in item:
+            frequencies = None
+            for field in ("noise_by_channel", "busy_by_channel"):
+                if field not in item:
+                    continue
                 if backend not in WIFI_BACKENDS or survey or "survey_issue" in item:
                     raise ValueError("Conflicting Wi-Fi survey data")
-                interface["noise_by_channel"] = _noise_by_channel(
-                    item["noise_by_channel"], backend, channels
+                group = _survey_group(
+                    item[field], backend, channels, busy=field == "busy_by_channel"
                 )
+                centers = [row["frequency_mhz"] for row in group]
+                if frequencies is not None and centers != frequencies:
+                    raise ValueError("Inconsistent Wi-Fi survey frequencies")
+                frequencies = centers
+                interface[field] = group
             if "survey_issue" in item:
                 issue = item["survey_issue"]
                 if (

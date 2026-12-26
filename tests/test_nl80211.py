@@ -628,13 +628,23 @@ class NetlinkTests(unittest.TestCase):
         [snap] = nl80211.read_snapshot(dump=dump).interfaces
         self.assertIsNone(snap.survey)
         self.assertTrue(snap.records)
-        self.assertEqual(snap.noise_by_channel, ((2412, -95), (5180, None)))
+        self.assertEqual(
+            snap.channel_group,
+            (
+                nl80211.SurveyCounters(2412, -95, 1000, 400),
+                nl80211.SurveyCounters(5180, None, None, None),
+            ),
+        )
 
     def test_multi_channel_noise_agrees_across_linux_readers(self):
         frequencies = (2412, 5180, 5955)
         for levels in product((None, -127, -89, 0), repeat=3):
             values = tuple(zip(frequencies, levels, strict=True))
-            expected = values if any(v is not None for v in levels) else ()
+            expected = (
+                tuple(nl80211.SurveyCounters(f, n, None, None) for f, n in values)
+                if any(v is not None for v in levels)
+                else ()
+            )
             for records in permutations(values):
                 native = [genl(51, attr(84, number(1, 2462) + number(2, -88, "b")))]
                 text = "frequency: 2462 MHz\nnoise: -88 dBm\n"
@@ -667,7 +677,10 @@ class NetlinkTests(unittest.TestCase):
         radio = genl(51, number(3, 8), attr(84, number(7, 42, "Q")))
         history = genl(51, attr(84, number(1, 2412) + number(2, -71, "b")))
         a, b = row(915, -127), row(915, 0, number(12, 5))
-        expected = ((915, -127), (915.005, 0), (5180, None))
+        expected = tuple(
+            nl80211.SurveyCounters(f, n, None, None)
+            for f, n in ((915, -127), (915.005, 0), (5180, None))
+        )
         for order in ([a, b], [b, a]):
             self.assertEqual(
                 nl80211._surveys([*order, radio, history, row(5180, -128)], 8, 70),
@@ -1357,7 +1370,14 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                 [row] = reading["interfaces"]
                 self.assertEqual(row["state"], "unavailable")
                 if multi:
-                    self.assertFalse(previous)
+                    self.assertNotIn((8, kernel.wdev, None), previous)
+                    self.assertEqual(
+                        row["busy_by_channel"],
+                        [
+                            {"frequency_mhz": 2412, "busy_issue": "baseline"},
+                            {"frequency_mhz": 5180, "busy_issue": "no_reading"},
+                        ],
+                    )
                     self.assertEqual(row["survey"], [])
                     self.assertNotIn("survey_issue", row)
                     self.assertEqual(
@@ -1371,6 +1391,129 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("noise_by_channel", row)
                     self.assertEqual(row["survey"][0]["busy_issue"], "baseline")
         self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50] * 3)
+
+    async def test_linux_readers_keep_busy_intervals_with_their_exact_channels(self):
+        kernel = KernelFixture()
+        base = 2**55
+        native, fallback = {}, {}
+        channels = []
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            if args[1] != nl80211.GET_SURVEY:
+                return rows
+            return [
+                genl(
+                    51,
+                    number(3, 8),
+                    attr(
+                        84,
+                        number(1, freq)
+                        + attr(3)
+                        + number(4, active, "Q")
+                        + number(5, busy, "Q"),
+                    ),
+                )
+                for freq, active, busy in channels
+            ]
+
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface wifi0\n ifindex 8" + (
+                    f"\n wdev {kernel.wdev:#x}" if kernel.wdev else ""
+                )
+            if args[2] == "scan":
+                return ""
+            return "".join(
+                f"Survey data from wifi0\nfrequency: {freq} MHz [in use]\n"
+                f"channel active time: {active} ms\nchannel busy time: {busy} ms\n"
+                for freq, active, busy in reversed(channels)
+            )
+
+        async def check(now, records, expected):
+            channels[:] = records
+            with (
+                patch.object(observations, "monotonic", return_value=now),
+                patch.object(nl80211, "time") as clock,
+            ):
+                clock.monotonic.return_value = now
+                first = await observations.read_wifi_cache(observations.run_iw, native)
+                second = await observations.read_wifi_cache(run, fallback)
+            for report in (first, second):
+                [row] = report["interfaces"]
+                self.assertEqual(row["survey"], [])
+                self.assertNotIn("survey_issue", row)
+                self.assertNotIn("noise_by_channel", row)
+                fields = [
+                    {
+                        "frequency_mhz": f,
+                        **(
+                            {"busy_issue": value}
+                            if isinstance(value, str)
+                            else {"active_ms": value[0], "busy_ms": value[1]}
+                        ),
+                    }
+                    for f, value in zip(
+                        sorted(x[0] for x in records), expected, strict=True
+                    )
+                ]
+                self.assertEqual(row["busy_by_channel"], fields)
+                self.assertNotIn(str(base), repr(row))
+                feed = RemoteWifiFeed()
+                feed.accept(
+                    {
+                        "state": report["state"],
+                        "source": "office",
+                        "measured_at": now,
+                        "backend": report["backend"],
+                        "interfaces": [row],
+                    },
+                    now,
+                )
+                self.assertEqual(
+                    feed.summary(now)[0]["interfaces"][0]["busy_by_channel"], fields
+                )
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            await check(1, [(2412, base, 0), (5180, base, base)], ["baseline"] * 2)
+            await check(
+                2,
+                [(5180, base + 20, base + 20), (2412, base + 100, 0)],
+                [(100, 0), (20, 20)],
+            )
+            await check(
+                3,
+                [(2412, base + 200, 1), (5180, 200, 40)],
+                [(100, 1), "counters_decreased"],
+            )
+            await check(
+                4,
+                [(2412, base + 200, 1), (5180, 300, 65)],
+                ["no_active_time", (100, 25)],
+            )
+            await check(
+                5,
+                [(2412, base + 201, 3), (5180, 500, 165)],
+                ["invalid_interval", (200, 100)],
+            )
+            await check(6, [(2412, base + 301, 4), (5955, 600, 265)], ["baseline"] * 2)
+            await check(46, [(2412, base + 401, 5), (5955, 700, 365)], ["gap"] * 2)
+            kernel.wdev = 71
+            await check(47, [(2412, base + 501, 6), (5955, 800, 465)], ["baseline"] * 2)
+            kernel.wdev = None
+            await check(
+                48, [(2412, base + 601, 7), (5955, 900, 565)], ["unknown_identity"] * 2
+            )
+            self.assertFalse(native or fallback)
+        self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50] * 9)
 
     async def test_native_cache_rotates_in_pairs_and_restarts_absent_surveys(self):
         rotation = nl80211.InterfaceRotation()
@@ -2009,6 +2152,70 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(row["tx_levels"], [link, {**link, "link": 14}])
         self.assertIsNone(feed.summary(100)[0]["count"])
         self.assertFalse(feed.summary(145)[0]["interfaces"])
+
+    def test_multi_channel_busy_requires_consistent_sets_and_valid_durations(self):
+        feed = RemoteWifiFeed()
+
+        def send(rows, at, **fields):
+            interface = {
+                "state": "waiting",
+                "name": "wifi0",
+                "channels": [],
+                "busy_by_channel": rows,
+                **fields,
+            }
+            feed.accept(
+                {
+                    "state": "waiting",
+                    "measured_at": at,
+                    "backend": "nl80211",
+                    "source": "site",
+                    "interfaces": [interface],
+                },
+                at,
+            )
+
+        a = {"frequency_mhz": 915.005, "active_ms": 10000, "busy_ms": 1}
+        b = {"frequency_mhz": 5180, "busy_issue": "no_reading"}
+        levels = [
+            {"frequency_mhz": 5180, "noise_dbm": -92},
+            {"frequency_mhz": 915.005, "noise_dbm": None},
+        ]
+        send([b, a], 100, noise_by_channel=levels)
+        for rows in (
+            [a],
+            [b, b],
+            [a, a],
+            [a, {**b, "busy_issue": "private"}],
+            [a, {**b, "busy_issue": []}],
+            [b, {**b, "frequency_mhz": 2412}],
+            *(
+                [{**a, **extra}, b]
+                for extra in (
+                    {"busy_ms": -1},
+                    {"busy_ms": 10001},
+                    {"active_ms": 0},
+                    {"busy_ms": True},
+                    {"busy_ms": 0.0},
+                    {"active_ms": 2**32},
+                    {"busy_pct": 0.01},
+                    {"busy_issue": "baseline"},
+                )
+            ),
+        ):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                send(rows, 101)
+        for fields in (
+            {"survey_issue": "denied"},
+            {"survey": [{"frequency_mhz": 5180, "busy_pct": 0}]},
+            {"noise_by_channel": [levels[0], {**levels[1], "frequency_mhz": 915}]},
+        ):
+            with self.assertRaises(ValueError):
+                send([a, b], 101, **fields)
+        [row] = feed.summary(101)[0]["interfaces"]
+        self.assertEqual(row["busy_by_channel"], [a, b])
+        self.assertEqual(row["noise_by_channel"], list(reversed(levels)))
+        self.assertEqual(feed.summary(151)[0]["interfaces"], [])
 
     def test_multi_channel_noise_relay_bounds_conflicts_and_expiry(self):
         feed = RemoteWifiFeed()

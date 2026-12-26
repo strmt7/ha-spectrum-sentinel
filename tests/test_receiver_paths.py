@@ -836,6 +836,24 @@ class ReceiverPathTests(unittest.TestCase):
         reading["state"] = "stale"
         self.assertNotIn(("wifi_survey", "core", None), index(result(local=reading)))
 
+    def test_multi_channel_busy_requires_an_interval_for_survey_evidence(self):
+        rows = [
+            {"frequency_mhz": 2412, "busy_issue": "baseline"},
+            {"frequency_mhz": 5180, "busy_issue": "no_reading"},
+        ]
+        local = {
+            "state": "waiting",
+            "measured_at": NOW,
+            "interfaces": [{"survey": [], "busy_by_channel": rows}],
+        }
+        key = ("wifi_survey", "core", None)
+        self.assertNotIn(key, index(result(local=local)))
+        rows[0] = {"frequency_mhz": 2412, "active_ms": 500, "busy_ms": 0}
+        self.assertEqual(index(result(local=local))[key]["state"], "reported")
+        self.assertNotIn("busy_ms", repr(result(local=local)))
+        local["state"] = "stale"
+        self.assertNotIn(key, index(result(local=local)))
+
     def test_current_survey_is_independent_of_cache_access(self):
         for state, expected in (
             ("fresh", "reported"),

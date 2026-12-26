@@ -79,7 +79,7 @@ contains no scanner identifiers or comparison keys.
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |
 | Access-point cache | Each observer reports its own cached counts. The total counts reports and can include the same AP more than once. |
-| Operating-channel survey | Require one in-use channel for timers. Several can supply [noise by channel](#noise-by-channel). A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
+| Operating-channel survey | Keep `survey` for one in-use channel. Several can supply [noise](#noise-by-channel) and [busy time](#busy-time-by-channel) separately. A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
 | Interface identity | Compare the existing iw listing's name, ifindex and wdev, or the native index and wdev. Never export the comparison key. Missing identity suppresses busy time. |
 | Managed station | Keep one shared 3.5 s budget. Duplicate managed identities stop before a peer query. The optional interval_reason explains missing comparisons without exporting peer or association data. |
 | PHY and administrative flags | Independent inventory snapshots. Removal must drop old frequencies and counts. |
@@ -248,8 +248,48 @@ An interface with several in-use channels can send this fragment.
   new counter baseline. Whole-radio timing stays independent.
 
 The reader reuses the bounded survey dump and requests no scan. Missing
-or stale readings cannot start an RF alarm. No link ID or per-channel
-busy percentage is inferred.
+or stale readings cannot start an RF alarm.
+
+## Busy time by channel
+
+A driver can supply both counters for each frequency.
+For example, [mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L1261-L1285)
+converts the active and busy counters to milliseconds. The same
+[Linux fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
+work across drivers. The reader never infers a radio or link ID.
+
+Both readers compare consecutive surveys less than 40 seconds apart.
+They match the interface identity and the complete set of 2–16 in-use
+frequencies before comparing individual counters. Order can change.
+A new set starts a new baseline, even on a frequency that stayed in use.
+If one counter resets, other channels can still have a valid interval.
+Timing on just one channel still uses the original `survey` format.
+
+A relay can add this field to the interface above or send it on its own.
+
+```json
+{
+  "busy_by_channel": [
+    {"frequency_mhz": 2412, "active_ms": 2500, "busy_ms": 0},
+    {"frequency_mhz": 5180, "busy_issue": "baseline"},
+    {"frequency_mhz": 5955, "active_ms": 500, "busy_ms": 350}
+  ]
+}
+```
+
+The example shows 0% on 2412 MHz and 70% on 5955 MHz. The adapter needs
+another reading on 5180 MHz. Each [meter](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)
+names its frequency and gives the percentage and both durations. A
+status alone gets no meter. Open **By channel** to see every frequency.
+
+- Apply the same frequency, precision and conflict rules as for noise.
+  If both lists are present, their sets of frequencies must match exactly.
+- Send only the two integer differences described below or one
+  `busy_issue` per frequency. Leave out percentages and cumulative counts.
+- Use `no_reading` when the driver supplies no usable counter pair.
+  Omit the list if that applies to every frequency. Other statuses are
+  `baseline`, `unknown_identity`, `gap`, `channel_changed`,
+  `counters_decreased`, `no_active_time` and `invalid_interval`.
 
 ## Wi-Fi busy time
 

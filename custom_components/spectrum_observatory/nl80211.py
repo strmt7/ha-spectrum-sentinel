@@ -225,7 +225,7 @@ class InterfaceSnapshot:
     phy: int | None = None
     radio_mask: int | None = None
     tx_queue: dict[str, int] | None = None
-    noise_by_channel: tuple[tuple[int | float, int | None], ...] = ()
+    channel_group: tuple[SurveyCounters, ...] = field(default=(), repr=False)
 
 
 InterfaceIdentity = tuple[int, int, int]  # ifindex, wireless device, PHY
@@ -616,18 +616,27 @@ def _records(messages, index, wdev):
     return tuple(valid)
 
 
-def survey_noise(channels):
+def survey_group(channels):
     """Keep distinct in-use centers together. Never choose between duplicate claims."""
     if not 2 <= len(channels) <= MAX_SURVEY_CHANNELS:
         return ()
-    levels = {}
-    for frequency, noise in channels:
-        if frequency in levels or not 100 <= frequency <= 100_000:
+    records = {}
+    for channel in channels:
+        frequency = channel.frequency
+        if frequency in records or not 100 <= frequency <= 100_000:
             return ()
-        levels[frequency] = noise if noise is not None and -127 <= noise <= 0 else None
-    if all(level is None for level in levels.values()):
+        noise = channel.noise
+        if noise is not None and not -127 <= noise <= 0:
+            noise = None
+        active, busy = channel.active, channel.busy
+        if active is None or busy is None or not 0 <= busy <= active < 2**64:
+            active = busy = None
+        records[frequency] = SurveyCounters(frequency, noise, active, busy)
+    if not any(
+        row.noise is not None or row.busy is not None for row in records.values()
+    ):
         return ()
-    return tuple(sorted(levels.items()))
+    return tuple(records[f] for f in sorted(records))
 
 
 def _surveys(messages, index, wdev):
@@ -708,11 +717,11 @@ def _surveys(messages, index, wdev):
                 _scalar(info, SURVEY_EXT_BUSY, _U64),
                 _scalar(info, SURVEY_TIME_SCAN, _U64),
             )
-            centers.append((frequency, channel.noise))
+            centers.append(channel)
     return (
         channel if channel_count == 1 else None,
         radio if radio_count == 1 else None,
-        survey_noise(centers) if len(centers) == channel_count else (),
+        survey_group(centers) if len(centers) == channel_count else (),
     )
 
 
@@ -1104,12 +1113,12 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
             records = None
         issue = None
         try:
-            survey, radio, noise_by_channel = _surveys(
+            survey, radio, channel_group = _surveys(
                 request(family, GET_SURVEY, index, wdev=wdev), index, wdev
             )
         except OSError as err:
             survey = radio = None
-            noise_by_channel = ()
+            channel_group = ()
             if isinstance(err, TimeoutError):
                 issue = "timeout"
             elif err.errno == errno.EOPNOTSUPP:
@@ -1130,7 +1139,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
                 device.phy,
                 device.radio_mask,
                 device.tx_queue,
-                noise_by_channel,
+                channel_group,
             )
         )
     return CacheSnapshot(snapshots, total, following, frozenset(members))

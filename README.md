@@ -18,8 +18,10 @@ reading at that time. A zero is a reading.
 Under **Measurements**, select a busy percentage or noise level to see
 which Wi-Fi adapter measured it. Different adapters can supply those two
 values. If you see **By channel**, open it to compare the frequencies
-that one driver marked in use. **No reading** beside a frequency means
-the driver supplied no usable noise level for it.
+that one driver marked in use. Each percentage shows how much of the
+time on that frequency the adapter sensed activity. A reading of 0%
+means it sensed none. **No reading** in the noise list means the
+driver supplied no usable noise level for that frequency.
 **No report** means there’s no current reading available to you.
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
@@ -850,9 +852,11 @@ For example, 1 ms busy out of 10,000 ms active gives 0.01%. Omit
 See [Wi-Fi busy time](docs/observation-continuity.md#wi-fi-busy-time).
 
 If the survey marks several frequencies in use, leave `survey` empty.
-The interface can carry [noise by channel](docs/observation-continuity.md#noise-by-channel)
-in `noise_by_channel`. A busy percentage for the whole group would be
-misleading, so the panel shows each frequency and its own noise level.
+Use `noise_by_channel` for [noise levels](docs/observation-continuity.md#noise-by-channel)
+and `busy_by_channel` for [busy intervals](docs/observation-continuity.md#busy-time-by-channel).
+Either list can stand alone. If you send both, include the same
+frequencies in each. The panel keeps the percentages separate because
+the adapter may spend different amounts of time on each channel.
 
 When the adapter reports receive or transmit time, **Adapter airtime**
 shows each direction separately. A survey may include

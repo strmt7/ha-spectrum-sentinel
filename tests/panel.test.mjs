@@ -2631,6 +2631,86 @@ test('Noise rows with matching radio names retain their source as adapters chang
   assert.doesNotMatch(list.textContent, /kitchen/);
 });
 
+test('busy time by channel keeps separate intervals and clears expired readings', async t => {
+  const first = {frequency_mhz:915.005, active_ms:2500, busy_ms:0};
+  const second = {frequency_mhz:2412, active_ms:200000, busy_ms:1};
+  const missing = {frequency_mhz:5180, busy_issue:'no_reading'};
+  const last = {frequency_mhz:5955, active_ms:500, busy_ms:350};
+  const intervals = [last, missing, second, first];
+  const iface = {name:'radio-1', state:'waiting', channels:[], survey:[], busy_by_channel:intervals};
+  const source = {id:'office', state:'waiting', interfaces:[iface], backend:'nl80211'};
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  await tick();
+  const group = get('wifi-channel-busy');
+  const meters = id => [...get(id).querySelectorAll('meter')];
+  assert.equal(get('overview-wifi').textContent, 'Busy time by channel');
+  assert.equal(get('measure-noise').textContent, 'No report');
+  assert.equal(get('measure-busy').textContent, 'By channel');
+  assert.deepEqual(meters('overview-wifi-bars').map(m => m.value), [0, .0005, 70]);
+  assert.match(get('overview-wifi-note').textContent, /3 of 4 channels/);
+  get('measure-busy').querySelector('button').click();
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(requests.length, 1);
+  assert.ok(!group.hidden && !get('wifi-survey').hidden && get('wifi-busy-viz').hidden);
+  assert.equal(group.querySelectorAll('li').length, 4);
+  const values = meters('wifi-channel-busy');
+  assert.deepEqual(values.map(m => m.value), [0, .0005, 70]);
+  assert.match(values[0].getAttribute('aria-label'), /^915[.,]005 MHz$/);
+  assert.match(values[0].getAttribute('aria-valuetext'), /0% busy · 0 ms busy out of 2[.,]5 s active/);
+  assert.match(values[1].getAttribute('aria-valuetext'), /<0[.,]001% busy · 1 ms busy out of 200 s active/);
+  assert.match(group.textContent, /5,?180 MHzNo busy time reported.*5,?955 MHz70%350 ms busy out of 500 ms active/);
+  iface.noise_by_channel = [...intervals].reverse().map(({frequency_mhz}) => ({frequency_mhz, noise_dbm:-90}));
+  await refresh();
+  assert.ok(!group.hidden && !get('wifi-channel-noise').hidden);
+  assert.equal(get('noise-list').textContent, '');
+  source.state = 'stale';
+  await refresh();
+  assert.ok(group.hidden && !group.textContent.trim() && !get('wifi-channel-noise').textContent);
+  assert.equal(get('measure-busy').textContent, 'No report');
+  source.state = 'waiting';
+  delete iface.noise_by_channel;
+  iface.busy_by_channel = [missing, {frequency_mhz:2412, busy_issue:'baseline'}];
+  await refresh();
+  assert.match(group.textContent, /Waiting for a second busy time reading/);
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(meters('wifi-channel-busy').length, 0);
+  setViewer({id:'guest', is_admin:false});
+  await tick();
+  assert.ok(group.hidden && !group.textContent.trim());
+});
+
+test('busy groups reject malformed times, ambiguous centers and partial matches', async t => {
+  const a = {frequency_mhz:2412, active_ms:1000, busy_ms:500};
+  const b = {frequency_mhz:5180, busy_issue:'gap'};
+  const iface = {name:'radio-1', state:'waiting', channels:[], survey:[], busy_by_channel:[a,b]};
+  const source = {id:'office', state:'waiting', interfaces:[iface], backend:'iw'};
+  const {root} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  await tick();
+  assert.match(get('wifi-channel-busy').textContent, /comparison window/);
+  for (const bad of [null, [], [a], [a,a], [a,null], [a,{...b, busy_issue:'__proto__'}],
+    [{...a,busy_ms:1001},b], [{...a,busy_ms:false},b], [{...a,active_ms:'1000'},b],
+    [{...a,active_ms:2 ** 32},b], [{...a,busy_pct:50},b], [{...a,frequency_mhz:915.005},b],
+    [a,b].map(({frequency_mhz}) => ({frequency_mhz,busy_issue:'no_reading'})),
+    Array.from({length:17}, (_,i) => ({...a, frequency_mhz:5000+i}))]) {
+    iface.busy_by_channel = bad;
+    await refresh();
+    assert.ok(get('wifi-survey').hidden && !get('wifi-channel-busy').textContent.trim());
+    assert.equal(get('measure-busy').textContent, 'No report');
+  }
+  iface.busy_by_channel = [a,b];
+  iface.noise_by_channel = [2412,5955].map(frequency_mhz => ({frequency_mhz,noise_dbm:-90}));
+  await refresh();
+  assert.ok(get('wifi-survey').hidden && !get('noise-list').textContent);
+  delete iface.noise_by_channel;
+  iface.survey = [{frequency_mhz:2412,busy_pct:25}];
+  await refresh();
+  assert.ok(get('wifi-survey').hidden);
+});
+
 test('multiple in-use channels show each noise floor without a shared busy time', async t => {
   const level = (frequency_mhz, noise_dbm) => ({frequency_mhz, noise_dbm});
   const levels = [level(5180, 0), level(915.005, -91), level(2412, null), level(915, -127)];

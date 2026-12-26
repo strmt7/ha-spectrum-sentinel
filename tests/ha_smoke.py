@@ -4231,6 +4231,11 @@ async def run(config_dir):
                             },
                         ],
                     }
+                    busy_by_channel = [
+                        {"frequency_mhz": 915.005, "busy_issue": "baseline"},
+                        {"frequency_mhz": 2412, "active_ms": 2500, "busy_ms": 0},
+                        {"frequency_mhz": 5180, "active_ms": 10000, "busy_ms": 1},
+                    ]
                     noise_by_channel = [
                         {"frequency_mhz": 915.005, "noise_dbm": -91},
                         {"frequency_mhz": 2412, "noise_dbm": None},
@@ -4242,6 +4247,7 @@ async def run(config_dir):
                             "state": "waiting",
                             "channels": [],
                             "noise_by_channel": noise_by_channel,
+                            "busy_by_channel": busy_by_channel[::-1],
                         }
                     )
                     remote["interfaces"][0]["tx_levels"] = [
@@ -4349,6 +4355,7 @@ async def run(config_dir):
                     )
                     idle, warming, reporting, multi = remote_snapshot["interfaces"]
                     assert multi["noise_by_channel"] == noise_by_channel
+                    assert multi["busy_by_channel"] == busy_by_channel
                     assert not multi["survey"] and "survey_issue" not in multi
                     print(
                         "PASS: several in-use Wi-Fi channels retained separate noise levels without a busy percentage"

@@ -1473,8 +1473,8 @@ after an incomplete snapshot. The phone exercises use full channel maps
 for power, radar, narrow widths and restrictions.
 
 **Multiple operating channels.** Keep [noise by channel](observation-continuity.md#noise-by-channel)
-when a driver marks several frequencies in use. Preserve the single-channel
-contract for timers. [Wire fixtures](../tests/test_nl80211.py) cover offsets,
+when a driver marks several frequencies in use. Reserve `survey` for a single
+channel. [Wire fixtures](../tests/test_nl80211.py) cover offsets,
 duplicates, a separate radio counter and a fresh baseline after the group
 disappears. Both Linux readers must agree across 384 cases. The test
 varies the order of three channels and gives each a missing value,
@@ -1487,8 +1487,16 @@ The panel also discards a whole-MHz iw group if a cached frequency
 reveals a hidden offset. Keep the visible channel action at
 the [start of the accessible name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
 so a voice command can use the same words.
-In UX-1 ask which frequency has no reading and whether these readings
-establish how busy any channel is.
+[Busy time by channel](observation-continuity.md#busy-time-by-channel)
+uses the same survey response. The two Linux readers replay nine checks
+with reordered frequencies, counters above 2⁵³, a reset, a changed set,
+a 40-second gap and changes in interface identity. Compare the exact
+intervals again after relay validation. Core checks opposite list orders.
+The phone exercise opens the busy time shortcut by keyboard and checks
+zero, a small positive interval and an unavailable comparison alongside
+noise. These exercises leave physical driver qualification open.
+In UX-1 ask which channel has a measured zero, which is waiting for
+a reading and what the activity percentage measures.
 
 For a single channel, the Wi-Fi inspector groups busy time, the measured
 interval and noise floor under one frequency. The [operating channel limits](observation-continuity.md#wi-fi-transmit-limits)

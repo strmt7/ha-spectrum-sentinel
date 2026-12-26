@@ -4159,6 +4159,59 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-channel-noise-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi noise by frequency at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('busy-channels', true).shadowRoot;
+          requestAnimationFrame(() => {
+            const button = root.querySelector('#measure-busy button');
+            if (!button) return done(false);
+            button.focus();
+            const bars = [...root.querySelectorAll('#overview-wifi-bars meter')];
+            done(root.activeElement === button && button.textContent === 'By channel' &&
+              bars.map(m => m.value).join('|') === '0|0.0005|70' &&
+              bars.every(m => m.offsetWidth > 0 && m.parentElement.scrollWidth <= m.parentElement.clientWidth + 1));
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Busy time preview merged or clipped channel intervals")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const group = root.getElementById('wifi-channel-busy');
+          group.scrollIntoView({block:'start', behavior:'instant'});
+          window.scrollBy({top:-45, behavior:'instant'});
+          const rows = [...group.querySelectorAll('li')];
+          const meters = [...group.querySelectorAll('meter')];
+          const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+          return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+            root.activeElement?.id === 'wifi-title' && [document.documentElement, group, ...rows].every(fits) &&
+            rows.length === 4 && meters.map(m => m.value).join('|') === '0|0.0005|70' &&
+            /915[.,]005 MHz/.test(meters[0].getAttribute('aria-label')) &&
+            meters[1].getAttribute('aria-valuetext').includes('1 ms busy out of 200 s active') &&
+            !rows[2].querySelector('meter') && rows[2].textContent.includes('No new active time') &&
+            !root.getElementById('wifi-channel-noise').hidden && root.getElementById('wifi-busy-viz').hidden &&
+            meters.every(m => m.offsetWidth > 0 &&
+              m.previousElementSibling.getBoundingClientRect().right <= m.nextElementSibling.getBoundingClientRect().left &&
+              m.getBoundingClientRect().bottom <= m.parentElement.querySelector('small').getBoundingClientRect().top);
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Busy intervals clipped or appeared on the wrong frequency"
+        )
+    save_capture(
+        output / "wifi-busy-channels-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi busy time by channel at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)
