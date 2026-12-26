@@ -1,0 +1,72 @@
+[
+  {
+    "url": "https://designsystem.digital.gov/components/table/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "558d6c3fdd93feed6de95b13926d3b84f1df6e7077da3a1d4e78ddbfebd41d1e",
+    "chars": 117417,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Subgrid",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "1afbd6c0254c4e121272c7fa0649faf1a07b0e38f0590ed32dc1831b5074f406",
+    "chars": 178459,
+    "reviewable": true
+  },
+  {
+    "url": "https://design-system.service.gov.uk/components/summary-list/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "828d62caa8bdb3f4c1620afa641a9985d66cabc4ea42495d32ce1a61ed453d90",
+    "chars": 59501,
+    "reviewable": true
+  },
+  {
+    "url": "https://design-system.service.gov.uk/components/table/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3c0096be6834416f021e5ea1b8bde203a505fd53e2df51b93bd78a4047e78cfd",
+    "chars": 39447,
+    "reviewable": true
+  },
+  {
+    "url": "https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/units-of-measure-terms",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "62c933876a422ffe6dd2621059e9098b5a4b9d73ad451552be56079301b3f622",
+    "chars": 9047,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4119c820e1a4e835550126e4fc38af26ed04ae31c950fffc24afef7b288b87d3",
+    "chars": 7803,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5ba6f0bb3888666dcd2daa01aceba224affa48f25b144628131da5bd2273e13f",
+    "chars": 49094,
+    "reviewable": true
+  }
+]

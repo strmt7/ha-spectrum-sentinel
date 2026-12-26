@@ -463,6 +463,13 @@ a target for older summaries. The count stays visible in the shortcut and
 updates in place. If the only receiver finishes learning while its shortcut
 has focus, focus moves to the Live spectrum button.
 
+Live spectrum shows the same progress for the selected receiver. When
+automatic selection changes receivers, the label, count and target follow
+the new reading. Missing or invalid counts remove the bar. At 320 CSS
+pixels and 125% text, the hosted check verifies the alignment of the four
+values, including the unit on the peak frequency, and a 44 px minimum
+target for moving the cursor to that frequency.
+
 The [W3C status technique](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 informs the atomic status message. The changing count stays outside it to
 [limit repetitive announcements](https://www.w3.org/WAI/WCAG21/Understanding/status-messages.html).

@@ -1202,7 +1202,8 @@
       #power-coverage span { color: var(--positive); font-size: var(--note); }
       #power-coverage [data-state="elevated"] span { color: var(--alert); }
       #power-coverage [data-state="candidate"] span { color: var(--ink); }
-      #power-coverage progress { display: block; width: calc(100% - 8px); height: 7px; margin: 0 4px 8px; accent-color: var(--wave); }
+      :is(#power-coverage, #rf-body) progress { display: block; height: 7px; accent-color: var(--wave); }
+      #power-coverage progress { width: calc(100% - 8px); margin: 0 4px 8px; }
       #power-coverage :is([data-state="learning"], [data-state="stale"], [data-state="waiting"], [data-state="disabled"]) span { color: var(--muted); }
       #power-coverage [data-state="missing"] span { color: var(--alert); }
       .next-step svg { width: 30px; height: 30px; color: var(--wave); }
@@ -1303,6 +1304,9 @@
       .metrics dd { font-size: var(--title); font-weight: 620; margin: 2px 0 0; }
       #rf-body .metrics dd { display: flex; align-items: center; min-height: 44px; }
       #peak-jump { font: inherit; color: var(--wave); text-decoration: underline; text-underline-offset: .2em; padding: 0; text-align: start; background: transparent; border-color: transparent; }
+      #rf-body .metrics .learning-value { flex-direction: column; justify-content: center; align-items: start; gap: 2px; }
+      #rf-body progress { width: 0; min-width: 100%; }
+      #baseline-note { font-size: var(--note); overflow-wrap: anywhere; }
       #peak-jump:hover { background: var(--wash); }
       #peak-jump:focus-visible { outline: 2px solid var(--wave); }
       .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; }
@@ -2054,6 +2058,19 @@
         .control:has(select) { width: 100%; }
         .control select { width: 100%; }
         .metrics dd { font-size: var(--body); }
+        #rf-body .metrics { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 4px; }
+        #rf-body .metrics > div {
+          display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px;
+          min-height: 36px; padding-block: 2px;
+        }
+        #rf-body .metrics > div + div { border-block-start: 1px solid var(--line); }
+        #rf-body .metrics dt { flex: 1 1 5rem; min-width: 0; text-wrap: balance; }
+        #rf-body .metrics dd {
+          min-height: 0; min-width: 0; max-width: 100%; margin: 0; margin-inline-start: auto;
+          justify-content: end; text-align: end;
+        }
+        #rf-body .metrics .learning-value { align-items: end; }
+        #peak-jump { text-align: end; }
         .next-step { gap: 4px 12px; }
         .next-step svg { width: 24px; }
         #rf-body figure, #sweep-body figure, .chart-module, .channel-plot { padding: 8px; }
@@ -2264,7 +2281,15 @@
           </figure>
         </div>
         <div id="rf-body" hidden>
-          <dl class="metrics numeric"><div><dt>Highest average power</dt><dd id="peak">—</dd></div><div><dt>Peak frequency</dt><dd><button type="button" title="Move the cursor to this frequency" id="peak-jump"><span id="peak-freq">—</span></button></dd></div><div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div><div><dt>Detection</dt><dd id="baseline-status">—</dd></div></dl>
+          <dl class="metrics numeric">
+            <div><dt>Highest average power</dt><dd id="peak">—</dd></div>
+            <div>
+              <dt>Peak frequency</dt>
+              <dd><button type="button" title="Move the cursor to this frequency" id="peak-jump"><span id="peak-freq">—</span></button></dd>
+            </div>
+            <div><dt>Bin spacing</dt><dd id="bin-size">—</dd></div>
+            <div><dt>Detection</dt><dd class="learning-value"><span id="baseline-status">—</span></dd></div>
+          </dl>
           <div id="baseline-note" role="status" aria-atomic="true"></div>
           <p id="capture-summary" class="muted capture-note"></p>
           <figure>
@@ -5443,6 +5468,25 @@
     return { count, target, label: fmt.num(count) + ' of ' + fmt.num(target) + ' reports' };
   }
 
+  // Keep the changing count outside the live region that explains a reset.
+  function showBaselineProgress(anchor, progress, id) {
+    const next = anchor.nextElementSibling;
+    let bar = next?.localName === 'progress' ? next : null;
+    if (!progress) {
+      bar?.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement('progress');
+      anchor.after(bar);
+    }
+    const label = 'Learning the usual power level for ' + id;
+    if (bar.getAttribute('aria-label') !== label) bar.setAttribute('aria-label', label);
+    if (bar.max !== progress.target) bar.max = progress.target;
+    if (bar.value !== progress.count) bar.value = progress.count;
+    if (bar.getAttribute('aria-valuetext') !== progress.label) bar.setAttribute('aria-valuetext', progress.label);
+  }
+
   const baselineReasons = new Map([
     ['grid', 'The measured frequencies changed.'],
     ['unit', 'The power unit changed.'],
@@ -7159,6 +7203,7 @@
         const learning = source?.state === 'learning';
         const progress = baselineProgress(this.#fmt, source, frame);
         this.#text('baseline-status', progress?.label ?? stateName(source?.state));
+        showBaselineProgress(this.$('baseline-status'), progress, frame.id);
         const reason = baselineReasons.get(frame.baseline_reason);
         const requirement = progress ? this.#fmt.num(progress.target) + ' comparable reports' : 'enough comparable reports';
         this.#text('baseline-note', learning
@@ -7384,17 +7429,7 @@
           : progress ? 'Learning · ' + progress.label
           : pendingReceivers.get(state) ?? stateName(state);
         if (status.textContent !== label) status.textContent = label;
-        let bar = button.nextElementSibling;
-        if (progress) {
-          if (!bar) {
-            bar = document.createElement('progress');
-            bar.setAttribute('aria-label', 'Learning the usual power level for ' + id);
-            item.append(bar);
-          }
-          if (bar.max !== progress.target) bar.max = progress.target;
-          if (bar.value !== progress.count) bar.value = progress.count;
-          if (bar.getAttribute('aria-valuetext') !== progress.label) bar.setAttribute('aria-valuetext', progress.label);
-        } else bar?.remove();
+        showBaselineProgress(button, progress, id);
         const description = `Inspect ${id} · ${bounds} · ${label}`;
         if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
       }
@@ -10147,6 +10182,7 @@
       this.#heatTime();
       this.$('bin').removeAttribute('aria-valuetext');
       this.$('peak-jump').removeAttribute('aria-label');
+      showBaselineProgress(this.$('baseline-status'), null);
       this.#traceReference = null;
       this.$('trace-baseline').hidden = true;
       this.#lastSource = undefined;

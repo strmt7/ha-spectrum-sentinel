@@ -7400,6 +7400,58 @@ test('coverage preserves rise attribution and clears obsolete shortcuts on remov
   assert.ok(list.hidden);
 });
 
+test('live baseline progress follows the selected receiver and clears with the reading', async t => {
+  const timers = controlTimers(t);
+  const reading = { ...frame, baseline_db:null, baseline_target:10 };
+  const receiver = { ...live.power_sources[0], state:'learning', baseline_frames:2 };
+  let power = reading;
+  const {root, requests, setViewer} = mount(t, () => ({ ...live, alarm:null, power,
+    power_sources:[receiver] }), {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  const progress = () => get('rf-body').querySelector('progress');
+  await tick();
+  const bar = progress();
+  const before = requests.length;
+  assert.ok(bar);
+  assert.equal(bar.getAttribute('aria-valuetext'), '2 of 10 reports');
+  assert.match(bar.getAttribute('aria-label'), /sdr/);
+  assert.equal(bar.closest('[aria-live], [role="status"]'),null);
+  get('peak-jump').focus();
+  receiver.baseline_frames++;
+  await timers.advance(1);
+  assert.equal(progress(),bar);
+  assert.equal(bar.value,3);
+  assert.equal(bar.max,10);
+  assert.equal(root.activeElement,get('peak-jump'));
+  assert.equal(requests.length,before+1);
+  reading.id = receiver.id = 'workshop';
+  receiver.baseline_frames = 1;
+  reading.baseline_target = 6;
+  await timers.advance(1);
+  assert.match(progress().getAttribute('aria-label'), /workshop/);
+  assert.equal(progress().getAttribute('aria-valuetext'), '1 of 6 reports');
+  assert.equal(progress().max,6);
+  assert.equal(progress().value,1);
+  for (const count of [undefined, '1', 0, 6, 2.5]) {
+    receiver.baseline_frames = count;
+    await timers.advance(1);
+    assert.equal(progress(),null);
+    assert.equal(get('baseline-status').textContent,'Learning baseline');
+  }
+  receiver.baseline_frames = 2;
+  await timers.advance(1);
+  assert.ok(progress());
+  power = null;
+  await timers.advance(1);
+  assert.equal(progress(),null);
+  power = reading;
+  await timers.advance(1);
+  assert.ok(progress());
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(progress(),null);
+  assert.doesNotMatch(get('rf-body').textContent,/workshop/);
+});
+
 test('learning explains the selected baseline without announcing every new frame', async t => {
   const timers = controlTimers(t);
   const source = { ...live.power_sources[0], state: 'learning', baseline_frames: 2 };
@@ -7431,10 +7483,12 @@ test('learning explains the selected baseline without announcing every new frame
   delete power.baseline_reason;
   await timers.advance(1);
   assert.equal(progress.textContent, '3 of 8 reports');
+  assert.equal(root.querySelector('#rf-body progress').max, 8);
   source.state = 'observing';
   await timers.advance(1);
   assert.equal(note.textContent, '');
   assert.equal(progress.textContent, 'Monitoring');
+  assert.equal(root.querySelector('#rf-body progress'), null);
 });
 
 test('pinned live receiver stays independent of a rise elsewhere across loss, return and explicit recovery', async t => {

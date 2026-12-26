@@ -7957,7 +7957,7 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         raise AssertionError("Returning to the latest report lost focus or frequency")
     print("PASS: keyboard return to latest waterfall reading at the selected frequency")
     check_spectrum_picks(post, 320)
-    if not post(
+    learning = post(
         "/execute/async",
         {
             "script": """
@@ -7968,10 +7968,31 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
         get('tab-spectrum').click();
         requestAnimationFrame(() => {
           get('rf-body').scrollIntoView({block:'start',behavior:'instant'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           requestAnimationFrame(() => {
+            const metrics = get('rf-body').querySelector('.metrics');
+            const bounds = metrics.getBoundingClientRect();
+            const bar = metrics.querySelector('progress');
             const note = get('baseline-note');
             const box = note.getBoundingClientRect();
+            const aligned = [...metrics.children].every(row => {
+              const label = row.querySelector('dt').getBoundingClientRect();
+              const value = row.querySelector('dd').getBoundingClientRect();
+              return Math.abs(value.right - bounds.right) <= 1 && label.right + 8 <= value.left;
+            });
+            const intact = ['peak','peak-freq','bin-size','baseline-status'].every(id => {
+              const range = document.createRange();
+              range.selectNodeContents(get(id));
+              return range.getClientRects().length === 1;
+            });
+            if (!aligned || !intact || bounds.top < document.querySelector('.fixture').offsetHeight ||
+                get('peak-jump').getBoundingClientRect().height < 44)
+              return next('Narrow live metrics: aligned=' + aligned + ', intact=' + intact + ', top=' + bounds.top);
+            if (!bar || bar.value !== 3 || bar.max !== 8 || bar.getBoundingClientRect().width < 44 ||
+                bar.getBoundingClientRect().height < 4 || bar.closest('[role="status"]'))
+              return next('Missing or misplaced live baseline progress');
             next(box.top >= 0 && box.bottom < innerHeight && box.height > 0 &&
+              parseFloat(getComputedStyle(note).fontSize) < parseFloat(getComputedStyle(get('peak')).fontSize) &&
               document.documentElement.scrollWidth <= innerWidth + 1 &&
               note.textContent.includes('power reference changed') &&
               note.textContent.includes('studio starts after 8 comparable reports') &&
@@ -7984,8 +8005,11 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
     """,
             "args": [],
         },
-    ):
-        raise AssertionError("Learning explanation, progress or current trace missing")
+    )
+    if learning is not True:
+        raise AssertionError(
+            f"Learning explanation, progress or current trace missing: {learning}"
+        )
     save_capture(output / "baseline-phone.png", screenshot(root, session, 320, 1080))
     if not post(
         "/execute/async",

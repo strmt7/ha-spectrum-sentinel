@@ -2255,6 +2255,11 @@ If a refresh replaces the named action while it has focus, [keyboard focus](http
 returns to the receiver picker. The next keypress cannot activate the replacement.
 [Baseline learning](evidence/ux-1/README.md#baseline-learning) explains why
 the selected receiver needs comparable reports before checking for rises.
+Live spectrum and Overview share a labelled progress bar. At narrow widths,
+the [measurement summary](https://design-system.service.gov.uk/components/summary-list/)
+places each value opposite its label. The phone fixture checks the right
+edges, unbroken readings and the keyboard shortcut to the peak. See
+[design sources](evidence/live-metrics/receipts.json).
 [Receiver coverage](evidence/ux-1/README.md#receiver-coverage) distinguishes
 a possible rise from a sustained one. Each receiver shows its own learning
 progress or the age of its last reading if overdue, even on a single-receiver
