@@ -11,6 +11,7 @@ from .mesh_observations import (
 from .observations import (
     BLE_AGE_S,
     BLE_SCAN_MODES,
+    CHANNEL_INTERVALS,
     MAX_BLE_RECORDS,
     valid_cached_tx,
     valid_connection_attempts,
@@ -110,6 +111,10 @@ def _wifi_paths(reading, scope, *, source=None):
     has_survey = current and any(
         interface.get("noise_by_channel")
         or any("busy_ms" in row for row in interface.get("busy_by_channel", ()))
+        or any(
+            CHANNEL_INTERVALS.keys() & row.keys()
+            for row in interface.get("airtime_by_channel", ())
+        )
         or any(
             point["noise_dbm"] is not None
             or point.get("busy_pct") is not None

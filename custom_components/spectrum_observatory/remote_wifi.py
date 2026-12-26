@@ -25,6 +25,7 @@ from .nl80211 import (
 from .observations import (
     _IFACE,
     BUSY_ISSUES,
+    CHANNEL_INTERVALS,
     MAX_INTERFACES,
     SURVEY_ISSUES,
     WIFI_BACKENDS,
@@ -268,14 +269,10 @@ def _channels(raw):
     return sorted(rows, key=lambda row: row["frequency_mhz"])
 
 
-_CHANNEL_INTERVALS = {
-    "airtime_ms": {"rx", "tx"},
-    "channel_times_ms": {"bss_rx", "ext_busy"},
-    "channel_scan_ms": {"scan"},
-}
+_NO_INTERVAL = {"unknown_identity", "channel_changed", "gap", "no_active_time"}
 
 
-def _survey_group(raw, backend, channels, *, busy):
+def _survey_group(raw, backend, channels, field):
     """Validate one complete group without guessing the order of its frequencies."""
     if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_SURVEY_CHANNELS:
         raise ValueError("Invalid Wi-Fi survey channels")
@@ -288,7 +285,15 @@ def _survey_group(raw, backend, channels, *, busy):
         if frequency in rows or (backend == "iw" and not isinstance(frequency, int)):
             raise ValueError("Ambiguous Wi-Fi survey frequency")
         item = {"frequency_mhz": frequency}
-        if not busy:
+        if field == "airtime_by_channel":
+            if row.keys() - {"frequency_mhz"} - CHANNEL_INTERVALS.keys():
+                raise ValueError("Invalid channel airtime fields")
+            times = _airtime_fields(row, backend)
+            if backend == "iw" and "bss_rx" in times.get("channel_times_ms", {}):
+                raise ValueError("Local BSS time requires native survey data")
+            item.update(times)
+            reported |= bool(times)
+        elif field == "noise_by_channel":
             if row.keys() != {"frequency_mhz", "noise_dbm"}:
                 raise ValueError("Invalid channel noise fields")
             value = row["noise_dbm"]
@@ -325,8 +330,6 @@ def _survey(raw, *, backend=None):
     row = raw[0]
     if not isinstance(row, dict):
         raise ValueError("Invalid operating-channel frequency")
-    if "channel_scan_ms" in row and backend != "nl80211":
-        raise ValueError("Channel scan time requires native survey data")
     frequency = _frequency(row)
     busy, noise = row.get("busy_pct"), row.get("noise_dbm")
     rate = None if busy is None else _number(busy, 0, 100, "busy_pct")
@@ -347,15 +350,22 @@ def _survey(raw, *, backend=None):
             or not isinstance(issue, str)
             or issue not in BUSY_ISSUES
             or (
-                any(group in row for group in _CHANNEL_INTERVALS)
-                and issue
-                in {"unknown_identity", "channel_changed", "gap", "no_active_time"}
+                any(group in row for group in CHANNEL_INTERVALS)
+                and issue in _NO_INTERVAL
             )
         ):
             raise ValueError("Invalid Wi-Fi busy time explanation")
         clean["busy_issue"] = issue
-    active = clean.get("active_ms")
-    for group, fields in _CHANNEL_INTERVALS.items():
+    clean.update(_airtime_fields(row, backend, clean.get("active_ms")))
+    return [clean]
+
+
+def _airtime_fields(row, backend, active=None):
+    """Check all channel timers against the same active duration."""
+    if "channel_scan_ms" in row and backend != "nl80211":
+        raise ValueError("Channel scan time requires native survey data")
+    clean = {}
+    for group, fields in CHANNEL_INTERVALS.items():
         if group not in row:
             continue
         times = row[group]
@@ -376,7 +386,33 @@ def _survey(raw, *, backend=None):
         ):
             raise ValueError("Invalid Wi-Fi airtime interval")
         clean[group] = dict(times)
-    return [clean]
+    return clean
+
+
+def _survey_groups(item, backend, channels, survey):
+    groups = {}
+    frequencies = None
+    for field in ("noise_by_channel", "busy_by_channel", "airtime_by_channel"):
+        if field not in item:
+            continue
+        if backend not in WIFI_BACKENDS or survey or "survey_issue" in item:
+            raise ValueError("Conflicting Wi-Fi survey data")
+        group = _survey_group(item[field], backend, channels, field)
+        centers = [row["frequency_mhz"] for row in group]
+        if frequencies is not None and centers != frequencies:
+            raise ValueError("Inconsistent Wi-Fi survey frequencies")
+        frequencies = centers
+        groups[field] = group
+    if "busy_by_channel" in groups and "airtime_by_channel" in groups:
+        for busy, times in zip(
+            groups["busy_by_channel"], groups["airtime_by_channel"], strict=True
+        ):
+            for key in CHANNEL_INTERVALS.keys() & times.keys():
+                if busy.get("busy_issue") in _NO_INTERVAL or (
+                    "active_ms" in busy and busy["active_ms"] != times[key]["active"]
+                ):
+                    raise ValueError("Conflicting Wi-Fi channel intervals")
+    return groups
 
 
 _LEVELS = {"signal_dbm", "signal_avg_dbm"}
@@ -790,20 +826,7 @@ class RemoteWifiFeed:
                 if backend != "nl80211" or not valid_radio_times(times):
                     raise ValueError("Invalid whole-radio Wi-Fi interval")
                 interface["radio_times_ms"] = dict(times)
-            frequencies = None
-            for field in ("noise_by_channel", "busy_by_channel"):
-                if field not in item:
-                    continue
-                if backend not in WIFI_BACKENDS or survey or "survey_issue" in item:
-                    raise ValueError("Conflicting Wi-Fi survey data")
-                group = _survey_group(
-                    item[field], backend, channels, busy=field == "busy_by_channel"
-                )
-                centers = [row["frequency_mhz"] for row in group]
-                if frequencies is not None and centers != frequencies:
-                    raise ValueError("Inconsistent Wi-Fi survey frequencies")
-                frequencies = centers
-                interface[field] = group
+            interface.update(_survey_groups(item, backend, channels, survey))
             if "survey_issue" in item:
                 issue = item["survey_issue"]
                 if (

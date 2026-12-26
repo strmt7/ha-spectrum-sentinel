@@ -1502,6 +1502,18 @@ These exercises leave physical driver qualification open.
 In UX-1 ask which channel has a measured zero, which is waiting for
 a reading and what the activity percentage measures.
 
+[Airtime by channel](observation-continuity.md#airtime-by-channel)
+uses the same bounded survey. Compare both readers across 125 combinations
+of receive, transmit and extension busy counters. Native tests also cover
+two frequencies 5 kHz apart, local BSS reception and scan time. Relay
+tests reject different time bases on the same channel and keep the last
+accepted report. Core checks all three lists in one admin snapshot.
+The [phone exercise](../tests/sidebar_browser.py) uses a
+[labeled frequency selector](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)
+to move from a reported zero to five activities and then to a channel
+with no reading. In UX-1 ask which frequency has no airtime measurement
+and whether the bars can overlap.
+
 For a single channel, the Wi-Fi inspector groups busy time, the measured
 interval and noise floor under one frequency. The [operating channel limits](observation-continuity.md#wi-fi-transmit-limits)
 come from a separate local inventory check. The phone exercise shows
@@ -1991,7 +2003,7 @@ A single missing result list names the interface and includes the source
 when names repeat. The report limit appears on a separate line.
 When another adapter supplies whole-radio timing, Overview links directly
 to it. A separate [shortcut](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)
-names the frequency when another adapter reports channel airtime.
+names the frequency for one channel or opens **Airtime by channel** for several.
 The [Linux survey API](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
 distinguishes per-channel measurements from whole-radio statistics.
 Each chart keeps its own time interval.

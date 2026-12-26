@@ -258,6 +258,13 @@ class _SurveyPoint:
     counters: dict[str, int]
 
 
+CHANNEL_INTERVALS = {
+    "airtime_ms": {"rx", "tx"},
+    "channel_times_ms": {"bss_rx", "ext_busy"},
+    "channel_scan_ms": {"scan"},
+}
+
+
 BUSY_ISSUES = frozenset(
     {
         "unknown_identity",
@@ -290,18 +297,7 @@ def _survey_reading(reading: nl80211.SurveyCounters, previous, *, identity_known
     if noise is not None and not -127 <= noise <= 0:
         noise = None
     checked = monotonic()
-    counters = {}
-    if active_time is not None and 0 <= active_time < 2**64:
-        for key, value in (
-            ("busy", reading.busy),
-            ("rx", reading.receive),
-            ("tx", reading.transmit),
-            ("bss_rx", reading.bss_rx),
-            ("ext_busy", reading.ext_busy),
-            ("scan", reading.scan),
-        ):
-            if value is not None and 0 <= value <= active_time:
-                counters[key] = value
+    counters = reading.valid_counters()
     point = (
         _SurveyPoint(frequency, checked, active_time, counters) if counters else None
     )
@@ -356,35 +352,39 @@ def _group_readings(channels, old, previous, identity):
         result["noise_by_channel"] = [
             {"frequency_mhz": row.frequency, "noise_dbm": row.noise} for row in channels
         ]
-    if not any(row.busy is not None for row in channels):
-        return result
-
+    # Use the same comparison and counter validation as a single channel.
     # Group membership changes reset every timer, even on a shared frequency.
     key = ("multi", identity, tuple(row.frequency for row in channels))
     baselines = old.get(key, {})
     points = {}
     intervals = []
+    airtime = []
     for channel in channels:
         frequency = channel.frequency
+        rows, point = _survey_reading(
+            channel, baselines.get(frequency), identity_known=identity is not None
+        )
+        if point is not None and identity is not None:
+            points[frequency] = point
+        reading = rows[0] if rows else {}
         interval = {"frequency_mhz": frequency}
-        if channel.busy is None:
-            interval["busy_issue"] = "no_reading"
+        if "busy_ms" in reading:
+            interval.update(active_ms=reading["active_ms"], busy_ms=reading["busy_ms"])
         else:
-            [reading], point = _survey_reading(
-                channel, baselines.get(frequency), identity_known=identity is not None
-            )
-            if identity is not None:
-                points[frequency] = point
-            if "busy_issue" in reading:
-                interval["busy_issue"] = reading["busy_issue"]
-            else:
-                interval.update(
-                    active_ms=reading["active_ms"], busy_ms=reading["busy_ms"]
-                )
+            interval["busy_issue"] = reading.get("busy_issue", "no_reading")
         intervals.append(interval)
+
+        times = {"frequency_mhz": frequency}
+        for name in CHANNEL_INTERVALS:
+            if name in reading:
+                times[name] = reading[name]
+        airtime.append(times)
     if points:
         previous[key] = points
-    result["busy_by_channel"] = intervals
+    if any(row.get("busy_issue") != "no_reading" for row in intervals):
+        result["busy_by_channel"] = intervals
+    if any(len(row) > 1 for row in airtime):
+        result["airtime_by_channel"] = airtime
     return result
 
 

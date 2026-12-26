@@ -212,6 +212,23 @@ class SurveyCounters(NamedTuple):
     ext_busy: int | None = None
     scan: int | None = None
 
+    def valid_counters(self):
+        """Keep valid cumulative counters independently, even without busy time."""
+        if self.active is None or not 0 <= self.active < 2**64:
+            return {}
+        return {
+            key: value
+            for key, value in (
+                ("busy", self.busy),
+                ("rx", self.receive),
+                ("tx", self.transmit),
+                ("bss_rx", self.bss_rx),
+                ("ext_busy", self.ext_busy),
+                ("scan", self.scan),
+            )
+            if value is not None and 0 <= value <= self.active
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class InterfaceSnapshot:
@@ -628,12 +645,9 @@ def survey_group(channels):
         noise = channel.noise
         if noise is not None and not -127 <= noise <= 0:
             noise = None
-        active, busy = channel.active, channel.busy
-        if active is None or busy is None or not 0 <= busy <= active < 2**64:
-            active = busy = None
-        records[frequency] = SurveyCounters(frequency, noise, active, busy)
+        records[frequency] = channel._replace(noise=noise)
     if not any(
-        row.noise is not None or row.busy is not None for row in records.values()
+        row.noise is not None or row.valid_counters() for row in records.values()
     ):
         return ()
     return tuple(records[f] for f in sorted(records))

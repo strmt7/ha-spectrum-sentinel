@@ -4231,6 +4231,22 @@ async def run(config_dir):
                             },
                         ],
                     }
+                    airtime_by_channel = [
+                        {"frequency_mhz": 915.005},
+                        {
+                            "frequency_mhz": 2412,
+                            "airtime_ms": {"active": 2500, "rx": 0, "tx": 500},
+                        },
+                        {
+                            "frequency_mhz": 5180,
+                            "channel_times_ms": {
+                                "active": 10000,
+                                "ext_busy": 1,
+                                "bss_rx": 0,
+                            },
+                            "channel_scan_ms": {"active": 10000, "scan": 120},
+                        },
+                    ]
                     busy_by_channel = [
                         {"frequency_mhz": 915.005, "busy_issue": "baseline"},
                         {"frequency_mhz": 2412, "active_ms": 2500, "busy_ms": 0},
@@ -4248,6 +4264,7 @@ async def run(config_dir):
                             "channels": [],
                             "noise_by_channel": noise_by_channel,
                             "busy_by_channel": busy_by_channel[::-1],
+                            "airtime_by_channel": airtime_by_channel,
                         }
                     )
                     remote["interfaces"][0]["tx_levels"] = [
@@ -4356,9 +4373,10 @@ async def run(config_dir):
                     idle, warming, reporting, multi = remote_snapshot["interfaces"]
                     assert multi["noise_by_channel"] == noise_by_channel
                     assert multi["busy_by_channel"] == busy_by_channel
+                    assert multi["airtime_by_channel"] == airtime_by_channel
                     assert not multi["survey"] and "survey_issue" not in multi
                     print(
-                        "PASS: several in-use Wi-Fi channels retained separate noise levels without a busy percentage"
+                        "PASS: several in-use Wi-Fi channels retained independent noise, busy time and airtime"
                     )
                     assert (
                         warming["s1g_channels"]

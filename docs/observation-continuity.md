@@ -79,7 +79,7 @@ contains no scanner identifiers or comparison keys.
 | Wi-Fi evidence | Continuity rule |
 | --- | --- |
 | Access-point cache | Each observer reports its own cached counts. The total counts reports and can include the same AP more than once. |
-| Operating-channel survey | Keep `survey` for one in-use channel. Several can supply [noise](#noise-by-channel) and [busy time](#busy-time-by-channel) separately. A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
+| Operating-channel survey | Keep `survey` for one in-use channel. Several can supply [noise](#noise-by-channel), [busy time](#busy-time-by-channel) and [airtime](#airtime-by-channel) separately. A denied AP dump can still leave usable survey data. Noise in dBm stands alone. Busy percentage requires consecutive valid counter pairs less than 40 s apart. |
 | Interface identity | Compare the existing iw listing's name, ifindex and wdev, or the native index and wdev. Never export the comparison key. Missing identity suppresses busy time. |
 | Managed station | Keep one shared 3.5 s budget. Duplicate managed identities stop before a peer query. The optional interval_reason explains missing comparisons without exporting peer or association data. |
 | PHY and administrative flags | Independent inventory snapshots. Removal must drop old frequencies and counts. |
@@ -427,6 +427,49 @@ robots-checked HTTP extractions and local record digests.
 This product includes software developed by UncleCode (https://x.com/unclecode)
 as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
+## Airtime by channel
+
+Open **Radio sources → Wi-Fi channels**. Under **Airtime by channel**,
+choose a frequency to see the activities the driver timed. The first
+view uses the lowest frequency with an interval. A missing reading
+clears the bars. If a refresh drops the selected frequency, choose
+another one. The panel keeps the [selection and keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)
+when the same adapter reports the frequencies in a different order.
+
+[Linux sends each timer separately](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13203-L13229).
+For example, [mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L1266-L1285)
+can supply receive, transmit and local network receive time. Support
+depends on the fields the driver marks as present. The native reader
+can also report extension channel and scan time. The reviewed `iw`
+versions expose receive, transmit and extension channel time.
+
+A relay can send this interface fragment.
+
+```json
+{
+  "survey": [],
+  "airtime_by_channel": [
+    {"frequency_mhz": 2412, "airtime_ms": {"active": 500, "rx": 0, "tx": 125}},
+    {"frequency_mhz": 5180},
+    {"frequency_mhz": 5955, "channel_times_ms": {"active": 200, "ext_busy": 30},
+     "channel_scan_ms": {"active": 200, "scan": 5}}
+  ]
+}
+```
+
+Here, 2412 MHz has 0 ms of reception. The adapter has no comparable
+timers for 5180 MHz. On 5955 MHz the driver spent 5 ms scanning
+during 200 ms on channel. The integration requested no scan.
+
+- Use the [same set of frequencies and comparison rules](#busy-time-by-channel)
+  as for busy time. Send at least one valid interval in the list.
+  A frequency alone marks an unavailable comparison.
+- Use the existing millisecond fields for each frequency. All timers
+  there must share the same active duration, including any busy interval.
+  A reset in one counter leaves other valid comparisons intact.
+- Keep whole-radio times separate. Never add bars together or infer a
+  percentage of busy time from other activities.
+
 ## Additional channel times
 
 **Local network receive** counts milliseconds spent receiving frames for
@@ -649,8 +692,8 @@ the driver provided a saved access point list or a channel survey.
 ## Operating-channel scan time
 
 Linux defines `NL80211_SURVEY_INFO_TIME_SCAN` (attribute 9) for either
-a channel or a whole radio. Only the single in-use frequency contributes
-to **Scan time** under **Channel activity**. The native reader compares
+a channel or a whole radio. **Scan time** covers only the selected in-use
+frequency under **Channel activity** or **Airtime by channel**. The native reader compares
 unsigned 64-bit
 millisecond counts under the same identity, frequency and freshness rules
 as the other channel timers. It does not initiate a scan. A missing, reset

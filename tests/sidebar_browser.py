@@ -4214,6 +4214,74 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-busy-channels-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi busy time by channel at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = loadFixture('airtime-channels', true).shadowRoot;
+          requestAnimationFrame(() => {
+            const button = root.getElementById('go-sources');
+            const preview = root.querySelector('#overview-wifi-bars meter');
+            if (!preview || preview.value !== 0 || !/915[.,]005 MHz/.test(root.getElementById('overview-wifi-note').textContent))
+              return done(false);
+            button.click();
+            const select = root.getElementById('wifi-airtime-frequency');
+            select.focus();
+            done(root.activeElement === select && select.value === '915.005' && select.options.length === 3 &&
+              select.labels[0].textContent === 'Frequency' &&
+              root.getElementById('wifi-method').textContent.includes('didn’t request a scan'));
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing or mislabeled channel airtime selector")
+    press_key(post, "\ue010")  # End moves to the highest frequency.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const plot = root.getElementById('wifi-airtime');
+          const select = root.getElementById('wifi-airtime-frequency');
+          plot.scrollIntoView({block:'center',behavior:'instant'});
+          const bars = [...plot.querySelectorAll('meter')];
+          const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+          return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+            root.activeElement === select && select.value === '5955' &&
+            [document.documentElement, plot, select, ...plot.querySelectorAll('li')].every(fits) &&
+            bars.map(m => m.value).join('|') === '425|90|12|23|0' &&
+            bars.every(m => m.max === 500 && m.offsetWidth > 0 &&
+              m.previousElementSibling.getBoundingClientRect().right <= m.nextElementSibling.getBoundingClientRect().left) &&
+            root.getElementById('wifi-airtime-note').textContent.includes('Times can overlap') &&
+            root.getElementById('wifi-survey').hidden && root.getElementById('wifi-radio').hidden;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Channel selection lost focus or displayed the wrong airtime"
+        )
+    save_capture(
+        output / "wifi-airtime-channels-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue013")  # Arrow up selects the channel without a reading.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const select = root.getElementById('wifi-airtime-frequency');
+          return root.activeElement === select && select.value === '2412' &&
+            !root.querySelector('#wifi-airtime meter') &&
+            root.getElementById('wifi-airtime-note').textContent.includes('No airtime reading');
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Channel with no reading kept another channel’s airtime")
+    print("PASS: Wi-Fi airtime by channel at 320 CSS pixels and 125% text")
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)

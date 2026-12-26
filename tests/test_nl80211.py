@@ -636,6 +636,107 @@ class NetlinkTests(unittest.TestCase):
             ),
         )
 
+    def test_multi_channel_airtime_matches_across_linux_readers(self):
+        # Each direction may be missing, unchanged, increasing or reset.
+        base = 2**55
+        names = {
+            6: "extension channel busy",
+            7: "channel receive",
+            8: "channel transmit",
+        }
+
+        def read(deltas, step, native, old):
+            records, lines = [], []
+            for freq in (2412, 5180):
+                active = base + step * (20 if freq == 2412 else 50)
+                fields = number(1, freq) + attr(3) + number(4, active, "Q")
+                text = f"frequency: {freq} MHz [in use]\nchannel active time: {active} ms\n"
+                for (key, name), delta in zip(names.items(), deltas, strict=True):
+                    if delta is None or freq == 5180:
+                        continue
+                    value = base - 100 + delta * step
+                    fields += number(key, value, "Q")
+                    text += f"{name} time: {value} ms\n"
+                records.append(genl(51, attr(84, fields)))
+                lines.append(text)
+            if step:
+                records.reverse()
+            if native:
+                group = nl80211._surveys(records, 8, None)[2]
+            else:
+                group = observations._survey("".join(lines), None)[2]
+            current = {}
+            with patch.object(observations, "monotonic", return_value=step + 1):
+                output = observations._group_readings(group, old, current, (8, 70))
+            return output, current
+
+        for ext, rx, tx in product((None, -1, 0, 20, 21), repeat=3):
+            values = ext, rx, tx
+            row = {"frequency_mhz": 2412}
+            if ext in (0, 20):
+                row["channel_times_ms"] = {"active": 20, "ext_busy": ext}
+            directions = {k: v for k, v in (("rx", rx), ("tx", tx)) if v in (0, 20)}
+            if directions:
+                row["airtime_ms"] = {"active": 20, **directions}
+            expected = (
+                {"airtime_by_channel": [row, {"frequency_mhz": 5180}]}
+                if len(row) > 1
+                else {}
+            )
+            for native in (True, False):
+                with self.subTest(native=native, values=values):
+                    initial, previous = read(values, 0, native, {})
+                    self.assertEqual(initial, {})
+                    result, _ = read(values, 1, native, previous)
+                    self.assertEqual(result, expected)
+
+    def test_native_airtime_follows_offsets_and_survives_busy_reset(self):
+        def read(step, old, identity=(8, 70)):
+            records = []
+            for offset in (0, 5):
+                active = 1000 + step * (50 if offset else 20)
+                fields = (
+                    number(1, 915)
+                    + number(12, offset)
+                    + attr(3)
+                    + number(4, active, "Q")
+                )
+                fields += number(5, 100 - step if offset else 101 + step, "Q")
+                fields += number(11, 10 + step * offset, "Q") + number(
+                    9, 80 + step, "Q"
+                )
+                records.append(genl(51, attr(84, fields)))
+            current = {}
+            channels = nl80211._surveys(records, 8, None)[2]
+            with patch.object(observations, "monotonic", return_value=step + 1):
+                result = observations._group_readings(channels, old, current, identity)
+            return result, current
+
+        first, old = read(0, {})
+        self.assertNotIn("airtime_by_channel", first)
+        result, old = read(1, old)
+        self.assertEqual(
+            result["busy_by_channel"][1]["busy_issue"], "counters_decreased"
+        )
+        self.assertEqual(
+            result["airtime_by_channel"],
+            [
+                {
+                    "frequency_mhz": 915,
+                    "channel_times_ms": {"active": 20, "bss_rx": 0},
+                    "channel_scan_ms": {"active": 20, "scan": 1},
+                },
+                {
+                    "frequency_mhz": 915.005,
+                    "channel_times_ms": {"active": 50, "bss_rx": 5},
+                    "channel_scan_ms": {"active": 50, "scan": 1},
+                },
+            ],
+        )
+        self.assertNotIn("airtime_by_channel", read(2, old, identity=None)[0])
+        self.assertNotIn("airtime_by_channel", read(2, old, identity=(8, 71))[0])
+        self.assertNotIn("airtime_by_channel", read(41, old)[0])
+
     def test_multi_channel_noise_agrees_across_linux_readers(self):
         frequencies = (2412, 5180, 5955)
         for levels in product((None, -127, -89, 0), repeat=3):
@@ -2152,6 +2253,96 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(row["tx_levels"], [link, {**link, "link": 14}])
         self.assertIsNone(feed.summary(100)[0]["count"])
         self.assertFalse(feed.summary(145)[0]["interfaces"])
+
+    def test_airtime_groups_match_busy_time_and_never_partially_replace_a_report(self):
+        feed = RemoteWifiFeed()
+
+        def send(rows, *, backend="nl80211", at=101, **fields):
+            interface = {
+                "name": "wifi0",
+                "state": "waiting",
+                "channels": [],
+                "airtime_by_channel": rows,
+                **fields,
+            }
+            feed.accept(
+                {
+                    "state": "waiting",
+                    "source": "site",
+                    "backend": backend,
+                    "interfaces": [interface],
+                    "measured_at": at,
+                },
+                at,
+            )
+
+        a = {"frequency_mhz": 2412, "airtime_ms": {"active": 500, "rx": 0, "tx": 125}}
+        b = {"frequency_mhz": 5180}
+        busy = [
+            {"frequency_mhz": 2412, "active_ms": 500, "busy_ms": 99},
+            {"frequency_mhz": 5180, "busy_issue": "no_reading"},
+        ]
+        send([b, a], at=100, busy_by_channel=busy)
+        a["airtime_ms"]["rx"] = 400
+        for rows in (
+            [a],
+            [b, b],
+            [b, {"frequency_mhz": 2412}],
+            [a, {**b, "private": 0}],
+            [b, {**a, "busy_ms": 10}],
+            [b, {**a, "channel_scan_ms": {"active": 501, "scan": 1}}],
+            [b, {**a, "airtime_ms": {"active": 500, "rx": True}}],
+            [b, {**a, "airtime_ms": {"active": 500, "tx": 501}}],
+            [b, {**a, "airtime_ms": {"active": 500}}],
+            [b, {**a, "channel_times_ms": {"active": 500, "bss_rx": -1}}],
+        ):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                send(rows)
+        for fields in (
+            {"busy_by_channel": [{**busy[0], "active_ms": 501}, busy[1]]},
+            {"busy_by_channel": [busy[0], {**busy[1], "frequency_mhz": 5955}]},
+            {"survey_issue": "denied"},
+            {"survey": [{"frequency_mhz": 2412, "noise_dbm": -92}]},
+            *(
+                {
+                    "busy_by_channel": [
+                        {"frequency_mhz": 2412, "busy_issue": issue},
+                        busy[1],
+                    ]
+                }
+                for issue in (
+                    "gap",
+                    "no_active_time",
+                    "unknown_identity",
+                    "channel_changed",
+                )
+            ),
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                send([a, b], **fields)
+        for extra in (
+            {"channel_scan_ms": {"active": 500, "scan": 1}},
+            {"channel_times_ms": {"active": 500, "bss_rx": 0}},
+            {"frequency_mhz": 915.005},
+        ):
+            with self.assertRaises(ValueError):
+                send([{**a, **extra}, b], backend="iw")
+        [report] = feed.summary(101)
+        self.assertEqual(report["measured_at"], 100)
+        self.assertEqual(
+            report["interfaces"][0]["airtime_by_channel"],
+            [
+                {
+                    "frequency_mhz": 2412,
+                    "airtime_ms": {"active": 500, "rx": 0, "tx": 125},
+                },
+                b,
+            ],
+        )
+        send([a, b], backend="iw")
+        self.assertEqual(
+            feed.summary(101)[0]["interfaces"][0]["airtime_by_channel"], [a, b]
+        )
 
     def test_multi_channel_busy_requires_consistent_sets_and_valid_durations(self):
         feed = RemoteWifiFeed()

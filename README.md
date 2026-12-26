@@ -852,20 +852,22 @@ For example, 1 ms busy out of 10,000 ms active gives 0.01%. Omit
 See [Wi-Fi busy time](docs/observation-continuity.md#wi-fi-busy-time).
 
 If the survey marks several frequencies in use, leave `survey` empty.
-Use `noise_by_channel` for [noise levels](docs/observation-continuity.md#noise-by-channel)
-and `busy_by_channel` for [busy intervals](docs/observation-continuity.md#busy-time-by-channel).
-Either list can stand alone. If you send both, include the same
-frequencies in each. The panel keeps the percentages separate because
-the adapter may spend different amounts of time on each channel.
+You can send [noise levels](docs/observation-continuity.md#noise-by-channel)
+in `noise_by_channel`, [busy intervals](docs/observation-continuity.md#busy-time-by-channel)
+in `busy_by_channel` and [airtime](docs/observation-continuity.md#airtime-by-channel)
+in `airtime_by_channel`. Each list can stand alone. Include the same
+frequencies in every list you send. In **Radio sources → Wi-Fi channels**,
+choose a frequency under **Airtime by channel**. Each bar uses the time
+the adapter spent on that frequency.
 
-When the adapter reports receive or transmit time, **Adapter airtime**
+When the adapter reports one frequency, **Channel activity**
 shows each direction separately. A survey may include
 `"airtime_ms": {"active": 10000, "rx": 4213, "tx": 690}` even without
 busy or noise measurements. Use interval differences in milliseconds.
 Omit missing directions. Do not add these times to the busy counter.
 See [driver support and validation](docs/observation-continuity.md#adapter-airtime).
 
-**Scanning on channel** shows the time the driver spent scanning on the
+**Scan time** shows the time the driver spent scanning on the
 operating channel during the measured active interval. The integration
 only reads the counter. This duration can overlap other bars and does
 not tell you which application requested a scan. See [channel timing](docs/observation-continuity.md#operating-channel-scan-time).

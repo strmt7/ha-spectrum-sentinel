@@ -933,6 +933,9 @@
       }
       select { text-align: start; }
       #wifi-select { text-overflow: ellipsis; }
+      #wifi-airtime figcaption { display: block; }
+      #wifi-airtime-control { margin-block: 8px; }
+      #wifi-airtime-frequency { width: 100%; }
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
@@ -2037,7 +2040,14 @@
             <button type="button" id="wifi-current-results" aria-controls="wifi-channel-bars" hidden></button>
           </div>
           <figure id="wifi-airtime" class="channel-plot" aria-labelledby="wifi-airtime-title" hidden>
-            <figcaption><div><h3 id="wifi-airtime-title"></h3><p class="muted" id="wifi-airtime-note"></p></div></figcaption>
+            <figcaption>
+              <h3 id="wifi-airtime-title"></h3>
+              <div id="wifi-airtime-control" hidden>
+                <label for="wifi-airtime-frequency" id="wifi-airtime-label" class="muted subtle"></label>
+                <select id="wifi-airtime-frequency" aria-describedby="wifi-airtime-note" aria-controls="wifi-airtime-bars"></select>
+              </div>
+              <p class="muted" id="wifi-airtime-note"></p>
+            </figcaption>
             <ul id="wifi-airtime-bars" class="bar-list"></ul>
           </figure>
           <figure id="wifi-radio" class="channel-plot" aria-labelledby="wifi-radio-title" hidden>
@@ -3766,16 +3776,18 @@
     return table;
   }
 
+  const airtimeLabels = new Map([
+    ['airtime_ms', [['rx', 'Receiving'], ['tx', 'Transmitting']]],
+    ['channel_times_ms', [['bss_rx', 'Received on this network'], ['ext_busy', 'Extension channel busy']]],
+    ['channel_scan_ms', [['scan', 'Scan time']]],
+  ]);
+
   function wifiAirtime(survey, backend) {
     if (!survey || typeof survey !== 'object') return null;
     if ('channel_scan_ms' in survey && backend !== 'nl80211') return null;
     const rows = [];
     let active = survey.active_ms;
-    for (const [group, labels] of [
-      ['airtime_ms', [['rx', 'Receiving'], ['tx', 'Transmitting']]],
-      ['channel_times_ms', [['bss_rx', 'Received on this network'], ['ext_busy', 'Extension channel busy']]],
-      ['channel_scan_ms', [['scan', 'Scan time']]],
-    ]) {
+    for (const [group, labels] of airtimeLabels) {
       if (!(group in survey)) continue;
       const times = survey[group];
       if (!boundedInt(times?.active, 1, 0xffffffff) ||
@@ -3995,7 +4007,7 @@
       Math.round(frequency * 1000) / 1000 === frequency;
   }
 
-  function channelGroup(fmt, observed, rows, busy) {
+  function channelGroup(fmt, observed, rows, kind) {
     if (!Array.isArray(rows) || rows.length < 2 || rows.length > 16) return;
     const values = new Map();
     let reported = false;
@@ -4005,7 +4017,14 @@
           (observed.backend === 'iw' && !Number.isInteger(frequency))) return;
       const fields = Object.keys(row).length;
       const label = fmt.fine(frequency) + ' MHz';
-      if (!busy) {
+      if (kind === 'airtime') {
+        if (Object.keys(row).some(key => key !== 'frequency_mhz' && !airtimeLabels.has(key)) ||
+            (observed.backend === 'iw' && row.channel_times_ms?.bss_rx !== undefined)) return;
+        const reading = wifiAirtime(row, observed.backend);
+        if (!reading && fields > 1) return;
+        values.set(frequency, { frequency, label, reading });
+        if (reading) reported = true;
+      } else if (kind === 'noise') {
         const level = wifiNoise(fmt, row);
         if ((!level && row.noise_dbm !== null) || fields !== 2) return;
         values.set(frequency, [label, level ?? 'No reading']);
@@ -4014,13 +4033,13 @@
         const missing = row.busy_issue === 'no_reading';
         const issue = missing ? 'No busy time reported.' : busyIssues.get(row.busy_issue);
         if (!issue) return;
-        values.set(frequency, { label, issue });
+        values.set(frequency, { label, issue, code: row.busy_issue });
         if (!missing) reported = true;
       } else {
         const { active_ms, busy_ms } = row;
         if (fields !== 3 || !boundedInt(active_ms, 1, 0xffffffff) || !boundedInt(busy_ms, 0, active_ms)) return;
         const reading = wifiBusy(fmt, { active_ms, busy_ms, busy_pct: 100 * busy_ms / active_ms });
-        values.set(frequency, { label, reading });
+        values.set(frequency, { label, reading, active: active_ms });
         reported = true;
       }
     }
@@ -4032,18 +4051,31 @@
     return [...values].sort(([a], [b]) => a - b);
   }
 
+  const surveyGroups = ['noise', 'busy', 'airtime'];
+  const hasChannelGroup = row => surveyGroups.some(key => row[key + '_by_channel'] !== undefined);
+
   function channelSurvey(fmt, observed) {
-    const { noise_by_channel: levels, busy_by_channel: intervals } = observed;
-    if ((levels === undefined && intervals === undefined) ||
-        !['fresh', 'waiting', 'unavailable'].includes(observed.state) ||
+    if (!hasChannelGroup(observed) || !['fresh', 'waiting', 'unavailable'].includes(observed.state) ||
         !['iw', 'nl80211'].includes(observed.backend) || observed.survey_issue !== undefined ||
         !Array.isArray(observed.survey) || observed.survey.length) return {};
-    const noise = levels === undefined ? undefined : channelGroup(fmt, observed, levels, false);
-    const busy = intervals === undefined ? undefined : channelGroup(fmt, observed, intervals, true);
-    if ((levels !== undefined && !noise) || (intervals !== undefined && !busy)) return {};
-    if (noise && busy && (noise.length !== busy.length || noise.some(([f], i) => f !== busy[i][0]))) return {};
-    const busyChannels = busy?.map(([, value]) => value);
-    return { noiseChannels: noise?.map(([, value]) => value), busyChannels,
+    const groups = {};
+    let centers;
+    for (const kind of surveyGroups) {
+      const rows = observed[kind + '_by_channel'];
+      if (rows === undefined) continue;
+      const group = channelGroup(fmt, observed, rows, kind);
+      if (!group || (centers && (centers.length !== group.length || group.some(([f], i) => f !== centers[i])))) return {};
+      centers ??= group.map(([f]) => f);
+      groups[kind] = group.map(([, value]) => value);
+    }
+    const { noise: noiseChannels, busy: busyChannels, airtime: airtimeChannels } = groups;
+    if (busyChannels && airtimeChannels && airtimeChannels.some(({ reading }, index) => {
+      if (!reading) return false;
+      const { code, active } = busyChannels[index];
+      return ['unknown_identity', 'channel_changed', 'gap', 'no_active_time'].includes(code) ||
+        (active !== undefined && active !== reading.active);
+    })) return {};
+    return { noiseChannels, busyChannels, airtimeChannels,
       channelBusy: busyChannels?.filter(item => item.reading) };
   }
 
@@ -4058,7 +4090,7 @@
   function operatingSurvey(observed) {
     if (!['fresh', 'waiting', 'unavailable'].includes(observed.state) || observed.survey?.length !== 1) return;
     const reading = observed.survey[0];
-    if (observed.noise_by_channel === undefined && observed.busy_by_channel === undefined && surveyFrequency(reading?.frequency_mhz)) return reading;
+    if (!hasChannelGroup(observed) && surveyFrequency(reading?.frequency_mhz)) return reading;
   }
 
   function wifiNoise(fmt, survey) {
@@ -4086,13 +4118,16 @@
       measuredAt: node.measured_at, backend: node.backend, channels: [] }]);
     const adapters = observers.map(observed => {
       const survey = operatingSurvey(observed);
-      const { noiseChannels, busyChannels, channelBusy } = channelSurvey(fmt, observed);
+      const { noiseChannels, busyChannels, channelBusy, airtimeChannels } = channelSurvey(fmt, observed);
+      const firstAirtime = airtimeChannels?.find(item => item.reading);
       const measuredBusy = wifiBusy(fmt, survey);
       const channels = observed.state === 'fresh' ? observed.channels ?? [] : [];
       let top;
       return {
         ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, noiseChannels, busyChannels, channelBusy,
-        noiseLabel: noiseChannels ? 'By channel' : wifiNoise(fmt, survey), measuredBusy, airtime: wifiAirtime(survey, observed.backend),
+        noiseLabel: noiseChannels ? 'By channel' : wifiNoise(fmt, survey), measuredBusy,
+        airtimeChannels, airtime: firstAirtime?.reading ?? wifiAirtime(survey, observed.backend),
+        airtimeFrequency: firstAirtime?.frequency ?? survey?.frequency_mhz,
         // Only rank channels for visible adapters, once per snapshot projection.
         get top() {
           return top ??= channels.filter(row => Number.isSafeInteger(row.count) && row.count > 0)
@@ -4682,6 +4717,7 @@
       const reading = model.surveySource;
       const detail = reading.measuredBusy ? 'The percentage shows how much of the time your adapter sensed activity on this channel.'
         : reading.channelBusy?.length ? 'Each percentage shows how often your adapter sensed activity while it was on that channel.'
+        : reading.airtimeChannels ? 'Choose a frequency to see how the adapter spent its time there.'
         : reading.busyChannels && !reading.noiseLabel ? 'Open the Wi-Fi adapter to see what’s missing on each channel.'
         : reading.airtime ? 'Airtime measures how long your adapter spent on each activity.'
         : 'The noise floor tells you how much background noise your adapter picked up.';
@@ -5613,6 +5649,7 @@
     #sweepSegment;
     #sweepGap = 0;
     #wifiSelection = '';
+    #airtimeKey = '';
     #linkChoice = '';
     #linkPrevious = '';
     #linkPair;
@@ -5907,6 +5944,7 @@
         this.#chooseLink(this.#linkPrevious);
         this.$('wifi-link-select').focus();
       });
+      this.$('wifi-airtime-frequency').addEventListener('change', () => this.#wifi());
       this.$('wifi-select').addEventListener('change', event => {
         const focused = this.shadowRoot.activeElement === event.currentTarget;
         this.#wifiSelection = event.target.value;
@@ -7102,6 +7140,7 @@
       const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : model.surveySource?.channelBusy?.length ? 'Busy time by channel'
+        : model.surveySource?.airtimeChannels ? 'Airtime by channel'
         : model.surveySource?.noiseChannels ? 'Noise by channel'
         : model.surveySource?.busyChannels ? 'Waiting for busy time'
         : hasSurvey ? 'Operating channel only'
@@ -7138,7 +7177,8 @@
       const otherChannel = this.#wifiTarget('wifi-airtime-link', secondary.filter(item => item.airtime));
       const airtimeLink = this.$('wifi-airtime-link');
       const airtimeLabel = otherChannel
-        ? 'View airtime at ' + this.#fmt.fine(otherChannel.surveyReading.frequency_mhz) + ' MHz' : '';
+        ? (otherChannel.airtimeChannels ? 'View airtime by channel'
+          : 'View airtime at ' + this.#fmt.fine(otherChannel.airtimeFrequency) + ' MHz') : '';
       this.#text('wifi-airtime-link', airtimeLabel);
       if (otherChannel) airtimeLink.setAttribute('aria-label', airtimeLabel + ', ' + otherChannel.label);
       else airtimeLink.removeAttribute('aria-label');
@@ -7324,6 +7364,35 @@
       this.$('wifi-queue-hint').hidden = !queue?.hint;
       this.$('wifi-queue-note').hidden = !queue?.changes.length;
       this.#text('wifi-queue-note', queue?.changes.length ? 'Leaving the queue doesn’t guarantee delivery.' : '');
+    }
+
+    #wifiAirtime(observed) {
+      const select = this.$('wifi-airtime-frequency');
+      const channels = observed?.airtimeChannels;
+      const focused = this.shadowRoot.activeElement === select;
+      this.$('wifi-airtime-control').hidden = !channels;
+      this.#text('wifi-airtime-label', channels ? 'Frequency' : '');
+      if (!channels) {
+        this.#airtimeKey = '';
+        this.#select(select, [], '');
+        this.#wifiTiming('wifi-airtime', observed?.airtime);
+        if (focused) this.$('wifi-title').focus();
+        return;
+      }
+      const key = wifiInterfaceKey(observed);
+      const choice = this.#airtimeKey === key ? select.value : String(observed.airtimeFrequency);
+      this.#airtimeKey = key;
+      const current = channels.find(item => String(item.frequency) === choice);
+      const options = channels.map(item => [String(item.frequency), item.label]);
+      if (!current) options.unshift(['', 'Choose a frequency']);
+      this.#select(select, options, current ? choice : '');
+      if (!current) select.options[0].disabled = true;
+      const chart = current?.reading && timingChart(this.#fmt, current.reading);
+      this.$('wifi-airtime').hidden = false;
+      this.#text('wifi-airtime-title', 'Airtime by channel');
+      this.#text('wifi-airtime-note', chart?.note ?? (current
+        ? 'No airtime reading for this frequency.' : 'The previous frequency is no longer in this report.'));
+      this.$('wifi-airtime-bars').replaceChildren(...(chart?.marks ?? []));
     }
 
     #wifiTiming(id, reading) {
@@ -7534,7 +7603,8 @@
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
       const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
-      const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime;
+      const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime ||
+        observed?.airtimeChannels?.some(item => item.reading?.hasScanTime);
       const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
         : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
       const sourceId = observed?.sourceId ?? partial;
@@ -7545,7 +7615,7 @@
       this.#wifiRadioShortcut(observed, inventory);
       this.#wifiSettings(observed);
       this.#wifiSurvey(observed, inventory.all);
-      this.#wifiTiming('wifi-airtime', observed?.airtime);
+      this.#wifiAirtime(observed);
       this.#wifiTiming('wifi-radio', observed?.radioTiming);
       this.#wifiQueue(observed);
       const rows = observed?.state === 'fresh' ? observed.channels ?? [] : [];
@@ -7857,7 +7927,7 @@
         kind = 'airtime';
         const chart = timingChart(this.#fmt, observer.airtime ?? observer.radioTiming);
         title = chart.title;
-        const frequency = observer.airtime ? this.#fmt.fine(observer.surveyReading.frequency_mhz) + ' MHz · ' : '';
+        const frequency = observer.airtime ? this.#fmt.fine(observer.airtimeFrequency) + ' MHz · ' : '';
         note = observer.label + ' · ' + frequency + chart.note;
         marks = chart.marks;
       } else if (inventory.length) {

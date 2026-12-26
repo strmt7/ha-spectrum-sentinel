@@ -836,6 +836,25 @@ class ReceiverPathTests(unittest.TestCase):
         reading["state"] = "stale"
         self.assertNotIn(("wifi_survey", "core", None), index(result(local=reading)))
 
+    def test_channel_airtime_alone_counts_without_disclosing_the_durations(self):
+        rows = [
+            {"frequency_mhz": 2412},
+            {"frequency_mhz": 5180, "airtime_ms": {"active": 500, "tx": 0}},
+        ]
+        source = {
+            "state": "waiting",
+            "measured_at": NOW,
+            "interfaces": [{"airtime_by_channel": rows, "survey": []}],
+        }
+        reading = result(local=source)
+        self.assertEqual(
+            index(reading)[("wifi_survey", "core", None)]["state"], "reported"
+        )
+        self.assertNotIn("5180", repr(reading))
+        self.assertNotIn("airtime_ms", repr(reading))
+        source["state"] = "stale"
+        self.assertNotIn(("wifi_survey", "core", None), index(result(local=source)))
+
     def test_multi_channel_busy_requires_an_interval_for_survey_evidence(self):
         rows = [
             {"frequency_mhz": 2412, "busy_issue": "baseline"},

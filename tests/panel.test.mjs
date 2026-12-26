@@ -3628,6 +3628,105 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   assert.equal(link.dataset.observer, '');
 });
 
+test('airtime by channel follows frequency, preserves focus and clears unavailable data', async t => {
+  const absent = {frequency_mhz:915};
+  const first = {frequency_mhz:915.005, airtime_ms:{active:500, rx:0, tx:125}};
+  const second = {frequency_mhz:5180, channel_times_ms:{active:200, bss_rx:15, ext_busy:3},
+    channel_scan_ms:{active:200,scan:5}};
+  const iface = {name:'radio-1', state:'waiting', survey:[], channels:[],
+    airtime_by_channel:[second, absent, first], interface_revision:1};
+  const source = {id:'office', state:'waiting', interfaces:[iface], backend:'nl80211'};
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  const select = get('wifi-airtime-frequency');
+  const choose = value => {
+    select.value = value;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  const bars = () => [...get('wifi-airtime-bars').querySelectorAll('meter')].map(m => [m.value,m.max]);
+  await tick();
+  assert.equal(get('overview-wifi').textContent, 'Airtime by channel');
+  assert.match(get('overview-wifi-note').textContent, /915[.,]005 MHz/);
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('measure-noise').textContent, 'No report');
+  get('go-sources').click();
+  assert.ok(get('wifi-survey').hidden && !get('wifi-airtime').hidden);
+  assert.match(get('wifi-method').textContent, /didn’t request a scan/);
+  assert.deepEqual([...select.options].map(o => o.value), ['915','915.005','5180']);
+  assert.equal(select.value,'915.005');
+  assert.deepEqual(bars(), [[0,500],[125,500]]);
+  select.focus();
+  choose('915');
+  assert.match(get('wifi-airtime-note').textContent, /No airtime reading/);
+  assert.deepEqual(bars(),[]);
+  choose('5180');
+  assert.equal(requests.length,1);
+  assert.equal(root.activeElement,select);
+  assert.deepEqual(bars(),[[15,200],[3,200],[5,200]]);
+  assert.match(get('wifi-airtime-note').textContent,/overlap/);
+  const option = select.selectedOptions[0];
+  iface.airtime_by_channel.reverse();
+  second.channel_scan_ms.scan = 0;
+  await refresh();
+  assert.equal(select.selectedOptions[0],option);
+  assert.equal(root.activeElement,select);
+  assert.doesNotMatch(get('wifi-method').textContent, /recorded time spent scanning/);
+  assert.deepEqual(bars(),[[15,200],[3,200],[0,200]]);
+  iface.airtime_by_channel = [first, absent];
+  await refresh();
+  assert.equal(select.value,'');
+  assert.match(get('wifi-airtime-note').textContent,/no longer in this report/);
+  assert.deepEqual(bars(),[]);
+  iface.interface_revision++;
+  await refresh();
+  assert.equal(select.value,'915.005');
+  assert.deepEqual(bars(),[[0,500],[125,500]]);
+  source.state='stale';
+  await refresh();
+  assert.ok(get('wifi-airtime').hidden && !select.options.length && !bars().length);
+  assert.equal(get('wifi-airtime').textContent.trim(), '');
+  assert.equal(root.activeElement,get('wifi-title'));
+  source.state='waiting';
+  await refresh();
+  assert.deepEqual(bars(),[[0,500],[125,500]]);
+  setViewer({id:'guest',is_admin:false});
+  await tick();
+  assert.ok(get('wifi-airtime').hidden && !select.options.length && !bars().length);
+});
+
+test('airtime groups must match the frequency and duration of each busy reading', async t => {
+  const a = {frequency_mhz:2412, airtime_ms:{active:300,tx:120}};
+  const b = {frequency_mhz:5180};
+  const valid = [b,a];
+  const iface = {name:'radio-1', state:'waiting', survey:[], channels:[], airtime_by_channel:valid,
+    busy_by_channel:[{frequency_mhz:2412,active_ms:300,busy_ms:0},{...b,busy_issue:'gap'}]};
+  const source = {id:'office', state:'waiting', interfaces:[iface], backend:'iw'};
+  const {root,requests} = mount(t, () => ({...empty, wifi_sources:[live.wifi_sources[0],source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  await tick();
+  const link = get('wifi-airtime-link');
+  assert.equal(link.getAttribute('aria-label'),'View airtime by channel, office / radio-1');
+  link.click();
+  assert.equal(requests.length,1);
+  assert.equal(get('wifi-select').value,'office:radio-1');
+  assert.equal(get('wifi-airtime-bars').querySelector('meter').value,120);
+  assert.equal(get('wifi-channel-busy-values').querySelector('meter').value,0);
+  for (const bad of [null, [], [a], [a,a], [{frequency_mhz:2412},b], [a,{frequency_mhz:5955}],
+    [a,{...b,airtime_ms:{active:500,rx:1}}], [a,{...b,private:true}],
+    [{...a,airtime_ms:{active:301,tx:120}},b], [{...a,airtime_ms:{active:300,rx:false}},b],
+    [{...a,channel_times_ms:{active:300,bss_rx:10}},b], [{...a,channel_scan_ms:{active:300,scan:10}},b]]) {
+    iface.airtime_by_channel = bad;
+    await refresh();
+    assert.ok(get('wifi-airtime').hidden && get('wifi-channel-busy').hidden && link.hidden);
+    assert.equal(get('wifi-airtime-frequency').options.length,0);
+  }
+  iface.airtime_by_channel = valid;
+  await refresh();
+  assert.ok(!get('wifi-airtime').hidden && !get('wifi-channel-busy').hidden);
+});
+
 test('channel airtime follows the reporting adapter independently of the cache and radio timers', async t => {
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
   const make = (id, frequency_mhz, rx) => ({
