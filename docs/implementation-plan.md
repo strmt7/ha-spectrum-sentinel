@@ -2006,7 +2006,11 @@ to move all rows together. The [slider](https://www.w3.org/WAI/ARIA/apg/patterns
 then takes focus for adjustments with the arrow keys. **Previous change** skips
 unchanged checks and compares all rows at the same time. **Show latest**
 and the end of the slider both resume live updates. The keyboard checks
-at 320 and 1360 CSS pixels cover both navigation and focus. See the
+at 320 and 1360 CSS pixels cover navigation, focus and the time readout.
+The clock and check count can move to separate lines. The enlarged
+phone fixture checks that the AM marker stays with its time. Crossing
+midnight adds the date and offset even when the reports are unchanged.
+See the
 [mesh chart guide](mesh-diagnostics.md#reading-the-availability-chart),
 [Grafana state timeline](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/state-timeline/)
 and [W3C seek slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/).

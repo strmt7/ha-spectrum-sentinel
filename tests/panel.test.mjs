@@ -1523,9 +1523,14 @@ test('unchanged mesh checks acquire a date when the Home Assistant clock passes 
   await tick();
   const output = root.getElementById('mesh-readout');
   assert.match(output.textContent, /Latest · 23:59:59 · Check 2 of 2/);
+  const clock = output.querySelector('bdi');
+  assert.equal(clock.textContent, '23:59:59');
   data.at += 2;
   await timers.advance(1);
   assert.match(output.textContent, /Latest.*2026.*23:59:59 GMT.*Check 2 of 2/);
+  assert.match(clock.textContent, /2026.*23:59:59 GMT/);
+  assert.equal(output.querySelector('.position').textContent, 'Check 2 of 2');
+  assert.ok(root.getElementById('mesh-cursor').getAttribute('aria-valuetext').startsWith(output.textContent));
 });
 
 test('Bluetooth signal history shows only new RSSI, retains the cursor and breaks both lines at gaps', async t => {

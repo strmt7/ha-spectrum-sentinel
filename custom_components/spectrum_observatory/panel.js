@@ -1743,7 +1743,15 @@
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
       #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
       #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
-      #mesh-history output { display: block; font-variant-numeric: tabular-nums; text-wrap: balance; margin-bottom: 6px; }
+      #mesh-readout {
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        gap: 4px 12px; font-size: var(--note); font-variant-numeric: tabular-nums;
+        margin-bottom: 6px; overflow-wrap: anywhere;
+      }
+      #mesh-readout bdi { display: inline-block; max-width: 100%; font-weight: 620; }
+      #mesh-readout .position { color: var(--muted); }
+      /* Keep the spoken separator out of the way when the count wraps to its own line. */
+      #mesh-readout .separator { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       #wifi-link-status, #wifi-link-result, #wifi-link-return { overflow-wrap: anywhere; }
       #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .8rem; margin-block: .5rem; }
       #wifi-link-control { width: min(100%, 22rem); }
@@ -5967,6 +5975,15 @@
       this.section = section;
       this.control = section.querySelector('#mesh-cursor');
       this.output = section.querySelector('#mesh-readout');
+      this.clock = element('bdi', '');
+      this.prefix = document.createTextNode('');
+      this.position = element('span', '');
+      this.position.className = 'position';
+      this.separator = element('span', '');
+      this.separator.className = 'separator';
+      const selection = element('span', '');
+      selection.append(this.prefix, this.clock);
+      this.output.append(selection, this.separator, this.position);
       this.previous = section.querySelector('#mesh-previous');
       this.latest = section.querySelector('#mesh-latest');
       this.container = section.querySelector('#mesh-tracks');
@@ -6009,7 +6026,7 @@
         this.control.max = this.control.value = '0';
         this.control.removeAttribute('aria-valuetext');
         this.latest.disabled = this.previous.disabled = true;
-        this.output.textContent = '';
+        this.prefix.data = this.clock.textContent = this.separator.textContent = this.position.textContent = '';
         return;
       }
       this.time = this.fmt.historyClock(rows[0].at, rows.at(-1).at, now).format;
@@ -6017,7 +6034,7 @@
         row.at === this.#rows[i].at && meshFamilies.every(([key]) => row[key] === this.#rows[i][key]))) {
         // A profile change or a new day can relabel a check without changing its state.
         const index = Number(this.control.value);
-        if (this.output.textContent !== this.#label(index)) this.#select(index);
+        if (this.output.textContent !== this.#label(index).join(' · ')) this.#select(index);
         return;
       }
       this.#rows = rows;
@@ -6045,7 +6062,7 @@
     #label(index) {
       const rows = this.#rows;
       const prefix = index === rows.length - 1 ? 'Latest' : 'Selected';
-      return `${prefix} · ${this.time(rows[index].at)} · Check ${index + 1} of ${rows.length}`;
+      return [prefix, this.time(rows[index].at), `Check ${index + 1} of ${rows.length}`];
     }
 
     #select(index, focus = false) {
@@ -6065,9 +6082,12 @@
       }
       this.previous.disabled = this.#previous < 0;
       this.latest.disabled = latest;
-      const time = this.#label(index);
-      this.output.textContent = time;
-      const labels = [time];
+      const [prefix, time, position] = this.#label(index);
+      this.prefix.data = prefix + ' · ';
+      this.clock.textContent = time;
+      this.separator.textContent = ' · ';
+      this.position.textContent = position;
+      const labels = [this.output.textContent];
       for (const { key, name, state, band } of this.#tracks) {
         band.querySelector('[data-selected]')?.removeAttribute('data-selected');
         band.children[index].setAttribute('data-selected', '');

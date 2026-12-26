@@ -1311,6 +1311,14 @@ def check_mesh_changes(post, width):
           const [index, change] = arguments;
           const marks = [...section.querySelectorAll('[data-selected]')];
           const bounds = section.getBoundingClientRect();
+          const readout = get('mesh-readout');
+          const whole = el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1;
+          };
+          if (!whole(readout.querySelector('bdi')) || !whole(readout.querySelector('.position')) ||
+              !slider.getAttribute('aria-valuetext').startsWith(readout.textContent)) return false;
           return root.activeElement === slider && Number(slider.value) === index &&
             slider.getAttribute('aria-valuetext').includes(change) &&
             get('mesh-readout').textContent.startsWith(index === 39 ? 'Latest' : 'Selected') &&
@@ -3455,6 +3463,24 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print("PASS: mesh availability with 40 checks on phone at 125% root text")
     press_key(post, "\ue004")
     press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const output = root.getElementById('mesh-readout');
+          const clock = output.querySelector('bdi'), position = output.querySelector('.position');
+          const range = document.createRange();
+          range.selectNodeContents(clock);
+          if (range.getClientRects().length !== 1 || !clock.textContent.includes('AM')) return false;
+          range.selectNodeContents(position);
+          return position.textContent === 'Check 33 of 40' && range.getClientRects().length === 1 &&
+            output.scrollWidth <= output.clientWidth + 1 && root.activeElement.id === 'mesh-cursor';
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Enlarged mesh time or check number split across lines")
     save_capture(
         output / "mesh-change-phone.png", screenshot(root, session, width, height)
     )
