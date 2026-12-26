@@ -1197,6 +1197,43 @@ test('Wi-Fi setup distinguishes first check, missing interfaces and unavailable 
   }
 });
 
+test('a channel check with no interface only points to current links from that source', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'Home Assistant',state:'no_interface',interfaces:[]};
+  const link = {state:'checked',links:[{id:'radio-3',state:'no_association'}]};
+  const relay = {...local,id:'studio',station:link};
+  const data = {...empty,wifi_sources:[local,relay],wifi_link:{state:'no_interface',links:[]},
+    receiver_paths:pathView({kind:'wifi_cache',scope:'core',state:'no_interface'})};
+  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const message = () => get('wifi-empty').textContent;
+  await tick();
+  const select = get('wifi-select');
+  const choose = id => {
+    select.value = id;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  assert.match(message(),/No Wi-Fi interface appeared in the channel check/);
+  assert.match(get('trend-empty-detail').textContent,/adapter/);
+  choose('studio');
+  assert.match(message(),/See Wi-Fi links below/);
+  assert.doesNotMatch(message(),/adapter/);
+  assert.equal(requests.length,1);
+  data.wifi_link = link;
+  relay.station = {state:'stale',links:link.links};
+  await timers.advance(1);
+  assert.match(message(),/No Wi-Fi interface/);
+  assert.doesNotMatch(message(),/links below/);
+  choose('Home Assistant');
+  assert.match(message(),/See Wi-Fi links below/);
+  assert.equal(get('trend-empty-title').textContent,'No local channel results');
+  assert.match(get('trend-empty-detail').textContent,/local Wi-Fi links/);
+  data.wifi_link = {state:'unavailable',links:[]};
+  await timers.advance(1);
+  assert.match(message(),/No Wi-Fi interface/);
+  assert.doesNotMatch(get('trend-empty-detail').textContent,/local Wi-Fi links/);
+});
+
 test('switching to a viewer removes local setup advice with the admin controls', async t => {
   const snapshot = { ...empty, ble: { state: 'disabled', count: null },
     receiver_paths: pathView({ kind: 'wifi_cache', scope: 'core', state: 'disabled' }) };

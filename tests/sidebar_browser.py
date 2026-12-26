@@ -3422,7 +3422,10 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
       requestAnimationFrame(() => requestAnimationFrame(() => {
         get('wifi-link-title').scrollIntoView({block:'start', behavior:'instant'});
         window.scrollBy({top:-45, behavior:'instant'});
+        const note = get('wifi-empty');
         done(root.activeElement === select && table.hidden && !rows.childElementCount &&
+          !note.hidden && note.textContent.includes('See Wi-Fi links below') &&
+          !note.textContent.includes('adapter') && note.scrollWidth <= note.clientWidth + 1 &&
           select.selectedOptions[0]?.disabled && get('wifi-link-value').textContent === 'Choose a link' &&
           get('wifi-link-result').textContent.includes('different link') &&
           document.documentElement.scrollWidth <= innerWidth + 1);

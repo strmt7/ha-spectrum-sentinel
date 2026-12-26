@@ -1280,6 +1280,14 @@ matching radio alias. Panel tests cover missing signal, stale rows, invalid
 intervals, zeroes, power alert priority and focus when a shortcut disappears.
 No new collection or snapshot fields are required.
 
+**Channel and link checks can disagree.** The Linux driver reports
+[nearby access points](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#scanning-and-bss-list-handling)
+and [station information](https://docs.kernel.org/6.18/driver-api/80211/cfg80211.html#c.station_info)
+separately. The phone fixture showed an adapter warning directly above
+link readings from the same relay. Scope the [empty state](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states)
+to the channel check and point to current links from that source only.
+Test source changes, stale link data, Overview and the 320 px layout.
+
 **Choosing a Wi-Fi link.** Add a [single selection filter](https://www.carbondesignsystem.com/building-blocks/core/patterns/filtering#single-selection)
 to Wi-Fi links when several radios report. Match both the source and radio
 alias, including during partial updates. Keep the channel view, Overview

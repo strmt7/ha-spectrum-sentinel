@@ -3732,14 +3732,22 @@
     return [...remaining.values()].every(value => value === 0) ? rows : [];
   }
 
-  function wifiSourceMessage(source, localState) {
+  function wifiSourceMessage(source, localState, data) {
     // When a source is selected, describe only that source.
     switch (source ? source.state : localState) {
       case 'disabled': return source ? 'This source has Wi-Fi monitoring turned off.'
         : 'Nearby Wi-Fi is off. Turn it on to see saved Wi-Fi results from this Home Assistant host.';
       case 'waiting': return 'Home Assistant hasn’t checked for saved Wi-Fi results yet.';
       case 'no_recent': return 'No recent Wi-Fi results. Home Assistant waits for updates without starting a scan.';
-      case 'no_interface': return 'No Wi-Fi interface is visible. Check that Wi-Fi is on and the adapter is available to this source.';
+      case 'no_interface': {
+        // The channel and managed-link checks run independently, even on one host.
+        const host = source?.sourceId ?? 'Home Assistant';
+        const match = stationReports(data).find(({ relay }) => (relay ?? 'Home Assistant') === host);
+        if (linkRows(match?.report).some(row => row && typeof row === 'object')) {
+          return 'No saved channel results. See Wi-Fi links below for the latest connection check.';
+        }
+        return 'No Wi-Fi interface appeared in the channel check. Make sure this source can access the adapter.';
+      }
       case 'unsupported': return 'Reading saved Wi-Fi results requires Linux on the reporting host.';
       case 'no_iw': return 'The Wi-Fi reader needs the iw tool on this host. It couldn’t find it.';
       case 'unavailable': return 'This source couldn’t read the saved Wi-Fi results. Wait for the next check.';
@@ -4169,7 +4177,12 @@
       return ['Choose what to track', 'To see activity here, turn on Nearby Wi-Fi or Nearby Bluetooth.', true];
     }
     if (cache === 'disabled') return ['Add Wi-Fi to the chart', 'Turn on Nearby Wi-Fi to include saved results from this host.', true];
-    if (cache === 'no_interface') return ['No local Wi-Fi interface', 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
+    if (cache === 'no_interface') {
+      const checked = model.station.rows.some(row => row.relay === null);
+      return ['No local channel results', checked
+        ? 'Open Radio sources to check the local Wi-Fi links.'
+        : 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
+    }
     if (cache === 'no_iw') return ['Wi-Fi reader unavailable', 'Home Assistant couldn’t use the Linux driver directly. The fallback tool, iw, is missing.'];
     if (cache === 'unsupported') return ['Local Wi-Fi needs Linux', 'Home Assistant can still display Wi-Fi reports from a relay.'];
     if (cache === 'stale' || cache === 'unavailable') {
@@ -7032,7 +7045,7 @@
         : observed?.state === 'fresh' ? 'This source didn’t include signal readings for nearby access points.'
         : observed?.name && observed.state === 'unavailable'
           ? 'This interface couldn’t read the saved Wi-Fi results.'
-        : wifiSourceMessage(observed, localState);
+        : wifiSourceMessage(observed, localState, this.#data);
       this.#text('wifi-empty', cacheMessage);
       this.#offerWifiChannels(model, rows.length);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
