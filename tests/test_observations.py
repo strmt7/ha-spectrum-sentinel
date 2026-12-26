@@ -408,6 +408,76 @@ class BluetoothCheckTests(unittest.TestCase):
         cache.record([new], scanners=2, at=1007, steady=107, scanner_inventory=[a, b])
         self.assertEqual(cache.scanner_paths(107)[0]["selected_age_s"], 1)
 
+    def test_scanner_revision_tracks_confirmed_registrations_only(self):
+        cache = BluetoothCache(enabled=True)
+        a, b, replacement = (SimpleNamespace(source=f"private-{i}") for i in range(3))
+
+        def read(steady, inventory, count=2):
+            cache.record(
+                [],
+                scanners=count,
+                at=900 + steady,
+                steady=steady,
+                scanner_inventory=inventory,
+            )
+            report = cache.snapshot(steady)
+            self.assertNotIn("private-", repr(report))
+            return report.get("scanner_revision")
+
+        # The marker is independent of every individual source key.
+        with patch.object(
+            observations,
+            "token_bytes",
+            side_effect=[bytes([i]) * 8 for i in range(1, 6)],
+        ) as random:
+            first = read(100, [a, b])
+            self.assertEqual(first, "01" * 8)
+            self.assertEqual(read(101, [b, a]), first)
+            self.assertIsNone(read(102, [a, replacement, None]))
+            self.assertIsNone(read(103, [a, a]))
+            self.assertIsNone(read(104, None))
+            self.assertEqual(read(105, [a, b]), first)
+            before = cache.scanner_paths(105)
+            self.assertEqual(read(106, [a, replacement]), "02" * 8)
+            after = cache.scanner_paths(106)
+            self.assertEqual(
+                [r["source"] for r in before], [r["source"] for r in after]
+            )
+            self.assertEqual(read(107, [a, b]), "03" * 8)
+            self.assertIsNone(read(108, [], 0))
+            self.assertEqual(read(109, [a, b]), "04" * 8)
+            self.assertNotIn("scanner_revision", cache.snapshot(149))
+            cache.clear()
+            self.assertNotIn("scanner_revision", cache.snapshot(150))
+            self.assertEqual(read(151, [a, b]), "05" * 8)
+            self.assertEqual(random.call_count, 5)
+
+    def test_scanner_revision_detects_replacement_outside_the_visible_group(self):
+        cache = BluetoothCache(enabled=True)
+        roster = [SimpleNamespace(source=f"private-{i}") for i in range(128)]
+
+        def read(now):
+            cache.record(
+                [],
+                scanners=128,
+                at=900 + now,
+                steady=now,
+                scanner_inventory=roster[::-1] if now % 2 else roster,
+            )
+            report = cache.snapshot(now)
+            self.assertRegex(report["scanner_revision"], "^[a-f0-9]{16}$")
+            return report["scanner_revision"], report["scanner_group"]
+
+        first, group = read(100)
+        self.assertEqual(group, 1)
+        for group in range(2, 9):
+            self.assertEqual(read(99 + group), (first, group))
+        roster[-1] = SimpleNamespace(source="private-replacement")
+        changed, group = read(108)
+        self.assertEqual(group, 1)
+        self.assertNotEqual(first, changed)
+        self.assertEqual(read(109), (changed, 2))
+
     def test_incomplete_roster_does_not_confirm_a_removal(self):
         a = SimpleNamespace(source="fixture-source-a")
         b = SimpleNamespace(source="fixture-source-b")

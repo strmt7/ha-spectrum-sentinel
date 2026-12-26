@@ -9459,6 +9459,30 @@ test('a scanner leaving and returning does not relabel or resume a held pair', a
   assert.equal(get('scanner-review-rows').childElementCount,0);
 });
 
+test('a new registration revision flags same-type replacements without exposing the marker', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected',scanner_type:'usb'};
+  const ble = {state:'fresh',count:0,scanners:1,scanner_revision:'1111111111111111'};
+  const snapshot = {...empty,ble,receiver_paths:pathView(a)};
+  const {root,requests} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const before = requests.length;
+  get('scanner-review-open').click();
+  const held = get('scanner-review-rows').firstChild;
+  for (const revision of [ble.scanner_revision,undefined,'bad',1234567890123456,'f'.repeat(17)]) {
+    snapshot.ble = {...ble,scanner_revision:revision};
+    await timers.advance(1);
+    assert.equal(get('scanner-review-change').textContent,'');
+  }
+  snapshot.ble = {...ble,scanner_revision:'2222222222222222'};
+  await timers.advance(1);
+  assert.match(get('scanner-review-change').textContent,/live list changed/);
+  assert.equal(get('scanner-review-rows').firstChild,held);
+  assert.doesNotMatch(root.innerHTML,/1111111111111111|2222222222222222/);
+  assert.equal(requests.length,before+6);
+});
+
 test('a filtered review checks the complete live list, independent of order and search matches', async t => {
   const timers = controlTimers(t);
   const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected',scanner_type:'usb'};

@@ -1117,6 +1117,11 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 point = handoff["ble_signal_history"][-1]
                 assert point["median_dbm"] == -35 and point["scanner_changed"], point
                 assert handoff["ble"]["count"] == 2
+                assert counted["ble"]["scanners"] == handoff["ble"]["scanners"]
+                assert (
+                    counted["ble"]["scanner_revision"]
+                    != handoff["ble"]["scanner_revision"]
+                )
                 assert all(
                     value not in json.dumps(handoff)
                     for value in (*identifiers, newcomer_id, address, rotated)
@@ -1135,6 +1140,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             grouped_address = "02:00:00:00:02:03"
             advertise(proxy, -42, beacon_address=grouped_address)
             grouped_tx = []
+            revisions = set()
             seen = set()
             for group, size in [(1, 16), (2, 1)]:
                 runtime._read_bluetooth_cache()
@@ -1144,6 +1150,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     snap["ble"]["scanner_groups"],
                 ) == (group, 2)
                 labels = {row["source"] for row in scanner_rows(snap) if row["source"]}
+                revisions.add(snap["ble"]["scanner_revision"])
                 assert len(labels) == size and seen.isdisjoint(labels)
                 seen.update(labels)
                 assert all(ident not in json.dumps(snap) for ident in extra_ids)
@@ -1153,6 +1160,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     for row in scanner_rows(snap)
                     if row.get("selected_dbm") == -42 and "cached_tx_dbm" in row
                 )
+            assert len(revisions) == 1
             assert grouped_tx == [(-42, 0)], grouped_tx
             assert len(seen) == 17
             print("PASS: Bluetooth scanner groups covered 17 registrations")
@@ -1183,6 +1191,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: 17 contributing Bluetooth scanners separated a handoff from a group rotation"
             )
+            revision = snap["ble"]["scanner_revision"]
             # Simulate one unavailable registration in the manager's list.
             # The other 17 proxies and discovery cache still belong to Core.
             partial_labels = set()
@@ -1193,6 +1202,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     runtime._read_bluetooth_cache()
                     snap = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
                     assert snap["ble"]["scanner_identified"] == 17
+                    assert "scanner_revision" not in snap["ble"]
                     assert "scanner_group" not in snap["ble"]
                     rows = scanner_rows(snap)
                     assert rows[-1]["source"] is None and rows[-1]["state"] == "partial"
@@ -1203,6 +1213,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             restored = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             assert "scanner_identified" not in restored["ble"]
             assert restored["ble"]["scanner_groups"] == 2
+            assert restored["ble"]["scanner_revision"] == revision
             print(
                 "PASS: one missing registration kept all 17 remaining scanners in rotation"
             )
@@ -1222,6 +1233,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             ):
                 runtime._read_bluetooth_cache()
             removed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert removed["ble"]["scanner_revision"] != revision
             point = removed["ble_signal_history"][-1]
             assert point["count"] == 3 and point["unmatched_reports"] == 2, point
             assert point["median_dbm"] == -63 and point["strongest_dbm"] == -53, point

@@ -1409,6 +1409,8 @@ class BluetoothCache:
         self._history = deque(maxlen=BLE_HISTORY_ROWS)
         self._signal_sources = None
         self._roster_checked: float | None = None
+        self._confirmed_sources: set[bytes] = set()
+        self._scanner_revision: str | None = None
         self._next_group = 0
         self._aliases: dict[bytes, tuple[int, float | None]] = {}
         self._scanners: list[tuple[_Scanner, _Selection | None]] = []
@@ -1503,6 +1505,12 @@ class BluetoothCache:
         }
         self._aliases = aliases
         if not partial:
+            # One random label for the whole registration set. Keep the existing
+            # bounded keys private, even when a slot is reused between polls.
+            if keys != self._confirmed_sources:
+                self._confirmed_sources = keys
+                self._scanner_revision = token_bytes(8).hex()
+            group["scanner_revision"] = self._scanner_revision
             self._roster_checked = steady
         if rotate or not partial:
             self._next_group = next_group
@@ -1534,6 +1542,8 @@ class BluetoothCache:
         if not scanners:
             self._next_group = 0
             self._aliases.clear()
+            self._confirmed_sources.clear()
+            self._scanner_revision = None
             self._roster_checked = steady
             scanner_state = None
         elif scanner_inventory is None:

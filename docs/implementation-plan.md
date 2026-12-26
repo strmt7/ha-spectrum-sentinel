@@ -1942,6 +1942,16 @@ The phone exercise removes a remote scanner while its menu has focus,
 checks the held comparison and exits to the remaining two scanners. Panel
 tests cover a returning number, incomplete lists and loss of all scanners.
 
+An optional [list revision](https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions)
+lets the panel recognize replacements when both the count and displayed
+adapter types stay the same. Treat the [version label](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/ETag)
+as an equality check. This is a snapshot field, with no change to HTTP
+requests. The [cache tests](../tests/test_observations.py) replace the
+last of 128 scanners while viewing the first group. The [Core fixture](../tests/ha_smoke.py)
+swaps two remote registrations, checks continuity across a partial list
+and verifies the change on removal. Older responses still support count,
+number and adapter type comparisons.
+
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
 a failed scanner list leaves the advertiser count available and that

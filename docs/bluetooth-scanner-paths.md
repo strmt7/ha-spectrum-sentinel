@@ -107,8 +107,9 @@ A slot that was free at that time may be occupied now.
 If you see **The live list changed**, the readings still belong to the
 snapshot. Return to live reports and check the adapter type before
 comparing again. Spectrum Observatory can reuse a number. The notice
-stays even if the number returns. Two adapters of the same type can trade
-places between checks without a visible change.
+stays even if the number returns. It also appears when Home Assistant
+reports a different scanner under the same number and adapter type. A
+hardware swap that keeps the same registration can go unnoticed.
 
 Choose **Back to live reports** or press Escape to return to the latest
 group with your filter intact. If your scanner is in another group, the
@@ -157,6 +158,14 @@ anonymous numbers during an incomplete check, which can leave new scanners
 unnamed. Numbers can be reused after confirmed removal and across restarts.
 A new scanner cannot claim a record from before the last complete check.
 A change of group alone does not break the signal chart.
+
+A complete, nonempty list includes `ble.scanner_revision` in the
+administrator snapshot. These 16 random hexadecimal characters refer to
+the entire list. They contain no device information. The value changes
+when a check confirms different registrations or the cache starts over.
+Reordering the same list, rotating groups and receiving new advertisements
+leave it unchanged. An incomplete list omits the field and keeps the last
+confirmed set for the next comparison. Nothing is written to disk.
 
 The administrator overview summarizes how many registered scanners supplied
 selected records only when attribution is complete. A missing selection

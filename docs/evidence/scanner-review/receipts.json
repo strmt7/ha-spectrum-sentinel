@@ -48,5 +48,25 @@
     "digest": "4abfeeffd352f812947ba0c4be4455524ef05cba3b4a1fbf4be587aede89f9db",
     "chars": 31352,
     "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/ETag",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e6b59021216fd93378c55969e84ea1db0caa73cae2950c606fcb9ef80d5c07b0",
+    "chars": 65545,
+    "reviewable": true
+  },
+  {
+    "url": "https://kubernetes.io/docs/reference/using-api/api-concepts/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "38f4ff405dc4f3dc0cddd2137d968a5d5ea57428d13f461337559fee978b3207",
+    "chars": 201612,
+    "reviewable": true
   }
 ]

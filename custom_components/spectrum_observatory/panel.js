@@ -1646,7 +1646,8 @@
       .reading-comparison thead th { color: var(--wave); }
       .reading-comparison th:first-child { width: 36%; }
       .reading-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
-      .reading-comparison tbody tr:hover { background: var(--wash); }
+      .reading-comparison tbody tr:last-child > th { border-bottom: 0; }
+      .reading-comparison tbody tr:hover > :is(th,td) { background: var(--wash); }
       #scanner-review .scanner-comparison p { margin: 10px 0 0; line-height: 1.35; }
       #scanner-order { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; cursor: pointer; }
       #scanner-order input { width: 1.1rem; height: 1.1rem; accent-color: var(--wave); margin: 0; }
@@ -4890,6 +4891,10 @@
   function runningScanMode(row) {
     if (scannerActivity(row) && row.scan_state === 'scanning' &&
         (row.mode === 'active' || row.mode === 'passive')) return row.mode;
+  }
+
+  function scannerRevision({ scanner_revision: revision }) {
+    if (typeof revision === 'string' && /^[a-f0-9]{16}$/.test(revision)) return revision;
   }
 
   function validScannerNames(rows) {
@@ -9557,6 +9562,7 @@
       if (!partial) {
         this.#reviewRoster = {
           count: this.#data.ble.scanners,
+          revision: scannerRevision(this.#data.ble),
           entries: rows.map(row => ({ source: row.source, type: scannerTypes.get(row.scanner_type) })),
         };
       }
@@ -9605,11 +9611,14 @@
       // Only a complete, ungrouped list can establish that a number went missing.
       const current = new Map(rows.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source)
         .map(row => [row.source, scannerTypes.get(row.scanner_type)]));
-      const changed = held.count !== this.#data.ble.scanners || held.entries.some(({ source, type }) => {
-        if (!current.has(source)) return !group;
-        const liveType = current.get(source);
-        return type && liveType && type !== liveType;
-      });
+      const revision = scannerRevision(this.#data.ble);
+      const changed = held.count !== this.#data.ble.scanners ||
+        (held.revision && revision && held.revision !== revision) ||
+        held.entries.some(({ source, type }) => {
+          if (!current.has(source)) return !group;
+          const liveType = current.get(source);
+          return type && liveType && type !== liveType;
+        });
       if (!changed) return;
       // A returning number may now belong to another scanner. Announce once per review.
       this.#reviewRoster = undefined;
