@@ -1059,6 +1059,71 @@ return [root.activeElement === slider, slider.value, slider.getAttribute('aria-v
     return result[2]
 
 
+def check_survey_peak(post, width, overlap=False, capture=None):
+    """Jump to a measured peak with Enter and return to the exact bin with Space."""
+
+    def inspect(script):
+        return post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById('sweep-' + id);
+          const slider = get('bin'), peak = get('peak'), back = get('back');
+          const reading = slider.getAttribute('aria-valuetext');
+          const fits = button => {
+            const box = button.getBoundingClientRect();
+            return box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+              box.top > 25 && box.bottom < innerHeight && button.scrollWidth <= button.clientWidth + 1;
+          };
+        """
+                + script,
+                "args": [overlap],
+            },
+        )
+
+    before = inspect("return root.activeElement === slider && back.hidden && reading;")
+    if not before or ("91.5 MHz · -51 dBFS" if overlap else "106.25 MHz") not in before:
+        raise AssertionError(f"Unexpected origin for peak at {width}px: {before}")
+    if not overlap:
+        press_key(post, "\ue004", shift=True)  # Gap control.
+        press_key(post, "\ue007")
+        if not inspect("return !!get('chart').querySelector('.gap-marker');"):
+            raise AssertionError("Gap selection unavailable before peak")
+    press_key(post, "\ue004", shift=True)
+    if not inspect("""
+      return root.activeElement === peak && fits(peak) &&
+        peak.getAttribute('aria-label').startsWith(peak.textContent);
+    """):
+        raise AssertionError(f"Survey peak missing or clipped at {width}px")
+    press_key(post, "\ue007")
+    if not inspect("""
+      return root.activeElement === slider && !back.hidden && !get('chart').querySelector('.gap-marker') &&
+        get('reading').textContent === reading && (arguments[0]
+          ? reading.includes('91.5 MHz · -40 dBFS') && back.textContent === 'Back to 91.5 MHz · segment 1'
+          : reading.includes('111.5 MHz · -45 dB relative') && back.textContent === 'Back to 106.25 MHz');
+    """):
+        raise AssertionError(
+            f"Survey peak lost its scope or return action at {width}px"
+        )
+    press_key(post, "\ue004")
+    if not inspect("""
+      back.scrollIntoView({block:'center', behavior:'instant'});
+      return root.activeElement === back && fits(back);
+    """):
+        raise AssertionError(f"Survey return action missing or clipped at {width}px")
+    if capture:
+        capture()
+    press_key(post, "\ue00d")
+    if before != inspect(
+        "return root.activeElement === slider && back.hidden && reading;"
+    ):
+        raise AssertionError(f"Survey return changed the reading at {width}px")
+    print(
+        f"PASS: survey peak and exact return at {width}px, overlapping readings={overlap}"
+    )
+
+
 def check_survey_picks(post, width, capture_gap=None):
     """Select a wide bin next to a narrow one, then inspect an unmeasured gap."""
     pointer = pick_chart(post, width, "sweep-chart", 17.25 / 22)
@@ -1138,6 +1203,7 @@ return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
         if selected and capture_gap:
             capture_gap()
     press_key(post, "\ue004")  # Tab back to the frequency slider
+    check_survey_peak(post, width)
     print(
         f"PASS: {pointer} selected unequal survey bins and preserved a gap at {width}px"
     )
@@ -3267,6 +3333,11 @@ async function measure() {
         if (rect.left < box.left - 1 || rect.right > box.right + 1 || !rect.height)
           issue('value outside ' + output.id);
       }
+    }
+    if (tab === 'surveys') {
+      const peak = get('sweep-peak'), button = bounds(peak), count = bounds(get('sweep-bins'));
+      if (button.height < 44 || button.right + 4 > count.left || peak.scrollWidth > peak.clientWidth + 1 ||
+          !peak.getAttribute('aria-label').startsWith(peak.textContent)) issue('survey peak clipped or too close to count');
     }
     if (sample) {
       const chart = get('example-trace');
@@ -8065,6 +8136,14 @@ return root.activeElement === root.getElementById('sweep-bin') &&
                 "Touch missed the selected trace at a shared frequency"
             )
     press_key(post, "\ue012")  # Left selects the other reading at 91.5 MHz.
+    check_survey_peak(
+        post,
+        320,
+        overlap=True,
+        capture=lambda: save_capture(
+            output / "survey-peak-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
     press_key(post, "\ue004")
     for step, isolated in enumerate((False, True, False)):
         if not post(

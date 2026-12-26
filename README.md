@@ -938,15 +938,21 @@ latest sweep per source.
 In **Surveys**, **Newest survey** follows the latest current report. Choose a
 receiver to stay with its source ID. If it stops reporting or disappears,
 the chart clears until that source reports again. When another receiver has
-a current survey, **Show newest survey** switches back to automatic selection.
+a current survey, **Follow newest** switches back to automatic selection.
 The selection is local to the panel and resets on viewer or connection change.
 
 Choose a frequency range to see its peak, bin count and
 observation times. Stripes show gaps between measured ranges. Focus
-**Measured bin** and use the arrow keys to step through samples or Home and
+**Frequency bin** and use the arrow keys to step through samples or Home and
 End to reach the first and last. The slider moves by reading, so crossing a
 gap can move the marker a long way. Overlapping segments can contain more
 than one reading at the same frequency.
+
+Select the value under **Peak in view** to jump to the strongest reading
+in the current range or isolated segment. Use **Back to** below the slider
+to return to the exact reading you were inspecting. Changing the selection
+or receiving a different reading clears the shortcut. Neither action asks
+the receiver for a new survey.
 
 ## Verification
 

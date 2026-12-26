@@ -8252,6 +8252,190 @@ test('live power explains the reported scale and preserves narrow bin spacing', 
   }
 });
 
+test('inactive charts clear once and stay untouched during summary polls', async t => {
+  const timers = controlTimers(t);
+  const survey = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 92e6,
+    covered_hz: 2e6, bands_hz: [[90e6, 92e6]], segments: [[90e6, 92e6, empty.at, [-70, -51]]] };
+  const { root, requests } = mount(t, () => ({ ...live, sweep: survey }), {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.ok(get('trace').childElementCount);
+  get('tab-surveys').click();
+  await tick();
+  assert.ok(get('sweep-chart').childElementCount);
+  get('tab-overview').click();
+  await tick();
+  assert.equal(get('trace').childElementCount + get('sweep-chart').childElementCount, 0);
+  assert.equal(get('sweep-peak').onclick, null);
+  const bodies = [get('rf-body'), get('sweep-body')];
+  const changes = [];
+  const observer = new dom.window.MutationObserver(records => {
+    for (const { target } of records) if (!bodies.includes(target)) changes.push(target.id);
+  });
+  for (const body of bodies) observer.observe(body, { subtree: true, childList: true, attributes: true });
+  const calls = requests.length;
+  await timers.advance(2);
+  observer.disconnect();
+  assert.equal(requests.length, calls + 2);
+  assert.deepEqual(changes, []);
+  get('tab-surveys').click();
+  await tick();
+  assert.equal(get('sweep-peak').textContent, '-51 dBFS at 91.5 MHz');
+  get('tab-spectrum').click();
+  await tick();
+  assert.equal(get('bin').value, '1');
+  assert.match(get('cursor-value').textContent, /mean -42 dBFS/);
+});
+
+test('peak and return preserve both ends of a full 4096-bin survey without rebuilding the trace', async t => {
+  const values = Array(4096).fill(-100);
+  values[4095] = -21;
+  const start = 6e9, end = start + 8192;
+  const survey = { id: 'rx', backend: 'external', unit: 'dBm', low_hz: start, high_hz: end,
+    covered_hz: end - start, bands_hz: [[start, end]], segments: [[start, end, empty.at, values]] };
+  const { root, requests } = mount(t, () => ({ ...empty, sweep: survey }), {}, false, 'surveys');
+  await tick();
+  const get = name => root.getElementById('sweep-' + name);
+  const trace = get('chart').querySelector('.sweep-trace');
+  get('bin').value = '0';
+  get('bin').dispatchEvent(new dom.window.Event('input'));
+  get('peak').click();
+  assert.equal(get('bin').value, '4095');
+  assert.match(get('reading').textContent, /6,000\.008191 MHz · -21 dBm · 2 Hz wide/);
+  get('back').click();
+  assert.equal(get('bin').value, '0');
+  assert.match(get('reading').textContent, /6,000\.000001 MHz · -100 dBm · 2 Hz wide/);
+  assert.equal(get('chart').querySelector('.sweep-trace'), trace);
+  assert.equal(requests.length, 1);
+});
+
+test('survey peak jumps to the exact overlapping reading and returns without fetching data', async t => {
+  const timers = controlTimers(t);
+  const a = [90e6, 94e6, empty.at - 5, [-70, -51, -65, -62]];
+  const b = [91e6, 93e6, empty.at, [-40, -60]];
+  const survey = { id: 'rx', backend: 'sigmf', unit: 'dBFS', low_hz: 90e6, high_hz: 94e6,
+    covered_hz: 4e6, bands_hz: [[90e6, 94e6]], segments: [a, b] };
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, sweep: survey }), {}, false, 'surveys');
+  await tick();
+  const get = name => root.getElementById('sweep-' + name);
+  const slider = get('bin'), peak = get('peak'), back = get('back');
+  const move = i => {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+  };
+  assert.equal(peak.tagName, 'BUTTON');
+  assert.equal(peak.textContent, '-40 dBFS at 91.5 MHz');
+  assert.ok(peak.getAttribute('aria-label').startsWith(peak.textContent));
+  assert.ok(back.hidden);
+  peak.click();
+  assert.ok(back.hidden);
+  move(1);
+  const before = slider.getAttribute('aria-valuetext');
+  assert.match(before, /91.5 MHz · -51 dBFS.*Segment 1 of 2/);
+  const trace = get('chart').querySelector('.sweep-trace');
+  peak.focus();
+  peak.click();
+  assert.equal(root.activeElement, slider);
+  assert.match(get('reading').textContent, /91.5 MHz · -40 dBFS.*Segment 2 of 2/);
+  assert.equal(slider.value, '2');
+  assert.equal(back.hidden, false);
+  assert.match(back.textContent, /91.5 MHz.*segment 1/i);
+  assert.equal(get('chart').querySelector('.sweep-trace'), trace);
+  assert.equal(requests.length, 1);
+  back.focus();
+  await timers.advance(1);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.equal(root.activeElement, back);
+  assert.match(back.textContent, /91,5 MHz/);
+  peak.click();
+  assert.ok(!back.hidden);
+  back.focus();
+  back.click();
+  assert.equal(root.activeElement, slider);
+  assert.equal(slider.value, '1');
+  assert.match(get('reading').textContent, /91,5 MHz · -51 dBFS.*Segment 1 of 2/);
+  assert.ok(back.hidden);
+  assert.equal(requests.length, 2);
+  peak.click();
+  move(3);
+  assert.ok(back.hidden);
+  back.click();
+  assert.equal(slider.value, '3');
+  get('isolate').click();
+  assert.equal(peak.textContent, '-51 dBFS at 91,5 MHz');
+  peak.click();
+  assert.equal(slider.value, '1');
+  assert.match(get('reading').textContent, /Segment 1 of 2/);
+  assert.ok(!back.hidden);
+  get('isolate').click();
+  assert.ok(back.hidden);
+  peak.click();
+  assert.ok(!back.hidden);
+  back.focus();
+  a[2]++;
+  await timers.advance(1);
+  assert.ok(back.hidden);
+  assert.equal(root.activeElement, slider);
+  assert.equal(back.textContent, '');
+  assert.equal(get('reading').textContent, slider.getAttribute('aria-valuetext'));
+});
+
+test('survey peak follows the visible range, clears gap outlines and drops obsolete return points', async t => {
+  const timers = controlTimers(t);
+  const survey = { id: 'outside', state: 'fresh', backend: 'external', unit: 'dBm', low_hz: 90e6, high_hz: 112e6,
+    covered_hz: 4e6, bands_hz: [[90e6, 92e6], [110e6, 112e6]],
+    segments: [[90e6, 92e6, empty.at - 2, [-80, -70]], [110e6, 112e6, empty.at, [-52, -52]]] };
+  const { root, requests } = mount(t, () => ({ ...empty, sweep_sources: [survey], sweep: survey }), {}, false, 'surveys');
+  await tick();
+  const get = name => root.getElementById('sweep-' + name);
+  const slider = get('bin'), peak = get('peak'), back = get('back');
+  const jump = () => {
+    slider.value = '0';
+    slider.dispatchEvent(new dom.window.Event('input'));
+    peak.click();
+  };
+  get('gap-next').click();
+  assert.ok(get('chart').querySelector('.gap-marker'));
+  peak.click();
+  assert.equal(get('chart').querySelector('.gap-marker'), null);
+  assert.ok(back.hidden);
+  jump();
+  assert.equal(slider.value, '2'); // First maximum in segment order, including ties.
+  assert.equal(back.textContent, 'Back to 90.5 MHz');
+  get('band').value = '0';
+  get('band').dispatchEvent(new dom.window.Event('change'));
+  assert.ok(back.hidden);
+  assert.equal(peak.textContent, '-70 dBm at 91.5 MHz');
+  jump();
+  assert.equal(slider.value, '1');
+  assert.equal(requests.length, 1);
+  survey.segments[0][3][0] = -60;
+  await timers.advance(1);
+  assert.ok(back.hidden);
+  assert.equal(slider.value, '1');
+  peak.click();
+  assert.equal(slider.value, '0');
+  assert.equal(back.textContent, 'Back to 91.5 MHz');
+  survey.segments[0][3][0] = -61;
+  await timers.advance(1);
+  assert.ok(back.hidden);
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  peak.click();
+  assert.ok(!back.hidden);
+  survey.state = 'stale';
+  back.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('source'));
+  assert.ok(back.hidden && get('body').hidden);
+  assert.equal(back.textContent, '');
+  assert.equal(peak.textContent, '');
+  assert.equal(peak.getAttribute('aria-label'), null);
+  assert.equal(peak.onclick, null);
+  assert.equal(back.onclick, null);
+  assert.equal(slider.getAttribute('aria-valuetext'), null);
+});
+
 test('overlapping survey segments retain the exact bin through isolation, polling and return', async t => {
   const timers = controlTimers(t);
   const a = [90e6, 94e6, empty.at - 5, [-70, -51, -65, -62]];

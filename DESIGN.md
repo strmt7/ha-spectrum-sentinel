@@ -131,7 +131,9 @@ later cannot explain what was known at detection.
 - Surveys keep each segment's measurement time. Striped gaps carry no
   trace. The range selector scopes bandwidth, peak, time and bin count to
   the visible segments. The slider follows measured bin centers in frequency
-  order, retaining overlapping readings and skipping gaps. Chipset FFT
+  order, retaining overlapping readings and skipping gaps. **Peak in view**
+  moves the slider to the strongest visible bin. Keep the return action
+  beside the readout and include the segment number for overlaps. Chipset FFT
   surveys use a relative scale. Each ath9k HT40 half has its own reference.
 - With no spectrum receiver configured, lead with **Browse radio sources**
   and keep setup collapsed. **Try a sample** draws a labeled simulation

@@ -53,6 +53,10 @@ Read the required handoff once per revision. On resume, check the branch,
 commit and working tree, then refresh changed sections. Use focused source
 excerpts and link to existing evidence. Keep full verification logs outside
 the checkout, check exit codes, inspect failures and report totals and skips.
+Check local CPU and memory availability before intensive work. On a
+shared host, run one local workload at a time at low priority. Defer it
+under pressure. Use hosted jobs for the platform matrix and avoid repeating
+an identical full run with the same inputs on the same host.
 Review the complete change and run every required gate. Never reduce
 implementation, test coverage or documentation quality to save tokens.
 

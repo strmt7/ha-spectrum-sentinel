@@ -280,6 +280,24 @@ The design follows W3C guidance on [chart descriptions](https://www.w3.org/WAI/t
 and [control labels](https://www.w3.org/WAI/tutorials/forms/labels/).
 See the [survey research receipts](survey-receipts.json).
 
+### Survey peak and return
+
+[FieldFox peak search](https://helpfiles.keysight.com/csg/C_Series_FieldFox_WebHelp/Chapter_8_Data_Analysis_Features.htm)
+informed the single jump to the highest point. Only the displayed range
+or isolated segment participates. Equal peaks follow the feed's first
+maximum in segment order. The [button name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
+starts with the visible power and frequency. Both actions place keyboard
+focus on the frequency slider.
+
+At 320 and 1360 px the browser test starts at 106.25 MHz, marks a gap,
+jumps to 111.5 MHz with Enter and returns with Space. At 320 px it also
+moves between two readings at 91.5 MHz. See `survey-peak-phone.png` in
+the matching hosted run. The DOM tests check that a 4,096-bin survey
+keeps the same trace and sends no extra requests. A changed grid,
+receiver, range, isolation, timestamp or power at either endpoint clears
+the return action, as does manually selecting another reading. A new
+maximum elsewhere also cancels it. These are synthetic checks.
+
 ### Overlapping survey segments
 
 Two segments can cover the same frequency. Even timestamps can coincide,

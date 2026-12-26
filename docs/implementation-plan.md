@@ -2331,7 +2331,13 @@ Selecting a striped gap names the unmeasured range and leaves the cursor
 in place. **Show gap** outlines the first gap. **Next gap** moves through
 additional gaps. **Clear** removes the outline. Returning to the frequency
 slider and moving it also clears the highlight.
-The [browser checks](../tests/sidebar_browser.py) cover unequal
+
+**Peak in view** selects the strongest visible bin and offers a return
+to the exact reading, including its original segment. Both actions reuse
+the drawn survey. [Survey peak checks](evidence/ux-1/README.md#survey-peak-and-return)
+cover stale measurements, ties and the full bin limit. The DOM suite also
+checks that summary polls leave the contents of cleared power and survey
+charts untouched. The [browser checks](../tests/sidebar_browser.py) cover unequal
 bin widths, gaps and two different readings at 91.5 MHz. See
 [Highcharts on matching overlapping points](https://api.highcharts.com/highcharts/series.line.findNearestPointBy)
 and [ONS guidance on missing data](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart).

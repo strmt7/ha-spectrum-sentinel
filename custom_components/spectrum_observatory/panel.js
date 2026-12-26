@@ -1325,12 +1325,12 @@
       .metrics dt, .ble-stats dt { font-size: var(--caption); color: var(--muted); line-height: 1.4; }
       .metrics dd { font-size: var(--title); font-weight: 620; margin: 2px 0 0; }
       #rf-body .metrics dd { display: flex; align-items: center; min-height: 44px; }
-      #peak-jump { font: inherit; color: var(--wave); text-decoration: underline; text-underline-offset: .2em; padding: 0; text-align: start; background: transparent; border-color: transparent; }
+      #peak-jump, #sweep-peak { font: inherit; color: var(--wave); text-decoration: underline; text-underline-offset: .2em; padding: 0; text-align: start; background: transparent; border-color: transparent; }
       #rf-body .metrics .learning-value { flex-direction: column; justify-content: center; align-items: start; gap: 2px; }
       #rf-body progress { width: 0; min-width: 100%; }
       #baseline-note { font-size: var(--note); overflow-wrap: anywhere; }
-      #peak-jump:hover { background: var(--wash); }
-      #peak-jump:focus-visible { outline: 2px solid var(--wave); }
+      #peak-jump:hover, #sweep-peak:hover { background: var(--wash); }
+      #peak-jump:focus-visible, #sweep-peak:focus-visible { outline: 2px solid var(--wave); }
       .plot { width: 100%; display: block; color: var(--muted); min-height: 112px; font-size: var(--caption); direction: ltr; }
       .plot text { fill: currentColor; font-variant-numeric: tabular-nums; }
       .gridline { stroke: var(--line); stroke-width: 1; }
@@ -1404,6 +1404,8 @@
       #sweep-time { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
       #sweep-time span, #sweep-peak span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
       #sweep-coverage { color: var(--wave); }
+      #sweep-peak { display: block; }
+      #sweep-back { display: block; margin: 6px 0 10px auto; font-size: var(--note); }
       #sweep-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; font-size: var(--body); }
       #sweep-segment { flex: 1 1 25ch; overflow-wrap: anywhere; }
       #sweep-gaps { display: flex; align-items: center; gap: .5rem; font-size: var(--body); }
@@ -2133,7 +2135,8 @@
         #sweep-body .metrics > div:nth-child(3) { grid-column: span 4; }
         #sweep-body .metrics > div:nth-child(even) { text-align: end; }
         #sweep-body .metrics > div:nth-child(4) { grid-column: span 2; }
-        #sweep-peak span:last-child { display: block; font-size: var(--body); font-weight: 500; color: var(--muted); }
+        #sweep-peak span:last-child { display: block; font-size: var(--body); font-weight: 500; }
+        #sweep-back { width: 100%; }
         #sweep-body .metrics dd { overflow-wrap: anywhere; }
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
@@ -2409,7 +2412,7 @@
           <button id="sweep-newest" type="button" hidden>Follow newest</button>
         </div>
         <div id="sweep-body" hidden>
-          <dl class="metrics numeric"><div><dt>Measured</dt><dd id="sweep-width">—</dd></div><div><dt>Full span</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd id="sweep-peak">—</dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
+          <dl class="metrics numeric"><div><dt>Measured</dt><dd id="sweep-width">—</dd></div><div><dt>Full span</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd><button id="sweep-peak" type="button" title="Move to the peak in this view">—</button></dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
           <p id="sweep-time" class="muted capture-note"></p>
           <figure>
             <div id="sweep-range-line" class="numeric"><strong id="sweep-range"></strong><span id="sweep-coverage"></span></div>
@@ -2419,6 +2422,7 @@
               <button id="sweep-gap-next" type="button" aria-describedby="sweep-gap-key">Show gap</button>
             </div>
             <div class="reading chart-reading"><label for="sweep-bin">Frequency bin<input type="range" min="0" max="0" step="1" id="sweep-bin" aria-describedby="sweep-unit sweep-resolution"></label><output id="sweep-reading" for="sweep-bin" class="numeric"></output></div>
+            <button type="button" class="secondary" id="sweep-back" hidden></button>
             <div id="sweep-overlap" hidden>
               <span id="sweep-segment" class="numeric"></span>
               <button id="sweep-isolate" class="secondary" type="button" aria-describedby="sweep-segment">Isolate segment</button>
@@ -5780,6 +5784,11 @@
     return best;
   }
 
+  function sameSurveyBin(saved, current) {
+    return current && saved.segment === current.segment && saved.position === current.position &&
+      saved.at === current.at && saved.db === current.db;
+  }
+
   function surveyWindow(fmt, view, band, isolated) {
     const rangeBand = band === '' ? null : view.bands_hz[Number(band)];
     const available = rangeBand ? view.segments.filter(([start, end]) => start >= rangeBand[0] && end <= rangeBand[1]) : view.segments;
@@ -5789,7 +5798,7 @@
     const selected = isolated === undefined ? rangeBand : segments[0].slice(0, 2);
     const [lo, hi] = selected ?? [view.low_hz, view.high_hz];
     const bins = [];
-    let first = Infinity, last = -Infinity, peak;
+    let first = Infinity, last = -Infinity, lowest = Infinity, peak;
     let narrowest = Infinity, widest = 0;
     for (const [part, [start, end, at, values]] of segments.entries()) {
       first = Math.min(first, at);
@@ -5801,10 +5810,11 @@
       values.forEach((db, i) => {
         const bin = { db, at, widthLabel, segment: isolated ?? part, position: i, hz: start + (i + .5) * (end - start) / values.length };
         bins.push(bin);
+        lowest = Math.min(lowest, db);
         if (!peak || db > peak.db) peak = bin;
       });
     }
-    bins.sort((a, b) => a.hz - b.hz);
+    if (overlap && isolated === undefined) bins.sort((a, b) => a.hz - b.hz);
     const covered = selected ? hi - lo : view.covered_hz;
     const gaps = selected ? 0 : view.bands_hz.length - 1;
     const range = `${fmt.mhz(lo)} – ${fmt.mhz(hi)}`;
@@ -5814,7 +5824,7 @@
     const minWidth = fmt.frequencyWidth(narrowest), maxWidth = fmt.frequencyWidth(widest);
     const resolution = minWidth === maxWidth ? '' :
       `Bin widths range from ${minWidth} to ${maxWidth}. Compare noise only in bins of the same width.`;
-    return { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage, resolution, available, overlap };
+    return { selected, lo, hi, segments, bins, first, last, lowest, peak, covered, gaps, range, coverage, resolution, available, overlap };
   }
 
   function pathFor(points, x, y, breakBefore) {
@@ -6484,6 +6494,7 @@
     #sweepKey;
     #sweepBinKey;
     #sweepSegment;
+    #sweepReturn;
     #sweepGap = 0;
     #wifiSelection = '';
     #airtimeKey = '';
@@ -7526,6 +7537,9 @@
         if (!this.$('rf-body').hidden) return this.$('bin');
         if (!this.$('receiver-control').hidden) return this.$('receiver');
         return this.$(this.$('example-toggle').hidden ? 'tab-spectrum' : 'example-toggle');
+      }
+      if (focused === this.$('sweep-back') || focused === this.$('sweep-peak')) {
+        return this.$(this.$('sweep-body').hidden ? 'sweep-source' : 'sweep-bin');
       }
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle') ||
@@ -10311,14 +10325,25 @@
       const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
       if (!bins.length) return;
       this.#text('sweep-resolution', scope.resolution);
-      const powers = bins.map(bin => bin.db);
+      const peakIndex = bins.indexOf(peak);
+      const back = this.$('sweep-back');
+      const saved = this.#sweepReturn;
+      // A repeated center frequency can belong to multiple measurements.
+      // Keep at most two individual bins and an index, never a copy of the survey.
+      if (saved && (anchor || key !== this.#sweepBinKey ||
+          !sameSurveyBin(saved.from, bins[saved.index]) || !sameSurveyBin(saved.to, peak))) {
+        this.#sweepReturn = undefined;
+      }
       const power = this.#fmt.num(peak.db) + ' ' + view.unit;
       const frequency = 'at ' + this.#fmt.mhz(peak.hz);
       const peakText = power + ' ' + frequency;
       this.#text('sweep-width', this.#fmt.mhz(covered));
       this.#text('sweep-span', this.#fmt.mhz(hi - lo));
       const peakValue = this.$('sweep-peak');
-      if (peakValue.textContent !== peakText) peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
+      if (peakValue.textContent !== peakText) {
+        peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
+        peakValue.setAttribute('aria-label', peakText + ', move to the peak in this view');
+      }
       this.#text('sweep-bins', this.#fmt.num(bins.length));
       measurementText(this.$('sweep-range'), range, ' – ');
       this.#text('sweep-coverage', coverage);
@@ -10332,7 +10357,7 @@
       if (anchor) {
         const match = bins.findIndex(bin => bin.segment === anchor.segment && bin.position === anchor.position);
         slider.value = String(match < 0 ? bins.indexOf(peak) : match);
-      } else if (key !== this.#sweepBinKey) slider.value = String(bins.indexOf(peak));
+      } else if (key !== this.#sweepBinKey) slider.value = String(peakIndex);
       const isolated = this.#sweepSegment !== undefined;
       this.$('sweep-guide').hidden = false;
       this.#text('sweep-guide', scope.overlap && !isolated
@@ -10350,8 +10375,8 @@
       const chart = this.$('sweep-chart');
       chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range}. ${coverage}. Peak ${peakText}. Inspect each reading with the measured bin slider.`);
       const g = geometry(chart, 184);
-      const floor = Math.floor(Math.min(...powers) / 5) * 5 - 5;
-      const ceiling = Math.max(floor + 10, Math.ceil(Math.max(...powers) / 5) * 5 + 5);
+      const floor = Math.floor(scope.lowest / 5) * 5 - 5;
+      const ceiling = Math.max(floor + 10, Math.ceil(peak.db / 5) * 5 + 5);
       const x = hz => xAt(g, (hz - lo) / (hi - lo));
       const y = value => yAt(g, (value - floor) / (ceiling - floor));
       chart.replaceChildren();
@@ -10412,6 +10437,10 @@
       };
       slider.oninput = () => {
         if (this.#sweepGap) showGap(0);
+        if (this.#sweepReturn) {
+          this.#sweepReturn = undefined;
+          showReturn();
+        }
         showReading();
       };
       const showReading = () => {
@@ -10432,6 +10461,31 @@
         dot.setAttribute('cx', x(hz));
         dot.setAttribute('cy', y(db));
       };
+      const showReturn = () => {
+        const previous = this.#sweepReturn?.from;
+        back.hidden = !previous;
+        const segment = previous && scope.overlap && !isolated ? ' · segment ' + this.#fmt.num(previous.segment + 1) : '';
+        this.#text('sweep-back', previous ? 'Back to ' + this.#fmt.mhz(previous.hz) + segment : '');
+      };
+      const selectReading = index => {
+        if (this.#sweepGap) showGap(0);
+        slider.value = String(index);
+        showReading();
+        showReturn();
+        slider.focus();
+      };
+      peakValue.onclick = () => {
+        const index = Number(slider.value);
+        if (index !== peakIndex) this.#sweepReturn = { index, from: bins[index], to: peak };
+        selectReading(peakIndex);
+      };
+      back.onclick = () => {
+        if (!this.#sweepReturn) return;
+        const { index } = this.#sweepReturn;
+        this.#sweepReturn = undefined;
+        selectReading(index);
+      };
+      showReturn();
       showReading();
     }
 
@@ -10452,6 +10506,8 @@
     }
 
     #clearPower() {
+      // Undefined needs initial cleanup, null marks an already cleared chart.
+      if (this.#lastSource === null) return;
       this.$('trace-guide').hidden = true;
       this.$('trace').replaceChildren();
       this.$('waterfall').replaceChildren();
@@ -10468,11 +10524,12 @@
       showBaselineProgress(this.$('baseline-status'), null);
       this.#traceReference = null;
       this.$('trace-baseline').hidden = true;
-      this.#lastSource = undefined;
+      this.#lastSource = null;
       for (const id of ['cursor-value', 'baseline-note', 'capture-summary', 'peak', 'peak-freq', 'bin-size', 'baseline-status', 'rf-unit']) this.#text(id, '');
     }
 
     #clearSurvey() {
+      if (this.#sweepBinKey === null) return;
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');
       this.$('sweep-chart').onclick = null;
@@ -10486,8 +10543,14 @@
       this.$('sweep-bin').value = '0';
       this.$('sweep-band').replaceChildren();
       this.$('sweep-bin').removeAttribute('aria-valuetext');
-      this.#sweepBinKey = undefined;
+      this.#sweepBinKey = null;
       this.#sweepSegment = undefined;
+      this.#sweepReturn = undefined;
+      this.$('sweep-peak').onclick = null;
+      this.$('sweep-peak').removeAttribute('aria-label');
+      this.$('sweep-back').onclick = null;
+      this.$('sweep-back').hidden = true;
+      this.#text('sweep-back', '');
       this.$('sweep-isolate').onclick = null;
       this.$('sweep-overlap').hidden = true;
       this.#text('sweep-segment', '');
