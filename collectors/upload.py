@@ -9,6 +9,8 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 KEY = re.compile(r"[A-Za-z0-9_-]{32,128}\Z")
 INGEST_PATH = "/api/spectrum_observatory/power"
+# Same ceiling as CollectorView. Keep the standalone tools independent of Core.
+MAX_BODY = 128 * 1024
 
 
 def collector_url(base: str, allow_insecure_loopback=False) -> str:
@@ -60,7 +62,11 @@ def add_output_args(parser, *, value_action="store", flag_action="store_true"):
     )
 
 
-def make_output(args):
+def _encode(data):
+    return json.dumps(data, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def make_output(args, *, smaller_frames=None):
     if args.stdout:
         return lambda data: print(
             json.dumps(data, allow_nan=False, separators=(",", ":")), flush=True
@@ -72,7 +78,14 @@ def make_output(args):
     client = build_opener(ProxyHandler({}), _NoRedirect())
 
     def post(data):
-        body = json.dumps(data, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        body = _encode(data)
+        if smaller_frames is not None and len(body) > MAX_BODY:
+            for frame in smaller_frames(data):
+                body = _encode(frame)
+                if len(body) <= MAX_BODY:
+                    break
+            else:
+                raise OSError("Collector report exceeds the 128 KiB upload limit")
         request = Request(
             url,
             data=body,

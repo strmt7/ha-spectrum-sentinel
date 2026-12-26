@@ -1958,6 +1958,12 @@
       :is(.scanner-details, .link-readings) dd { margin: 0; }
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
+      /* Nested counter tables shouldn't squeeze the radio and signal labels. */
+      @container source (width > 40rem) {
+        #wifi-link-table > table { table-layout: fixed; }
+        #link-radio { width: 28%; }
+        #link-signal { width: 24%; }
+      }
       #wifi-link-rows .link-rates { margin-top: .55rem; }
       .link-rates .rate-note {
         display: flex; flex-wrap: wrap; column-gap: .8rem; flex-basis: 100%;
@@ -1990,9 +1996,10 @@
       .link-counts > div + div, .link-counts + div { margin-top: .5rem; }
       #wifi-tids, #wifi-tids[hidden] + #wifi-link-guide { margin-top: 8px; }
       #wifi-tids { font-size: var(--note); overflow-wrap: anywhere; }
+      #wifi-tids[open] > summary { margin-bottom: .45rem; }
       #tid-control { width: min(100%, 22rem); margin-block: .4rem; }
-      #tid-stamp { margin: 4px 0; font-variant-numeric: tabular-nums; }
-      #tid-table { container: tid / inline-size; margin-top: .5rem; }
+      #tid-stamp { margin: 6px 0; font-variant-numeric: tabular-nums; text-wrap: balance; }
+      #tid-table { container: tid / inline-size; margin-top: .6rem; max-height: clamp(16rem, 60dvh, 32rem); }
       #tid-table table { font-size: var(--note); }
       #tid-table :is(td, th:not(:first-child)) { text-align: end; }
       #tid-table thead th:first-child { width: 5.5rem; }
@@ -2672,7 +2679,7 @@
                     <th scope="col" role="columnheader">Failed</th>
                   </tr></thead><tbody id="tid-rows" role="rowgroup"></tbody></table>
                 </div>
-                <p class="muted" id="tid-note">Each ID groups Wi-Fi data units (MSDUs). Non-QoS traffic has no ID. Retries exclude the first attempt. Counts can reset. A dash means the driver didn’t report a count.</p>
+                <p class="muted" id="tid-note">A dash means no reading. Non-QoS traffic has no ID. Counts are in data units (MSDUs) and can reset. Retries exclude the first attempt.</p>
               </details>
               <details id="wifi-link-guide" class="muted" hidden>
                 <summary>What do these Wi-Fi readings mean?</summary>
@@ -7272,6 +7279,7 @@
       }
       this.#revealTab();
       this.#showStatus();
+      if (name === 'sources' && this.$('wifi-tids').open) this.#showTraffic();
       if (name !== 'spectrum') this.#offerSample(false, false);
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
@@ -7360,7 +7368,6 @@
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
         this.#linkChoice = this.#linkPrevious = '';
-        this.#trafficLinks([]);
         this.#linkPair = undefined;
         this.$('wifi-queue-more').open = false;
         this.$('wifi-adapter-queues').open = false;
@@ -7802,6 +7809,7 @@
       if (this.$('wifi-link').contains(focused)) {
         if (this.$('wifi-link').hidden) return this.$('wifi-title');
         if (this.#linkPair) return this.$('wifi-pair-toggle');
+        if (focused === this.$('tid-select') && !this.$('tid-table').hidden) return this.$('tid-table');
         if (focused === this.$('wifi-link-return') && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
         if (this.$('wifi-link-table').hidden && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
@@ -9283,6 +9291,10 @@
     #showTraffic() {
       const details = this.$('wifi-tids');
       const links = details.open && !details.hidden ? this.#tidLinks : [];
+      // Check identity on every poll, but defer new rows until Sources is
+      // visible. Closing or losing the selected link still clears them now.
+      if (links.length && this.$('page-sources').hidden) return;
+      if (links.length && this.#lastSnapshot && overdue(this.#lastSnapshot)) return this.#holdReadings();
       const select = this.$('tid-select');
       if (!links.length && !select.options.length && !this.#tidKey) return;
       const multiple = links.length > 1;

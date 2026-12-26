@@ -13695,8 +13695,78 @@ test('Wi-Fi traffic IDs appear on demand, separate non-QoS and never replace pac
   assert.equal(rows.childElementCount, 0);
   details.open = true;
   details.dispatchEvent(new dom.window.Event('toggle'));
+  const table = get('tid-table');
+  table.focus();
+  // Model browsers that drop focus as soon as the disclosure is hidden.
+  Object.defineProperty(details, 'hidden', {
+    get() { return this.hasAttribute('hidden'); },
+    set(hidden) {
+      this.toggleAttribute('hidden', hidden);
+      if (hidden) table.blur();
+    },
+  });
   setViewer({id:'another-viewer',is_admin:false});
   assert.ok(!details.open && !rows.childElementCount && !get('tid-stamp').textContent);
+  assert.equal(root.activeElement, get('signal-status'));
+});
+
+test('Wi-Fi traffic IDs defer hidden updates, keep the selected link and follow a disappearing picker', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1',state:'reported',link_revision:3,tid_stats:[{tid:0,failed:1}]};
+  const remote = {...local,tid_stats:[{tid:0,failed:2}]};
+  const relay = {id:'loft',state:'no_interface',interfaces:[],measured_at:empty.at,
+    station:{state:'checked',links:[remote]}};
+  const data = {...empty,wifi_sources:[relay],wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root, requests} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const details = get('wifi-tids'), rows = get('tid-rows'), select = get('tid-select');
+  details.open = true;
+  details.dispatchEvent(new dom.window.Event('toggle'));
+  select.value = 'loft/radio-1/3';
+  select.dispatchEvent(new dom.window.Event('change'));
+  const first = rows.firstChild;
+  get('tab-overview').click();
+  remote.tid_stats[0].failed = 4;
+  await timers.advance(1);
+  assert.equal(rows.firstChild, first);
+  const before = requests.length;
+  get('tab-sources').click();
+  assert.equal(requests.length, before);
+  assert.equal(select.value, 'loft/radio-1/3');
+  assert.equal(rows.rows[0].cells[4].textContent, '4');
+  select.focus();
+  delete local.tid_stats;
+  await timers.advance(1);
+  assert.ok(get('tid-control').hidden && !get('tid-table').hidden);
+  assert.equal(root.activeElement, get('tid-table'));
+  get('tab-overview').click();
+  remote.link_revision = 4;
+  await timers.advance(1);
+  assert.ok(!details.open && !rows.childElementCount && !get('tid-stamp').textContent);
+  get('tab-sources').click();
+  assert.ok(!details.open && get('tid-table').hidden);
+});
+
+test('Wi-Fi traffic IDs reject overdue readings even before the next poll', async t => {
+  const timers = controlTimers(t);
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const row = {id:'radio-1',state:'reported',tid_stats:[{tid:0,failed:1}]};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[row]}};
+  const {root, requests} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const details = get('wifi-tids');
+  details.querySelector('summary').focus();
+  wall += 8000;
+  details.open = true;
+  details.dispatchEvent(new dom.window.Event('toggle'));
+  assert.ok(!details.open && get('readings').hidden && !get('tid-rows').childElementCount);
+  assert.equal(root.activeElement, get('tab-sources'));
+  assert.equal(requests.length, 1);
+  await timers.advance(1);
+  assert.ok(!get('readings').hidden && !details.hidden && !details.open);
 });
 
 test('Wi-Fi traffic IDs follow the link filter and close on replacement, rotation or expiry', async t => {

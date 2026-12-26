@@ -1385,7 +1385,16 @@ nesting, malformed fields, all 17 slots and unchanged request count.
 [Relay tests](../tests/test_relay_station.py) cover admission, size and
 expiry. [Panel tests](../tests/panel.test.mjs) cover source changes,
 rotation and access loss. [Browser checks](../tests/sidebar_browser.py)
-open the disclosure by keyboard at 320 and 1,360 px. In UX-1 ask which
+exercise five layouts from 320 to 1,360 px including 125% text, [keyboard
+focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#discernibleandpredictablekeyboardfocus)
+and scrolling to the last of 17 groups. Keep hidden workspaces from
+redrawing counts. Recheck link identity before rendering on return.
+
+A synthetic four-interface report with 200 channels per interface and
+all 68 traffic groups crossed the 128 KiB upload limit. The relay can
+omit redundant labels while preserving the receiver’s readings.
+The relay tests also cover the warning when traffic IDs must be omitted
+and an oversized report that cannot be sent. In UX-1 ask which
 group has no failures and which has no failure reading. Synthetic
 reports don’t qualify a driver or replace the observed session.
 

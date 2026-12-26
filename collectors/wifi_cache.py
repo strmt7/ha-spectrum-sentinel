@@ -53,6 +53,34 @@ def _station_frame(report):
     return frame
 
 
+def _smaller_frames(frame):
+    """Keep complete readings when a large cache and station data share a POST."""
+    # Receivers derive both labels from frequency_mhz. Leave stdout unchanged.
+    interfaces = []
+    for interface in frame["interfaces"]:
+        channels = []
+        for channel in interface["channels"]:
+            row = dict(channel)
+            row.pop("band", None)
+            row.pop("channel", None)
+            # A relative-only result already implies absent dBm readings.
+            if "relative_signal" in row:
+                for key in ("median_dbm", "strongest_dbm"):
+                    if row.get(key) is None:
+                        row.pop(key, None)
+            channels.append(row)
+        interfaces.append({**interface, "channels": channels})
+    compact = {**frame, "interfaces": interfaces}
+    yield compact
+    if "station_tid_stats" in compact:
+        # Never send an arbitrary subset of links or traffic IDs.
+        print(
+            "Wi-Fi report exceeds 128 KiB, omitting all traffic ID counts",
+            file=sys.stderr,
+        )
+        yield {k: v for k, v in compact.items() if k != "station_tid_stats"}
+
+
 async def collect(args, output):
     previous = {}
     rotation = InterfaceRotation()
@@ -162,7 +190,7 @@ def main():
     if not SOURCE_ID.fullmatch(args.source) or not 10 <= args.interval <= 30:
         parser.error("Invalid source or interval")
     try:
-        output = make_output(args)
+        output = make_output(args, smaller_frames=_smaller_frames)
     except ValueError as err:
         parser.error(str(err))
     try:

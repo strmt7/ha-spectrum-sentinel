@@ -7,8 +7,8 @@ from argparse import Namespace
 from dataclasses import replace
 from unittest.mock import patch
 
-from collectors import wifi_cache
-from custom_components.spectrum_observatory import wifi_link
+from collectors import upload, wifi_cache
+from custom_components.spectrum_observatory import observations, wifi_link
 from custom_components.spectrum_observatory.nl80211 import (
     ChainSignal,
     StationLink,
@@ -33,7 +33,8 @@ def report(*rows):
 
 
 class StationAdmission(unittest.TestCase):
-    def test_tid_stats_full_four_link_report_stays_bounded(self):
+    @staticmethod
+    def full_tid_rows():
         maximum = 2**53 - 1
         counts = [
             {
@@ -45,16 +46,110 @@ class StationAdmission(unittest.TestCase):
             }
             for i in range(17)
         ]
-        rows = [
+        return [
             {"id": f"radio-{i}", "state": "reported", "tid_stats": counts}
             for i in range(1, 5)
         ]
+
+    def test_tid_stats_full_four_link_report_stays_bounded(self):
+        rows = self.full_tid_rows()
         payload = wifi_cache._station_frame({"state": "checked", "links": rows})
         wire = json.dumps({**FRAME, **payload}, separators=(",", ":"))
         self.assertLess(len(wire), 10 * 1024)
         feed = RemoteWifiFeed()
         feed.accept(json.loads(wire), 100)
         self.assertEqual(feed.summary(100)[0]["station"]["links"], rows)
+
+    def test_large_cache_and_tid_counts_share_one_bounded_post(self):
+        rows = self.full_tid_rows()
+        station = wifi_cache._station_frame({"state": "checked", "links": rows})
+        args = Namespace(
+            stdout=False,
+            ha_url="https://example.invalid",
+            allow_insecure_loopback=False,
+        )
+        with (
+            patch.object(upload.os, "getenv", return_value="x" * 32),
+            patch.object(upload, "build_opener") as opener,
+        ):
+            post = upload.make_output(args, smaller_frames=wifi_cache._smaller_frames)
+        send = opener.return_value.open
+        send.return_value.__enter__.return_value.status = 202
+        for size, relative_only in (
+            (1, False),
+            (200, False),
+            (244, False),
+            (256, False),
+            (256, True),
+        ):
+            levels = ("80/100",) if relative_only else ("80/100", "-55.5 dBm")
+            channels = observations.parse_wifi_cache(
+                "".join(
+                    f"BSS fixture\nfreq: {frequency}\nsignal: {level}\nlast seen: 1 ms ago\n"
+                    for frequency in range(5005, 5005 + size * 5, 5)
+                    for level in levels
+                )
+            )
+            interfaces = [
+                {
+                    "name": row["id"],
+                    "state": "fresh",
+                    "channels": channels,
+                    "survey": [],
+                }
+                for row in rows
+            ]
+            frame = {
+                **FRAME,
+                "kind": "wifi_cache",
+                "backend": "nl80211",
+                "state": "fresh",
+                "interfaces": interfaces,
+                "count": size * len(levels) * 4,
+                **station,
+            }
+            original = upload._encode(frame)
+            legacy = {k: v for k, v in frame.items() if k != "station_tid_stats"}
+            if size == 200:
+                # The optional counters alone would cause a 413.
+                self.assertLessEqual(len(upload._encode(legacy)), 128 * 1024)
+                self.assertGreater(len(original), 128 * 1024)
+            send.reset_mock()
+            with self.subTest(size=size, levels=levels), patch("sys.stderr") as stderr:
+                if size == 256 and not relative_only:
+                    with self.assertRaisesRegex(OSError, "128 KiB"):
+                        post(frame)
+                    send.assert_not_called()
+                    continue
+                with patch.object(upload, "_encode", wraps=upload._encode) as encode:
+                    post(frame)
+                    if size == 1:
+                        encode.assert_called_once_with(frame)
+                send.assert_called_once()
+                body = send.call_args.args[0].data
+                self.assertLessEqual(len(body), 128 * 1024)
+                self.assertEqual(upload._encode(frame), original)
+                if size == 1:
+                    self.assertEqual(body, original)
+                if size == 200:
+                    stdout = upload.make_output(
+                        Namespace(stdout=True),
+                        smaller_frames=wifi_cache._smaller_frames,
+                    )
+                    with patch("builtins.print") as output:
+                        stdout(frame)
+                    output.assert_called_once_with(original.decode(), flush=True)
+                if size == 244:
+                    self.assertIn(
+                        "omitting all traffic ID counts",
+                        str(stderr.write.call_args_list),
+                    )
+                else:
+                    stderr.write.assert_not_called()
+                expected, actual = RemoteWifiFeed(), RemoteWifiFeed()
+                expected.accept(legacy if size == 244 else frame, 100)
+                actual.accept(json.loads(body), 100)
+                self.assertEqual(actual.summary(100), expected.summary(100))
 
     def test_tid_stats_validate_before_admission_and_expire_with_link(self):
         first = {"tid": 0, "rx_msdu": 0}
@@ -1196,6 +1291,9 @@ class StationCLI(unittest.TestCase):
             ):
                 wifi_cache.main()
             self.assertEqual(setup.call_args.args[0].interval, expected)
+            self.assertIs(
+                setup.call_args.kwargs["smaller_frames"], wifi_cache._smaller_frames
+            )
         with (
             patch(
                 "sys.argv",

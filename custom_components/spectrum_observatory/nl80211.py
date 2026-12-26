@@ -139,6 +139,7 @@ SURVEY_FREQUENCY, SURVEY_NOISE, SURVEY_IN_USE, SURVEY_TIME, SURVEY_BUSY = 1, 2, 
 NLM_F_REQUEST, NLM_F_MULTI, NLM_F_REQUEST_DUMP = 1, 2, 0x301
 NLM_F_DUMP_INTR = 0x10
 NLMSG_ERROR, NLMSG_DONE, NLMSG_OVERRUN = 2, 3, 4
+NLA_F_NET_BYTEORDER = 0x4000
 KEY_MASK = 0x3FFF
 MAX_INTERFACES = 4
 MAX_SURVEY_CHANNELS = 16
@@ -548,7 +549,7 @@ def _kernel_dump(family, command, ifindex, deadline, *, peer=None, wdev=None):
                 return messages
 
 
-def _attr_items(payload):
+def _attr_items(payload, *, keep_flags=False):
     payload = memoryview(payload)
     offset = 0
     while offset < len(payload):
@@ -557,7 +558,9 @@ def _attr_items(payload):
         length, kind = _NLA.unpack_from(payload, offset)
         if length < _NLA.size or length > len(payload) - offset:
             raise OSError(errno.EPROTO, "Invalid Netlink attribute length")
-        yield kind & KEY_MASK, payload[offset + _NLA.size : offset + length]
+        if not keep_flags:
+            kind &= KEY_MASK
+        yield kind, payload[offset + _NLA.size : offset + length]
         offset += _align4(length)
 
 
@@ -2116,22 +2119,27 @@ def _tid_stats(payload):
     rows = {}
     seen = set()
     try:
-        for slot, group in _attr_items(payload):
-            tid = slot - 1
+        for slot, group in _attr_items(payload, keep_flags=True):
+            tid = (slot & KEY_MASK) - 1
             if not 0 <= tid <= NUM_TIDS:
                 continue
             if tid in seen:
                 rows.pop(tid, None)
                 continue
             seen.add(tid)
-            if len(group) > _MAX_TID_BYTES:
+            if slot & NLA_F_NET_BYTEORDER or len(group) > _MAX_TID_BYTES:
                 continue
             counts = {}
             try:
-                for key, raw in _attr_items(group):
+                # Both nest levels may omit NLA_F_NESTED on older kernels.
+                # The counters themselves are always unflagged native u64s.
+                for kind, raw in _attr_items(group, keep_flags=True):
+                    key = kind & KEY_MASK
                     if name := TID_COUNTERS.get(key):
                         counts[name] = (
-                            None if name in counts else _decode_scalar(raw, _U64)
+                            None
+                            if kind != key or name in counts
+                            else _decode_scalar(raw, _U64)
                         )
             except OSError:
                 continue
@@ -2152,9 +2160,10 @@ def _station_optional(payload):
     metrics = {}
     seen = set()
     bss = tids = None
-    for key, raw in _attr_items(payload):
+    for kind, raw in _attr_items(payload, keep_flags=True):
+        key = kind & KEY_MASK
         if key == STA_TID_STATS:
-            tids = None if key in seen else raw
+            tids = None if key in seen or kind & NLA_F_NET_BYTEORDER else raw
             seen.add(key)
             continue
         if key == STA_BSS_PARAM:

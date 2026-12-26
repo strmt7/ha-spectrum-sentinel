@@ -3589,7 +3589,13 @@ def check_panel_widths(post):
 
 def check_traffic_ids(root, session, post, output):
     """Open the native disclosure with a keyboard at both layout extremes."""
-    for name, width, font in (("phone", 320, "125%"), ("desktop", 1360, "100%")):
+    for name, width, font in (
+        ("phone", 320, "125%"),
+        ("tablet", 740, "100%"),
+        ("split", 960, "100%"),
+        ("enlarged", 1360, "125%"),
+        ("desktop", 1360, "100%"),
+    ):
         post(
             "/goog/cdp/execute",
             {
@@ -3606,9 +3612,9 @@ def check_traffic_ids(root, session, post, output):
             "/execute/async",
             {
                 "script": """
-              const [font, done] = arguments;
+              const [font, full, done] = arguments;
               document.documentElement.style.fontSize = font;
-              const root = loadFixture('link-traffic', true, {tids:true}).shadowRoot;
+              const root = loadFixture('link-traffic', true, {tids:true, full}).shadowRoot;
               document.fonts.ready.then(() => requestAnimationFrame(() => {
                 root.getElementById('tab-sources').click();
                 const summary = root.querySelector('#wifi-tids > summary');
@@ -3616,7 +3622,7 @@ def check_traffic_ids(root, session, post, output):
                 done(root.activeElement === summary && !root.getElementById('tid-rows').childElementCount);
               }));
             """,
-                "args": [font],
+                "args": [font, name == "split"],
             },
         ):
             raise AssertionError(f"Traffic by ID did not start collapsed at {width}px")
@@ -3625,7 +3631,7 @@ def check_traffic_ids(root, session, post, output):
             "/execute/async",
             {
                 "script": """
-              const [width, done] = arguments;
+              const [width, layout, done] = arguments;
               const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
               const details = root.getElementById('wifi-tids');
               requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -3634,26 +3640,57 @@ def check_traffic_ids(root, session, post, output):
                 details.scrollIntoView({block:'center',behavior:'instant'});
                 const display = rows.length && getComputedStyle(rows[0]).display;
                 const count = document.createRange();
-                if (rows.length === 3) count.selectNodeContents(rows[1].cells[1]);
+                const full = layout === 'split';
+                const expected = full ? 17 : 3;
+                const wide = rows[full ? 6 : 1];
+                if (wide) count.selectNodeContents(wide.cells[1]);
                 const clipped = [details, region, ...region.querySelectorAll('tbody th,td')]
                   .filter(node => !node.clientWidth || node.scrollWidth > node.clientWidth + 1);
                 const focused = root.activeElement === details.querySelector('summary');
+                const estimate = root.querySelector('#wifi-link-rows .link-rates dt');
+                const label = document.createRange();
+                if (estimate) label.selectNodeContents(estimate);
                 const valid = innerWidth === width && details.open && !region.hidden && focused &&
-                  rows.length === 3 && rows[0].cells[4].textContent === '0' &&
-                  rows[1].cells[1].textContent === '9,007,199,254,740,991' &&
-                  rows[1].cells[4].getAttribute('aria-label') === 'Not reported' &&
-                  rows[2].cells[0].textContent === 'Non-QoS' &&
-                  display === (width === 320 ? 'grid' : 'table-row') &&
+                  label.getClientRects().length === 1 && (region.scrollHeight > region.clientHeight + 1) === full &&
+                  rows.length === expected && rows[0].cells[4].textContent === '0' &&
+                  wide.cells[1].textContent === '9,007,199,254,740,991' &&
+                  wide.cells[4].getAttribute('aria-label') === 'Not reported' &&
+                  rows[expected - 1].cells[0].textContent === 'Non-QoS' &&
+                  display === (layout === 'desktop' ? 'table-row' : 'grid') &&
                   count.getClientRects().length === 1 && !clipped.length;
                 done(valid ? null : {display, focused, rows:rows.length, available:region.clientWidth,
-                  lines:count.getClientRects().length, overflow:clipped.map(node => node.tagName)});
+                  lines:count.getClientRects().length, labelLines:label.getClientRects().length,
+                  scroll:region.scrollHeight - region.clientHeight, overflow:clipped.map(node => node.tagName)});
               }));
             """,
-                "args": [width],
+                "args": [width, name],
             },
         )
         if result is not None:
             raise AssertionError(f"Traffic by ID at {width}px: {result}")
+        press_key(post, "\ue004")  # Tab into the counts region.
+        if name == "split":
+            press_key(post, "\ue010")  # End must reach the non-QoS group.
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+              const [full, done] = arguments;
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const region = root.getElementById('tid-table');
+              let frames = 60;
+              function check() {
+                if (root.activeElement !== region) return done(false);
+                if (!full || region.scrollTop + region.clientHeight >= region.scrollHeight - 1) return done(true);
+                if (!--frames) return done(false);
+                requestAnimationFrame(check);
+              }
+              requestAnimationFrame(check);
+            """,
+                "args": [name == "split"],
+            },
+        ):
+            raise AssertionError(f"Traffic counts unreachable by keyboard at {width}px")
         save_capture(
             output / f"wifi-tids-{name}.png", screenshot(root, session, width, 1080)
         )

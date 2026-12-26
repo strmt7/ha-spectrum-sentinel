@@ -149,6 +149,38 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(remote["tid_stats"], expected)
             self.assertEqual(remote["state"], "reported")
 
+    def test_tid_stats_reject_incompatible_netlink_flags(self):
+        kernel = Kernel()
+
+        def read(payload):
+            kernel.reply = [station(fields=n(7, -57, "b") + payload)]
+            [link] = nl80211.read_station_snapshot(dump=kernel.query).links
+            self.assertEqual(link.signal_dbm, -57)
+            return link.tid_stats
+
+        nested, network = 0x8000, 0x4000
+        # An eight-byte nest and a byte-swapped 256 can both look like valid
+        # native counters. Neither encoding is a TID statistic.
+        fields = (
+            attr(1 | nested, n(1, 0))
+            + attr(2 | network, struct.pack("!Q", 256))
+            + n(3 | network | nested, 11, "Q")
+            + n(4, 0, "Q")
+        )
+        self.assertEqual(
+            read(attr(31 | nested, attr(1 | nested, fields))),
+            (nl80211.TidStats(0, failed=0),),
+        )
+        valid = attr(2, n(1, 7, "Q"))
+        for flag in (network, network | nested):
+            self.assertEqual(read(attr(31 | flag, valid)), ())
+            invalid = attr(1 | flag, n(1, 5, "Q"))
+            self.assertEqual(
+                read(attr(31, valid + invalid)), (nl80211.TidStats(1, rx_msdu=7),)
+            )
+            # A malformed duplicate still makes its matching slot ambiguous.
+            self.assertEqual(read(attr(31, valid + attr(2 | flag))), ())
+
     def test_tid_stats_faults_stay_within_their_scope(self):
         kernel = Kernel()
 

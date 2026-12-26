@@ -453,6 +453,9 @@
         id:'radio-3', state:'reported', expected_kbps:52123,
         ...(scenario.tids ? {tid_stats:[
           {tid:0,rx_msdu:1205,tx_msdu:530,retries:17,failed:0},
+          ...(scenario.full ? Array.from({length:14}, (_,i) => ({
+            tid:i < 5 ? i + 1 : i + 2,rx_msdu:i * 3,tx_msdu:i * 2,retries:0,failed:0,
+          })) : []),
           {tid:6,rx_msdu:Number.MAX_SAFE_INTEGER,tx_msdu:12,retries:0},
           {tid:16,rx_msdu:0,tx_msdu:48,failed:2},
         ]} : {}),

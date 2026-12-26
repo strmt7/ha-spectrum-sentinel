@@ -244,13 +244,15 @@ Keep these counts separate from link totals and packet counts. The
 counters alone don’t establish packet loss or interference.
 
 Linux may include [traffic groups](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8611-L8651)
-in the existing station reply. Both [older](https://github.com/torvalds/linux/blob/v6.1/net/wireless/nl80211.c#L6100-L6126)
+in the existing station reply. Both [older](https://github.com/torvalds/linux/blob/v6.1/net/wireless/nl80211.c#L6477-L6505)
 and current nested attribute layouts use the slot number minus one.
 Slots 1 through 16 map to IDs 0 through 15. The last slot is
 [reserved for non-QoS data](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/net/cfg80211.h#L2364-L2366).
 The integration reads only the four [MSDU counters](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4530-L4550).
-It skips queue details, padding and unknown fields. No additional
-request goes to the adapter.
+They must be [native unsigned 64-bit values](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/net/netlink.h#L1524-L1530).
+Counters with [incompatible flags](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/netlink.h#L234-L246)
+are ignored, along with queue details, padding and unknown fields.
+No additional request goes to the adapter.
 
 Relays can send `station_tid_stats`, a map from the matching radio alias
 to a list of 1–17 objects. Each needs a unique integer `tid` from 0 to 16
@@ -258,6 +260,13 @@ to a list of 1–17 objects. Each needs a unique integer `tid` from 0 to 16
 or `failed`. Use integers from 0 through 9,007,199,254,740,991 so clients
 can show exact counts. The admin snapshot attaches `tid_stats` to the
 matching link. It expires with that link. No per-ID history is stored.
+
+If an HTTP report exceeds 128 KiB, the Wi-Fi relay first omits labels
+that Home Assistant rebuilds from the frequency and empty dBm fields on
+relative readings. If the report still exceeds the limit, the relay warns
+and leaves out the entire traffic ID list for that update. It never sends
+a partial list. If the remaining report is still too large, the relay
+reports a delivery error locally. JSON output to the terminal is unchanged.
 
 ## Wi-Fi link rates
 
