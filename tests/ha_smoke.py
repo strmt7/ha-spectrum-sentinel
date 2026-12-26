@@ -2547,6 +2547,7 @@ async def run(config_dir):
                                     ack_dbm=-68,
                                     ack_avg_dbm=-69,
                                     rx_mpdus=400,
+                                    rx_rate=kernel.StationRate(None, 40, "ht", 32),
                                     tx_rate=kernel.StationRate(12010, 80, "he", 11, 2),
                                     rx_beacon=280,
                                     beacon_loss_count=0,
@@ -2590,6 +2591,9 @@ async def run(config_dir):
                                 "rx_us": 2**40,
                                 "tx_us": 0,
                                 "interval_reason": "baseline",
+                            },
+                            "coding": {
+                                "rx": {"width_mhz": 40, "mode": "ht", "mcs": 32}
                             },
                             "rates": {
                                 "tx": {
@@ -4050,6 +4054,7 @@ async def run(config_dir):
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
                         "station_interface_total": 7,
+                        "station_coding": {"radio-3": {"tx": {"mode": "he", "mcs": 0}}},
                         "station_rates": {"radio-3": {"rx": {"rate_100kbps": 8667}}},
                         "station_beacons": {
                             "radio-3": {
@@ -4187,6 +4192,7 @@ async def run(config_dir):
                                 "airtime": remote["station_airtime"]["radio-3"],
                                 "receive": remote["station_receive"]["radio-3"],
                                 "beacons": remote["station_beacons"]["radio-3"],
+                                "coding": remote["station_coding"]["radio-3"],
                                 "rates": remote["station_rates"]["radio-3"],
                             },
                             *remote["station"]["links"][1:],
@@ -4196,6 +4202,7 @@ async def run(config_dir):
                     assert "station_airtime" not in remote_snapshot
                     assert "station_receive" not in remote_snapshot
                     assert "station_beacons" not in remote_snapshot
+                    assert "station_coding" not in remote_snapshot
                     assert "station_rates" not in remote_snapshot
                     print(
                         "PASS: Wi-Fi transmit and receive rates stayed on separate sources"

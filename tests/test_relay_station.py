@@ -247,6 +247,68 @@ class StationAdmission(unittest.TestCase):
         self.assertEqual(row, {"id": "radio-2", "state": "reported", "rates": rates})
         self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_station_coding_survives_with_or_without_an_opposite_rate(self):
+        for tx in (None, StationRate(540)):
+            link = StationLink(
+                2, "reported", rx_rate=StationRate(None, 40, "ht", 32), tx_rate=tx
+            )
+            details = wifi_link._station_details(link)
+            coding = {"rx": {"mode": "ht", "width_mhz": 40, "mcs": 32}}
+            self.assertEqual(details["coding"], coding)
+            projection = wifi_cache._station_frame(
+                {
+                    "state": "checked",
+                    "links": [{"id": "radio-2", "state": "reported", **details}],
+                }
+            )
+            self.assertEqual(projection["station_coding"], {"radio-2": coding})
+            self.assertEqual(
+                projection["station"]["links"],
+                [{"id": "radio-2", "state": "no_metrics"}],
+            )
+            self.assertEqual("station_rates" in projection, tx is not None)
+            feed = RemoteWifiFeed()
+            feed.accept({**FRAME, **projection}, 100)
+            projection["station_coding"]["radio-2"]["rx"]["mcs"] = 0
+            [row] = feed.summary(139)[0]["station"]["links"]
+            self.assertEqual(row["coding"], coding)
+            self.assertEqual(row["state"], "reported")
+            self.assertEqual(
+                row.get("rates"), {"tx": {"rate_100kbps": 540}} if tx else None
+            )
+            self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_bad_coding_or_duplicate_direction_does_not_consume_timestamp(self):
+        feed = RemoteWifiFeed()
+        frame = {
+            **report(ROW),
+            "station_rates": {"radio-2": {"tx": {"rate_100kbps": 5}}},
+        }
+        valid = {"mode": "he", "mcs": 0, "streams": 1}
+        for change in (
+            {},
+            {"mode": "he"},
+            {"mcs": 0},
+            {"width_mhz": 40},
+            {**valid, "rate_100kbps": None},
+            {**valid, "rate_100kbps": 5},
+            {**valid, "streams": 0},
+            {**valid, "mcs": False},
+            {"mode": "ht", "mcs": 32},
+            {"mode": "ht", "mcs": 77},
+            {**valid, "peer": "private"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                feed.accept(
+                    {**frame, "station_coding": {"radio-2": {"rx": change}}}, 100
+                )
+        with self.assertRaises(ValueError):
+            feed.accept({**frame, "station_coding": {"radio-2": {"tx": valid}}}, 100)
+        feed.accept({**frame, "station_coding": {"radio-2": {"rx": valid}}}, 100)
+        self.assertEqual(
+            feed.summary(100)[0]["station"]["links"][0]["coding"], {"rx": valid}
+        )
+
     def test_bad_station_rates_are_rejected_before_consuming_timestamp(self):
         feed = RemoteWifiFeed()
         frame = report(ROW)

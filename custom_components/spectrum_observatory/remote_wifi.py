@@ -469,8 +469,8 @@ def _station_counters(raw, fields):
     return dict(raw)
 
 
-def _station_rates(raw):
-    """Admit only explicit rates. These readings have no interval or delta."""
+def _station_rates(raw, *, coding_only):
+    """Keep numeric rates distinct from format-only observations."""
     if not isinstance(raw, dict) or not raw or not raw.keys() <= {"rx", "tx"}:
         raise ValueError("Invalid station rates")
     rates = {}
@@ -484,7 +484,10 @@ def _station_rates(raw):
         }:
             raise ValueError("Unexpected rate fields")
         rate = fields.get("rate_100kbps")
-        if type(rate) is not int or not 1 <= rate <= 0xFFFFFFFF:
+        if coding_only:
+            if "rate_100kbps" in fields or "mode" not in fields:
+                raise ValueError("Expected coding without a bitrate")
+        elif type(rate) is not int or not 1 <= rate <= 0xFFFFFFFF:
             raise ValueError("Invalid station bitrate")
         if "width_mhz" in fields and (
             type(fields["width_mhz"]) is not int
@@ -498,6 +501,7 @@ def _station_rates(raw):
                 fields.get("mcs"),
                 fields.get("streams"),
                 fields.get("width_mhz"),
+                coding_only=coding_only,
             )
         ):
             raise ValueError("Invalid station rate coding")
@@ -521,14 +525,16 @@ def _attach_station_extensions(station, data):
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
             row[name] = (
-                _station_rates(raw)
-                if name == "rates"
+                _station_rates(raw, coding_only=name == "coding")
+                if name in ("rates", "coding")
                 else _station_counters(raw, STATION_GROUPS[name])
             )
             row["state"] = "reported"
 
     # Every family shares one pair of checks. A roam interrupts all of them.
     for row in by_id.values():
+        if row.get("rates", {}).keys() & row.get("coding", {}).keys():
+            raise ValueError("Conflicting station rates")
         families = [row, *(row[name] for name in STATION_GROUPS if name in row)]
         windows = {family["window_s"] for family in families if "window_s" in family}
         if len(windows) > 1 or (

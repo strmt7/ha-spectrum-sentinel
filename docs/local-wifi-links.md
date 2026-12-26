@@ -121,6 +121,12 @@ The modulation and coding scheme (MCS) describes how the radio encodes
 data. Two streams carried data in parallel. The 80 MHz width belongs to
 this rate. The adapter may support other widths and more streams.
 
+If you see **Receive format** or **Transmit format** instead of a rate,
+your adapter reported how it encodes data in that direction but left out
+the speed. For example, **HT · MCS 32** on a 40 MHz channel can appear
+alongside a numeric transmit rate. You can still compare formats and
+widths. A missing rate doesn’t mean the connection has stopped.
+
 ### Driver and relay contract
 
 The existing station query reads nested
@@ -130,6 +136,13 @@ Read attribute 5 (u32), falling back to attribute 1 (u16) only when
 5 is absent. If both appear they must agree. Zero, duplicates, malformed
 payloads and contradictory rate values suppress that direction. A reply
 with only an MCS index supplies no numeric rate.
+
+[Linux can send MCS separately](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6539-L6610).
+For HT, the [numeric calculation](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/util.c#L1420-L1426)
+stops at index 31. Preserve [HT indices 32 through 76](https://github.com/wireshark/wireshark/blob/db333b9a65ab290400cabc366240c90adf3ca234/epan/dissectors/packet-ieee80211-radio.c#L200-L242)
+as format details only. Require an explicit 40 MHz width for index 32.
+Never derive a stream count from an index. [Unequal modulation starts
+at 33](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/include/linux/ieee80211-ht.h#L95-L106).
 
 [Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6528-L6548)
 and the [reviewed kernel revision](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8072-L8214)
@@ -149,6 +162,12 @@ Core validates the extension before accepting the frame and places
 `rates` on the matching row. Rates have no delta or comparison window.
 An older receiver still gets the original station fields. A rate-only
 report appears as `no_metrics` there.
+
+The optional `station_coding` map follows the same alias, direction and
+expiry rules. It requires `mode` and `mcs`, allows `width_mhz` and
+`streams` where applicable, and forbids `rate_100kbps`. A direction can
+appear in only one map for a given radio. Core puts these fields under
+`coding` on the same station row. Older receivers ignore the extra map.
 
 ## Receive counts
 

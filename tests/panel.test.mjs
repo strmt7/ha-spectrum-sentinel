@@ -10831,6 +10831,46 @@ test('Wi-Fi link rates stand alone without signal, power, traffic counts or a sp
   assert.equal(root.activeElement,get('wifi-link-status'));
 });
 
+test('Wi-Fi formats without a rate stay distinct on Overview and the connection table', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',coding:{rx:{mode:'ht',mcs:32,width_mhz:40}}};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const detail = () => get('wifi-link-rows').querySelector('[data-link-detail]');
+  await tick();
+  const preview = get('link-preview');
+  assert.match(preview.textContent,/Wi-Fi formatReceive format HT · MCS 32/);
+  assert.doesNotMatch(preview.textContent,/Mbit|MHz|dBm/);
+  assert.match(get('signal-detail').textContent,/didn’t give a link rate/);
+  assert.equal(get('link-radio').textContent,'Radio and format');
+  assert.deepEqual([...detail().querySelectorAll('.link-rates dd')].map(el => el.textContent),['HT · MCS 32','40 MHz']);
+  assert.match(get('wifi-link-help').textContent,/Missing rate.*modulation and coding/);
+  assert.doesNotMatch(get('wifi-link-help').textContent,/internet speed/);
+  local.rates = {tx:{rate_100kbps:540}};
+  await timers.advance(1);
+  assert.match(preview.textContent,/Link rate and format.*Receive format HT · MCS 32.*Transmit rate 54 Mbit/);
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-link-table'));
+  assert.match(detail().textContent,/Receive format.*Transmit rate 54 Mbit/);
+  for (const invalid of [{},{mcs:0},{mode:'ht',mcs:32},{mode:'ht',mcs:77},
+      {mode:'ht',mcs:1,rate_100kbps:10},{mode:'ht',mcs:1,rate_100kbps:null},
+      {mode:'he',mcs:0,streams:false},{mode:'he',mcs:1,name:'private'}]) {
+    local.coding = {rx:invalid};
+    await timers.advance(1);
+    assert.doesNotMatch(detail().textContent,/Receive format|private/);
+    assert.match(detail().textContent,/Transmit rate 54 Mbit/);
+  }
+  local.coding = {tx:{mode:'he',mcs:0},rx:{mode:'ht',mcs:76}};
+  await timers.advance(1);
+  assert.match(detail().textContent,/Receive format HT · MCS 76/);
+  assert.doesNotMatch(detail().textContent,/Transmit rate|Transmit format/);
+  data.wifi_link.state = 'stale';
+  await timers.advance(1);
+  assert.equal(detail(),null);
+  assert.ok(preview.hidden && !preview.textContent);
+});
+
 test('A malformed rate leaves the other direction, signal and counters independent', async t => {
   const timers = controlTimers(t);
   const local = {id:'radio-1',state:'reported',signal_dbm:-55,tx_retries:7,interval_reason:'baseline',

@@ -864,6 +864,14 @@ Keep [numbers with their units](https://www.stylemanual.gov.au/grammar-punctuati
 and [wrap related fields together](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items).
 Chrome measures each rendered group at 125% text size.
 
+**Wi-Fi format without a numeric rate.** Keep the [format and MCS](local-wifi-links.md#driver-and-relay-contract)
+when Linux omits both bitrate fields. Preserve separate receive and transmit
+readings and keep malformed rates out. Use an optional relay extension so
+older installations retain numeric rates and counters. Four replays against
+`597558a` confirmed this with and without each field. The isolated Core
+fixture checks mixed readings on two sources. The phone exercise checks
+both directions when neither has a speed.
+
 **Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
 provide optional drop, frame and FCS error counts. The existing query and
 connection checks cover all three. Parser and relay tests cover sparse

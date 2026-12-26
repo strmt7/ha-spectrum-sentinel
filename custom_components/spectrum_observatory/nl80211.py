@@ -300,9 +300,9 @@ class ChainSignal(NamedTuple):
 
 
 class StationRate(NamedTuple):
-    """One reported unicast rate and any explicit transmission details."""
+    """Unicast transmission details, with a numeric rate when supplied."""
 
-    rate_100kbps: int
+    rate_100kbps: int | None
     width_mhz: int | None = None
     mode: str | None = None
     mcs: int | None = None
@@ -1758,12 +1758,17 @@ _MODE_WIDTHS = {
 }
 
 
-def valid_rate_mode(mode, mcs, streams, width):
+def valid_rate_mode(mode, mcs, streams, width, *, coding_only=False):
     """Check optional coding details without inferring an antenna count."""
     return (
         isinstance(mode, str)
         and type(mcs) is int
-        and mcs in _RATE_INDICES.get(mode, ())
+        and (
+            mcs in _RATE_INDICES.get(mode, ())
+            # cfg80211 has no numeric conversion for HT indices 32–76.
+            or (coding_only and mode == "ht" and 32 <= mcs <= 76)
+        )
+        and not (mode == "ht" and mcs == 32 and width != 40)
         and (width is None or width in _MODE_WIDTHS[mode])
         and not (mode == "s1g" and mcs == 10 and width not in (None, 1))
         and not (mode in ("eht", "uhr") and mcs == 14 and width == 40)
@@ -1791,7 +1796,8 @@ def _station_rate(payload):
     # Kernels can publish both sizes, but the values must agree.
     legacy = _scalar(info, _BITRATE16, _U16)
     rate = _scalar(info, _BITRATE32, _U32) if _BITRATE32 in info else legacy
-    if not rate or (_BITRATE16 in info and legacy != rate):
+    coding_only = _BITRATE16 not in info and _BITRATE32 not in info
+    if not coding_only and (not rate or (_BITRATE16 in info and legacy != rate)):
         return None
     widths = info.keys() & _RATE_WIDTHS.keys()
     width = None
@@ -1808,10 +1814,10 @@ def _station_rate(payload):
         if (
             (info.keys() & _RATE_NSS) <= {nss_key}
             and (nss_key not in info or streams is not None)
-            and valid_rate_mode(mode, mcs, streams, width)
+            and valid_rate_mode(mode, mcs, streams, width, coding_only=coding_only)
         ):
             return StationRate(rate, width, mode, mcs, streams)
-    return StationRate(rate, width)
+    return None if coding_only else StationRate(rate, width)
 
 
 _STATION_RATES = {STA_TX_BITRATE: "tx_rate", STA_RX_BITRATE: "rx_rate"}

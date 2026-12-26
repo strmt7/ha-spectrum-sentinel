@@ -575,7 +575,7 @@ class StationTests(unittest.TestCase):
             (n(5, 540, "H") + n(1, 540, "H"), None),
             (n(1, 540), None),
             (n(5, 540) * 2, None),
-            (n(13, 9, "B"), None),
+            (n(13, 9, "B") + n(5, 0), None),
             (n(5, 540) + b"x", None),
             (n(5, 540) + attr(99, bytes(512)), None),
         ):
@@ -605,6 +605,38 @@ class StationTests(unittest.TestCase):
         kernel.cache_after = [bss(OTHER_PEER)]
         [link] = nl80211.read_station_links(dump=kernel.query)
         self.assertIsNone(link.rx_rate)
+
+    def test_coding_without_a_bitrate_is_not_zero_or_a_calculated_speed(self):
+        kernel = Kernel()
+        kernel.reply = [
+            station(fields=attr(8, n(13, 9, "B")) + attr(14, n(2, 32, "B") + attr(3)))
+        ]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "reported")
+        self.assertEqual(link.tx_rate, nl80211.StationRate(None, None, "he", 9))
+        self.assertEqual(link.rx_rate, nl80211.StationRate(None, 40, "ht", 32))
+        self.assertEqual(len(kernel.calls), 5)
+        for index in (33, 76):
+            self.assertEqual(
+                nl80211._station_rate(n(2, index, "B")),
+                nl80211.StationRate(None, None, "ht", index),
+            )
+        for fields in (
+            n(2, 32, "B"),
+            n(2, 77, "B"),
+            attr(3),
+            n(7, 1, "B"),
+            n(2, 1, "B") * 2,
+            n(2, 1, "B") + n(13, 0, "B"),
+            n(1, 0, "H") + n(2, 1, "B"),
+            n(5, 2, "H") + n(2, 1, "B"),
+            n(5, 2) + n(1, 3, "H") + n(2, 1, "B"),
+        ):
+            self.assertIsNone(nl80211._station_rate(fields))
+        self.assertEqual(
+            nl80211._station_rate(n(5, 5) + n(2, 32, "B") + attr(3)),
+            nl80211.StationRate(5, 40),
+        )
 
     def test_rate_width_and_coding_need_explicit_unambiguous_driver_fields(self):
         value = n(5, 1201)

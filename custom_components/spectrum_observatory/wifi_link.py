@@ -32,7 +32,7 @@ BEACONS = (
     CounterField("beacon_loss_count", "loss_events", "loss_events_delta", 0xFFFFFFFF),
 )
 STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE, "beacons": BEACONS}
-STATION_EXTENSIONS = (*STATION_GROUPS, "rates")
+STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding")
 
 
 def _changes(current, previous, elapsed, fields):
@@ -109,15 +109,13 @@ def _station_details(link: nl80211.StationLink) -> dict:
         "ack_avg_dbm": link.ack_avg_dbm,
     }
     details = {key: value for key, value in fields.items() if value is not None}
-    rates = {
-        direction: {
+    for direction, rate in (("rx", link.rx_rate), ("tx", link.tx_rate)):
+        if rate is None:
+            continue
+        group = "rates" if rate.rate_100kbps is not None else "coding"
+        details.setdefault(group, {})[direction] = {
             key: value for key, value in rate._asdict().items() if value is not None
         }
-        for direction, rate in (("rx", link.rx_rate), ("tx", link.tx_rate))
-        if rate is not None
-    }
-    if rates:
-        details["rates"] = rates
     if link.chains:
         details["chains"] = [
             {

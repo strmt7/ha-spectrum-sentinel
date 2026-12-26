@@ -3365,6 +3365,52 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError("Wi-Fi rate shortcut clipped the radio details")
     save_capture(output / "wifi-rates-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: Wi-Fi link rates and stream counts opened by keyboard on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-format', true).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        const panel = root.getElementById('link-preview');
+        const action = root.getElementById('go-sources');
+        action.focus();
+        done(root.activeElement === action && panel.textContent.includes('HT · MCS 32') &&
+          panel.textContent.includes('HE · MCS 0') && !panel.textContent.includes('Mbit') &&
+          panel.scrollWidth <= panel.clientWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi format appeared as a speed or overflowed Overview")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      requestAnimationFrame(() => {
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        const table = root.getElementById('wifi-link-table');
+        const formats = table.querySelector('[data-link-detail] .link-rates');
+        if (!formats) return done(false);
+        const box = formats.getBoundingClientRect();
+        done(root.activeElement === table && innerWidth === 320 &&
+          !table.textContent.includes('Mbit') &&
+          [...formats.querySelectorAll('dd')].map(node => node.textContent).join('|') ===
+            'HT · MCS 32|40 MHz|HE · MCS 0|2 streams · 80 MHz' &&
+          box.top >= 24 && box.bottom <= innerHeight &&
+          [...formats.querySelectorAll('dt,dd')].every(cell => cell.clientWidth > 0 &&
+            cell.scrollWidth <= cell.clientWidth + 1) && table.scrollWidth <= table.clientWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi format shortcut lost or clipped the driver report")
+    save_capture(output / "wifi-format-phone.png", screenshot(root, session, 320, 1080))
+    print("PASS: Wi-Fi formats without a speed opened by keyboard on a phone")
     result = post("/execute/async", {"script": WIFI_RELAY, "args": []})
     if result != "ok":
         raise AssertionError(result)
