@@ -105,6 +105,10 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
     13,
     42,
 )
+STA_RX_BYTES, STA_TX_BYTES = 2, 3
+STA_RX_PACKETS, STA_TX_PACKETS = 9, 10
+STA_RX_BYTES64, STA_TX_BYTES64 = 23, 24
+STA_EXPECTED_THROUGHPUT = 27
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
 STA_BEACON_LOSS, STA_BEACON_RX = 18, 29
@@ -342,6 +346,13 @@ class StationLink:
     beacon_loss_count: int | None = None
     rx_rate: StationRate | None = None
     tx_rate: StationRate | None = None
+    expected_kbps: int | None = None
+    rx_bytes: int | None = None
+    tx_bytes: int | None = None
+    rx_bytes32: int | None = None
+    tx_bytes32: int | None = None
+    rx_packets: int | None = None
+    tx_packets: int | None = None
 
 
 def _align4(length):
@@ -1702,7 +1713,14 @@ def _chain_levels(payload):
     return levels
 
 
-_OPTIONAL_STATION_COUNTERS = {
+_OPTIONAL_STATION_SCALARS = {
+    STA_EXPECTED_THROUGHPUT: ("expected_kbps", _U32),
+    STA_RX_BYTES64: ("rx_bytes", _U64),
+    STA_TX_BYTES64: ("tx_bytes", _U64),
+    STA_RX_BYTES: ("rx_bytes32", _U32),
+    STA_TX_BYTES: ("tx_bytes32", _U32),
+    STA_RX_PACKETS: ("rx_packets", _U32),
+    STA_TX_PACKETS: ("tx_packets", _U32),
     STA_RX_DURATION: ("rx_duration_us", _U64),
     STA_TX_DURATION: ("tx_duration_us", _U64),
     STA_BEACON_RX: ("rx_beacon", _U64),
@@ -1928,8 +1946,8 @@ def _station_optional(payload):
         if key in _STATION_RATES:
             name = _STATION_RATES[key]
             layout = None
-        elif key in _OPTIONAL_STATION_COUNTERS:
-            name, layout = _OPTIONAL_STATION_COUNTERS[key]
+        elif key in _OPTIONAL_STATION_SCALARS:
+            name, layout = _OPTIONAL_STATION_SCALARS[key]
         else:
             continue
         if key in seen:
@@ -1943,6 +1961,21 @@ def _station_optional(payload):
             value = _decode_scalar(raw, layout)
             if value is not None and value <= MAX_SAFE_COUNTER:
                 metrics[name] = value
+    # mac80211 uses zero when it has no throughput estimate.
+    if metrics.get("expected_kbps") == 0:
+        del metrics["expected_kbps"]
+    # nl80211 also emits the low word for older readers. Never fall back
+    # to that word when a full counter is malformed or too large for JSON.
+    for wide, narrow in (
+        (STA_RX_BYTES64, STA_RX_BYTES),
+        (STA_TX_BYTES64, STA_TX_BYTES),
+    ):
+        if wide not in seen:
+            continue
+        name = _OPTIONAL_STATION_SCALARS[wide][0]
+        low = metrics.pop(_OPTIONAL_STATION_SCALARS[narrow][0], None)
+        if narrow in seen and name in metrics and low != (metrics[name] & 0xFFFFFFFF):
+            del metrics[name]
     return metrics
 
 

@@ -3179,6 +3179,16 @@
     ['Received', 'received', 'received_delta', Number.MAX_SAFE_INTEGER],
     ['Loss events', 'loss_events', 'loss_events_delta', 0xffffffff],
   ];
+  const packetFields = [
+    ['Received', 'rx_packets', 'rx_delta_packets', 0xffffffff],
+    ['Sent', 'tx_packets', 'tx_delta_packets', 0xffffffff],
+  ];
+  const trafficFields = [
+    ['Received', 'rx_bytes', 'rx_delta_bytes', Number.MAX_SAFE_INTEGER],
+    ['Received', 'rx_bytes32', null, 0xffffffff],
+    ['Sent', 'tx_bytes', 'tx_delta_bytes', Number.MAX_SAFE_INTEGER],
+    ['Sent', 'tx_bytes32', null, 0xffffffff],
+  ];
   const airtimeFields = [
     ['Received', 'rx_us', 'rx_delta_us', Number.MAX_SAFE_INTEGER],
     ['Sent', 'tx_us', 'tx_delta_us', Number.MAX_SAFE_INTEGER],
@@ -3192,12 +3202,18 @@
     if (data.window_s !== undefined && interrupted.includes(row.interval_reason)) return;
     const values = [];
     for (const [label, key, deltaKey, maximum] of fields) {
-      const total = data[key], delta = data[deltaKey];
+      const total = data[key], delta = deltaKey ? data[deltaKey] : undefined;
       if (total === undefined && delta === undefined) continue;
       if (!boundedInt(total, 0, maximum) || (delta !== undefined && !boundedInt(delta, 0, total))) return;
       values.push({ label, key, total, delta });
     }
     if (!values.length) return;
+    if (fields === trafficFields) {
+      if (['rx', 'tx'].some(dir => data[dir + '_bytes'] !== undefined && data[dir + '_bytes32'] !== undefined)) return;
+      const shortOnly = values.every(value => value.key.endsWith('32'));
+      if (shortOnly !== (data.interval_reason === 'totals_only')) return;
+      if (shortOnly) return data.window_s === undefined ? { values, compared: false } : undefined;
+    }
     const reason = reasons.get(data.interval_reason);
     const compared = values.some(value => value.delta !== undefined);
     if (compared) {
@@ -3211,11 +3227,13 @@
     const airtime = linkCounters(row, row.airtime, airtimeFields, reasons);
     const receive = linkCounters(row, row.receive, receiveFields, reasons);
     const beacons = linkCounters(row, row.beacons, beaconFields, reasons);
-    const groups = [airtime, receive, beacons].filter(Boolean);
+    const traffic = linkCounters(row, row.traffic, trafficFields, reasons);
+    const packets = linkCounters(row, row.packets, packetFields, reasons);
+    const groups = [airtime, receive, beacons, traffic, packets].filter(Boolean);
     const windows = new Set(groups.filter(group => group.compared).map(group => group.window));
     // With no transmit interval, the optional groups must still agree.
     if (windows.size > 1 || (windows.size && groups.some(group => group.interrupted))) return {};
-    return { airtime, receive, beacons };
+    return { airtime, receive, beacons, traffic, packets };
   }
 
   const intervalReasons = new Map([
@@ -3291,7 +3309,7 @@
     return rates;
   }
 
-  function rateReadings(fmt, rates, fields) {
+  function rateReadings(fmt, {rates, estimate}, fields) {
     const { list, field } = measurementList('link-readings link-rates');
     for (const { label, mbps, width, mode, mcs, streams, short, guard, tones } of rates) {
       const format = mode && mode.toUpperCase() + ' · MCS ' + fmt.num(mcs);
@@ -3332,6 +3350,10 @@
       }
       if (note.childElementCount) reading.append(note);
     }
+    if (estimate) {
+      field('Estimated throughput', estimate < 1000 ? fmt.num(estimate) + ' kbit/s' : fmt.fine(estimate / 1000) + ' Mbit/s');
+      fields?.add('estimate');
+    }
     return list;
   }
 
@@ -3347,16 +3369,26 @@
         const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
-        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), groups, totals, change, idle, counters, elapsed };
+        const estimate = reported && boundedInt(row.expected_kbps, 1, 0xffffffff) ? row.expected_kbps : null;
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
     const detail = rows.find(row => row.elapsed)
       ?? rows.find(row => row.counters)
       ?? rows.find(hasBitrate)
+      ?? rows.find(row => row.estimate)
       ?? rows.find(row => row.rates.length)
       ?? rows.find(row => row.idle);
     return { reports, rows, signal, detail };
+  }
+
+  // Keep the summary short. The link table retains exact byte counts.
+  function linkBytes(fmt, bytes) {
+    for (const [factor, unit] of [[1e15, 'PB'], [1e12, 'TB'], [1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB']]) {
+      if (bytes >= factor) return fmt.limit(bytes / factor) + ' ' + unit;
+    }
+    return fmt.num(bytes) + ' B';
   }
 
   function linkTime(fmt, us) {
@@ -4279,7 +4311,8 @@
     if (model.station.detail) {
       const row = model.station.detail;
       return [row.relay ? 'Wi-Fi report from a relay' : 'Local Wi-Fi connection',
-        hasBitrate(row) ? 'Link rates describe the Wi-Fi connection to your access point. Internet speeds can be slower.'
+        row.estimate ? 'The estimate is for sending data to your Wi-Fi access point. Internet speeds can be slower.'
+          : hasBitrate(row) ? 'Link rates describe the Wi-Fi connection to your access point. Internet speeds can be slower.'
           : row.rates.length ? 'The adapter reported how it encodes data but didn’t give a link rate.'
           : row.counters ? 'These readings cover one connection. The adapter didn’t report signal strength.'
           : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
@@ -7199,16 +7232,17 @@
       section.hidden = !row;
       section.replaceChildren();
       if (!row) return;
-      const { receive, beacons, airtime } = row.groups;
-      const groups = [receive, beacons, airtime].filter(Boolean);
+      const { receive, beacons, airtime, traffic, packets } = row.groups;
+      const groups = [traffic, packets, receive, beacons, airtime].filter(Boolean);
       const { elapsed } = row;
       const source = (row.relay ? 'Relay ' + row.relay : 'Home Assistant') + ' · ' + row.id;
       const { list, field } = measurementList('link-readings');
       section.append(element('p', source));
-      if (row.rates.length) {
-        const title = !hasBitrate(row) ? 'Wi-Fi format'
+      if (row.rates.length || row.estimate) {
+        const title = row.estimate ? (row.rates.length ? 'Wi-Fi connection' : 'To your access point')
+          : !hasBitrate(row) ? 'Wi-Fi format'
           : row.rates.some(rate => rate.mbps === undefined) ? 'Link rate and format' : 'Link rates';
-        section.append(element('strong', title), rateReadings(this.#fmt, row.rates));
+        section.append(element('strong', title), rateReadings(this.#fmt, row));
         if (!row.signals.length && !row.counters) return;
       }
       if (row.signals.length) {
@@ -7217,6 +7251,8 @@
         return;
       }
       const labels = {
+        rx_bytes: 'Data received', tx_bytes: 'Data sent', rx_bytes32: 'Data received', tx_bytes32: 'Data sent',
+        rx_packets: 'Packets received', tx_packets: 'Packets sent',
         frames: 'Frames received', fcs_errors: 'Failed frame checks', drops: 'Packets dropped',
         received: 'Beacons received', loss_events: 'Beacon loss events',
         rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
@@ -7225,7 +7261,7 @@
         for (const item of group.values) {
           const value = elapsed ? item.delta : item.total;
           if (value !== undefined) field(labels[item.key],
-            group === airtime ? linkTime(this.#fmt, value) : this.#fmt.num(value));
+            group === airtime ? linkTime(this.#fmt, value) : group === traffic ? linkBytes(this.#fmt, value) : this.#fmt.num(value));
         }
       }
       const sent = elapsed ? row.change : row.totals;
@@ -7365,11 +7401,11 @@
         no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
-      const hasRates = rows.some(hasBitrate);
+      const hasRates = rows.some(row => hasBitrate(row) || row.estimate);
       const hasFormats = rows.some(row => row.rates.length);
       this.#text('link-radio', hasRates ? 'Radio and link rates' : hasFormats ? 'Radio and format' : 'Radio');
       const hasAirtime = rows.some(row => row.groups.airtime);
-      const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons);
+      const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons || row.groups.traffic || row.groups.packets);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
         (hasRates ? 'Wi-Fi rates, signal and counters'
@@ -7398,8 +7434,8 @@
           fields.add('idle');
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
         }
-        if (row.rates.length) {
-          radio.append(rateReadings(this.#fmt, row.rates, fields));
+        if (row.rates.length || row.estimate) {
+          radio.append(rateReadings(this.#fmt, row, fields));
         }
         const { signals, totals, change } = row;
         const signal = element('td', signals.length ? '' : 'Not reported');
@@ -7413,8 +7449,8 @@
           }
           signal.append(list);
         }
-        const { airtime, receive, beacons } = row.groups;
-        const counters = element('td', totals || airtime || receive || beacons ? '' : 'Not reported');
+        const { airtime, receive, beacons, traffic, packets } = row.groups;
+        const counters = element('td', row.counters ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
           const { list, field } = measurementList('link-counts');
@@ -7426,7 +7462,7 @@
           field('Driver totals', describeTransmits(this.#fmt, totals));
           counters.append(list);
         }
-        for (const [group, title] of [[receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
+        for (const [group, title] of [[traffic, 'Bytes'], [packets, 'Packets'], [receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
           if (!group) continue;
           group.values.forEach(item => fields.add(item.key));
           counters.append(linkCountTable(this.#fmt, group, title));
@@ -7435,7 +7471,7 @@
           if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
           counters.append(linkAirtime(this.#fmt, airtime));
         }
-        const optional = [receive, beacons, airtime];
+        const optional = Object.values(row.groups);
         if (optional.some(group => group?.compared)) fields.add('change');
         const reasons = new Set([totals && intervalReasons.get(row.interval_reason), ...optional.map(group => group?.reason)]);
         for (const reason of reasons) {
@@ -7443,7 +7479,7 @@
         }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
-        if (!hasBitrate(row)) radio.dataset.label = row.rates.length ? 'Radio and format' : 'Radio';
+        if (!hasBitrate(row) && !row.estimate) radio.dataset.label = row.rates.length ? 'Radio and format' : 'Radio';
         return tr;
       }));
       this.$('wifi-link-note').hidden = !fields.has('signal');
@@ -7452,6 +7488,7 @@
       if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
       if (fields.has('rates')) field('Link rates', 'Receive shows the rate of the last data frame from your access point. Transmit shows the rate your adapter reports for sending data. Both can be older than the last check. These readings don’t measure internet speed.');
       if (fields.has('formatOnly')) field('Missing rate', 'When you see a format alone, the adapter didn’t give a link rate for that direction.');
+      if (fields.has('estimate')) field('Estimated throughput', 'How much data your adapter expects it can send to the access point each second, including Wi-Fi headers. No speed test runs.');
       if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
       if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
       if (fields.has('width')) field('Reported width', 'The bandwidth for this direction can be narrower than the channel.');
@@ -7462,6 +7499,12 @@
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
       if (fields.has('received')) field('Beacons received', 'Your access point sends regular announcements. Power saving can filter some of them before the driver counts them.');
       if (fields.has('loss_events')) field('Beacon loss events', 'The adapter stopped hearing announcements from the access point. One event can cover several missed beacons. The connection may have stayed up.');
+      const shortBytes = fields.has('rx_bytes32') || fields.has('tx_bytes32');
+      if (shortBytes || fields.has('rx_bytes') || fields.has('tx_bytes')) {
+        field('Bytes', 'Data sent over this Wi-Fi connection includes Wi-Fi headers and can include local traffic.' +
+          (shortBytes ? ' A 32-bit counter can wrap between checks, so only its total is shown.' : ''));
+      }
+      if (fields.has('rx_packets') || fields.has('tx_packets')) field('Packets', 'These counts include Wi-Fi management messages. A packet can span several frames, so dividing retries by packets won’t give a loss rate.');
       if (fields.has('frames')) field('Frames', 'Wi-Fi frames received from your access point. One transfer can use many frames.');
       if (fields.has('fcs_errors')) field('FCS errors', 'Frames that failed an integrity check. If the sender’s address was damaged, the adapter may have missed the error.');
       if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');

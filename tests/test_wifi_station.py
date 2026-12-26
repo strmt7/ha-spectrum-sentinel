@@ -1,14 +1,19 @@
 """Synthetic UAPI frames for passive, association-scoped station readings."""
 
+import asyncio
 import errno
 import struct
 import time
 import unittest
 from collections import Counter
 from functools import partial
+from itertools import product
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from collectors.wifi_cache import _station_frame
 from custom_components.spectrum_observatory import nl80211, wifi_link
+from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
 FAMILY = 42
 INDEX = 8
@@ -82,6 +87,72 @@ class Kernel:
 
 
 class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_driver_to_relay_traffic_matrix(self):
+        def counters(wide, short):
+            return (
+                (b"", None),
+                (n(short, 0), 0),
+                (n(short, 0xFFFFFFFF), 0xFFFFFFFF),
+                (n(wide, 0, "Q"), 0),
+                (n(wide, 2**53 - 1, "Q") + n(short, 0xFFFFFFFF), 2**53 - 1),
+                (n(wide, 2**40 + 9, "Q") + n(short, 8), None),
+                (n(wide, 2**53, "Q") + n(short, 0), None),
+            )
+
+        kernel = Kernel()
+        read = partial(nl80211.read_station_snapshot, dump=kernel.query)
+        clock = SimpleNamespace(monotonic=lambda: 10)
+        with (
+            patch.object(nl80211, "read_station_snapshot", read),
+            patch.object(wifi_link, "monotonic", clock.monotonic),
+            patch.object(nl80211, "time", clock),
+        ):
+            cases = product(
+                counters(23, 2),
+                counters(24, 3),
+                (None, 0, 0xFFFFFFFF),
+                (None, 0, 1, 999, 1000, 0xFFFFFFFF),
+            )
+            for (rx, received), (tx, sent), packets, estimate in cases:
+                # A synthetic worker can finish before the loop yields.
+                await asyncio.sleep(0)
+                with self.subTest(rx=rx, tx=tx, packets=packets, estimate=estimate):
+                    fields = rx + tx
+                    if packets is not None:
+                        fields += n(9, packets) + n(10, packets)
+                    if estimate is not None:
+                        fields += n(27, estimate)
+                    kernel.calls.clear()
+                    kernel.reply = [station(fields=fields)]
+                    report = await wifi_link.WifiLinks().async_refresh()
+                    self.assertEqual(len(kernel.calls), 5)
+                    feed = RemoteWifiFeed()
+                    feed.accept(
+                        {
+                            "state": "no_interface",
+                            "interfaces": [],
+                            "measured_at": 100,
+                            "source": "synthetic",
+                            **_station_frame(report),
+                        },
+                        100,
+                    )
+                    [local] = report["links"]
+                    [remote] = feed.summary(100)[0]["station"]["links"]
+                    for key in ("state", "expected_kbps", "traffic", "packets"):
+                        self.assertEqual(remote.get(key), local.get(key))
+                    self.assertEqual(remote.get("expected_kbps"), estimate or None)
+                    traffic = remote.get("traffic", {})
+                    self.assertEqual(
+                        traffic.get("rx_bytes", traffic.get("rx_bytes32")), received
+                    )
+                    self.assertEqual(
+                        traffic.get("tx_bytes", traffic.get("tx_bytes32")), sent
+                    )
+                    for key in ("rx_packets", "tx_packets"):
+                        self.assertEqual(remote.get("packets", {}).get(key), packets)
+
     def test_station_members_include_unqueried_interfaces_but_exclude_conflicts(self):
         kernel = Kernel()
         kernel.interfaces = [interface(i, 2, i) + n(1, 0) for i in range(1, 8)]
@@ -520,6 +591,53 @@ class StationTests(unittest.TestCase):
             self.assertEqual(
                 (row.beacon_avg_dbm, row.ack_dbm, row.ack_avg_dbm), (signed,) * 3
             )
+
+    def test_traffic_counters_prefer_confirmed_wide_values_without_extra_requests(self):
+        for fields, expected in (
+            (n(2, 0), (None, 0)),
+            (n(23, 0, "Q"), (0, None)),
+            (n(23, 2**40 + 7, "Q") + n(2, 7), (2**40 + 7, None)),
+            (n(2, 0xFFFFFFFF) + n(23, 2**53 - 1, "Q"), (2**53 - 1, None)),
+            (n(23, 2**53, "Q") + n(2, 0), (None, None)),
+            (n(23, 1) + n(2, 1), (None, None)),
+            (n(2, 1) * 2, (None, None)),
+            (n(2, 2) + n(23, 1, "Q"), (None, None)),
+            (n(2, 1) + n(23, 1, "Q") * 2, (None, None)),
+            (n(2, 1) * 2 + n(23, 1, "Q"), (None, None)),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [
+                    station(
+                        fields=fields
+                        + n(3, 5)
+                        + n(24, 5, "Q")
+                        + n(9, 0)
+                        + n(10, 0xFFFFFFFF)
+                    )
+                ]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual((link.rx_bytes, link.rx_bytes32), expected)
+                self.assertEqual((link.tx_bytes, link.tx_bytes32), (5, None))
+                self.assertEqual((link.rx_packets, link.tx_packets), (0, 0xFFFFFFFF))
+                self.assertEqual(len(kernel.calls), 5)
+
+    def test_station_estimate_is_positive_and_independent_of_link_rate(self):
+        for fields, expected in (
+            (n(27, 1), 1),
+            (n(27, 0xFFFFFFFF), 0xFFFFFFFF),
+            (n(27, 0), None),
+            (n(27, 7, "Q"), None),
+            (n(27, 1) * 2, None),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [station(fields=fields)]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "reported" if expected else "no_metrics")
+                self.assertEqual(link.expected_kbps, expected)
+                self.assertIsNone(link.tx_rate)
+                self.assertIsNone(link.signal_dbm)
 
     def test_optional_station_airtime_is_directional_and_requires_no_more_queries(self):
         for fields, expected in (

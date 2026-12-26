@@ -117,6 +117,59 @@ The synthetic driver tests in `tests/test_wifi_station.py` check both
 as equal selection across 32 inventory sizes. They do not measure radio
 performance.
 
+## Traffic and estimated throughput
+
+Open **Radio sources** and find **Wi-Fi links**. Check the source and
+radio number. The same radio number can appear on several hosts.
+
+- **Estimated throughput** is how much data the adapter expects it can
+  send to the access point each second. It includes Wi-Fi headers.
+  The estimate can change even when no files are moving. It says
+  nothing about how fast the internet connection is.
+- **Bytes** counts data sent and received over this Wi-Fi connection,
+  including Wi-Fi headers. Local traffic counts too. Overview rounds
+  large amounts for readability. For example, 1.25 MB means about
+  1,250,000 bytes. Open the link to see exact counts.
+- **Packets** includes data and Wi-Fi management messages. A packet
+  can span several frames. Retry counts and packet counts use different
+  units, so dividing them won’t give a packet loss rate.
+
+**Last 20 s** shows the change between two comparable checks 20 seconds
+apart. **Total** shows the driver's counter. A zero change means the
+counter stayed the same. A dash means a comparison was unavailable.
+A 32-bit byte counter can wrap in less than 20 seconds on a busy network.
+For that counter, only the total appears.
+
+The reader uses [station attributes](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3831-L3848)
+2 and 3 for 32-bit bytes, 23 and 24 for 64-bit bytes and 9 and 10
+for packets. The kernel can also send the [low 32 bits](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6723-L6736)
+of a wide counter. If the two disagree, or a full value is ambiguous,
+malformed or above 9,007,199,254,740,991, the reader omits that direction.
+It never splices a short counter into a full one. A reset in packet counts
+doesn’t erase valid byte comparisons.
+
+[Linux station information](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+defines attribute 27 in kbit/s toward the peer. The driver or Linux rate
+control can supply it. [mac80211](https://docs.kernel.org/driver-api/80211/mac80211.html#c.ieee80211_ops)
+uses zero when it has no estimate. The integration omits zero and never
+derives a throughput estimate from a link rate or traffic count.
+
+With station reports enabled, the relay sends optional maps keyed by
+the matching radio alias. The original station row stays readable by
+older clients. Each map expires with the station check.
+
+| Map | Contents |
+| --- | --- |
+| `station_expected_kbps` | Positive 32-bit unsigned integer |
+| `station_traffic` | `rx_bytes`, `tx_bytes` and optional `rx_delta_bytes`, `tx_delta_bytes`. A direction with only a short total uses `rx_bytes32` or `tx_bytes32` instead. |
+| `station_packets` | Unsigned 32-bit `rx_packets`, `tx_packets` and optional `rx_delta_packets`, `tx_delta_packets` |
+
+A group may cover just one direction. Each delta requires its total
+and a shared `window_s` greater than 0 and below 40. Without deltas,
+include an `interval_reason`. Use `totals_only` only when all byte
+counts are 32-bit. The admin snapshot exposes these maps on the matching
+row as `expected_kbps`, `traffic` and `packets`. No packets are captured.
+
 ## Wi-Fi link rates
 
 Open **Radio sources** and find **Wi-Fi links** or **Local Wi-Fi links**.

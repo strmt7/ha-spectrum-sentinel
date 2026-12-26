@@ -278,6 +278,9 @@ Chain numbers come from the driver. Missing numbers are skipped.
 [Beacon and acknowledgement signals](docs/local-wifi-links.md#station-activity-and-frame-signals)
 appear separately when available. Driver inactivity includes both
 transmitting and receiving, so signal sample times remain unknown.
+[Wi-Fi traffic](docs/local-wifi-links.md#traffic-and-estimated-throughput)
+shows how much data the radio sent and received. Some adapters also
+estimate how fast they can send data to the access point.
 
 ## Passive telemetry from other radios
 

@@ -441,7 +441,7 @@ def _interface_total(data, key, rows):
 
 
 def _station_counters(raw, fields):
-    keys = {key for field in fields for key in (field.total, field.delta)}
+    keys = {key for field in fields for key in (field.total, field.delta) if key}
     if not isinstance(raw, dict) or not raw.keys() <= keys | {
         "window_s",
         "interval_reason",
@@ -454,11 +454,20 @@ def _station_counters(raw, fields):
             value = raw[field.total]
             if type(value) is not int or not 0 <= value <= field.maximum:
                 raise ValueError("Invalid station counter")
-        if field.delta in raw:
+        if (
+            field.delta is None
+            and field.total in raw
+            and field.total.removesuffix("32") in raw
+        ):
+            raise ValueError("Conflicting byte counters")
+        if field.delta and field.delta in raw:
             delta = raw[field.delta]
             if type(delta) is not int or not 0 <= delta <= raw.get(field.total, -1):
                 raise ValueError("Invalid station counter delta")
-    if any(field.delta in raw for field in fields):
+    if not any(field.delta and field.total in raw for field in fields):
+        if raw.get("interval_reason") != "totals_only" or "window_s" in raw:
+            raise ValueError("Invalid short byte counter interval")
+    elif any(field.delta and field.delta in raw for field in fields):
         window = _number(raw.get("window_s"), 0, LINK_STALE_S, "window_s")
         if "interval_reason" in raw or not 0 < window < LINK_STALE_S:
             raise ValueError("Invalid station counter interval")
@@ -577,7 +586,11 @@ def _attach_station_extensions(station, data):
                 continue
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
-            if name in ("rates", "coding"):
+            if name == "expected_kbps":
+                if type(raw) is not int or not 1 <= raw <= 0xFFFFFFFF:
+                    raise ValueError("Invalid station throughput estimate")
+                row[name] = raw
+            elif name in ("rates", "coding"):
                 row[name] = _station_rates(raw, coding_only=name == "coding")
             elif name == "modulation":
                 row[name] = _station_modulation(raw, row)

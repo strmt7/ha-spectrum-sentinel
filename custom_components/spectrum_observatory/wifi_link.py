@@ -15,7 +15,7 @@ LINK_STALE_S = 2 * LINK_REFRESH_S
 class CounterField(NamedTuple):
     attribute: str
     total: str
-    delta: str
+    delta: str | None
     maximum: int
 
 
@@ -32,9 +32,33 @@ BEACONS = (
     CounterField("rx_beacon", "received", "received_delta", nl80211.MAX_SAFE_COUNTER),
     CounterField("beacon_loss_count", "loss_events", "loss_events_delta", 0xFFFFFFFF),
 )
-STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE, "beacons": BEACONS}
+TRAFFIC = (
+    CounterField("rx_bytes", "rx_bytes", "rx_delta_bytes", nl80211.MAX_SAFE_COUNTER),
+    CounterField("tx_bytes", "tx_bytes", "tx_delta_bytes", nl80211.MAX_SAFE_COUNTER),
+    # A busy link can wrap these more than once between two checks.
+    CounterField("rx_bytes32", "rx_bytes32", None, 0xFFFFFFFF),
+    CounterField("tx_bytes32", "tx_bytes32", None, 0xFFFFFFFF),
+)
+PACKETS = (
+    CounterField("rx_packets", "rx_packets", "rx_delta_packets", 0xFFFFFFFF),
+    CounterField("tx_packets", "tx_packets", "tx_delta_packets", 0xFFFFFFFF),
+)
+STATION_GROUPS = {
+    "airtime": AIRTIME,
+    "receive": RECEIVE,
+    "beacons": BEACONS,
+    "traffic": TRAFFIC,
+    "packets": PACKETS,
+}
 # Decode modulation after rates and coding so the relay can verify each format.
-STATION_EXTENSIONS = (*STATION_GROUPS, "rates", "coding", "modulation", "link_revision")
+STATION_EXTENSIONS = (
+    *STATION_GROUPS,
+    "rates",
+    "coding",
+    "modulation",
+    "link_revision",
+    "expected_kbps",
+)
 
 
 def _changes(current, previous, elapsed, fields):
@@ -84,9 +108,12 @@ def _counter_group(current, previous, elapsed, fields: tuple[CounterField, ...])
     }
     if not totals:
         return None
-    changes, reason = _changes(
-        current, previous, elapsed, tuple(field.attribute for field in fields)
+    comparable = tuple(
+        field.attribute for field in fields if field.delta and field.total in totals
     )
+    if not comparable:
+        return {**totals, "interval_reason": "totals_only"}
+    changes, reason = _changes(current, previous, elapsed, comparable)
     if reason:
         return {**totals, "interval_reason": reason}
     return {
@@ -94,7 +121,7 @@ def _counter_group(current, previous, elapsed, fields: tuple[CounterField, ...])
         **{
             field.delta: changes[field.attribute]
             for field in fields
-            if field.attribute in changes
+            if field.delta and field.attribute in changes
         },
         "window_s": elapsed,
     }
@@ -106,6 +133,7 @@ def _station_details(link: nl80211.StationLink) -> dict:
         return {}
     fields = {
         "inactive_ms": link.inactive_ms,
+        "expected_kbps": link.expected_kbps,
         "beacon_avg_dbm": link.beacon_avg_dbm,
         "ack_dbm": link.ack_dbm,
         "ack_avg_dbm": link.ack_avg_dbm,

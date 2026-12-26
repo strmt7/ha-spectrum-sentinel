@@ -843,6 +843,18 @@ Relay tests cover contradictory windows and expiry. A replay against
 at `no_metrics` on that older receiver. The isolated Core fixture checks
 local and relayed snapshots. Hosted Chrome checks the 320 px layout.
 
+**[Wi-Fi traffic and throughput](local-wifi-links.md#traffic-and-estimated-throughput).**
+Read the optional station counters and estimate from the existing managed
+link check. Keep packets separate from retry and received frame counts.
+Check the [kernel’s dual byte encoding](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8498-L8512)
+before comparing totals. Use [decimal units](https://physics.nist.gov/cuu/Units/binary.html)
+on Overview and exact numbers in [tables with labeled rows](https://design-system.service.gov.uk/components/table/).
+Verify current and legacy counters, resets, missing estimates, expiry,
+Core snapshots and keyboard access at 320 px. The [driver-to-relay matrix](../tests/test_wifi_station.py)
+covers 882 synthetic combinations. Four synthetic replays
+against `0b0feb9` retained link revisions and any existing retry counts.
+The previous reader kept extension-only rows at `no_metrics`.
+
 **[Wi-Fi link rates](local-wifi-links.md#wi-fi-link-rates).** Use the
 existing station reply, as in [iw](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
 [Realtek](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/realtek/rtw89/mac80211.c#L1106-L1107)

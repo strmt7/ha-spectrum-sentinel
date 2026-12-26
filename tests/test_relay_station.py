@@ -236,6 +236,65 @@ class StationAdmission(unittest.TestCase):
         self.assertEqual(row["airtime"]["tx_delta_us"], 5)
         self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_traffic_and_estimates_round_trip_without_changing_legacy_rows(self):
+        empty = {"id": "radio-2", "state": "no_metrics"}
+        for extra in (
+            wifi_link._station_details(StationLink(2, "reported", expected_kbps=54788)),
+            {"traffic": {"rx_bytes32": 0, "interval_reason": "totals_only"}},
+            {
+                "traffic": {
+                    "rx_bytes": 2**53 - 1,
+                    "rx_delta_bytes": 10,
+                    "tx_bytes32": 1500,
+                    "window_s": 20,
+                },
+                "packets": {"tx_packets": 9, "tx_delta_packets": 0, "window_s": 20},
+                "expected_kbps": 1,
+            },
+        ):
+            with self.subTest(extra=extra):
+                feed = RemoteWifiFeed()
+                row = {**empty, "state": "reported", **extra}
+                projected = wifi_cache._station_frame(
+                    {"state": "checked", "links": [row]}
+                )
+                self.assertEqual(projected["station"]["links"], [empty])
+                feed.accept({**FRAME, **projected}, 100)
+                self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
+                self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
+    def test_bad_traffic_extensions_cannot_consume_a_relay_timestamp(self):
+        feed = RemoteWifiFeed()
+        short = {"rx_bytes32": 7, "interval_reason": "totals_only"}
+        for name, value in (
+            *(("expected_kbps", v) for v in (0, -1, None, 1.5, True, "12", 2**32)),
+            ("traffic", {**short, "rx_bytes": 7}),
+            ("traffic", {**short, "rx_bytes32": 2**32}),
+            ("traffic", {**short, "window_s": 20}),
+            ("traffic", {**short, "rx_delta_bytes": 2}),
+            ("traffic", {"rx_bytes32": 7, "interval_reason": "baseline"}),
+            ("traffic", {"rx_bytes": 7, "interval_reason": "totals_only"}),
+            ("traffic", {"rx_bytes": 2**53, "interval_reason": "baseline"}),
+            ("traffic", {"tx_bytes": 7, "tx_delta_bytes": 8, "window_s": 20}),
+            ("packets", {"rx_packets": 2**32, "interval_reason": "baseline"}),
+            ("packets", {"rx_packets": False, "interval_reason": "baseline"}),
+        ):
+            with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                feed.accept({**report(ROW), "station_" + name: {"radio-2": value}}, 100)
+        frame = {
+            **report(ROW),
+            "station_packets": {
+                "radio-2": {"tx_packets": 2, "tx_delta_packets": 1, "window_s": 21}
+            },
+            "station_traffic": {
+                "radio-2": {"rx_bytes": 120, "rx_delta_bytes": 33, "window_s": 20}
+            },
+        }
+        with self.assertRaises(ValueError):
+            feed.accept(frame, 100)
+        frame["station_packets"]["radio-2"]["window_s"] = 20
+        feed.accept(frame, 100)
+
     def test_rate_only_report_round_trip_and_expiration(self):
         link = StationLink(
             2,

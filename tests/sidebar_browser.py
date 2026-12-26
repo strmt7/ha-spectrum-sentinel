@@ -3505,6 +3505,57 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         raise AssertionError("Wi-Fi rate shortcut clipped the radio details")
     save_capture(output / "wifi-rates-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: Wi-Fi link rates and stream counts opened by keyboard on a phone")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-traffic', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        const panel = get('link-preview');
+        const action = get('go-sources');
+        action.focus({preventScroll:true});
+        panel.scrollIntoView({block:'center',behavior:'instant'});
+        const fields = [...panel.querySelectorAll('dd')].map(node => node.textContent);
+        done(root.activeElement === action && innerWidth === 320 &&
+          fields.join('|') === '52.123 Mbit/s|1.25 MB|0 B|1,200|1' &&
+          panel.textContent.includes('Estimated throughput') && panel.textContent.includes('Over 20 s') &&
+          panel.getBoundingClientRect().top >= 25 && panel.getBoundingClientRect().bottom <= innerHeight &&
+          [panel,...panel.querySelectorAll('dt,dd')].every(node => node.clientWidth > 0 &&
+            node.scrollWidth <= node.clientWidth + 1));
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Traffic summary lost units, zeroes or the estimate")
+    save_capture(
+        output / "wifi-traffic-overview-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not check_link("""
+      const bytes = table.querySelector('.link-receive-wide');
+      const packets = table.querySelector('.link-receive');
+      if (!bytes || !packets) return false;
+      bytes.scrollIntoView({block:'center',behavior:'instant'});
+      return root.activeElement === table && innerWidth === 320 &&
+        table.querySelector('.link-rates dd')?.textContent === '52.123 Mbit/s' &&
+        bytes.textContent.includes('Total 1,099,511,627,776') && bytes.textContent.includes('Last 20 s · 0') &&
+        packets.caption?.textContent === 'Packets' && packets.rows[1].cells[1].textContent === '1,200' &&
+        packets.rows[2].cells[0].scope === 'row' &&
+        [table,bytes,packets,...bytes.querySelectorAll('dd'),...packets.querySelectorAll('th,td')]
+          .every(node => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1);
+    """):
+        raise AssertionError(
+            "Traffic details lost the original counters or clipped a phone table"
+        )
+    save_capture(
+        output / "wifi-traffic-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: Wi-Fi traffic showed exact totals and separate throughput estimates at 320 px"
+    )
     for fixture, expected in (
         ("format", "HT · MCS 32|40 MHz|HE · MCS 0|2 streams · 80 MHz"),
         (

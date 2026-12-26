@@ -11019,6 +11019,77 @@ test('relay station identity, time, shortcut and expiry stay separate from the l
   assert.equal(root.activeElement, get('wifi-title'));
 });
 
+test('Wi-Fi traffic and packet changes share one interval without treating an estimate as measured speed', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',expected_kbps:52123,
+    traffic:{rx_bytes:2**40,rx_delta_bytes:1250000,tx_bytes:4000,tx_delta_bytes:0,window_s:20},
+    packets:{rx_packets:1350,rx_delta_packets:1200,tx_packets:3,tx_delta_packets:1,window_s:20}};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests,setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const preview = get('link-preview');
+  assert.match(preview.textContent,/Estimated throughput 52\.123 Mbit\/s.*Over 20 s.*Data received 1\.25 MB.*Data sent 0 B.*Packets received 1,200.*Packets sent 1/);
+  assert.doesNotMatch(preview.textContent,/Driver totals|dBm|Idle time|Transmit rate/);
+  assert.equal(get('measure-power').textContent,'No report');
+  assert.equal(get('measure-signal').textContent,'No report');
+  assert.equal(requests.length,1);
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-link-table'));
+  const detail = get('wifi-link-rows');
+  assert.match(detail.textContent,/Estimated throughput 52\.123 Mbit\/s.*Bytes.*Received Last 20 s · 1,250,000Total 1,099,511,627,776/);
+  assert.match(detail.textContent,/PacketsReadingLast 20 sTotalReceived1,2001,350Sent13/);
+  assert.match(get('wifi-link-help').textContent,/Wi-Fi headers.*speed test.*management messages/);
+  local.traffic = {tx_bytes32:4294967295,interval_reason:'totals_only'};
+  delete local.packets;
+  delete local.expected_kbps;
+  await timers.advance(1);
+  assert.match(preview.textContent,/Driver totals.*Data sent 4\.29 GB/);
+  assert.match(detail.textContent,/Sent Total 4,294,967,295/);
+  assert.match(get('wifi-link-help').textContent,/32-bit counter can wrap/);
+  assert.doesNotMatch(detail.textContent,/Mbit|Packets|Last 20/);
+  setViewer({id:'guest',is_admin:false});
+  await tick();
+  assert.equal(detail.childElementCount,0);
+  assert.equal(preview.textContent,'');
+});
+
+test('Wi-Fi throughput estimates stand alone and malformed traffic never creates a comparison', async t => {
+  const timers = controlTimers(t);
+  const link = {id:'radio-3',state:'reported',expected_kbps:1};
+  const source = {id:'studio',state:'no_interface',interfaces:[],measured_at:empty.at-5,
+    station:{state:'checked',links:[link]}};
+  const data = {...empty,wifi_sources:[source]};
+  const {root} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const preview = get('link-preview');
+  assert.match(preview.textContent,/Relay studio.*To your access pointEstimated throughput 1 kbit\/s/);
+  assert.match(get('signal-detail').textContent,/sending data to your Wi-Fi access point/);
+  assert.doesNotMatch(preview.textContent,/Driver totals|Idle time/);
+  const rows = get('wifi-link-rows');
+  link.rates = {tx:{rate_100kbps:541}};
+  for (const [expected, traffic] of [
+    [0, {rx_bytes:2**53,interval_reason:'baseline'}],
+    [true, {rx_bytes:7,rx_bytes32:7,interval_reason:'baseline'}],
+    [2**32, {tx_bytes32:0,interval_reason:'baseline'}],
+    [1.25, {rx_bytes32:7,rx_delta_bytes:6,window_s:20}],
+    ['55', {tx_bytes:4,tx_delta_bytes:7,window_s:20}],
+  ]) {
+    Object.assign(link,{expected_kbps:expected,traffic});
+    await timers.advance(1);
+    assert.match(rows.textContent,/Transmit rate 54\.1 Mbit\/s/);
+    assert.doesNotMatch(rows.textContent,/Estimated throughput|Bytes|Last 20/);
+  }
+  link.traffic = {rx_bytes:8,rx_delta_bytes:0,window_s:20};
+  link.packets = {tx_packets:2,tx_delta_packets:1,window_s:21};
+  await timers.advance(1);
+  assert.doesNotMatch(rows.textContent,/Packets|Bytes/);
+  source.station.state = 'stale';
+  await timers.advance(1);
+  assert.equal(rows.childElementCount,0);
+});
+
 test('Wi-Fi link rates stand alone without signal, power, traffic counts or a speed test', async t => {
   const timers = controlTimers(t);
   const local = {id:'radio-2',state:'reported',rates:{

@@ -2547,6 +2547,11 @@ async def run(config_dir):
                                     ack_dbm=-68,
                                     ack_avg_dbm=-69,
                                     rx_mpdus=400,
+                                    expected_kbps=62500,
+                                    rx_bytes=2**40,
+                                    tx_bytes32=500,
+                                    rx_packets=4,
+                                    tx_packets=0,
                                     rx_rate=kernel.StationRate(None, 40, "ht", 32),
                                     tx_rate=kernel.StationRate(
                                         12010,
@@ -2586,6 +2591,17 @@ async def run(config_dir):
                         {
                             "id": "radio-3",
                             "link_revision": revision,
+                            "expected_kbps": 62500,
+                            "traffic": {
+                                "rx_bytes": 2**40,
+                                "tx_bytes32": 500,
+                                "interval_reason": "baseline",
+                            },
+                            "packets": {
+                                "rx_packets": 4,
+                                "tx_packets": 0,
+                                "interval_reason": "baseline",
+                            },
                             "state": "reported",
                             "signal_dbm": -63,
                             "signal_avg_dbm": -66,
@@ -4067,6 +4083,21 @@ async def run(config_dir):
                         "source": "remote-wifi",
                         "station_interface_total": 7,
                         "station_link_revision": {"radio-3": 1234},
+                        "station_expected_kbps": {"radio-3": 52123},
+                        "station_traffic": {
+                            "radio-3": {
+                                "tx_bytes": 4000,
+                                "tx_delta_bytes": 123,
+                                "window_s": 20,
+                            }
+                        },
+                        "station_packets": {
+                            "radio-3": {
+                                "rx_packets": 20,
+                                "rx_delta_packets": 0,
+                                "window_s": 20,
+                            }
+                        },
                         "station_modulation": {
                             "radio-3": {"tx": {"guard_ns": 1600, "ru_tones": [106]}}
                         },
@@ -4206,6 +4237,9 @@ async def run(config_dir):
                             {
                                 **remote["station"]["links"][0],
                                 "link_revision": 1234,
+                                "expected_kbps": 52123,
+                                "traffic": remote["station_traffic"]["radio-3"],
+                                "packets": remote["station_packets"]["radio-3"],
                                 "airtime": remote["station_airtime"]["radio-3"],
                                 "receive": remote["station_receive"]["radio-3"],
                                 "beacons": remote["station_beacons"]["radio-3"],
@@ -4220,6 +4254,17 @@ async def run(config_dir):
                     assert "station_airtime" not in remote_snapshot
                     assert "station_receive" not in remote_snapshot
                     assert "station_beacons" not in remote_snapshot
+                    assert (
+                        not {
+                            "station_traffic",
+                            "station_packets",
+                            "station_expected_kbps",
+                        }
+                        & remote_snapshot.keys()
+                    )
+                    print(
+                        "PASS: Wi-Fi traffic and throughput estimates stayed on their own links"
+                    )
                     assert "station_link_revision" not in remote_snapshot
                     print(
                         "PASS: Local and relay link revisions reached the admin snapshot"
