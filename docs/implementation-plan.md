@@ -1855,7 +1855,10 @@ and both comparison menus follow the list. Never change which scanner
 Home Assistant uses. The [panel tests](../tests/panel.test.mjs) cover
 16 scanners, partial details, open rows, held pairs and access loss.
 The [phone exercise](../tests/sidebar_browser.py) uses Space, Tab, Enter
-and Escape at 320 CSS pixels. In UX-1 ask which scanner had room at the
+and Escape at 320 CSS pixels. [Wrap whole readings](https://www.w3.org/WAI/WCAG22/Techniques/css/C31.html)
+when the line is too short. The phone check verifies that all eight
+activity and capacity labels in the fixture stay intact, including
+the last digit of the slot count. In UX-1 ask which scanner had room at the
 last check and which one didn’t supply a count.
 
 A complete scanner list remains reviewable if the cache check stops early

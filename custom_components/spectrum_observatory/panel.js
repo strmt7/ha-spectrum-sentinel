@@ -364,13 +364,11 @@
     const status = pathState.get(row.state);
     const slots = values.slots ? 'Free slots ' + values.slots
       : values.connectable === false ? 'Advertisements only' : values.connectable ? 'No slot count' : '';
-    const line = element('span', values.activity || '');
-    if (slots) {
-      if (values.activity) line.append(' · ');
-      line.append(values.slots && row.free_slots > 0 ? element('strong', slots) : slots);
-    }
-    const showStatus = !line.textContent || row.state === 'partial';
-    if (showStatus) line.prepend(status + (line.textContent ? ' · ' : ''));
+    const line = element('span', '');
+    const showStatus = (!values.activity && !slots) || row.state === 'partial';
+    if (showStatus) line.append(element('span', status));
+    if (values.activity) line.append(element('span', values.activity));
+    if (slots) line.append(element(values.slots && row.free_slots > 0 ? 'strong' : 'span', slots));
     summary.append(title, line);
     card.append(summary);
     if (!showStatus) card.append(element('p', status));
@@ -1480,8 +1478,11 @@
       }
       #scanner-review-rows details[open] summary::after { transform: rotate(225deg); }
       #scanner-review-rows summary:hover { background: var(--wash); }
-      #scanner-review-rows summary > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-weight: 650; }
-      #scanner-review-rows summary span span, #scanner-review-rows summary > span + span {
+      #scanner-review-rows summary > span {
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px;
+      }
+      #scanner-review-rows summary > span:first-child { font-weight: 650; }
+      #scanner-review-rows summary > span:first-child > span, #scanner-review-rows summary > span + span {
         font-size: .85rem; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums;
       }
       #scanner-review-rows summary strong { color: var(--wave); font-weight: 600; }

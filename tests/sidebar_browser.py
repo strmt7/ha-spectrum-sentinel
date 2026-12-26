@@ -6081,19 +6081,26 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     if not check_link("""
       const list = get('scanner-review-rows');
       const labels = [...list.querySelectorAll('summary')];
+      const facts = [...list.querySelectorAll('summary > span + span > *')];
+      const singleLine = el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length === 1;
+      };
       get('coverage-title').scrollIntoView({block:'start',behavior:'instant'});
       return innerWidth === 320 && get('scanner-free-first').checked &&
         labels.length === 4 && root.activeElement === labels[0] &&
         labels[0].textContent.includes('BLE scanner 3') && labels[0].textContent.includes('Free slots 2 of 3') &&
         labels[1].textContent.includes('Free slots 0 of 3') && labels[2].textContent.includes('No slot count') &&
         labels[3].textContent.includes('Advertisements only') &&
+        facts.length === 8 && facts.every(singleLine) &&
         labels.every((el,i) => !el.parentElement.open && el.getBoundingClientRect().height >= 44 &&
           (!i || el.getBoundingClientRect().top >= labels[i-1].getBoundingClientRect().bottom)) &&
         list.getBoundingClientRect().bottom <= innerHeight &&
         [document.documentElement,list,get('scanner-order'),...labels].every(el => el.scrollWidth <= el.clientWidth + 1);
     """):
         raise AssertionError(
-            "Scanner order clipped or lost the first available scanner"
+            "Scanner order clipped, split a reading or lost the first available scanner"
         )
     save_capture(
         output / "scanner-order-phone.png", screenshot(root, session, 320, 1080)
