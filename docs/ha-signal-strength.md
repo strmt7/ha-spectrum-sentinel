@@ -93,8 +93,8 @@ the skip would be larger.
 
 The observer uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
 It accepts up to 32 addition events per tick interval. On the next event
-loop turn it reads the latest state once per pending entity, in arrival
-order. This lets a sensor return as unavailable and then supply a reading
+loop turn it reads each pending entity at most once, in arrival order,
+while a slot is available. A sensor can return as unavailable and then supply a reading
 in the same Home Assistant callback. The queue holds only local IDs.
 Duplicates consume budget. Removal drops the pending ID and stopping the
 observer cancels the queued work. Pending IDs count against the next

@@ -1979,6 +1979,17 @@ def check_sensor_report(post, width, capture=None):
               headers.length !== 4 || adjacent.length !== 3 || adjacent[2].nextElementSibling !== row ||
               ![...adjacent, row].every(item => headers.every((header, i) =>
                 header.getClientRects().length && header.id && item.cells[i]?.headers === header.id))) return false;
+          const line = document.createRange();
+          const fitsLine = (node, text) => {
+            if (!node?.textContent.includes(text)) return false;
+            line.selectNodeContents(node);
+            return line.getClientRects().length === 1;
+          };
+          if (root.host.getBoundingClientRect().bottom < innerHeight - 1 ||
+              getComputedStyle(root.host).backgroundColor !== 'rgb(12, 16, 22)' ||
+              ![...adjacent, row].every((item, i) =>
+                fitsLine(item.cells[0].firstChild, 'HA signal ' + (i + 1)) &&
+                fitsLine(item.querySelector('.signal-prior-age'), (i + 1) * 7 + 20 + ' s ago'))) return false;
           // Measure three consecutive summaries together, leaving the selected report room for details.
           const span = adjacent[2].getBoundingClientRect().bottom - adjacent[0].getBoundingClientRect().top;
           if (span > Math.min(table.clientHeight, innerHeight * .6) + 1 ||

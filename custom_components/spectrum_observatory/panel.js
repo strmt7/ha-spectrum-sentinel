@@ -1159,7 +1159,7 @@
       @media (forced-colors: active) {
         .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
       }
-      .signal-prior-value { display: inline-block; max-width: 100%; }
+      .signal-prior-value, .signal-prior-age { display: inline-block; max-width: 100%; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -2214,22 +2214,31 @@
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
         /* Shared sensor metadata stays in the accessible table. Mixed rows keep every visible label. */
         #paths-table[data-signals-only] #coverage-rows tr {
-          display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
-          grid-template-rows: auto 1fr; column-gap: .35rem; padding: .65rem .3rem;
+          position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+          gap: .15rem .35rem; padding: .6rem .3rem;
         }
         #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
         #paths-table[data-signals-only] #coverage-rows td::before { content: none; }
-        #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared) {
-          position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+        #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
+            tr:not([aria-current]) .signal-received) {
+          position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden;
+          clip-path: inset(50%); white-space: nowrap;
         }
-        #paths-table[data-signals-only] td[headers="path-evidence"] {
-          grid-column: 2; grid-row: 1 / 3; text-align: end;
+        #paths-table[data-signals-only] #coverage-rows td[headers="path-evidence"] {
+          grid-column: 1 / -1; grid-row: 2; display: grid; align-items: baseline;
+          grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .15rem .35rem;
+        }
+        #paths-table[data-signals-only] .signal-comparison { display: contents; text-align: end; }
+        #paths-table[data-signals-only] .signal-comparison > div {
+          grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between;
+          column-gap: .35rem; font-size: var(--caption);
         }
         #paths-table[data-signals-only] td[headers="path-time"] {
-          grid-column: 1; grid-row: 2; color: var(--muted); font-size: var(--note);
+          grid-column: 2; grid-row: 1; align-self: baseline; text-align: end;
+          color: var(--muted); font-size: var(--note);
         }
         #paths-table[data-signals-only] tr[aria-current] td[headers="path-time"] {
-          grid-column: 1 / -1; grid-row: 3; margin-top: .35rem;
+          grid-column: 1 / -1; grid-row: 3; text-align: start; margin-top: .35rem;
         }
         #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) { margin-inline-start: 0; }
         #paths-table[data-signals-only] .sensor-back { font-size: var(--body); }
@@ -8120,7 +8129,8 @@
 
     #coverageLinks(model, online) {
       const entries = Object.entries(model.measurements);
-      const missing = entries.filter(([, source]) => !source).map(([key]) => measurementNames[key]);
+      const missing = entries.filter(([, source]) => !source)
+        .map(([key]) => key === 'noise' && !model.measurements.busy ? 'noise' : measurementNames[key]);
       const compact = online && missing.length >= 2 && missing.length < entries.length;
       for (const [key, source] of entries) {
         const id = 'measure-' + key;
@@ -10835,13 +10845,19 @@
         if (validSignal) {
           const comparison = sensorComparison(this.#fmt, row, now);
           if (comparison) {
-            const previous = element('div', comparison.label);
+            const previous = element('div', '');
             previous.className = 'signal-comparison';
-            const report = element('div', 'Previous report ');
+            const report = element('div', '');
+            const title = element('span', 'Previous');
+            title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
+            const detail = element('span', '');
             const value = element('span', comparison.value);
             value.className = 'signal-prior-value';
-            report.append(value, ' · ' + comparison.age);
-            previous.append(report);
+            const elapsed = element('span', comparison.age);
+            elapsed.className = 'signal-prior-age';
+            detail.append(value, ' · ', elapsed);
+            report.append(title, ' ', detail);
+            previous.append(element('span', comparison.label), report);
             evidence.append(previous);
           }
         }
@@ -10871,7 +10887,7 @@
         const time = element('td', when);
         if (validSignal && when.startsWith(basis + ' ')) {
           const prefix = element('span', basis + ' ');
-          prefix.className = 'signal-shared';
+          prefix.className = 'signal-received';
           time.replaceChildren(prefix, when.slice(basis.length + 1));
         }
         tr.append(source, evidence, status, time);

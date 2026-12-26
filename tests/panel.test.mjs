@@ -3490,10 +3490,17 @@ test('Overview compact measurements summarize only missing readings and preserve
   assert.deepEqual(visible(), ['0%', '-94 dBm', 'View signal', 'View spectrum']);
   assert.ok(note.hidden);
 
+  data.wifi_sources = [];
+  data.power_sources = [];
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['View signal']);
+  assert.ok(!note.hidden);
+  assert.match(note.textContent, /Wi-Fi busy time, noise,? or live RF power/i);
+
   Object.assign(data, empty, { receiver_paths: pathView() });
   await timers.advance(1);
   assert.ok(list.hidden && !note.hidden);
-  assert.match(note.textContent, /No current readings/);
+  assert.match(note.textContent, /No current readings for Wi-Fi busy time, noise, signal strength,? or live RF power/i);
   setViewer(adminViewer, false);
   await tick();
   assert.ok(!list.hidden && note.hidden);

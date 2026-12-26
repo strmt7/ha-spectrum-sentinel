@@ -1368,7 +1368,10 @@ after removal, and the reading position after scrolling past a focused
 row. When all visible reports are current sensors, a narrow table groups
 the repeated labels and keeps the [header associations](https://www.w3.org/WAI/tutorials/tables/one-header/)
 for each cell. The 320-pixel exercise fits three adjacent summaries at
-125% text and checks scrolling at a shorter height. Ask a first-time user
+125% text and checks scrolling at a shorter height. It checks aliases and
+report ages for split lines and verifies the dark panel reaches the
+bottom of a light host. Each [grid row](https://www.w3.org/TR/css-grid-1/#abspos)
+contains its own visually hidden labels. Ask a first-time user
 which reports the tick compares and whether a new report proves a new
 physical sample. The participant session remains open.
 
