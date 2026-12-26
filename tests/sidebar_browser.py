@@ -138,6 +138,13 @@ function verify() {
     const graph = root.querySelector(mode === 'empty' ? '#wifi-band-viz meter' : '#wifi-channel-viz meter');
     if (!visible(graph) || graph.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong Wi-Fi chart');
     if (mode === 'empty') {
+      for (const row of root.querySelectorAll('#wifi-band-bars li')) {
+        const label = document.createRange();
+        label.selectNodeContents(row.firstElementChild);
+        const bar = row.querySelector('meter').getBoundingClientRect();
+        if (label.getClientRects().length !== 1 || bar.top < label.getBoundingClientRect().bottom ||
+            bar.width < row.clientWidth - 1) return fail('Split adapter label or short frequency bar');
+      }
       const reason = root.querySelector('#wifi-survey');
       if (!visible(reason) || !reason.textContent.includes('can’t report busy time or noise through a channel survey') ||
           reason.scrollWidth > reason.clientWidth + 1) return fail('Missing or clipped survey outcome');

@@ -1340,10 +1340,11 @@
         font-size: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere;
       }
       @container (max-width: 32rem) {
-        #overview-wifi-plot[data-kind="inventory"] li {
+        :is(#wifi-band-bars, #overview-wifi-plot[data-kind="inventory"]) li {
           grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding-block: 4px 10px;
         }
-        #overview-wifi-plot[data-kind="inventory"] .band-scale { grid-row: 2; grid-column: 1 / -1; }
+        #wifi-band-bars li { gap: 4px 8px; text-wrap: balance; }
+        .band-scale { grid-row: 2; grid-column: 1 / -1; }
       }
       .band-scale meter::-webkit-meter-optimum-value { background: var(--positive); border-radius: 2px; }
       .band-scale meter::-moz-meter-bar { background: var(--positive); border-radius: 2px; }
@@ -1755,11 +1756,11 @@
         #sensor-readings .bar-detail { font-weight: 650; }
         #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
         #wifi-channel-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
-        :is(#wifi-band-bars, #overview-wifi-plot:not([data-kind="airtime"], [data-kind="inventory"]) .bar-list) li {
+        #overview-wifi-plot:not([data-kind="airtime"], [data-kind="inventory"]) .bar-list li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
         #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-        .band-scale, :is(#wifi-channel-bars, #overview-wifi-plot, #wifi-busy-viz) meter {
+        :is(#wifi-channel-bars, #overview-wifi-plot, #wifi-busy-viz) meter {
           grid-column: 1 / -1; grid-row: 2;
         }
       }
