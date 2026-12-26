@@ -843,6 +843,17 @@ Relay tests cover contradictory windows and expiry. A replay against
 at `no_metrics` on that older receiver. The isolated Core fixture checks
 local and relayed snapshots. Hosted Chrome checks the 320 px layout.
 
+**Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
+provide optional drop, frame and FCS error counts. The existing query and
+connection checks cover all three. Parser and relay tests cover sparse
+fields, widths, resets, channel changes, inconsistent windows and expiry.
+The isolated Core test checks local and relayed admin snapshots. Hosted
+Chrome checks the 320 px view with [row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/)
+and [aligned numbers](https://design-system.service.gov.uk/components/table/).
+Large totals use full-width rows. No loss percentage is inferred.
+Four relay replays against `5ff0ef7` preserved retry and airtime readings
+when present. A receive-only link stayed at `no_metrics` on that receiver.
+
 **18 December 2026 adapter follow-up.** [Adapter airtime](observation-continuity.md#adapter-airtime)
 uses optional receive and transmit counters from the existing Linux survey.
 Both readers, receiver paths, relay and dashboard support either direction

@@ -1493,7 +1493,14 @@
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
       .link-counts { font-variant-numeric: tabular-nums; }
-      #wifi-link-rows .link-airtime:not(:first-child) {
+      .link-receive { table-layout: fixed; font-variant-numeric: tabular-nums; }
+      .link-receive caption { text-align: start; font-weight: 650; padding-bottom: .35rem; }
+      .link-receive :is(th,td) { position: static; padding: .3rem .1rem; text-align: end; overflow-wrap: anywhere; }
+      .link-receive th:first-child { width: 37%; text-align: start; }
+      .link-receive th { font-weight: 500; color: var(--muted); }
+      .link-receive tr:last-child th[scope="row"] { border-bottom: 0; }
+      .link-receive-wide dd { font-variant-numeric: tabular-nums; }
+      #wifi-link-rows :is(.link-airtime,.link-receive,.link-receive-wide):not(:first-child) {
         margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line);
       }
       .link-counts, .link-terms { margin: 0; }
@@ -1560,18 +1567,20 @@
       }
       @container (max-width: 40rem) {
         #paths-table, #radio-table, #wifi-link-table, #wifi-table { max-height: 60vh; }
-        :is(#radio-table, #wifi-link-table) :is(table, tbody, tr, td) { display: block; }
-        :is(#radio-rows, #wifi-link-rows) tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+        :is(#radio-table, #wifi-link-table) > table,
+        :is(#radio-rows, #wifi-link-rows), :is(#radio-rows, #wifi-link-rows) > tr,
+        :is(#radio-rows, #wifi-link-rows) > tr > td { display: block; }
+        :is(#radio-rows, #wifi-link-rows) > tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
         #wifi-link-rows .link-state::before { display: none; }
         #wifi-link-rows td.link-state { padding-top: 0; }
-        :is(#radio-rows, #wifi-link-rows) td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
-        :is(#radio-rows, #wifi-link-rows) td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
+        :is(#radio-rows, #wifi-link-rows) > tr > td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
+        :is(#radio-rows, #wifi-link-rows) > tr > td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
         #radio-rows td { display: grid; grid-template-columns: min(5.1rem, 36%) minmax(0, 1fr);
           column-gap: .5rem; padding-block: .25rem; font-variant-numeric: tabular-nums; }
         #radio-rows td::before { align-self: start; font-size: .82rem; }
         #radio-rows td:first-child { font-weight: 650; color: var(--wave); }
         #paths-table :is(table, tbody, tr, td) { display: block; }
-        #paths-table thead, #radio-table thead, #wifi-link-table thead {
+        #paths-table thead, #radio-table thead, #wifi-link-table > table > thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
@@ -3054,39 +3063,87 @@
     return transmitCounts(fmt, row.retry_delta, row.failed_delta);
   }
 
-  function linkAirtime(fmt, row, reasons) {
-    const data = row.airtime;
+  const receiveFields = [
+    ['Frames', 'frames', 'frames_delta', 0xffffffff],
+    ['FCS errors', 'fcs_errors', 'fcs_errors_delta', 0xffffffff],
+    ['Drops', 'drops', 'drops_delta', Number.MAX_SAFE_INTEGER],
+  ];
+  const airtimeFields = [
+    ['Received', 'rx_us', 'rx_delta_us', Number.MAX_SAFE_INTEGER],
+    ['Sent', 'tx_us', 'tx_delta_us', Number.MAX_SAFE_INTEGER],
+  ];
+
+  function linkCounters(row, data, fields, reasons) {
     if (row.state !== 'reported' || !data || typeof data !== 'object') return;
     const interrupted = ['gap', 'changed', 'unknown_identity'];
     if (row.window_s != null && (interrupted.includes(data.interval_reason) ||
         (data.window_s !== undefined && data.window_s !== row.window_s))) return;
     if (data.window_s !== undefined && interrupted.includes(row.interval_reason)) return;
+    const values = [];
+    for (const [label, key, deltaKey, maximum] of fields) {
+      const total = data[key], delta = data[deltaKey];
+      if (total === undefined && delta === undefined) continue;
+      if (!boundedInt(total, 0, maximum) || (delta !== undefined && !boundedInt(delta, 0, total))) return;
+      values.push({ label, key, total, delta });
+    }
+    if (!values.length) return;
+    const reason = reasons.get(data.interval_reason);
+    const compared = values.some(value => value.delta !== undefined);
+    if (compared) {
+      if (data.interval_reason !== undefined || !Number.isFinite(data.window_s) ||
+          data.window_s <= 0 || data.window_s >= 40) return;
+    } else if (data.window_s !== undefined || !reason) return;
+    return { values, reason, compared, window: data.window_s };
+  }
+
+  function linkAirtime(fmt, counters) {
     const time = us => us >= 2 ** 52 ? fmt.num(us) + ' μs'
       : us >= 1000000 ? fmt.fine(us / 1000000) + ' s'
       : us >= 1000 ? fmt.fine(us / 1000) + ' ms' : fmt.num(us) + ' μs';
-    const totals = [], changes = [];
-    for (const [label, total, delta] of [
-      ['Received', data.rx_us, data.rx_delta_us], ['Sent', data.tx_us, data.tx_delta_us],
-    ]) {
-      if (total === undefined && delta === undefined) continue;
-      if (!boundedInt(total, 0, Number.MAX_SAFE_INTEGER)) return;
-      totals.push(label + ' ' + time(total));
-      if (delta !== undefined) {
-        if (!boundedInt(delta, 0, total)) return;
-        changes.push(label + ' ' + time(delta));
-      }
-    }
-    if (!totals.length) return;
-    const reason = reasons.get(data.interval_reason);
     const { list, field } = measurementList('link-counts link-airtime');
-    if (changes.length) {
-      if (data.interval_reason !== undefined || !Number.isFinite(data.window_s) ||
-          data.window_s <= 0 || data.window_s >= 40) return;
-      const span = fmt.duration(data.window_s);
-      field((span === fmt.duration(40) ? 'Airtime under ' : 'Airtime over ') + span, changes.join(' · '));
-    } else if (data.window_s !== undefined || !reason) return;
-    field('Total airtime', totals.join(' · '));
-    return { list, reason, compared: changes.length > 0, unchanged: data.rx_delta_us === 0 || data.tx_delta_us === 0 };
+    if (counters.compared) {
+      const span = fmt.duration(counters.window);
+      const changes = counters.values.filter(item => item.delta !== undefined);
+      field((span === fmt.duration(40) ? 'Airtime under ' : 'Airtime over ') + span,
+        changes.map(item => item.label + ' ' + time(item.delta)).join(' · '));
+    }
+    field('Total airtime', counters.values.map(item => item.label + ' ' + time(item.total)).join(' · '));
+    return list;
+  }
+
+  function receiveTable(fmt, counters) {
+    const span = counters.compared ? fmt.duration(counters.window) : '';
+    const period = (span === fmt.duration(40) ? 'Under ' : 'Last ') + span;
+    // Large driver totals need the full cell width on a phone.
+    if (counters.values.some(item => fmt.num(item.total).length > 6)) {
+      const { list, field } = measurementList('link-counts link-receive-wide');
+      for (const { label, total, delta } of counters.values) {
+        const value = element('span', 'Total ' + fmt.num(total));
+        if (delta !== undefined) value.prepend(period + ' · ' + fmt.num(delta), element('br', ''));
+        field(label, value);
+      }
+      return list;
+    }
+    const table = element('table', '');
+    table.className = 'link-receive';
+    table.createCaption().textContent = 'Receive counts';
+    const header = table.createTHead().insertRow();
+    const titles = counters.compared ? ['Reading', period] : ['Reading'];
+    for (const title of [...titles, 'Total']) {
+      header.append(Object.assign(element('th', title), { scope: 'col' }));
+    }
+    const body = table.createTBody();
+    for (const { label, total, delta } of counters.values) {
+      const line = body.insertRow();
+      line.append(Object.assign(element('th', label), { scope: 'row' }));
+      if (counters.compared) {
+        const cell = line.insertCell();
+        cell.textContent = fmt.num(delta);
+        if (delta === undefined) cell.setAttribute('aria-label', 'No comparison');
+      }
+      line.insertCell().textContent = fmt.num(total);
+    }
+    return table;
   }
 
   function wifiAirtime(survey, backend) {
@@ -6872,7 +6929,7 @@
         .filter(row => row && typeof row === 'object')
         .map(row => ({ ...row, relay, at })));
       this.#text('wifi-link-title', relayed ? 'Wi-Fi links' : 'Local Wi-Fi links');
-      const headers = table.querySelectorAll('th');
+      const headers = table.querySelector('table').tHead.rows[0].cells;
       section.hidden = !reports.length;
       table.hidden = !rows.length;
       const messages = {
@@ -6911,11 +6968,13 @@
         ['changed', 'The connection or channel changed between checks.'],
         ['reset', 'A counter restarted or rolled over. Waiting for the next check.'],
       ]);
-      const durations = rows.map(row => linkAirtime(this.#fmt, row, intervalReasons));
+      const durations = rows.map(row => linkCounters(row, row.airtime, airtimeFields, intervalReasons));
+      const received = rows.map(row => linkCounters(row, row.receive, receiveFields, intervalReasons));
       const hasAirtime = durations.some(Boolean);
-      this.#text('link-counters', hasAirtime ? 'Link counters' : 'Transmit counts');
+      const extended = hasAirtime || received.some(Boolean);
+      this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
-        (hasAirtime ? 'Wi-Fi signal, transmit counts and airtime' : 'Wi-Fi association signal and transmit counters'));
+        (extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
       this.$('wifi-link-rows').replaceChildren(...rows.map((row, index) => {
         const tr = element('tr', '');
         const radio = element('td', row.id);
@@ -6951,7 +7010,8 @@
         }
         const totals = transmitCounts(this.#fmt, row.tx_retries, row.tx_failed);
         const airtime = durations[index];
-        const counters = element('td', totals || airtime ? '' : 'Not reported');
+        const receive = received[index];
+        const counters = element('td', totals || airtime || receive ? '' : 'Not reported');
         if (totals) {
           fields.add('counts');
           const change = transmitInterval(this.#fmt, row);
@@ -6963,16 +7023,19 @@
           }
           field('Driver totals', totals);
           counters.append(list);
-          const reason = intervalReasons.get(row.interval_reason);
-          if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
+        }
+        if (receive) {
+          receive.values.forEach(item => fields.add(item.key));
+          counters.append(receiveTable(this.#fmt, receive));
         }
         if (airtime) {
-          if (airtime.unchanged) fields.add('unchanged');
-          if (airtime.compared) fields.add('change');
-          counters.append(airtime.list);
-          if (airtime.reason && (!totals || row.interval_reason !== row.airtime.interval_reason)) {
-            counters.append(Object.assign(element('div', airtime.reason), { className: 'muted' }));
-          }
+          if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
+          counters.append(linkAirtime(this.#fmt, airtime));
+        }
+        if (receive?.compared || airtime?.compared) fields.add('change');
+        const reasons = new Set([totals && intervalReasons.get(row.interval_reason), receive?.reason, airtime?.reason]);
+        for (const reason of reasons) {
+          if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
         }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
@@ -6985,6 +7048,9 @@
       if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
       if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
       if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
+      if (fields.has('frames')) field('Frames', 'Wi-Fi frames received from your access point. One transfer can use many frames.');
+      if (fields.has('fcs_errors')) field('FCS errors', 'Frames that failed an integrity check. If the sender’s address was damaged, the adapter may have missed the error.');
+      if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');
       if (hasAirtime) field('Link airtime', 'Time spent receiving from or sending to your access point. Other devices can use the channel too.' +
         (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
       if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');

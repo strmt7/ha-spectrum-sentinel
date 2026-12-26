@@ -3,6 +3,7 @@
 import asyncio
 import sys
 from time import monotonic, time
+from typing import NamedTuple
 
 from . import nl80211, observation_clock
 
@@ -10,57 +11,86 @@ LINK_REFRESH_S = 20
 LINK_STALE_S = 2 * LINK_REFRESH_S
 
 
-def _deltas(
-    current: nl80211.StationLink,
-    previous: nl80211.StationLink | None,
-    elapsed,
-    fields: tuple[str, str] = ("tx_retries", "tx_failed"),
-):
+class CounterField(NamedTuple):
+    attribute: str
+    total: str
+    delta: str
+    maximum: int
+
+
+AIRTIME = (
+    CounterField("rx_duration_us", "rx_us", "rx_delta_us", nl80211.MAX_SAFE_COUNTER),
+    CounterField("tx_duration_us", "tx_us", "tx_delta_us", nl80211.MAX_SAFE_COUNTER),
+)
+RECEIVE = (
+    CounterField("rx_mpdus", "frames", "frames_delta", 0xFFFFFFFF),
+    CounterField("fcs_errors", "fcs_errors", "fcs_errors_delta", 0xFFFFFFFF),
+    CounterField("rx_dropped_misc", "drops", "drops_delta", nl80211.MAX_SAFE_COUNTER),
+)
+STATION_GROUPS = {"airtime": AIRTIME, "receive": RECEIVE}
+
+
+def _changes(current, previous, elapsed, fields):
+    """Compare one family. A counter reset invalidates that family only."""
     if current.state != "reported":
-        return None, None, None
+        return {}, None
     if all(getattr(current, key) is None for key in fields):
-        return None, None, "no_counters"
+        return {}, "no_counters"
     if current.association is None or current.cache_frequency_khz is None:
-        return None, None, "unknown_identity"
+        return {}, "unknown_identity"
     if previous is None:
-        return None, None, "baseline"
+        return {}, "baseline"
     if not 0 < elapsed < LINK_STALE_S:
-        return None, None, "gap"
+        return {}, "gap"
     if previous.association is None or previous.cache_frequency_khz is None:
-        return None, None, "baseline"
+        return {}, "baseline"
     if (
         current.association != previous.association
         or current.cache_frequency_khz != previous.cache_frequency_khz
     ):
-        return None, None, "changed"
-    pairs = [(getattr(previous, key), getattr(current, key)) for key in fields]
-    if any(old is not None and new is not None and new < old for old, new in pairs):
-        # The driver reset or wrapped at least one counter. Do not bridge it.
-        return None, None, "reset"
-    changes = [
-        new - old if old is not None and new is not None else None for old, new in pairs
-    ]
-    return (*changes, "baseline" if all(value is None for value in changes) else None)
+        return {}, "changed"
+    changes = {}
+    for key in fields:
+        old, new = getattr(previous, key), getattr(current, key)
+        if old is None or new is None:
+            continue
+        if new < old:
+            return {}, "reset"
+        changes[key] = new - old
+    return changes, None if changes else "baseline"
 
 
-def _airtime(current, previous, elapsed):
-    """The driver can restart duration counters independently of retries."""
+def _deltas(
+    current: nl80211.StationLink, previous: nl80211.StationLink | None, elapsed
+):
+    changes, reason = _changes(current, previous, elapsed, ("tx_retries", "tx_failed"))
+    return changes.get("tx_retries"), changes.get("tx_failed"), reason
+
+
+def _counter_group(current, previous, elapsed, fields: tuple[CounterField, ...]):
     if current.state != "reported":
         return None
-    values = {"rx_us": current.rx_duration_us, "tx_us": current.tx_duration_us}
-    totals = {key: value for key, value in values.items() if value is not None}
+    totals = {
+        field.total: value
+        for field in fields
+        if (value := getattr(current, field.attribute)) is not None
+    }
     if not totals:
         return None
-    rx, tx, reason = _deltas(
-        current, previous, elapsed, ("rx_duration_us", "tx_duration_us")
+    changes, reason = _changes(
+        current, previous, elapsed, tuple(field.attribute for field in fields)
     )
     if reason:
         return {**totals, "interval_reason": reason}
-    if rx is not None:
-        totals["rx_delta_us"] = rx
-    if tx is not None:
-        totals["tx_delta_us"] = tx
-    return {**totals, "window_s": elapsed}
+    return {
+        **totals,
+        **{
+            field.delta: changes[field.attribute]
+            for field in fields
+            if field.attribute in changes
+        },
+        "window_s": elapsed,
+    }
 
 
 def _station_details(link: nl80211.StationLink) -> dict:
@@ -186,7 +216,12 @@ class WifiLinks:
         for link in links:
             previous = self._previous.get(link.index)
             retry_delta, failed_delta, reason = _deltas(link, previous, elapsed)
-            airtime = _airtime(link, previous, elapsed)
+            groups = {
+                name: group
+                for name, fields in STATION_GROUPS.items()
+                if (group := _counter_group(link, previous, elapsed, fields))
+                is not None
+            }
             rows.append(
                 {
                     **({"interval_reason": reason} if reason else {}),
@@ -195,7 +230,7 @@ class WifiLinks:
                     "signal_dbm": link.signal_dbm,
                     "signal_avg_dbm": link.signal_avg_dbm,
                     **_station_details(link),
-                    **({"airtime": airtime} if airtime else {}),
+                    **groups,
                     "tx_retries": link.tx_retries,
                     "tx_failed": link.tx_failed,
                     "retry_delta": retry_delta,

@@ -3291,6 +3291,42 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: relay link airtime kept interval and cumulative times distinct on a phone"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-receive', true).shadowRoot;
+      requestAnimationFrame(() => {
+        root.querySelector('#measure-signal button').click();
+        requestAnimationFrame(() => {
+          const region = root.getElementById('wifi-link-table');
+          const table = region.querySelector('[data-link-signal] .link-receive');
+          if (!table) return done(false);
+          table.scrollIntoView({block:'center', behavior:'instant'});
+          const bounds = region.getBoundingClientRect();
+          const box = table.getBoundingClientRect();
+          const readings = [...table.rows].map(row => [...row.cells].map(cell => cell.textContent).join('|'));
+          done(root.activeElement === region && readings.join('/') ===
+            'Reading|Last 20 s|Total/Frames|52|820/FCS errors|0|2/Drops|—|1' &&
+            box.top >= Math.max(40, bounds.top) && box.bottom <= Math.min(innerHeight, bounds.bottom) &&
+            region.scrollWidth <= region.clientWidth + 1 &&
+            [...table.querySelectorAll('th,td')].every(cell => cell.offsetWidth > 15 && cell.scrollWidth <= cell.clientWidth + 1));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Wi-Fi receive counts lost an interval or clipped a phone table cell"
+        )
+    save_capture(
+        output / "wifi-receive-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: Wi-Fi receive counts kept zero and unavailable readings distinct on a phone"
+    )
     result = post("/execute/async", {"script": WIFI_CHAINS, "args": []})
     if result != "ok":
         raise AssertionError(result)

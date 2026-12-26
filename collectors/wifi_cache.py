@@ -14,7 +14,11 @@ from custom_components.spectrum_observatory.observations import (
     read_wifi_cache,
     run_iw,
 )
-from custom_components.spectrum_observatory.wifi_link import LINK_REFRESH_S, WifiLinks
+from custom_components.spectrum_observatory.wifi_link import (
+    LINK_REFRESH_S,
+    STATION_GROUPS,
+    WifiLinks,
+)
 
 from .upload import add_output_args, make_output
 
@@ -31,21 +35,19 @@ async def _wait_until(deadline):
 def _station_frame(report):
     """Keep the original station schema readable by older receivers."""
     rows = []
-    durations = {}
+    frame = {"station": {"state": report["state"], "links": rows}}
     for link in report["links"]:
         row = dict(link)
-        if airtime := row.pop("airtime", None):
-            durations[row["id"]] = airtime
-            if not any(
-                value is not None
-                for key, value in row.items()
-                if key not in ("id", "state", "interval_reason")
-            ):
-                row = {"id": row["id"], "state": "no_metrics"}
+        for name in STATION_GROUPS:
+            if name in row:
+                frame.setdefault("station_" + name, {})[row["id"]] = row.pop(name)
+        if row["state"] == "reported" and not any(
+            value is not None
+            for key, value in row.items()
+            if key not in ("id", "state", "interval_reason")
+        ):
+            row = {"id": row["id"], "state": "no_metrics"}
         rows.append(row)
-    frame = {"station": {"state": report["state"], "links": rows}}
-    if durations:
-        frame["station_airtime"] = durations
     if "interface_total" in report:
         frame["station_interface_total"] = report["interface_total"]
     return frame

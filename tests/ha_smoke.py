@@ -2546,6 +2546,9 @@ async def run(config_dir):
                                     beacon_avg_dbm=-72,
                                     ack_dbm=-68,
                                     ack_avg_dbm=-69,
+                                    rx_mpdus=400,
+                                    fcs_errors=0,
+                                    rx_dropped_misc=2**40,
                                     rx_duration_us=2**40,
                                     tx_duration_us=0,
                                 ),
@@ -2583,6 +2586,12 @@ async def run(config_dir):
                             "airtime": {
                                 "rx_us": 2**40,
                                 "tx_us": 0,
+                                "interval_reason": "baseline",
+                            },
+                            "receive": {
+                                "frames": 400,
+                                "fcs_errors": 0,
+                                "drops": 2**40,
                                 "interval_reason": "baseline",
                             },
                             "tx_retries": 41,
@@ -4024,6 +4033,15 @@ async def run(config_dir):
                         "kind": "wifi_cache",
                         "source": "remote-wifi",
                         "station_interface_total": 7,
+                        "station_receive": {
+                            "radio-3": {
+                                "frames": 410,
+                                "frames_delta": 25,
+                                "fcs_errors": 1,
+                                "fcs_errors_delta": 0,
+                                "window_s": 20,
+                            }
+                        },
                         "station_airtime": {
                             "radio-3": {
                                 "rx_us": 140000,
@@ -4142,12 +4160,17 @@ async def run(config_dir):
                             {
                                 **remote["station"]["links"][0],
                                 "airtime": remote["station_airtime"]["radio-3"],
+                                "receive": remote["station_receive"]["radio-3"],
                             },
                             *remote["station"]["links"][1:],
                         ],
                         "interface_total": 7,
                     }
                     assert "station_airtime" not in remote_snapshot
+                    assert "station_receive" not in remote_snapshot
+                    print(
+                        "PASS: independent Wi-Fi receive counters reached local and relay station rows"
+                    )
                     print(
                         "PASS: station airtime stayed with its local or relayed Wi-Fi link"
                     )

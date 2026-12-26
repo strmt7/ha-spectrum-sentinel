@@ -154,6 +154,57 @@ class StationAdmission(unittest.TestCase):
             feed.summary(100)[0]["station"]["links"][0]["airtime"], station["airtime"]
         )
 
+    def test_receive_extension_requires_matching_alias_counters_and_check_window(self):
+        feed = RemoteWifiFeed()
+        receive = {
+            "frames": 200,
+            "frames_delta": 50,
+            "fcs_errors": 0,
+            "fcs_errors_delta": 0,
+            "drops": 2**40,
+            "drops_delta": 3,
+            "window_s": 20,
+        }
+        station = {"id": "radio-2", "state": "no_metrics"}
+        frame = {
+            **report(station),
+            "station_receive": {"radio-2": receive},
+            "station_airtime": {
+                "radio-2": {"tx_us": 9, "tx_delta_us": 5, "window_s": 20}
+            },
+        }
+        for invalid in (
+            {},
+            {"radio-7": receive},
+            {"radio-2": None},
+            *(
+                {"radio-2": {**receive, **extra}}
+                for extra in (
+                    {"frames": 2**32},
+                    {"fcs_errors": 2**32},
+                    {"drops": 2**53},
+                    {"drops": False},
+                    {"frames_delta": True},
+                    {"frames_delta": 201},
+                    {"fcs_errors_delta": -1},
+                    {"drops_delta": 2**40 + 1},
+                    {"window_s": 19},
+                    {"peer": "private"},
+                    {"interval_reason": "reset"},
+                )
+            ),
+            {"radio-2": {"frames": 1, "fcs_errors_delta": 0, "window_s": 20}},
+            {"radio-2": {"frames": 1, "interval_reason": "changed"}},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                feed.accept({**frame, "station_receive": invalid}, 100)
+        feed.accept(frame, 100)
+        receive["frames_delta"] = 0
+        [row] = feed.summary(139)[0]["station"]["links"]
+        self.assertEqual(row["receive"]["frames_delta"], 50)
+        self.assertEqual(row["airtime"]["tx_delta_us"], 5)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
     def test_deadlines_include_transit_time_and_bound_future_skew(self):
         for measured, budget in [(61, 1), (100, 40), (105, 40)]:
             feed = RemoteWifiFeed()
@@ -420,8 +471,16 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             inactive_ms=0,
             ack_avg_dbm=-60,
         )
-        first = replace(first, rx_duration_us=2**40, tx_duration_us=20)
-        second = replace(first, tx_retries=17, rx_duration_us=2**40 + 2000)
+        first = replace(
+            first, rx_duration_us=2**40, tx_duration_us=20, rx_mpdus=10, fcs_errors=0
+        )
+        second = replace(
+            first,
+            tx_retries=17,
+            rx_duration_us=2**40 + 2000,
+            rx_mpdus=90,
+            rx_dropped_misc=5,
+        )
         args = Namespace(source="relay", once=False, interval=20, station_links=True)
 
         async def stop(_):
@@ -449,6 +508,12 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reader.call_count, 2)
         self.assertNotIn("station", frames[1])
         self.assertNotIn("station_airtime", frames[1])
+        self.assertNotIn("station_receive", frames[1])
+        self.assertNotIn("receive", frames[2]["station"]["links"][0])
+        self.assertEqual(
+            frames[0]["station_receive"]["radio-2"],
+            {"frames": 10, "fcs_errors": 0, "interval_reason": "baseline"},
+        )
         self.assertNotIn("airtime", frames[2]["station"]["links"][0])
         self.assertIn("station_airtime", frames[2])
         self.assertNotIn("private", json.dumps(frames))
@@ -465,6 +530,17 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(row["inactive_ms"], 0)
         self.assertEqual(row["ack_avg_dbm"], -60)
+        self.assertEqual(
+            row["receive"],
+            {
+                "frames": 90,
+                "frames_delta": 80,
+                "fcs_errors": 0,
+                "fcs_errors_delta": 0,
+                "drops": 5,
+                "window_s": 20,
+            },
+        )
         self.assertEqual(
             row["airtime"],
             {

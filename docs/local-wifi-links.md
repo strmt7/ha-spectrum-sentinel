@@ -75,6 +75,45 @@ The synthetic driver tests in `tests/test_wifi_station.py` check both
 as equal selection across 32 inventory sizes. They do not measure radio
 performance.
 
+## Receive counts
+
+In **Wi-Fi links**, look under **Link counters**. The first number for a
+reading shows how much changed since the previous check. **Total** shows
+the driver’s running count. When only totals are available, the panel
+omits the comparison column. A dash means that counter has no comparison
+yet. Zero means the counter stayed the same during that interval.
+
+- **Frames** counts Wi-Fi frames (MPDUs) received from the access point.
+  One transfer can use many frames.
+- **FCS errors** counts frames that failed the frame check sequence test.
+  If damage makes the sender’s address unreadable, the adapter may miss
+  the error for this connection.
+- **Drops** counts packets the driver discarded without specifying why.
+  These may overlap with errors. Adding the two counts can double count
+  a single problem.
+
+For example, 52 frames and zero new FCS errors means the adapter counted
+52 frames without recording a new check failure. This does not establish
+a packet loss rate. Use the channel survey for a separate view of activity.
+
+Linux exposes [per-station counters](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.station_info)
+separately from [interface statistics](https://docs.kernel.org/networking/statistics.html).
+The [kernel](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/net/wireless/nl80211.c#L8544-L8548)
+encodes attribute 28 as a 64-bit count and 36 and 37 as 32-bit counts.
+[Linux 6.12](https://github.com/torvalds/linux/blob/v6.12/net/wireless/nl80211.c#L6818-L6822)
+uses the same widths. The [UAPI notes the attribution limit](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3887-L3892).
+Drivers can populate different subsets. For example,
+[brcmfmac](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3168-L3175)
+can report drops alongside a packet count. The panel only uses explicit
+MPDU readings for **Frames**.
+
+The existing association checks apply. Duplicate fields or values outside
+the supported integer range are omitted individually. A decrease resets
+the receive comparison without erasing independently valid retry or
+airtime changes. The optional relay map `station_receive` uses the same
+station aliases and expiry as `station_airtime`. Both extensions and retry
+counts must agree on the elapsed time whenever they include changes.
+
 ## Station airtime
 
 Under **Wi-Fi links**, **Airtime over 20 s** describes traffic between

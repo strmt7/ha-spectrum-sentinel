@@ -10865,6 +10865,55 @@ test('Wi-Fi link reporting distinguishes missing signals, zero counts and unusab
   assert.equal(cells()[2].textContent, 'Not reported');
 });
 
+test('Wi-Fi receive counters distinguish missing intervals, zeroes and independent resets', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-1',state:'reported',receive:{frames:300,frames_delta:10,
+    fcs_errors:2,fcs_errors_delta:0,drops:1,window_s:20}};
+  const report = {state:'checked',checked_at:empty.at,links:[local]};
+  const {root,requests} = mount(t, () => ({...empty,wifi_link:report}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const table = () => get('wifi-link-rows').querySelector('.link-receive');
+  const values = () => [...table().rows].map(row => [...row.cells].map(cell => cell.textContent));
+  assert.deepEqual(values(),[['Reading','Last 20 s','Total'],['Frames','10','300'],['FCS errors','0','2'],['Drops','—','1']]);
+  assert.equal(table().caption.textContent,'Receive counts');
+  assert.equal(table().querySelectorAll('th[scope="row"]').length,3);
+  assert.equal(table().querySelectorAll('th[scope="col"]').length,3);
+  assert.equal(get('measure-signal').textContent,'No report');
+  assert.equal(get('measure-power').textContent,'No report');
+  assert.match(get('wifi-link-help').textContent,/FCS errors.*Drops/);
+  assert.doesNotMatch(table().textContent,/%|loss|dBm/);
+  assert.equal(requests.length,1);
+  local.receive = {drops:0,interval_reason:'reset'};
+  Object.assign(local,{tx_retries:7,retry_delta:1,window_s:20});
+  await timers.advance(1);
+  assert.deepEqual(values(),[['Reading','Total'],['Drops','0']]);
+  assert.doesNotMatch(get('wifi-link-help').textContent,/FCS errors/);
+  assert.match(get('wifi-link-rows').textContent,/1 retry.*restarted/);
+  for (const extra of [{frames:true},{frames:2**32},{fcs_errors:-1},{drops:2**53},
+      {frames_delta:9},{window_s:19},{interval_reason:'gap'},{drops_delta:0}]) {
+    local.receive = {frames:8,frames_delta:1,window_s:20,...extra};
+    await timers.advance(1);
+    assert.equal(table(),null);
+    assert.match(get('wifi-link-rows').textContent,/1 retry/);
+  }
+  local.receive = {frames:8,frames_delta:1,window_s:20};
+  local.airtime = {rx_us:30,rx_delta_us:10,window_s:20};
+  await timers.advance(1);
+  assert.ok(table() && root.querySelector('.link-airtime'));
+  local.receive = {drops:2**40,drops_delta:0,window_s:20};
+  await timers.advance(1);
+  assert.equal(table(),null);
+  const wide = root.querySelector('.link-receive-wide');
+  assert.match(wide.textContent,/Drops Last 20 s · 0/);
+  assert.ok(wide.textContent.replace(/\D/g,'').endsWith(String(2**40)));
+  report.state='stale';
+  report.links=[];
+  await timers.advance(1);
+  assert.equal(get('wifi-link-rows').textContent,'');
+  assert.equal(get('wifi-link-help').textContent,'');
+});
+
 test('Wi-Fi link airtime separates totals, comparable windows and absent directions', async t => {
   const timers = controlTimers(t);
   const local = {id:'radio-1',state:'reported',airtime:{rx_us:2000001,tx_us:500,rx_delta_us:12500,tx_delta_us:0,window_s:20}};

@@ -516,6 +516,31 @@ class StationTests(unittest.TestCase):
                 if expected == (None, None):
                     self.assertEqual(link.tx_retries, 3)
 
+    def test_receive_counts_are_independent_optional_station_attributes(self):
+        for fields, expected in (
+            (n(36, 0), (0, None, None)),
+            (n(37, 0xFFFFFFFF), (None, 0xFFFFFFFF, None)),
+            (n(28, 2**40, "Q"), (None, None, 2**40)),
+            (n(28, 1, "Q") + n(36, 32) + n(37, 2), (32, 2, 1)),
+            (n(28, 1) + n(36, 32) + n(37, 2) * 3, (32, None, None)),
+            (n(28, 2**53, "Q") + n(36, 1, "Q") + n(37, 0), (None, 0, None)),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [station(fields=fields)]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.state, "reported")
+                self.assertEqual(
+                    (link.rx_mpdus, link.fcs_errors, link.rx_dropped_misc), expected
+                )
+                self.assertEqual(len(kernel.calls), 5)
+        kernel = Kernel()
+        kernel.reply = [station(fields=n(37, 2) + n(36, 22) + n(28, 0, "Q"))]
+        kernel.cache_after = [bss(OTHER_PEER)]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.state, "unavailable")
+        self.assertIsNone(link.fcs_errors)
+
     def test_missing_metrics_are_not_zero(self):
         kernel = Kernel()
         kernel.reply = [station(fields=n(42, 123_456, "Q"))]

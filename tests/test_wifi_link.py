@@ -199,6 +199,9 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(later["signal_dbm"], -64)
 
     def test_station_airtime_never_bridges_an_unverified_interval(self):
+        def airtime(link, previous, elapsed):
+            return wifi_link._counter_group(link, previous, elapsed, wifi_link.AIRTIME)
+
         old = replace(FIRST, rx_duration_us=10, tx_duration_us=90)
         current = replace(old, rx_duration_us=20)
         for link, previous, elapsed, reason in (
@@ -215,13 +218,13 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
                 "baseline",
             ),
         ):
-            result = wifi_link._airtime(link, previous, elapsed)
+            result = airtime(link, previous, elapsed)
             self.assertEqual(result["interval_reason"], reason)
             self.assertTrue(
                 {"window_s", "rx_delta_us", "tx_delta_us"}.isdisjoint(result)
             )
         self.assertEqual(
-            wifi_link._airtime(replace(current, tx_retries=0), old, 20),
+            airtime(replace(current, tx_retries=0), old, 20),
             {
                 "rx_us": 20,
                 "tx_us": 90,
@@ -231,10 +234,49 @@ class WifiLinkTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(
-            wifi_link._airtime(replace(current, tx_duration_us=None), old, 20),
+            airtime(replace(current, tx_duration_us=None), old, 20),
             {"rx_us": 20, "rx_delta_us": 10, "window_s": 20},
         )
-        self.assertIsNone(wifi_link._airtime(FIRST, old, 20))
+        self.assertIsNone(airtime(FIRST, old, 20))
+
+    def test_receive_counts_keep_zeroes_and_never_cross_resets_or_roams(self):
+        first = replace(FIRST, rx_mpdus=100, fcs_errors=3, rx_dropped_misc=2**40)
+        current = replace(first, rx_mpdus=145, rx_dropped_misc=2**40 + 2, tx_retries=0)
+
+        def receive(link, elapsed=20):
+            return wifi_link._counter_group(link, first, elapsed, wifi_link.RECEIVE)
+
+        self.assertEqual(
+            receive(current),
+            {
+                "frames": 145,
+                "frames_delta": 45,
+                "fcs_errors": 3,
+                "fcs_errors_delta": 0,
+                "drops": 2**40 + 2,
+                "drops_delta": 2,
+                "window_s": 20,
+            },
+        )
+        for patch_fields, elapsed, reason in (
+            ({"rx_mpdus": 0}, 20, "reset"),
+            ({"fcs_errors": 1}, 20, "reset"),
+            ({"rx_dropped_misc": 0}, 20, "reset"),
+            ({"association": None}, 20, "unknown_identity"),
+            ({"association": b"new"}, 20, "changed"),
+            ({"cache_frequency_khz": 2412000}, 20, "changed"),
+            ({}, 40, "gap"),
+        ):
+            result = receive(replace(current, **patch_fields), elapsed)
+            self.assertEqual(result["interval_reason"], reason)
+            self.assertFalse(
+                any(key.endswith("_delta") or key == "window_s" for key in result)
+            )
+        self.assertEqual(
+            receive(replace(current, rx_mpdus=None, rx_dropped_misc=None)),
+            {"fcs_errors": 3, "fcs_errors_delta": 0, "window_s": 20},
+        )
+        self.assertIsNone(receive(FIRST))
 
     @patch.object(wifi_link.sys, "platform", "win32")
     async def test_non_linux_does_not_try_netlink(self):
