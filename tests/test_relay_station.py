@@ -263,6 +263,30 @@ class StationAdmission(unittest.TestCase):
                 self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
                 self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
 
+    def test_connection_duration_is_optional_and_expires_with_its_source(self):
+        empty = {"id": "radio-2", "state": "no_metrics"}
+        for seconds in (0, 60, 2**32 - 1):
+            feed = RemoteWifiFeed()
+            row = {**empty, "state": "reported", "connected_s": seconds}
+            frame = wifi_cache._station_frame({"state": "checked", "links": [row]})
+            self.assertEqual(frame["station"]["links"], [empty])
+            self.assertEqual(frame["station_connected_s"], {"radio-2": seconds})
+            for invalid in (
+                {"radio-2": None},
+                {"radio-2": "1"},
+                {"radio-2": True},
+                {"radio-2": 1.0},
+                {"radio-2": -1},
+                {"radio-2": 2**32},
+                {"radio-3": seconds},
+                {},
+            ):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    feed.accept({**FRAME, **frame, "station_connected_s": invalid}, 100)
+            feed.accept({**FRAME, **frame}, 100)
+            self.assertEqual(feed.summary(139)[0]["station"]["links"], [row])
+            self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
     def test_bad_traffic_extensions_cannot_consume_a_relay_timestamp(self):
         feed = RemoteWifiFeed()
         short = {"rx_bytes32": 7, "interval_reason": "totals_only"}

@@ -108,6 +108,7 @@ STA_SIGNAL, STA_TX_RETRIES, STA_TX_FAILED, STA_SIGNAL_AVG, STA_ASSOC_AT_BOOT = (
 STA_RX_BYTES, STA_TX_BYTES = 2, 3
 STA_RX_PACKETS, STA_TX_PACKETS = 9, 10
 STA_RX_BYTES64, STA_TX_BYTES64 = 23, 24
+STA_CONNECTED_TIME = 16
 STA_EXPECTED_THROUGHPUT = 27
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
 STA_CHAIN_SIGNAL, STA_CHAIN_SIGNAL_AVG = 25, 26
@@ -353,6 +354,7 @@ class StationLink:
     tx_bytes32: int | None = None
     rx_packets: int | None = None
     tx_packets: int | None = None
+    connected_s: int | None = None
 
 
 def _align4(length):
@@ -1714,6 +1716,8 @@ def _chain_levels(payload):
 
 
 _OPTIONAL_STATION_SCALARS = {
+    # Duration at this check only. Never use as an association identifier.
+    STA_CONNECTED_TIME: ("connected_s", _U32),
     STA_EXPECTED_THROUGHPUT: ("expected_kbps", _U32),
     STA_RX_BYTES64: ("rx_bytes", _U64),
     STA_TX_BYTES64: ("tx_bytes", _U64),

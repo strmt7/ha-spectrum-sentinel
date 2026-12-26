@@ -2548,6 +2548,7 @@ async def run(config_dir):
                                     ack_avg_dbm=-69,
                                     rx_mpdus=400,
                                     expected_kbps=62500,
+                                    connected_s=0,
                                     rx_bytes=2**40,
                                     tx_bytes32=500,
                                     rx_packets=4,
@@ -2592,6 +2593,7 @@ async def run(config_dir):
                             "id": "radio-3",
                             "link_revision": revision,
                             "expected_kbps": 62500,
+                            "connected_s": 0,
                             "traffic": {
                                 "rx_bytes": 2**40,
                                 "tx_bytes32": 500,
@@ -4084,6 +4086,7 @@ async def run(config_dir):
                         "station_interface_total": 7,
                         "station_link_revision": {"radio-3": 1234},
                         "station_expected_kbps": {"radio-3": 52123},
+                        "station_connected_s": {"radio-3": 3605},
                         "station_traffic": {
                             "radio-3": {
                                 "tx_bytes": 4000,
@@ -4238,6 +4241,7 @@ async def run(config_dir):
                                 **remote["station"]["links"][0],
                                 "link_revision": 1234,
                                 "expected_kbps": 52123,
+                                "connected_s": 3605,
                                 "traffic": remote["station_traffic"]["radio-3"],
                                 "packets": remote["station_packets"]["radio-3"],
                                 "airtime": remote["station_airtime"]["radio-3"],
@@ -4259,12 +4263,14 @@ async def run(config_dir):
                             "station_traffic",
                             "station_packets",
                             "station_expected_kbps",
+                            "station_connected_s",
                         }
                         & remote_snapshot.keys()
                     )
                     print(
                         "PASS: Wi-Fi traffic and throughput estimates stayed on their own links"
                     )
+                    print("PASS: Wi-Fi connection time stayed with each source")
                     assert "station_link_revision" not in remote_snapshot
                     print(
                         "PASS: Local and relay link revisions reached the admin snapshot"

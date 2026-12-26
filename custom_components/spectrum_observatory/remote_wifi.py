@@ -586,7 +586,11 @@ def _attach_station_extensions(station, data):
                 continue
             if row is None or row["state"] not in ("reported", "no_metrics"):
                 raise ValueError("No matching station for extension")
-            if name == "expected_kbps":
+            if name == "connected_s":
+                if type(raw) is not int or not 0 <= raw <= 0xFFFFFFFF:
+                    raise ValueError("Invalid station connection duration")
+                row[name] = raw
+            elif name == "expected_kbps":
                 if type(raw) is not int or not 1 <= raw <= 0xFFFFFFFF:
                     raise ValueError("Invalid station throughput estimate")
                 row[name] = raw

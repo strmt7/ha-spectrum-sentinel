@@ -3430,10 +3430,11 @@
         const totals = reported && transmitCounts(row.tx_retries, row.tx_failed);
         const change = totals && transmitInterval(row);
         const idle = reported && boundedInt(row.inactive_ms, 0, 0xffffffff);
+        const connected = reported && boundedInt(row.connected_s, 0, 0xffffffff);
         const counters = Boolean(totals || Object.values(groups).some(Boolean));
         const elapsed = change ? row.window_s : Object.values(groups).find(group => group?.compared)?.window;
         const estimate = reported && boundedInt(row.expected_kbps, 1, 0xffffffff) ? row.expected_kbps : null;
-        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, counters, elapsed };
+        return { ...row, relay, at, signals: linkSignals(row), rates: linkRates(row), estimate, groups, totals, change, idle, connected, counters, elapsed };
       }));
     const signal = rows.find(row => row.signals.length);
     // Compare one connection at a time. Radio aliases can repeat across hosts.
@@ -3442,7 +3443,7 @@
       ?? rows.find(hasBitrate)
       ?? rows.find(row => row.estimate)
       ?? rows.find(row => row.rates.length)
-      ?? rows.find(row => row.idle);
+      ?? rows.find(row => row.connected || row.idle);
     return { reports, rows, signal, detail };
   }
 
@@ -3510,6 +3511,7 @@
         if (short || guard) column[name + ' guard interval'] = short ? 'Short' : fmt.num(guard / 1000) + ' µs';
       }
       if (row.estimate) column.estimate = linkEstimate(fmt, row.estimate).replace(' ', ' ');
+      if (row.connected) column.connected = durationText(row.connected_s, { fmt });
       if (row.idle) column.idle = fmt.num(row.inactive_ms) + ' ms';
       if (row.elapsed) {
         const span = fmt.duration(row.elapsed);
@@ -3535,7 +3537,7 @@
         current.set(name, name);
       }
     }
-    current.set('estimate', 'Estimated throughput').set('idle', 'Idle time');
+    current.set('estimate', 'Estimated throughput').set('connected', 'Connected for').set('idle', 'Idle time');
     const result = document.createDocumentFragment();
     let missing = false;
     for (const [caption, fields] of [
@@ -4469,6 +4471,7 @@
           : hasBitrate(row) ? 'Link rates describe the Wi-Fi connection to your access point. Internet speeds can be slower.'
           : row.rates.length ? 'The adapter reported how it encodes data but didn’t give a link rate.'
           : row.counters ? 'These readings cover one connection. The adapter didn’t report signal strength.'
+          : row.connected ? 'The adapter reports how long it’s been connected to the access point. Sleep time may be excluded.'
           : 'Idle time shows how long it’s been since the adapter sent or received data.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
@@ -4506,15 +4509,19 @@
     if (!Number.isSafeInteger(seconds)) return axis ? '—' : 'Time unknown';
     const prefix = label ? label + ' ' : '';
     if (!seconds) return prefix + 'just now';
+    return prefix + durationText(seconds, { axis }) + ' ago';
+  }
+  function durationText(seconds, { axis = false, fmt } = {}) {
+    if (!seconds) return fmt ? fmt.num(0) + ' s' : '0 s';
     const parts = [];
     let left = seconds;
     for (const [size, unit] of ageUnits) {
       const count = Math.floor(left / size);
-      if (count) parts.push(count + ' ' + unit);
+      if (count) parts.push((fmt ? fmt.num(count) + ' ' : count + ' ') + unit);
       if (axis && count) break;
       left %= size;
     }
-    return prefix + parts.join(' ') + ' ago';
+    return parts.join(' ');
   }
   const columnStart = (column, bins, columns) => Math.floor(column * bins / columns);
   function columnPeak(values, column, columns) {
@@ -7458,7 +7465,8 @@
         period = (span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span;
       } else if (!sent && !groups.length) {
         period = 'At last check';
-        field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
+        if (row.connected) field('Connected for', durationText(row.connected_s, { fmt: this.#fmt }));
+        if (row.idle) field('Idle time', this.#fmt.num(row.inactive_ms) + ' ms');
       }
       section.append(element('strong', period), list);
     }
@@ -7671,6 +7679,10 @@
           note.dataset.label = 'Connection status';
           return tr;
         }
+        if (row.connected) {
+          fields.add('connected');
+          radio.append(element('div', 'Connected for ' + durationText(row.connected_s, { fmt: this.#fmt })));
+        }
         if (row.idle) {
           fields.add('idle');
           radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
@@ -7751,6 +7763,7 @@
       if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');
       if (hasAirtime) field('Link airtime', 'Time spent receiving from or sending to your access point. Other devices can use the channel too.' +
         (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
+      if (fields.has('connected')) field('Connected for', 'How long the adapter had been connected to this access point at the last check. Some drivers leave out time spent asleep.');
       if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
       if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
       if (fields.has('counts')) {

@@ -1333,6 +1333,15 @@ Test keyboard selection and reflow at 320 px in hosted Chrome. Cover reused
 numbers, partial updates, expired reports and viewer changes in DOM tests.
 The comparison adds no polling or driver requests.
 
+**Connection duration.** [WiFi Signal Pro](https://docs.intuitibits.com/wifisignalpro/review-connection-history)
+records individual roams. Our periodic checks can miss events between
+reports. Show [the driver's connection timer](local-wifi-links.md)
+as a reading at the last check, separate from idle time, report age
+and counter intervals. Use the existing station reply and optional relay
+maps. Keep the association timestamp private and preserve the existing
+identity checks. Test zero, malformed fields, expiry, older clients,
+admin snapshots, Overview and two sources on a 320 px screen.
+
 **Radio details in the comparison.** [WiFi Signal Pro](https://www.intuitibits.com/products/wifisignalpro/)
 shows transmit rate alongside MCS. Use the existing [Linux rate fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.rate_info)
 to align formats, width, streams, tones and guard intervals for each

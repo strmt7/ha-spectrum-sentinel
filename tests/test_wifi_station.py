@@ -622,6 +622,38 @@ class StationTests(unittest.TestCase):
                 self.assertEqual((link.rx_packets, link.tx_packets), (0, 0xFFFFFFFF))
                 self.assertEqual(len(kernel.calls), 5)
 
+    def test_connection_duration_is_independent_of_identity_and_activity(self):
+        for fields, expected in (
+            (n(16, 0), 0),
+            (n(16, 3661), 3661),
+            (n(16, 0xFFFFFFFF), 0xFFFFFFFF),
+            (n(16, 7, "Q"), None),
+            (n(16, 2, "H"), None),
+            (n(16, 0) + n(16, 1), None),
+            (b"", None),
+        ):
+            for other in (b"", n(1, 200) + n(7, -56, "b") + n(11, 12)):
+                with self.subTest(fields=fields, other=other):
+                    kernel = Kernel()
+                    kernel.reply = [station(fields=fields + other)]
+                    [link] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(len(kernel.calls), 5)
+                    self.assertEqual(link.connected_s, expected)
+                    self.assertEqual(link.inactive_ms, 200 if other else None)
+                    self.assertEqual(link.signal_dbm, -56 if other else None)
+                    self.assertIsNone(link.association)
+                    self.assertEqual(
+                        link.state,
+                        "reported" if other or expected is not None else "no_metrics",
+                    )
+                    self.assertEqual(
+                        wifi_link._station_details(link).get("connected_s"), expected
+                    )
+                    if other:
+                        self.assertEqual(
+                            wifi_link._deltas(link, link, 20)[2], "unknown_identity"
+                        )
+
     def test_station_estimate_is_positive_and_independent_of_link_rate(self):
         for fields, expected in (
             (n(27, 1), 1),

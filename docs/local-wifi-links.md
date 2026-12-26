@@ -53,8 +53,21 @@ Check the source above the readings. **Home Assistant · radio-3** and
 - **View Wi-Fi link** opens the row behind the counters. **Over 20 s**
   shows only changes with a valid comparison. **Driver totals** shows
   running counts when comparisons are unavailable. If the driver reports
-  only idle time, **At last check** shows how long the adapter had been
-  idle when checked.
+  only connection or idle time, **At last check** shows those readings.
+
+**Connected for** shows how long the driver said this link had been
+connected to the access point when it was checked. **Idle time** tells
+you how long it had been since the adapter sent or received data. A
+link can be connected for hours while idle for just a few milliseconds.
+
+The timer updates with each report. A shorter reading alone can’t tell
+you why it restarted or whether internet access was interrupted.
+[mac80211](https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/mac80211/sta_info.c#L2600)
+uses a [clock that pauses during suspend](https://docs.kernel.org/7.0/core-api/timekeeping.html#c.ktime_get).
+Other drivers can [read the timer from firmware](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3230-L3233).
+The integration reads [station attribute 16](https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/wireless/nl80211.c#L6719)
+in seconds. It never uses this duration to identify a connection or
+calculate a start timestamp.
 
 **Failed frame checks** on Overview is the **FCS errors** row in the
 detailed table. **Retries** counts repeat attempts to send data.
@@ -178,6 +191,7 @@ older clients. Each map expires with the station check.
 
 | Map | Contents |
 | --- | --- |
+| `station_connected_s` | Connection duration in whole seconds, unsigned 32-bit integer including zero |
 | `station_expected_kbps` | Positive 32-bit unsigned integer |
 | `station_traffic` | `rx_bytes`, `tx_bytes` and optional `rx_delta_bytes`, `tx_delta_bytes`. A direction with only a short total uses `rx_bytes32` or `tx_bytes32` instead. |
 | `station_packets` | Unsigned 32-bit `rx_packets`, `tx_packets` and optional `rx_delta_packets`, `tx_delta_packets` |
@@ -186,7 +200,7 @@ A group may cover just one direction. Each delta requires its total
 and a shared `window_s` greater than 0 and below 40. Without deltas,
 include an `interval_reason`. Use `totals_only` only when all byte
 counts are 32-bit. The admin snapshot exposes these maps on the matching
-row as `expected_kbps`, `traffic` and `packets`. No packets are captured.
+row as `connected_s`, `expected_kbps`, `traffic` and `packets`. No packets are captured.
 
 ## Wi-Fi link rates
 

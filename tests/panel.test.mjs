@@ -11531,6 +11531,54 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.equal(get('signal-status').textContent,'Administrator access required');
 });
 
+test('Wi-Fi connection time stays at the check and separate from idle time, totals and stale links', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',connected_s:0};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const text = id => get(id).textContent.replaceAll(' ',' ');
+  await tick();
+  assert.match(text('link-preview'),/At last checkConnected for 0 s/);
+  assert.match(text('signal-detail'),/access point.*Sleep time/);
+  assert.doesNotMatch(text('link-preview'),/Idle|Driver totals|signal/i);
+  assert.match(text('wifi-link-help'),/time spent asleep/);
+  await timers.advance(1);
+  assert.match(text('link-preview'),/Connected for 0 s/);
+  for (const bad of [false,null,1.9,-1,2**32,'20']) {
+    local.connected_s = bad;
+    await timers.advance(1);
+    assert.ok(get('link-preview').hidden);
+    assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Connected for/);
+  }
+  Object.assign(local, {connected_s:93784, inactive_ms:0});
+  await timers.advance(1);
+  assert.match(text('link-preview'),/Connected for 1 d 2 h 3 min 4 s Idle time 0 ms/);
+  assert.equal(text('go-sources'),'View Wi-Fi link');
+  get('go-sources').click();
+  assert.match(text('wifi-link-rows'),/Connected for 1 d 2 h 3 min 4 sIdle at check: 0 ms/);
+  const station = {state:'checked',links:[{id:'radio-2',state:'reported',connected_s:2**32-1}]};
+  const source = {id:'loft',state:'no_interface',measured_at:empty.at-5,interfaces:[],station};
+  data.wifi_sources = [source];
+  await timers.advance(1);
+  const count = requests.length;
+  get('wifi-pair-toggle').click();
+  assert.equal(requests.length,count);
+  assert.match(text('wifi-pair-result'),/Connected for1 d 2 h 3 min 4 s49,710 d 6 h 28 min 15 sIdle time0 ms—/);
+  local.connected_s = 1;
+  await timers.advance(1);
+  assert.match(text('wifi-pair-result'),/Connected for1 s49,710 d/);
+  assert.doesNotMatch(text('wifi-pair-result'),/Changes between checks|reset|disconnected/i);
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.equal(text('wifi-pair-result'),'');
+  assert.doesNotMatch(text('wifi-link-rows'),/49,710/);
+  get('wifi-pair-toggle').click();
+  local.state = 'no_association';
+  await timers.advance(1);
+  assert.doesNotMatch(text('wifi-link-rows'),/Connected for/);
+});
+
 test('Idle time and baseline airtime stay useful without counters, even at zero', async t => {
   const timers = controlTimers(t);
   const row = {id:'radio-2',state:'reported',inactive_ms:0};

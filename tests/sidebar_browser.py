@@ -3409,6 +3409,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         root.activeElement === b && b.value === 'studio-upstairs/radio-3' &&
         b.options[0].disabled && get('wifi-pair-a').options[2].disabled &&
         pair('Last packet') === 'Last packet-51 dBm-65 dBm' && pair('Interval') === 'Interval20 s30 s' &&
+        pair('Connected for').replaceAll(' ', ' ') === 'Connected for1 d 2 h 3 min 4 s1 min 5 s' &&
         pair('Retries') === 'Retries01' && output.querySelectorAll('caption').length === 2 &&
         innerWidth === 320 && [get('wifi-pair'), ...get('wifi-pair').querySelectorAll(
           '.link-value,th,td,table')].every(node => {
