@@ -1535,7 +1535,12 @@
       .link-receive th { font-weight: 500; color: var(--muted); text-wrap: balance; }
       .link-receive th span { display: inline-block; max-width: 100%; }
       .link-receive tr:last-child th[scope="row"] { border-bottom: 0; }
-      .link-receive-wide dl { margin-top: .35rem; }
+      .link-receive-wide { font-variant-numeric: tabular-nums; }
+      .link-receive-wide dl { margin: .15rem 0 0; }
+      .link-receive-wide dl + strong { display: block; margin-top: .55rem; }
+      .link-receive-wide dl > div { display: flex; flex-wrap: wrap; column-gap: .6rem; padding-block: .1rem; }
+      .link-receive-wide dt { color: var(--muted); }
+      .link-receive-wide dd { margin: 0; margin-inline-start: auto; text-align: end; }
       #wifi-link-rows :is(.link-airtime,.link-receive,.link-receive-wide):not(:first-child) {
         margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line);
       }
@@ -3410,22 +3415,32 @@
     return list;
   }
 
+  const linkCountLabels = {
+    rx_bytes: 'Bytes received', tx_bytes: 'Bytes sent',
+    rx_bytes32: 'Bytes received (32-bit)', tx_bytes32: 'Bytes sent (32-bit)',
+    rx_packets: 'Packets received', tx_packets: 'Packets sent',
+    frames: 'Frames received', fcs_errors: 'Failed frame checks', drops: 'Packets dropped',
+    received: 'Beacons received', loss_events: 'Beacon loss events',
+    rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
+  };
+
   function linkCountTable(fmt, counters, title) {
     const span = counters.compared ? fmt.duration(counters.window) : '';
     const prefix = span === fmt.duration(40) ? 'Under ' : 'Last ';
     const period = prefix + span;
-    // Large driver totals need the full cell width on a phone.
-    if (counters.values.some(item => fmt.num(item.total).length > 6)) {
+    // Large totals and short counters need room for the full reading and its units.
+    if (counters.values.some(item => fmt.num(item.total).length > 6 || item.key.endsWith('32'))) {
       const group = element('div', '');
       group.className = 'link-receive-wide';
-      const { list, field } = measurementList('link-counts');
-      group.append(element('strong', title), list);
-      for (const { label, total, delta } of counters.values) {
-        const value = element('span', 'Total ' + fmt.num(total));
-        if (counters.compared) {
-          value.prepend(delta === undefined ? 'No comparison' : period + ' · ' + fmt.num(delta), element('br', ''));
-        }
-        field(label, value);
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', title);
+      for (const { key, total, delta } of counters.values) {
+        const { list, field } = measurementList('link-totals');
+        const label = linkCountLabels[key];
+        list.setAttribute('aria-label', label);
+        if (counters.compared) field(period, delta === undefined ? 'No comparison' : fmt.num(delta));
+        field('Total', fmt.num(total));
+        group.append(element('strong', label), ' ', list);
       }
       return group;
     }
@@ -7250,18 +7265,15 @@
         section.append(element('strong', 'Signal strength'), list);
         return;
       }
-      const labels = {
-        rx_bytes: 'Data received', tx_bytes: 'Data sent', rx_bytes32: 'Data received', tx_bytes32: 'Data sent',
-        rx_packets: 'Packets received', tx_packets: 'Packets sent',
-        frames: 'Frames received', fcs_errors: 'Failed frame checks', drops: 'Packets dropped',
-        received: 'Beacons received', loss_events: 'Beacon loss events',
-        rx_us: 'Receive airtime', tx_us: 'Transmit airtime',
-      };
       for (const group of groups) {
         for (const item of group.values) {
           const value = elapsed ? item.delta : item.total;
-          if (value !== undefined) field(labels[item.key],
-            group === airtime ? linkTime(this.#fmt, value) : group === traffic ? linkBytes(this.#fmt, value) : this.#fmt.num(value));
+          if (value === undefined) continue;
+          if (group === traffic) {
+            field(item.key.startsWith('rx_') ? 'Data received' : 'Data sent', linkBytes(this.#fmt, value));
+          } else {
+            field(linkCountLabels[item.key], group === airtime ? linkTime(this.#fmt, value) : this.#fmt.num(value));
+          }
         }
       }
       const sent = elapsed ? row.change : row.totals;
@@ -7401,14 +7413,16 @@
         no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
-      const hasRates = rows.some(row => hasBitrate(row) || row.estimate);
+      const hasRates = rows.some(hasBitrate);
+      const hasEstimate = rows.some(row => row.estimate);
       const hasFormats = rows.some(row => row.rates.length);
-      this.#text('link-radio', hasRates ? 'Radio and link rates' : hasFormats ? 'Radio and format' : 'Radio');
+      this.#text('link-radio', hasRates ? 'Radio and link rates' : hasEstimate ? 'Radio and estimate' : hasFormats ? 'Radio and format' : 'Radio');
       const hasAirtime = rows.some(row => row.groups.airtime);
       const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons || row.groups.traffic || row.groups.packets);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
       table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
         (hasRates ? 'Wi-Fi rates, signal and counters'
+          : hasEstimate ? 'Wi-Fi throughput estimate, signal and counters'
           : hasFormats ? 'Wi-Fi format, signal and counters'
           : extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
       this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
@@ -7479,7 +7493,7 @@
         }
         tr.append(radio, signal, counters);
         labelTableRow(tr, headers);
-        if (!hasBitrate(row) && !row.estimate) radio.dataset.label = row.rates.length ? 'Radio and format' : 'Radio';
+        if (!hasBitrate(row)) radio.dataset.label = row.estimate ? 'Radio and estimate' : row.rates.length ? 'Radio and format' : 'Radio';
         return tr;
       }));
       this.$('wifi-link-note').hidden = !fields.has('signal');

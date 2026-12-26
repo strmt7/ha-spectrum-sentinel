@@ -138,7 +138,8 @@ radio number. The same radio number can appear on several hosts.
 apart. **Total** shows the driver's counter. A zero change means the
 counter stayed the same. A dash means a comparison was unavailable.
 A 32-bit byte counter can wrap in less than 20 seconds on a busy network.
-For that counter, only the total appears.
+Look for **(32-bit)** beside the direction. Only the total appears
+for that counter, even when the other direction has a comparison.
 
 The reader uses [station attributes](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/nl80211.h#L3831-L3848)
 2 and 3 for 32-bit bytes, 23 and 24 for 64-bit bytes and 9 and 10

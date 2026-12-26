@@ -855,6 +855,12 @@ covers 882 synthetic combinations. Four synthetic replays
 against `0b0feb9` retained link revisions and any existing retry counts.
 The previous reader kept extension-only rows at `no_metrics`.
 
+The `a324100` phone capture stacked three labels above large totals.
+Group each direction with its own [summary list](https://design-system.service.gov.uk/components/summary-list/)
+and [align the amounts](https://service-manual.ons.gov.uk/data-visualisation/guidance/tables).
+Identify 32-bit totals even in a mixed report. Check the right edges and
+visibility of the four byte amounts at 320 px with 125% root text.
+
 **[Wi-Fi link rates](local-wifi-links.md#wi-fi-link-rates).** Use the
 existing station reply, as in [iw](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
 [Realtek](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/realtek/rtw89/mac80211.c#L1106-L1107)

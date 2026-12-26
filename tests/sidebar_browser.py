@@ -3538,10 +3538,16 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
       const bytes = table.querySelector('.link-receive-wide');
       const packets = table.querySelector('.link-receive');
       if (!bytes || !packets) return false;
-      bytes.scrollIntoView({block:'center',behavior:'instant'});
+      table.scrollIntoView({block:'center',behavior:'instant'});
+      table.scrollTop = 0;
+      const amounts = [...bytes.querySelectorAll('dd')];
+      const edges = amounts.map(node => node.getBoundingClientRect().right);
       return root.activeElement === table && innerWidth === 320 &&
         table.querySelector('.link-rates dd')?.textContent === '52.123 Mbit/s' &&
-        bytes.textContent.includes('Total 1,099,511,627,776') && bytes.textContent.includes('Last 20 s · 0') &&
+        bytes.textContent.includes('Bytes received Last 20 s 1,250,000 Total 1,099,511,627,776') &&
+        bytes.textContent.includes('Bytes sent Last 20 s 0 Total 4,000') &&
+        amounts.length === 4 && Math.max(...edges) - Math.min(...edges) < 1 &&
+        bytes.getBoundingClientRect().bottom <= table.getBoundingClientRect().bottom &&
         packets.caption?.textContent === 'Packets' && packets.rows[1].cells[1].textContent === '1,200' &&
         packets.rows[2].cells[0].scope === 'row' &&
         [table,bytes,packets,...bytes.querySelectorAll('dd'),...packets.querySelectorAll('th,td')]
