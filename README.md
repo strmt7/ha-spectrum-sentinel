@@ -7,6 +7,12 @@ Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
 Refreshing the panel won’t start a scan. You can leave
 **External receivers** closed unless you run a separate sender.
 
+If you haven’t set up a spectrum receiver, choose **Browse radio sources**
+under **Live spectrum** to see what Home Assistant can read. **Try a sample**
+opens a simulated chart. Tap a point or move the slider to compare the
+power at that frequency with the baseline. **Back to peak** selects the
+strongest signal. The sample won’t be saved or trigger alerts.
+
 If Home Assistant disconnects, leave the panel open. Your tab will update
 automatically when it reconnects. If you see **Readings unavailable**, the
 panel will retry. You can also select **Refresh**.

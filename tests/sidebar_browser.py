@@ -2891,6 +2891,79 @@ def check_review_actions(root, session, post, output):
     print("PASS: review feedback, retry and close at 320px with enlarged text")
 
 
+def check_sample_spectrum(root, session, post, output):
+    """Use the sample from a small panel, then return to real radio sources."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('activity', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-spectrum').click();
+        requestAnimationFrame(() => {
+          const toggle = get('example-toggle');
+          toggle.focus();
+          done(root.activeElement === toggle && get('example-spectrum').hidden &&
+            !get('rf-setup').open && innerWidth === 320 &&
+            getComputedStyle(document.documentElement).fontSize === '20px');
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Sample or setup already open, unavailable or wrong size")
+
+    def check(expression):
+        return post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const slider = get('example-bin');
+          const value = slider.getAttribute('aria-valuetext');
+        """
+                + expression,
+                "args": [],
+            },
+        )
+
+    press_key(post, "\ue007")  # Enter opens the sample.
+    press_key(post, "\ue004")  # Tab into the chart.
+    for key, index, mhz in (("\ue011", 0, "400 MHz"), ("\ue010", 80, "424 MHz")):
+        press_key(post, key)
+        if not check(
+            f"return root.activeElement === slider && slider.value === '{index}'"
+            f" && value.startsWith('Simulated') && value.includes('{mhz}');"
+        ):
+            raise AssertionError(f"Sample frequency at {index} unavailable")
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")  # Back to peak.
+    if not check("""
+      const sample = get('example-spectrum');
+      sample.scrollIntoView({block:'center', behavior:'instant'});
+      const box = sample.getBoundingClientRect();
+      return root.activeElement === slider && value.includes('412.9 MHz') &&
+        box.top >= document.querySelector('.fixture').offsetHeight && box.bottom <= innerHeight &&
+        box.left >= 0 && box.right <= innerWidth && get('rf-body').hidden;
+    """):
+        raise AssertionError("Sample or its simulation label clipped at peak")
+    save_capture(output / "sample-phone.png", screenshot(root, session, 320, 1080))
+    press_key(post, "\ue00c")  # Escape.
+    if not check("""
+      if (root.activeElement !== get('example-toggle') || !get('example-spectrum').hidden || value) return false;
+      get('rf-sources').click();
+      return root.activeElement === get('source-nav-toggle') && !get('source-sections').hidden;
+    """):
+        raise AssertionError("Lost focus leaving the sample or opening radio sources")
+    print(
+        "PASS: sample spectrum keyboard controls and radio sources at 320px with enlarged text"
+    )
+
+
 def build_sessions(output, revision):
     """Make independent, self-contained files without participant answers."""
     if not re.fullmatch("[0-9a-f]{40}", revision):
@@ -2966,7 +3039,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const settings = get('#settings-link');
   if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
-      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings, .mesh-action')].some(link =>
+      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings, #rf-setup a, .mesh-action')].some(link =>
         link.getAttribute('aria-disabled') !== 'true' || link.tabIndex >= 0) ||
       document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
     throw Error('Exercise isolation failed');
@@ -3122,6 +3195,15 @@ async function measure() {
   if (tab === 'sources') get('source-nav-toggle').click();
   await frame();
   let slider;
+  const sample = tab === 'spectrum' && mode === 'empty';
+  if (sample) {
+    get('example-toggle').click();
+    get('rf-setup').open = true;
+    slider = get('example-bin');
+    slider.focus({preventScroll:true});
+    slider.value = '23';
+    slider.dispatchEvent(new Event('input'));
+  }
   if (review) {
     root.querySelector('.prepare-evidence').click();
     await frame();
@@ -3171,6 +3253,18 @@ async function measure() {
         }
       }
     }
+    if (sample) {
+      const chart = get('example-trace');
+      if (get('example-spectrum').hidden || !get('rf-setup').open || root.activeElement !== slider ||
+          slider.value !== '23' || !slider.getAttribute('aria-valuetext').includes('406.9 MHz') ||
+          Math.abs(chart.viewBox.baseVal.width - bounds(chart).width) > 1)
+        issue('sample selection, setup or trace lost');
+      for (const control of get('rf-welcome').querySelectorAll('button:not([hidden]),input,summary,a')) {
+        const box = bounds(control);
+        if (box.height < 44 || box.left < host.left || box.right > host.right ||
+            control.scrollWidth > control.clientWidth + 1) issue('clipped sample action ' + control.id);
+      }
+    }
     if (review) {
       const section = get('context-review');
       const comparison = section.querySelector('.review-comparison');
@@ -3211,6 +3305,10 @@ async function measure() {
     if (text < size(html) * .75 || text >= size(panel) || size(panel) < size(html) * .875)
       issue('description scale ' + text);
     if (getComputedStyle(panel).colorScheme !== 'dark') issue('theme changed');
+    for (const control of page.querySelectorAll('button, input, select, summary')) {
+      if (control.getClientRects().length && getComputedStyle(control).colorScheme !== 'dark')
+        issue('control did not inherit dark palette ' + control.id);
+    }
   }
   return results;
 }
@@ -3238,6 +3336,7 @@ def check_panel_widths(post):
     views = (
         ("activity", "overview", False),
         ("live", "spectrum", False),
+        ("empty", "spectrum", False),
         ("survey", "surveys", False),
         ("activity", "sources", False),
         ("review", "events", False),
@@ -3255,7 +3354,7 @@ def check_panel_widths(post):
                 },
             )
             if result != []:
-                failures.append((tab, font, review, result))
+                failures.append((mode, tab, font, review, result))
     if failures:
         raise AssertionError(f"Panel sizing: {failures}")
     print(
@@ -8425,6 +8524,7 @@ requestAnimationFrame(() => {
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     check_review_actions(root, session, post, output)
+    check_sample_spectrum(root, session, post, output)
 
     post(
         "/goog/cdp/execute",

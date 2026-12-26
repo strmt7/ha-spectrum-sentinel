@@ -2346,6 +2346,19 @@ coverage in one sentence and show a useful passive chart first. Advanced
 receiver setup stays collapsed unless selected. Keep a synthetic example
 visibly labeled, with no path into events or stored measurements.
 
+**In development.** Without a receiver, Live spectrum now leads to the
+section list in Radio sources. An optional simulated trace shows how
+to read a peak and its baseline. Opening it or expanding setup makes no
+request. The [Home Assistant empty state guidance](https://contributors.home-assistant.io/design/patterns/empty-states/)
+informed the primary action. The [slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+and [alternatives to dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+informed the keyboard and point controls. See the [nine source receipts](evidence/sample-spectrum/receipts.json).
+[DOM checks](../tests/panel.test.mjs) cover local interaction, formatting,
+access loss and replacement by a live frame. The [browser fixture](../tests/sidebar_browser.py)
+adds the expanded sample and setup at 14 panel widths and two text sizes.
+At 320 px with 125% text, it checks Home, End, Back to peak, Escape and
+the trip to Radio sources. Keep the human observation gate open.
+
 - Test no receiver, reporting, delayed reports, wrong configuration,
   rotation, quiet receiver, revoked access, restart and removal. Preserve
   opt-outs across upgrades and unchanged form submissions. Make it clear

@@ -133,9 +133,11 @@ later cannot explain what was known at detection.
   the visible segments. The slider follows measured bin centers in frequency
   order, retaining overlapping readings and skipping gaps. Chipset FFT
   surveys use a relative scale. Each ath9k HT40 half has its own reference.
-- No receiver is needed for passive observations. An explicitly requested
-  example is labeled simulated, never uses the measurement channel, and
-  never reaches Events. Losing the real connection clears outdated plots.
+- With no spectrum receiver configured, lead with **Browse radio sources**
+  and keep setup collapsed. **Try a sample** draws a labeled simulation
+  locally. It shares the live chart renderer and keeps its cursor separate.
+  It never reaches Events. Live data replaces it, moving focus from the
+  sample to the real frequency slider. Losing the connection clears plots.
 
 ## Setup and safeguards
 

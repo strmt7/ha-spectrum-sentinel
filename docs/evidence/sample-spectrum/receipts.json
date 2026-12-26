@@ -1,0 +1,92 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/design/components/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "fd704ab8844dd538a82e587e016c526a6d6939e590d54415dd91df62d543ca37",
+    "chars": 46412,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "695ae99ef6c6b692f73aa7d06c25bc62053038a9e63177c796e8ae3e804aec44",
+    "chars": 53714,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5fa978f52d62ba280b2d028a4de7ef7ab1593260b74c6cfc019baaf7db2a57c7",
+    "chars": 21511,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/ui-text/messages/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d3842ac6c9585ac7ff73de6100a1f4533f219589f9e5326aae30b98ec7a27d31",
+    "chars": 32232,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/range",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "0cfb115a124c9085fdab2ba52e0f9bae2c50b44f42ce3ae9491c0f36abbb34fb",
+    "chars": 62057,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "64ba95498a60297d19c7e653bb4abee9d7ae8ab63b10559c26a335f4c1df74e9",
+    "chars": 12501,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "b06428535e6a396b3c2eb1d2942aa9c6840c8e768bb9652e12a412239802eb62",
+    "chars": 7659,
+    "reviewable": true
+  },
+  {
+    "url": "https://atlassian.design/foundations/content/designing-messages/empty-state",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3941b6f1394b98b93c6c896b53811a10e0ba48ce26f7a64462f5a7398910ab45",
+    "chars": 8284,
+    "reviewable": true
+  },
+  {
+    "url": "https://contributors.home-assistant.io/design/patterns/empty-states/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "2214149073faee7537cfb70366611f53a024a330815ab4cc0b4e9bf23f7c80df",
+    "chars": 31874,
+    "reviewable": true
+  }
+]

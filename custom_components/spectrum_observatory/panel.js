@@ -1014,8 +1014,8 @@
       button:enabled:hover, select:enabled:hover, .action:hover { background-color: var(--wash); cursor: pointer; }
       button:disabled, select:disabled { cursor: default; opacity: .7; }
       #refresh:disabled { cursor: wait; }
-      #receiver-other, #sweep-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #receiver-other:hover, #sweep-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #rf-sources, #receiver-other, #sweep-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       main { padding-bottom: 44px; min-width: 0; }
       .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .app-actions :is(.action, button) { color: var(--ink); background: transparent; border-color: transparent; padding-inline: 10px; }
@@ -1289,8 +1289,23 @@
       #receiver-other, #rf-empty, #capture-summary, #sweep-other, #sweep-empty, #sweep-time { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
-      .example { background: var(--wash); }
-      .example figcaption { align-items: start; }
+      #rf-welcome { padding: clamp(10px, 2cqw, 18px); }
+      #rf-empty, #rf-setup p { max-width: 68ch; font-size: var(--note); }
+      #rf-setup { margin-top: 12px; border-top: 1px solid var(--line); }
+      #rf-setup summary { min-height: 44px; padding-block: 12px; font-weight: 600; overflow-wrap: anywhere; }
+      #rf-setup p { margin: 0 0 8px; overflow-wrap: anywhere; }
+      #example-spectrum { border-color: var(--edge-color); }
+      #example-note { display: grid; color: var(--muted); overflow-wrap: anywhere; margin-bottom: 8px; }
+      #example-note strong { font-size: var(--body); color: var(--ink); }
+      .sample-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; font-size: var(--note); color: var(--muted); }
+      .sample-key > :last-child { margin-inline-start: auto; }
+      #example-reading { font-variant-numeric: tabular-nums; }
+      #example-reading span { display: inline-block; max-width: 100%; }
+      #example-peak { margin-top: 6px; font-size: var(--note); }
+      @container observatory (max-width: 28.125rem) {
+        #rf-sources, #example-toggle, #example-peak { width: 100%; }
+        .sample-key > :last-child { margin-inline-start: 0; }
+      }
       .wifi-hardware { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
       .metrics {
         display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 20px;
@@ -1865,7 +1880,7 @@
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
       #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
-      .ble-setup a, .wifi-settings, .mesh-action {
+      .ble-setup a, .wifi-settings, #rf-setup a, .mesh-action {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: var(--body); font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
       }
@@ -2304,12 +2319,36 @@
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
           <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
-          <div class="inline-actions"><button id="receiver-auto" type="button" hidden>Use auto mode</button><button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false">Preview an example</button></div>
+          <div class="inline-actions">
+            <button id="receiver-auto" type="button" hidden>Use auto mode</button>
+            <button id="rf-sources" type="button" hidden>Browse radio sources</button>
+            <button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false" hidden>Try a sample</button>
+          </div>
           <figure id="example-spectrum" class="example chart-module" hidden>
-            <figcaption><strong>Example: simulated readings, not from your radios</strong><span>Not saved or used for alerts</span></figcaption>
-            <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example learned baseline"></svg>
-            <p class="muted">The solid line shows example power in dB relative. The dashed line shows an example baseline. Frequency is in MHz.</p>
+            <figcaption id="example-note">
+              <strong>Sample spectrum</strong>
+              <span>These simulated readings are not from your radios. They won’t be saved or trigger alerts.</span>
+            </figcaption>
+            <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example baseline"></svg>
+            <div class="sample-key">
+              <span class="legend"><span class="line-key"></span>Mean power</span>
+              <span class="legend"><span class="line-key baseline-key"></span>Baseline</span>
+              <span>Frequency in MHz</span>
+            </div>
+            <div class="reading chart-reading">
+              <label for="example-bin">Sample frequency
+                <input id="example-bin" type="range" min="0" step="1" aria-describedby="example-note">
+              </label>
+              <output id="example-reading" for="example-bin" aria-live="off"></output>
+            </div>
+            <button type="button" id="example-peak">Back to peak</button>
           </figure>
+          <details id="rf-setup" hidden>
+            <summary>How to get live power readings</summary>
+            <p class="muted">A sender runs on a computer connected to a spectrum receiver. It sends power readings to Home Assistant.</p>
+            <p class="muted">In <strong>External receivers</strong>, allow reports and set an access key. Use the same key on the sender. Home Assistant won’t install or start it.</p>
+            <a href="/config/integrations/integration/spectrum_observatory">Open Spectrum Observatory settings</a>
+          </details>
         </div>
         <div id="rf-body" hidden>
           <dl class="metrics numeric">
@@ -5624,7 +5663,7 @@
     if (enabled) {
       return { title: 'Waiting for the first reading', message: 'Check that your sender uses the Home Assistant address and access key you set up.', preview: true };
     }
-    return { title: 'Live spectrum needs a receiver', message: 'You can try the example below. Nearby Wi-Fi and Bluetooth work without a spectrum receiver.', preview: true };
+    return { title: 'Explore your radio sources', message: 'See what Home Assistant can read from your devices, even without a spectrum receiver.', preview: true, setup: true };
   }
 
   function receiverOptions(sources, pinned, labels) {
@@ -5758,6 +5797,21 @@
     }).join(' ');
   }
 
+  // This local illustration has no receiver identity, timestamp or observation history.
+  function sampleSpectrum() {
+    const baseline_db = Array.from({ length: 81 }, (_, i) => -82 + Math.sin(i * .73) * 1.8 + Math.cos(i * .21) * 2);
+    const values_db = baseline_db.map((noise, i) => noise + 32 * Math.exp(-((i - 42) ** 2) / 34) + 13 * Math.exp(-((i - 23) ** 2) / 14));
+    return { start_hz: 2400000000, step_hz: 300000, values_db, baseline_db, peak: values_db.indexOf(Math.max(...values_db)) };
+  }
+
+  function moveCursor(line, fraction) {
+    const [left, right] = line.dataset.axis.split(',').map(Number);
+    const x = left + (right - left) * fraction;
+    line.setAttribute('x1', x);
+    line.setAttribute('x2', x);
+    return x;
+  }
+
   function drawPowerTrace(fmt, chart, frame, baseline, hold, font) {
     const g = powerGeometry(chart, 204, font);
     const all = [...frame.values_db, ...(baseline ?? []), ...(hold ?? [])];
@@ -5833,11 +5887,7 @@
     section.append(figure);
     function inspect() {
       const index = Number(slider.value);
-      const cursor = chart.querySelector('.cursor');
-      const [left, right] = cursor.dataset.axis.split(',').map(Number);
-      const x = left + (right - left) * index / (frame.values_db.length - 1);
-      cursor.setAttribute('x1', x);
-      cursor.setAttribute('x2', x);
+      moveCursor(chart.querySelector('.cursor'), index / (frame.values_db.length - 1));
       const mean = frame.values_db[index], reference = frame.reference_db[index];
       const offset = (index - frame.index) * frame.step_hz;
       const location = offset === 0 ? 'event frequency'
@@ -6309,6 +6359,11 @@
       }
     }
 
+    browse() {
+      this.#expand(true);
+      this.toggle.focus();
+    }
+
     remember(target, origin) {
       const report = this.#report(target);
       if (!report || !origin) return;
@@ -6420,6 +6475,7 @@
     #drawEvent;
     #reviewLabels = [];
     #lastSource;
+    #example;
     #traceReference;
     #heatClock;
     #activity;
@@ -6634,7 +6690,27 @@
           ? [...bluetoothReading(this.#fmt, row), 'Scanner coverage changed']
           : bluetoothReading(this.#fmt, row),
       });
-      this.$('example-toggle').addEventListener('click', () => this.#showExample(this.$('example-spectrum').hidden));
+      this.$('rf-sources').addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.closest('[hidden]')) return;
+        this.#showPage('sources');
+        this.#sourceNav.browse();
+      });
+      this.$('example-toggle').addEventListener('click', () => this.#showExample(!this.#example));
+      this.$('example-bin').addEventListener('input', () => this.#exampleCursor());
+      this.$('example-peak').addEventListener('click', () => {
+        if (this.#example) this.#pickExample(this.#example.peak);
+      });
+      this.$('example-trace').addEventListener('click', event => {
+        const point = plotPoint(event);
+        if (this.#example && point) this.#pickExample(traceIndex(point, this.#example));
+      });
+      this.$('example-spectrum').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !this.#example) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#showExample(false);
+        this.$('example-toggle').focus();
+      });
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver-actions').addEventListener('click', event => {
         const button = event.target.closest('button');
@@ -6921,7 +6997,7 @@
       }
       this.#revealTab();
       this.#showStatus();
-      if (name !== 'spectrum') this.#showExample(false);
+      if (name !== 'spectrum') this.#offerSample(false, false);
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
         this.#view = view;
@@ -6943,23 +7019,55 @@
       }
       this.#draw();
     }
+    #offerSample(preview, setup) {
+      this.$('example-toggle').hidden = !preview;
+      this.$('rf-sources').hidden = this.$('rf-setup').hidden = !setup;
+      if (!setup) this.$('rf-setup').open = false;
+      if (!preview && this.#example) this.#showExample(false);
+    }
     #showExample(open) {
+      if (open && this.$('example-toggle').closest('[hidden]')) return;
       this.$('example-spectrum').hidden = !open;
       this.$('example-toggle').setAttribute('aria-expanded', String(open));
-      this.#text('example-toggle', open ? 'Hide example' : 'Preview an example');
+      this.#text('example-toggle', open ? 'Hide sample' : 'Try a sample');
+      const bin = this.$('example-bin');
+      if (!open) {
+        this.#example = undefined;
+        this.$('example-trace').replaceChildren();
+        this.$('example-reading').replaceChildren();
+        bin.removeAttribute('aria-valuetext');
+        bin.value = '0';
+        return;
+      }
+      this.#example = sampleSpectrum();
+      bin.max = String(this.#example.values_db.length - 1);
+      bin.value = String(this.#example.peak);
       this.#exampleTrace();
     }
     #exampleTrace() {
       const chart = this.$('example-trace');
-      chart.replaceChildren();
-      if (this.$('example-spectrum').hidden) return;
-      const g = geometry(chart, 214);
-      const floor = Array.from({ length: 80 }, (_, i) => -82 + Math.sin(i * .73) * 1.8 + Math.cos(i * .21) * 2);
-      const shape = floor.map((noise, i) => noise + 32 * Math.exp(-((i - 42) ** 2) / 34) + 13 * Math.exp(-((i - 23) ** 2) / 14));
-      const x = i => xAt(g, i / (floor.length - 1));
-      const y = value => yAt(g, (value + 100) / 60);
-      grid(chart, g, fraction => this.#fmt.num(-100 + fraction * 60), fraction => this.#fmt.num(2400 + fraction * 24));
-      chart.append(svg('path', { class: 'reference', d: pathFor(floor, x, y) }), svg('path', { class: 'current', d: pathFor(shape, x, y) }));
+      const g = drawPowerTrace(this.#fmt, chart, this.#example, this.#example.baseline_db, null);
+      plotTarget(chart, g);
+      this.#exampleCursor();
+    }
+    #pickExample(index) {
+      const bin = this.$('example-bin');
+      bin.value = String(index);
+      this.#exampleCursor();
+      bin.focus({ preventScroll: true });
+    }
+    #exampleCursor() {
+      const sample = this.#example;
+      if (!sample) return;
+      const bin = this.$('example-bin');
+      const i = Number(bin.value);
+      moveCursor(this.$('example-trace').querySelector('.cursor'), i / (sample.values_db.length - 1));
+      const frequency = this.#fmt.mhz(sample.start_hz + i * sample.step_hz);
+      const mean = sample.values_db[i];
+      const delta = baselineComparison(this.#fmt, mean, sample.baseline_db[i]);
+      const text = `${frequency} · mean ${this.#fmt.num(mean)} dB relative${delta}`;
+      measurementText(this.$('example-reading'), text);
+      bin.setAttribute('aria-valuetext', 'Simulated · ' + text);
     }
     set hass(value) {
       const first = !this.#hass;
@@ -7192,7 +7300,6 @@
     }
 
     #unavailable(message) {
-      this.#showExample(false);
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
       this.#text('rf-empty-title', 'Live spectrum unavailable');
       if (this.#hass?.user?.is_admin === false) {
@@ -7278,8 +7385,7 @@
       this.$('trace-guide').hidden = !frame;
       if (frame) {
         this.#offerReceiver('power');
-        if (this.shadowRoot.activeElement === this.$('example-toggle')) this.$('bin').focus({ preventScroll: true });
-        if (!this.$('example-spectrum').hidden) this.#showExample(false);
+        this.#offerSample(false, false);
         const source = sources.find(s => s.id === frame.id);
         this.#text('peak', `${this.#fmt.num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', this.#fmt.mhz(frame.peak_hz));
@@ -7313,8 +7419,8 @@
         this.#text('rf-empty-title', recovery.title);
         this.#text('rf-empty', recovery.message);
         this.#offerReceiver('power', this.#view === 'power' ? recovery.alternative : undefined);
-        this.$('example-toggle').hidden = !recovery.preview;
-        if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
+        const available = online && this.#view === 'power';
+        this.#offerSample(available && recovery.preview, available && recovery.setup);
       }
       this.#sweep(data, online);
       const { inventory } = model;
@@ -7385,6 +7491,11 @@
       if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
+      if (this.$('rf-welcome').contains(focused)) {
+        if (!this.$('rf-body').hidden) return this.$('bin');
+        if (!this.$('receiver-control').hidden) return this.$('receiver');
+        return this.$(this.$('example-toggle').hidden ? 'tab-spectrum' : 'example-toggle');
+      }
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
       if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle') ||
           focused.closest('.overview-pages')) return this.$('go-sources');
@@ -7446,9 +7557,8 @@
       this.#selectionRevision++;
       this.#selected = source;
       this.#clearPower();
-      this.#showExample(false);
+      this.#offerSample(false, false);
       this.#offerReceiver('power');
-      this.$('example-toggle').hidden = true;
       this.#text('rf-empty-title', 'Updating live spectrum');
       this.$('rf-body').hidden = true;
       this.$('rf-welcome').hidden = false;
@@ -10454,15 +10564,12 @@
       measurementText(this.$('cursor-value'), text);
       bin.setAttribute('aria-valuetext', text);
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
-        const [lo, hi] = line.dataset.axis.split(',').map(Number);
         const bins = f.values_db.length;
         const columns = Number(line.dataset.columns);
         // Invert the heatmap's half-open floor boundaries for this bin.
         const column = columns ? Math.ceil((i + 1) * columns / bins) - 1 : i;
         const fraction = column / ((columns || bins) - 1);
-        const x = lo + (hi - lo) * fraction;
-        line.setAttribute('x1', x);
-        line.setAttribute('x2', x);
+        const x = moveCursor(line, fraction);
         if (columns) this.#inspectHeat(f, i, x, column, columns);
       }
     }

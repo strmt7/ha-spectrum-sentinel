@@ -9,8 +9,8 @@ web
 ## Stack
 
 A Home Assistant custom integration and a native sidebar panel. The panel
-follows Home Assistant's existing navigation and theme; no separate server or
-frontend framework is needed.
+uses Home Assistant navigation and typography with a single dark color
+scheme. It runs inside Home Assistant without a separate frontend server.
 
 ## Users
 
