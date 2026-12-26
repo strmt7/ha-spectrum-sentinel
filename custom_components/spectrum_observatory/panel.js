@@ -1284,6 +1284,8 @@
       .channel-segments > .disabled { border: 1px solid; background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px); }
       @media (forced-colors: active) { .channel-segments > i { forced-color-adjust: none; color: CanvasText; } }
       #wifi-tx-levels > div { display: grid; gap: 3px; }
+      #wifi-tx-levels dl > div { align-items: baseline; }
+      #wifi-tx-levels dt { color: var(--muted); }
       #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits { border-top: 1px solid var(--line); padding-top: 10px; }
       #wifi-survey-limits h4 { margin: 0; font-size: .9rem; }
@@ -1301,10 +1303,10 @@
       #wifi-channel-busy-values meter { grid-row: 2; }
       #wifi-channel-busy-values small { font-size: .82rem; }
       #wifi-channel-busy-values small, #wifi-interval { text-wrap: pretty; }
-      #wifi-survey dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
-      #wifi-survey dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
-      #wifi-survey dt { text-wrap: balance; overflow-wrap: anywhere; }
-      #wifi-survey dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+      :is(#wifi-survey, #wifi-tx-levels) dl { display: grid; gap: 5px; margin: 8px 0; font-size: .86rem; }
+      :is(#wifi-survey, #wifi-tx-levels) dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+      :is(#wifi-survey, #wifi-tx-levels) dt { text-wrap: balance; overflow-wrap: anywhere; }
+      :is(#wifi-survey, #wifi-tx-levels) dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
       #wifi-noise { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .86rem; }
       .bar-list, .busy-plot { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(2rem, 1fr) minmax(4.5rem, auto); align-items: center; gap: 8px; font-size: .86rem; }
       .bar-list { row-gap: 0; }
@@ -3097,11 +3099,10 @@
     if (tx || psd) return { centers: rows, tx, psd };
   }
 
-  function surveyLimitRows(fmt, limits) {
-    const [, power, density] = limits.centers[0];
+  function powerLimitRows(fmt, [, power, density], suffix = '') {
     const rows = [];
-    if (limits.tx) rows.push(driverMetric('Transmit', fmt.limit(power / 100) + ' dBm'));
-    if (limits.psd) rows.push(driverMetric('Power spectral density', fmt.limit(density) + ' dBm'));
+    if (power !== null) rows.push(driverMetric('Transmit' + suffix, fmt.limit(power / 100) + ' dBm'));
+    if (density !== null) rows.push(driverMetric('Power spectral density' + suffix, fmt.limit(density) + ' dBm'));
     return rows;
   }
 
@@ -7485,23 +7486,17 @@
       this.$('wifi-tx-levels').hidden = !settings?.rows.length;
       const notes = [];
       if (limits) {
-        notes.push('These limits apply to the control frequency on Adapter ' + observed.local_phy + '.',
-          age(this.#data.wifi_hardware.checked_at, this.#data.at, 'Checked') + '. Actual output can vary.');
+        notes.push('Adapter ' + observed.local_phy + ' · ' + age(this.#data.wifi_hardware.checked_at, this.#data.at, 'Checked') + '.',
+          'Limits apply at the control frequency. Actual output can vary.');
       } else if (settings?.power) notes.push('The driver reports the transmit setting. Actual output can vary.');
       if (settings?.channels && observed.backend === 'iw') notes.push('iw shows whole MHz only.');
       this.#text('wifi-tx-note', notes.join(' '));
       this.$('wifi-tx-note').hidden = !notes.length;
       this.$('wifi-tx-levels').replaceChildren(...(settings?.rows ?? []).map(({ label, setting, frequency, lines, segments }) => {
         const row = element('div', '');
-        const title = [label, limits && setting ? 'Transmit setting ' + setting : setting].filter(Boolean).join(' · ');
+        const title = limits ? label : [label, setting].filter(Boolean).join(' · ');
         if (title) row.append(element('strong', title));
         for (const line of lines) row.append(element('span', line));
-        const match = limits?.centers.find(([khz]) => khz === Math.round(frequency * 1000));
-        if (match) {
-          const [, power, density] = match;
-          if (power !== null) row.append(element('span', 'Transmit limit ' + this.#fmt.limit(power / 100) + ' dBm'));
-          if (density !== null) row.append(element('span', 'Power spectral density limit ' + this.#fmt.limit(density) + ' dBm'));
-        }
         if (segments) {
           const strip = element('div', '');
           strip.className = 'channel-segments';
@@ -7512,6 +7507,13 @@
             strip.append(segment);
           }
           row.append(strip, element('span', segments.label));
+        }
+        if (limits) {
+          const list = element('dl', '');
+          if (setting) list.append(driverMetric('Transmit setting', setting));
+          const match = limits.centers.find(([khz]) => khz === Math.round(frequency * 1000));
+          if (match) list.append(...powerLimitRows(this.#fmt, match, ' limit'));
+          if (list.childElementCount) row.append(list);
         }
         return row;
       }));
@@ -7572,7 +7574,7 @@
       this.#text('wifi-survey-limits-title', title);
       const values = this.$('wifi-survey-limits-values');
       values.hidden = !limits || multiple;
-      values.replaceChildren(...(values.hidden ? [] : surveyLimitRows(this.#fmt, limits)));
+      values.replaceChildren(...(values.hidden ? [] : powerLimitRows(this.#fmt, limits.centers[0])));
       const table = this.$('wifi-survey-limits-table');
       table.hidden = !multiple;
       table.replaceChildren();

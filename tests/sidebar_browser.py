@@ -5321,14 +5321,25 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
               const issue = get('wifi-survey-issue');
               settings.scrollIntoView({block:'center', behavior:'instant'});
               const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+              const terms = [...levels.querySelectorAll('dt')];
+              const values = [...levels.querySelectorAll('dd')];
+              const aligned = (el,i) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const box = el.getBoundingClientRect();
+                return terms[i].nextElementSibling === el && range.getClientRects().length === 1 &&
+                  Math.abs(box.right - values[0].getBoundingClientRect().right) < 1 &&
+                  terms[i].getBoundingClientRect().right < box.left;
+              };
               done(innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
                 root.activeElement?.id === 'wifi-title' && !settings.hidden && !issue.hidden &&
-                levels.querySelector('strong')?.textContent === 'Transmit setting 12.5 dBm' &&
                 [...levels.querySelectorAll('span')].map(el => el.textContent).join('|') ===
-                  'Control frequency 5,975 MHz|Width 80 MHz|Transmit limit 17.5 dBm|Power spectral density limit -6 dBm' &&
+                  'Control frequency 5,975 MHz|Width 80 MHz' &&
+                terms.map(el => el.textContent).join('|') === 'Transmit setting|Transmit limit|Power spectral density limit' &&
+                values.map(el => el.textContent).join('|') === '12.5 dBm|17.5 dBm|-6 dBm' && values.every(aligned) &&
                 issue.textContent.includes('can’t report busy time') &&
                 ['wifi-noise','wifi-survey-limits','wifi-busy-viz'].every(id => get(id).hidden) &&
-                [document.documentElement,settings,levels,issue,...levels.querySelectorAll('span,strong')].every(fits) &&
+                [document.documentElement,settings,levels,issue,...levels.querySelectorAll('span'),...terms,...values].every(fits) &&
                 settings.getBoundingClientRect().top >= 40 && settings.getBoundingClientRect().bottom <= innerHeight);
             });
           });

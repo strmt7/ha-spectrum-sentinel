@@ -2963,14 +2963,25 @@ test('control frequency limits stay with their links when a survey is unsupporte
   await tick();
   const expected = rows();
   assert.equal(expected.length,5);
-  assert.match(expected[0],/Link 0 · Transmit setting 12.5 dBm.*80 \+ 80 MHz.*Transmit limit 17.5 dBmPower spectral density limit -6 dBm$/);
+  const metrics = () => [...get('wifi-tx-levels').children].map(link =>
+    [...link.querySelectorAll('dl > div')].map(pair => [pair.querySelector('dt').textContent,pair.querySelector('dd').textContent]));
+  const limits = [['Transmit limit','17.5 dBm'],['Power spectral density limit','-6 dBm']];
+  const comparison = [
+    [['Transmit setting','12.5 dBm'],...limits], [],
+    [['Transmit limit','0 dBm'],['Power spectral density limit','0 dBm']],
+    [['Transmit setting','0 dBm']], limits,
+  ];
+  assert.deepEqual(metrics(),comparison);
+  assert.match(expected[0],/^Link 0Control frequency 5,180 MHzWidth 80 \+ 80 MHz/);
   assert.doesNotMatch(expected.join(' '),/23 dBm/);
   assert.equal(expected[1],'Link 1Control frequency 5,180.006 MHz');
-  assert.match(expected[2],/^Link 3.*Transmit limit 0 dBmPower spectral density limit 0 dBm$/);
-  assert.equal(expected[3],'Link 7 · Transmit setting 0 dBm');
-  assert.match(expected[4],/^Link 9.*Transmit limit 17.5 dBm/);
+  assert.equal(get('wifi-tx-levels').children[1].querySelector('dl'),null);
+  assert.match(expected[2],/^Link 3Control frequency 5,180.005 MHz/);
+  assert.match(expected[3],/^Link 7Transmit setting/);
+  assert.match(expected[4],/^Link 9Control frequency 5,180 MHz/);
   assert.match(get('wifi-links-missing').textContent,/Link 10No settings reported/);
-  assert.match(get('wifi-tx-note').textContent,/Adapter 17.*Checked 4 s ago/);
+  assert.equal(get('wifi-tx-note').textContent,
+    'Adapter 17 · Checked 4 s ago. Limits apply at the control frequency. Actual output can vary.');
   assert.match(get('wifi-survey-issue').textContent,/can’t report busy time/);
   for (const id of ['wifi-busy-viz','wifi-noise','wifi-survey-limits']) assert.ok(get(id).hidden);
   assert.equal(get('measure-power').textContent,'No report');
@@ -2990,6 +3001,7 @@ test('control frequency limits stay with their links when a survey is unsupporte
   }
   await refresh();
   assert.deepEqual(rows(),expected);
+  assert.deepEqual(metrics(),comparison);
 });
 
 test('settings never borrow the surveyed frequency or fall back from an unmatched survey', async t => {
@@ -3004,7 +3016,8 @@ test('settings never borrow the surveyed frequency or fall back from an unmatche
   const refresh = async () => {get('refresh').click(); await tick();};
   await tick();
   assert.equal(get('wifi-tx-title').textContent,'Wi-Fi channel settings');
-  assert.match(get('wifi-tx-levels').textContent,/Transmit limit 17.5 dBm$/);
+  assert.equal(get('wifi-tx-levels').querySelector('dt').textContent,'Transmit limit');
+  assert.equal(get('wifi-tx-levels').querySelector('dd').textContent,'17.5 dBm');
   assert.ok(get('wifi-survey').hidden);
   iface.survey = [{frequency_mhz:5180.001,noise_dbm:-90}];
   await refresh();

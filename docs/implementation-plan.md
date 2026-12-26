@@ -1539,8 +1539,11 @@ on each link. Keep limits with the settings and leave the reason for
 the missing survey visible. The Core fixture retains a 5180 MHz setting
 and a 1750 mBm inventory limit through a failed survey. The panel tests
 cover sparse links, repeated frequencies, 1 kHz differences and recovery.
-The phone exercise distinguishes the setting from both limits with large
-text. In UX-1 ask which value the user would expect to change if they
+Use a [description list](https://www.w3.org/WAI/WCAG22/Techniques/html/H40.html)
+to pair each setting or limit with its value. The phone exercise checks
+that the three values align and stay with their units at 125% text and
+[320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+In UX-1 ask which value the user would expect to change if they
 lowered the transmit setting.
 
 The native reader checks interface continuity across inventory reads,
