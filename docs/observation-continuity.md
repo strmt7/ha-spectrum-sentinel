@@ -962,6 +962,18 @@ The shortcut clears old filters without making a hardware request.
 It disappears for stale, ambiguous or unmatched reports. Relay reports
 omit the local number, and the receiver discards it if supplied.
 
+### Browse Wi-Fi bands on Overview
+
+When **Wi-Fi bands** appears, each row shows one band on one adapter.
+An adapter can appear on several rows. The number of adapters includes
+those that supplied only antenna, radio or queue settings.
+
+Use the arrows above the bars to see three rows at a time. The scale
+stays the same as you move through the list. When several bands are
+listed, select a band name to compare it across adapters in **Radio
+sources**. You can also open **View Wi-Fi bands** for the full list.
+These controls use the latest report without asking the radio to scan.
+
 ### Filter by adapter
 
 Open **Radio sources** and choose an **Adapter** to see its frequencies,

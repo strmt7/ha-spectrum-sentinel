@@ -1135,6 +1135,12 @@
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
+      #overview-band-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+      #overview-band-pages button { padding: 0; min-width: 44px; color: var(--wave); }
+      #overview-band-pages button[aria-disabled=true] { color: var(--muted); background: transparent; cursor: default; }
+      #overview-band-pages .nav-icon { margin: 0; }
+      #overview-band-pages:dir(rtl) .nav-icon { transform: scaleX(-1); }
+      #overview-band-range { font-size: .85rem; text-align: center; font-variant-numeric: tabular-nums; }
       #receiver-other, #rf-empty, #capture-summary, #sweep-other, #sweep-empty, #sweep-time { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
@@ -1846,6 +1852,11 @@
             <section id="link-preview" class="channel-plot" aria-labelledby="trend-title" hidden></section>
             <figure id="overview-wifi-plot" class="channel-plot" aria-labelledby="overview-wifi-title" hidden>
               <figcaption><div><h3 id="overview-wifi-title"></h3><p id="overview-wifi-note" class="muted"></p></div></figcaption>
+              <div id="overview-band-pages" role="group" aria-label="Wi-Fi bands" hidden>
+                <button type="button" id="overview-band-back" aria-label="Previous Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+                <span id="overview-band-range" role="status" aria-atomic="true"></span>
+                <button type="button" id="overview-band-next" aria-label="Next Wi-Fi bands" aria-controls="overview-wifi-bars"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+              </div>
               <ul id="overview-wifi-bars" class="bar-list"></ul>
             </figure>
             <div id="trend-empty" class="empty plot-empty">
@@ -4441,13 +4452,14 @@
         adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal ?? paths?.find(scannerSignal),
       power,
     };
-    const hasBands = inventoryRows(data.wifi_hardware).length > 0;
-    const radioDetails = !hasBands && physicalRadios(data.wifi_hardware).length > 0;
-    const antennaOnly = !hasBands && !radioDetails && antennaRows(fmt, data.wifi_hardware).length > 0;
-    const queueOnly = !hasBands && !radioDetails && !antennaOnly && adapterQueues(data.wifi_hardware).length > 0;
+    const inventory = adapterInventory(fmt, data.wifi_hardware);
+    const hasBands = inventory.all.length > 0;
+    const radioDetails = !hasBands && inventory.units.length > 0;
+    const antennaOnly = !hasBands && !radioDetails && inventory.antennaData.length > 0;
+    const queueOnly = !hasBands && !radioDetails && !antennaOnly && inventory.queues.length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, station, hasInventory, radioDetails, antennaOnly, queueOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -4581,13 +4593,16 @@
     if (model.scanners.noneScanning) return ['No Bluetooth scanning at last check', model.scanners.pause || 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.queueOnly) return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
-    if (model.radioDetails) return ['Wi-Fi adapter found', 'The driver listed individual radios without a channel list.', 'quiet'];
-    if (model.antennaOnly) return ['Wi-Fi adapter found', 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
+    const count = model.inventory.ids.size;
+    const adapterTitle = count > 1 ? fmt.num(count) + ' Wi-Fi adapters found'
+      : count === 1 ? 'Wi-Fi adapter found' : 'Wi-Fi settings available';
+    if (model.radioDetails) return [adapterTitle, 'The driver listed individual radios without a channel list.', 'quiet'];
+    if (model.antennaOnly) return [adapterTitle, 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
     if (model.observers.settingsSource && !model.observers.settingsSource.settings.power) {
       return ['Wi-Fi channel settings available', 'The driver reports which channel the adapter is using.', 'quiet'];
     }
     if (model.observers.settingsSource) return ['Wi-Fi transmit power available', 'The driver reports a transmit setting. It doesn’t measure nearby signals.', 'quiet'];
-    if (model.hasInventory) return ['Wi-Fi adapter found', 'These settings don’t show channel activity or tell you where you can transmit.', 'quiet'];
+    if (model.hasInventory) return [adapterTitle, 'These settings don’t show channel activity or tell you where you can transmit.', 'quiet'];
     if (data.receiver_health?.state === 'disabled') {
       return ['Receiver reports paused', 'External reports are off. Your sender may still be running.', 'quiet'];
     }
@@ -5493,6 +5508,7 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
+    #bandPage = 0;
     #bandChoice;
     #localWifiInterfaces;
     #wifiRows = new Map();
@@ -5784,6 +5800,14 @@
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
+      for (const [id, step] of [['overview-band-back', -1], ['overview-band-next', 1]]) {
+        this.$(id).addEventListener('click', ({ currentTarget }) => {
+          if (currentTarget.closest('[hidden]') || currentTarget.getAttribute('aria-disabled') === 'true') return;
+          if (this.$('overview-wifi-bars').contains(this.shadowRoot.activeElement)) currentTarget.focus({ preventScroll: true });
+          this.#bandPage += step;
+          this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware));
+        });
+      }
       this.$('overview-wifi-bars').addEventListener('click', event => {
         const button = event.target.closest('button[data-band]');
         if (!button || !this.#data?.wifi_hardware) return;
@@ -6031,6 +6055,7 @@
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
+        this.#bandPage = 0;
         this.#bandChoice = undefined;
         this.#lastSource = undefined;
       }
@@ -6368,7 +6393,7 @@
         if (!recovery.preview && !this.$('example-spectrum').hidden) this.#showExample(false);
       }
       this.#sweep(data, online);
-      const inventory = adapterInventory(this.#fmt, data.wifi_hardware);
+      const { inventory } = model;
       this.#wifi(model.observers, model.localWifi, inventory);
       const localOff = online && model.localWifi === 'disabled';
       this.$('wifi-settings').hidden = !localOff;
@@ -6435,7 +6460,8 @@
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
-      if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle')) return this.$('go-sources');
+      if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle') ||
+          this.$('overview-band-pages').contains(focused)) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
         return this.$(this.$('mesh-history').hidden ? 'coverage-title' : 'mesh-cursor');
       }
@@ -6874,7 +6900,7 @@
 
     #overview(data, online, model) {
       const { primary, adapters } = model.observers;
-      this.#wifiPreview(primary);
+      this.#wifiPreview(primary, model.inventory.all);
       this.#noisePreview(primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.airtime
         ? adapters.filter(item => item.noiseLabel) : []);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
@@ -7586,11 +7612,30 @@
       section.append(element('strong', period), list);
     }
 
-    #wifiPreview(observer) {
+    #bandPreview(inventory) {
+      const size = 3;
+      const focused = this.shadowRoot.activeElement;
+      if (this.$('overview-wifi-bars').contains(focused)) {
+        const match = inventory.findIndex(row => String(row.phy) === focused.dataset.radio &&
+          inventoryKey(row) === focused.dataset.band);
+        if (match >= 0) this.#bandPage = Math.floor(match / size);
+      }
+      this.#bandPage = Math.max(0, Math.min(this.#bandPage, Math.ceil(inventory.length / size) - 1));
+      const start = this.#bandPage * size;
+      const end = Math.min(start + size, inventory.length);
+      const num = this.#fmt.num;
+      const range = end === start + 1 ? 'Row ' + num(end) : 'Rows ' + num(start + 1) + '–' + num(end);
+      this.#text('overview-band-range', inventory.length > size ? range + ' of ' + num(inventory.length) : '');
+      this.$('overview-band-back').setAttribute('aria-disabled', String(start === 0));
+      this.$('overview-band-next').setAttribute('aria-disabled', String(end === inventory.length));
+      this.$('overview-band-pages').hidden = inventory.length <= size;
+      return inventory.slice(start, end);
+    }
+
+    #wifiPreview(observer, inventory) {
       const channels = observer?.top ?? [];
       const survey = observer?.measuredBusy ? observer.surveyReading : null;
       const plot = this.$('overview-wifi-plot');
-      const inventory = inventoryRows(this.#data?.wifi_hardware);
       let kind = '', title = '', note = '', marks = [];
       if (channels.length) {
         kind = 'channels';
@@ -7616,8 +7661,8 @@
         kind = 'inventory';
         const max = inventoryScale(inventory);
         title = 'Wi-Fi bands';
-        const preview = inventory.slice(0, 3);
-        note = inventoryKeyText(preview) + ' Bars run from 0 to ' + this.#fmt.num(max) + ' frequencies.';
+        const preview = this.#bandPreview(inventory);
+        note = inventoryKeyText(inventory) + ' Bars run from 0 to ' + this.#fmt.num(max) + ' frequencies.';
         marks = inventoryMeters(this.#fmt, preview, max);
         if (inventoryOptions(this.#fmt, inventory).size) {
           marks.forEach((item, index) => {
@@ -7631,7 +7676,11 @@
             name.replaceChildren(button);
           });
         }
-        if (inventory.length > 3) note += ' First three groups shown.';
+      }
+      if (kind !== 'inventory') {
+        this.#bandPage = 0;
+        this.$('overview-band-pages').hidden = true;
+        this.#text('overview-band-range', '');
       }
       plot.hidden = !marks.length;
       plot.dataset.kind = kind;

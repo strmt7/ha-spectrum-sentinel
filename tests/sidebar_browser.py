@@ -4415,6 +4415,71 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     )
     check_account_change(post, 320)
     save_capture(output / "access-phone.png", screenshot(root, session, 320, 1080))
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('band-pages', false).shadowRoot;
+      requestAnimationFrame(() => {
+        const get = id => root.getElementById(id);
+        const next = get('overview-band-next');
+        next.focus();
+        done(get('signal-status').textContent === '2 Wi-Fi adapters found' &&
+          get('overview-band-range').textContent === 'Rows 1–3 of 5' &&
+          get('overview-band-back').getAttribute('aria-disabled') === 'true' &&
+          root.activeElement === next);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi band pages missing or wrong adapter count")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const next = get('overview-band-next');
+      const bars = get('overview-wifi-bars');
+      const controls = get('overview-band-pages');
+      const meters = [...bars.querySelectorAll('meter')];
+      const target = controls.closest('.activity-sheet');
+      target.scrollIntoView({block:'center', behavior:'instant'});
+      return innerWidth === 320 && root.activeElement === next &&
+        next.getAttribute('aria-disabled') === 'true' &&
+        get('overview-band-back').getAttribute('aria-disabled') === 'false' &&
+        get('overview-band-range').textContent === 'Rows 4–5 of 5' &&
+        meters.map(m => m.value + '/' + m.max).join() === '8/24,12/24' &&
+        bars.textContent.includes('6 GHz · Adapter 8') &&
+        [...controls.querySelectorAll('button')].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44) &&
+        controls.scrollWidth <= controls.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi overview paging lost focus, clipped or rescaled")
+    save_capture(
+        output / "wifi-band-pages-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.getElementById('wifi-hardware-title') &&
+        root.getElementById('wifi-band-filter').value === '5 GHz' &&
+        root.getElementById('wifi-hardware-rows').children.length === 2;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Second page missed the matching adapter comparison")
+    print("PASS: Wi-Fi band pages keep scale and open both adapters at 320 CSS pixels")
     check_wifi_focus(
         post,
         320,

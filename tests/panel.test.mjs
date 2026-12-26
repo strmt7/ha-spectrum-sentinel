@@ -4551,6 +4551,116 @@ test('Overview opens the exact band and retains focus by radio and frequency thr
   assert.equal(buttons().length, 0);
 });
 
+test('Overview pages through every adapter band without reloading or rescaling', async t => {
+  const timers = controlTimers(t);
+  const bands = Array.from({length:7}, (_, i) => ({
+    phy:i,band:i < 4 ? '5 GHz' : '6 GHz',reported:i ? 6 : 24,disabled:i === 4 ? 1 : 0,
+    low_khz:i < 4 ? 5180000 : 5955000,high_khz:i < 4 ? 5825000 : 6055000,
+  }));
+  const hardware = {state:'reported',bands,antennas:[{phy:6,available_rx:1},{phy:8,available_tx:2}]};
+  const snapshot = {...empty,wifi_hardware:hardware};
+  const {root,requests} = mount(t, () => snapshot);
+  await tick();
+  const get = id => root.getElementById(id);
+  const back = get('overview-band-back'), next = get('overview-band-next');
+  const controls = get('overview-band-pages');
+  const range = get('overview-band-range');
+  const bars = get('overview-wifi-bars');
+  const buttons = () => [...bars.querySelectorAll('button')];
+  const before = requests.length;
+  assert.equal(get('signal-status').textContent,'8 Wi-Fi adapters found');
+  assert.equal(controls.hidden,false);
+  assert.equal(back.getAttribute('aria-disabled'),'true');
+  back.click();
+  assert.equal(range.textContent,'Rows 1–3 of 7');
+  next.focus();
+  next.click();
+  assert.equal(root.activeElement,next);
+  assert.equal(range.textContent,'Rows 4–6 of 7');
+  assert.deepEqual(buttons().map(b => b.dataset.radio),['3','4','5']);
+  assert.deepEqual([...bars.querySelectorAll('meter')].map(m => [m.value,m.max]),[[6,24],[5,24],[6,24]]);
+  next.click();
+  assert.equal(next.getAttribute('aria-disabled'),'true');
+  next.click();
+  assert.equal(range.textContent,'Row 7 of 7');
+  assert.equal(bars.children.length,1);
+  assert.equal(bars.querySelector('meter').max,24);
+  assert.equal(requests.length,before);
+  back.click();
+  buttons()[1].focus();
+  hardware.bands = [bands[4], ...bands.filter(row => row.phy !== 4)];
+  await timers.advance(1);
+  assert.equal(root.activeElement,buttons()[0]);
+  assert.equal(root.activeElement.dataset.radio,'4');
+  assert.equal(range.textContent,'Rows 1–3 of 7');
+  next.click();
+  assert.equal(root.activeElement,next);
+  assert.equal(range.textContent,'Rows 4–6 of 7');
+  buttons()[2].click();
+  assert.equal(get('wifi-band-filter').value,'6 GHz');
+  assert.equal(get('wifi-hardware-rows').children.length,3);
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+  get('tab-overview').click();
+  next.focus();
+  next.click();
+  hardware.bands = bands.slice(0,4);
+  await timers.advance(1);
+  assert.equal(range.textContent,'Row 4 of 4');
+  assert.equal(root.activeElement,next);
+  hardware.bands = bands.slice(0,2);
+  await timers.advance(1);
+  assert.ok(controls.hidden);
+  assert.equal(root.activeElement,get('go-sources'));
+  assert.equal(range.textContent,'');
+  hardware.bands = bands;
+  await timers.advance(1);
+  next.focus();
+  next.click();
+  snapshot.wifi_sources = live.wifi_sources;
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('go-sources'));
+  assert.ok(controls.hidden);
+  assert.equal(get('overview-wifi-plot').dataset.kind,'channels');
+  snapshot.wifi_sources = [];
+  await timers.advance(1);
+  assert.equal(range.textContent,'Rows 1–3 of 7');
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(controls.hidden);
+  assert.equal(range.textContent,'');
+  assert.equal(bars.childElementCount,0);
+});
+
+test('single-band inventories reach the last adapter and reset between viewers', async t => {
+  const hardware = {state:'reported',bands:Array.from({length:128}, (_, phy) => ({
+    phy, band:'2.4 GHz', reported:14, disabled:phy === 127 ? 14 : 0,
+    low_khz:2412000, high_khz:2484000,
+  }))};
+  const {root,requests,setViewer} = mount(t, () => ({...empty,wifi_hardware:hardware}));
+  const get = id => root.getElementById(id);
+  await tick();
+  const before = requests.length;
+  const seen = [];
+  for (let page = 0; page < 43; page++) {
+    const rows = [...get('overview-wifi-bars').children];
+    assert.ok(rows.length <= 3);
+    seen.push(...rows.map(item => item.firstElementChild.textContent));
+    get('overview-band-next').click();
+  }
+  assert.equal(requests.length,before);
+  assert.deepEqual(seen,hardware.bands.map(row => '2.4 GHz · Adapter ' + row.phy));
+  assert.equal(get('overview-band-range').textContent,'Rows 127–128 of 128');
+  assert.equal(get('overview-wifi-bars').lastElementChild.querySelector('meter').value,0);
+  assert.equal(get('overview-wifi-bars').querySelector('button'),null);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(get('overview-band-pages').hidden);
+  assert.equal(get('overview-wifi-bars').childElementCount,0);
+  setViewer({id:'other',is_admin:true});
+  await tick();
+  assert.equal(get('overview-band-range').textContent,'Rows 1–3 of 128');
+});
+
 test('radio details open only matching local interfaces and keep focus tied to the pair', async t => {
   const timers = controlTimers(t);
   const iface = (name, local_phy) => ({name, local_phy, state:'waiting', channels:[], survey:[]});

@@ -1813,6 +1813,19 @@ shows the number of frequencies the driver lists. A [striped segment](https://ww
 marks disabled frequencies. The remaining axis stays blank. Radar and
 transmission restrictions can overlap, so they stay outside the
 [stacked bars](https://service-manual.ons.gov.uk/data-visualisation/chart-types/stacked-bar-charts).
+
+**Browse Wi-Fi bands.** The first-use capture at `3e4508e` described
+two adapters as one. Count distinct [Linux wireless devices](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+across the same inventory used by Radio sources. Keep the three-row
+preview and [page controls](https://design-system.service.gov.uk/components/pagination/)
+for longer lists. Like [WiFi Explorer’s band filter](https://www.intuitibits.com/2018/04/08/filtering-results-wifi-explorer/),
+the band shortcut narrows the results. Use the existing comparison and
+keep the common scale across pages. [Panel tests](../tests/panel.test.mjs)
+check all 128 rows, reordered shortcuts, removed adapters and viewer
+changes. The [phone exercise](../tests/sidebar_browser.py) opens both
+5 GHz rows from the second page by keyboard at 320 CSS pixels.
+[First-use observation](evidence/ux-1/README.md) remains open.
+
 The [Wi-Fi limits](observation-continuity.md#wi-fi-transmit-limits) show
 which frequency has the lowest and highest limit, or how many share it.
 Core checks a 60 GHz pair whose higher frequency has the lower limit.
