@@ -2692,6 +2692,7 @@ async def run(config_dir):
                                         False,
                                         radar_required=True,
                                         dfs_state=0,
+                                        dfs_elapsed_ms=34567,
                                         cac_ms=60000,
                                     ),
                                     kernel.PhyChannel(
@@ -2931,6 +2932,7 @@ async def run(config_dir):
                             "total": 1,
                             "needs_check": 1,
                             "centers": [[5260000, 0, 60000]],
+                            "state_elapsed_ms": [[5260000, 0, 34567]],
                             "checked": 0,
                             "unavailable": 0,
                             "check_duration": {
@@ -2950,7 +2952,7 @@ async def run(config_dir):
                         "PASS: EDMG capabilities stayed with the matching 60 GHz radio"
                     )
                     print(
-                        "PASS: DFS status and check length reached the admin snapshot"
+                        "PASS: DFS status, elapsed time and check length reached the admin snapshot"
                     )
                     assert [
                         row.get("modes_by_role")

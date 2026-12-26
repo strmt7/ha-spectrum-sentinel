@@ -5327,6 +5327,27 @@ test('radar frequencies follow one adapter and reject inconsistent check details
   assert.deepEqual(rows(),[['5,260.001','Check required','750 ms'],['5,280','Unavailable','Unknown'],['5,300','Unknown','60.001 s']]);
   assert.equal(details().querySelectorAll('th[scope="row"]').length,3);
   const [a,b,c] = dfs.centers;
+  const times = [[a[0],0,0], [b[0],1,4294967295]];
+  dfs.state_elapsed_ms = times;
+  await refresh(dfs.centers);
+  assert.deepEqual(headers(), ['Frequency MHz','Status','Check']);
+  assert.deepEqual(rows(), [['5,260.001','Check required 0 ms','750 ms'],
+    ['5,280','Unavailable 49 d 17 h 2 min 47 s','Unknown'],['5,300','Unknown','60.001 s']]);
+  assert.match(details().textContent, /required listening time/);
+  dfs.state_elapsed_ms = [[b[0],1,1500]];
+  await refresh(dfs.centers);
+  assert.equal(details().querySelectorAll('tbody small').length,1);
+  assert.equal(rows()[1][1],'Unavailable 1.5 s');
+  for (const invalid of [[], [times[0],times[0]], times.slice().reverse(), [[b[0]+1,1,100]],
+    [[b[0],0,100]], [[c[0],null,100]], [[a[0],true,0]], [[b[0],1,-1]], [[b[0],1,2**32]],
+    [[b[0],1,false]], [times[0],['private']], [[b[0],1,1,1]]]) {
+    dfs.state_elapsed_ms = invalid;
+    await refresh(dfs.centers);
+    assert.deepEqual(headers(), ['Frequency MHz','Status','Time']);
+    assert.equal(details().querySelector('tbody small'), null);
+    assert.deepEqual(rows()[0], ['5,260.001','Check required','750 ms']);
+  }
+  dfs.state_elapsed_ms = times;
   await refresh([[a[0],1,750],[b[0],0,null],c]);
   assert.equal(root.activeElement,summary);
   assert.ok(details().open);

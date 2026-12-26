@@ -4972,9 +4972,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "wifi-radar",
             ".radar-frequencies",
             [
-                ["5260.001", "Check required", "60 s"],
-                ["5280", "Unavailable", "Unknown"],
-                ["5300", "Check passed", "600 s"],
+                ["5260.001", "Check required 0 ms", "60 s"],
+                ["5280", "Unavailable 2\u00a0min 5\u00a0s", "Unknown"],
+                ["5300", "Check passed 2\u00a0h 15\u00a0min", "600 s"],
                 ["5320", "Unknown", "60 s"],
             ],
         ),

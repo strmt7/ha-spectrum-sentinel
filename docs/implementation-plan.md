@@ -757,6 +757,16 @@ coverage and stale data. **Check times by frequency** pairs the last
 state and required listening time for each center. A keyboard exercise
 opens the list on a 320-pixel phone. No radar check is started.
 
+**Time in a DFS state.** The [kernel encoder](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1537-L1553)
+reports a separate timer for the status. Keep it with the frequency and
+state that supplied it. Display it under Status, keeping the required
+listening time in its own [labelled column](https://design-system.service.gov.uk/components/table/).
+The wire and panel tests cover zero, conflicting fragments, old snapshots
+and changing states. The [Core fixture](../tests/ha_smoke.py) checks that
+both values survive the admin snapshot. The [phone exercise](../tests/sidebar_browser.py)
+checks elapsed time without a check length and the reverse. Physical
+radio qualification remains open.
+
 **Narrow channel widths.** [The band list](observation-continuity.md#narrow-channel-widths)
 counts explicit 1, 2, 4, 8 and 16 MHz reports per adapter. These use
 the existing Linux inventory and stay separate from the operating

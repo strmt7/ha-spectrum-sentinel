@@ -674,6 +674,32 @@ class PhyWireTests(unittest.TestCase):
             self.assertIsNone(row.cac_ms)
             self.assertEqual(row.dfs_state, 2)
 
+    def test_dfs_elapsed_requires_a_matching_state_in_the_same_record(self):
+        def read(*rows):
+            fixture = PhyFixture([self.fragment(attr(5), row) for row in rows])
+            (channel,) = nl80211.read_phy_channels(dump=fixture.dump)
+            self.assertEqual(len(fixture.calls), 2)
+            return channel
+
+        for state in range(3):
+            for ms in (0, 999, 0xFFFFFFFF):
+                pair = u32(7, state) + u32(8, ms)
+                row = read(pair, u32(13, 60000), pair)
+                self.assertEqual(
+                    (row.dfs_state, row.dfs_elapsed_ms, row.cac_ms), (state, ms, 60000)
+                )
+        self.assertIsNone(read(u32(7, 1), u32(8, 50)).dfs_elapsed_ms)
+        for bad in (attr(8, b"x"), u32(8, 2) * 2, u32(8, 3)):
+            valid = u32(7, 1) + u32(8, 2) + u32(13, 60000)
+            conflicting = u32(7, 1) + bad
+            for parts in ((valid, conflicting), (conflicting, valid)):
+                row = read(*parts, valid)
+                self.assertTrue(row.dfs_elapsed_invalid)
+                self.assertIsNone(row.dfs_elapsed_ms)
+                self.assertEqual((row.dfs_state, row.cac_ms), (1, 60000))
+        for bad in (u32(7, 3), attr(7), u32(7, 1) * 2):
+            self.assertIsNone(read(bad + u32(8, 50)).dfs_elapsed_ms)
+
     def test_spectral_density_is_a_separate_signed_byte(self):
         def read(*rows):
             fixture = PhyFixture([self.fragment(attr(3), row) for row in rows])

@@ -591,6 +591,36 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["dfs"]["needs_check"], 0)
         self.assertEqual(row["dfs"]["centers"], [(5260000, None, 60000)])
 
+    def test_dfs_elapsed_stays_with_one_state_and_adapter(self):
+        def channel(khz, state, elapsed, *, phy=0, radar=True, disabled=False):
+            return PhyChannel(
+                phy,
+                1,
+                khz,
+                disabled,
+                radar_required=radar,
+                dfs_state=state,
+                dfs_elapsed_ms=elapsed,
+            )
+
+        rows = (
+            channel(5260001, 0, 0),
+            channel(5260002, 1, 50),
+            channel(5260002, 1, 60),
+            channel(5280000, 2, 70),
+            channel(5280000, 0, 70),
+            channel(5300000, None, 80),
+            channel(5320000, 2, 90, disabled=True),
+            channel(5500000, 0, 100, radar=False),
+            channel(5260001, 1, 200, phy=1),
+        )
+        for sequence in (rows, rows[::-1]):
+            first, second = wifi_hardware._summarize(sequence)
+            self.assertEqual(first["dfs"]["state_elapsed_ms"], [(5260001, 0, 0)])
+            self.assertEqual(second["dfs"]["state_elapsed_ms"], [(5260001, 1, 200)])
+            self.assertEqual(first["dfs"]["unavailable"], 1)
+            self.assertNotIn("check_duration", first["dfs"])
+
     def test_radar_duration_conflict_does_not_change_state_or_another_radio(self):
         rows = (
             PhyChannel(

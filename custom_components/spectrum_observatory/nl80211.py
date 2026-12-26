@@ -69,7 +69,7 @@ BAND_60GHZ = 2
 BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG = 10, 11
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
-FREQ_DFS_STATE, FREQ_DFS_CAC_TIME = 7, 13
+FREQ_DFS_STATE, FREQ_DFS_TIME, FREQ_DFS_CAC_TIME = 7, 8, 13
 DFS_STATES = ("needs_check", "unavailable", "checked")
 FREQ_FLAGS = (FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR)
 # Older kernels advertise narrow widths with positive flags. Missing flags
@@ -261,6 +261,8 @@ class PhyChannel:
     cac_ms: int | None = None
     cac_invalid: bool = False
     widths_mhz: frozenset[int] = frozenset()
+    dfs_elapsed_ms: int | None = None
+    dfs_elapsed_invalid: bool = False
 
     def merge(self, other: "PhyChannel") -> "PhyChannel":
         """Retain every restriction reported for a single physical center."""
@@ -293,6 +295,11 @@ class PhyChannel:
                 self.cac_ms, other.cac_ms, self.cac_invalid or other.cac_invalid
             ),
             self.widths_mhz | other.widths_mhz,
+            *_merge_reading(
+                self.dfs_elapsed_ms,
+                other.dfs_elapsed_ms,
+                self.dfs_elapsed_invalid or other.dfs_elapsed_invalid,
+            ),
         )
 
 
@@ -1117,7 +1124,13 @@ def _frequency_fields(raw):
             if not value:
                 restrictions.add(FREQ_RESTRICTIONS[key])
             continue
-        if key in (FREQ_MAX_TX_POWER, FREQ_PSD, FREQ_DFS_STATE, FREQ_DFS_CAC_TIME):
+        if key in (
+            FREQ_MAX_TX_POWER,
+            FREQ_PSD,
+            FREQ_DFS_STATE,
+            FREQ_DFS_TIME,
+            FREQ_DFS_CAC_TIME,
+        ):
             if key in info:
                 ambiguous.add(key)
         elif key in (FREQ_MHZ, FREQ_OFFSET, *FREQ_FLAGS):
@@ -1138,13 +1151,20 @@ def _frequency_fields(raw):
     state = _scalar(info, FREQ_DFS_STATE, _U32)
     if FREQ_DFS_STATE in info and (state is None or state >= len(DFS_STATES)):
         ambiguous.add(FREQ_DFS_STATE)
-    # Attribute 8 is elapsed time in a state, not the required check length.
+    # The timer and its state must come from the same frequency record.
+    elapsed = _scalar(info, FREQ_DFS_TIME, _U32)
+    if FREQ_DFS_TIME in info and (
+        elapsed is None or state is None or FREQ_DFS_STATE in ambiguous
+    ):
+        ambiguous.add(FREQ_DFS_TIME)
     cac_ms = _scalar(info, FREQ_DFS_CAC_TIME, _U32)
     if FREQ_DFS_CAC_TIME in info and not cac_ms:
         ambiguous.add(FREQ_DFS_CAC_TIME)
     return info, {
         "dfs_state": None if FREQ_DFS_STATE in ambiguous else state,
         "dfs_state_invalid": FREQ_DFS_STATE in ambiguous,
+        "dfs_elapsed_ms": None if FREQ_DFS_TIME in ambiguous else elapsed,
+        "dfs_elapsed_invalid": FREQ_DFS_TIME in ambiguous,
         "cac_ms": None if FREQ_DFS_CAC_TIME in ambiguous else cac_ms,
         "cac_invalid": FREQ_DFS_CAC_TIME in ambiguous,
         "tx_limit_mbm": None if FREQ_MAX_TX_POWER in ambiguous else limit,

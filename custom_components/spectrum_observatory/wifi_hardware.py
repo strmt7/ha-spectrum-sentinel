@@ -46,6 +46,7 @@ class DfsSummary(TypedDict):
     checked: int
     check_duration: NotRequired[CheckDuration]
     centers: list[tuple[int, int | None, int | None]]
+    state_elapsed_ms: NotRequired[list[tuple[int, int, int]]]
 
 
 class EdmgSummary(TypedDict):
@@ -168,15 +169,20 @@ def _power_limits(row: BandSummary, channels: list[nl80211.PhyChannel]) -> None:
 
 def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
     # The caller already merged and sorted exact centers for this adapter.
-    radar = [
-        (
-            c.frequency_khz,
-            None if c.dfs_state_invalid else c.dfs_state,
-            None if c.cac_invalid else c.cac_ms or None,
-        )
-        for c in channels
-        if c.radar_required and not c.disabled
-    ]
+    radar = []
+    elapsed = []
+    for c in channels:
+        if not c.radar_required or c.disabled:
+            continue
+        state = None if c.dfs_state_invalid else c.dfs_state
+        duration = None if c.cac_invalid else c.cac_ms or None
+        radar.append((c.frequency_khz, state, duration))
+        if (
+            state is not None
+            and not c.dfs_elapsed_invalid
+            and c.dfs_elapsed_ms is not None
+        ):
+            elapsed.append((c.frequency_khz, state, c.dfs_elapsed_ms))
     counts = Counter(
         nl80211.DFS_STATES[state] for _, state, _ in radar if state is not None
     )
@@ -190,6 +196,8 @@ def _dfs_summary(channels: list[nl80211.PhyChannel]) -> DfsSummary | None:
         "unavailable": counts["unavailable"],
         "checked": counts["checked"],
     }
+    if elapsed:
+        result["state_elapsed_ms"] = elapsed
     if durations:
         result["check_duration"] = {
             "count": len(durations),

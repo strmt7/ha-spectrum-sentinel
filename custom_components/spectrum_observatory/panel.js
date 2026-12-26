@@ -1428,6 +1428,7 @@
       #wifi-hardware-rows .frequency-details table { font-size: .8rem; }
       #wifi-hardware-rows .frequency-details thead th { position: sticky; inset-block-start: 0; background: var(--panel); overflow-wrap: anywhere; vertical-align: bottom; }
       #wifi-hardware-rows .frequency-details thead small { font-size: .75rem; }
+      #wifi-hardware-rows .radar-frequencies td small { font-size: inherit; }
       #wifi-hardware-rows .frequency-details tbody tr:hover { background: var(--wash); }
       #wifi-hardware-rows .frequency-details :is(th, td):not(:first-child) { width: auto; padding-inline-start: 4px; }
       #wifi-hardware-rows .frequency-details tbody th { font-weight: 600; }
@@ -2759,6 +2760,7 @@
             if (value === null) cell.className = 'muted';
           }
         }
+        return row;
       });
       details.append(element('small', note), table);
     });
@@ -2793,6 +2795,22 @@
     return centers;
   }
 
+  function radarElapsed(centers, times) {
+    if (!Array.isArray(times) || !times.length || times.length > centers.length) return;
+    const elapsed = new Map();
+    let index = 0;
+    for (const entry of times) {
+      if (!Array.isArray(entry) || entry.length !== 3) return;
+      const [khz, state, ms] = entry;
+      if (!Number.isInteger(khz) || !boundedInt(state, 0, 2) || !boundedInt(ms, 0, 0xffffffff)) return;
+      while (index < centers.length && centers[index][0] < khz) index++;
+      if (centers[index]?.[0] !== khz || centers[index][1] !== state) return;
+      elapsed.set(khz, ms);
+      index++;
+    }
+    return elapsed;
+  }
+
   function appendRadarChecks(item, fmt, band, channels) {
     const { dfs, reported, disabled, radar_required: radar } = band;
     if (!dfs || (channels && dfs.total !== channels.checks.size) || !boundedInt(radar, 1, reported) ||
@@ -2822,13 +2840,22 @@
       if (channels === null) return;
       const centers = radarFrequencies(band, states, channels);
       if (!centers) return;
+      const elapsed = radarElapsed(centers, dfs.state_elapsed_ms);
+      const note = elapsed
+        ? 'Status includes time in that state at the last report. Check shows the required listening time.'
+        : 'Time is how long the radio must listen for radar.';
       frequencyDetails(item, 'radar-frequencies', 'Check times by frequency',
-        'Time is how long the radio must listen for radar.', [['Status'], ['Time']], add => {
+        note, [['Status'], [elapsed ? 'Check' : 'Time']], add => {
           for (const [khz, state, ms] of centers) {
-            add(fmt.shortFreq(khz * 1000), [
+            const row = add(fmt.shortFreq(khz * 1000), [
               state === null ? null : states[state][0],
               ms === null ? null : wifiDuration(fmt, ms),
             ]);
+            const age = elapsed?.get(khz);
+            if (age !== undefined) {
+              const text = age < 60000 ? wifiDuration(fmt, age) : durationText(Math.floor(age / 1000), { fmt });
+              row.cells[1].append(' ', element('small', text));
+            }
           }
         });
     }

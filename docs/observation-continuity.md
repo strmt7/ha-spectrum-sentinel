@@ -1122,10 +1122,17 @@ covers any remaining frequencies in that group when only some have a
 reported state. A radio may give only the check duration.
 
 Open **Check times by frequency** to see each frequency’s last status
-and required listening time. A duration can still appear when the state
-is unknown. If two reports disagree about the duration at one frequency,
-the panel keeps its status and shows **Duration unknown**. The list
-updates while open and uses the existing inventory.
+and required listening time. If the driver includes a timer, look under
+**Status**. For example, “Unavailable” with “2 min 5 s” means the
+frequency had been unavailable for that long when the adapter was
+checked. **Check** shows how long the radio must listen for radar.
+Neither value tells you when the frequency will be available.
+
+When no status timers are available, the listening time appears under
+**Time**. An unknown status can still have a listening time. If two
+reports disagree about the listening time, the panel keeps the status
+and shows **Unknown** for the check length. The list updates while open
+using the existing inventory.
 
 For example, “60 s to 600 s” means the required listening time varies
 across the reported frequencies. It doesn't tell you when a check started
@@ -1143,10 +1150,20 @@ An older summary without this list still works.
 The optional `check_duration` gives `count`, `low_ms` and `high_ms` for
 positive durations. The [kernel encoder](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L1514-L1532)
 sends state (7), elapsed time in that state (8) and required check time
-(13) separately. Only 7 and 13 contribute to this display. Conflicting
-fragments invalidate the affected field for that center until the next
-inventory. See the [channel fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.ieee80211_channel)
-for the scope of each reading.
+(13) separately. The [Netlink specification](https://docs.kernel.org/netlink/specs/nl80211.html#dfs-time-binary)
+lists the timer as binary. Both the [older encoder](https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/wireless/nl80211.c#L1131-L1148)
+and the [newer encoder](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1537-L1553)
+send an unsigned 32-bit value in [milliseconds](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4838-L4841).
+
+The optional `dfs.state_elapsed_ms` list contains ordered triples of
+frequency in kHz, state number and elapsed milliseconds. Zero is valid.
+The parser requires the state and timer in the same frequency record.
+A conflicting timer leaves the status and check length intact. The
+panel matches each triple to a known center and state, and drops the
+timer list if it disagrees. At one minute and above the panel displays
+whole seconds. The counter has a finite range and can restart during
+[regulatory updates](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/reg.c#L1789-L1793).
+The panel never extrapolates the timer or infers a radar event.
 
 ### Narrow channel widths
 
