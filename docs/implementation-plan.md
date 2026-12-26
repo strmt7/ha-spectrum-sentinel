@@ -870,7 +870,10 @@ readings and keep malformed rates out. Use an optional relay extension so
 older installations retain numeric rates and counters. Four replays against
 `597558a` confirmed this with and without each field. The isolated Core
 fixture checks mixed readings on two sources. The phone exercise checks
-both directions when neither has a speed.
+both directions when neither has a speed. The `8875318` phone capture
+wrapped only the receive value. Use [short labels](https://learn.microsoft.com/en-us/style-guide/responsive-content)
+for the two directions and keep the full term for screen readers. Chrome
+checks that each label lines up with its value at 320 px.
 
 **Wi-Fi receive counts.** [Station attributes 28, 36 and 37](local-wifi-links.md#receive-counts)
 provide optional drop, frame and FCS error counts. The existing query and

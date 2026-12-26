@@ -3396,8 +3396,16 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         const formats = table.querySelector('[data-link-detail] .link-rates');
         if (!formats) return done(false);
         const box = formats.getBoundingClientRect();
+        const pairs = [...formats.querySelectorAll('dt')];
+        const aligned = pairs.length === 2 && pairs.every((term, index) => {
+          const label = term.getBoundingClientRect();
+          const value = term.nextElementSibling.getBoundingClientRect();
+          return term.textContent === ['Receive', 'Transmit'][index] &&
+            term.getAttribute('aria-label') === term.textContent + ' format' &&
+            Math.abs(label.top - value.top) < 1 && label.right < value.left;
+        });
         done(root.activeElement === table && innerWidth === 320 &&
-          !table.textContent.includes('Mbit') &&
+          aligned && !table.textContent.includes('Mbit') &&
           [...formats.querySelectorAll('dd')].map(node => node.textContent).join('|') ===
             'HT · MCS 32|40 MHz|HE · MCS 0|2 streams · 80 MHz' &&
           box.top >= 24 && box.bottom <= innerHeight &&

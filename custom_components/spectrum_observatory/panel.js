@@ -3181,7 +3181,7 @@
             (mcs === 14 && width === 40 && ['eht', 'uhr'].includes(mode)))) continue;
         if (streams !== undefined && (mode === 'ht' || !boundedInt(streams, 1, mode === 's1g' ? 4 : 8))) continue;
       }
-      const label = name + (formatOnly ? ' format' : ' rate');
+      const label = formatOnly ? name : name + ' rate';
       rates.push({ label, mbps: formatOnly ? undefined : rate.rate_100kbps / 10, width, mode, mcs, streams });
     }
     return rates;
@@ -3192,6 +3192,7 @@
     for (const { label, mbps, width, mode, mcs, streams } of rates) {
       const format = mode && mode.toUpperCase() + ' · MCS ' + fmt.num(mcs);
       const reading = field(label, mbps === undefined ? format : fmt.num(mbps) + ' Mbit/s');
+      if (mbps === undefined) reading.firstElementChild.setAttribute('aria-label', label + ' format');
       if (!fields) continue;
       fields.add(mbps === undefined ? 'formatOnly' : 'rates');
       const note = element('dd', '');

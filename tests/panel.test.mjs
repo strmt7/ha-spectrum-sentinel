@@ -10840,7 +10840,8 @@ test('Wi-Fi formats without a rate stay distinct on Overview and the connection 
   const detail = () => get('wifi-link-rows').querySelector('[data-link-detail]');
   await tick();
   const preview = get('link-preview');
-  assert.match(preview.textContent,/Wi-Fi formatReceive format HT · MCS 32/);
+  assert.match(preview.textContent,/Wi-Fi formatReceive HT · MCS 32/);
+  assert.equal(preview.querySelector('dt').getAttribute('aria-label'),'Receive format');
   assert.doesNotMatch(preview.textContent,/Mbit|MHz|dBm/);
   assert.match(get('signal-detail').textContent,/didn’t give a link rate/);
   assert.equal(get('link-radio').textContent,'Radio and format');
@@ -10849,22 +10850,23 @@ test('Wi-Fi formats without a rate stay distinct on Overview and the connection 
   assert.doesNotMatch(get('wifi-link-help').textContent,/internet speed/);
   local.rates = {tx:{rate_100kbps:540}};
   await timers.advance(1);
-  assert.match(preview.textContent,/Link rate and format.*Receive format HT · MCS 32.*Transmit rate 54 Mbit/);
+  assert.match(preview.textContent,/Link rate and format.*Receive HT · MCS 32.*Transmit rate 54 Mbit/);
   get('go-sources').click();
   assert.equal(root.activeElement,get('wifi-link-table'));
-  assert.match(detail().textContent,/Receive format.*Transmit rate 54 Mbit/);
+  assert.match(detail().textContent,/Receive HT · MCS 32.*Transmit rate 54 Mbit/);
+  assert.equal(detail().querySelector('.link-rates dt').getAttribute('aria-label'),'Receive format');
   for (const invalid of [{},{mcs:0},{mode:'ht',mcs:32},{mode:'ht',mcs:77},
       {mode:'ht',mcs:1,rate_100kbps:10},{mode:'ht',mcs:1,rate_100kbps:null},
       {mode:'he',mcs:0,streams:false},{mode:'he',mcs:1,name:'private'}]) {
     local.coding = {rx:invalid};
     await timers.advance(1);
-    assert.doesNotMatch(detail().textContent,/Receive format|private/);
+    assert.doesNotMatch(detail().textContent,/Receive |private/);
     assert.match(detail().textContent,/Transmit rate 54 Mbit/);
   }
   local.coding = {tx:{mode:'he',mcs:0},rx:{mode:'ht',mcs:76}};
   await timers.advance(1);
-  assert.match(detail().textContent,/Receive format HT · MCS 76/);
-  assert.doesNotMatch(detail().textContent,/Transmit rate|Transmit format/);
+  assert.match(detail().textContent,/Receive HT · MCS 76/);
+  assert.doesNotMatch(detail().querySelector('.link-rates').textContent,/Transmit/);
   data.wifi_link.state = 'stale';
   await timers.advance(1);
   assert.equal(detail(),null);

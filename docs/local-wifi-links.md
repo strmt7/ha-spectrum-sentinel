@@ -121,9 +121,9 @@ The modulation and coding scheme (MCS) describes how the radio encodes
 data. Two streams carried data in parallel. The 80 MHz width belongs to
 this rate. The adapter may support other widths and more streams.
 
-If you see **Receive format** or **Transmit format** instead of a rate,
-your adapter reported how it encodes data in that direction but left out
-the speed. For example, **HT · MCS 32** on a 40 MHz channel can appear
+A format such as **HT · MCS 32** beside **Receive** or **Transmit**
+means your adapter reported how it encodes data in that direction but
+left out the speed. For example, a receive format on a 40 MHz channel can appear
 alongside a numeric transmit rate. You can still compare formats and
 widths. A missing rate doesn’t mean the connection has stopped.
 
