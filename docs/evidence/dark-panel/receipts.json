@@ -228,5 +228,45 @@
     "digest": "9bbb8a30f9fd783b3945aa70ed525ab069dd1541cc6ebf7580e3e23620f9dd27",
     "chars": 110210,
     "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "9fe2c416e58fc35cc366609f270c4d11fb46dd40eece89720549cce666036bab",
+    "chars": 59558,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/white-space",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "57b0be9eb90128a6ddd531d9b0392c1c4a60baf08a2cbc5bd5f16cd169a5d923",
+    "chars": 179543,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow-wrap",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e04c87f985d4aefb1edaa42c1eb018f9cb29fa0b15473d0876e6ffe1227787c8",
+    "chars": 170504,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap-style",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "db4e2b099bf4b8e7544d773dce5e3c22296e6c86efc81d790cef55c34361eca6",
+    "chars": 172012,
+    "reviewable": true
   }
 ]

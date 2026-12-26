@@ -1615,6 +1615,12 @@ that the three values align and stay with their units at 125% text and
 In UX-1 ask which value the user would expect to change if they
 lowered the transmit setting.
 
+Keep a frequency or channel width with its unit when the label wraps.
+The narrow browser fixture checks the aligned values on separate links
+for 80 + 80 MHz and 320 MHz, plus the 4 MHz sub-GHz example. The report
+navigation checks also reserve room for the visible keyboard outline
+between a heading and its return button.
+
 The native reader checks interface continuity across inventory reads,
 including interfaces outside the current rotation. A Core exercise
 replaces a wireless device while keeping its interface and adapter numbers.

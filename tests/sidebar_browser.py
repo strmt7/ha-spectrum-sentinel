@@ -3044,9 +3044,10 @@ async function measure() {
         shortcut.click();
         const back = heading.nextElementSibling;
         const box = bounds(back), title = bounds(heading);
+        // Reserve the focus ring outside the control even when labels wrap.
         if (root.activeElement !== heading || box.height < 44 || box.left < host.left ||
             box.right > host.right || back.scrollWidth > back.clientWidth + 1 ||
-            (box.left < title.right && box.top < title.bottom)) issue('return overlaps ' + heading.id);
+            (box.left < title.right + 6 && box.top < title.bottom + 6)) issue('return overlaps ' + heading.id);
         back.click();
         if (list.hidden || root.activeElement !== shortcut) issue('return missed ' + heading.id);
       }
@@ -3185,9 +3186,12 @@ def check_source_navigation(root, session, post, output):
     check("""
         const back = root.activeElement, title = get('ble-title').getBoundingClientRect();
         const box = back.getBoundingClientRect();
+        const style = getComputedStyle(back);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
         return back === get('ble-title').nextElementSibling && back.textContent === 'Sections' &&
-          box.top >= 24 && box.bottom <= innerHeight && box.height >= 44 &&
-          (box.left >= title.right || box.top >= title.bottom);
+          box.top >= 24 && box.bottom <= innerHeight && box.height >= 44 && ring > 0 &&
+          (box.left - ring > title.right || box.top - ring > title.bottom) &&
+          box.bottom + ring < get('ble-status').getBoundingClientRect().top;
     """)
     save_capture(
         output / "bluetooth-return-phone.png", screenshot(root, session, 320, 1080)
@@ -4726,6 +4730,15 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       !rows[0].textContent.includes('5,180 MHz') || !rows[0].textContent.includes('80 + 80 MHz') ||
       !rows[1].textContent.includes('5,955 MHz') || !rows[1].textContent.includes('320 MHz'))
     return done('Control frequencies or widths misaligned with Wi-Fi links');
+  const settings = [...box.querySelectorAll('.setting bdi')];
+  if (settings.map(el => el.textContent).join('|') !== '5,180 MHz|80 + 80 MHz|5,955 MHz|320 MHz' ||
+      !settings.every(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rect = el.getBoundingClientRect();
+        return range.getClientRects().length === 1 && fits(el) &&
+          Math.abs(rect.right - settings[0].getBoundingClientRect().right) < 1;
+      })) return done('A Wi-Fi channel value wrapped away from its unit or lost alignment');
   const missing = get('wifi-links-missing');
   const id = missing.querySelector('strong'), explanation = missing.querySelector('span');
   if (!fits(missing) || id?.textContent !== 'Link 7' || explanation?.textContent !== 'No settings reported' ||
@@ -4774,7 +4787,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         const lines = [...root.querySelectorAll('#wifi-tx-levels span')];
         done(!box.hidden && box.clientWidth > 0 && lines.length === 5 &&
           lines.every(line => line.clientWidth > 0 && line.scrollWidth <= line.clientWidth + 1) &&
-          lines.map(line => line.textContent).join('|') ===
+          [...box.querySelectorAll('.setting bdi')].every(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length === 1;
+          }) && lines.map(line => line.textContent).join('|') ===
           'Control frequency 914 MHz|Width 4 MHz|Channel center 915.5 MHz|913.5–917.5 MHz|Primary channel 2 MHz' &&
           !box.textContent.includes('dBm') && root.getElementById('wifi-links-missing').hidden);
       });

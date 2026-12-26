@@ -3704,6 +3704,8 @@ test('sub-1 GHz layouts preserve kHz precision without guessing the primary widt
   layout.primary_2mhz = true;
   await refresh();
   assert.match(text(), /Primary channel 2 MHz$/);
+  assert.deepEqual([...get('wifi-tx-levels').querySelectorAll('bdi')].map(el => el.textContent),
+    ['913.505 MHz', '4 MHz', '915.005 MHz', '2 MHz']);
   for (const invalid of [{link: 0}, {center_khz: 915006}, {center_khz: 915005.1}, {primary_2mhz: 1}]) {
     iface.s1g_channels = [{...layout, ...invalid}];
     await refresh();
@@ -3746,6 +3748,8 @@ test('Wi-Fi settings pair sparse links by ID and keep control frequency separate
   await refresh();
   assert.deepEqual(rows(), ['Link 0 · 0 dBm', 'Link 1Control frequency 915.005 MHzWidth 1 MHz',
     'Link 14 · 17.75 dBmControl frequency 5,180 MHzWidth 80 + 80 MHz']);
+  assert.deepEqual([...get('wifi-tx-levels').querySelectorAll('bdi')].map(el => el.textContent),
+    ['915.005 MHz', '1 MHz', '5,180 MHz', '80 + 80 MHz']);
   assert.match(get('wifi-frequency').textContent, /2,412 MHz/);
   assert.doesNotMatch(get('wifi-tx-note').textContent, /whole MHz/);
   const blocks = {link: 14, centers_mhz: [5210, 5775]};

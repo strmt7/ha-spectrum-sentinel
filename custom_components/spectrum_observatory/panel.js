@@ -1433,7 +1433,13 @@
       .channel-segments > i { flex: 1; background: currentColor; border-radius: 2px; }
       .channel-segments > .disabled { border: 1px solid; background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px); }
       @media (forced-colors: active) { .channel-segments > i { forced-color-adjust: none; color: CanvasText; } }
-      #wifi-tx-levels > div { display: grid; gap: 3px; }
+      #wifi-tx-levels > div { display: grid; gap: 5px; }
+      #wifi-tx-levels .setting {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(70%);
+        gap: 10px; align-items: baseline; color: var(--muted); font-size: var(--note);
+      }
+      #wifi-tx-levels bdi { color: var(--ink); font-size: var(--body); text-align: end; }
+      #wifi-tx-title, #wifi-observer { text-wrap: balance; }
       #wifi-tx-levels dl > div { align-items: baseline; }
       #wifi-tx-levels dt { color: var(--muted); }
       #wifi-tx-levels:not([hidden]) + #wifi-links-missing, #wifi-tx-levels > div + div { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -1522,7 +1528,7 @@
       #source-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); margin-block: 4px 0; }
       #source-sections {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-        gap: 4px 12px; margin-block: -4px 16px; padding-block: 8px;
+        gap: 8px 12px; margin-block: -4px 16px; padding-block: 8px;
         border-block: 1px solid var(--line);
       }
       #source-sections button {
@@ -1531,7 +1537,8 @@
       }
       #source-sections button::after { content: '↓'; color: var(--wave); }
       #source-nav button:hover, .source-back:hover { background: var(--wash); }
-      .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+      .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+      .source-heading:has(.source-back:not([hidden])) { margin-bottom: 6px; }
       .source-heading > :is(h2,h3) { min-width: 0; overflow-wrap: anywhere; }
       .source-back {
         display: inline-flex; align-items: center; gap: 6px; padding-inline: 4px;
@@ -1736,7 +1743,7 @@
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
       #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
       #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
-      #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
+      #mesh-history output { display: block; font-variant-numeric: tabular-nums; text-wrap: balance; margin-bottom: 6px; }
       #wifi-link-status, #wifi-link-result, #wifi-link-return { overflow-wrap: anywhere; }
       #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .8rem; margin-block: .5rem; }
       #wifi-link-control { width: min(100%, 22rem); }
@@ -1853,7 +1860,7 @@
       #path-groups label:has(:focus-visible) { outline: 2px solid var(--wave); outline-offset: 2px; }
       #path-tools, #channel-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
-      #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+      #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
       #paths-note { margin-top: 6px; }
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--field-edge); border-radius: 7px; background: var(--neutral-wash); font-size: var(--body); }
@@ -4249,7 +4256,7 @@
         !boundedInt((frequency - values[0] + edge) / 20, 0, span / 20 - 1) ||
         (split && Math.abs(values[0] - values[1]) <= 80)) return [];
     return values.map(center =>
-      fmt.num(center - span / 2) + '–' + fmt.num(center + span / 2) + ' MHz');
+      ['', fmt.num(center - span / 2) + '–' + fmt.num(center + span / 2) + ' MHz']);
   }
 
   function channelSegments(fmt, channel, layout) {
@@ -4281,9 +4288,9 @@
         (Object.hasOwn(layout, 'primary_2mhz') && (layout.primary_2mhz !== true || width === 1))) return [];
     const offset = Math.round(frequency * 1000) - (center - half);
     if (offset < 0 || offset >= 2 * half || offset % 1000 !== 500) return [];
-    const lines = ['Channel center ' + fmt.fine(center / 1000) + ' MHz',
-      fmt.fine((center - half) / 1000) + '–' + fmt.fine((center + half) / 1000) + ' MHz'];
-    if (layout.primary_2mhz) lines.push('Primary channel 2 MHz');
+    const lines = [['Channel center', fmt.fine(center / 1000) + ' MHz'],
+      ['', fmt.fine((center - half) / 1000) + '–' + fmt.fine((center + half) / 1000) + ' MHz']];
+    if (layout.primary_2mhz) lines.push(['Primary channel', '2 MHz']);
     return lines;
   }
 
@@ -4301,10 +4308,10 @@
       if (!Number.isFinite(frequency) || frequency < 100 || frequency > 100000 ||
           Math.round(frequency * 1000) / 1000 !== frequency ||
           (observer.backend === 'iw' && !Number.isInteger(frequency))) return;
-      const parts = ['Control frequency ' + fmt.fine(frequency) + ' MHz'];
+      const parts = [['Control frequency', fmt.fine(frequency) + ' MHz']];
       if (width !== undefined) {
         if (![1, 2, 4, 5, 8, 10, 16, 20, 40, 80, '80+80', 160, 320].includes(width)) return;
-        parts.push('Width ' + (width === '80+80' ? '80 + 80' : fmt.num(width)) + ' MHz');
+        parts.push(['Width', (width === '80+80' ? '80 + 80' : fmt.num(width)) + ' MHz']);
       }
       const layout = layouts.get(row.link);
       const segments = channelSegments(fmt, row, layout);
@@ -8037,7 +8044,14 @@
         const row = element('div', '');
         const title = limits ? label : [label, setting].filter(Boolean).join(' · ');
         if (title) row.append(element('strong', title));
-        for (const line of lines) row.append(element('span', line));
+        for (const [name, value] of lines) {
+          const line = element('span', name ? name + ' ' : value);
+          if (name) {
+            line.className = 'setting';
+            line.append(element('bdi', value));
+          }
+          row.append(line);
+        }
         if (segments) {
           const strip = element('div', '');
           strip.className = 'channel-segments';
