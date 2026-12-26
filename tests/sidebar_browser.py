@@ -4112,9 +4112,11 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             button.focus();
             button.scrollIntoView({block:'center', behavior:'instant'});
             const name = button.querySelector('.noise-name');
+            const radio = name?.querySelector('bdi');
             const pair = button.querySelector('.noise-pair');
             done(root.activeElement === button && button.scrollWidth <= button.clientWidth + 1 &&
               name && pair && name.clientWidth === pair.clientWidth &&
+              radio?.textContent === 'radio-1' && radio.offsetHeight <= parseFloat(getComputedStyle(radio).lineHeight) + 1 &&
               name.offsetHeight <= 2 * parseFloat(getComputedStyle(name).lineHeight) + 1 &&
               button.getAttribute('aria-label').startsWith('View all 4 channels, studio-upstairs / radio-1') &&
               button.querySelectorAll('.noise-pair').length === 3 &&

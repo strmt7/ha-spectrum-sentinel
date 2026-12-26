@@ -1482,7 +1482,9 @@ varies the order of three channels and gives each a missing value,
 [Core](../tests/ha_smoke.py) exercises the relay and admin snapshot.
 The [phone exercise](../tests/sidebar_browser.py) opens four
 frequencies from a three-row preview at 320 CSS pixels and 125% text.
-Give the source name its own line. Keep the visible channel action at
+Give the source name its own line and keep short adapter names together.
+The panel also discards a whole-MHz iw group if a cached frequency
+reveals a hidden offset. Keep the visible channel action at
 the [start of the accessible name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
 so a voice command can use the same words.
 In UX-1 ask which frequency has no reading and whether these readings

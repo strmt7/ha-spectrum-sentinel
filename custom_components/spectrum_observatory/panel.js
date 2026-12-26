@@ -1140,6 +1140,7 @@
         grid-column: 2; grid-row: 1; text-align: end; font-size: 1.1rem;
         color: var(--wave); font-variant-numeric: tabular-nums;
       }
+      #noise-list bdi { display: inline-block; vertical-align: top; max-width: 100%; }
       #noise-list .noise-name { grid-column: 1 / -1; margin-bottom: .3rem; }
       #noise-list .noise-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
       #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -4000,6 +4001,10 @@
       levels.set(frequency, label);
     }
     if (![...levels.values()].some(Boolean)) return;
+    if (observed.backend === 'iw' && Array.isArray(observed.channels) && observed.channels.some(row => {
+      const frequency = row?.frequency_mhz;
+      return surveyFrequency(frequency) && !Number.isInteger(frequency) && levels.has(Math.floor(frequency));
+    })) return;
     return [...levels].sort(([a], [b]) => a - b).map(([frequency, level]) =>
       [fmt.fine(frequency) + ' MHz', level ?? 'No reading']);
   }
@@ -7629,7 +7634,9 @@
           button.dataset.observer = adapter.key;
           button.onclick = () => this.#inspectWifi(button.dataset.observer);
         }
-        const name = element('span', sharedSource ? adapter.name : adapter.label);
+        const name = element('span', '');
+        if (!sharedSource && adapter.name) name.append(adapter.sourceId + ' / ');
+        name.append(element('bdi', adapter.name || adapter.label));
         if (adapter.noiseChannels) {
           const channels = adapter.noiseChannels;
           name.className = 'noise-name';
