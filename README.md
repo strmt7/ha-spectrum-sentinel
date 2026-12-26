@@ -22,9 +22,9 @@ Move the slider under **Nearby activity** to check an earlier reading.
 **Show latest** returns to the newest sample. A gap means there was no
 reading at that time. A zero is a reading.
 
-Under **Measurements**, select a busy percentage or noise level to see
-which Wi-Fi adapter measured it. Different adapters can supply those two
-values. If you see **By channel**, open it to compare the frequencies
+**Measurements** names the source of each reading. Busy time and noise
+can come from different radios. Check the frequency, then select a
+value to open its report. If you see **By channel**, compare the frequencies
 that one driver marked in use. Each percentage shows how much of the
 time on that frequency the adapter sensed activity. A reading of 0%
 means it sensed none. **No reading** in the noise list means the
@@ -36,10 +36,15 @@ When Home Assistant reports signal strength, the overview shows up to
 three anonymized readings in dBm. The time beside each bar is the age of
 the Home Assistant report. A sensor may repeat an older measurement.
 
-The Wi-Fi preview shows up to
-three Wi-Fi channels ranked by cached access-point count. If no channel counts
-are available, it can show adapter busy time or the local driver's frequency
-inventory, labeled separately from activity. **Radio sources**
+**Wi-Fi results by channel** shows up to three channels, starting with
+the one that has the most saved results. Expand a
+channel to see its frequency, median signal and strongest signal.
+The panel lists adapter scores out of 100 separately from dBm readings.
+Several results can come from one access point. The counts alone can’t
+tell you how busy a channel is.
+
+If no channel counts are available, the preview can show adapter busy
+time or the local driver's frequency inventory. **Radio sources**
 shows Wi-Fi access points by channel, adapter busy time when reported, and
 driver-listed bands even when the Wi-Fi cache is empty. **Bluetooth nearby**
 charts the median and strongest signal from new Bluetooth reports. Move its

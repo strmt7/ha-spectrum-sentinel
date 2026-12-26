@@ -238,7 +238,7 @@ data. **Non-QoS** covers data sent without a traffic ID.
 | Retries | Additional attempts after the first |
 | Failed | Data units the driver reports as failed |
 
-A dash means the driver didn’t report a count. Zero is a reading. These
+A dash means no usable count was available. Zero is a reading. These
 are running totals and can reset. One data unit can take several tries.
 Keep these counts separate from link totals and packet counts. The
 counters alone don’t establish packet loss or interference.

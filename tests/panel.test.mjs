@@ -624,6 +624,116 @@ test('empty data never implies protection or draws a fake spectrum', async t => 
   assert.equal(root.querySelector('#wifi-hardware').hidden, true);
 });
 
+test('Overview channel details keep the result count and separate signal scales without navigating', async t => {
+  const timers = controlTimers(t);
+  const source = structuredClone(live.wifi_sources[0]);
+  source.id = 'loft';
+  const channel = source.interfaces[0].channels[0];
+  Object.assign(channel, { count: 3, median_dbm: -57.25, strongest_dbm: -57.25,
+    relative_signal: { count: 2, median: 62.5, strongest: 80 } });
+  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const list = root.getElementById('overview-wifi-bars');
+  const summary = list.querySelector('summary');
+  assert.ok(summary);
+  assert.match(summary.textContent, /Channel 1.*3 results/);
+  assert.equal(summary.querySelector('meter').value, 3);
+  assert.match(summary.getAttribute('aria-label'), /2,?412 MHz/);
+  summary.click();
+  assert.ok(list.querySelector('details').open);
+  assert.equal(requests.length, 1);
+  assert.equal(root.querySelector('#wifi-channel-bars details').open, false);
+  assert.match(list.textContent, /2,?412 MHz.*1 reading in dBm.*-57\.25 dBm.*2 adapter scores.*62\.5\/100.*80\/100/s);
+  const meter = list.querySelector('meter');
+  await timers.advance(1);
+  assert.equal(list.querySelector('meter'), meter);
+  Object.assign(channel, { median_dbm: null, strongest_dbm: null,
+    relative_signal: { count: 3, median: 0, strongest: 0 } });
+  await timers.advance(1);
+  assert.match(list.textContent, /3 adapter scores.*0\/100/);
+  assert.doesNotMatch(list.textContent, /dBm/);
+  assert.ok(list.querySelector('details').open);
+});
+
+test('Overview channel details retain counts but never turn invalid readings into a signal measurement', async t => {
+  const timers = controlTimers(t);
+  const source = structuredClone(live.wifi_sources[0]);
+  const radio = source.interfaces[0];
+  const [base] = radio.channels;
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: [source] }));
+  await tick();
+  const list = root.getElementById('overview-wifi-bars');
+  list.querySelector('summary').click();
+  for (const invalid of [
+    { relative_signal: { count: 3, median: 50, strongest: 60 } },
+    { relative_signal: { count: 2, median: 80, strongest: 70 } },
+    { relative_signal: { count: 1, median: 60, strongest: 62 } },
+    { median_dbm: -128 }, { strongest_dbm: 1 }, { median_dbm: -50, strongest_dbm: -60 },
+    { median_dbm: null, strongest_dbm: null },
+  ]) {
+    radio.channels = [{ ...base, ...invalid }];
+    await timers.advance(1);
+    assert.equal(list.querySelector('meter').value, 2);
+    for (const id of ['overview-wifi-bars', 'wifi-channel-bars', 'wifi-rows']) {
+      const row = root.getElementById(id);
+      assert.doesNotMatch(row.textContent, /dBm|\/100/);
+      assert.match(row.textContent, /—/);
+    }
+    assert.equal(root.getElementById('measure-signal').textContent, 'No report');
+  }
+  radio.channels = [{ ...base, median_dbm: -127, strongest_dbm: 0 }];
+  await timers.advance(1);
+  assert.match(list.textContent, /-127 dBm.*0 dBm/);
+  assert.equal(root.getElementById('measure-signal').textContent, 'View signal');
+});
+
+test('Overview channel details track the exact frequency through ranking changes and close on replacement', async t => {
+  const timers = controlTimers(t);
+  const source = structuredClone(live.wifi_sources[0]);
+  source.id = 'loft';
+  const radio = source.interfaces[0];
+  const [base] = radio.channels;
+  radio.channel_revision = 1;
+  radio.interface_revision = 1;
+  radio.channels = [base, { ...base, band:'6 GHz', frequency_mhz:5955, count:5 },
+    ...[915.005, 915.006].map((frequency_mhz, i) => ({...base, channel:null, frequency_mhz, count:4-i}))];
+  const { root } = mount(t, () => ({ ...empty, wifi_sources:[source] }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const list = get('overview-wifi-bars');
+  const open = frequency => {
+    const details = list.querySelector('[data-frequency="' + frequency + '"] details');
+    details.open = true;
+    const action = details.querySelector('summary');
+    action.focus();
+    return action;
+  };
+  assert.equal(list.children.length, 3);
+  const first = open(915.005);
+  base.count = 7;
+  await timers.advance(1);
+  assert.equal(root.activeElement, first);
+  assert.ok(first.parentElement.open);
+  assert.equal(list.lastElementChild.querySelector('summary'), first);
+  assert.equal(list.firstElementChild.querySelector('details').open, false);
+  radio.channels[3].count = 6;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(list.querySelector('details[open]'), null);
+  for (const field of ['interface_revision', 'channel_revision']) {
+    open(5955);
+    radio[field]++;
+    await timers.advance(1);
+    assert.equal(root.activeElement, get('go-sources'));
+    assert.equal(list.querySelector('details[open]'), null);
+  }
+  open(2412);
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(list.children.length, 0);
+});
+
 test('overview leads with observed channels, never with a missing spectrum receiver', async t => {
   let snapshot = { ...empty, wifi_sources: live.wifi_sources, ble: live.ble, trends: live.trends };
   const { root, requests } = mount(t, () => snapshot);
@@ -2974,6 +3084,166 @@ test('noise-only preview keeps measured values, adapter identity and focus throu
   assert.equal(get('overview-wifi-plot').querySelector('meter').value, 0);
 });
 
+function measurementSource(id, reading) {
+  return { id, state: 'waiting', measured_at: empty.at, interfaces: [
+    { name: 'radio-1', state: 'waiting', channels: [], survey: [reading] },
+  ] };
+}
+
+test('Overview Wi-Fi measurements name each adapter and operating frequency, including shared sources', async t => {
+  const timers = controlTimers(t);
+  const local = { frequency_mhz: 2412, busy_pct: 0 };
+  const relay = measurementSource('loft', { frequency_mhz: 5180.005, noise_dbm: -94 });
+  const data = { ...empty, wifi_sources: [measurementSource('Home Assistant', local), relay] };
+  const { root } = mount(t, () => data);
+  const cue = key => root.getElementById('measure-' + key).parentElement.querySelector('.measurement-source');
+  const check = (key, label) => {
+    const source = cue(key);
+    assert.ok(source && !source.closest('[hidden]'), 'Visible source for ' + key);
+    assert.match(source.textContent, label);
+  };
+  await tick();
+  const home = /Home Assistant \/ radio-1.*2,?412\sMHz/;
+  check('busy', home);
+  check('noise', /loft \/ radio-1.*5,?180\.005\sMHz/);
+  assert.equal(root.querySelector('#measure-busy button').textContent, '0%');
+  assert.equal(root.querySelector('#measure-noise button').textContent, '-94 dBm');
+  relay.state = 'stale';
+  local.noise_dbm = -82;
+  await timers.advance(1);
+  check('busy', home);
+  check('noise', home);
+  delete local.noise_dbm;
+  await timers.advance(1);
+  assert.ok(!cue('noise')?.textContent);
+  check('busy', home);
+});
+
+test('Overview Wi-Fi measurements keep focus for new values but never retarget a focused shortcut', async t => {
+  const timers = controlTimers(t);
+  const reading = { frequency_mhz: 2412, busy_pct: 10 };
+  const data = { ...empty, wifi_sources: [measurementSource('loft', reading)] };
+  const { root } = mount(t, () => data);
+  await tick();
+  const busy = root.querySelector('#measure-busy button');
+  busy.focus();
+  reading.busy_pct = 25;
+  await timers.advance(1);
+  assert.equal(root.activeElement, busy);
+  assert.equal(busy.textContent, '25%');
+  data.wifi_sources = [measurementSource('studio', reading)];
+  await timers.advance(1);
+  assert.equal(root.activeElement, root.getElementById('go-sources'));
+  root.querySelector('#measure-busy button').click();
+  assert.equal(root.getElementById('wifi-observer').textContent, 'studio / radio-1');
+});
+
+test('Overview Wi-Fi measurements restore focus only to shortcuts for the original adapter', async t => {
+  const timers = controlTimers(t);
+  const reading = { frequency_mhz: 5180, noise_dbm: -90 };
+  const data = { ...empty, wifi_sources: [measurementSource('loft', reading)] };
+  const { root, requests } = mount(t, () => data);
+  await tick();
+  const noise = root.querySelector('#measure-noise button');
+  const title = root.getElementById('wifi-title');
+  const escape = () => title.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  noise.click();
+  assert.equal(root.activeElement, title);
+  escape();
+  assert.equal(root.activeElement, noise);
+  noise.click();
+  data.wifi_sources = [measurementSource('studio', reading)];
+  await timers.advance(1);
+  escape();
+  assert.equal(root.activeElement, root.getElementById('go-sources'));
+  assert.equal(requests.length, 2);
+});
+
+test('Overview Wi-Fi measurements distinguish retuning, adapter replacement and by-channel results', async t => {
+  const timers = controlTimers(t);
+  const local = measurementSource('Home Assistant', {frequency_mhz:2412,noise_dbm:-90});
+  local.backend = 'nl80211';
+  const [radio] = local.interfaces;
+  radio.local_phy = 0;
+  radio.interface_revision = 8;
+  const {root, requests} = mount(t, () => ({...empty, wifi_sources:[local]}));
+  const get = id => root.getElementById(id);
+  await tick();
+  const noise = () => get('measure-noise').querySelector('button');
+  const first = noise();
+  first.focus();
+  radio.survey[0].frequency_mhz = 5180;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  first.click();
+  assert.ok(get('page-sources').hidden, 'an obsolete shortcut cannot reopen a replaced report');
+  noise().focus();
+  radio.interface_revision++;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  noise().focus();
+  radio.survey = [];
+  radio.noise_by_channel = [{frequency_mhz:2412, noise_dbm:-82},{frequency_mhz:2437,noise_dbm:-88}];
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(noise().textContent, 'By channel');
+  assert.equal(get('measure-noise').parentElement.querySelector('.measurement-source').textContent, 'Home Assistant / radio-1');
+  assert.equal(requests.length,4);
+});
+
+test('Overview measurement actions reject recycled scanner aliases', async t => {
+  const timers = controlTimers(t);
+  const ble = { state:'fresh', count:1, scanners:1, scanner_revision:'1111111111111111' };
+  const scanner = { kind:'ble_scanner', scope:'ha', basis:'check', source:'BLE scanner 1',
+    state:'reported', selected_age_s:2, selected_dbm:-55 };
+  const data = { ...empty, ble, receiver_paths:pathView(scanner) };
+  const { root } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const button = get('measure-signal').querySelector('button');
+  assert.equal(get('measure-signal-source').textContent, scanner.source);
+  button.focus();
+  scanner.selected_dbm = -60;
+  await timers.advance(1);
+  assert.equal(root.activeElement, button);
+  ble.scanner_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.doesNotMatch(root.innerHTML, /1111111111111111|2222222222222222/);
+  button.click();
+  assert.ok(get('page-sources').hidden);
+});
+
+test('Overview measurement actions identify their actual source and expire with it', async t => {
+  const timers = controlTimers(t);
+  const link = {id:'radio-2',state:'reported',link_revision:3,signal_dbm:-70};
+  const data = {...empty,feed_enabled:true,power_sources:[{id:'desk',state:'observing'}],
+    wifi_link:{state:'checked',checked_at:empty.at,links:[link]}};
+  const {root, setViewer} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const caption = key => get('measure-' + key).parentElement.querySelector('.measurement-source')?.textContent;
+  await tick();
+  assert.equal(caption('signal'), 'radio-2 · Home Assistant');
+  assert.equal(caption('power'), 'desk');
+  get('measure-signal').querySelector('button').focus();
+  link.link_revision++;
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  get('measure-power').querySelector('button').focus();
+  data.power_sources[0].id = 'attic';
+  await timers.advance(1);
+  assert.equal(caption('power'), 'attic');
+  assert.equal(root.activeElement, get('go-sources'));
+  link.state = 'no_metrics';
+  data.receiver_paths = pathView({kind:'ha_signal', scope:'ha_entity', state:'reported', basis:'ha_report',
+    source:'HA signal 1', signal_dbm:-62, at:empty.at});
+  await timers.advance(1);
+  assert.equal(caption('signal'),'HA signal 1');
+  assert.match(get('wifi-link-rows').textContent,/No readings in this report/);
+  setViewer({id:'limited',is_admin:false});
+  assert.ok(!caption('signal') && !caption('power'));
+});
+
 test('coverage follows actual driver fields across interfaces and drops stale reports', async t => {
   const local = live.wifi_sources[0];
   const iface = { name: 'other', state: 'unavailable', channels: [], survey: [{ frequency_mhz: 2412, busy_pct: 0 }] };
@@ -4576,6 +4846,63 @@ test('channel state survives ordinary updates but resets on same-name cache repl
   await timers.advance(1);
   assert.equal(field.value, '');
   assert.equal(first().open, false);
+});
+
+test('Wi-Fi table reuses unchanged channels across workspaces and refreshes changed readings', async t => {
+  const timers = controlTimers(t);
+  const source = structuredClone(live.wifi_sources[0]);
+  source.id = 'relay';
+  const radio = source.interfaces[0];
+  radio.channel_revision = 7;
+  radio.channels = Array.from({ length: 13 }, (_, i) => ({
+    ...radio.channels[0], channel: i + 1, frequency_mhz: 2412 + 5 * i, count: 3,
+    relative_signal: { count: 1, median: 70, strongest: 70 },
+  }));
+  source.count = 39;
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, wifi_sources: [structuredClone(source)] }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const table = get('wifi-table');
+  const body = get('wifi-rows');
+  const field = get('channel-filter');
+  const originals = [...body.rows];
+  assert.equal(originals.length, 26);
+  assert.ok(get('page-sources').hidden);
+  await timers.advance(1);
+  assert.ok(originals.every((row, i) => row === body.rows[i]), 'unchanged hidden rows were replaced');
+  const before = requests.length;
+  get('tab-sources').click();
+  field.value = '6';
+  field.dispatchEvent(new dom.window.Event('input'));
+  table.scrollTop = 42;
+  get('tab-overview').click();
+  await timers.advance(1);
+  get('tab-sources').click();
+  assert.equal(requests.length, before + 1);
+  assert.ok(originals.every((row, i) => row === body.rows[i]));
+  assert.equal(table.scrollTop, 42);
+  assert.equal(field.value, '6');
+  const visible = () => [...body.rows].filter(row => !row.hidden);
+  assert.equal(visible().length, 2);
+  assert.match(visible()[1].textContent, /70\/100/);
+  radio.channels[5].median_dbm = -66.5;
+  await timers.advance(1);
+  assert.equal(visible().length, 2);
+  assert.match(visible()[0].textContent, /66\.5 dBm/);
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  assert.match(visible()[0].textContent, /66,5 dBm/);
+  radio.channel_revision++;
+  await timers.advance(1);
+  assert.equal(field.value, '');
+  assert.equal(visible().length, 26);
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.equal(body.rows.length, 0);
+  source.state = 'fresh';
+  await timers.advance(1);
+  assert.equal(body.rows.length, 26);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(body.rows.length, 0);
 });
 
 test('Wi-Fi table search keeps both scales together and uses exact channel and localized MHz values', async t => {

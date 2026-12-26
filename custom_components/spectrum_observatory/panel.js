@@ -1179,10 +1179,23 @@
       #measurements { font-size: var(--body); margin: 0; }
       #measurement-note { margin-top: 12px; font-size: var(--caption); }
       #measurements > div + div { border-top: 1px solid var(--line); }
-      #measurements > div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; align-items: center; min-height: 44px; }
-      #measurements dd { margin: 0; color: var(--muted); font-weight: 620; }
+      #measurements > div {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(47%);
+        gap: 10px; align-items: center; min-height: 44px; overflow-wrap: anywhere;
+      }
+      #measurements dt { padding-block: .45rem; }
+      .measurement-source {
+        display: block; margin-top: .15rem; color: var(--muted); text-wrap: pretty;
+        font-size: var(--caption); line-height: 1.4; font-variant-numeric: tabular-nums;
+      }
+      .measurement-source:empty { display: none; }
+      #measurements dd { margin: 0; color: var(--muted); font-weight: 620; text-align: end; }
       #measurements dd[data-present="true"] { color: var(--wave); }
-      #measurements button { font-variant-numeric: tabular-nums; color: inherit; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #measurements button {
+        min-inline-size: 44px; max-inline-size: 100%; justify-content: flex-end; overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums; color: inherit; border: 0; padding: 0;
+        text-decoration: underline; text-underline-offset: 3px;
+      }
       .roster { margin: 0; }
       .roster > div { padding-block: 12px; border-bottom: 1px solid var(--line); }
       .roster > div:last-child { padding-bottom: 0; border: 0; }
@@ -1539,11 +1552,11 @@
         grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere;
       }
       :is(#wifi-radio-bars, #wifi-airtime-bars, #overview-wifi-plot[data-kind="airtime"] .bar-list) meter { grid-row: 2; grid-column: 1 / -1; }
-      #wifi-channel-bars li { padding: 0; }
-      #wifi-channel-bars :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-      #wifi-channel-bars summary { align-items: center; color: var(--ink); cursor: pointer; min-height: 44px; padding-block: 6px; }
-      #wifi-channel-bars details::details-content { grid-column: 1 / -1; }
-      #wifi-channel-bars summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
+      .channel-results li { padding: 0; }
+      .channel-results :is(details, summary) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+      .channel-results summary { align-items: center; color: var(--ink); cursor: pointer; min-height: 44px; padding-block: 6px; }
+      .channel-results details::details-content { grid-column: 1 / -1; }
+      .channel-results summary:focus-visible { position: relative; z-index: 1; outline-offset: 2px; }
       #wifi-band-status:empty { margin: 0; }
       #wifi-band-other { min-height: 44px; }
       #wifi-band-other, #wifi-alternative { max-width: 100%; margin-top: 8px; overflow-wrap: anywhere; text-align: start; }
@@ -1558,24 +1571,24 @@
         justify-self: start; color: var(--wave); background: transparent; border: 0; padding: 0;
         text-align: start; text-wrap: balance; text-decoration: underline; text-underline-offset: 3px;
       }
-      #wifi-channel-bars summary::-webkit-details-marker { display: none; }
-      #wifi-channel-bars summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
-      #wifi-channel-bars summary > span:first-child::before {
+      .channel-results summary::-webkit-details-marker { display: none; }
+      .channel-results summary > span:first-child { display: flex; align-items: center; gap: .6rem; }
+      .channel-results summary > span:first-child::before {
         content: ""; flex: none; width: .42rem; height: .42rem; border: solid var(--wave);
         border-width: 0 2px 2px 0; transform: rotate(-45deg);
       }
-      #wifi-channel-bars details[open] summary > span:first-child::before { transform: rotate(45deg); }
-      #wifi-channel-bars :is(summary:hover, details[open] summary) { color: var(--wave); }
-      #wifi-channel-bars details:not([open]) > div { display: none; }
-      #wifi-channel-bars details > div {
+      .channel-results details[open] summary > span:first-child::before { transform: rotate(45deg); }
+      .channel-results :is(summary:hover, details[open] summary) { color: var(--wave); }
+      .channel-results details:not([open]) > div { display: none; }
+      .channel-results details > div {
         grid-column: 1 / -1; margin: 0 0 10px; padding: 10px; background: var(--panel); border-radius: 6px;
         overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
       }
-      #wifi-channel-bars dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px; margin: 0; }
-      #wifi-channel-bars dt { color: var(--muted); }
-      #wifi-channel-bars p { margin: 0 0 6px; font-weight: 650; }
-      #wifi-channel-bars dl + p { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
-      #wifi-channel-bars dd { margin: 0; text-align: end; }
+      .channel-results dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px; margin: 0; }
+      .channel-results dt { color: var(--muted); }
+      .channel-results p { margin: 0 0 6px; font-weight: 650; }
+      .channel-results dl + p { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
+      .channel-results dd { margin: 0; text-align: end; }
       #wifi-inventory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
       #wifi-inventory-filters .control { flex: 1 1 10rem; margin-top: 10px; }
       #wifi-inventory-filters select { width: 100%; text-overflow: ellipsis; }
@@ -2214,8 +2227,8 @@
         #sensor-readings li > span:first-child { display: flex; flex-wrap: wrap; column-gap: 8px; }
         #sensor-readings .bar-detail { font-weight: 650; }
         #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
-        #wifi-channel-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
-        #overview-wifi-plot:not([data-kind="airtime"], [data-kind="inventory"]) .bar-list li {
+        .channel-results li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
+        #overview-wifi-plot[data-kind="busy"] .bar-list li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
         }
         #wifi-busy-viz { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
@@ -2377,10 +2390,10 @@
             <div class="sheet">
             <h2>Measurements</h2>
             <dl id="measurements">
-              <div><dt>Wi-Fi busy time</dt><dd id="measure-busy"></dd></div>
-              <div><dt>Wi-Fi noise</dt><dd id="measure-noise"></dd></div>
-              <div><dt>Signal strength</dt><dd id="measure-signal"></dd></div>
-              <div><dt>Live RF power</dt><dd id="measure-power"></dd></div>
+              <div><dt><span id="measure-busy-label">Wi-Fi busy time</span><span class="measurement-source" id="measure-busy-source"></span></dt><dd id="measure-busy"></dd></div>
+              <div><dt><span id="measure-noise-label">Wi-Fi noise</span><span class="measurement-source" id="measure-noise-source"></span></dt><dd id="measure-noise"></dd></div>
+              <div><dt><span id="measure-signal-label">Signal strength</span><span class="measurement-source" id="measure-signal-source"></span></dt><dd id="measure-signal"></dd></div>
+              <div><dt><span id="measure-power-label">Live RF power</span><span class="measurement-source" id="measure-power-source"></span></dt><dd id="measure-power"></dd></div>
             </dl>
             <p id="measurement-note" class="muted"></p>
             </div>
@@ -2591,7 +2604,7 @@
           <button type="button" id="wifi-alternative" aria-controls="wifi-select wifi-channel-viz" hidden></button>
           <figure id="wifi-channel-viz" class="channel-plot" aria-labelledby="wifi-channel-chart-title" hidden>
             <figcaption><div><h3 id="wifi-channel-chart-title">Wi-Fi results by channel</h3><p id="wifi-channel-chart-note" class="muted"></p></div></figcaption>
-            <ul id="wifi-channel-bars" class="bar-list"></ul>
+            <ul id="wifi-channel-bars" class="bar-list channel-results"></ul>
           </figure>
           <p id="wifi-scale" class="muted" hidden>A higher score means a stronger signal. Compare scores from the same adapter. Readings in dBm use a different scale.</p>
           <div id="channel-tools" hidden>
@@ -4984,6 +4997,12 @@
     return JSON.stringify([row.key, row.backend, row.local_phy, revision]);
   }
 
+  function wifiChannelKey(row) {
+    const revision = boundedInt(row.channel_revision, 1, Number.MAX_SAFE_INTEGER)
+      ? row.channel_revision : null;
+    return JSON.stringify([wifiInterfaceKey(row), revision]);
+  }
+
   function wifiInspection({ adapters, primary, limited }, selection) {
     if (!selection) return { observed: primary ?? adapters[0] };
     const exact = adapters.find(item => item.key === selection);
@@ -5011,18 +5030,36 @@
 
   function relativeSignal(row) {
     const group = row.relative_signal;
-    return boundedInt(group?.count, 1, row.count) && boundedInt(group.strongest, 0, 100) &&
-      Number.isFinite(group.median) && group.median >= 0 && group.median <= group.strongest ? group : null;
+    if (!boundedInt(group?.count, 1, row.count) || !boundedInt(group.strongest, 0, 100)) return null;
+    const { count, median, strongest } = group;
+    // The adapter scores are integers. Only an even sample can have a half-step median.
+    if (!Number.isFinite(median) || median < 0 || median > strongest ||
+        !Number.isInteger(median * (count % 2 ? 1 : 2)) ||
+        (count === 1 && median !== strongest) || (count === 2 && 2 * median < strongest)) return null;
+    return group;
+  }
+
+  function channelLevels(row) {
+    const relative = relativeSignal(row);
+    // Without a reliable split we cannot assign the total count to either scale.
+    if (row.relative_signal != null && !relative) return;
+    const absoluteCount = row.count - (relative?.count ?? 0);
+    const { median_dbm: median, strongest_dbm: strongest } = row;
+    const valid = value => Number.isFinite(value) && value >= -127 && value <= 0;
+    const absolute = absoluteCount > 0 && (valid(median) || valid(strongest)) &&
+      (median == null || strongest == null || (valid(median) && valid(strongest) && median <= strongest));
+    if (relative || absolute) return { relative, absoluteCount, absolute };
   }
 
   // A channel can contain two independent populations. Keep each count
   // with its own statistics in both the expanded chart and the table.
   function channelSignals(fmt, row) {
-    const relative = relativeSignal(row);
-    const absoluteCount = row.count - (relative?.count ?? 0);
+    const levels = channelLevels(row);
+    if (!levels) return [{ title: 'Signal unavailable', count: row.count, median: '—', strongest: '—' }];
+    const { relative, absoluteCount, absolute } = levels;
     const groups = [];
-    if (!relative || absoluteCount > 0) {
-      const dbm = value => Number.isFinite(value) ? fmt.metricNumber(value) + ' dBm' : '—';
+    if (absoluteCount > 0) {
+      const dbm = value => absolute && Number.isFinite(value) ? fmt.metricNumber(value) + ' dBm' : '—';
       groups.push({
         scale: 'Signal in dBm', count: absoluteCount,
         title: fmt.num(absoluteCount) + (absoluteCount === 1 ? ' reading in dBm' : ' readings in dBm'),
@@ -5297,6 +5334,30 @@
     return rows.map(row => currentSignal(row) && counts.get(row.source) > 1 ? { ...row, signal_dbm: null } : row);
   }
 
+  // A measurement can come from a different adapter than the channel chart.
+  // Keep the destination stable for value updates, never across replacements.
+  function measurementTarget(fmt, key, source, linkSignal, ble) {
+    if (key === 'power') return { identity: ['power', source.id], label: source.id, target: 'spectrum' };
+    if (source === linkSignal) {
+      const link = linkKey(source);
+      return { identity: ['link', link], label: linkLabel(link), target: 'wifi-link-table' };
+    }
+    if (currentSignal(source)) {
+      return { identity: [source.kind, source.source], label: source.source, target: 'paths-table' };
+    }
+    if (scannerSignal(source)) {
+      return { identity: [source.kind, source.source, ble.scanners, scannerRevision(ble)],
+        label: source.source, target: 'scanner-signal' };
+    }
+    const frequency = key !== 'signal' && source.surveyReading?.frequency_mhz;
+    const context = key === 'signal' ? source.channel_revision : frequency || source.surveyFrequencies;
+    return {
+      identity: ['wifi', wifiInterfaceKey(source), context],
+      label: frequency ? source.label + ' (' + fmt.fine(frequency) + ' MHz)' : source.label,
+      target: 'wifi-title',
+    };
+  }
+
   function observationModel(fmt, data, evidenceViewer) {
     const wifi = data.wifi_sources.filter(row => row.state === 'fresh' && Number.isFinite(row.count));
     const paths = evidenceViewer ? receiverRows(data.receiver_paths) : null;
@@ -5318,7 +5379,7 @@
     const measurements = {
       busy, noise,
       signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
-        adapter.channels?.some(channel => Number.isFinite(channel.strongest_dbm) || Number.isFinite(channel.median_dbm) || relativeSignal(channel))) ?? linkSignal ?? paths?.find(scannerSignal),
+        adapter.channels?.some(channelLevels)) ?? linkSignal ?? paths?.find(scannerSignal),
       power,
     };
     const inventory = adapterInventory(fmt, data.wifi_hardware);
@@ -6734,6 +6795,10 @@
     #linkPair;
     #heldLink;
     #channelIndex = [];
+    #measurementIds = new WeakMap();
+    #channelLists = new WeakMap();
+    #channelSource;
+    #channelSignature;
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
@@ -7387,7 +7452,10 @@
       this.#evidenceViewer = viewer;
       this.#hass = value;
       const formatChanged = this.#fmt.configure(value);
-      if (changed || formatChanged) this.#wifiRows.clear();
+      if (changed || formatChanged) {
+        this.#wifiRows.clear();
+        this.#channelSignature = undefined;
+      }
       this.$('menu').hass = value;
       if (changed) {
         const focused = this.shadowRoot.activeElement;
@@ -7937,41 +8005,46 @@
     #coverageLinks(model, online) {
       const entries = Object.entries(model.measurements);
       for (const [key, source] of entries) {
-        const value = this.$('measure-' + key);
-        if (key === 'signal') value.previousElementSibling.textContent = source && scannerSignal(source)
+        const id = 'measure-' + key;
+        const value = this.$(id);
+        const destination = online && source ? measurementTarget(this.#fmt, key, source, model.linkSignal, this.#data.ble) : null;
+        const identity = destination && JSON.stringify(destination.identity);
+        if (key === 'signal') this.#text(id + '-label', source && scannerSignal(source)
           ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
-          : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength';
-        value.dataset.present = String(Boolean(online && source));
-        if (!online || !source) {
-          if (value.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
-          value.textContent = online ? 'No report' : 'Unavailable';
+          : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength');
+        this.#text(id + '-source', destination?.label ?? '');
+        value.dataset.present = String(Boolean(destination));
+        let button = value.querySelector('button');
+        if (button && this.#measurementIds.get(button) !== identity) {
+          if (button === this.shadowRoot.activeElement) this.$('go-sources').focus();
+          // SourceNavigation can then tell that the original action is gone,
+          // even if the same alias returns after another poll.
+          button.onclick = null;
+          button = null;
+        }
+        if (!destination) {
+          this.#text(id, online ? 'No report' : 'Unavailable');
           continue;
         }
-        // Keep the focused control stable across refreshes. Resolve the latest
-        // source even if the previous adapter stopped reporting.
-        const button = value.querySelector('button') ?? document.createElement('button');
-        if (!button.parentNode) {
+        if (!button) {
+          button = document.createElement('button');
           button.type = 'button';
+          this.#measurementIds.set(button, identity);
+          const { target } = destination;
+          const selection = target === 'spectrum' ? source.id : source.key;
+          button.onclick = () => {
+            if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+            if (target === 'spectrum') this.#inspectPower(selection);
+            else if (target === 'wifi-title') this.#inspectWifi(selection, button);
+            else this.#inspectSource(target, button);
+          };
           value.replaceChildren(button);
         }
         const reading = key === 'busy' ? source.measuredBusy?.label ?? 'By channel' : key === 'noise' ? source.noiseLabel
           : key === 'power' ? 'View spectrum' : 'View signal';
         if (button.textContent !== reading) button.textContent = reading;
-        button.setAttribute('aria-label', [value.previousElementSibling.textContent, reading,
-          key === 'busy' || key === 'noise' ? source.label : ''].filter(Boolean).join(', '));
-        button.onclick = () => {
-          if (key === 'power') {
-            this.#inspectPower(source.id);
-          } else if (source === model.linkSignal) {
-            this.#inspectSource('wifi-link-table', button);
-          } else if (scannerSignal(source)) {
-            this.#inspectSource('scanner-signal', button);
-          } else if (currentSignal(source)) {
-            this.#inspectSource('paths-table', button);
-          } else {
-            this.#inspectWifi(source.key, button);
-          }
-        };
+        const label = [this.$(id + '-label').textContent, reading, destination.label].filter(Boolean).join(', ');
+        if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
       const reported = entries.filter(([, source]) => source).length;
       this.$('measurements').hidden = online && !reported;
@@ -8875,27 +8948,31 @@
       this.#text('wifi-channel-chart-note', limit +
         'One access point can broadcast several network names. Expand a channel to see signal strength.');
       // Keep the user's selection by name, but scope local view state to this cache.
-      const revision = boundedInt(observed?.channel_revision, 1, Number.MAX_SAFE_INTEGER)
-        ? observed.channel_revision : null;
-      const cache = observed && JSON.stringify([observed.key, observed.backend, revision]);
-      this.#channelBars(cache, extra ? [...top, current] : top);
+      const cache = observed && wifiChannelKey(observed);
+      this.#channelBars(this.$('wifi-channel-bars'), cache, extra ? [...top, current] : top);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#channelTable(cache, rows);
     }
 
     #channelTable(source, rows) {
       const tools = this.$('channel-tools');
-      const changed = tools.dataset.source !== (source ?? '');
-      tools.dataset.source = source ?? '';
-      if (changed || !rows.length) this.$('channel-filter').value = '';
+      const changed = this.#channelSource !== source;
       // Keep search available as the same adapter's saved results fluctuate.
-      tools.hidden = !rows.length || (rows.length <= rankedChannelLimit && (changed || tools.hidden));
+      const hidden = !rows.length || (rows.length <= rankedChannelLimit && (changed || tools.hidden));
+      // Revisions track continuity, so compare the actual readings too.
+      // Search input and clear already update the existing rows in place.
+      const signature = rows.length ? JSON.stringify([source, hidden, rows]) : undefined;
+      if (signature && signature === this.#channelSignature) return;
+      this.#channelSource = source;
+      if (changed || !rows.length) this.$('channel-filter').value = '';
+      tools.hidden = hidden;
       this.#channelIndex = rows.map(row => ({
         row,
         elements: wifiChannelRows(this.#fmt, row, !tools.hidden),
       }));
       this.$('wifi-rows').replaceChildren(...this.#channelIndex.flatMap(group => group.elements));
       this.#filterChannels(changed);
+      this.#channelSignature = signature;
     }
 
     #filterChannels(resetScroll) {
@@ -8922,14 +8999,16 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #channelBars(source, rows) {
-      const list = this.$('wifi-channel-bars');
+    #channelBars(list, source, rows) {
+      const preview = list.id === 'overview-wifi-bars';
+      const last = this.#channelLists.get(list);
+      const sameSource = last && last.source === source;
+      const signature = JSON.stringify([this.#fmt.language, this.#fmt.numbers, rows]);
+      if (sameSource && last.signature === signature) return;
       const focused = this.shadowRoot.activeElement;
       const hadFocus = list.contains(focused);
       // A new report can reorder the bars without changing which channels are open.
       const previous = new Map(Array.from(list.children, item => [item.dataset.frequency, item]));
-      const sameSource = list.dataset.source === source;
-      list.dataset.source = source ?? '';
       const items = rows.map(row => {
         const key = String(row.frequency_mhz);
         const mark = channelMeter(this.#fmt, row, rows[0].count);
@@ -8942,9 +9021,12 @@
         }
         const summary = item.querySelector('summary');
         const meter = mark.querySelector('meter');
-        summary.setAttribute('aria-label', meter.getAttribute('aria-label'));
+        const frequency = preview && row.channel != null && surveyFrequency(row.frequency_mhz)
+          ? this.#fmt.fine(row.frequency_mhz) + ' MHz' : '';
+        const name = meter.getAttribute('aria-label');
+        summary.setAttribute('aria-label', frequency ? name + ', ' + frequency : name);
         meter.setAttribute('aria-hidden', 'true');
-        mark.lastElementChild.textContent = this.#fmt.num(row.count);
+        if (!preview) mark.lastElementChild.textContent = this.#fmt.num(row.count);
         summary.replaceChildren(...mark.children);
         const info = item.querySelector('details > div');
         const groups = channelSignals(this.#fmt, row);
@@ -8953,18 +9035,22 @@
           metrics.setAttribute('aria-label', group.title);
           metrics.append(element('dt', 'Median'), element('dd', group.median),
             element('dt', 'Strongest'), element('dd', group.strongest));
-          return groups.length > 1 ? [element('p', group.title), metrics] : [metrics];
+          const showScale = groups.length > 1 || (preview && group.scale === 'Adapter score');
+          return showScale ? [element('p', group.title), metrics] : [metrics];
         }));
+        if (frequency) info.prepend(element('p', frequency));
         return item;
       });
       if (items.length !== list.children.length || items.some((item, index) => item !== list.children[index])) {
         list.replaceChildren(...items);
         if (hadFocus) {
-          const target = list.contains(focused) ? focused : this.$(rows.length ? 'wifi-title' : 'wifi-empty');
+          const fallback = preview ? 'go-sources' : rows.length ? 'wifi-title' : 'wifi-empty';
+          const target = list.contains(focused) ? focused : this.$(fallback);
           target.focus({ preventScroll: true });
           target.scrollIntoView?.({ block: 'nearest' });
         }
       }
+      this.#channelLists.set(list, { source, signature });
     }
 
     #noisePreview({ primary, adapters }) {
@@ -9130,8 +9216,9 @@
       if (channels.length) {
         kind = 'channels';
         title = 'Wi-Fi results by channel';
-        note = `${observer.label} · ${channels.length > 3 ? 'Three channels with the most results.' : 'From saved scan results.'}`;
-        marks = channels.slice(0, 3).map(row => channelMeter(this.#fmt, row, channels[0].count));
+        note = observer.label + ' · ' + (channels.length > 3 ? 'Top three by saved results.' : 'Saved results.') +
+          ' Expand a channel for signal levels.';
+        marks = channels.slice(0, 3);
       } else if (survey) {
         kind = 'busy';
         title = 'Adapter busy time';
@@ -9183,11 +9270,17 @@
       this.#text('overview-wifi-title', title);
       this.#text('overview-wifi-note', note);
       const list = this.$('overview-wifi-bars');
+      list.classList.toggle('channel-results', kind === 'channels');
+      if (kind === 'channels') {
+        this.#channelBars(list, wifiChannelKey(observer), marks);
+        return;
+      }
+      this.#channelLists.delete(list);
       const focused = this.shadowRoot.activeElement;
       const restore = list.contains(focused);
       list.replaceChildren(...marks);
       if (restore) {
-        (matchingBandButton(list, focused) ?? this.$('go-sources')).focus({ preventScroll: true });
+        (matchingBandButton(list, focused) ?? this.$('go-sources')).focus();
       }
     }
 
@@ -9403,7 +9496,7 @@
       this.#text('wifi-link-status', notices.join(' '));
       const fields = new Set();
       const linkStates = {
-        no_metrics: 'The driver returned no readings.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
+        no_metrics: 'No readings in this report.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
         ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
       };
       const hasRates = rows.some(hasBitrate);

@@ -3587,6 +3587,175 @@ def check_panel_widths(post):
     )
 
 
+def check_measurements(root, session, post, output):
+    """Follow two adapters with one alias, then inspect an Overview channel."""
+    readings = [
+        ("busy", "Home Assistant", "2,412 MHz", "0%"),
+        ("noise", "studio-upstairs", "5,180.005 MHz", "-94 dBm"),
+    ]
+    for name, width, font in (("phone", 320, "125%"), ("desktop", 1360, "100%")):
+        post(
+            "/goog/cdp/execute",
+            {
+                "cmd": "Emulation.setDeviceMetricsOverride",
+                "params": {
+                    "width": width,
+                    "height": 1080,
+                    "deviceScaleFactor": 1,
+                    "mobile": width == 320,
+                },
+            },
+        )
+        result = post(
+            "/execute/async",
+            {
+                "script": """
+              const [width, font, readings, done] = arguments;
+              const html = document.documentElement;
+              html.style.fontSize = font;
+              const root = loadFixture('measurements', true).shadowRoot;
+              document.fonts.ready.then(() => requestAnimationFrame(() => {
+                const list = root.getElementById('measurements');
+                list.scrollIntoView({block:'center', behavior:'instant'});
+                const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+                if (innerWidth !== width || html.scrollWidth > width + 1 ||
+                    (width === 320 && parseFloat(getComputedStyle(html).fontSize) < 20))
+                  return done('Wrong viewport, overflow or text scale');
+                for (const [key, source, frequency, value] of readings) {
+                  const cell = root.getElementById('measure-' + key);
+                  const label = cell.parentElement.querySelector('.measurement-source');
+                  const button = cell.querySelector('button');
+                  if (!button || !label) return done('Missing action or source: ' + key);
+                  const cue = label.getBoundingClientRect(), box = button.getBoundingClientRect();
+                  const range = document.createRange();
+                  range.selectNodeContents(button);
+                  const fits = rect => rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
+                    rect.right <= width && rect.top >= top && rect.bottom <= innerHeight;
+                  if (!fits(cue) || !fits(box) || cue.right > box.left ||
+                      label.scrollWidth > label.clientWidth + 1 || button.scrollWidth > button.clientWidth + 1 ||
+                      box.height < 44 || box.width < 44 || range.getClientRects().length !== 1 ||
+                      button.textContent !== value || !label.innerText.includes(source + ' / radio-1') ||
+                      !label.innerText.includes(frequency) || !button.getAttribute('aria-label')?.includes(label.innerText))
+                    return done({key, label:label.innerText, value:button.textContent, cue, box});
+                }
+                root.querySelector('#measure-noise button').focus({preventScroll:true});
+                done(null);
+              }));
+            """,
+                "args": [width, font, readings],
+            },
+        )
+        if result is not None:
+            raise AssertionError(f"Overview measurements at {width}px: {result}")
+        for key, source, frequency, value in readings:
+            press_key(post, "\ue004", shift=key == "busy")
+            check_focus = {
+                "script": """
+                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                  const button = root.querySelector('#measure-' + arguments[0] + ' button');
+                  const box = button.getBoundingClientRect();
+                  return root.activeElement === button && !button.closest('[hidden]') &&
+                    box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+                    box.bottom <= innerHeight && parseFloat(getComputedStyle(button).outlineWidth) > 0;
+                """,
+                "args": [key],
+            }
+            if not post("/execute/sync", check_focus):
+                raise AssertionError(f"Tab missed {key} at {width}px")
+            if key == "busy":
+                save_capture(
+                    output / f"measurements-{name}.png",
+                    screenshot(root, session, width, 1080),
+                )
+            press_key(post, "\ue007")
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+                      const [key, source, frequency, value] = arguments;
+                      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                      const get = id => root.getElementById(id);
+                      const reading = get('wifi-' + key + '-value');
+                      return root.activeElement === get('wifi-title') &&
+                        get('wifi-observer').textContent === source + ' / radio-1' &&
+                        get('wifi-frequency').textContent === 'Operating channel ' + frequency &&
+                        !reading.closest('[hidden]') && reading.textContent === value;
+                    """,
+                    "args": [key, source, frequency, value],
+                },
+            ):
+                raise AssertionError(f"Wrong Wi-Fi report for {key} at {width}px")
+            press_key(post, "\ue00c")
+            if not post("/execute/sync", check_focus):
+                raise AssertionError(f"Escape did not restore {key} at {width}px")
+        check_overview_channel(root, session, post, output, name, width)
+    print("PASS: Overview linked both adapters and kept channel details independent")
+
+
+def check_overview_channel(root, session, post, output, name, width):
+    """Use the measurement viewport and text scale for the activity fixture."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], root = loadFixture('activity', true).shadowRoot;
+              document.fonts.ready.then(() => requestAnimationFrame(() => {
+                const item = root.querySelector('#overview-wifi-bars details');
+                const summary = item?.querySelector('summary');
+                summary?.focus();
+                summary?.scrollIntoView({block:'center', behavior:'instant'});
+                done(!!summary && root.activeElement === summary && !item.open &&
+                  summary.innerText.includes('Channel 6') && summary.innerText.includes('11 results') &&
+                  summary.getAttribute('aria-label')?.includes('11 results'));
+              }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Missing Overview channel 6 at {width}px")
+    for key, expanded in (("\ue007", True), ("\ue00d", False)):
+        press_key(post, key)
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                  const item = root.querySelector('#overview-wifi-bars details');
+                  const summary = item.querySelector('summary'), info = item.querySelector('details > div');
+                  const inspector = root.querySelector('#wifi-channel-bars details');
+                  if (item.open !== arguments[0] || root.activeElement !== summary ||
+                      !inspector || inspector.open || !root.getElementById('page-sources').hidden)
+                    return 'Wrong disclosure, workspace or focus';
+                  if (!item.open) return info.offsetHeight === 0 ? null : 'Details still visible';
+                  const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+                  for (const node of [summary, info, ...info.querySelectorAll('p, dt, dd')]) {
+                    const box = node.getBoundingClientRect();
+                    if (!box.height || box.top < top || box.bottom > innerHeight || box.left < 0 ||
+                        box.right > innerWidth || node.scrollWidth > node.clientWidth + 1)
+                      return 'Clipped ' + node.tagName + ': ' + node.textContent;
+                  }
+                  const [power, scores] = info.querySelectorAll('dl');
+                  if (summary.offsetHeight < 44 || !info.innerText.includes('2,437 MHz') ||
+                      power?.getAttribute('aria-label') !== '9 readings in dBm' ||
+                      scores?.getAttribute('aria-label') !== '2 adapter scores' ||
+                      ![power, scores].every(group => info.innerText.includes(group.getAttribute('aria-label'))) ||
+                      !power.innerText.includes('-68.25 dBm') || !scores.innerText.includes('72/100') ||
+                      power.innerText.includes('/100') || scores.innerText.includes('dBm'))
+                    return 'Missing frequency or mixed signal groups';
+                  return null;
+                """,
+                "args": [expanded],
+            },
+        )
+        if result is not None:
+            raise AssertionError(f"Overview channel at {width}px: {result}")
+        if expanded:
+            save_capture(
+                output / f"overview-channel-{name}.png",
+                screenshot(root, session, width, 1080),
+            )
+
+
 def check_traffic_ids(root, session, post, output):
     """Open the native disclosure with a keyboard at both layout extremes."""
     for name, width, font in (
@@ -3962,6 +4131,7 @@ def exercise(root, session, output):
     ):
         raise AssertionError("The shipped panel fixture did not load")
     check_panel_widths(post)
+    check_measurements(root, session, post, output)
     check_traffic_ids(root, session, post, output)
     check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)

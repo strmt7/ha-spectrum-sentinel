@@ -1340,6 +1340,21 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+**Checking a measurement.** Overview names the source beside each value.
+A single-channel survey includes its frequency. When a report changes
+hands, its shortcut loses focus and Escape returns to the main source
+button. The [panel tests](../tests/panel.test.mjs) cover retuning,
+recycled scanner numbers, ranking changes and centers 1 kHz apart.
+An alias alone cannot detect hardware replacement if the provider sends
+no change in identity or revision.
+
+Expanding a saved Wi-Fi channel leaves the inspector selection and search
+alone. Unchanged rows survive refreshes. Changes to values, access or
+number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)
+exercise the disclosure and two adapters sharing an alias at 320 px with
+125% text and 1360 px with default text. The mixed signal scales are a
+synthetic test case. Hardware qualification and observed first use remain open.
+
 **Finding a report.** On Radio sources, **Jump to section** follows the
 headings present in the current snapshot. If a report disappears while
 its shortcut has focus, focus returns to the button. Tests cover a held

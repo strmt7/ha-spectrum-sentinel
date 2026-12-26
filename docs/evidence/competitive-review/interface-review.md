@@ -11,6 +11,14 @@ past sample? The tests for these tasks use synthetic data.
   different adapters. A valid 0% remains a link. An absent value has no
   link. A signal or spectrum link opens the relevant source because a
   single number would hide which sensor or frequency it represents.
+* **Open a channel in place.** [WiFiAnalyzer](https://vremsoftwaredevelopment.github.io/WiFiAnalyzer/USER_MANUAL.html)
+  separates channel distribution and signal history. [NetSpot Inspector](https://www.netspotapp.com/help/what-is-inspector-mode/)
+  pairs the signal indicator with a number. For saved results, keep the
+  count on the bar and put the frequency and signal statistics in a
+  [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/).
+  Only a request for the full report changes workspaces. This lets a
+  user check the channel with the most results while keeping another
+  adapter selected in Radio sources.
 * **Keep time next to the values.** Nearby activity labels the latest or
   selected sample and shows both counts above the plot. A gap in one line
   leaves the other count intact. Select **Show latest** to resume following
