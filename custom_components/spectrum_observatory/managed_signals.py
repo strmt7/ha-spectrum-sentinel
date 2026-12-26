@@ -32,6 +32,15 @@ def _signal_dbm(value):
     return dbm if -200 <= dbm <= 100 else None
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _Previous:
+    """Only scalars. Never retain a link to a previous report or registry owner."""
+
+    at: float
+    signal_dbm: float
+    deadline: float
+
+
 @dataclass(slots=True, repr=False)
 class _Report:
     owner: object
@@ -40,6 +49,18 @@ class _Report:
     reported_at: float
     deadline: float
     signal_dbm: float | None
+    previous: _Previous | None = None
+
+    def previous_for(self, now, steady):
+        if self.signal_dbm is None:
+            return None
+        # A forward clock step can shorten the comparison window. A rollback
+        # must never extend the original monotonic deadline.
+        remaining = REPORT_TTL_S - (now - self.reported_at)
+        deadline = min(self.deadline, steady + remaining)
+        if steady >= deadline:
+            return None
+        return _Previous(self.reported_at, self.signal_dbm, deadline)
 
     def state(self, steady):
         if self.signal_dbm is None:
@@ -48,7 +69,7 @@ class _Report:
 
 
 class SignalReports:
-    """Keep only the latest report per retained registry source."""
+    """Keep one current report and at most one fresh comparison per source."""
 
     def __init__(self):
         self._reports: dict[str, _Report] = {}
@@ -91,6 +112,7 @@ class SignalReports:
         for report in self._reports.values():
             # Preserve the alias, actual report time and explicit outages.
             report.deadline = float("-inf")
+            report.previous = None
 
     def consider(self, key, *, owner, attributes, value, report_at, now, steady):
         if not _eligible(attributes):
@@ -116,6 +138,7 @@ class SignalReports:
                 if valid_time and report_at < old.seen_at:
                     return
                 old.signal_dbm = None
+                old.previous = None
                 # Block replays without dating the last good value to an outage.
                 if valid_time:
                     old.seen_at = max(old.seen_at, report_at)
@@ -151,6 +174,9 @@ class SignalReports:
             reported_at=report_at,
             deadline=steady + remaining,
             signal_dbm=dbm,
+            previous=old.previous_for(now, steady)
+            if old is not None and remaining > 0
+            else None,
         )
         self._retired.pop(key, None)
 
@@ -165,5 +191,17 @@ class SignalReports:
             }
             if state == "reported":
                 row["signal_dbm"] = report.signal_dbm
+            previous = report.previous
+            if (
+                previous is not None
+                and state == "reported"
+                and steady < previous.deadline
+            ):
+                row["previous_report"] = {
+                    "at": previous.at,
+                    "signal_dbm": previous.signal_dbm,
+                }
+            elif previous is not None:
+                report.previous = None
             rows.append(row)
         return rows

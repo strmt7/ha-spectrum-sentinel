@@ -543,16 +543,21 @@ def describe_paths(
         )
         for row in snapshot["radio_sources"]
     )
-    rows.extend(
-        _path(
+    for row in ha_signals:
+        path = _path(
             "ha_signal",
             "ha_entity",
             _state(row["state"]),
             source=row.get("source"),
             at=row.get("reported_at"),
             basis="ha_report",
-            **({"signal_dbm": row["signal_dbm"]} if row["state"] == "reported" else {}),
         )
-        for row in ha_signals
-    )
+        if row["state"] == "reported":
+            path["signal_dbm"] = row["signal_dbm"]
+            if previous := row.get("previous_report"):
+                path["previous_report"] = {
+                    "at": previous["at"],
+                    "signal_dbm": previous["signal_dbm"],
+                }
+        rows.append(path)
     return {"version": 1, "rows": rows}

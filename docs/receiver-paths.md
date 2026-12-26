@@ -12,6 +12,11 @@ Search by name, reading or status. For example, `ZHA failed` finds
 reports with both words. Searching for `wifi` also finds “Wi-Fi”.
 The search skips help text and changing ages.
 
+Type `HA signal 1` for exactly that sensor. The shorter search `signal 1`
+also matches sensor numbers starting with 1, such as 10. Type `-62 dBm`
+to find a current reading. Sensor comparisons and their timestamps stay
+out of the results when you search by value.
+
 To find **BLE scanner 1**, start with `scanner 1`. This skips scanner 17
 even when it has one free slot. Add another word, such as `scanner 1 USB`,
 to narrow the results. The number refers to the current Home Assistant

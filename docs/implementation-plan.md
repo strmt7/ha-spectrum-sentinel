@@ -1340,6 +1340,23 @@ defaults](https://contributors.home-assistant.io/core/integrations/flow-steps/#d
 and [GOV.UK validation guidance](https://design-system.service.gov.uk/patterns/validation/).
 An observed first-use session remains open.
 
+**Comparing sensor reports.** A tick on a signal bar marks the preceding
+[Home Assistant report](ha-signal-strength.md) seen from that sensor.
+The [statistic card](https://www.home-assistant.io/dashboards/statistic/)
+shows change over a period. Here the interval varies, so show both report
+ages and the difference in dB. As in a [bullet graph](https://help.tableau.com/current/pro/desktop/en-us/qs_bullet_graphs.htm),
+the reference shares the bar’s scale. Include the direction in words.
+The reference is a reading from the same source, never a target or alarm.
+
+The [cache tests](../tests/test_managed_signals.py) cover repeated values,
+retirement, owner changes, expiry and clock steps. The [Core exercise](../tests/ha_smoke.py)
+checks actual writes and the admin WebSocket. The [panel tests](../tests/panel.test.mjs)
+check search, reordering and incomplete comparisons. The [browser checks](../tests/sidebar_browser.py)
+measure the ticks against the scale and follow a named sensor from
+Measurements and back at 320 and 1360 CSS pixels. Ask a first-time user
+which reports the tick compares, and whether a new report proves a new
+physical sample. The participant session remains open.
+
 **Checking a measurement.** Overview names the source beside each value.
 A single-channel survey includes its frequency. When a report changes
 hands, its shortcut loses focus and Escape returns to the main source

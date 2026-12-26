@@ -12,7 +12,14 @@ NOW = 1_800_000_000
 
 
 def result(
-    *, local=None, relays=(), wifi_enabled=True, ble_scanners=(), mesh=(), **changes
+    *,
+    local=None,
+    relays=(),
+    wifi_enabled=True,
+    ble_scanners=(),
+    mesh=(),
+    ha_signals=(),
+    **changes,
 ):
     snapshot = {
         "wifi_hardware": None,
@@ -32,6 +39,7 @@ def result(
         wifi_enabled=wifi_enabled,
         ble_scanners=ble_scanners,
         mesh=mesh,
+        ha_signals=ha_signals,
     )
 
 
@@ -40,6 +48,24 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_previous_sensor_report_projects_only_the_pair_for_a_current_sensor(self):
+        prior = {"at": NOW - 10, "signal_dbm": -71.5}
+        sensor = {
+            "source": "HA signal 1",
+            "state": "reported",
+            "reported_at": NOW,
+            "signal_dbm": -68,
+            "previous_report": {**prior, "owner": "private-fixture"},
+        }
+        paths = result(
+            ha_signals=[sensor, {**sensor, "state": "stale", "source": "HA signal 2"}]
+        )
+        current, stale = [row for row in paths["rows"] if row["kind"] == "ha_signal"]
+        self.assertEqual(current["previous_report"], prior)
+        self.assertNotIn("previous_report", stale)
+        self.assertNotIn("signal_dbm", stale)
+        self.assertNotIn("private-fixture", json.dumps(paths))
+
     def test_mesh_routes_are_cache_checks_outside_rf_and_private_by_projection(self):
         diagnostic = {
             "family": "matter_thread",

@@ -32,6 +32,59 @@ class SignalReportTests(unittest.TestCase):
         }
         self.book.consider(key, **data)
 
+    def test_previous_is_one_fresh_observed_write_even_when_values_match(self):
+        self.write(report_at=NOW - 20)
+        self.write(report_at=NOW - 10, value="-57")
+        expected = {"at": NOW - 20, "signal_dbm": -61.5}
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(row["previous_report"], expected)
+        row["previous_report"].clear()
+        # Neither polling nor an out-of-order write advances the comparison.
+        self.write(report_at=NOW - 10, value="-80")
+        self.write(report_at=NOW - 11, value="-80")
+        self.assertEqual(self.book.summary(STEADY)[0]["previous_report"], expected)
+        self.write(value="-57")
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(row["signal_dbm"], -57)
+        self.assertEqual(row["previous_report"], {"at": NOW - 10, "signal_dbm": -57})
+        self.assertNotIn("previous_report", self.book.summary(STEADY + 110)[0])
+        self.assertEqual(self.book.summary(STEADY + 110)[0]["signal_dbm"], -57)
+        self.assertEqual(self.book.summary(STEADY + 120)[0]["state"], "stale")
+
+    def test_previous_never_crosses_a_break_in_the_source(self):
+        for gap in ("outage", "owner", "resume", "removal", "expired", "clock"):
+            with self.subTest(gap=gap):
+                self.book = SignalReports()
+                self.write(report_at=NOW - 2)
+                self.write(report_at=NOW - 1, value="-55")
+                self.assertIn("previous_report", self.book.summary(STEADY)[0])
+                options = {}
+                if gap == "owner":
+                    options["owner"] = "replacement"
+                elif gap == "outage":
+                    self.write(value="unavailable", report_at=NOW - 0.5)
+                elif gap == "resume":
+                    self.book.invalidate_through(NOW - 0.5)
+                elif gap == "removal":
+                    self.book.forget(KEY)
+                elif gap == "expired":
+                    options["steady"] = STEADY + REPORT_TTL_S
+                elif gap == "clock":
+                    options.update(now=NOW + REPORT_TTL_S, report_at=NOW + REPORT_TTL_S)
+                self.write(value="0", **options)
+                [row] = self.book.summary(options.get("steady", STEADY))
+                self.assertEqual(row["signal_dbm"], 0)
+                self.assertNotIn("previous_report", row)
+
+    def test_previous_expires_on_the_earlier_clock_deadline(self):
+        self.write(report_at=NOW - 100)
+        self.write(now=NOW + 15, report_at=NOW + 15)
+        self.assertIn("previous_report", self.book.summary(STEADY + 4)[0])
+        self.assertNotIn("previous_report", self.book.summary(STEADY + 5)[0])
+        self.write(now=NOW + 16, report_at=NOW + 16, steady=STEADY + 119)
+        self.assertIn("previous_report", self.book.summary(STEADY + 119)[0])
+        self.assertNotIn("previous_report", self.book.summary(STEADY + 120)[0])
+
     def test_only_alias_and_report_fields_leave_the_book(self):
         class Metadata(StrEnum):
             SIGNAL = "signal_strength"

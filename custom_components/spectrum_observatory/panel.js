@@ -1138,11 +1138,23 @@
       .mesh-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: var(--note); }
-      #sensor-preview { overflow-wrap: anywhere; }
+      #sensor-preview { overflow-wrap: anywhere; container: signals / inline-size; }
       .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
-      #sensor-preview .bar-list { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr) auto; }
-      #sensor-readings li { position: relative; min-height: 44px; }
-      #sensor-readings li > span:first-child > span { display: block; }
+      #sensor-preview .bar-list { grid-template-columns: minmax(7.5rem, .7fr) minmax(2rem, 1.3fr) fit-content(36%); }
+      #sensor-readings li { position: relative; min-height: 44px; padding-block: 9px; }
+      #sensor-readings li > span:first-child > span, .sensor-difference {
+        display: block; font-size: var(--note); color: var(--muted); font-weight: 400;
+      }
+      #sensor-readings .bar-detail { font-weight: 650; }
+      #sensor-readings :is(meter, .sensor-prior) { grid-area: 1 / 2; }
+      .sensor-prior {
+        width: 2px; height: .9rem; justify-self: start; border-radius: 2px; pointer-events: none;
+        background: var(--ink); box-shadow: 0 0 0 1px var(--neutral-wash);
+        margin-inline-start: clamp(0px, var(--position) - 1px, 100% - 2px);
+      }
+      .signal-comparison {
+        font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
+      }
       #sensor-readings button, .sensor-back {
         border: 0; padding: 0; background: transparent; color: var(--wave); text-align: start;
         text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
@@ -2252,10 +2264,8 @@
         #path-groups { display: grid; grid-template-columns: auto auto; }
         #path-tools #path-groups label { min-width: 0; gap: 4px; padding-inline: 5px;
           font-size: var(--note); overflow-wrap: anywhere; }
-        #sensor-readings li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
-        #sensor-readings li > span:first-child { display: flex; flex-wrap: wrap; column-gap: 8px; }
-        #sensor-readings .bar-detail { font-weight: 650; }
-        #sensor-readings meter { grid-column: 1 / -1; grid-row: 2; }
+        #sensor-readings li { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 4px 8px; }
+        #sensor-readings :is(meter, .sensor-prior) { grid-area: 2 / 1 / 3 / -1; }
         .channel-results li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
         #overview-wifi-plot[data-kind="busy"] .bar-list li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
@@ -2368,7 +2378,7 @@
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
                   <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
-                  <p class="muted" id="sensor-note"></p>
+                  <p class="muted" id="sensor-note"><span id="sensor-scale"></span> <span id="sensor-key"></span></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
               </figcaption>
@@ -2985,6 +2995,11 @@
 
   function pathQuery(text) {
     const terms = pathSearchText(text).split(/\s+/).filter(Boolean);
+    // Typing a number can narrow a sensor list. The full label is an exact match.
+    const offset = terms[0] === 'ha' ? 1 : 0;
+    if (terms[offset] === 'signal' && /^[1-9]\d*$/.test(terms[offset + 1])) {
+      return { terms, signal: 'HA signal ' + terms[offset + 1], exact: offset === 1, rest: terms.slice(offset + 2) };
+    }
     const start = ['bluetooth', 'ble'].includes(terms[0]) ? 1 : 0;
     const number = terms[start + 1];
     if (terms[start] !== 'scanner' || !/^[1-9]\d*$/.test(number)) return { terms };
@@ -3007,6 +3022,12 @@
 
   function pathMatches(row, query) {
     let { terms } = query;
+    if (query.signal) {
+      const alias = row.dataset.signalAlias;
+      if (!alias || (query.exact ? alias !== query.signal : !alias.startsWith(query.signal))) return false;
+      terms = query.rest;
+      if (!terms.length) return true;
+    }
     if (row.dataset.pathKind === 'ble_scanner') {
       // A scanner number belongs to its label. Signal and slot values
       // must never turn a different scanner into a match.
@@ -3018,7 +3039,7 @@
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
       for (const node of cell.childNodes) {
-        if (node.classList?.contains('path-guide')) continue;
+        if (node.classList?.contains('path-guide') || node.classList?.contains('signal-comparison')) continue;
         if (node.classList?.contains('scanner-details')) {
           for (const field of node.querySelectorAll('dt, div:not(.report-age) > dd:first-of-type')) {
             fields.push(field.textContent);
@@ -3053,10 +3074,24 @@
     return item;
   }
   const signalAlias = value => typeof value === 'string' && /^HA signal [1-9][0-9]*$/.test(value);
+  const signalLevel = value => Number.isFinite(value) && value >= -200 && value <= 100;
   const currentSignal = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' &&
     row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
-    signalAlias(row.source) &&
-    Number.isFinite(row.signal_dbm) && row.signal_dbm >= -200 && row.signal_dbm <= 100;
+    signalAlias(row.source) && signalLevel(row.signal_dbm);
+  const sensorValue = (fmt, value) => fmt.metricNumber(value === 0 ? 0 : value) + ' dBm';
+
+  // Only Core can pair writes by registry owner. Never join aliases across snapshots.
+  function sensorComparison(fmt, row, now) {
+    const prior = row.previous_report;
+    if (!signalLevel(prior?.signal_dbm) || !Number.isFinite(prior.at) || !Number.isFinite(now) ||
+        prior.at <= 0 || prior.at >= row.at || row.at > now || now - prior.at >= 120) return;
+    const delta = row.signal_dbm - prior.signal_dbm;
+    const amount = Math.abs(delta) < .000001 ? '<' + fmt.fine(.000001) : fmt.fine(Math.abs(delta));
+    const label = delta === 0 ? 'No change' : amount + (delta > 0 ? ' dB higher' : ' dB lower');
+    const before = sensorValue(fmt, prior.signal_dbm) + ' · ' + age(prior.at, now);
+    return { level: prior.signal_dbm, label, before };
+  }
+
   function antennaRows(fmt, hardware) {
     const rows = hardware?.antennas;
     if (hardware?.state !== 'reported' || !Array.isArray(rows) || rows.length > 128) return [];
@@ -6826,6 +6861,7 @@
     #heldLink;
     #channelIndex = [];
     #measurementIds = new WeakMap();
+    #signalOrigin;
     #channelLists = new WeakMap();
     #channelSource;
     #channelSignature;
@@ -8069,11 +8105,15 @@
           this.#measurementIds.set(button, identity);
           const { target } = destination;
           const selection = target === 'spectrum' ? source.id : source.key;
+          const sensor = target === 'paths-table' ? source.source : null;
           button.onclick = () => {
             if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
             if (target === 'spectrum') this.#inspectPower(selection);
             else if (target === 'wifi-title') this.#inspectWifi(selection, button);
-            else this.#inspectSource(target, button);
+            else if (sensor) {
+              const row = this.#signalRow(sensor);
+              if (row) this.#inspectSource(target, button, row);
+            } else this.#inspectSource(target, button);
           };
           value.replaceChildren(button);
         }
@@ -8189,6 +8229,7 @@
     }
 
     #clearSignalRow() {
+      this.#signalOrigin = undefined;
       const row = this.$('coverage-rows').querySelector('[data-current-signal][aria-current]');
       if (!row) return;
       row.removeAttribute('aria-current');
@@ -8200,7 +8241,9 @@
     #markSignalRow(row) {
       row.tabIndex = -1;
       row.setAttribute('aria-current', 'true');
-      const back = element('button', 'Back to sensors');
+      let label = 'Back to sensors';
+      if (this.#signalOrigin) label = this.#signalOrigin.isConnected ? 'Back to measurements' : 'Back to overview';
+      const back = element('button', label);
       back.type = 'button';
       back.className = 'sensor-back';
       back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
@@ -8211,8 +8254,9 @@
     }
 
     #returnToSensor(alias) {
+      const origin = this.#signalOrigin;
       this.#showPage('overview');
-      const target = this.#sensorTarget(alias);
+      const target = !origin ? this.#sensorTarget(alias) : origin.isConnected ? origin : this.$('go-sources');
       target.focus({ preventScroll: true });
       target.scrollIntoView?.({ block: 'center' });
     }
@@ -8259,7 +8303,10 @@
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && target.querySelector('[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
-      if (signalRow) this.#markSignalRow(signalRow);
+      if (signalRow) {
+        if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
+        this.#markSignalRow(signalRow);
+      }
       (signalRow ?? target).focus();
       if (row) {
         row.scrollIntoView?.({ block: 'center' });
@@ -8586,23 +8633,58 @@
       const focused = this.shadowRoot.activeElement?.dataset.sensor;
       this.$('overview-sensor-row').hidden = !rows.length;
       this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
-      // Keep every bar on the same scale when the list opens or closes.
-      const low = Math.min(-100, ...rows.map(row => Math.floor(row.signal_dbm / 10) * 10));
-      const high = Math.max(0, ...rows.map(row => Math.ceil(row.signal_dbm / 10) * 10));
+      // Hidden sensors and prior readings share the same scale when the list opens.
+      const comparisons = rows.map(row => sensorComparison(this.#fmt, row, now));
+      const levels = rows.map(row => row.signal_dbm);
+      for (const comparison of comparisons) if (comparison) levels.push(comparison.level);
+      const low = Math.min(-100, Math.floor(Math.min(...levels) / 10) * 10);
+      const high = Math.max(0, Math.ceil(Math.max(...levels) / 10) * 10);
       this.$('sensor-preview').hidden = !rows.length;
-      this.#text('sensor-note', rows.length ? 'Scale ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm, weak to strong.' : '');
-      this.$('sensor-readings').replaceChildren(...rows.map(row => {
-        const mark = meterRow(row.source, row.signal_dbm, high, this.#fmt.dbm(row.signal_dbm), low);
-        const stamp = element('span', age(row.at, now));
-        stamp.className = 'muted';
-        const button = element('button', row.source);
-        button.type = 'button';
-        button.dataset.sensor = row.source;
-        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + this.#fmt.dbm(row.signal_dbm));
-        mark.firstElementChild.replaceChildren(button, stamp);
-        mark.querySelector('meter').setAttribute('aria-valuetext', this.#fmt.dbm(row.signal_dbm));
+      const scale = 'Scale ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm, weak to strong.';
+      this.#text('sensor-scale', rows.length ? scale : '');
+      const list = this.$('sensor-readings');
+      const existing = new Map(Array.from(list.children, item => [item.querySelector('button').dataset.sensor, item]));
+      const items = rows.map((row, i) => {
+        const mark = existing.get(row.source) ?? meterRow(row.source, row.signal_dbm, high, '', low);
+        const name = mark.firstElementChild;
+        let button = name.querySelector('button');
+        if (!button) {
+          button = element('button', row.source);
+          button.type = 'button';
+          button.dataset.sensor = row.source;
+          name.replaceChildren(button, Object.assign(element('span', ''), { className: 'muted' }));
+        }
+        name.lastElementChild.textContent = age(row.at, now);
+        const value = sensorValue(this.#fmt, row.signal_dbm);
+        const detail = mark.querySelector('.bar-detail');
+        detail.textContent = value;
+        const meter = mark.querySelector('meter');
+        meter.min = low;
+        meter.max = high;
+        meter.value = row.signal_dbm;
+        const comparison = comparisons[i];
+        let tick = mark.querySelector('.sensor-prior');
+        if (comparison) {
+          const difference = element('span', comparison.label);
+          difference.className = 'sensor-difference';
+          detail.append(difference);
+          if (!tick) {
+            tick = element('span', '');
+            tick.className = 'sensor-prior';
+            tick.setAttribute('aria-hidden', 'true');
+            mark.append(tick);
+          }
+          tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
+        } else tick?.remove();
+        const reading = comparison ? value + ', ' + comparison.label + ', previous report ' + comparison.before : value;
+        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
+        meter.setAttribute('aria-label', row.source);
+        meter.setAttribute('aria-valuetext', reading);
         return mark;
-      }));
+      });
+      if (items.length !== list.children.length || items.some((item, i) => item !== list.children[i])) {
+        list.replaceChildren(...items);
+      }
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
       if (focused) this.#sensorTarget(focused).focus({ preventScroll: true });
     }
@@ -8615,7 +8697,10 @@
       const open = expanded && !toggle.hidden;
       toggle.setAttribute('aria-expanded', String(open));
       this.#text('sensor-toggle', open ? 'Show fewer sensors' : 'Show all ' + this.#fmt.num(items.length) + ' sensors');
-      for (let i = preview; i < items.length; i++) items[i].hidden = !open;
+      // A previously hidden row can move into the first three after a refresh.
+      for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= preview;
+      const previous = this.$('sensor-readings').querySelector('li:not([hidden]) .sensor-prior');
+      this.#text('sensor-key', previous ? 'Ticks mark the previous report seen for each sensor.' : '');
     }
 
     #offerWifiChannels({ adapters, primary }, rowCount) {
@@ -10589,6 +10674,7 @@
         const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
         const validSignal = currentSignal(row);
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
+        if (row.kind === 'ha_signal' && label) tr.dataset.signalAlias = label;
         const source = element('td', label ?? pathScope.get(row.scope));
         // A shared alias alone cannot identify a radio sample in this snapshot.
         const match = row.kind === 'radio_metrics' && row.scope === 'relay' &&
@@ -10625,7 +10711,7 @@
           tr.setAttribute('aria-describedby', 'paths-note');
           tr.dataset.reportAt = String(row.at);
         }
-        if (row.kind === 'ha_signal') detail = validSignal ? this.#fmt.dbm(row.signal_dbm) : '';
+        if (row.kind === 'ha_signal') detail = validSignal ? sensorValue(this.#fmt, row.signal_dbm) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
           if (label) tr.dataset.scannerAlias = label;
@@ -10680,6 +10766,15 @@
           if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
+        if (validSignal) {
+          const comparison = sensorComparison(this.#fmt, row, now);
+          if (comparison) {
+            const previous = element('div', comparison.label);
+            previous.className = 'signal-comparison';
+            previous.append(element('div', 'Previous report ' + comparison.before));
+            evidence.append(previous);
+          }
+        }
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
         const basis = invalidSignal ? null : pathTime.get(row.basis);
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
@@ -10721,6 +10816,7 @@
       if (selected) {
         const same = this.#signalRow(selected.dataset.currentSignal);
         const back = same && !same.hidden ? this.#markSignalRow(same) : null;
+        if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {
           const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
           const target = back ? (active === selected ? same : back) : fallback;

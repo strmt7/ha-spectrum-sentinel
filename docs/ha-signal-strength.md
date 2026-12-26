@@ -6,12 +6,21 @@ the same scale. The numbers in labels such as **HA signal 1** match those
 in **Radio sources** while the observer is running. They are temporary
 labels that keep your entity names private.
 
+A bar shows the latest value in dBm. A tick marks the preceding report
+the integration saw from that sensor. For example, a change from −68 dBm
+to −62 dBm reads **6 dB higher**. **No change** means two different
+reports contained the same value. With only one recent report there is
+no tick or comparison.
+
 Select a sensor number to open its row in **Receiver reports**. The row
 shows the current value and when Home Assistant received it. A sensor can
 send the same value again. The time can't tell you when the sensor took
-the measurement. Choose **Back to sensors** or press Escape in the row to
-return to that sensor. An existing search stays in place if it includes
-the report. Otherwise, the panel clears the filter to show the row.
+the measurement. If a comparison is available, the row shows the previous
+value and its report age. **Back to sensors** returns to the bar. If
+you opened the report from **Measurements**, **Back to measurements**
+returns to that shortcut. Escape works from the row or the back button.
+An existing search stays in place if it includes the report. Otherwise,
+the panel clears the filter to show the row.
 
 **Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read
@@ -38,7 +47,23 @@ from the same write after a clock correction. When the bounded record of removed
 sources fills, its oldest cutoff becomes a shared minimum report time for new
 sources. After a backward clock correction this can delay their admission.
 
-The observer keeps up to eight reports with local aliases. It refreshes those
+## Which reports can be compared?
+
+Both reports must be less than 120 seconds old and belong to the same
+registry owner. The new report must have a later Home Assistant write
+time. Reading the same cached state twice leaves the tick where it was.
+The observer can miss writes between checks. Some integrations only
+write a state when it changes. The interval between reports varies,
+and two readings alone cannot establish a trend.
+
+An outage observed by the integration, removal, owner change, expiry,
+or detected host resume breaks the comparison. The earlier reading
+expires on its original deadline, even when the current one is renewed.
+A wall clock correction can shorten the comparison window.
+
+## Scope and privacy
+
+The observer tracks up to eight sensors with local aliases. It refreshes those
 cached states on the existing ten-second tick. When space is available it walks
 a registry values view in batches of 128, without copying every state or
 storing a separate entity inventory.[3] Discovery pauses for 60 seconds after a
@@ -49,8 +74,13 @@ per tick interval; subsequent discovery can pick up others. It preserves slots
 with current readings before reclaiming stale or unavailable slots. This is a
 bounded view, not a count of all detectors.
 
-The admin-only snapshot exposes an alias, report time, state and current dBm
-only. It does not expose entity names, registry IDs, source locations or raw
+The admin-only snapshot exposes an alias, report time, state and current
+dBm. A current row can also include `previous_report` with only `at` and
+`signal_dbm`. The comparison stays in memory. A panel cannot reconstruct a
+pair by matching aliases across snapshots. Home Assistant can reuse the
+numbers after a reload.
+
+The observer does not expose entity names, registry IDs, source locations or raw
 attributes. It does not infer a Wi-Fi or Bluetooth channel, RF spectrum,
 frequency coverage, a transmitter, interference, or intent. These reports are
 not fed into the live RF alarm or RF evidence. See

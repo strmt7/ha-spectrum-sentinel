@@ -33,8 +33,9 @@ driver supplied no usable noise level for that frequency.
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, the overview shows up to
-three anonymized readings in dBm. The time beside each bar is the age of
-the Home Assistant report. A sensor may repeat an older measurement.
+three anonymous sensor readings in dBm. A tick on a bar marks the previous
+report seen from that sensor. Select the sensor to check both values and
+their report ages. Home Assistant can receive the same reading again.
 
 **Wi-Fi results by channel** shows up to three channels, starting with
 the one that has the most saved results. Expand a

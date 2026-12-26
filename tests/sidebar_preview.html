@@ -496,12 +496,14 @@
     }
     if (mode === 'sensors' || mode === 'many-sensors') {
       const levels = mode === 'sensors' ? [-62, -84, -51] : [-62, -84, -51, -105, -78, -55, -66, -94];
+      const prior = [-68, -80, -51, -92, -110, null, -55.25, -98];
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
         trends: [], ble_signal_history: [],
         receiver_paths: { version: 1, rows: levels.map((signal_dbm, i) => ({
           kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
           source: 'HA signal ' + (i + 1), signal_dbm, at: now - 7 * (i + 1),
+          ...(prior[i] == null ? {} : { previous_report: { at: now - 7 * (i + 1) - 20, signal_dbm: prior[i] } }),
         })) },
       });
     }

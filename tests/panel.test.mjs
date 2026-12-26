@@ -1240,6 +1240,158 @@ test('sensor preview and details reject the same invalid reports and private lab
   }
 });
 
+function signalPair(index, latest, previous, seconds = 27) {
+  return { kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal ' + index, signal_dbm: latest, at: empty.at - 7,
+    previous_report: { at: empty.at - seconds, signal_dbm: previous } };
+}
+
+test('sensor comparisons distinguish higher, lower and equal reports and share a scale', async t => {
+  const timers = controlTimers(t);
+  const rows = [signalPair(1, -62, -68.25), signalPair(2, -84, -80), signalPair(3, 0, 0),
+    signalPair(4, -93, -106), signalPair(5, -12, 1)];
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('sensor-readings');
+  const changes = () => [...list.querySelectorAll('.sensor-difference')].map(node => node.textContent);
+  assert.deepEqual(changes(), ['6.25 dB higher', '4 dB lower', 'No change', '13 dB higher', '13 dB lower']);
+  assert.ok([...list.querySelectorAll('meter')].every(m => m.min === -110 && m.max === 10));
+  assert.equal(list.querySelectorAll('.sensor-prior').length, 5);
+  assert.match(get('sensor-note').textContent, /previous report/i);
+  const first = list.querySelector('button');
+  assert.match(first.getAttribute('aria-label'), /HA signal 1, -62 dBm.*6\.25 dB higher.*-68\.25 dBm.*27 s ago/);
+  assert.match(get('coverage-rows').textContent, /-62 dBm.*6\.25 dB higher.*-68\.25 dBm.*27 s ago/);
+  first.focus();
+  rows[0] = signalPair(1, -62.25, -62);
+  await timers.advance(1);
+  assert.equal(root.activeElement, first);
+  assert.match(first.getAttribute('aria-label'), /-62\.25 dBm.*0\.25 dB lower/);
+  setViewer(adminViewer, true, {locale: { number_format: 'decimal_comma' }});
+  assert.equal(changes()[0], '0,25 dB lower');
+  assert.match(get('coverage-rows').textContent, /-62,25 dBm/);
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(get('coverage-rows').textContent, /previous|dBm/i);
+});
+
+test('sensor comparisons ignore gaps, invalid timestamps and stale values without hiding a good reading', async t => {
+  const timers = controlTimers(t);
+  const current = signalPair(1, -62, -70);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(current) }));
+  await tick();
+  const list = root.getElementById('sensor-readings');
+  const paths = root.getElementById('coverage-rows');
+  assert.ok(list.querySelector('.sensor-prior'));
+  for (const previous of [undefined, null, {}, {at: current.at}, {at: current.at + 1},
+    {at: empty.at - 120}, {at: 0}, {at: NaN}, {signal_dbm: '-68'}, {signal_dbm: -201},
+    {signal_dbm: 101}, {signal_dbm: Infinity}]) {
+    current.previous_report = previous && {at: empty.at - 17, signal_dbm: -70, ...previous};
+    if (previous && !Object.keys(previous).length) current.previous_report = {};
+    await timers.advance(1);
+    assert.equal(list.querySelector('.sensor-prior'), null);
+    assert.equal(list.querySelector('.sensor-difference'), null);
+    assert.equal(paths.querySelector('.signal-comparison'), null);
+    assert.match(list.textContent, /-62 dBm/);
+    assert.doesNotMatch(root.getElementById('sensor-note').textContent, /previous report/i);
+  }
+  current.previous_report = {at: empty.at - 20, signal_dbm: -62.0000001};
+  await timers.advance(1);
+  assert.equal(list.querySelector('.sensor-difference').textContent, '<0.000001 dB higher');
+  current.at = empty.at + 1;
+  await timers.advance(1);
+  assert.equal(list.querySelector('.sensor-difference'), null);
+  current.state = 'stale';
+  await timers.advance(1);
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(paths.textContent, /dBm/);
+});
+
+test('sensor report search distinguishes aliases, current values and previous reports', async t => {
+  const rows = [signalPair(1, -62, -78.25), signalPair(10, -60, -74), signalPair(2, -88, -60)];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const field = root.getElementById('path-filter');
+  const results = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return [...root.querySelectorAll('#coverage-rows tr:not([hidden])')].map(row => row.dataset.currentSignal);
+  };
+  assert.deepEqual(results('signal 2'), ['HA signal 2']);
+  assert.deepEqual(results('signal 1'), ['HA signal 1', 'HA signal 10']);
+  assert.deepEqual(results('ha signal 1'), ['HA signal 1']);
+  assert.deepEqual(results('HA signal 10 reported'), ['HA signal 10']);
+  assert.deepEqual(results('HA signal 10 stale'), []);
+  assert.deepEqual(results('-60 dBm'), ['HA signal 10']);
+  assert.deepEqual(results('-78.25'), []);
+  assert.deepEqual(results('27 s ago'), []);
+});
+
+test('sensor legend follows visible comparisons and clears the marker on an ordinary refresh', async t => {
+  const timers = controlTimers(t);
+  const rows = [1, 2, 3, 4].map(i => signalPair(i, -61, -80));
+  for (const row of rows.slice(0, 3)) delete row.previous_report;
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const note = root.getElementById('sensor-note');
+  assert.doesNotMatch(note.textContent, /previous report/i);
+  root.getElementById('sensor-toggle').click();
+  assert.match(note.textContent, /previous report/i);
+  const meter = root.querySelector('#sensor-readings li:last-child meter');
+  delete rows[3].previous_report;
+  rows[3].signal_dbm = -63;
+  await timers.advance(1);
+  assert.doesNotMatch(note.textContent, /previous report/i);
+  assert.doesNotMatch(meter.getAttribute('aria-label'), /-61/);
+  assert.equal(meter.getAttribute('aria-valuetext'), '-63 dBm');
+  assert.equal(root.querySelector('#sensor-readings .sensor-prior'), null);
+});
+
+test('sensor preview reveals promoted rows after a reorder while the list is collapsed', async t => {
+  const timers = controlTimers(t);
+  const rows = [1, 2, 3, 4].map(i => signalPair(i, -61, -80));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const visible = () => [...root.querySelectorAll('#sensor-readings li:not([hidden]) button')].map(b => b.dataset.sensor);
+  assert.deepEqual(visible(), ['HA signal 1', 'HA signal 2', 'HA signal 3']);
+  rows.reverse();
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['HA signal 4', 'HA signal 3', 'HA signal 2']);
+  assert.equal(root.getElementById('sensor-toggle').getAttribute('aria-expanded'), 'false');
+});
+
+test('sensor measurement opens its named report and returns to the same action only while it exists', async t => {
+  const timers = controlTimers(t);
+  const one = signalPair(1, -62, -68);
+  const two = signalPair(2, -88, -88);
+  let paths = pathView(one, two);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  const get = id => root.getElementById(id);
+  const action = () => get('measure-signal').querySelector('button');
+  const escape = () => root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await tick();
+  const filter = get('path-filter');
+  filter.value = 'signal 2';
+  filter.dispatchEvent(new dom.window.Event('input'));
+  const shortcut = action();
+  shortcut.click();
+  assert.equal(requests.length, 1);
+  assert.equal(root.activeElement?.dataset.currentSignal, 'HA signal 1');
+  assert.equal(filter.value, '');
+  assert.equal(root.activeElement.querySelector('.sensor-back').textContent, 'Back to measurements');
+  await timers.advance(1);
+  escape();
+  assert.equal(root.activeElement, shortcut);
+  shortcut.click();
+  paths = pathView(two, one);
+  await timers.advance(1);
+  assert.equal(root.activeElement?.dataset.currentSignal, 'HA signal 1');
+  assert.notEqual(action(), shortcut);
+  root.activeElement.querySelector('.sensor-back').click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(requests.length, 3);
+});
+
 test('sensor bars open the matching report and return by alias across polling and filtering', async t => {
   const timers = controlTimers(t);
   const rows = [1, 2, 3, 10].map(i => ({ kind:'ha_signal', scope:'ha_entity', state:'reported',
@@ -1342,7 +1494,8 @@ test('sensor-only overview shows reported dBm and jumps to evidence without anot
   assert.equal(requests.length, 1);
   get('tab-overview').click();
   get('measure-signal').querySelector('button').click();
-  assert.equal(root.activeElement.id, 'paths-table');
+  assert.equal(root.activeElement, get('paths-table').querySelector('[aria-current]'));
+  assert.equal(root.activeElement.dataset.currentSignal, report.source);
   get('tab-overview').click();
   get('measure-signal').querySelector('button').focus();
   snapshot = { ...empty, receiver_paths: pathView({ ...report, state: 'stale' }, { ...report, signal_dbm: 101 }, { ...report, signal_dbm: null }) };

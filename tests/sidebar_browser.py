@@ -1915,7 +1915,23 @@ requestAnimationFrame(() => {
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const toggle = root.getElementById('sensor-toggle');
 const meters = [...root.querySelectorAll('#sensor-readings meter')].filter(m => m.getClientRects().length);
-return root.activeElement === toggle && toggle.getAttribute('aria-expanded') === String(arguments[0] === 8) &&
+const previous = [-68, -80, -51, -92, -110, null, -55.25, -98];
+const difference = ['6 dB higher', '4 dB lower', 'No change', '13 dB lower',
+  '32 dB higher', null, '10.75 dB lower', '4 dB higher'];
+const aligned = (meter, index) => {
+  const item = meter.closest('li');
+  const label = item.querySelector('.sensor-difference');
+  const tick = item.querySelector('.sensor-prior');
+  if (previous[index] === null) return !label && !tick;
+  if (!label || !tick || label.innerText !== difference[index] ||
+      !item.querySelector('button').getAttribute('aria-label')?.includes(difference[index])) return false;
+  const mark = tick.getBoundingClientRect(), bar = meter.getBoundingClientRect();
+  const x = bar.left + bar.width * (previous[index] - meter.min) / (meter.max - meter.min);
+  return mark.width >= 2 && Math.abs(mark.left + mark.width / 2 - x) <= 1.5 &&
+    Math.abs(mark.top + mark.height / 2 - bar.top - bar.height / 2) <= 1 &&
+    item.scrollWidth <= item.clientWidth + 1 && label.scrollWidth <= label.clientWidth + 1;
+};
+return root.activeElement === toggle && meters.every(aligned) && toggle.getAttribute('aria-expanded') === String(arguments[0] === 8) &&
     meters.length === arguments[0] && meters.every(m => m.min === -110 && m.max === 0) &&
     meters[0].value === -62 && meters.at(-1).value === (arguments[0] === 8 ? -94 : -51) &&
     meters.every(m => {
@@ -1951,6 +1967,8 @@ def check_sensor_report(post, width, capture=None):
         const box = row.getBoundingClientRect();
         const bounds = table.getBoundingClientRect();
         return row.textContent.includes('-105 dBm') && row.textContent.includes('28 s ago') &&
+          row.querySelector('.signal-comparison')?.textContent.includes('13 dB lower') &&
+          row.querySelector('.signal-comparison')?.textContent.includes('-92 dBm · 48 s ago') &&
           row.querySelector('.sensor-at')?.textContent.length > 10 &&
           box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
           row.querySelector('.sensor-back').offsetHeight >= 44 &&
@@ -2005,6 +2023,41 @@ def check_sensor_report(post, width, capture=None):
     ):
         raise AssertionError(f"{pointer} missed the sixth sensor bar at {width}px")
     print(f"PASS: sensor bar by {pointer} at {width} CSS pixels")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+        const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+        root.getElementById('tab-overview').click();
+        root.querySelector('#measure-signal button').focus();
+    """,
+            "args": [],
+        },
+    )
+    for key, opened in (("\ue007", True), ("\ue00c", False)):
+        press_key(post, key)
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+            const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+            const active = root.activeElement;
+            if (arguments[0]) return active?.dataset.currentSignal === 'HA signal 1' &&
+              active.querySelector('.sensor-back')?.innerText === 'Back to measurements' &&
+              active.querySelector('.signal-comparison')?.innerText.includes('-68 dBm');
+            const shortcut = root.querySelector('#measure-signal button');
+            return active === shortcut && !shortcut.closest('[hidden]') &&
+              shortcut.getBoundingClientRect().bottom <= innerHeight;
+        """,
+                "args": [opened],
+            },
+        ):
+            raise AssertionError(
+                f"Signal measurement lost its report or return at {width}px"
+            )
+    print(
+        f"PASS: previous sensor levels, exact report and return at {width} CSS pixels"
+    )
 
 
 def check_reconnect(post, width):

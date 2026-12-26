@@ -279,10 +279,13 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     )
     runtime.managed_signals.async_tick()
     refreshed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
-    [latest] = managed_paths(refreshed)
-    assert latest == {**row, "at": updated.last_reported.timestamp()}
+    latest = {**row, "at": updated.last_reported.timestamp()}
+    pair = {**latest, "previous_report": {"at": row["at"], "signal_dbm": -64}}
+    assert managed_paths(refreshed) == [pair]
+    runtime.managed_signals.async_tick()
     repeated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
-    assert managed_paths(repeated) == [latest]
+    assert managed_paths(repeated) == [pair]
+    assert entity_id not in json.dumps(repeated)
 
     added = signal_fixture(hass, "fixture_late_sensor", "0")
     await hass.async_block_till_done()
@@ -294,6 +297,22 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
         and not late["radio_sources"]
     )
 
+    [other] = [r for r in managed_paths(late) if r["source"] != alias]
+    assert "previous_report" not in other
+    hass.states.async_set(added, "-55.25", HA_SIGNAL_ATTRS)
+    runtime.managed_signals.async_tick()
+    comparison = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+    assert managed_paths(comparison) == [
+        pair,
+        {
+            **other,
+            "at": hass.states.get(added).last_reported.timestamp(),
+            "signal_dbm": -55.25,
+            "previous_report": {"at": other["at"], "signal_dbm": 0},
+        },
+    ]
+    assert added not in json.dumps(comparison) and comparison["alarm"] is None
+    print("PASS: sensor comparisons kept repeated and changed writes separate by owner")
     hass.states.async_set(added, "unavailable", HA_SIGNAL_ATTRS)
     runtime.managed_signals.async_tick()
     unavailable = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
@@ -301,6 +320,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     assert (
         unavailable_path["state"] == "unavailable"
         and "signal_dbm" not in unavailable_path
+        and "previous_report" not in unavailable_path
     )
     # Move only the observer's prior epoch behind Core's current clock.
     # Exercise each possible first contact after wake without sleeping the host.
