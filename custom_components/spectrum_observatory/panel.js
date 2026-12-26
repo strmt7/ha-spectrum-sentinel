@@ -1159,7 +1159,9 @@
       @media (forced-colors: active) {
         .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
       }
-      .signal-prior-value, .signal-prior-age { display: inline-block; max-width: 100%; }
+      .signal-prior-value, .signal-prior-age, .signal-current-age, #measurement-note > span {
+        display: inline-block; max-width: 100%;
+      }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -1172,7 +1174,7 @@
       #sensor-readings button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
-      .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; }
+      .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; text-wrap: balance; }
       #coverage-rows [data-current-signal] td[headers="path-evidence"] .muted {
         color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;
       }
@@ -8187,9 +8189,17 @@
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
       this.$('measurements').hidden = online && missing.length === entries.length;
-      const note = online && missing.length >= 2 ? 'No current readings for ' + missingMeasurements.format(missing) + '.' : '';
-      this.#text('measurement-note', note);
-      this.$('measurement-note').hidden = !note;
+      const note = this.$('measurement-note');
+      const show = online && missing.length >= 2;
+      if (!show) {
+        if (note.firstChild) note.replaceChildren();
+      } else if (note.childElementCount !== missing.length ||
+          missing.some((name, i) => note.children[i].textContent !== name)) {
+        const parts = missingMeasurements.formatToParts(missing).map(({ type, value }) =>
+          type === 'element' ? element('span', value) : value);
+        note.replaceChildren('No current readings for ', ...parts, '.');
+      }
+      note.hidden = !show;
     }
 
     #wifiCounts(rows) {
@@ -10888,7 +10898,9 @@
         if (validSignal && when.startsWith(basis + ' ')) {
           const prefix = element('span', basis + ' ');
           prefix.className = 'signal-received';
-          time.replaceChildren(prefix, when.slice(basis.length + 1));
+          const elapsed = element('span', when.slice(basis.length + 1));
+          elapsed.className = 'signal-current-age';
+          time.replaceChildren(prefix, elapsed);
         }
         tr.append(source, evidence, status, time);
         labelTableRow(tr, headers);

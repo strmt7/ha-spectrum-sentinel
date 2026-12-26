@@ -1989,6 +1989,7 @@ def check_sensor_report(post, width, capture=None):
               getComputedStyle(root.host).backgroundColor !== 'rgb(12, 16, 22)' ||
               ![...adjacent, row].every((item, i) =>
                 fitsLine(item.cells[0].firstChild, 'HA signal ' + (i + 1)) &&
+                fitsLine(item.querySelector('.signal-current-age'), (i + 1) * 7 + ' s ago') &&
                 fitsLine(item.querySelector('.signal-prior-age'), (i + 1) * 7 + 20 + ' s ago'))) return false;
           // Measure three consecutive summaries together, leaving the selected report room for details.
           const span = adjacent[2].getBoundingClientRect().bottom - adjacent[0].getBoundingClientRect().top;
@@ -5549,6 +5550,16 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           requestAnimationFrame(() => {
             const link = get('overview-wifi-settings');
             const links = get('page-overview').querySelectorAll('a[href^="/config/"]:not([hidden])');
+            const labels = [...root.querySelectorAll('#measurement-note > span')];
+            const names = ['Wi-Fi busy time', 'noise', 'signal strength', 'live RF power'];
+            const line = document.createRange();
+            if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
+                labels.length !== names.length || !labels.every((label, i) => {
+                  line.selectNodeContents(label);
+                  const rects = line.getClientRects();
+                  return label.textContent === names[i] && getComputedStyle(label).display === 'inline-block' &&
+                    rects.length === 1 && rects[0].width > 0 && rects[0].left >= 0 && rects[0].right <= innerWidth;
+                })) return done(false);
             if (links.length !== 1 || link !== links[0] || link.parentElement !== get('trend-empty') ||
                 !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
@@ -5565,7 +5576,9 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             "args": [],
         },
     ):
-        raise AssertionError("Missing or clipped local monitoring settings")
+        raise AssertionError(
+            "Missing or clipped local monitoring settings or measurement labels"
+        )
     save_capture(
         output / "monitoring-off-phone.png", screenshot(root, session, 320, 1080)
     )

@@ -1196,6 +1196,9 @@ test('signal disclosure keeps one scale, survives updates and releases focus whe
   assert.match(get('sensor-preview').textContent, /reading itself may be older/);
   assert.equal(visible().length, 3);
   assert.deepEqual(visible().map(m => [m.min, m.max]), Array(3).fill([-110, 10]));
+  const fourth = get('coverage-rows').children[3].querySelector('td[headers="path-time"]');
+  assert.equal(fourth.querySelector('.signal-current-age').textContent, '3 s ago');
+  assert.equal(fourth.textContent, 'Received by Home Assistant 3 s ago');
   toggle.focus();
   toggle.click();
   assert.equal(requests.length, 1);
@@ -3462,12 +3465,19 @@ test('Overview compact measurements summarize only missing readings and preserve
   const { root, setViewer } = mount(t, () => data);
   const list = root.getElementById('measurements');
   const note = root.getElementById('measurement-note');
+  const missing = () => Array.from(note.children, label => {
+    assert.equal(label.localName, 'span');
+    return label.textContent;
+  });
   const visible = () => [...list.querySelectorAll('div:not([hidden]) > dd')].map(value => value.textContent);
   await tick();
   assert.ok(!list.hidden && !note.hidden);
   assert.deepEqual(visible(), ['0%']);
-  for (const label of [/Wi-Fi noise/i, /signal strength/i, /live RF power/i]) assert.match(note.textContent, label);
-  assert.doesNotMatch(note.textContent, /busy time/i);
+  assert.deepEqual(missing(), ['Wi-Fi noise', 'signal strength', 'live RF power']);
+  assert.match(note.textContent, /^No current readings for Wi-Fi noise, signal strength,? or live RF power\.$/);
+  const first = note.firstElementChild;
+  await timers.advance(1);
+  assert.equal(note.firstElementChild, first);
 
   const busy = root.querySelector('#measure-busy button');
   busy.focus();
@@ -3476,34 +3486,38 @@ test('Overview compact measurements summarize only missing readings and preserve
   assert.equal(root.activeElement, busy);
   assert.deepEqual(visible(), ['0%', '-94 dBm']);
   assert.ok(!note.hidden);
-  assert.match(note.textContent, /signal strength/i);
-  assert.match(note.textContent, /live RF power/i);
-  assert.doesNotMatch(note.textContent, /busy time|noise/i);
+  assert.deepEqual(missing(), ['signal strength', 'live RF power']);
+  assert.equal(note.textContent, 'No current readings for signal strength or live RF power.');
 
   data.receiver_paths = pathView(signalPair(1, -62, -68));
   await timers.advance(1);
   assert.deepEqual(visible(), ['0%', '-94 dBm', 'View signal', 'No report']);
-  assert.doesNotMatch(note.textContent, /signal strength|live RF power/i);
+  assert.ok(note.hidden);
+  assert.equal(note.childNodes.length, 0);
   data.feed_enabled = true;
   data.power_sources = live.power_sources;
   await timers.advance(1);
   assert.deepEqual(visible(), ['0%', '-94 dBm', 'View signal', 'View spectrum']);
   assert.ok(note.hidden);
+  assert.equal(note.childNodes.length, 0);
 
   data.wifi_sources = [];
   data.power_sources = [];
   await timers.advance(1);
   assert.deepEqual(visible(), ['View signal']);
   assert.ok(!note.hidden);
+  assert.deepEqual(missing(), ['Wi-Fi busy time', 'noise', 'live RF power']);
   assert.match(note.textContent, /Wi-Fi busy time, noise,? or live RF power/i);
 
   Object.assign(data, empty, { receiver_paths: pathView() });
   await timers.advance(1);
   assert.ok(list.hidden && !note.hidden);
+  assert.deepEqual(missing(), ['Wi-Fi busy time', 'noise', 'signal strength', 'live RF power']);
   assert.match(note.textContent, /No current readings for Wi-Fi busy time, noise, signal strength,? or live RF power/i);
   setViewer(adminViewer, false);
   await tick();
   assert.ok(!list.hidden && note.hidden);
+  assert.equal(note.childNodes.length, 0);
   assert.deepEqual(visible(), Array(4).fill('Unavailable'));
 });
 
