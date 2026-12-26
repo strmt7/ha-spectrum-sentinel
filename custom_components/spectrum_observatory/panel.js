@@ -934,7 +934,7 @@
       select { text-align: start; }
       #wifi-select { text-overflow: ellipsis; }
       #wifi-airtime figcaption { display: block; }
-      #wifi-airtime-control { margin-block: 8px; }
+      #wifi-airtime-control { display: grid; gap: 8px; margin-block: 8px 12px; }
       #wifi-airtime-frequency { width: 100%; }
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
@@ -3957,6 +3957,25 @@
   function wifiDuration(fmt, ms) {
     return ms < 1000 ? fmt.num(ms) + ' ms' : fmt.fine(ms / 1000) + ' s';
   }
+  function wifiMethod(fmt, observed) {
+    if (!observed || !['fresh', 'waiting', 'unavailable'].includes(observed.state)) return '';
+    const disclaimer = ' This integration didn’t request a scan.';
+    const scanned = observed.airtimeChannels?.filter(item => item.reading?.hasScanTime);
+    if (scanned?.length) {
+      const where = scanned.length === 1 ? 'at ' + scanned[0].label
+        : 'on ' + fmt.num(scanned.length) + ' channels';
+      return 'The driver reported scan time ' + where + '.' + disclaimer;
+    }
+    if (observed.radioTiming?.hasScanTime && observed.airtimeChannels) {
+      return 'The radio reported scan time without a frequency.' + disclaimer;
+    }
+    if (observed.airtime?.hasScanTime || observed.radioTiming?.hasScanTime) {
+      return 'The Linux Wi-Fi driver recorded time spent scanning.' + disclaimer;
+    }
+    const backend = observed.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed.backend === 'iw' ? 'iw' : '';
+    return backend ? 'Checked ' + backend + ' without requesting a scan.' : '';
+  }
+
   function timingChart(fmt, { rows, active, elapsed }) {
     const channel = active !== undefined;
     const total = channel ? active : elapsed;
@@ -7602,11 +7621,7 @@
       const select = this.$('wifi-select');
       this.#select(select, options, observed?.key ?? '');
       if (missing) select.options[0].disabled = true;
-      const backend = observed?.backend === 'nl80211' ? 'the Linux Wi-Fi driver' : observed?.backend === 'iw' ? 'iw' : '';
-      const scanTime = observed?.airtime?.hasScanTime || observed?.radioTiming?.hasScanTime ||
-        observed?.airtimeChannels?.some(item => item.reading?.hasScanTime);
-      const method = scanTime ? 'The Linux Wi-Fi driver recorded time spent scanning. This integration didn’t request a scan.'
-        : backend && ['fresh', 'waiting', 'unavailable'].includes(observed.state) ? 'Checked ' + backend + ' without requesting a scan.' : '';
+      const method = wifiMethod(this.#fmt, observed);
       const sourceId = observed?.sourceId ?? partial;
       const total = model.limited.get(sourceId);
       const coverage = total ? 'Showing 4 of ' + this.#fmt.num(total) + ' interfaces for ' + sourceId + '. The list can change between checks.' : '';

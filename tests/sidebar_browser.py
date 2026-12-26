@@ -4248,8 +4248,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           plot.scrollIntoView({block:'center',behavior:'instant'});
           const bars = [...plot.querySelectorAll('meter')];
           const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+          const style = getComputedStyle(select);
+          const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          const box = select.getBoundingClientRect();
           return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
-            root.activeElement === select && select.value === '5955' &&
+            root.activeElement === select && select.value === '5955' && ring > 0 &&
+            select.labels[0].getBoundingClientRect().bottom < box.top - ring &&
+            root.getElementById('wifi-airtime-note').getBoundingClientRect().top > box.bottom + ring &&
+            /scan time at 915[.,]005 MHz/.test(root.getElementById('wifi-method').textContent) &&
             [document.documentElement, plot, select, ...plot.querySelectorAll('li')].every(fits) &&
             bars.map(m => m.value).join('|') === '425|90|12|23|0' &&
             bars.every(m => m.max === 500 && m.offsetWidth > 0 &&

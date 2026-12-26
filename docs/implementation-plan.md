@@ -1511,7 +1511,11 @@ accepted report. Core checks all three lists in one admin snapshot.
 The [phone exercise](../tests/sidebar_browser.py) uses a
 [labeled frequency selector](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)
 to move from a reported zero to five activities and then to a channel
-with no reading. In UX-1 ask which frequency has no airtime measurement
+with no reading. Keep the [focus outline](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
+clear of the label and note. When the selected channel shows zero
+scan time, name the other frequency with scan time or give the count
+if several reported it. Keep whole-radio scan time separate.
+In UX-1 ask which frequency has no airtime measurement
 and whether the bars can overlap.
 
 For a single channel, the Wi-Fi inspector groups busy time, the measured

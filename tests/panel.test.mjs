@@ -3652,7 +3652,7 @@ test('airtime by channel follows frequency, preserves focus and clears unavailab
   assert.equal(get('measure-noise').textContent, 'No report');
   get('go-sources').click();
   assert.ok(get('wifi-survey').hidden && !get('wifi-airtime').hidden);
-  assert.match(get('wifi-method').textContent, /didn’t request a scan/);
+  assert.match(get('wifi-method').textContent, /scan time at 5,?180 MHz.*didn’t request a scan/);
   assert.deepEqual([...select.options].map(o => o.value), ['915','915.005','5180']);
   assert.equal(select.value,'915.005');
   assert.deepEqual(bars(), [[0,500],[125,500]]);
@@ -3671,7 +3671,7 @@ test('airtime by channel follows frequency, preserves focus and clears unavailab
   await refresh();
   assert.equal(select.selectedOptions[0],option);
   assert.equal(root.activeElement,select);
-  assert.doesNotMatch(get('wifi-method').textContent, /recorded time spent scanning/);
+  assert.match(get('wifi-method').textContent, /without requesting a scan/);
   assert.deepEqual(bars(),[[15,200],[3,200],[0,200]]);
   iface.airtime_by_channel = [first, absent];
   await refresh();
@@ -3693,6 +3693,36 @@ test('airtime by channel follows frequency, preserves focus and clears unavailab
   setViewer({id:'guest',is_admin:false});
   await tick();
   assert.ok(get('wifi-airtime').hidden && !select.options.length && !bars().length);
+});
+
+test('scan time identifies only the channels with positive scan intervals', async t => {
+  const reading = (frequency_mhz, scan) => ({frequency_mhz, channel_scan_ms:{active:300, scan}});
+  const a = reading(915,0), b = reading(915.005,1);
+  const iface = {name:'radio-1',state:'waiting',survey:[],channels:[],
+    radio_times_ms:{elapsed:500,scan:50},airtime_by_channel:[a,b]};
+  const source = {id:'office',state:'waiting',interfaces:[iface],backend:'nl80211'};
+  const {root, setViewer} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => {get('refresh').click(); await tick();};
+  await tick();
+  setViewer(adminViewer, true, {locale:{number_format:'decimal_comma'}});
+  await tick();
+  assert.equal(get('wifi-airtime-frequency').value,'915');
+  assert.equal(get('wifi-airtime-bars').querySelector('meter').value,0);
+  assert.match(get('wifi-method').textContent,/scan time at 915,005 MHz.*didn’t request a scan/);
+  a.channel_scan_ms.scan = 25;
+  await refresh();
+  assert.match(get('wifi-method').textContent,/scan time on 2 channels/);
+  a.channel_scan_ms.scan = b.channel_scan_ms.scan = 0;
+  await refresh();
+  assert.match(get('wifi-method').textContent,/radio reported scan time without a frequency/);
+  assert.doesNotMatch(get('wifi-method').textContent,/MHz/);
+  iface.radio_times_ms.scan = 0;
+  await refresh();
+  assert.match(get('wifi-method').textContent,/without requesting a scan/);
+  source.state = 'stale';
+  await refresh();
+  assert.equal(get('wifi-method').textContent,'');
 });
 
 test('airtime groups must match the frequency and duration of each busy reading', async t => {
