@@ -6021,6 +6021,24 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Active and passive scan modes were missing or clipped")
+    if not check_link("""
+      const stats = get('ble-stats');
+      const readings = [...stats.querySelectorAll('dd')];
+      const edge = stats.getBoundingClientRect().right;
+      return readings.length === 4 && readings.every(value => {
+        const label = value.previousElementSibling;
+        const text = label.getBoundingClientRect();
+        const number = value.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        return Math.abs(number.right - edge) <= 1 && text.right + 6 <= number.left &&
+          Math.abs(text.top - number.top) <= 2 && label.scrollWidth <= label.clientWidth + 1 &&
+          range.getClientRects().length === 1;
+      });
+    """):
+        raise AssertionError(
+            "Bluetooth readings lost alignment or split a number from its unit"
+        )
     press_key(post, "\ue004")  # Tab
     if not check_link("""
       const active = get('ble-active').getBoundingClientRect();

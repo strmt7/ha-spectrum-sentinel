@@ -1834,7 +1834,10 @@ and [connection support is independent](https://developers.esphome.io/architectu
 Use the existing report filter and [visible control names](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
 The panel tests cover mode changes, unavailable activity, incomplete
 groups, filters and loss of access. The phone test follows Passive to
-a USB adapter with Tab and Enter. In UX-1 ask which scanner was only
+a USB adapter with Tab and Enter. At 320 CSS pixels it also checks
+that each reading shares the first line of its label and all four
+[values align](https://service-manual.ons.gov.uk/data-visualisation/guidance/tables).
+In UX-1 ask which scanner was only
 listening and whether opening its report changed the mode.
 
 [Scanner review](bluetooth-scanner-paths.md#read-a-group-before-it-changes)

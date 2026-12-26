@@ -1423,8 +1423,12 @@
       .ble-stats dd { font-size: 1.25rem; font-weight: 665; margin: 2px 0 0; }
       @container (max-width: 24rem) {
         .ble-stats { grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
-        .ble-stats > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; }
-        .ble-stats dd { margin: 0; font-size: .86rem; }
+        .ble-stats > div {
+          display: grid; grid-template-columns: minmax(0, 1fr) max-content;
+          align-items: baseline; column-gap: 8px;
+        }
+        .ble-stats dt { text-wrap: balance; }
+        .ble-stats dd { margin: 0; font-size: .8rem; }
       }
       #ble-tx-summary { border-top: 1px solid var(--line); margin: 12px 0 0; padding-block-start: 10px; }
       #ble-tx-summary div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
