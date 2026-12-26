@@ -634,7 +634,12 @@
     const related = { id: 'Bridge 1', medium: 'FSK', measured_at: now - 8, window_s: 10,
       center_hz: 2437000000, bandwidth_hz: 2000000, metrics: { snr_db: 14 } };
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
-    // Deliberately oppose the simulated HA theme to catch CSS inheritance bugs.
+    // HA theme tokens and browser preferences can disagree. Neither should
+    // change the panel's palette, including native inputs and disabled states.
+    document.body.style.setProperty('--primary-background-color', dark ? '#212121' : '#fafafa');
+    document.body.style.setProperty('--ha-card-background', dark ? '#292929' : '#ffffff');
+    document.body.style.setProperty('--primary-text-color', dark ? '#ffffff' : '#212121');
+    document.body.style.setProperty('--secondary-text-color', dark ? '#cccccc' : '#515151');
     document.documentElement.style.colorScheme = dark ? 'light' : 'dark';
     panel.hass = { user: { id: 'fixture', is_admin: true },
       ...(mode === 'review' ? { locale: { language: 'en-US', time_format: '24', time_zone: 'server',

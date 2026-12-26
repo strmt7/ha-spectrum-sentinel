@@ -1,8 +1,30 @@
 # Sidebar design
 
-Spectrum Observatory extends Home Assistant. It inherits the application’s
-font, surface and text tokens, honors its light or dark preference, uses the
-native menu, and loads no third-party resources.
+Spectrum Observatory has one dark interface. Home Assistant controls its
+own sidebar, dialogs and integration settings. The panel keeps the native
+menu, text scaling and keyboard navigation. It loads no external resources.
+
+## Layout and typography
+
+Keep the header, navigation and data aligned to the same [Home Assistant
+content width](https://contributors.home-assistant.io/design/foundations/layout/).
+At desktop size the content can span 1,280 px plus the host gutters.
+The available panel width determines when columns stack. Within Radio
+sources, each section also adapts to its own width. This matters when
+a Wi-Fi table shares a large window with Bluetooth.
+
+The [Home Assistant type scale](https://contributors.home-assistant.io/design/foundations/typography/)
+sets the reference sizes. At default zoom use 24 px for page headings,
+16 px for section titles, 14 px for body text and 12–13 px for captions,
+timestamps and short guidance. Keep primary controls at least 44 px tall.
+Use [contrast and focus cues](https://contributors.home-assistant.io/design/foundations/accessibility/)
+on both dark surfaces, with distinct shapes and labels for chart series.
+Preserve forced colors and reduced motion.
+
+The [hosted browser test](tests/sidebar_browser.py) varies the panel
+from 320 to 1,920 px in a fixed desktop viewport. It checks the five
+workspaces at default and enlarged text sizes. The synthetic host
+deliberately sets different browser and Home Assistant color preferences.
 
 ## Workspaces
 

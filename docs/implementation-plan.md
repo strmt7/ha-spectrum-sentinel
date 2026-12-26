@@ -606,8 +606,11 @@ browser. Use approved hosted synthetic rendering for layout proof.
    workload and runner class across at least three paired runs. Investigate
    a repeatable increase above 20% in p95 or peak memory before approval.
 3. Check keyboard tabs, focus when a source disappears, visible labels,
-   non-color cues, narrow displays, dark and light themes, reduced motion,
-   enlarged text, no-data guidance, stale intervals and the example label.
+   non-color cues, narrow displays, the [dark panel](../DESIGN.md#layout-and-typography)
+   in both light and dark Home Assistant shells, reduced motion, enlarged
+   text, no-data guidance, stale intervals and the example label. Test all
+   five workspaces at 14 panel widths and two text sizes while the desktop
+   stays the same width. Verify selected tabs and chart bounds after resize.
    Check the chart cursor when history is evicted. Report any manual
    assistive-technology testing separately from DOM assertions.
 4. Keep `tests/sidebar_preview.html` synthetic. In `tests/sidebar_browser.py`

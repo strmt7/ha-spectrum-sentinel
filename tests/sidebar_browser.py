@@ -271,7 +271,13 @@ function verify() {
   }
   if (innerWidth !== width || innerHeight !== height || Math.abs(visualViewport.scale - 1) > .01 ||
       document.documentElement.scrollWidth > innerWidth + 1) return fail('Wrong viewport or horizontal overflow');
-  if (getComputedStyle(panel).colorScheme !== (dark ? 'dark' : 'light')) return fail('Home Assistant theme not applied');
+  const style = getComputedStyle(panel);
+  const surface = root.querySelector('#page-' + tab + ' .sheet');
+  if (style.colorScheme !== 'dark' || style.backgroundColor !== 'rgb(12, 16, 22)' ||
+      style.color !== 'rgb(237, 242, 248)' || getComputedStyle(surface).backgroundColor !== 'rgb(21, 27, 35)' ||
+      getComputedStyle(root.getElementById('refresh')).colorScheme !== 'dark' ||
+      document.documentElement.style.colorScheme !== (dark ? 'light' : 'dark'))
+    return fail('Panel contrast changed with host theme');
   next({ view: tab, width, mode });
 }
 """
@@ -2979,6 +2985,109 @@ def check_sessions(post, output):
     print("PASS: five self-contained synthetic exercises and their evidence paths")
 
 
+# Change only the room left for the panel, as when HA opens its sidebar.
+# Keep the desktop viewport fixed so media queries cannot pass for container queries.
+PANEL_WIDTHS = """
+const [mode, tab, hostDark, font, widths, done] = arguments;
+const html = document.documentElement;
+const prior = html.style.fontSize;
+html.style.fontSize = font;
+const panel = loadFixture(mode, hostDark);
+const root = panel.shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const bounds = el => el.getBoundingClientRect();
+const page = get('page-' + tab);
+const selected = get('tab-' + tab);
+const size = el => parseFloat(getComputedStyle(el).fontSize);
+const results = [];
+async function measure() {
+  await document.fonts.ready;
+  await frame();
+  selected.click();
+  await frame();
+  for (const width of widths) {
+    panel.style.width = width + 'px';
+    panel.narrow = width < 600;
+    // Model the occupied slot of HA's native menu in a narrow shell.
+    get('menu').style.width = width < 600 ? '44px' : '0';
+    await frame();
+    const host = bounds(panel);
+    const rail = bounds(get('view-scroll'));
+    const control = bounds(selected);
+    const issue = why => results.push(width + 'px ' + why);
+    if (innerWidth !== 1920 || host.width !== width || page.hidden || selected.getAttribute('aria-selected') !== 'true')
+      issue('wrong panel or viewport');
+    if (panel.scrollWidth > width + 1 || page.scrollWidth > page.clientWidth + 1) issue('overflow');
+    if (control.left < rail.left - 1 || control.right > rail.right + 1 || control.height < 44)
+      issue('selected tab clipped');
+    const app = bounds(root.querySelector('.app-inner'));
+    const main = bounds(root.querySelector('main'));
+    if (Math.abs(app.left - main.left) > 1 || Math.abs(app.right - main.right) > 1)
+      issue('header and main edges differ');
+    for (const node of root.querySelectorAll('.app-actions > *, .sheet, .section-top, .intro, .strip, .plot')) {
+      const box = bounds(node);
+      if (box.width && (box.left < host.left - 1 || box.right > host.right + 1))
+        issue((node.id || node.className) + ' outside panel');
+    }
+    const grid = page.querySelector('.overview-layout, .paired');
+    if (grid) {
+      const [a,b] = [...grid.children].map(bounds);
+      if (width <= 760 ? b.top < a.bottom : width >= 1080 && Math.abs(a.top - b.top) > 1)
+        issue('columns failed to reflow');
+    }
+    const text = size(get('signal-detail'));
+    if (text < size(html) * .75 || text >= size(panel) || size(panel) < size(html) * .875)
+      issue('description scale ' + text);
+    if (getComputedStyle(panel).colorScheme !== 'dark') issue('theme changed');
+  }
+  return results;
+}
+measure().catch(e => [String(e)]).then(result => {
+  panel.remove();
+  html.style.fontSize = prior;
+  done(result);
+});
+"""
+
+
+def check_panel_widths(post):
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 1920,
+                "height": 1080,
+                "deviceScaleFactor": 1,
+                "mobile": False,
+            },
+        },
+    )
+    views = (
+        ("activity", "overview"),
+        ("live", "spectrum"),
+        ("survey", "surveys"),
+        ("activity", "sources"),
+        ("review", "events"),
+    )
+    widths = [320, 360, 390, 450, 480, 600, 720, 760, 834, 960, 1080, 1280, 1440, 1920]
+    failures = []
+    for mode, tab in views:
+        for host_dark, font in ((False, "100%"), (True, "125%")):
+            result = post(
+                "/execute/async",
+                {"script": PANEL_WIDTHS, "args": [mode, tab, host_dark, font, widths]},
+            )
+            if result != []:
+                failures.append((tab, font, result))
+    if failures:
+        raise AssertionError(f"Panel sizing: {failures}")
+    print(
+        f"PASS: {len(views) * len(widths) * 2} embedded panel layouts in a fixed desktop viewport"
+    )
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -2994,8 +3103,10 @@ def exercise(root, session, output):
         != "function"
     ):
         raise AssertionError("The shipped panel fixture did not load")
+    check_panel_widths(post)
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
+        ("overview-tablet", "activity", True, "overview", 960, 1200),
         ("wifi-desktop", "activity", False, "sources", 1360, 1050),
         ("spectrum-desktop", "live", True, "spectrum", 1360, 1080),
         ("event-review-desktop", "review", True, "events", 1360, 1240),
