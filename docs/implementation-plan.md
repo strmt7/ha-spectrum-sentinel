@@ -1931,6 +1931,17 @@ matches and withholds selection totals. Python tests check that both cases
 retain connection counts. The phone fixture compares a UART adapter and
 a remote scanner with no free slots.
 
+The scanner review uses a [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+when the live list changes. Compare the count for complete registrations
+and the known adapter types for reviewed numbers. Only a complete list
+shown all at once can establish that a reviewed number is missing. A
+rotation alone says nothing about a scanner leaving. Use the existing
+[Home Assistant diagnostics](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+and keep no scanner objects. See the [source records](evidence/scanner-review/receipts.json).
+The phone exercise removes a remote scanner while its menu has focus,
+checks the held comparison and exits to the remaining two scanners. Panel
+tests cover a returning number, incomplete lists and loss of all scanners.
+
 The isolated Core test `check_bluetooth_paths` simulates an adapter
 going offline during a poll. It checks that Wi-Fi still updates, that
 a failed scanner list leaves the advertiser count available and that

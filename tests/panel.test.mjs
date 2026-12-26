@@ -9412,6 +9412,132 @@ test('a scanner pair stays with the filtered snapshot through live rotation and 
   assert.ok(toggle.hidden && get('scanner-review').hidden);
 });
 
+test('a scanner leaving and returning does not relabel or resume a held pair', async t => {
+  const timers = controlTimers(t);
+  const rows = ['uart','usb','remote'].map((scanner_type,i) => ({kind:'ble_scanner',scope:'ha',basis:'check',
+    source:'BLE scanner '+(i+1),scanner_type,state:'reported',selected_age_s:1,selected_dbm:-55-i}));
+  const snapshot = {...empty,ble:{state:'fresh',count:3,scanners:3},receiver_paths:pathView(...rows)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const before = requests.length;
+  const open = get('scanner-review-open'), notice = get('scanner-review-change');
+  open.click();
+  get('scanner-pair-toggle').click();
+  const first = get('scanner-first');
+  first.focus();
+  first.selectedIndex = 2;
+  first.dispatchEvent(new dom.window.Event('change'));
+  const pair = get('scanner-pair-result').querySelector('table');
+  assert.match(pair.textContent,/BLE scanner 3BLE scanner 2AdapterRemoteUSB/);
+  const held = pair.textContent;
+  snapshot.ble.scanners = 2;
+  snapshot.receiver_paths = pathView(...rows.slice(0,2));
+  await timers.advance(1);
+  assert.equal(notice.getAttribute('role'),'status');
+  assert.match(notice.textContent,/live list changed.*numbers can be reused/);
+  const message = notice.firstChild;
+  snapshot.ble.scanners = 3;
+  snapshot.receiver_paths = pathView(...rows);
+  await timers.advance(1);
+  assert.equal(notice.firstChild,message);
+  assert.equal(root.activeElement,first);
+  assert.equal(get('scanner-pair-result').querySelector('table'),pair);
+  assert.equal(pair.textContent,held);
+  get('scanner-review-close').click();
+  assert.equal(root.activeElement,open);
+  assert.equal(notice.textContent,'');
+  open.click();
+  assert.equal(notice.textContent,'');
+  snapshot.receiver_paths = pathView(rows[0],rows[1],{...rows[2],scanner_type:'usb'});
+  await timers.advance(1);
+  assert.match(notice.textContent,/live list changed/);
+  assert.equal(requests.length,before+3);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(notice.textContent,'');
+  assert.equal(get('scanner-review-rows').childElementCount,0);
+});
+
+test('a filtered review checks the complete live list, independent of order and search matches', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected',scanner_type:'usb'};
+  const b = {...a,source:'BLE scanner 2',scanner_type:'uart'};
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:2},receiver_paths:pathView(a,b)};
+  const {root,dom} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const filter = get('path-filter'), notice = get('scanner-review-change');
+  filter.value = 'USB';
+  filter.dispatchEvent(new dom.window.Event('input'));
+  get('scanner-review-open').click();
+  for (const scanner_type of ['usb',undefined,'unsupported']) {
+    snapshot.receiver_paths = pathView(b,{...a,scanner_type});
+    await timers.advance(1);
+    assert.equal(notice.textContent,'');
+  }
+  snapshot.receiver_paths = pathView(b,{...a,source:'BLE scanner 4'});
+  await timers.advance(1);
+  assert.match(notice.textContent,/live list changed/);
+  assert.match(get('scanner-review-rows').textContent,/BLE scanner 1/);
+  assert.doesNotMatch(get('scanner-review').textContent,/scanner 4/);
+  get('scanner-review-close').click();
+  assert.equal(filter.value,'USB');
+  get('scanner-review-open').click();
+  assert.match(get('scanner-review-rows').textContent,/BLE scanner 4/);
+  assert.equal(notice.textContent,'');
+});
+
+test('scanner rotation and incomplete registrations are not evidence of a list change', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const scanner = n => ({...marker,source:'BLE scanner '+n,state:'no_selected'});
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:18,scanner_group:2,scanner_groups:2},
+    receiver_paths:pathView(scanner(17),scanner(18),marker)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('scanner-review-open').click();
+  const notice = get('scanner-review-change');
+  snapshot.ble.scanner_group = 1;
+  snapshot.receiver_paths = pathView(...Array.from({length:16},(_,i) => scanner(i+1)),marker);
+  await timers.advance(1);
+  assert.equal(notice.textContent,'');
+  const full = snapshot.ble;
+  snapshot.ble = {state:'fresh',count:0,scanners:20,scanner_identified:17,scanner_partial_group:1};
+  await timers.advance(1);
+  assert.equal(notice.textContent,'');
+  snapshot.ble = {...full,scanners:20};
+  await timers.advance(1);
+  assert.match(notice.textContent,/live list changed/);
+  assert.match(get('scanner-review-title').textContent,/Group 2 of 2/);
+});
+
+test('losing every scanner closes the review and a reused number opens with new readings', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',state:'no_selected',scanner_type:'usb'};
+  const snapshot = {...empty,ble:{state:'fresh',count:0,scanners:1},receiver_paths:pathView(a)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('scanner-review-open').click();
+  assert.match(get('scanner-review-rows').textContent,/USB adapter/);
+  snapshot.ble = {state:'no_scanner',scanners:0};
+  snapshot.receiver_paths = pathView();
+  await timers.advance(1);
+  assert.equal(root.activeElement,get('coverage-title'));
+  assert.ok(get('scanner-review').hidden);
+  assert.equal(get('scanner-review-rows').textContent,'');
+  snapshot.ble = {state:'fresh',count:0,scanners:1};
+  snapshot.receiver_paths = pathView({...a,scanner_type:'uart'});
+  await timers.advance(1);
+  assert.ok(get('scanner-review').hidden);
+  get('scanner-review-open').click();
+  assert.equal(get('scanner-review-change').textContent,'');
+  assert.match(get('scanner-review-rows').textContent,/UART adapter/);
+  assert.doesNotMatch(get('scanner-review-rows').textContent,/USB/);
+});
+
 test('a stale scanner list clears both menus and moves keyboard focus out of the review', async t => {
   const timers = controlTimers(t);
   const rows = [1,2,3].map(n => ({kind:'ble_scanner',scope:'ha',basis:'check',

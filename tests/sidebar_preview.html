@@ -659,6 +659,10 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'ble-three' && scenario.removeRemote) {
+        scoped.ble = {...data.ble,scanners:2};
+        scoped.receiver_paths = {version:1,rows:data.receiver_paths.rows.slice(0,2)};
+      }
       if (mode === 'ble-groups' && scenario.firstGroup) {
         scoped.ble = {...data.ble,scanner_group:1};
         const [scanner,,marker] = data.receiver_paths.rows;

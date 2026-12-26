@@ -6572,8 +6572,10 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         {
             "script": """
       const done = arguments[arguments.length - 1];
-      const root = loadFixture('ble-three', true).shadowRoot;
+      const scenario = {};
+      const root = loadFixture('ble-three', true, scenario).shadowRoot;
       const get = id => root.getElementById(id);
+      get('refresh').addEventListener('click', () => { scenario.removeRemote = true; }, {capture:true,once:true});
       requestAnimationFrame(() => {
         get('tab-sources').click();
         requestAnimationFrame(() => {
@@ -6614,6 +6616,39 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     save_capture(
         output / "scanner-pair-phone.png", screenshot(root, session, 320, 1080)
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const table = get('scanner-pair-result').querySelector('table');
+      const held = table.innerText;
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const note = get('scanner-review-change');
+        const actions = [...get('scanner-review-actions').children].map(el => el.getBoundingClientRect());
+        const review = get('scanner-review');
+        review.scrollIntoView({block:'center', behavior:'instant'});
+        done(root.activeElement === get('scanner-first') &&
+          table.isConnected && table.innerText === held && held.includes('Remote') &&
+          !get('coverage-rows').textContent.includes('BLE scanner 3') &&
+          note.innerText.includes('numbers can be reused') && note.getBoundingClientRect().height > 0 &&
+          note.scrollWidth <= note.clientWidth + 1 && review.scrollWidth <= review.clientWidth + 1 &&
+          actions.every(rect => rect.height >= 44 && rect.width >= review.clientWidth - 1) &&
+          actions[0].bottom < actions[1].top && document.documentElement.scrollWidth <= innerWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "A changed live list displaced or relabeled the held scanner pair"
+        )
+    save_capture(
+        output / "scanner-list-change-phone.png", screenshot(root, session, 320, 1080)
+    )
     press_key(post, "\ue00c")
     if not post(
         "/execute/sync",
@@ -6621,7 +6656,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "script": """
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       return root.activeElement === root.getElementById('scanner-review-open') &&
-        !root.querySelector('#scanner-pair option');
+        root.activeElement.textContent === 'Compare scanners' &&
+        !root.getElementById('scanner-review-change').textContent && !root.querySelector('#scanner-pair option');
     """,
             "args": [],
         },

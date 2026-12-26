@@ -1,0 +1,52 @@
+[
+  {
+    "url": "https://contributors.home-assistant.io/core/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "5248db2aff82e548c1cd1a6566eb4f3fbb3218bc58dc761d5f2b59644ba9ab0d",
+    "chars": 63519,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.home-assistant.io/integrations/bluetooth/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "11eaafb121de8a5e66e726f54bff30b68e95cad62dc779aef7bab9de6af41d6a",
+    "chars": 25448,
+    "reviewable": true
+  },
+  {
+    "url": "https://grafana.com/docs/grafana/latest/visualizations/dashboards/use-dashboards/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "157c8c45a362574d7673fcc8cfde94c9d4219747243592b31baef232e2c1fc39",
+    "chars": 127518,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "41938c5f8748bf4b80c05b4bd462d7dae23d47f98d56d93d5bf16dc5dec9de9c",
+    "chars": 30363,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4abfeeffd352f812947ba0c4be4455524ef05cba3b4a1fbf4be587aede89f9db",
+    "chars": 31352,
+    "reviewable": true
+  }
+]

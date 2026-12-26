@@ -1616,7 +1616,14 @@
       .source-page .coverage { margin-top: 16px; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
+      #scanner-review-change { color: var(--alert); font-size: var(--note); }
+      #scanner-review-change:not(:empty) {
+        margin-block: 0 12px; border-inline-start: 2px solid currentColor; padding-inline-start: 10px;
+      }
       #scanner-review-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      @container observatory (max-width: 32rem) {
+        #scanner-review-actions button { flex: 1 1 100%; }
+      }
       #scanner-pair fieldset { margin: 16px 0; padding: 0; border: 0; min-width: 0; max-width: 46rem; }
       #scanner-pair legend { padding: 0; font-weight: 650; }
       #scanner-pair fieldset > div {
@@ -2615,8 +2622,9 @@
         <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
           <h3 id="scanner-review-title"></h3>
           <p class="muted subtle" id="scanner-review-time"></p>
+          <div id="scanner-review-change" role="status" aria-atomic="true"></div>
           <div id="scanner-review-actions">
-            <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time">Back to live reports</button>
+            <button type="button" id="scanner-review-close" aria-describedby="scanner-review-title scanner-review-time scanner-review-change">Back to live reports</button>
             <button type="button" id="scanner-pair-toggle" aria-expanded="false" aria-controls="scanner-pair" hidden>Compare two scanners</button>
           </div>
           <label id="scanner-order" hidden>
@@ -6225,6 +6233,7 @@
     #pathCounts = new Map();
     #pathScannerGroup;
     #scannerReviewKind;
+    #reviewRoster;
     #scannerPair;
     #previousPathFilter;
     #radioOrigin;
@@ -9544,7 +9553,13 @@
       this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
       const partial = this.#scannerReviewKind === 'partial' || group?.partial;
       this.#text('scanner-review-time', (partial ? 'Incomplete scanner list. ' : '') +
-        'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '. Updates paused here.');
+        'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '.');
+      if (!partial) {
+        this.#reviewRoster = {
+          count: this.#data.ble.scanners,
+          entries: rows.map(row => ({ source: row.source, type: scannerTypes.get(row.scanner_type) })),
+        };
+      }
       this.$('path-live').hidden = true;
       this.$('scanner-review').hidden = false;
       this.$('scanner-review-close').focus({ preventScroll: true });
@@ -9584,6 +9599,23 @@
       output.replaceChildren(scannerComparison(selected.map(item => item.column)));
     }
 
+    #checkReviewRoster(rows, group) {
+      const held = this.#reviewRoster;
+      if (!held || group?.partial) return;
+      // Only a complete, ungrouped list can establish that a number went missing.
+      const current = new Map(rows.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source)
+        .map(row => [row.source, scannerTypes.get(row.scanner_type)]));
+      const changed = held.count !== this.#data.ble.scanners || held.entries.some(({ source, type }) => {
+        if (!current.has(source)) return !group;
+        const liveType = current.get(source);
+        return type && liveType && type !== liveType;
+      });
+      if (!changed) return;
+      // A returning number may now belong to another scanner. Announce once per review.
+      this.#reviewRoster = undefined;
+      this.#text('scanner-review-change', 'The live list changed. Scanner numbers can be reused.');
+    }
+
     #closeScannerReview(restoreFocus = false) {
       if (this.$('scanner-review').hidden) return;
       this.$('scanner-review').hidden = true;
@@ -9599,6 +9631,8 @@
       this.$('scanner-review-rows').replaceChildren();
       this.#text('scanner-review-title', '');
       this.#text('scanner-review-time', '');
+      this.#reviewRoster = undefined;
+      this.#text('scanner-review-change', '');
       this.$('path-live').hidden = false;
       if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
     }
@@ -9855,6 +9889,8 @@
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       if (!kind || kind !== this.#scannerReviewKind || group?.rotating !== this.#pathScannerGroup?.rotating) {
         this.#closeScannerReview();
+      } else {
+        this.#checkReviewRoster(rows, group);
       }
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;

@@ -100,10 +100,15 @@ report different advertisers, so a stronger signal alone can’t tell you
 which adapter performs better. A USB connection alone doesn't tell you
 whether the radio is built in or plugged into an external port.
 
-The time
-at the top tells you when Home Assistant supplied the snapshot. **Report
-age at capture** tells you how old a selected report was then. A slot
-that was free at that time may be occupied now.
+The timestamp tells you when Home Assistant supplied the snapshot.
+**Report age at capture** tells you how old a selected report was then.
+A slot that was free at that time may be occupied now.
+
+If you see **The live list changed**, the readings still belong to the
+snapshot. Return to live reports and check the adapter type before
+comparing again. Spectrum Observatory can reuse a number. The notice
+stays even if the number returns. Two adapters of the same type can trade
+places between checks without a visible change.
 
 Choose **Back to live reports** or press Escape to return to the latest
 group with your filter intact. If your scanner is in another group, the
