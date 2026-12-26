@@ -11831,6 +11831,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   const timers = controlTimers(t);
   const make = i => ({id:'radio-'+i, state:'reported', link_revision:100+i, signal_dbm:-50-i,
     tx_retries:50, retry_delta:i, window_s:20, connected_s:i*60, beacon_interval_tu:i*100, dtim_period:i, airtime_weight:i*100,
+    bss_flags:[i === 1 ? 'cts_protection' : 'short_slot_time'],
     rates:{rx:{rate_100kbps:i*100,mode:'he',mcs:2}}, modulation:{rx:{ru_tones:[106]}}});
   const report = {state:'checked',interface_total:8,checked_at:empty.at,links:[1,2,3,4].map(make)};
   const data = {...empty,wifi_link:report};
@@ -11858,6 +11859,7 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   report.links[0].beacon_interval_tu = 500;
   report.links[0].dtim_period = 6;
   report.links[0].airtime_weight = 875;
+  report.links[0].bss_flags[0] = 'short_preamble';
   report.checked_at += 20;
   await timers.advance(1);
   assert.equal(pair('Last packet'),'-51 dBm-52 dBm');
@@ -11865,6 +11867,9 @@ test('Hold Link A compares disjoint groups without polling or treating the held 
   assert.equal(pair('Beacon interval'),'102.4 ms204.8 ms');
   assert.equal(pair('DTIM period'),'Every beaconEvery 2 beacons');
   assert.equal(pair('Airtime weight'),'100200');
+  assert.equal(pair('CTS protection'),'On—');
+  assert.equal(pair('Short slot time'),'—On');
+  assert.equal(pair('Short preamble'),undefined);
   assert.equal(get('wifi-pair-a-time').textContent,captured);
   a.value = '/radio-3/103';
   a.dispatchEvent(new dom.window.Event('change'));
@@ -12678,6 +12683,52 @@ test('airtime weight stays a per-adapter setting even when it is the only link d
   assert.equal(text('wifi-pair-result'),'');
   assert.ok(get('link-preview').hidden);
   assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/Airtime weight/);
+});
+
+test('Wi-Fi options show only confirmed flags and keep blank comparisons distinct from off', async t => {
+  const timers = controlTimers(t);
+  const local = {id:'radio-2',state:'reported',bss_flags:['short_slot_time','cts_protection']};
+  const data = {...empty,wifi_link:{state:'checked',checked_at:empty.at,links:[local]}};
+  const {root,requests} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const text = id => get(id).textContent;
+  await tick();
+  assert.match(text('link-preview'),/At last checkCTS protection On Short slot time On/);
+  assert.match(text('signal-detail'),/Wi-Fi options.*enabled/);
+  assert.doesNotMatch(text('link-preview'),/Short preamble|Off|dBm|%/);
+  const count = requests.length;
+  get('go-sources').click();
+  assert.equal(requests.length,count);
+  assert.match(text('wifi-link-help'),/clear-to-send.*shorter steps/);
+  assert.doesNotMatch(text('wifi-link-help'),/Short preamble/);
+  local.dtim_period = 1;
+  for (const bad of [false,null,{},'short_preamble',[1],['cts_protection',false],['short_preamble','unknown'],
+      ['short_preamble','short_preamble'],['__proto__'],[],undefined]) {
+    local.bss_flags = bad;
+    await timers.advance(1);
+    assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/CTS protection|Short preamble|Short slot time/);
+    assert.match(text('wifi-link-rows'),/Every beacon/);
+  }
+  local.bss_flags = ['cts_protection','short_preamble'];
+  const peer = {id:'radio-2',state:'reported',bss_flags:['short_preamble','short_slot_time']};
+  const source = {id:'loft',state:'no_interface',measured_at:empty.at-5,interfaces:[],
+    station:{state:'checked',links:[peer]}};
+  data.wifi_sources = [source];
+  await timers.advance(1);
+  get('wifi-pair-toggle').click();
+  assert.match(text('wifi-pair-result'),/CTS protectionOn—Short preambleOnOnShort slot time—On/);
+  assert.match(text('wifi-pair-result'),/option may still be on/);
+  assert.doesNotMatch(text('wifi-pair-result'),/Changes between checks|Off/);
+  peer.bss_flags = [...local.bss_flags];
+  await timers.advance(1);
+  assert.match(text('wifi-pair-result'),/DTIM periodEvery beacon—.*A dash means no reading/);
+  assert.doesNotMatch(text('wifi-pair-result'),/option may still be on/);
+  source.state = 'stale';
+  local.state = 'no_association';
+  await timers.advance(1);
+  assert.equal(text('wifi-pair-result'),'');
+  assert.ok(get('link-preview').hidden);
+  assert.doesNotMatch(text('wifi-link-rows') + text('wifi-link-help'),/CTS protection|Short slot time|Short preamble/);
 });
 
 test('Wi-Fi beacon schedules stand alone and never imply reception or a wake schedule', async t => {

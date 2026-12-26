@@ -656,11 +656,57 @@ class StationTests(unittest.TestCase):
                         {"airtime_weight": expected} if expected else {},
                     )
 
+    def test_each_bss_flag_subset_preserves_schedule_and_never_guesses_off(self):
+        names = ("cts_protection", "short_preamble", "short_slot_time")
+        for mask in range(8):
+            flags = [name for i, name in enumerate(names) if mask & (1 << i)]
+            fields = b"".join(attr(i + 1, b"") for i in (2, 1, 0) if names[i] in flags)
+            for schedule in (b"", n(4, 3, "B") + n(5, 100, "H")):
+                with self.subTest(mask=mask, schedule=schedule):
+                    kernel = Kernel()
+                    kernel.reply = [
+                        station(fields=attr(0x8000 | 15, fields + schedule))
+                    ]
+                    [link] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(len(kernel.calls), 5)
+                    self.assertEqual(
+                        link.state, "reported" if fields or schedule else "no_metrics"
+                    )
+                    self.assertEqual(link.bss_flags, tuple(flags))
+                    expected = (
+                        {"dtim_period": 3, "beacon_interval_tu": 100}
+                        if schedule
+                        else {}
+                    )
+                    if flags:
+                        expected["bss_flags"] = flags
+                    self.assertEqual(wifi_link._station_details(link), expected)
+
+    def test_ambiguous_bss_flags_never_hide_other_station_data(self):
+        cts, preamble, slot = (attr(i, b"") for i in (1, 2, 3))
+        period = n(4, 3, "B")
+        for fields, flags, dtim in (
+            (attr(15, cts * 3 + slot + period), ("short_slot_time",), 3),
+            (attr(15, n(1, 1, "B") + cts + preamble), ("short_preamble",), None),
+            (attr(15, cts + attr(2, b"x") + period), ("cts_protection",), 3),
+            (attr(15, preamble + period * 2), ("short_preamble",), None),
+            (attr(15, cts + period + b"x"), (), None),
+            (attr(15, cts) + attr(15, preamble + period), (), None),
+            (attr(15, slot), ("short_slot_time",), None),
+        ):
+            with self.subTest(fields=fields):
+                kernel = Kernel()
+                kernel.reply = [station(fields=fields + n(7, -65, "b"))]
+                [link] = nl80211.read_station_links(dump=kernel.query)
+                self.assertEqual(link.bss_flags, flags)
+                self.assertEqual(link.dtim_period, dtim)
+                self.assertEqual(link.signal_dbm, -65)
+
     def test_beacon_settings_are_optional_and_independent_of_other_metrics(self):
         period = n(4, 3, "B")
         interval = n(5, 100, "H")
         for fields, expected in (
-            (attr(0x8000 | 15, attr(1, b"") + period + interval), (100, 3)),
+            (attr(0x8000 | 15, attr(99, b"") + period + interval), (100, 3)),
             (attr(15, n(5, 65535, "H") + n(4, 255, "B")), (65535, 255)),
             (attr(15, n(5, 1, "H")), (1, None)),
             (attr(15, n(4, 1, "B")), (None, 1)),
@@ -673,7 +719,7 @@ class StationTests(unittest.TestCase):
             (attr(15, period) + attr(15, interval), (None, None)),
             (attr(15, period + interval) * 3, (None, None)),
             (attr(15, interval + b"x"), (None, None)),
-            (attr(15, attr(3, b"")), (None, None)),
+            (attr(15, attr(99, b"")), (None, None)),
         ):
             for extra in (b"", n(7, -65, "b") + n(16, 0)):
                 with self.subTest(fields=fields, extra=extra):

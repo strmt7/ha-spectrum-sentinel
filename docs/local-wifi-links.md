@@ -421,6 +421,39 @@ An older reader sees `no_metrics` when the schedule is the only reading.
 The schedule never establishes an association, starts a counter interval
 or triggers a scan.
 
+## Protection and timing
+
+Look under **Wi-Fi links** to see which options the adapter reports
+as enabled. Open the link explanations for the terms you see.
+
+| Option | What it does |
+| --- | --- |
+| CTS protection | A clear-to-send message can ask other devices to leave the channel free during a transmission. |
+| Short preamble | Some frames can use a shorter signal at the start to help the receiver get in sync. |
+| Short slot time | Devices can count down in shorter steps before trying to send. |
+
+These settings describe the connection. They can’t tell you which
+frames used an option. A missing row or a dash in the comparison
+means the option could be off or the driver might omit it. For example,
+[brcmfmac](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3116-L3125)
+can report all three. [mwifiex](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/marvell/mwifiex/cfg80211.c#L1534-L1547)
+can return a beacon schedule and both timing options without saying
+anything about CTS protection.
+
+Linux [sends these flags](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L8568-L8584)
+alongside the [beacon settings](#beacon-settings-on-the-wire). Each
+enabled option is one empty attribute. Ignore the affected flag if
+repeated or carrying a payload. A broken or repeated parameter group
+invalidates the entire group. Unknown attributes stay out of the report.
+
+An optional `station_bss_flags` relay map uses radio aliases as keys.
+Each value lists one to three distinct strings from `cts_protection`,
+`short_preamble` and `short_slot_time` (attributes 1, 2 and 3).
+Omit the alias if none are reported. The receiver validates the full
+list before accepting a frame. It returns `bss_flags` in attribute order
+on the matching station and clears the options when the report expires.
+An older reader still sees the original station row.
+
 ## Airtime weight
 
 Under **Wi-Fi links**, an adapter may report **Airtime weight**. When

@@ -351,7 +351,7 @@
         })),
       });
     }
-    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview', 'link-compare', 'link-compare-radio', 'link-groups', 'link-traffic', 'link-rates', 'link-format', 'link-modulation'].includes(mode)) {
+    if (['relay-links', 'link-airtime', 'link-receive', 'link-overview', 'link-compare', 'link-compare-radio', 'link-options', 'link-groups', 'link-traffic', 'link-rates', 'link-format', 'link-modulation'].includes(mode)) {
       Object.assign(data, {
         wifi_sources: [{ id: 'studio-upstairs', state: 'no_interface', count: null, interfaces: [], measured_at: now - 7,
           station: { state: 'checked', links: [
@@ -386,6 +386,14 @@
           tx: {mode:'he', mcs:0, streams:2, width_mhz:80},
         },
       }];
+    }
+    if (mode === 'link-options') {
+      data.wifi_link.links = [
+        {id:'radio-3', state:'reported', bss_flags:['cts_protection','short_preamble']},
+      ];
+      data.wifi_sources[0].station.links = [
+        {id:'radio-3', state:'reported', bss_flags:['short_preamble','short_slot_time']},
+      ];
     }
     if (mode === 'link-compare-radio') {
       data.wifi_link.links = [{

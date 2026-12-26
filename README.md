@@ -302,6 +302,10 @@ If you see [Airtime weight](docs/local-wifi-links.md#airtime-weight),
 that’s a scheduling setting. To see how long the link actually spent
 sending or receiving data, look for **Airtime**.
 
+Some drivers also report [Wi-Fi protection and timing options](docs/local-wifi-links.md#protection-and-timing).
+When comparing two links, **On** means the driver confirmed the option.
+A dash means it didn’t say.
+
 ## Passive telemetry from other radios
 
 An existing receiver, hub or authorized bridge can push an aggregate it already

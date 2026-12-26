@@ -7,6 +7,7 @@ from . import observation_clock
 from .measurements import MAX_SOURCES, SOURCE_ID, RetiredSources, remaining_lifetime
 from .measurements import bounded_number as _number
 from .nl80211 import (
+    BSS_FLAGS,
     CHANNEL_WIDTHS,
     MAX_CHAINS,
     MAX_MLO_LINKS,
@@ -671,6 +672,18 @@ def _attach_station_extensions(station, data):
                 if type(raw) is not int or not minimum <= raw <= maximum:
                     raise ValueError(f"Invalid station {label}")
                 row[name] = raw
+            elif name == "bss_flags":
+                if (
+                    not isinstance(raw, list)
+                    or not 1 <= len(raw) <= len(BSS_FLAGS)
+                    or any(
+                        not isinstance(flag, str) or flag not in BSS_FLAGS.values()
+                        for flag in raw
+                    )
+                    or len(set(raw)) != len(raw)
+                ):
+                    raise ValueError("Invalid station Wi-Fi options")
+                row[name] = [flag for flag in BSS_FLAGS.values() if flag in raw]
             elif name in ("rates", "coding"):
                 row[name] = _station_rates(raw, coding_only=name == "coding")
             elif name == "modulation":

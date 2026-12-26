@@ -1406,6 +1406,19 @@ include a weight-only report and a held comparison. The [phone check](../tests/s
 compares two sources with the same alias at 320 CSS pixels. In UX-1
 ask where to find the time actually spent sending data.
 
+**[Protection and timing](local-wifi-links.md#protection-and-timing).**
+Read the three positive flags from the same station reply as the
+beacon schedule. [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4366-L4382)
+defines the flags and [mac80211](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/sta_info.c#L3468-L3480)
+can populate all three. Drivers differ in what they supply, so never
+turn an omission into **Off**. The nine revisions listed under Beacon
+schedule below use nested attributes 1–3 and `nla_put_flag` for all three.
+[Decoder tests](../tests/test_wifi_station.py) cover all eight subsets
+with and without a schedule. Check malformed flags, local and relay
+expiry, held readings and alias reuse. The [keyboard exercise](../tests/sidebar_browser.py)
+compares two radios at 320 CSS pixels. In UX-1 ask what a dash tells
+the reader about CTS protection on the second link.
+
 **Beacon schedule.** Read the [two optional settings](local-wifi-links.md#beacon-settings-on-the-wire)
 from the existing station reply. Both [mac80211](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/mac80211/sta_info.c#L3477-L3480)
 and [brcmfmac](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L3062-L3064)

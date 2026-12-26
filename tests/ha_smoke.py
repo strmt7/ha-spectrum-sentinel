@@ -2653,6 +2653,7 @@ async def run(config_dir):
                                     beacon_interval_tu=100,
                                     dtim_period=3,
                                     airtime_weight=256,
+                                    bss_flags=("cts_protection", "short_preamble"),
                                     rx_bytes=2**40,
                                     tx_bytes32=500,
                                     rx_packets=4,
@@ -2701,6 +2702,7 @@ async def run(config_dir):
                             "beacon_interval_tu": 100,
                             "dtim_period": 3,
                             "airtime_weight": 256,
+                            "bss_flags": ["cts_protection", "short_preamble"],
                             "traffic": {
                                 "rx_bytes": 2**40,
                                 "tx_bytes32": 500,
@@ -4199,6 +4201,7 @@ async def run(config_dir):
                         "station_beacon_interval_tu": {"radio-3": 200},
                         "station_dtim_period": {"radio-3": 1},
                         "station_airtime_weight": {"radio-3": 512},
+                        "station_bss_flags": {"radio-3": ["short_slot_time"]},
                         "station_traffic": {
                             "radio-3": {
                                 "tx_bytes": 4000,
@@ -4393,6 +4396,7 @@ async def run(config_dir):
                                 "beacon_interval_tu": 200,
                                 "dtim_period": 1,
                                 "airtime_weight": 512,
+                                "bss_flags": ["short_slot_time"],
                                 "traffic": remote["station_traffic"]["radio-3"],
                                 "packets": remote["station_packets"]["radio-3"],
                                 "airtime": remote["station_airtime"]["radio-3"],
@@ -4418,6 +4422,7 @@ async def run(config_dir):
                             "station_beacon_interval_tu",
                             "station_dtim_period",
                             "station_airtime_weight",
+                            "station_bss_flags",
                         }
                         & remote_snapshot.keys()
                     )
@@ -4425,6 +4430,9 @@ async def run(config_dir):
                         "PASS: Wi-Fi traffic and throughput estimates stayed on their own links"
                     )
                     print("PASS: Wi-Fi connection time stayed with each source")
+                    print(
+                        "PASS: Wi-Fi protection and timing options stayed with their sources"
+                    )
                     print(
                         "PASS: Wi-Fi airtime weights stayed with the local and relay links"
                     )

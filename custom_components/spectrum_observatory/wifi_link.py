@@ -66,6 +66,7 @@ STATION_EXTENSIONS = (
     "modulation",
     "link_revision",
     *STATION_RANGES,
+    "bss_flags",
 )
 
 
@@ -165,6 +166,8 @@ def _station_details(link: nl80211.StationLink) -> dict:
             if "ru_tones" in options:
                 options["ru_tones"] = list(options["ru_tones"])
             details.setdefault("modulation", {})[direction] = options
+    if link.bss_flags:
+        details["bss_flags"] = list(link.bss_flags)
     if link.chains:
         details["chains"] = [
             {

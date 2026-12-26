@@ -291,6 +291,43 @@ class StationAdmission(unittest.TestCase):
         feed.accept({**FRAME, **frame, "measured_at": 141}, 141)
         self.assertEqual(feed.summary(141)[0]["station"]["links"], base)
 
+    def test_bss_flags_are_canonical_and_expire_without_inferred_values(self):
+        key = "station_bss_flags"
+        flags = ["cts_protection", "short_preamble", "short_slot_time"]
+        base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
+        rows = [
+            {**base[0], "state": "reported", "bss_flags": flags},
+            {**base[1], "state": "reported", "bss_flags": ["short_preamble"]},
+        ]
+        frame = wifi_cache._station_frame({"state": "checked", "links": rows})
+        self.assertEqual(frame["station"]["links"], base)
+        self.assertEqual(frame[key], {"radio-2": flags, "radio-3": ["short_preamble"]})
+        feed = RemoteWifiFeed()
+        for bad in (
+            None,
+            False,
+            1,
+            "short_slot_time",
+            [],
+            [False],
+            [{}],
+            ["cts"],
+            flags * 2,
+            flags[:1] * 2,
+        ):
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(ValueError, "Wi-Fi options"),
+            ):
+                feed.accept({**FRAME, **frame, key: {"radio-3": bad}}, 100)
+        with self.assertRaises(ValueError):
+            feed.accept({**FRAME, **frame, key: {"radio-4": flags}}, 100)
+        frame[key]["radio-2"] = list(reversed(flags))
+        feed.accept({**FRAME, **frame}, 100)
+        frame[key]["radio-2"].clear()
+        self.assertEqual(feed.summary(139)[0]["station"]["links"], rows)
+        self.assertEqual(feed.summary(140)[0]["station"]["links"], [])
+
     def test_beacon_schedule_stays_on_its_radio_and_expires_with_station(self):
         base = [{"id": f"radio-{i}", "state": "no_metrics"} for i in (2, 3)]
         rows = [

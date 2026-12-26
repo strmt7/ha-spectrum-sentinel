@@ -110,6 +110,7 @@ STA_RX_PACKETS, STA_TX_PACKETS = 9, 10
 STA_RX_BYTES64, STA_TX_BYTES64 = 23, 24
 STA_BSS_PARAM, STA_CONNECTED_TIME = 15, 16
 STA_BSS_DTIM_PERIOD, STA_BSS_BEACON_INTERVAL = 4, 5
+BSS_FLAGS = {1: "cts_protection", 2: "short_preamble", 3: "short_slot_time"}
 STA_EXPECTED_THROUGHPUT = 27
 STA_AIRTIME_WEIGHT = 40
 STA_TX_BITRATE, STA_RX_BITRATE = 8, 14
@@ -386,6 +387,7 @@ class StationLink:
     beacon_interval_tu: int | None = None
     dtim_period: int | None = None
     airtime_weight: int | None = None
+    bss_flags: tuple[str, ...] = ()
 
 
 def _align4(length):
@@ -2022,12 +2024,20 @@ _BEACON_FIELDS = {
 }
 
 
-def _beacon_schedule(payload):
-    """Keep each unambiguous positive setting from the station's BSS parameters."""
+def _bss_parameters(payload):
+    """Keep unambiguous settings. Drivers can report only a subset of flags."""
     result = {}
+    flags = set()
     seen = set()
     try:
         for key, raw in _attr_items(payload):
+            if key in BSS_FLAGS:
+                if key in seen or raw:
+                    flags.discard(key)
+                else:
+                    flags.add(key)
+                seen.add(key)
+                continue
             if key not in _BEACON_FIELDS:
                 continue
             name, layout = _BEACON_FIELDS[key]
@@ -2038,8 +2048,10 @@ def _beacon_schedule(payload):
             if value := _decode_scalar(raw, layout):
                 result[name] = value
     except OSError:
-        # A broken nested attribute cannot establish either setting.
+        # A broken nested attribute invalidates the whole BSS group.
         return {}
+    if flags:
+        result["bss_flags"] = tuple(BSS_FLAGS[key] for key in sorted(flags))
     return result
 
 
@@ -2072,7 +2084,7 @@ def _station_optional(payload):
             if value is not None and value <= MAX_SAFE_COUNTER:
                 metrics[name] = value
     if bss:
-        metrics.update(_beacon_schedule(bss))
+        metrics.update(_bss_parameters(bss))
     # Zero means no estimate in mac80211 and is not a scheduling weight.
     for name in ("expected_kbps", "airtime_weight"):
         if metrics.get(name) == 0:

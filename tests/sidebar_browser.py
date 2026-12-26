@@ -3508,6 +3508,43 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
       const done = arguments[arguments.length - 1];
+      const root = loadFixture('link-options', true).shadowRoot;
+      document.fonts.ready.then(() => requestAnimationFrame(() => {
+        root.getElementById('tab-sources').click();
+        const button = root.getElementById('wifi-pair-toggle');
+        button.focus();
+        done(root.activeElement === button);
+      }));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Wi-Fi option comparison was unavailable")
+    press_key(post, "\ue007")
+    if not check_link("""
+      const output = get('wifi-pair-result');
+      const pairs = [...output.querySelectorAll('tbody tr')].map(tr =>
+        [...tr.cells].map(cell => cell.textContent).join('|'));
+      get('wifi-link-title').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-45,behavior:'instant'});
+      return innerWidth === 320 && root.activeElement === get('wifi-pair-toggle') &&
+        get('wifi-pair-a').value === '/radio-3' && get('wifi-pair-b').value === 'studio-upstairs/radio-3' &&
+        pairs.join('/') === 'CTS protection|On|—/Short preamble|On|On/Short slot time|—|On' &&
+        output.textContent.includes('option may still be on') &&
+        [document.documentElement,output,...output.querySelectorAll('td,th,table,p')].every(node =>
+          node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1) &&
+        output.getBoundingClientRect().bottom <= innerHeight;
+    """):
+        raise AssertionError("Wi-Fi options clipped or treated missing flags as off")
+    save_capture(
+        output / "wifi-link-options-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi protection and timing options compared by keyboard at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
       window.linkGroup = {next:false};
       const root = loadFixture('link-groups', true, window.linkGroup).shadowRoot;
       document.fonts.ready.then(() => requestAnimationFrame(() => {
