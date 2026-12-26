@@ -2307,8 +2307,13 @@ use separate options. A malformed watch edit cannot veto disabling active input.
 older forms after another change, including while reload is pending.
 The [live marker](evidence/ux-1/README.md#live-frequency-comparison)
 compares two mean values on one receiver grid. It needs no new request
-and leaves a pinned waterfall report in place. The full-history DOM test
-checks all 6,144 displayed cells after combining adjacent fills.
+and leaves a pinned waterfall report in place. Selecting the marked
+frequency returns the cursor and keyboard focus to that bin. When a
+grid change clears a focused marker, focus returns to the slider. An
+expired report directs focus to the receiver picker when available.
+Phone checks cover the label and comparison at 125% and the stacked
+action at 200% text size. The full-history DOM test checks all 6,144
+displayed cells after combining adjacent fills.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
 Tap a color to pin the report and select the frequency that produced it.

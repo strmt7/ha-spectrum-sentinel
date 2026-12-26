@@ -527,7 +527,10 @@ before and after the switch.
    peak and select **Set marker**. Look for the diamond on the mean trace.
 2. Use Home to move the cursor to the first bin. Compare the two latest
    means. The time picker should still show the older report.
-3. Choose **Clear marker**. Check the cursor stays at the first bin.
+3. Tab past **Clear marker** and press Enter on the underlined frequency.
+   Check the cursor returns to the marker and the time stays pinned.
+4. Return to the first bin and choose **Clear marker**. Check the cursor
+   stays at the first bin.
 
 The [marker comparison](https://helpfiles.keysight.com/csg/89600B/Webhelp/Subsystems/gui/content/markers_position_markertype.htm)
 uses the same trace for both points. Only the frequency stays fixed.

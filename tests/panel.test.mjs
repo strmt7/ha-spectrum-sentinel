@@ -6957,8 +6957,16 @@ test('a live marker compares current means without moving a pinned report or rep
   assert.equal(get('marker-comparison').hidden, false);
   assert.equal(get('marker-value').textContent, 'Marker · 2,437.02 MHz · mean -42 dBFS');
   assert.match(move(1), /Move the cursor/);
-  assert.equal(move(0), 'Cursor 20 kHz below marker · 31 dB weaker');
-  assert.equal(move(3), 'Cursor 40 kHz above marker · 34 dB weaker');
+  assert.equal(move(0), 'Cursor 20 kHz lower · 31 dB weaker');
+  assert.equal(move(3), 'Cursor 40 kHz higher · 34 dB weaker');
+  const jump = get('marker-value');
+  assert.ok(jump.getAttribute('aria-label').startsWith(jump.textContent));
+  jump.focus();
+  jump.click();
+  assert.equal(root.activeElement, cursor);
+  assert.equal(cursor.value, '1');
+  assert.match(get('marker-delta').textContent, /Move the cursor/);
+  move(3);
   assert.equal(get('trace-marker').getAttribute('transform'), position);
   assert.equal(get('trace').querySelector('.current'), trace);
   assert.equal(get('waterfall').querySelector('.heat'), heat);
@@ -6970,14 +6978,14 @@ test('a live marker compares current means without moving a pinned report or rep
   await timers.advance(1);
   assert.match(get('marker-value').textContent, /mean -43 dBFS/);
   assert.notEqual(get('trace-marker').getAttribute('transform'), position);
-  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz above marker · 16 dB stronger');
-  assert.equal(move(0), 'Cursor 20 kHz below marker · same mean power');
+  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz higher · 16 dB stronger');
+  assert.equal(move(0), 'Cursor 20 kHz lower · same mean power');
   assert.match(move(2), /less than 0\.1 dB weaker/);
   setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
   assert.match(get('marker-value').textContent, /2\.437,02 MHz/);
   assert.match(get('marker-delta').textContent, /less than 0,1 dB weaker/);
   get('peak-jump').click();
-  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz above marker · 16 dB stronger');
+  assert.equal(get('marker-delta').textContent, 'Cursor 40 kHz higher · 16 dB stronger');
   assert.equal(report.value, String(frame.waterfall[0].at));
   marker.click();
   assert.equal(root.activeElement, cursor);
@@ -6991,7 +6999,7 @@ test('a live marker compares current means without moving a pinned report or rep
   await timers.advance(1);
   cursor.value = '1';
   marker.click();
-  assert.equal(move(0), 'Cursor 20 kHz below marker · 0,1 dB weaker');
+  assert.equal(move(0), 'Cursor 20 kHz lower · 0,1 dB weaker');
 });
 
 test('a marker belongs to one receiver, frequency grid, power unit and authorized view', async t => {
@@ -7010,6 +7018,7 @@ test('a marker belongs to one receiver, frequency grid, power unit and authorize
   const cleared = () => {
     assert.equal(get('trace-marker'), null);
     assert.equal(get('marker-toggle').textContent, 'Set marker');
+    assert.equal(get('marker-value').getAttribute('aria-label'), null);
     assert.ok(get('marker-comparison').hidden);
     assert.equal(get('marker-value').textContent + get('marker-delta').textContent, '');
     assert.doesNotMatch(get('bin').getAttribute('aria-valuetext') ?? '', /marker/i);
@@ -7017,6 +7026,7 @@ test('a marker belongs to one receiver, frequency grid, power unit and authorize
   for (const change of [{ id: 'garage' }, { unit: 'dBm' }, { start_hz: 433e6 }, { step_hz: 2 },
     { values_db: [-80, -60], waterfall: [{ at: frame.measured_at, values_db: [-80, -60] }] }]) {
     mark();
+    get('marker-value').focus();
     power = { ...power, ...change };
     power.peak_hz = power.start_hz + power.step_hz;
     power.baseline_db = null;
@@ -7024,14 +7034,17 @@ test('a marker belongs to one receiver, frequency grid, power unit and authorize
     power.peak_db = power.values_db[1];
     await timers.advance(1);
     cleared();
+    assert.equal(root.activeElement, get('bin'));
   }
   mark();
   get('bin').value = '0';
   get('bin').dispatchEvent(new dom.window.Event('input'));
-  assert.equal(get('marker-delta').textContent, 'Cursor 2 Hz below marker · 20 dB weaker');
+  assert.equal(get('marker-delta').textContent, 'Cursor 2 Hz lower · 20 dB weaker');
+  get('marker-value').focus();
   power = { ...power, state: 'stale' };
   await timers.advance(1);
   cleared();
+  assert.equal(root.activeElement, get('receiver'));
   power = frame;
   await timers.advance(1);
   mark();

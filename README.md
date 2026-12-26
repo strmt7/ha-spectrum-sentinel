@@ -89,18 +89,18 @@ power in the latest report. Once the receiver has a baseline, the cursor
 shows how far that reading is above or below it in dB. A single difference
 doesn’t tell you whether the increase lasted long enough to trigger an alert.
 
-To compare two frequencies, move the **Frequency cursor** to the first
+To compare two frequencies, move the **Frequency** slider to the first
 and select **Set marker**. A diamond follows that frequency. Move the
 cursor to the second point to see the distance between them and which
 signal is stronger. Both means update together with each new report.
-**Clear marker** leaves the cursor where it is.
+Select the marked frequency to return to it. **Clear marker** removes
+the diamond and leaves the cursor where it is.
 
 To read an earlier value, choose a **Report time** under **Power over time**.
 The dot marks the selected row and column. The mean is for your exact
-frequency bin. A column can
-contain several bins, so its color follows the column maximum. Choose
-**Follow newest** to resume tracking incoming reports. The upper trace
-always shows the latest report.
+frequency bin. A column can contain several bins, so its color follows
+the column maximum. Choose **Follow newest** to resume tracking incoming
+reports. The upper trace always shows the latest report.
 
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does

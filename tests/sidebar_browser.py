@@ -1252,14 +1252,22 @@ def check_live_marker(post, width, output, root, session):
         raise AssertionError(f"Marker missed the peak at {width}px")
     press_key(post, "\ue011")  # Home
     if not inspect("""
-      row.scrollIntoView({block:'center', behavior:'instant'});
+      get('live-reading').scrollIntoView({block:'center', behavior:'instant'});
       const bounds = node => node.getBoundingClientRect();
+      const oneLine = node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1;
+      };
       return root.activeElement === slider && slider.value === '0' && point &&
+        oneLine(slider.labels[0]) && oneLine(delta.firstElementChild) &&
+        bounds(marked).height >= 44 && marked.getAttribute('aria-label').startsWith(marked.textContent) &&
+        bounds(marked).top >= bounds(slider).bottom + 7 &&
         bounds(point).width >= 10 && bounds(toggle).height >= 44 &&
-        bounds(toggle).bottom <= bounds(slider).top + 1 &&
+        bounds(toggle).bottom + 5 <= bounds(slider).top &&
         get('heat-report').selectedIndex === 15 && get('heat-reading').textContent.includes('28 s ago') &&
         marked.textContent.includes('2,436.625 MHz · mean -56.9 dBFS') &&
-        delta.textContent === 'Cursor 16.625 MHz below marker · 26.1 dB weaker' &&
+        delta.textContent === 'Cursor 16.625 MHz lower · 26.1 dB weaker' &&
         reading === [get('cursor-value'), marked, delta].map(node => node.textContent).join(' · ') &&
         [marked, delta, toggle, row].every(node => node.scrollWidth <= node.clientWidth + 1) &&
         bounds(row).bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
@@ -1269,6 +1277,19 @@ def check_live_marker(post, width, output, root, session):
         )
     size = "phone" if width == 320 else "desktop"
     save_capture(output / f"marker-{size}.png", screenshot(root, session, width, 1080))
+    press_key(post, "\ue004")
+    press_key(post, "\ue004")
+    if not inspect("return root.activeElement === marked;"):
+        raise AssertionError(f"Marked frequency unreachable at {width}px")
+    press_key(post, "\ue007")
+    if not inspect("""
+      return root.activeElement === slider && slider.value === '133' && point &&
+        get('heat-report').selectedIndex === 15 && delta.textContent.includes('Move the cursor');
+    """):
+        raise AssertionError(
+            f"Marker return lost focus or changed history at {width}px"
+        )
+    press_key(post, "\ue011")
     press_key(post, "\ue004")
     press_key(post, "\ue00d")
     if not inspect("""
@@ -3406,10 +3427,11 @@ async function measure() {
       const delta = get('marker-delta');
       if (!point || Math.abs(bounds(point).left + bounds(point).width / 2 - area.left - area.width * 133 / 191) > 1 ||
           button.height < 44 || button.left < bounds(page.querySelector('label[for="bin"]')).right + 5 ||
+          bounds(get('marker-value')).height < 44 || bounds(slider).top < button.bottom + 5 ||
           delta.scrollWidth > delta.clientWidth + 1 || !delta.textContent.includes('26.1 dB weaker') ||
           root.activeElement !== slider || slider.value !== '0') issue('live marker moved or comparison clipped');
     }
-    for (const output of page.querySelectorAll('.reading output, #heat-reading')) {
+    for (const output of page.querySelectorAll('.reading output, #marker-value, #heat-reading')) {
       if (!output.getClientRects().length) continue;
       const parts = [...output.children].filter(part => !part.classList.contains('separator'));
       const box = bounds(output);

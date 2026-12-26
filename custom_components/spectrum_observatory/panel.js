@@ -1346,8 +1346,9 @@
       .reading label { display: grid; gap: 1px; }
       .cursor-tools {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-        column-gap: 8px; overflow-wrap: anywhere;
+        gap: 5px 8px; overflow-wrap: anywhere;
       }
+      #live-reading { padding-block: 4px 7px; row-gap: 9px; }
       #bin { grid-column: 1 / -1; }
       #marker-toggle {
         grid-area: 1 / 2; padding: 4px; background: transparent; border-color: transparent;
@@ -1355,8 +1356,14 @@
       }
       #marker-toggle:hover { background: var(--wash); }
       #trace-marker { fill: var(--ink); stroke: var(--panel); stroke-width: 1.8; pointer-events: none; }
-      #marker-comparison { border-top: 1px solid var(--line); padding-block: 9px; }
-      .reading #marker-value { justify-content: start; text-align: start; }
+      #marker-comparison { border-top: 1px solid var(--line); padding-block: 5px; row-gap: 8px; }
+      #marker-value {
+        justify-self: start; min-width: 0; justify-content: start; text-align: start; font-weight: inherit;
+        padding: 3px 0; background: transparent; border-color: transparent; line-height: inherit;
+      }
+      #marker-value:hover { background: var(--wash); }
+      #marker-value strong { text-decoration: underline; text-underline-offset: .2em; }
+      #marker-delta { text-wrap: balance; }
       #marker-value > :first-child::before {
         display: inline-block; content: ""; width: .56em; height: .56em;
         background: currentColor; transform: rotate(45deg); margin: 0 .55em .08em .15em;
@@ -1364,13 +1371,13 @@
       .reading input { min-height: 44px; min-width: 0; width: 100%; margin: 0; }
       input[type="range"] { cursor: pointer; }
       input[type="range"]:disabled { cursor: default; }
-      .reading output, #marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
-      .reading output, #marker-delta, #heat-reading {
+      .reading output, #marker-value, #marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
+      .reading output, #marker-value, #marker-delta, #heat-reading {
         display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem;
         font-variant-numeric: tabular-nums;
       }
       .reading output, #marker-delta { justify-content: end; text-align: end; }
-      .reading output strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
+      .reading output strong, #marker-value strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
       #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: var(--body); }
@@ -2402,16 +2409,16 @@
             <svg id="trace" class="plot" role="img" aria-label="Mean power, optional peak hold, and baseline by frequency. Use the frequency cursor to inspect bins."></svg>
             <figcaption><span class="legend"><span class="line-key"></span>Mean power</span><span id="trace-baseline" class="legend" hidden><span class="line-key baseline-key"></span>Baseline</span><label class="legend peak-toggle" id="peak-control" hidden><input id="peak-toggle" type="checkbox" checked><span class="line-key peak-key"></span>Peak hold</label><span id="rf-unit"></span></figcaption>
           </figure>
-          <div class="reading">
+          <div id="live-reading" class="reading">
             <div class="cursor-tools">
-              <label for="bin">Frequency cursor</label>
+              <label for="bin">Frequency</label>
               <input id="bin" aria-describedby="rf-unit" type="range" min="0" max="0" step="1">
               <button type="button" id="marker-toggle" aria-controls="marker-comparison">Set marker</button>
             </div>
             <output id="cursor-value" for="bin" aria-live="off"></output>
           </div>
           <div id="marker-comparison" class="reading numeric" hidden>
-            <output id="marker-value" for="bin" aria-live="off"></output>
+            <button type="button" id="marker-value" title="Move the cursor to the marker"></button>
             <div id="marker-delta"></div>
           </div>
           <figure class="water">
@@ -6965,14 +6972,18 @@
       };
       this.$('review-back').addEventListener('click', closeReview);
       this.$('review-close').addEventListener('click', closeReview);
-      this.$('peak-jump').addEventListener('click', () => {
-        const frame = this.#data?.power;
-        if (!frame || this.$('rf-body').hidden) return;
+      const moveCursorTo = index => {
+        if (index === undefined || !this.#lastSnapshot || this.$('rf-body').closest('[hidden]')) return;
+        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
         const bin = this.$('bin');
-        bin.value = String(peakIndex(frame));
+        bin.value = String(index);
         this.#cursor();
         bin.focus();
+      };
+      this.$('peak-jump').addEventListener('click', () => {
+        if (this.#data?.power) moveCursorTo(peakIndex(this.#data.power));
       });
+      this.$('marker-value').addEventListener('click', () => moveCursorTo(this.#markerIndex));
       this.$('peak-toggle').addEventListener('change', () => {
         if (!this.#data?.power || this.$('rf-body').hidden) return;
         this.#trace(this.#data.power);
@@ -7607,6 +7618,9 @@
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
+      if (focused === this.$('marker-value') || focused === this.$('marker-toggle')) {
+        return this.$(this.$('rf-body').hidden ? 'receiver' : 'bin');
+      }
       if (focused === this.$('heat-latest')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
@@ -10659,7 +10673,9 @@
       const comparison = this.$('marker-comparison');
       if (comparison.hidden === active) comparison.hidden = !active;
       this.$('trace-marker')?.remove();
+      const button = this.$('marker-value');
       if (!active) {
+        button.removeAttribute('aria-label');
         this.#text('marker-value', '');
         this.#text('marker-delta', '');
         return;
@@ -10667,7 +10683,8 @@
       const { x, y } = this.#traceScale;
       const mean = frame.values_db[index];
       const frequency = this.#fmt.mhz(frame.start_hz + index * frame.step_hz);
-      chartReading(this.$('marker-value'), frequency, ['Marker', frequency, `mean ${this.#fmt.num(mean)} ${frame.unit}`]);
+      const reading = chartReading(button, frequency, ['Marker', frequency, `mean ${this.#fmt.num(mean)} ${frame.unit}`]);
+      button.setAttribute('aria-label', reading + '. Move the cursor here');
       this.$('trace').append(svg('path', {
         id: 'trace-marker', transform: `translate(${x(index)} ${y(mean)})`,
         d: 'M0,-7 L7,0 0,7 -7,0 Z',
@@ -10680,7 +10697,7 @@
       const offset = (index - marked) * frame.step_hz;
       const delta = frame.values_db[index] - frame.values_db[marked];
       const parts = offset ? [
-        `Cursor ${this.#fmt.frequencyWidth(Math.abs(offset))} ${offset > 0 ? 'above' : 'below'} marker`,
+        `Cursor ${this.#fmt.frequencyWidth(Math.abs(offset))} ${offset > 0 ? 'higher' : 'lower'}`,
         delta ? `${dbAmount(this.#fmt, delta)} dB ${delta > 0 ? 'stronger' : 'weaker'}` : 'same mean power',
       ] : ['Move the cursor to compare mean power.'];
       const description = chartReading(this.$('marker-delta'), null, parts);
