@@ -6,6 +6,20 @@ Assistant Core. When a [Linux relay](#linux-relays) also supplies station
 diagnostics, the table is called **Wi-Fi links**. It lists the source for
 each radio independently of the selected cache adapter.
 
+When several links appear, use **Show link** to follow one radio. Check
+the source name as well as the radio number. Choose **All links** to see
+the whole list again. This changes only the link table and its guide.
+The channel view, Overview and background checks keep working as before.
+
+If a source has more than four managed interfaces, its reports can rotate
+through them. When your radio is missing from a partial report, the table
+waits for it without showing old readings. If a complete report drops
+the radio while others remain, choose another link. The same radio number
+can later refer to a different interface.
+
+If an Overview shortcut opens a different link, use **Back to** above the
+table to restore your selection while it’s available.
+
 If **Overview** has no activity chart yet, it can show one Wi-Fi link.
 Check the source above the readings. **Home Assistant · radio-3** and
 **Relay studio · radio-3** describe different connections.

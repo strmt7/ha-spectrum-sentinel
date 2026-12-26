@@ -1280,6 +1280,15 @@ matching radio alias. Panel tests cover missing signal, stale rows, invalid
 intervals, zeroes, power alert priority and focus when a shortcut disappears.
 No new collection or snapshot fields are required.
 
+**Choosing a Wi-Fi link.** Add a [single selection filter](https://www.carbondesignsystem.com/building-blocks/core/patterns/filtering#single-selection)
+to Wi-Fi links when several radios report. Match both the source and radio
+alias, including during partial updates. Keep the channel view, Overview
+and collection independent. Test the same alias on different hosts,
+disappearance, rotation, keyboard navigation and a return from Overview
+shortcuts. Follow [predictable input behavior](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)
+and [announce changes](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+without reading out every poll timestamp.
+
 **Phone review.** In the `2bb912b` capture, “Transmitting” could read as
 a current radio state. Give retries and failed transmissions separate
 numeric rows, including zeroes. Use “Failed frame checks” on Overview and

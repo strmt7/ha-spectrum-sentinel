@@ -876,7 +876,7 @@
         font-size: .9rem; font-weight: 620; text-decoration: none; text-align: center;
       }
       select { text-align: start; }
-      #wifi-select { text-overflow: ellipsis; }
+      #wifi-select, #wifi-link-select { text-overflow: ellipsis; }
       button:hover, select:hover, .action:hover { background: var(--wash); cursor: pointer; }
       button:active, .action:active { translate: 0 1px; }
       button:disabled { cursor: wait; opacity: .65; }
@@ -1420,7 +1420,10 @@
       #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
       #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
       #mesh-history output { display: block; font-variant-numeric: tabular-nums; }
-      #wifi-link-status { overflow-wrap: anywhere; }
+      #wifi-link-status, #wifi-link-result, #wifi-link-return { overflow-wrap: anywhere; }
+      #wifi-link-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .3rem .8rem; margin-block: .5rem; }
+      #wifi-link-control { width: min(100%, 22rem); }
+      #wifi-link-return { text-align: start; color: var(--wave); }
       #radio-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #radio-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
       #radio-preview li + li { border-top: 1px solid var(--line); }
@@ -1942,6 +1945,13 @@
           <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <h3 id="wifi-link-title">Local Wi-Fi links</h3>
+            <div id="wifi-link-tools" hidden>
+              <label class="control" id="wifi-link-control">Show link
+                <select id="wifi-link-select" aria-controls="wifi-link-table" aria-describedby="wifi-link-result"></select>
+              </label>
+              <button type="button" id="wifi-link-return" aria-controls="wifi-link-table" hidden></button>
+            </div>
+            <p id="wifi-link-result" class="muted capture-note" role="status" aria-atomic="true" hidden></p>
             <p id="wifi-link-note" class="muted subtle" hidden>The driver may have measured the signal before this check.</p>
             <p id="wifi-link-status" class="muted capture-note" tabindex="-1"></p>
             <div class="scroller" id="wifi-link-table" role="region" tabindex="0" aria-label="Local Wi-Fi association signal and transmit counters" hidden>
@@ -3031,6 +3041,48 @@
     return { label: label + '%', detail, interval, rate };
   }
   const linkRows = report => report?.state === 'checked' && Array.isArray(report.links) ? report.links.slice(0, 4) : [];
+  const partialLinks = report => report.state === 'checked' && report.links?.length === 4 &&
+    boundedInt(report.interface_total, 5, 0x7fffffff);
+
+  // Neither source aliases nor radio IDs can contain a slash. An empty
+  // source is local, even when a relay happens to be named "local".
+  const linkKey = row => (row.relay ?? '') + '/' + row.id;
+  function linkLabel(key) {
+    const [relay, radio] = key.split('/');
+    return radio + ' · ' + (relay ? 'Relay ' + relay : 'Home Assistant');
+  }
+
+  function linkPicker(fmt, station, choice, previous) {
+    const { rows, reports } = station;
+    const keys = new Set(rows.map(linkKey));
+    const valid = keys.size === rows.length && rows.every(row =>
+      /^radio-[1-9][0-9]{0,9}$/.test(row.id) &&
+      (row.relay === null || /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(row.relay)));
+    if (!valid || !rows.length || (rows.length === 1 && !choice && !previous)) {
+      return { options: [], choice: '', previous: '', result: '', rows };
+    }
+    const rotating = key => reports.some(({ relay, report }) =>
+      partialLinks(report) && key.startsWith((relay ?? '') + '/'));
+    const options = [['', 'All links (' + fmt.num(rows.length) + ')'],
+      ...Array.from(keys, key => [key, linkLabel(key)])];
+    let result = '';
+    if (choice && !keys.has(choice)) {
+      if (rotating(choice)) {
+        options.push([choice, linkLabel(choice)]);
+        result = linkLabel(choice) + ' isn’t in this update. Wait for the next check or choose another link.';
+      } else {
+        // A complete report dropped this alias. Never follow a later reuse.
+        choice = 'missing';
+        options.unshift([choice, 'Choose a link']);
+        result = 'That link is no longer available. Choose another link or show all links.';
+      }
+    } else if (choice) {
+      result = rows.length > 1 ? 'Showing 1 of ' + fmt.num(rows.length) + ' links.' : 'Only this link is available.';
+    }
+    if (!keys.has(previous) && !rotating(previous)) previous = '';
+    return { options, choice, previous, result, rows: choice ? rows.filter(row => linkKey(row) === choice) : rows };
+  }
+
   function stationReports(data) {
     const reports = data.wifi_link ? [{ report: data.wifi_link, relay: null }] : [];
     for (const source of data.wifi_sources.slice(0, 9)) {
@@ -5094,6 +5146,8 @@
     #sweepSegment;
     #sweepGap = 0;
     #wifiSelection = '';
+    #linkChoice = '';
+    #linkPrevious = '';
     #channelIndex = [];
     #wifiPhy = '';
     #removedPhy = '';
@@ -5337,6 +5391,15 @@
       });
       this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
       this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.$('wifi-link-select').addEventListener('change', ({ currentTarget }) => {
+        if (this.$('wifi-link-tools').hidden) return;
+        this.#chooseLink(currentTarget.value);
+      });
+      this.$('wifi-link-return').addEventListener('click', () => {
+        if (!this.#linkPrevious) return;
+        this.#chooseLink(this.#linkPrevious);
+        this.$('wifi-link-select').focus();
+      });
       this.$('wifi-select').addEventListener('change', event => {
         const focused = this.shadowRoot.activeElement === event.currentTarget;
         this.#wifiSelection = event.target.value;
@@ -5578,6 +5641,7 @@
         this.#sweepBand = '';
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
+        this.#linkChoice = this.#linkPrevious = '';
         this.$('wifi-queue-more').open = false;
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
@@ -5999,6 +6063,8 @@
       }
       if (this.$('wifi-link').contains(focused)) {
         if (this.$('wifi-link').hidden) return this.$('wifi-title');
+        if (focused === this.$('wifi-link-return') && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
+        if (this.$('wifi-link-table').hidden && !this.$('wifi-link-tools').hidden) return this.$('wifi-link-select');
         return this.$(this.$('wifi-link-table').hidden ? 'wifi-link-status' : 'wifi-link-table');
       }
       if (this.$('channel-tools').contains(focused) || focused === this.$('wifi-table')) {
@@ -6298,6 +6364,16 @@
 
     #inspectSource(id, origin = 'go-sources', signalRow) {
       this.#showPage('sources');
+      if (this.#linkChoice && (id === 'wifi-link-table' || id === 'wifi-link-detail')) {
+        const station = stationModel(this.#data);
+        const link = id === 'wifi-link-table' ? station.signal : station.detail;
+        if (link && linkKey(link) !== this.#linkChoice) {
+          const key = linkKey(link);
+          this.#linkPrevious = key === this.#linkPrevious ? '' : this.#linkPrevious || this.#linkChoice;
+          this.#linkChoice = key;
+          this.#wifiLinks(station);
+        }
+      }
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
@@ -7184,7 +7260,28 @@
       }
     }
 
-    #wifiLinks({ reports, rows, detail }) {
+    #chooseLink(key) {
+      this.#linkChoice = key;
+      this.#linkPrevious = '';
+      this.#wifiLinks(stationModel(this.#data));
+      this.$('wifi-link-table').scrollTop = 0;
+      if (this.$('wifi-link-tools').hidden) this.$('wifi-link-table').focus();
+    }
+
+    #wifiLinks(station) {
+      const { reports, detail } = station;
+      const picker = linkPicker(this.#fmt, station, this.#linkChoice, this.#linkPrevious);
+      const { rows, options, choice, previous, result } = picker;
+      this.#linkChoice = choice;
+      this.#linkPrevious = previous;
+      const select = this.$('wifi-link-select');
+      this.#select(select, options, choice);
+      if (choice === 'missing') select.options[0].disabled = true;
+      this.$('wifi-link-tools').hidden = !options.length;
+      this.$('wifi-link-return').hidden = !previous;
+      this.#text('wifi-link-return', previous ? 'Back to ' + linkLabel(previous) : '');
+      this.$('wifi-link-result').hidden = !result;
+      this.#text('wifi-link-result', result);
       const section = this.$('wifi-link');
       const table = this.$('wifi-link-table');
       const status = this.$('wifi-link-status');
@@ -7205,17 +7302,18 @@
         unsupported: 'Linux required.', stale: 'Check expired.',
       };
       const notices = reports.map(({ relay, report }) => {
+        if (choice && choice !== 'missing' && !choice.startsWith((relay ?? '') + '/')) return '';
         if (report.state !== 'checked') {
           return relay ? 'Relay ' + relay + ' · ' + (relayStates[report.state] ?? 'Unknown status.') : messages[report.state];
         }
-        const partial = report.links?.length === 4 && boundedInt(report.interface_total, 5, 0x7fffffff);
+        const partial = partialLinks(report);
         const timing = relay ? '' : 'Checked at ' + this.#fmt.time(report.checked_at) + '.';
         if (!partial) return timing;
         const source = relay || 'Home Assistant';
         const coverage = source + ' shows 4 of ' + this.#fmt.num(report.interface_total) + ' managed interfaces.';
         return timing ? coverage + ' ' + timing : coverage;
       }).filter(Boolean);
-      status.hidden = !notices.length && rows.length > 0;
+      status.hidden = !notices.length && (rows.length > 0 || !!result);
       this.#text('wifi-link-status', notices.join(' '));
       const fields = new Set();
       const linkStates = {

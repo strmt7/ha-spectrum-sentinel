@@ -3307,6 +3307,63 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             "Wi-Fi shortcut missed a relay with a matching local alias"
         )
     print("PASS: Wi-Fi overview opened the matching relay by keyboard without RSSI")
+    link_script = """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const select = get('wifi-link-select');
+      const table = get('wifi-link-table');
+      const back = get('wifi-link-return');
+      const rows = get('wifi-link-rows');
+    """
+
+    def check_link(script):
+        return post("/execute/sync", {"script": link_script + script, "args": []})
+
+    if not check_link("""
+      select.focus();
+      return select.options.length === 6 && root.activeElement === select && !select.value;
+    """):
+        raise AssertionError("Wi-Fi link picker did not list all five connections")
+    for _ in range(3):
+        press_key(post, "\ue015")
+    if not check_link("""
+      if (root.activeElement !== select || select.value !== '/radio-3' || rows.children.length !== 1 ||
+          !rows.textContent.includes('Home Assistantradio-3') || !rows.textContent.includes('999 retries') ||
+          get('wifi-link-result').textContent !== 'Showing 1 of 5 links.' || table.scrollTop !== 0) return false;
+      get('tab-overview').click();
+      get('go-sources').focus();
+      return root.activeElement === get('go-sources');
+    """):
+        raise AssertionError("Keyboard selection mixed local and remote Wi-Fi links")
+    press_key(post, "\ue007")
+    if not check_link("""
+      if (root.activeElement !== table || select.value !== 'studio-upstairs/radio-3' ||
+          rows.children.length !== 1 || !rows.textContent.includes('Relay studio-upstairsradio-3') ||
+          rows.textContent.includes('999 retries') || back.hidden ||
+          back.textContent !== 'Back to radio-3 · Home Assistant') return false;
+      back.focus();
+      get('wifi-link-title').scrollIntoView({block:'start', behavior:'instant'});
+      window.scrollBy({top:-45, behavior:'instant'});
+      return root.activeElement === back && innerWidth === 320 &&
+        [select, back, get('wifi-link-tools'), table].every(node => {
+          const box = node.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && box.top >= 24 &&
+            node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1;
+        });
+    """):
+        raise AssertionError(
+            "Wi-Fi shortcut lost the filtered link or clipped the return action"
+        )
+    save_capture(
+        output / "wifi-link-picker-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not check_link("""
+      return root.activeElement === select && select.value === '/radio-3' &&
+        rows.children.length === 1 && rows.textContent.includes('Home Assistantradio-3') && back.hidden;
+    """):
+        raise AssertionError("Wi-Fi link return failed to restore the previous radio")
+    print("PASS: Wi-Fi link picker restored a matching local alias by keyboard")
     if not post(
         "/execute/async",
         {
