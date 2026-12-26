@@ -12046,6 +12046,88 @@ test('a missing or inconsistent saved spectrum never borrows the live trace', as
   }
 });
 
+test('review feedback stays with its event through reorder, timeout, retry and a late reply', async t => {
+  const { root, calls, expire, advance } = stalledPanel(t, 'events');
+  const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'other' };
+  const reviewed = { ...exportFile, context_review: { at_detection: [], at_export: [] } };
+  const get = id => root.getElementById(id);
+  const buttons = () => [...get('rises-rows').querySelectorAll('button')];
+  const revoked = [];
+  let created = 0;
+  dom.window.URL.createObjectURL = () => 'blob:event-' + ++created;
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise, other] });
+  await tick();
+  buttons()[0].click();
+  assert.equal(root.activeElement, buttons()[0]);
+  assert.equal(buttons()[0].textContent, 'Opening review');
+  assert.match(buttons()[0].getAttribute('aria-label'), /Opening review for receiver-1/);
+  assert.ok(buttons().every(el => el.getAttribute('aria-disabled') === 'true'));
+  buttons()[1].click();
+  assert.equal(calls.length, 2);
+  await advance(1);
+  calls[2].resolve({ ...empty, recent_rises: [other, exportRise] });
+  await tick();
+  assert.equal(root.activeElement, buttons()[1]);
+  assert.equal(buttons()[1].textContent, 'Opening review');
+  expire();
+  assert.ok(buttons().every(el => !el.hasAttribute('aria-disabled') && el.textContent === 'Review event'));
+  const [unrelated, issue] = get('rises-rows').querySelectorAll('.review-issue');
+  assert.ok(unrelated.hidden && !issue.hidden);
+  assert.match(issue.textContent, /did not respond/);
+  assert.equal(issue.textContent, get('evidence-status').textContent);
+  assert.match(buttons()[1].getAttribute('aria-describedby'), /evidence-status/);
+  buttons()[1].click();
+  assert.ok(issue.hidden && !issue.textContent);
+  calls[1].resolve(reviewed);
+  await tick();
+  assert.equal(created, 0);
+  assert.equal(buttons()[1].textContent, 'Opening review');
+  calls[3].resolve(reviewed);
+  await tick();
+  assert.equal(root.activeElement, get('evidence-save'));
+  assert.ok(!get('review-back').hidden && !get('review-close').hidden);
+  assert.equal(get('evidence-save').getAttribute('aria-describedby'), 'evidence-status evidence-privacy');
+  get('review-back').focus();
+  get('review-back').click();
+  assert.equal(root.activeElement, buttons()[1]);
+  assert.deepEqual(revoked, ['blob:event-1']);
+  assert.ok(get('context-review').hidden && get('review-back').hidden && get('review-close').hidden);
+  assert.equal(calls.length, 4);
+});
+
+test('review replies leave a different focused control alone and stale errors retire with their row', async t => {
+  const {root, calls, advance} = stalledPanel(t, 'events');
+  const get = id => root.getElementById(id);
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:ready';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise] });
+  await tick();
+  const open = root.querySelector('.prepare-evidence');
+  open.click();
+  get('refresh').focus();
+  calls[1].resolve(exportFile);
+  await tick();
+  assert.equal(root.activeElement, get('refresh'));
+  assert.ok(!get('evidence-save').hidden && get('review-back').hidden && !get('review-close').hidden);
+  open.click();
+  assert.deepEqual(revoked, ['blob:ready']);
+  get('refresh').focus();
+  calls[2].reject({ code: 'not_found' });
+  await tick();
+  assert.equal(root.activeElement, get('refresh'));
+  assert.match(root.querySelector('.review-issue').textContent, /no longer available/);
+  assert.ok(!open.hasAttribute('aria-disabled'));
+  await advance(1);
+  calls[3].resolve({ ...empty, recent_rises: [] });
+  await tick();
+  assert.equal(get('evidence-status').textContent, '');
+  assert.equal(root.querySelector('.review-issue'), null);
+  assert.ok(get('evidence-tools').hidden);
+  assert.equal(root.activeElement, get('refresh'));
+});
+
 test('closing a prepared review revokes the file and returns to the same event after a reorder', async t => {
   const timers = controlTimers(t);
   const next = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'other' };

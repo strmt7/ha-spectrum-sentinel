@@ -1953,7 +1953,16 @@
       #context-review ul { list-style: none; padding: 0; margin: 0; }
       #context-review li { padding: 10px 0; border-top: 1px solid var(--line); }
       #context-review li:last-child { padding-bottom: 0; }
+      .evidence-tools > div { min-width: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
+      .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .review-actions:has(#evidence-save[hidden]) { display: none; }
+      .evidence-tools:has(#evidence-save[hidden]) #evidence-status {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      }
+      #rises-table .prepare-evidence[aria-disabled=true] { color: var(--muted); cursor: progress; background: var(--neutral-wash); }
+      .review-issue { margin: 6px 0 0; color: var(--alert); font-size: var(--note); max-width: 32ch; }
+      .review-issue:not([hidden]) { min-width: min(12rem, 100%); }
       .evidence-tools a {
         display: inline-flex; min-height: 44px; padding: 6px 16px; border-radius: 7px; align-items: center;
         color: var(--page); background: var(--wave); text-decoration: none; font-weight: 650;
@@ -1986,7 +1995,9 @@
         #rises-rows details { min-width: 0; }
         #rises-rows summary, #context-review summary { color: var(--wave); }
         #rises-rows td:empty { display: none; }
-        .prepare-evidence { width: 100%; }
+        .prepare-evidence, .review-actions, #review-close { width: 100%; }
+        .review-actions > * { flex: 1 1 8rem; justify-content: center; }
+        .review-issue { max-width: none; }
       }
       @container (max-width: 19rem) {
         #rises-rows tr { grid-template-columns: minmax(0, 1fr); }
@@ -2716,7 +2727,10 @@
         <div id="evidence-tools" class="evidence-tools" hidden>
           <div><p id="evidence-privacy" class="muted subtle">Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
-          <a id="evidence-save" hidden>Save JSON</a>
+          <div class="review-actions">
+            <button type="button" id="review-back" hidden>Close review</button>
+            <a id="evidence-save" aria-describedby="evidence-status evidence-privacy" hidden>Save JSON</a>
+          </div>
         </div>
         <section id="context-review" aria-label="Event review" hidden></section>
         <button id="review-close" type="button" hidden>Close review</button>
@@ -6737,13 +6751,15 @@
         event.stopPropagation();
         this.$('review-close').click();
       });
-      this.$('review-close').addEventListener('click', () => {
+      const closeReview = () => {
         const id = this.#exportState?.id;
         const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
         const origin = [...buttons].find(button => button.dataset.evidenceId === id);
         this.#clearExport();
         (origin ?? this.$('rises-table')).focus();
-      });
+      };
+      this.$('review-back').addEventListener('click', closeReview);
+      this.$('review-close').addEventListener('click', closeReview);
       this.$('peak-jump').addEventListener('click', () => {
         const frame = this.#data?.power;
         if (!frame || this.$('rf-body').hidden) return;
@@ -9473,8 +9489,37 @@
     }
 
     #inReview(target) {
-      return target === this.$('evidence-save') || target === this.$('review-close') ||
+      return this.$('evidence-tools').contains(target) || target === this.$('review-close') ||
         this.$('context-review').contains(target);
+    }
+
+    #reviewActions() {
+      const state = this.#exportState;
+      for (const button of this.$('rises-rows').querySelectorAll('.prepare-evidence')) {
+        const selected = state?.id === button.dataset.evidenceId;
+        const opening = selected && state.pending;
+        const issue = selected && state.issue;
+        const label = opening ? 'Opening review' : 'Review event';
+        button.textContent = label;
+        button.setAttribute('aria-label', label + ' for ' + button.dataset.eventLabel);
+        button.setAttribute('aria-describedby', issue ? 'evidence-status evidence-privacy' : 'evidence-privacy');
+        // Keep focus on the initiating button while the single request is in flight.
+        if (state?.pending) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
+        const note = button.parentElement.querySelector('.review-issue');
+        note.hidden = !issue;
+        note.textContent = issue || '';
+      }
+    }
+
+    #reviewIssue(state, message) {
+      if (state.timer !== undefined) clearTimeout(state.timer);
+      state.pending = false;
+      state.issue = message;
+      this.#text('evidence-status', message);
+      this.#reviewActions();
+      const active = this.shadowRoot.activeElement;
+      if (active?.dataset.evidenceId === state.id) active.parentElement.scrollIntoView?.({ block: 'nearest' });
     }
 
     #clearExport() {
@@ -9486,24 +9531,28 @@
       }
       const save = this.$('evidence-save');
       save.hidden = true;
+      this.$('review-back').hidden = true;
       this.$('review-close').hidden = true;
+      this.#reviewActions();
       save.removeAttribute('href');
       save.removeAttribute('download');
       this.#text('evidence-status', '');
     }
 
-    async #prepareExport(row) {
-      if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending) return;
+    async #prepareExport(row, button) {
+      if (!this.#evidenceViewer || !this.isConnected || this.#exportState?.pending || !button.isConnected) return;
+      // Some browsers leave pointer focus outside the button. Only follow the
+      // reply if the user is still on this event when it arrives.
+      button.focus({ preventScroll: true });
       this.#clearExport();
-      if (this.#transport.inFlight >= MAX_CALLS) { this.#text('evidence-status', connectionWait); return; }
       const state = { id: row.evidence_id, source: row.source, measuredAt: row.measured_at, pending: true, started: startedNow() };
       this.#exportState = state;
+      if (this.#transport.inFlight >= MAX_CALLS) return this.#reviewIssue(state, connectionWait);
       this.#reviewTimes();
+      this.#reviewActions();
       const expire = () => {
         if (this.#exportState !== state || !state.pending) return;
-        clearTimeout(state.timer);
-        state.pending = false;
-        this.#text('evidence-status', 'Home Assistant did not respond. Try again.');
+        this.#reviewIssue(state, 'Home Assistant did not respond. Try again.');
       };
       const current = () => {
         if (this.#exportState !== state || !state.pending) return false;
@@ -9515,7 +9564,8 @@
         const file = await this.#callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
         if (!current()) return;
         if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
-          throw new Error('Unexpected evidence response');
+          this.#reviewIssue(state, 'Could not prepare JSON for this event. Refresh the list and try again.');
+          return;
         }
         this.#contextReview(file);
         state.url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2), '\n'], { type: 'application/json' }));
@@ -9523,19 +9573,24 @@
         save.href = state.url;
         save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
         save.hidden = false;
+        this.$('review-back').hidden = this.$('context-review').hidden;
         this.$('review-close').hidden = false;
         this.#reviewTimes();
-        if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) save.focus();
+        if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) {
+          save.focus();
+          this.$('evidence-tools').scrollIntoView?.({ block: 'nearest' });
+        }
       } catch (error) {
         if (!current()) return;
         this.#contextReview();
-        this.#text('evidence-status', error?.code === 'not_found'
+        this.#reviewIssue(state, error?.code === 'not_found'
           ? 'This event is no longer available. Select Refresh to update the list.'
-          : 'Could not prepare JSON. Check the connection and try again.');
+          : 'Could not open this review. Check your connection and try again.');
       } finally {
         if (this.#exportState === state && state.pending) {
           clearTimeout(state.timer);
           state.pending = false;
+          this.#reviewActions();
         }
       }
     }
@@ -9605,10 +9660,13 @@
             button.className = 'prepare-evidence';
             button.type = 'button';
             button.dataset.evidenceId = row.evidence_id;
-            button.setAttribute('aria-label', `Review event for ${row.source}, ${this.#fmt.stamp(row.measured_at)}`);
-            button.setAttribute('aria-describedby', 'evidence-privacy');
-            button.addEventListener('click', () => this.#prepareExport(row));
-            action.append(button);
+            button.dataset.eventLabel = row.source + ', ' + this.#fmt.stamp(row.measured_at);
+            button.addEventListener('click', () => this.#prepareExport(row, button));
+            // The one live region announces the same feedback without repeating it on refresh.
+            const note = element('p', '');
+            note.className = 'review-issue';
+            note.setAttribute('aria-hidden', 'true');
+            action.append(button, note);
             if (row.evidence_id === focusedEvidence) restoreFocus = button;
           }
           tr.append(action);
@@ -9616,6 +9674,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      if (showExport) this.#reviewActions();
       if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }

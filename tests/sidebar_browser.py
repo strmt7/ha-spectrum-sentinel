@@ -2790,6 +2790,107 @@ def check_event_list(post, width, font):
         raise AssertionError(f"Clipped event or missing label at {width}px: {result}")
 
 
+def check_review_actions(root, session, post, output):
+    """Follow a failed review through retry, then close from beside the download."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {failReview:true};
+      const root = loadFixture('review', true, scenario).shadowRoot;
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const get = id => root.getElementById(id);
+      const bounds = node => node.getBoundingClientRect();
+      (async () => {
+        await frame();
+        get('tab-events').click();
+        await frame();
+        const open = root.querySelector('.prepare-evidence');
+        open.scrollIntoView({block:'center', behavior:'instant'});
+        open.click();
+        if (root.activeElement !== open || open.getAttribute('aria-disabled') !== 'true' ||
+            open.textContent !== 'Opening review') return done('Missing pending state');
+        await frame();
+        scenario.failReview = false;
+        const note = open.parentElement.querySelector('.review-issue');
+        const box = bounds(note);
+        if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
+            !note.textContent.includes('try again') || note.textContent !== get('evidence-status').textContent ||
+            root.activeElement !== open || open.hasAttribute('aria-disabled') ||
+            box.top < bounds(open).bottom || box.bottom > innerHeight || box.height < 1 ||
+            box.left < 0 || box.right > innerWidth || !get('evidence-save').hidden)
+          return done('Error misplaced or missing');
+        done('ok');
+      })().catch(error => done(String(error)));
+    """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Event review feedback: {result}")
+    save_capture(
+        output / "review-retry-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")  # Retry the selected event.
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        const save = get('evidence-save'), close = get('review-back');
+        const visible = node => {
+          const box = node.getBoundingClientRect();
+          return box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
+            box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+        };
+        const a = close.getBoundingClientRect(), b = save.getBoundingClientRect();
+        done(root.activeElement === save && visible(save) && visible(close) &&
+          (a.right + 6 <= b.left || a.bottom + 6 <= b.top) &&
+          !get('context-review').hidden && root.querySelector('.review-issue').hidden &&
+          get('evidence-tools').scrollWidth <= get('evidence-tools').clientWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Review actions clipped after retry")
+    save_capture(
+        output / "review-actions-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004", shift=True)  # Shift+Tab from Save JSON.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.getElementById('review-back');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Shift+Tab from the download missed Close review")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.querySelector('.prepare-evidence') &&
+        root.getElementById('review-back').hidden && root.getElementById('review-close').hidden &&
+        root.getElementById('context-review').hidden && !root.getElementById('evidence-save').hasAttribute('href');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Top close action lost the event or retained the download")
+    print("PASS: review feedback, retry and close at 320px with enlarged text")
+
+
 def build_sessions(output, revision):
     """Make independent, self-contained files without participant answers."""
     if not re.fullmatch("[0-9a-f]{40}", revision):
@@ -2895,7 +2996,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
-def press_key(post, key):
+def press_key(post, key, *, shift=False):
+    keys = ["\ue008", key] if shift else [key]
     post(
         "/actions",
         {
@@ -2904,8 +3006,12 @@ def press_key(post, key):
                     "type": "key",
                     "id": "exercise-keyboard",
                     "actions": [
-                        {"type": action, "value": key}
-                        for action in ("keyDown", "keyUp")
+                        {"type": action, "value": value}
+                        for action, sequence in (
+                            ("keyDown", keys),
+                            ("keyUp", reversed(keys)),
+                        )
+                        for value in sequence
                     ],
                 }
             ]
@@ -8289,6 +8395,7 @@ requestAnimationFrame(() => {
     save_capture(
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
+    check_review_actions(root, session, post, output)
 
     post(
         "/goog/cdp/execute",

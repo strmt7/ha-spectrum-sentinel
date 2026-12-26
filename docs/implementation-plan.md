@@ -2113,6 +2113,13 @@ The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. **Close review**
 revokes the local download link and returns to the same event after a refresh.
+It appears beside **Save JSON** and below the review. While a request is
+pending, the selected row says **Opening review**. A failed request leaves
+the [message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+beside that event. A late reply cannot take focus back from another control.
+The 320 px fixture at 125% text checks a failed request, Enter to retry,
+Shift+Tab from the download and Enter to close. See
+[review references](evidence/event-actions/receipts.json).
 The panel follows the [Home Assistant profile](https://www.home-assistant.io/docs/configuration/user-configuration/)
 for local or server time and 12/24-hour display. As in the
 [frontend time zone resolver](https://github.com/home-assistant/frontend/blob/d9abfed1477585610483fc77f96560705a6c6747/src/common/datetime/resolve-time-zone.ts#L25-L28),

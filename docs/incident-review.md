@@ -5,6 +5,9 @@ OBS-3 development record for the telemetry maintainer, 18 December 2026.
 
 Choose **Events → Review event** for one rise. The review describes the
 prepared file even if the table refreshes. Prepare again for a new check.
+If the request fails, look under the event’s button for the next step.
+You can close a review beside **Save JSON** or at the end of the report.
+With the keyboard, press Escape from the review to return to the same event.
 The browser makes one existing admin export request. It clears the review
 and revokes the file link when you select **Close review**, the event leaves
 history, the session ends or the viewer changes. Keep downloads private. Existing receiver labels

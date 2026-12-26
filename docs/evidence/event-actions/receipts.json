@@ -1,0 +1,72 @@
+[
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "afb83d1d9b17ae8976ad294303ba4cb9ef27340fe18ad5471e114318488b34f6",
+    "chars": 77939,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d3e7844c01f87d246290b6748bf2d92dd46ab92aff8a34b19d46f2b5e5b3b901",
+    "chars": 48653,
+    "reviewable": true
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "e1c909cc8527eec8538e55f2c288956da4024eabfb21387f9172e81725ec3659",
+    "chars": 36569,
+    "reviewable": true
+  },
+  {
+    "url": "https://design-system.service.gov.uk/components/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "3f72192f1bc8d2fec60403ca40c0d43b72bff32dbc2cd45fc86dfd0f2f0ca9a4",
+    "chars": 34226,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4dc382a33df8ffe8ed1766675edb29c48860b08135be0b35c19c1a53f40ce795",
+    "chars": 21170,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/ARIA/apg/patterns/button/",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "d2e13a1224da7c45c5c0fce5c377e0a654f48f63d5bea54114d73a78e0dc9f3a",
+    "chars": 8433,
+    "reviewable": true
+  },
+  {
+    "url": "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html",
+    "status": 200,
+    "success": true,
+    "error": "",
+    "provider": "0.9.5+flitzzip.portable2",
+    "digest": "4abfeeffd352f812947ba0c4be4455524ef05cba3b4a1fbf4be587aede89f9db",
+    "chars": 31352,
+    "reviewable": true
+  }
+]
