@@ -2083,6 +2083,7 @@
       #signal-change {
         margin-block: 10px; padding: 8px 12px; background: var(--wash);
         border-inline-start: 3px solid var(--wave); border-radius: 4px; text-wrap: pretty;
+        scroll-margin-block-start: 4rem;
       }
       #coverage-rows .sensor-action { margin-block: 6px 3px; }
       /* Text links use the cell gutter for focus. Insetting the ring
@@ -2316,20 +2317,20 @@
         #coverage-rows [data-current-signal] .sensor-at,
         #coverage-rows [data-current-signal] .sensor-back { margin-inline-start: calc(-1 * var(--label-width)); }
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
-        /* Shared sensor metadata stays in the accessible table. Mixed rows keep every visible label. */
-        #paths-table[data-signals-only] #coverage-rows tr {
+        /* Group repeated labels only on readings. Missing sensors keep their status and guidance. */
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] {
           position: relative; display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%);
           gap: .15rem .25rem; padding: .6rem .3rem;
         }
-        #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
-        #paths-table[data-signals-only] td:first-child { text-wrap: balance; }
-        #paths-table[data-signals-only] #coverage-rows td::before { content: none; }
-        #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] td { padding: 0; min-height: 0; }
+        #paths-table[data-signals-only] [data-current-signal] td:first-child { text-wrap: balance; }
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] td::before { content: none; }
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
             .signal-received) {
           position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
-        #paths-table[data-signals-only] #coverage-rows td[headers="path-evidence"] {
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] td[headers="path-evidence"] {
           grid-column: 1 / -1; grid-row: 2; display: grid; align-items: baseline;
           grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .15rem .35rem;
         }
@@ -2338,13 +2339,13 @@
           grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between;
           column-gap: .35rem; font-size: var(--caption);
         }
-        #paths-table[data-signals-only] td[headers="path-time"] {
+        #paths-table[data-signals-only] [data-current-signal] td[headers="path-time"] {
           grid-column: 2; grid-row: 1; align-self: baseline; text-align: end;
           color: var(--muted); font-size: var(--note);
         }
         /* Keep the age beside the alias. Only the exact timestamp and return action span the row. */
-        #paths-table[data-signals-only] tr:is([data-times-open], [aria-current]) td:first-child { grid-area: 1 / 1; }
-        #paths-table[data-signals-only] tr:is([data-times-open], [aria-current]) td[headers="path-time"] {
+        #paths-table[data-signals-only] [data-current-signal]:is([data-times-open], [aria-current]) td:first-child { grid-area: 1 / 1; }
+        #paths-table[data-signals-only] [data-current-signal]:is([data-times-open], [aria-current]) td[headers="path-time"] {
           grid-area: 1 / 1 / 5 / -1; display: grid; align-self: stretch;
           grid-template-columns: subgrid; grid-template-rows: subgrid; pointer-events: none;
         }
@@ -2356,7 +2357,7 @@
           margin-block: -.35rem; margin-inline-end: -.3rem; max-inline-size: calc(100% + .3rem);
           text-wrap: balance;
         }
-        #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) {
+        #paths-table[data-signals-only] #coverage-rows [data-current-signal] :is(.sensor-at, .sensor-back) {
           grid-column: 1 / -1; margin-inline-start: 0; text-align: start; pointer-events: auto;
         }
         #paths-table[data-signals-only] .sensor-at { grid-row: 3; }
@@ -8261,9 +8262,7 @@
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
-      if (revealChange && current === this.$('signal-change')) {
-        current.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-      }
+      if (revealChange && current === this.$('signal-change')) this.#revealSignalChange(current);
       if (sensorFocus) {
         // A reading can move between the chart and the missing sensor list.
         const target = this.#sensorTarget(sensorFocus);
@@ -8661,11 +8660,25 @@
       readings.replaceChildren();
       this.$('sensor-outages').replaceChildren();
       if (moveFocus || reviewing || searching) {
-        this.$(this.$('page-sources').hidden ? 'sensor-preview' : 'paths-note').before(notice);
+        this.$(this.$('page-sources').hidden ? 'sensor-preview' : 'paths-table').before(notice);
         notice.hidden = false;
         if (moveFocus) notice.focus({ preventScroll: true });
       }
       return visible;
+    }
+
+    #revealSignalChange(notice) {
+      // The old scroll offset can put an unrelated value at the top without
+      // its name. Keep the first matching sensor below the sticky header.
+      if (!this.$('page-sources').hidden) {
+        const table = this.$('paths-table');
+        const first = table.querySelector('[data-signal-alias]:not([hidden])');
+        if (first) {
+          const top = table.getBoundingClientRect().top + table.clientTop + table.querySelector('thead').offsetHeight;
+          table.scrollTop += Math.floor(first.getBoundingClientRect().top - top);
+        }
+      }
+      notice.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     }
 
     #signalRow(alias, gap = false) {
@@ -11214,16 +11227,18 @@
       }
       if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
       const hasSignals = !!table.querySelector('[data-current-signal]:not([hidden])');
-      const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden]):not([data-current-signal])');
+      const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden], [data-current-signal], [data-signal-gap])');
       table.toggleAttribute('data-signals-only', signalsOnly);
       if (table.querySelector('[data-selected-sensor]:not([hidden])')) {
         notes.push(table.querySelector('[data-missing-sensor]') ? 'Missing sensors keep their numbers until you change your list.'
           : 'Sensor numbers follow the order in your settings.');
       }
       if (hasSignals) {
-        if (signalsOnly) notes.push('Times show when Home Assistant received each report.');
-        if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) notes.push(relativeGuide);
-        notes.push('Sensors can repeat an older reading. Signal strength alone can’t tell you the frequency.');
+        if (signalsOnly) notes.push('Times show when reports arrived.');
+        if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) {
+          notes.push('dB can mean gain, loss or signal quality. Compare readings from one sensor.');
+        }
+        notes.push('Sensors can repeat old values. Signal strength doesn’t tell you the frequency.');
       }
       this.#text('paths-note', notes.join(' '));
       this.$('paths-note').hidden = !notes.length;

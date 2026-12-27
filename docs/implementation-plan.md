@@ -1409,7 +1409,12 @@ Apply the [keyed rendering principle](https://lit.dev/docs/templates/directives/
 to sensor shortcuts and receipt times. Keep the report search intact.
 The [browser check](../tests/sidebar_browser.py) reuses the same number
 and reading, checks focus after the change, then reopens the times
-by keyboard. See `sensor-reload-phone.png`. In UX-1 ask which sensor
+by keyboard. In the first phone capture, the old scroll position left
+the new reading on screen with its name out of view. For a visible
+selection, align the first matching sensor below the sticky header
+after a reload. Leave an offscreen reader's position alone. Check the
+[scroll margin](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView)
+and label in `sensor-reload-phone.png`. In UX-1 ask which sensor
 the number refers to after the list changes.
 
 **Finding a sensor before the first reading.** A [review of Core sensor definitions](evidence/device-compatibility/signal-units.md#disabled-sensors)
@@ -1487,9 +1492,10 @@ measure the ticks against the scale and follow a named sensor from
 Measurements and back at 320 and 1360 CSS pixels. At 320 pixels they also
 check the marker in forced colors, [visible keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
 after removal, and the reading position after scrolling past a focused
-row. When all visible reports are current sensors, a narrow table groups
-the repeated labels and keeps the [header associations](https://www.w3.org/WAI/tutorials/tables/one-header/)
-for each cell. The 320-pixel exercise fits three adjacent summaries at
+row. When all visible reports are sensors, a narrow table groups repeated
+labels on current readings and keeps the [header associations](https://www.w3.org/WAI/tutorials/tables/one-header/)
+for each cell. Missing readings keep their status and guidance. The
+320-pixel exercise fits three adjacent summaries at
 125% text and checks scrolling at a shorter height. It checks sensor
 numbers, both report ages and missing measurement names for split
 lines and verifies the dark panel reaches the bottom of a light host.

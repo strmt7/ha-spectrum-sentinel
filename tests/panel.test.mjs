@@ -2100,7 +2100,7 @@ test('direct sensor times keep the original Overview return path and ignore ambi
   assert.equal(root.activeElement, table);
 });
 
-test('sensor reports use compact styling only when every visible row is a current sensor', async t => {
+test('compact sensor reports allow missing readings but keep other source types fully labelled', async t => {
   const timers = controlTimers(t);
   const one = signalPair(1, -62, -68), ten = signalPair(10, -70, -75);
   const mixed = pathView(one, ten,
@@ -2122,7 +2122,12 @@ test('sensor reports use compact styling only when every visible row is a curren
   };
   check(4, false);
   root.querySelector('#path-groups input[value="Sensors"]').click();
-  check(3, false);
+  check(3, true);
+  const gap = table.querySelector('tr[data-signal-gap]');
+  assert.equal(gap.hasAttribute('data-current-signal'), false);
+  assert.match(gap.cells[2].textContent, /Stale.*only when the value changes/);
+  search('HA signal 3');
+  check(1, false);
   search('reported');
   check(2, true);
   search('HA signal 1 reported');
@@ -2540,6 +2545,27 @@ test('reused sensor numbers release preview and settings focus while preserving 
   setViewer({ id:'limited', is_admin:false });
   assert.equal(notice.hidden, true);
   assert.equal(root.activeElement, get('signal-status'));
+});
+
+test('a sensor reload leaves the reader in place after scrolling past the focused sensor', async t => {
+  const timers = controlTimers(t);
+  let revision = '1111111111111111';
+  const paths = pathView(signalPair(1, -60, -62), signalPair(2, -70, -74));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: { ...paths, signal_revision: revision } }));
+  await tick();
+  root.querySelector('#sensor-readings button').click();
+  const table = root.getElementById('paths-table'), notice = root.getElementById('signal-change');
+  Object.defineProperty(table, 'clientHeight', { value: 300 });
+  table.getBoundingClientRect = () => new dom.window.DOMRect(0, 100, 240, 300);
+  root.activeElement.getBoundingClientRect = () => new dom.window.DOMRect(0, -50, 240, 100);
+  table.scrollTop = 150;
+  const reveal = t.mock.fn();
+  notice.scrollIntoView = reveal;
+  revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(reveal.mock.callCount(), 0);
+  assert.equal(table.scrollTop, 150);
 });
 
 test('older snapshots keep sensor details only across other unmarked snapshots', async t => {

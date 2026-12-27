@@ -2325,23 +2325,39 @@ def check_sensor_reload(post, width, capture=None):
               (async () => {
                 await document.fonts.ready;
                 await frame();
-                const button = root.querySelector('#sensor-readings button');
+                const button = root.querySelector('#sensor-readings [data-sensor="HA signal 3"]');
                 button.focus();
                 button.click();
                 await frame();
                 const back = () => root.querySelector('.sensor-back');
+                const table = get('paths-table');
                 back().focus();
                 back().scrollIntoView({block:'center', behavior:'instant'});
+                const previous = table.scrollTop;
+                if (innerWidth === 320 && previous < 30) return 'Expected a scrolled report';
                 get('refresh').click();
                 await frame();
                 const notice = get('signal-change');
-                if (!notice.hidden || root.activeElement !== back() || !root.querySelector('.sensor-at'))
+                if (!notice.hidden || root.activeElement !== back() || !root.querySelector('.sensor-at') ||
+                    Math.abs(table.scrollTop - previous) > 1)
                   return 'Ordinary refresh closed the report';
                 scenario.revision = '2222222222222222';
                 get('refresh').click();
                 await frame();
                 await frame();
                 const box = notice.getBoundingClientRect();
+                const [first, gap, relative] = table.querySelectorAll('tbody tr');
+                const name = first.cells[0].getBoundingClientRect();
+                const viewport = table.getBoundingClientRect();
+                const top = viewport.top + table.clientTop + table.querySelector('thead').offsetHeight;
+                if (name.top < top - 1 || name.bottom > Math.min(innerHeight, viewport.bottom) ||
+                    first.dataset.currentSignal !== 'HA signal 1' || gap.cells[2].offsetHeight < 24 ||
+                    !gap.cells[2].innerText.includes('No reading yet') || !gap.querySelector('.path-guide').offsetHeight ||
+                    table.scrollWidth > table.clientWidth + 1)
+                  return {name, top, viewport, scroll:table.scrollTop};
+                if (innerWidth === 320 && (relative.getBoundingClientRect().bottom > viewport.bottom + 1 ||
+                    first.cells[1].getBoundingClientRect().top < name.bottom - 1))
+                  return 'The first three sensor summaries should fit without overlap';
                 if (notice.hidden || root.activeElement !== notice || button.isConnected ||
                     back() || root.querySelector('.sensor-at, [data-signal-alias][aria-current]') ||
                     box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||

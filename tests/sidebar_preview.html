@@ -740,7 +740,12 @@
       };
       const scoped = { ...data, view };
       if (mode === 'selected-sensors' && scenario.revision) {
-        scoped.receiver_paths = { ...data.receiver_paths, signal_revision: scenario.revision };
+        const rows = data.receiver_paths.rows;
+        scoped.receiver_paths = { version: 1, signal_revision: scenario.revision, rows: [
+          ...rows, ...[-92, -74, -56, -88, -67].map((signal_dbm, i) => ({
+            ...rows[0], source: 'HA signal ' + (i + 4), signal_dbm,
+          })),
+        ] };
       }
       if (mode === 'many-sensors' && scenario.removeLast) {
         scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.slice(0, -1) };
