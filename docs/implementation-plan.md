@@ -1580,6 +1580,11 @@ The [browser exercise](../tests/sidebar_browser.py) follows a report
 1 kHz from its neighbour by keyboard and returns to the same row. See
 `wifi-adapters-phone.png` and `wifi-adapters-desktop.png`. For UX-1,
 ask which source reported both values and what a missing value means.
+The [first browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52126189017/job/161182177641)
+passed the 224 layouts before the new keyboard check sent a request
+without [WebDriver’s argument list](https://www.w3.org/TR/webdriver2/#executing-script).
+Send an empty list for these checks. Layout alone cannot verify the
+round trip.
 
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or

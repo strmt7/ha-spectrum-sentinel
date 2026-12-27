@@ -5304,6 +5304,7 @@ const get = id => root.getElementById(id);
 const details = get('wifi-surveys'), row = get('wifi-survey-rows').lastElementChild;
 """
                 + expression,
+                "args": [],
             },
         )
 
