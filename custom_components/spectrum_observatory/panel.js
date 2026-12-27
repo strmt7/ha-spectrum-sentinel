@@ -7048,6 +7048,7 @@
         if (tab) showPage(tab.dataset.page);
       });
       this.tabs.addEventListener('keydown', event => {
+        if (!this.#plainKey(event)) return;
         const tabs = Array.from(this.tabs.children);
         const index = tabs.indexOf(event.target);
         if (index < 0) return;
@@ -7071,7 +7072,7 @@
       });
       for (const control of [this.toggle, this.list]) {
         control.addEventListener('keydown', event => {
-          if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || this.list.hidden) return;
+          if (event.key !== 'Escape' || !this.#plainKey(event) || this.list.hidden) return;
           event.preventDefault();
           event.stopPropagation();
           this.close();
@@ -7081,6 +7082,12 @@
     }
 
     get selected() { return this.tabs.querySelector('[aria-selected="true"]'); }
+
+    // Leave browser history, OS shortcuts and text composition to the host.
+    #plainKey(event) {
+      return !(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
+        event.ctrlKey || event.shiftKey);
+    }
 
     #open() {
       const hints = {

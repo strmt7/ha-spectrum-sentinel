@@ -524,6 +524,34 @@ test('opens an overview and navigates the five workspaces by keyboard with coale
   assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'summary']);
 });
 
+test('tab navigation leaves browser shortcuts, composition and handled keys alone', async t => {
+  const { dom, root, requests } = mount(t, () => live);
+  const tab = root.getElementById('tab-overview');
+  await tick();
+  tab.focus();
+  const keydown = (key, options = {}) => new dom.window.KeyboardEvent('keydown', {
+    key, bubbles: true, cancelable: true, ...options,
+  });
+  for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey', 'isComposing']) {
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+      const event = keydown(key, { [modifier]: true });
+      assert.equal(tab.dispatchEvent(event), true, modifier + ' ' + key);
+      assert.equal(root.activeElement, tab);
+      assert.equal(tab.getAttribute('aria-selected'), 'true');
+    }
+  }
+  const handled = keydown('ArrowRight');
+  handled.preventDefault();
+  tab.dispatchEvent(handled);
+  assert.equal(root.activeElement, tab);
+  await tick();
+  assert.deepEqual(requests.map(request => request.view), ['summary']);
+  assert.equal(tab.dispatchEvent(keydown('ArrowRight')), false);
+  assert.equal(root.activeElement, root.getElementById('tab-spectrum'));
+  await tick();
+  assert.deepEqual(requests.map(request => request.view), ['summary', 'power']);
+});
+
 function pagedViews(root) {
   const rail = root.getElementById('view-scroll');
   const tabs = root.getElementById('workspaces');
@@ -584,6 +612,12 @@ test('all views lists the real tabs and loads only the chosen scope', async t =>
   }
   const events = list.lastElementChild;
   events.focus();
+  const shortcut = new dom.window.KeyboardEvent('keydown', {
+    key: 'Escape', shiftKey: true, bubbles: true, cancelable: true,
+  });
+  assert.ok(events.dispatchEvent(shortcut));
+  assert.equal(root.activeElement, events);
+  assert.equal(list.hidden, false);
   const escape = new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
   events.dispatchEvent(escape);
   assert.ok(escape.defaultPrevented && list.hidden);

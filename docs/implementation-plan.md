@@ -1873,6 +1873,14 @@ Tab, Enter, Space, Escape and resizing with focus inside the list. Inspect
 `all-views-phone.png` in the matching browser run. In an observed session
 ask a new user to find the receiver reports from Overview without naming
 the destination or the control.
+
+**Browser history shortcuts.** The [frontend review](evidence/workspace-navigation/README.md)
+found a conflict between tab selection and Back or Forward. Only handle
+plain arrow, Home and End keys on tabs. Leave modified keys, text composition
+and events already handled by the host alone. Test both focus and the
+requested data so navigating browser history cannot trigger a view change
+in the panel.
+
 Live spectrum, Surveys and Events keep their own status when nearby
 Wi-Fi or Bluetooth results arrive. Past events can still be reviewed
 without a current power reading. The Surveys tab counts receivers with

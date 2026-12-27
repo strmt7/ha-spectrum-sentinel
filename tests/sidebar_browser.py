@@ -425,6 +425,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     wholeTabs();
   }
   tabs[0].focus();
+  for (const modifier of ['altKey', 'metaKey']) {
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      const event = new KeyboardEvent('keydown', { key, [modifier]: true, bubbles: true, cancelable: true });
+      if (!tabs[0].dispatchEvent(event) || root.activeElement !== tabs[0] ||
+          tabs[0].getAttribute('aria-selected') !== 'true') return fail('History shortcut changed the view');
+    }
+  }
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i];
     if (i) tabs[i-1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
