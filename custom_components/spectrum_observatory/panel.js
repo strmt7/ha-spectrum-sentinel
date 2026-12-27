@@ -2022,10 +2022,16 @@
       .source-page .coverage { margin-top: 16px; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
-      #scanner-review-change { color: var(--alert); font-size: var(--note); text-wrap: pretty; }
-      #scanner-review-change:not(:empty) {
-        margin-block: 0 12px; border-inline-start: 2px solid currentColor; padding-inline-start: 10px;
+      #scanner-review-change, #scanner-search-change {
+        color: var(--alert); font-size: var(--note); text-wrap: pretty;
       }
+      #scanner-review-change:not(:empty), #scanner-search-change:not(:empty) {
+        border-inline-start: 2px solid currentColor; padding-inline-start: 10px;
+      }
+      #scanner-review-change:not(:empty) { margin-block-end: 12px; }
+      #scanner-search-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+      #scanner-search-notice:has(button:not([hidden])) { margin-block: 10px; }
+      #scanner-search-dismiss { font-size: var(--note); min-height: 44px; }
       #scanner-review-actions { display: flex; flex-wrap: wrap; gap: 10px; }
       @container observatory (max-width: 32rem) {
         #scanner-review-actions button { flex: 1 1 100%; }
@@ -3418,13 +3424,17 @@
               </section>
             </section>
             <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
-              spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
+              spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count scanner-search-change">
             <div id="path-actions">
               <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
-              <button type="button" id="scanner-review-open" aria-controls="scanner-review" hidden>Review scanners</button>
+              <button type="button" id="scanner-review-open" aria-controls="scanner-review" aria-describedby="scanner-search-change" hidden>Review scanners</button>
               <button type="button" id="path-clear" hidden>Clear filter</button>
               <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
             </div>
+          </div>
+          <div id="scanner-search-notice">
+            <span id="scanner-search-change" role="status" aria-atomic="true"></span>
+            <button type="button" id="scanner-search-dismiss" aria-label="Dismiss scanner list change" hidden>Dismiss</button>
           </div>
           <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check the list before comparing readings.</p>
           <span class="subtle" id="mesh-change" role="status" tabindex="-1" hidden></span>
@@ -3434,7 +3444,7 @@
             <a class="wifi-settings sensor-action" id="sensor-entities-link" href="/config/entities" hidden>Open Entities</a>
           </div>
           <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
-          <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
+          <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note scanner-search-change" hidden>
             <table role="table">
               <thead role="rowgroup"><tr role="row">
                 <th role="columnheader" id="path-source" scope="col">Source</th>
@@ -5989,6 +5999,35 @@
     if (typeof revision === 'string' && /^[a-f0-9]{16}$/.test(revision)) return revision;
   }
 
+  function scannerBaseline({ count, revision, types }, sources) {
+    return { count, revision, entries: Array.from(sources, source => ({ source, type: types.get(source) })) };
+  }
+
+  function scannerListChanged(held, live) {
+    if (held.count !== live.count || (held.revision && live.revision && held.revision !== live.revision)) return true;
+    return held.entries.some(({ source, type }) => {
+      // Other groups can still contain this number.
+      if (!live.types.has(source)) return !live.grouped;
+      const current = live.types.get(source);
+      return type && current && type !== current;
+    });
+  }
+
+  function trackScannerSearch(search, live) {
+    if (!search || !live || search.warning) return;
+    const { alias, baseline } = search;
+    if (!baseline) {
+      // Wait until the requested number has appeared in a confirmed group.
+      if (live.types.has(alias)) search.baseline = scannerBaseline(live, [alias]);
+    } else if (scannerListChanged(baseline, live)) {
+      search.warning = 'The scanner list changed. Scanner ' + search.number + ' may now refer to another adapter.';
+    } else {
+      // Older reports may omit these fields. Keep the first known values.
+      baseline.revision ??= live.revision;
+      baseline.entries[0].type ??= live.types.get(alias);
+    }
+  }
+
   function validScannerNames(rows) {
     return rows.length <= 16 && new Set(rows.map(row => row.source)).size === rows.length &&
       rows.every(row => typeof row.source === 'string' && /^BLE scanner ([1-9]\d?|1[01]\d|12[0-8])$/.test(row.source));
@@ -7866,6 +7905,8 @@
     #pathCounts = new Map();
     #pathScannerGroup;
     #scannerReviewKind;
+    #liveRoster;
+    #scannerSearch;
     #reviewRoster;
     #scannerPair;
     #previousPathFilter;
@@ -8093,6 +8134,11 @@
         else filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
       });
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
+      this.$('scanner-search-dismiss').addEventListener('click', () => {
+        this.#scannerSearch = undefined;
+        this.#checkScannerSearch(pathQuery(filter.value));
+        filter.focus();
+      });
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
       this.$('scanner-free-first').addEventListener('change', () => {
         if (this.#scannerPair?.sortable && this.$('scanner-pair').hidden) this.#orderScanners();
@@ -11952,14 +11998,9 @@
       this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
       const partial = this.#scannerReviewKind === 'partial' || group?.partial;
       this.#text('scanner-review-time', (partial ? 'Incomplete scanner list. ' : '') +
-        'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '.');
-      if (!partial) {
-        this.#reviewRoster = {
-          count: this.#data.ble.scanners,
-          revision: observationRevision(this.#data.ble.scanner_revision),
-          entries: rows.map(row => ({ source: row.source, type: scannerTypes.get(row.scanner_type) })),
-        };
-      }
+        'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '.' +
+        (this.#scannerSearch?.warning ? ' ' + this.#scannerSearch.warning : ''));
+      if (this.#liveRoster) this.#reviewRoster = scannerBaseline(this.#liveRoster, visible);
       this.$('path-live').hidden = true;
       this.$('scanner-review').hidden = false;
       this.$('scanner-review-close').focus({ preventScroll: true });
@@ -11999,22 +12040,10 @@
       output.replaceChildren(scannerComparison(selected.map(item => item.column)));
     }
 
-    #checkReviewRoster(rows, group) {
+    #checkReviewRoster() {
       const held = this.#reviewRoster;
-      if (!held || group?.partial) return;
-      // Only a complete, ungrouped list can establish that a number went missing.
-      const current = new Map(rows.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source)
-        .map(row => [row.source, scannerTypes.get(row.scanner_type)]));
-      const revision = observationRevision(this.#data.ble.scanner_revision);
-      const count = this.#data.ble.scanners;
-      const changed = held.count !== count ||
-        (held.revision && revision && held.revision !== revision) ||
-        held.entries.some(({ source, type }) => {
-          if (!current.has(source)) return !group;
-          const liveType = current.get(source);
-          return type && liveType && type !== liveType;
-        });
-      if (!changed) return;
+      if (!held || !this.#liveRoster || !scannerListChanged(held, this.#liveRoster)) return;
+      const { count } = this.#liveRoster;
       // A returning number may now belong to another scanner. Announce once per review.
       this.#reviewRoster = undefined;
       const detail = count === held.count ? '' : ' from ' + this.#fmt.num(held.count) +
@@ -12043,13 +12072,26 @@
       if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
     }
 
-    #pathFilter() {
-      return { group: this.$('path-groups').querySelector(':checked'), query: this.$('path-filter').value };
+    #checkScannerSearch({ scanner, number }) {
+      const alias = boundedInt(number, 1, 128) ? scanner : undefined;
+      if (alias !== this.#scannerSearch?.alias) this.#scannerSearch = alias ? { alias, number } : undefined;
+      trackScannerSearch(this.#scannerSearch, this.#liveRoster);
+      const warning = this.#scannerReviewKind && this.#scannerSearch?.warning;
+      this.#text('scanner-search-change', warning || '');
+      this.$('scanner-search-dismiss').hidden = !warning;
     }
 
-    #applyPathFilter({ group, query, previous }, returnTo) {
+    #pathFilter() {
+      return {
+        group: this.$('path-groups').querySelector(':checked'),
+        query: this.$('path-filter').value, scanner: this.#scannerSearch,
+      };
+    }
+
+    #applyPathFilter({ group, query, previous, scanner }, returnTo) {
       group.checked = true;
       this.$('path-filter').value = query;
+      this.#scannerSearch = scanner;
       this.#filterPaths(true, previous, returnTo);
     }
 
@@ -12126,6 +12168,7 @@
       const selected = groups.querySelector(':checked').value;
       const kinds = pathGroups.get(selected);
       const query = pathQuery(filter.value);
+      this.#checkScannerSearch(query);
       const { terms } = query;
       const filtering = Boolean(terms.length || query.level || query.connection || query.channel !== undefined || query.invalid);
       if (!this.$('path-tips').hidden) this.#connectionTips();
@@ -12245,6 +12288,7 @@
       const { group, review } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       const coverage = scannerCoverage(this.#data.ble, kind, group);
+      const types = kind && kind !== 'partial' && !group?.partial ? new Map() : undefined;
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -12330,6 +12374,7 @@
         if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
+          if (row.scope === 'ha' && row.source) types?.set(row.source, scannerTypes.get(row.scanner_type));
           if (label) tr.dataset.scannerAlias = label;
           if (scannerStopped(row)) tr.dataset.scannerStopped = '';
           if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
@@ -12463,8 +12508,15 @@
       channelTip.querySelector('span').hidden = !hasChannelSignals;
       // The live list can start or stop rotating while the user reads a snapshot.
       // Only a valid, complete registration list can confirm a change.
+      this.#liveRoster = types ? {
+        count: this.#data.ble.scanners,
+        revision: observationRevision(this.#data.ble.scanner_revision),
+        grouped: !!group, types,
+      } : undefined;
+      // A shortcut may displace a numbered search across several live checks.
+      trackScannerSearch(this.#previousPathFilter?.scanner, this.#liveRoster);
       if (!kind) this.#closeScannerReview();
-      else if (kind !== 'partial') this.#checkReviewRoster(rows, group);
+      else this.#checkReviewRoster();
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
       this.#pathCounts.clear();
@@ -12498,6 +12550,8 @@
         restoreReportFocus(same, fallback, table, reportVisible);
       } else if (radioKey) {
         restoreReportFocus(visibleRadioButton(table, radioKey), fallback, table, reportVisible);
+      } else if (active === this.$('scanner-search-dismiss') && active.hidden) {
+        (rows.length ? this.$('path-filter') : empty).focus({ preventScroll: true });
       } else if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();
       else if (rows.length && active === empty) table.focus({ preventScroll: true });

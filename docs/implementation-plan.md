@@ -2233,6 +2233,22 @@ number. The panel test excludes a similarly named relay from the count
 and keeps the next-group hint. The 320-pixel keyboard exercise starts with scanners 17 and 18,
 then checks that scanner 1 appears alone after a group change, with
 the search and keyboard focus intact.
+
+At `fb7c29a` a new registration could reuse a number during a search
+without changing the count or adapter type. A [numbered search](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
+now checks the same registration evidence as a held review. Once the
+requested number appears in a confirmed group, the panel tracks it even
+while a shortcut hides the filter. Older snapshots can still show a
+change in count, a known type change or a missing number on a complete
+ungrouped list. A [cached report can outlast a registration](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L1352-L1357).
+Report age and signal strength never establish scanner identity.
+
+The [inline status](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22)
+leaves focus in place. The hosted phone exercise changes only the
+registration revision, checks the notice and uses the keyboard to
+dismiss it. For UX-1, ask what the reader can tell about scanner 1
+after the list changes. The revision covers the whole list.
+
 If a shortcut clears the filter, **Restore previous filter** brings back
 the search and source type. The panel applies them to the latest reports.
 The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)

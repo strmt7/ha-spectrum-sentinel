@@ -863,7 +863,7 @@
         if (scenario.singleList) {
           scoped.ble = {state:'fresh',count:0,scanners:16};
         } else {
-          scoped.ble = {...data.ble,scanner_group:1};
+          scoped.ble = {...data.ble,scanner_group:1,scanner_revision:scenario.replaced ? '2222222222222222' : '1111111111111111'};
           rows.push(marker);
         }
         scoped.receiver_paths = {version:1,rows};

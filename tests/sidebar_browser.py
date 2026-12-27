@@ -9583,7 +9583,10 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const scenario = {};
       const root = loadFixture('ble-groups', true, scenario).shadowRoot;
       const get = id => root.getElementById(id);
-      get('refresh').addEventListener('click', () => { scenario.firstGroup = true; }, {capture:true,once:true});
+      get('refresh').addEventListener('click', () => {
+        if (scenario.firstGroup) scenario.replaced = true;
+        scenario.firstGroup = true;
+      }, {capture:true});
       requestAnimationFrame(() => {
         get('tab-sources').click();
         requestAnimationFrame(() => {
@@ -9632,6 +9635,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         get('path-count').scrollIntoView({block:'center', behavior:'instant'});
         done(root.activeElement === get('path-filter') && get('path-filter').value === 'scanner 1' &&
           rows.length === 1 && rows[0].dataset.scannerAlias === 'BLE scanner 1' &&
+          !get('scanner-search-change').textContent && get('scanner-search-dismiss').hidden &&
           get('paths-note').textContent.includes('Group 1 of 2') &&
           !get('paths-table').hidden && get('paths-table').scrollWidth <= get('paths-table').clientWidth + 1);
       }));
@@ -9646,6 +9650,56 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "scanner-search-match-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: scanner search followed the exact number through a group change")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const note = get('scanner-search-change'), dismiss = get('scanner-search-dismiss');
+        const field = get('path-filter');
+        note.scrollIntoView({block:'center', behavior:'instant'});
+        done(root.activeElement === field && field.value === 'scanner 1' &&
+          note.innerText.includes('Scanner 1 may now') && field.getAttribute('aria-describedby').includes(note.id) &&
+          get('path-count').getBoundingClientRect().bottom <= note.getBoundingClientRect().top &&
+          dismiss.getBoundingClientRect().height >= 44 &&
+          dismiss.getBoundingClientRect().bottom <= get('paths-table').getBoundingClientRect().top &&
+          [note, dismiss, get('scanner-search-notice')].every(el => el.scrollWidth <= el.clientWidth + 1) &&
+          document.documentElement.scrollWidth <= innerWidth + 1);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Scanner change notice lost focus or clipped the live result"
+        )
+    save_capture(
+        output / "scanner-search-change-phone.png", screenshot(root, session, 320, 1080)
+    )
+    for _ in range(3):  # Review scanner, Clear filter, Dismiss
+        press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      return root.activeElement === get('path-filter') && get('path-filter').value === 'scanner 1' &&
+        !get('scanner-search-change').textContent && get('scanner-search-dismiss').hidden &&
+        root.querySelector('#coverage-rows tr:not([hidden])')?.dataset.scannerAlias === 'BLE scanner 1';
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Dismissing the scanner notice lost the query, focus or result"
+        )
+    print("PASS: scanner search warned about number reuse and kept the keyboard search")
     if not post(
         "/execute/async",
         {

@@ -61,6 +61,16 @@ With three to 16 matches, **Review scanners** shows a short list. Open
 a scanner to see its readings. You can leave several open at once.
 A scanner with no further details shows just its status.
 
+If you search for `scanner 1` and see **The scanner list changed**, check
+the adapter details before comparing readings. Another scanner may have
+taken that number. The change could also be elsewhere in the list, or
+Home Assistant may have restarted. Two adapters can have the same type.
+
+**Dismiss** keeps the search and returns you to the search field. The
+panel can warn you again after another change. If a shortcut clears your
+search, **Restore previous filter** brings back the warning too. Moving
+between groups alone won’t trigger it.
+
 Choose **Free slots first** to move scanners that reported room for a
 connection to the top. The checkbox appears only when it would change
 the order. **Free slots 0 of 3** means all three slots were in use.

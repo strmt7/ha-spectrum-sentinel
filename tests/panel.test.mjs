@@ -13768,6 +13768,149 @@ test('scanner review clears on live shortcuts, loss of a group, navigation and a
   cleared();
 });
 
+test('scanner number changes are announced once per list without disturbing a live search', async t => {
+  const timers = controlTimers(t);
+  const data = liveScannerList(2);
+  data.ble.scanner_revision = '1111111111111111';
+  const { root, dom, requests, setViewer } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const field = get('path-filter');
+  const search = text => {
+    field.value = text;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  field.focus();
+  search('scanner 1');
+  field.setSelectionRange(3, 5);
+  data.ble.scanner_revision = '2222222222222222';
+  await timers.advance(1);
+  const note = get('scanner-search-change'), dismiss = get('scanner-search-dismiss');
+  assert.match(note?.textContent ?? '', /Scanner 1 may now/);
+  assert.equal(note.getAttribute('role'), 'status');
+  assert.equal(note.getAttribute('aria-atomic'), 'true');
+  for (const control of [field, get('paths-table'), get('scanner-review-open')]) {
+    assert.ok(control.getAttribute('aria-describedby').split(' ').includes(note.id));
+  }
+  assert.equal(root.activeElement, field);
+  assert.deepEqual([field.selectionStart, field.selectionEnd], [3, 5]);
+  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.doesNotMatch(get('path-live').textContent, /1111111111111111|2222222222222222/);
+  const message = note.firstChild;
+  search('BLE scanner 1 USB');
+  dismiss.focus();
+  await timers.advance(1);
+  assert.equal(note.firstChild, message);
+  assert.equal(root.activeElement, dismiss);
+  get('scanner-review-open').click();
+  assert.match(get('scanner-review-time').textContent, /Scanner 1 may now/);
+  assert.equal(get('scanner-review-change').textContent, '');
+  get('scanner-review-close').click();
+  dismiss.click();
+  assert.equal(root.activeElement, field);
+  assert.equal(field.value, 'BLE scanner 1 USB');
+  assert.equal(note.textContent, '');
+  assert.ok(dismiss.hidden);
+  await timers.advance(1);
+  assert.equal(note.textContent, '');
+  data.ble.scanner_revision = '3333333333333333';
+  await timers.advance(1);
+  assert.match(note.textContent, /Scanner 1 may now/);
+  search('scanner 2');
+  assert.equal(note.textContent, '');
+  data.ble.scanner_revision = '4444444444444444';
+  await timers.advance(1);
+  assert.match(note.textContent, /Scanner 2 may now/);
+  assert.equal(requests.length, 6);
+  setViewer({ id: 'limited', is_admin: false });
+  await tick();
+  assert.equal(note.textContent, '');
+  assert.ok(dismiss.hidden);
+  assert.equal(field.value, '');
+});
+
+test('scanner number changes survive a shortcut and require more than rotation or partial lists', async t => {
+  const timers = controlTimers(t);
+  let data = liveScannerList(18, 2);
+  Object.assign(data.receiver_paths.rows[1], {
+    state: 'reported', selected_age_s: 2, selected_dbm: -55, cached_tx_dbm: 0,
+  });
+  data.ble.count = 1;
+  data.ble.scanner_revision = '1111111111111111';
+  const { root, dom } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const field = get('path-filter'), note = get('scanner-search-change');
+  field.value = 'scanner 17';
+  field.dispatchEvent(new dom.window.Event('input'));
+  get('ble-tx-link').click();
+  assert.equal(field.value, '');
+  data = liveScannerList(18, 1);
+  data.ble.scanner_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(note.textContent, '');
+  data = liveScannerList(18, 1);
+  await timers.advance(1);
+  get('path-restore').click();
+  assert.equal(field.value, 'scanner 17');
+  assert.match(note.textContent, /Scanner 17 may now/);
+  get('scanner-search-dismiss').click();
+  data = liveScannerList(18, 2);
+  data.ble.scanner_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(note.textContent, '');
+  get('scanner-review-open').click();
+  for (const snapshot of [liveScannerList(19, 1, 16), liveScannerList(18, 1), liveScannerList(18, 2)]) {
+    data = snapshot;
+    data.ble.scanner_revision = 'invalid';
+    await timers.advance(1);
+    assert.equal(note.textContent, '');
+  }
+  data.receiver_paths.rows[0].scanner_type = 'usb';
+  await timers.advance(1);
+  assert.match(get('scanner-review-change').textContent, /live list changed/);
+  get('scanner-review-close').click();
+  assert.match(note.textContent, /Scanner 17 may now/);
+  assert.equal(root.activeElement, get('scanner-review-open'));
+  get('path-clear').click();
+  assert.equal(note.textContent, '');
+});
+
+test('scanner number changes use confirmed evidence even when earlier reports lacked a revision', async t => {
+  const timers = controlTimers(t);
+  const data = liveScannerList(2);
+  const { root, dom } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const field = get('path-filter'), note = get('scanner-search-change');
+  field.value = 'scanner 1';
+  field.dispatchEvent(new dom.window.Event('input'));
+  data.receiver_paths.rows.reverse();
+  for (const revision of ['legacy', '1111111111111111', undefined]) {
+    data.ble.scanner_revision = revision;
+    await timers.advance(1);
+    assert.equal(note.textContent, '');
+  }
+  data.ble.scanner_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.match(note.textContent, /Scanner 1 may now/);
+  const dismiss = get('scanner-search-dismiss');
+  dismiss.focus();
+  data.ble.state = 'stale';
+  await timers.advance(1);
+  assert.equal(note.textContent, '');
+  assert.equal(root.activeElement, field);
+  data.ble.state = 'fresh';
+  await timers.advance(1);
+  assert.match(note.textContent, /Scanner 1 may now/);
+  dismiss.click();
+  data.ble.scanner_revision = undefined;
+  data.receiver_paths.rows[1].source = 'BLE scanner 3';
+  await timers.advance(1);
+  assert.match(note.textContent, /Scanner 1 may now/);
+  assert.ok(get('paths-table').hidden);
+});
+
 test('numbered scanner searches exclude similar relay names without hiding a rotating scanner hint', async t => {
   const timers = controlTimers(t);
   const relay = powerPath('ble-scanner-17-usb', 1);
