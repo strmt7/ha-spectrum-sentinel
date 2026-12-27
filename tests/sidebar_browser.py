@@ -5282,6 +5282,18 @@ async function measure() {
           bounds(get('path-filter')).top < Math.max(readings.bottom, connections.bottom) + 5)
         issue('clipped search shortcuts');
       toggle.click();
+      const field = get('path-filter'), open = get('scanner-review-open'), clear = get('path-clear');
+      for (const [query, label] of [['scanner 1','Review scanner'], ['active scan','Compare scanners'], ['active','Review scanners']]) {
+        field.value = query;
+        field.dispatchEvent(new Event('input'));
+        const a = bounds(open), b = bounds(clear);
+        if (open.innerText !== label || Math.abs(a.top - b.top) > 1 || a.right + 6 > b.left ||
+            b.right > bounds(tools).right + 1 || clear.getAttribute('aria-label') !== 'Clear filter' ||
+            !['Clear', 'Clear filter'].includes(clear.innerText) || (width >= 480 && clear.innerText !== 'Clear filter') ||
+            [open, clear].some(el => bounds(el).height < 44 || bounds(el).width < 44 || el.scrollWidth > el.clientWidth + 1))
+          issue('misaligned search controls for ' + query);
+      }
+      clear.click();
     }
     if (tab === 'sources') {
       const list = get('source-sections');
@@ -9636,6 +9648,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         done(root.activeElement === get('path-filter') && get('path-filter').value === 'scanner 1' &&
           rows.length === 1 && rows[0].dataset.scannerAlias === 'BLE scanner 1' &&
           !get('scanner-search-change').textContent && get('scanner-search-dismiss').hidden &&
+          Math.abs(get('scanner-review-open').getBoundingClientRect().top - get('path-clear').getBoundingClientRect().top) < 1 &&
           get('paths-note').textContent.includes('Group 1 of 2') &&
           !get('paths-table').hidden && get('paths-table').scrollWidth <= get('paths-table').clientWidth + 1);
       }));
@@ -9699,7 +9712,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Dismissing the scanner notice lost the query, focus or result"
         )
-    print("PASS: scanner search warned about number reuse and kept the keyboard search")
+    print(
+        "PASS: scanner search aligned Review and Clear, warned about number reuse and kept the keyboard search"
+    )
     if not post(
         "/execute/async",
         {

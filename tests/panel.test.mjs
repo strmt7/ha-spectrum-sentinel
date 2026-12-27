@@ -13795,6 +13795,9 @@ test('scanner number changes are announced once per list without disturbing a li
   assert.equal(root.activeElement, field);
   assert.deepEqual([field.selectionStart, field.selectionEnd], [3, 5]);
   assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-clear').getAttribute('aria-label'), 'Clear filter');
+  assert.equal(get('path-clear').textContent, 'Clear filter');
+  assert.equal(get('scanner-review-open').nextElementSibling, get('path-clear'));
   assert.doesNotMatch(get('path-live').textContent, /1111111111111111|2222222222222222/);
   const message = note.firstChild;
   search('BLE scanner 1 USB');

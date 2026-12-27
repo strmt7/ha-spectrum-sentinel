@@ -2309,6 +2309,8 @@
       #path-tools, #channel-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+      #path-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      #path-buttons:not(:has(button:not([hidden]))) { display: none; }
       #path-tips-toggle { font-size: var(--note); }
       #path-tips { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
         background: var(--neutral-wash); font-size: var(--note); overflow-wrap: anywhere; }
@@ -2324,6 +2326,10 @@
         #path-connection-tips div { display: flex; flex-wrap: wrap; }
         #path-connection-tips button { flex: 1 1 max-content; min-width: calc(50% - 5px); }
         #scanner-review-open { padding-inline: 8px; font-size: var(--note); }
+      }
+      @container observatory (max-width: 20rem) {
+        #scanner-review-open:not([hidden]) + #path-clear { min-width: 44px; font-size: var(--note); }
+        #scanner-review-open:not([hidden]) + #path-clear .filter-word { display: none; }
       }
       @container observatory (min-width: 56rem) {
         #path-tools { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; column-gap: 24px; }
@@ -3427,9 +3433,11 @@
               spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count scanner-search-change">
             <div id="path-actions">
               <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
-              <button type="button" id="scanner-review-open" aria-controls="scanner-review" aria-describedby="scanner-search-change" hidden>Review scanners</button>
-              <button type="button" id="path-clear" hidden>Clear filter</button>
-              <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
+              <div id="path-buttons">
+                <button type="button" id="scanner-review-open" aria-controls="scanner-review" aria-describedby="scanner-search-change" hidden>Review scanners</button>
+                <button type="button" id="path-clear" aria-label="Clear filter" hidden><span>Clear<span class="filter-word"> filter</span></span></button>
+                <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
+              </div>
             </div>
           </div>
           <div id="scanner-search-notice">

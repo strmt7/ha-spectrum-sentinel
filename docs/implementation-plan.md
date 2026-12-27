@@ -2249,6 +2249,13 @@ registration revision, checks the notice and uses the keyboard to
 dismiss it. For UX-1, ask what the reader can tell about scanner 1
 after the list changes. The revision covers the whole list.
 
+The 320 px capture on `d45469d` put **Clear filter** on a separate line
+below **Review scanner**. The buttons now wrap together. Narrow panels
+show **Clear** beside the review button and keep [the full accessible
+name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
+The embedded layout test checks alignment and 44 px targets for one, two
+and three matches at 14 widths with standard and enlarged text.
+
 If a shortcut clears the filter, **Restore previous filter** brings back
 the search and source type. The panel applies them to the latest reports.
 The [source filter](https://design-patterns.service.justice.gov.uk/patterns/filter-a-list/)
