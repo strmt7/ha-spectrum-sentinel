@@ -215,6 +215,35 @@ class StationAdmission(unittest.TestCase):
         feed.accept({**FRAME, **frame}, 100)
         self.assertEqual(feed.summary(100)[0]["station"]["links"], links)
 
+    def test_activity_only_counts_omissions_from_live_contributing_reports(self):
+        feed = RemoteWifiFeed()
+        epoch = wifi_cache.observation_clock.suspend_epoch()
+        waiting = [
+            {"name": f"test{i}", "state": "waiting", "channels": []} for i in range(4)
+        ]
+        empty = dict(FRAME, state="waiting", interfaces=waiting, interface_total=9)
+        feed.accept(empty, 100)
+        channels = observations.parse_wifi_cache(
+            "BSS fixture\nfreq: 2412\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
+        )
+        rows = [*waiting[:3], {"name": "test3", "state": "fresh", "channels": channels}]
+        frame = dict(FRAME, source="one", state="fresh", interfaces=rows)
+        feed.accept(frame, 100)
+        legacy = feed.trend_sample(100, epoch)
+        self.assertEqual((legacy.count, legacy.omitted), (1, 0))
+        feed.accept(dict(frame, measured_at=101, interface_total=6), 101)
+        changed = feed.trend_sample(101, epoch)
+        self.assertEqual(changed.contributors, legacy.contributors)
+        self.assertEqual(changed.omitted, 2)
+        feed.accept(dict(frame, source="two", measured_at=110, interface_total=5), 110)
+        for at, count, omitted in ((110, 2, 3), (146, 1, 1), (155, None, 0)):
+            sample = feed.trend_sample(at, epoch)
+            self.assertEqual(sample.count, feed.count_update(at, epoch)[0])
+            self.assertEqual((sample.count, sample.omitted), (count, omitted))
+        reset = feed.trend_sample(110, epoch + 1)
+        self.assertEqual((reset.count, reset.omitted), (None, 0))
+        self.assertFalse(reset.contributors)
+
     def test_cache_start_cannot_extend_lifetime_or_consume_a_rejected_timestamp(self):
         feed = RemoteWifiFeed()
         data = {
@@ -240,23 +269,23 @@ class StationAdmission(unittest.TestCase):
         feed.accept(data, 100)
         initial = feed.summary(100)[0]["interfaces"][0]["channel_revision"]
         self.assertNotEqual(initial, 9999)
-        legacy = feed.trend_contributors(100, epoch)
+        legacy = feed.trend_sample(100, epoch).contributors
         for value in (None, False, [], {}, -1, 102, "99", float("nan"), float("inf")):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 feed.accept({**data, "measured_at": 101, "cache_since": value}, 101)
-            self.assertEqual(feed.trend_contributors(101, epoch), legacy)
+            self.assertEqual(feed.trend_sample(101, epoch).contributors, legacy)
         with self.assertRaises(ValueError):
             feed.accept({**FRAME, "measured_at": 101, "cache_since": 100}, 101)
         feed.accept({**data, "measured_at": 101, "cache_since": 1}, 110)
-        self.assertNotEqual(feed.trend_contributors(110, epoch), legacy)
+        self.assertNotEqual(feed.trend_sample(110, epoch).contributors, legacy)
         self.assertNotEqual(
             feed.summary(110)[0]["interfaces"][0]["channel_revision"], initial
         )
-        self.assertTrue(feed.trend_contributors(145, epoch))
-        self.assertFalse(feed.trend_contributors(146, epoch))
-        self.assertFalse(feed.trend_contributors(110, epoch + 1))
+        self.assertTrue(feed.trend_sample(145, epoch).contributors)
+        self.assertFalse(feed.trend_sample(146, epoch).contributors)
+        self.assertFalse(feed.trend_sample(110, epoch + 1).contributors)
         feed.accept({**data, "measured_at": 147}, 147)
-        self.assertEqual(feed.trend_contributors(147, epoch), legacy)
+        self.assertEqual(feed.trend_sample(147, epoch).contributors, legacy)
         last = feed.summary(147)[0]["interfaces"][0]["channel_revision"]
         feed.accept({**data, "measured_at": 192}, 192)
         self.assertNotEqual(
@@ -1088,9 +1117,9 @@ class RelayCollection(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("cache_since", json.dumps(feed.summary(at)))
             revisions.append(feed.summary(at)[0]["interfaces"][0]["channel_revision"])
             keys.append(
-                feed.trend_contributors(
+                feed.trend_sample(
                     at, wifi_cache.observation_clock.suspend_epoch()
-                )
+                ).contributors
             )
         self.assertEqual(keys[0], keys[1])
         self.assertEqual(len(set(keys)), 4)

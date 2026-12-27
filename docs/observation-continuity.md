@@ -859,6 +859,15 @@ Expiry clears the total. Older reports without it give no evidence of omitted
 interfaces. The overview adds the known omissions across current sources.
 The Wi-Fi view gives the selected source's figures.
 
+**Nearby activity** uses only the reports that supplied saved results at
+the selected time. The optional `wifi_omitted` number sums each of those
+reports' known omissions (`interface_total` minus four). A waiting host,
+an expired report and a managed link total contribute nothing. A missing
+field leaves coverage unknown. Never fill it in from today's interface
+list. The number can change without a break in the line if the same
+interfaces kept supplying results. Only the count goes into history,
+with no interface names, host IDs or new hardware queries.
+
 The synthetic six-interface tests use device groups of four, one and one.
 Both paths start with interfaces 1, 2, 5 and 6. The native test also checks the
 separate managed link selection. The Core test verifies the summary and

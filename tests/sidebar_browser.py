@@ -821,11 +821,16 @@ const root = loadFixture('partial-cache', false).shadowRoot;
     return next('Wi-Fi history should split at a missing reading and a change of interfaces');
   const previous = root.querySelector('#trend-previous');
   if (previous.hidden || previous.disabled) return next('Missing Wi-Fi change button');
+  const context = root.querySelector('#trend-coverage');
   previous.click();
   if (root.activeElement !== root.querySelector('#trend-cursor') || root.activeElement.value !== '70' ||
+      context.hidden || !context.textContent.includes('left out 1 interface.') ||
+      !root.activeElement.getAttribute('aria-valuetext').includes(context.textContent) ||
       !root.querySelector('#trend-readout').textContent.includes('New Wi-Fi series'))
     return next('Wrong Wi-Fi change selected');
   root.querySelector('#trend-latest').click();
+  if (context.hidden || !context.textContent.includes('left out 2 interfaces.'))
+    return next('Previous omissions followed the slider back to the latest report');
   const legible = row => {
     const label = row.querySelector('span').firstChild;
     const start = label.data.indexOf('Channel');
@@ -1548,7 +1553,7 @@ return 'ok';
         if width == 320:
             slider_top = check_stacked_counts(post)
         if capture and choice == "ble":
-            capture()
+            capture("activity-coverage" if coverage else "activity-line")
         if coverage and choice == "ble":
             press_key(post, "\ue004")  # Tab to the time slider
             press_key(post, "\ue012")
@@ -1587,6 +1592,33 @@ return root.getElementById('trend-cursor').value === '0' &&
                 if abs(check_stacked_counts(post) - slider_top) > 1:
                     raise AssertionError("Measured zero moved the time slider")
                 print("PASS: aligned activity counts at 320 CSS pixels with 125% text")
+            press_key(post, "\ue004", shift=True)  # Return to the line selector
+            for mode in ("wifi", "both"):
+                press_key(post, "\ue012")
+                if not post(
+                    "/execute/sync",
+                    {
+                        "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const slider = get('trend-cursor'), note = get('trend-coverage');
+const mode = arguments[0];
+get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+return root.activeElement.value === mode && slider.value === '0' && !note.hidden &&
+  note.textContent.includes('left out 2 interfaces.') &&
+  note.textContent.includes('Bluetooth') === (mode === 'both') &&
+  slider.getAttribute('aria-valuetext').includes(note.textContent) &&
+  note.clientWidth && note.scrollWidth <= note.clientWidth + 1 &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+                        "args": [mode],
+                    },
+                ):
+                    raise AssertionError(f"Missing {mode} coverage at {width}px")
+            if capture:
+                capture("activity-interfaces")
+            print(f"PASS: selected Wi-Fi omissions at {width} CSS pixels")
             print(
                 f"PASS: activity coverage by {pointer} and keyboard at {width} CSS pixels"
             )
@@ -9793,21 +9825,15 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         )
     print("PASS: radio interface focus survived refresh and left a replacement")
     check_activity_cursor(post, 320)
-    check_activity_lines(
-        post,
-        320,
-        lambda: save_capture(
-            output / "activity-line-phone.png", screenshot(root, session, 320, 1080)
-        ),
-    )
-    check_activity_lines(
-        post,
-        320,
-        lambda: save_capture(
-            output / "activity-coverage-phone.png", screenshot(root, session, 320, 1080)
-        ),
-        coverage=True,
-    )
+    for coverage in (False, True):
+        check_activity_lines(
+            post,
+            320,
+            lambda name: save_capture(
+                output / f"{name}-phone.png", screenshot(root, session, 320, 1080)
+            ),
+            coverage=coverage,
+        )
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
         raise AssertionError(result)

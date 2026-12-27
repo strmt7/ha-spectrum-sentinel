@@ -148,6 +148,9 @@ later cannot explain what was known at detection.
   when the reader changes which counts to show. Keep the
   full time window and a zero baseline. Scale the vertical axis to the
   visible counts. Wi-Fi totals can include duplicates across sources.
+- Keep known Wi-Fi omissions with the selected time, below the slider
+  and in its spoken value. Leave room for the Bluetooth note alongside
+  it. Switching to Bluetooth alone hides the Wi-Fi note.
 - Keep at most two lines in Nearby activity. In the Bluetooth view, show
   addresses with signal readings alongside the total if any check shows
   a difference. Draw the dashed total over the solid line so both patterns

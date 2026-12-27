@@ -35,6 +35,7 @@ from .observations import (
     WIFI_BACKENDS,
     _wifi_reading,
     cache_contributors,
+    cache_omissions,
     channel_revisions,
     iw_offset_conflict,
     stale_wifi_reading,
@@ -803,6 +804,13 @@ class _Report:
         return {**self.reading, "station": station}
 
 
+@dataclass(frozen=True, slots=True)
+class _TrendSample:
+    count: int | None
+    omitted: int
+    contributors: frozenset
+
+
 class RemoteWifiFeed:
     """Keep only the latest aggregate snapshot for each Wi-Fi collector."""
 
@@ -958,12 +966,25 @@ class RemoteWifiFeed:
             since,
         )
 
-    def trend_contributors(self, steady, epoch):
-        """Keep continuity metadata private and out of the public snapshot."""
-        return frozenset(
-            (source, record.cache_since, cache_contributors(record.reading))
-            for source, record in self._nodes.items()
-            if record.reading["count"] is not None and not record.expired(steady, epoch)
+    def _contributing(self, steady, epoch):
+        for record in self._nodes.values():
+            if record.reading["count"] is None or record.expired(steady, epoch):
+                continue
+            yield record
+
+    def trend_sample(self, steady, epoch) -> _TrendSample:
+        """Bind coverage to the counted reports. Contributor identities stay private."""
+        total = omitted = 0
+        contributors = set()
+        for record in self._contributing(steady, epoch):
+            reading = record.reading
+            total += reading["count"]
+            omitted += cache_omissions(reading)
+            contributors.add(
+                (reading["id"], record.cache_since, cache_contributors(reading))
+            )
+        return _TrendSample(
+            total if contributors else None, omitted, frozenset(contributors)
         )
 
     def count_update(
@@ -972,11 +993,8 @@ class RemoteWifiFeed:
         """Aggregate live channel counts and the first expiry that can change them."""
         total = 0
         deadline = None
-        for record in self._nodes.values():
-            count = record.reading["count"]
-            if count is None or record.expired(steady, epoch):
-                continue
-            total += count
+        for record in self._contributing(steady, epoch):
+            total += record.reading["count"]
             if deadline is None or record.deadline < deadline:
                 deadline = record.deadline
         return (total if deadline is not None else None), deadline

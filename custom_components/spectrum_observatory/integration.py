@@ -38,6 +38,7 @@ from .observations import (
     WIFI_STALE_S,
     BluetoothCache,
     cache_contributors,
+    cache_omissions,
     channel_revisions,
     read_wifi_cache,
     run_iw,
@@ -369,7 +370,14 @@ class Runtime:
             self._trend_epoch = epoch
             self._wifi_contributors = None
         steady = time.monotonic()
-        wifi = self.wifi_count(steady)
+        remote = self.remote_wifi.trend_sample(steady, epoch)
+        wifi = remote.count
+        omitted = remote.omitted
+        local = None
+        if self._counted_wifi_deadline(steady, epoch) is not None:
+            local = self.wifi
+            wifi = (wifi or 0) + local["count"]
+            omitted += cache_omissions(local)
         point = {
             "at": time.time(),
             "wifi": wifi,
@@ -379,9 +387,11 @@ class Runtime:
         if wifi is not None:
             # Keep only the last set locally. History exposes a break, never aliases.
             contributors = (
-                cache_contributors(self._local_wifi(steady), self._wifi_ids),
-                self.remote_wifi.trend_contributors(steady, epoch),
+                cache_contributors(local, self._wifi_ids),
+                remote.contributors,
             )
+            if omitted:
+                point["wifi_omitted"] = omitted
             if (
                 self._wifi_contributors is not None
                 and contributors != self._wifi_contributors
@@ -463,10 +473,7 @@ class Runtime:
             return {**self.wifi, "interfaces": rows}
         return self.wifi
 
-    def wifi_count_update(self, steady: float) -> tuple[int | None, float | None]:
-        """Use one suspend epoch for the local cache and every relay."""
-        epoch = observation_clock.suspend_epoch()
-        count, deadline = self.remote_wifi.count_update(steady, epoch)
+    def _counted_wifi_deadline(self, steady, epoch):
         local = self._wifi_deadline(epoch)
         if (
             local is not None
@@ -474,12 +481,18 @@ class Runtime:
             and self.wifi is not None
             and self.wifi["count"] is not None
         ):
+            return local
+        return None
+
+    def wifi_count_update(self, steady: float) -> tuple[int | None, float | None]:
+        """Use one suspend epoch for the local cache and every relay."""
+        epoch = observation_clock.suspend_epoch()
+        count, deadline = self.remote_wifi.count_update(steady, epoch)
+        local = self._counted_wifi_deadline(steady, epoch)
+        if local is not None:
             count = (count or 0) + self.wifi["count"]
             deadline = min(local, deadline) if deadline is not None else local
         return count, deadline
-
-    def wifi_count(self, steady):
-        return self.wifi_count_update(steady)[0]
 
     @property
     def active(self):

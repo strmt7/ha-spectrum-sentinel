@@ -2507,7 +2507,7 @@ async def check_wifi_entity_expiry(hass, entry, integration):
                 for expected in ("2", "unavailable"):
                     assert await asyncio.wait_for(changes.get(), 3) == expected
                     assert hass.states.get(sensor).state == expected
-                    assert runtime.wifi_count(time.monotonic()) == (
+                    assert runtime.wifi_count_update(time.monotonic())[0] == (
                         2 if expected == "2" else None
                     )
         finally:
@@ -2613,6 +2613,7 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
                 ]
                 point = view["trends"][-1]
                 assert point["wifi"] == 4 and observer["count"] == 4
+                assert point["wifi_omitted"] == 2
                 assert point.get("wifi_changed", False) is (step in (8, 9)), step
                 assert "test" not in json.dumps(point)
                 if step == 8:
@@ -2640,13 +2641,23 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
                         assert (row["channel_revision"] != prior[name]) is (
                             name in {"test4", "test5"}
                         )
-                    assert set(point) == {"wifi", "ble", "at", "wifi_changed"}
+                    assert set(point) == {
+                        "wifi",
+                        "ble",
+                        "at",
+                        "wifi_changed",
+                        "wifi_omitted",
+                    }
+                    print(
+                        "PASS: Wi-Fi history kept omissions across interface rotation"
+                    )
                 assert sorted(calls) == sorted(list(rows) * 2)
                 assert "interface_total" not in runtime._local_wifi(
                     runtime.wifi_checked + observations.WIFI_STALE_S
                 )
                 continue
             assert "interface_total" not in observer
+            assert "wifi_omitted" not in view["trends"][-1]
             assert calls.count("test1") == 2
             assert rows["test1"]["inventory_issue"] == "unknown_phy"
             assert rows["partial"]["local_phy"] == 0
@@ -2668,6 +2679,38 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
     print(
         "PASS: iw isolated a conflict, rotated six interfaces and detected same-name device replacement"
     )
+    # Keep the six-interface local cache and add a separate five-interface relay.
+    steady = 100
+    clock = SimpleNamespace(
+        monotonic=lambda: steady, time=lambda: steady + 1_800_000_000
+    )
+    with patch.object(integration, "time", clock):
+        isolated = integration.Runtime(runtime.hass, runtime.entry)
+        isolated.wifi = runtime.wifi
+        isolated.wifi_checked = steady
+        isolated.remote_wifi.accept(
+            {
+                "source": "fixture",
+                "measured_at": clock.time(),
+                "state": "fresh",
+                "interface_total": 5,
+                "interfaces": [
+                    {"name": name, "state": "fresh", "channels": row["channels"]}
+                    for name, row in rows.items()
+                ],
+            },
+            clock.time(),
+            steady_now=steady,
+        )
+        for steady in (100, 140, 145):
+            isolated._record_trend()
+            assert isolated.trends[-1]["wifi"] == isolated.wifi_count_update(steady)[0]
+        assert [(p["wifi"], p.get("wifi_omitted")) for p in isolated.trends] == [
+            (8, 3),
+            (4, 1),
+            (None, None),
+        ]
+    print("PASS: Wi-Fi history dropped local and relay omissions at separate deadlines")
 
 
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):
@@ -3032,7 +3075,7 @@ def check_rollback_does_not_revive_observations(hass, entry, integration):
                 row["state"] == "stale" and not row["interfaces"]
                 for row in resumed["wifi_sources"]
             )
-            assert isolated.wifi_count(steady) is None
+            assert isolated.wifi_count_update(steady)[0] is None
             print(
                 "PASS: simulated suspend invalidated local and relayed Wi-Fi before monotonic expiry"
             )
@@ -5306,6 +5349,7 @@ async def run(config_dir):
                     )
                     runtime = entry.runtime_data
                     runtime._record_trend()
+                    assert "wifi_omitted" not in runtime.trends[-1]
                     # A lost first report after replacement must not hide the change.
                     start = remote["measured_at"]
                     revision = reporting["channel_revision"]
@@ -5320,6 +5364,7 @@ async def run(config_dir):
                                 **remote,
                                 "measured_at": start + offset,
                                 "cache_since": start + since,
+                                **({"interface_total": 6} if offset != 4 else {}),
                             },
                             start + offset,
                             steady_now=time.monotonic(),
@@ -5339,11 +5384,15 @@ async def run(config_dir):
                         revision = latest
                         point = current["trends"][-1]
                         assert point.get("wifi_changed", False) is changed, offset
+                        assert point.get("wifi_omitted") == (None if offset == 4 else 2)
                         assert point["wifi"] == sum(
                             source["count"] or 0 for source in snap["wifi_sources"]
                         )
                     print(
                         "PASS: relay history detected replacement across a missed report without disclosing the marker"
+                    )
+                    print(
+                        "PASS: Wi-Fi history kept cache and managed link limits separate"
                     )
                     started.clear()
                     release.clear()

@@ -6947,10 +6947,16 @@
   const activityReadings = [wifiActivity, bleActivity, signalActivity];
   const validCoverage = row => boundedInt(row.ble, 0, 2048) && boundedInt(row.ble_signals, 0, row.ble);
   const partialCoverage = row => validCoverage(row) && row.ble_signals < row.ble;
+  // One local report and up to eight relays, each listing four interfaces.
+  const maxWifiOmissions = 9 * (0x7fffffff - 4);
 
   function activityContext(row, series, canChoose, count) {
-    if (!series.includes(bleActivity)) return '';
     const notes = [];
+    if (series.includes(wifiActivity) && Number.isSafeInteger(row?.wifi) && row.wifi > 0 &&
+        boundedInt(row.wifi_omitted, 1, maxWifiOmissions)) {
+      notes.push(`The Wi-Fi reports left out ${count(row.wifi_omitted)} ${row.wifi_omitted === 1 ? 'interface' : 'interfaces'}.`);
+    }
+    if (!series.includes(bleActivity)) return notes.join(' ');
     if (partialCoverage(row) && !series.includes(signalActivity)) {
       notes.push(row.ble === 1 ? 'The Bluetooth address had no signal reading.' :
         `Signal strength was available for ${count(row.ble_signals)} of ${count(row.ble)} Bluetooth addresses.`);

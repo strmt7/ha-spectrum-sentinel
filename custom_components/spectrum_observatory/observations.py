@@ -491,6 +491,14 @@ def channel_revisions(reading, previous, revision, *, ids=None, previous_ids=Non
     return {**reading, "interfaces": interfaces}
 
 
+def cache_omissions(reading):
+    """Count known omissions from a contributing cache, never managed links."""
+    total = reading.get("interface_total")
+    if total is None or len(reading["interfaces"]) != MAX_INTERFACES:
+        return 0
+    return total - MAX_INTERFACES
+
+
 def cache_contributors(reading, local_ids=None):
     """Compare only interfaces contributing results, independent of listing order."""
     if not reading or reading.get("count") is None:

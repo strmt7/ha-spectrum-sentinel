@@ -29,6 +29,11 @@ A gap means there was no reading at that time. A zero is a reading.
 If the newest check is a gap, **Last reading** takes you to the most
 recent value on the chart. **Show latest** resumes live updates.
 
+When you pick a time, look below the slider to see how many interfaces
+the Wi-Fi reports left out of that count. Only reports that supplied
+results and listed a total can tell us this. One radio can have several
+interfaces.
+
 If some Bluetooth addresses lack signal readings, choose **Bluetooth**
 to compare two counts. The dashed line shows all addresses seen in the
 last minute. The solid line shows how many had a signal reading.

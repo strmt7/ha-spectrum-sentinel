@@ -840,6 +840,27 @@ tests cover a missed first report after a swap, unchanged counts, rejected
 timestamps and expiry. Panel tests preserve isolated points and the
 Bluetooth line. These fixtures do not qualify physical adapters.
 
+**Coverage at the selected time.** On `e29cfb3`, two new panel tests
+found that the activity slider gave no indication of omitted interfaces,
+even with the number in the selected sample. The current report can
+describe a different group. [Wi-Fi history](observation-continuity.md#sharing-the-four-interface-limit)
+now keeps a single optional number from reports that contributed results.
+The [Linux interface model](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html)
+rules out using that number as a radio count. Core fixtures cover rotation
+and relay updates. Panel and browser checks follow the selected sample
+through line switches, a refresh, **Previous change** and **Show latest**.
+
+The [Grafana time series controls](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/)
+offer details on hover. Here the number also needs to work by touch and
+keyboard. A literal search of 2,834 TypeScript and CSS files under
+[Home Assistant frontend src](https://github.com/home-assistant/frontend/tree/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src)
+found eight containing `aria-valuetext`, including the
+[chart zoom slider](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/chart/ha-chart-zoom-slider.ts#L77)
+and [scrubber](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/ha-control-scrubber.ts#L329).
+Following the [WAI slider example](https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/),
+the visible note travels with the slider's spoken value. Screen reader
+and first-use observation remain open.
+
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access
