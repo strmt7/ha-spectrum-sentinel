@@ -398,6 +398,7 @@ def check_models(hass, entries, module):
         assert current.get("rssi_dbm") == expected
         assert current["state"] == ("no_data" if expected is None else "reported")
     print("PASS: Matter 33-endpoint cache withdrawal and replacement")
+    check = module._MeshCheck(hass, {})
     client = matter.runtime_data.adapter.matter_client
     original_nodes = client._nodes
 
@@ -407,10 +408,10 @@ def check_models(hass, entries, module):
 
     try:
         client._nodes = Oversized.fromkeys(range(module.MAX_NODES + 1))
-        [row] = module._read_matter(None, [matter])
+        [row] = module._read_matter(check, [matter])
         assert row["state"] == "partial" and row["cache_limit"] == "nodes"
         client._nodes = None
-        [row] = module._read_matter(None, [matter])
+        [row] = module._read_matter(check, [matter])
         assert row["state"] == "unavailable"
     finally:
         client._nodes = original_nodes
@@ -418,15 +419,15 @@ def check_models(hass, entries, module):
     attributes = original_nodes[1].node_data.attributes
     for code, expected in ((5, ((5, 1),)), (None, None), (True, None), (2, ((2, 1),))):
         attributes["0/53/1"] = code
-        thread = next(module._read_matter(None, [matter]))
+        thread = next(module._read_matter(check, [matter]))
         assert thread.get("thread_roles") == expected and thread["channels"] == (20,)
     for value, expected in ((0, (0, 0)), (None, None), (True, None), (12, (12, 12))):
         attributes["0/53/36"] = value
-        thread = next(module._read_matter(None, [matter]))
+        thread = next(module._read_matter(check, [matter]))
         assert thread.get("cca_errors") == expected and "delta" not in thread
 
     check_otbr_states(hass, module, router)
-    assert module._read_otbr(None, [router]) == (
+    assert module._read_otbr(check, [router]) == (
         {"family": "thread_router", "state": "loaded", "routers": 1},
     )
     assert zha.state is config_entries.ConfigEntryState.LOADED
@@ -507,6 +508,58 @@ async def check_mixed_matter(hass, session, admin, ids, runtime, module):
         for extra in (cache, closed, failed):
             if extra.entry_id in hass.config_entries._entries:
                 del hass.config_entries._entries[extra.entry_id]
+        runtime.mesh = module.MeshCache(hass)
+
+
+async def check_reused_slots(hass, session, admin, ids, runtime, module):
+    """Two disconnected servers can present identical rows at the same position."""
+    earlier = seed_matter(hass, session)
+    later = seed_matter(hass, session)
+    controller = seed_zwave(hass, session)
+    extra = (earlier, later, controller)
+    cache = runtime.mesh = module.MeshCache(hass)
+    interval = module.CHECK_INTERVAL
+    start = time.monotonic() - 2 * interval
+
+    async def read(step, **selectors):
+        elapsed = step * interval
+        cache.refresh(at=1800000000 + elapsed, steady=start + elapsed)
+        data = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot", **selectors)
+        encoded = json.dumps(data)
+        assert all(entry.entry_id not in encoded for entry in extra)
+        assert "outage_revision" not in json.dumps(data["mesh_history"])
+        warnings = {}
+        for row in data["receiver_paths"]["rows"]:
+            if row.get("server_connected") is False:
+                marker = row["outage_revision"]
+                assert len(marker) == 16 and int(marker, 16) >= 0
+                warnings[row["source"]] = marker
+            else:
+                assert "outage_revision" not in row
+        return warnings
+
+    try:
+        for entry in (earlier, later):
+            entry.runtime_data.adapter.matter_client.connection._ws_client.closed = True
+        controller.runtime_data.client._client.closed = True
+        first = await read(0)
+        assert set(first) == {"Controller 2", "Matter server 2", "Matter server 3"}
+        assert len(set(first.values())) == 3
+        assert await read(0, view="summary") == first
+        assert await read(1, view="power") == first
+        del hass.config_entries._entries[earlier.entry_id]
+        changed = await read(2, view="survey")
+        assert set(changed) == {"Controller 2", "Matter server 2"}
+        assert changed["Controller 2"] == first["Controller 2"]
+        assert changed["Matter server 2"] not in first.values()
+        assert await read(2, view="summary") == changed
+        print(
+            "PASS: reused Matter warning number and unchanged Z-Wave warning across views"
+        )
+    finally:
+        for entry in extra:
+            if entry.entry_id in hass.config_entries._entries:
+                del hass.config_entries._entries[entry.entry_id]
         runtime.mesh = module.MeshCache(hass)
 
 
@@ -754,6 +807,7 @@ async def exercise(hass):
                     "PASS: mixed companion coverage and recovery preserved loaded caches"
                 )
                 await check_mixed_matter(hass, client, admin, ids, runtime, module)
+                await check_reused_slots(hass, client, admin, ids, runtime, module)
                 matter_client = fixture_entries[2].runtime_data.adapter.matter_client
                 zwave_client = fixture_entries[1].runtime_data.client
                 sockets = (matter_client.connection._ws_client, zwave_client._client)

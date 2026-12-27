@@ -85,6 +85,41 @@ alias and an explicit false client flag. The field is absent on unknown
 status, expiry and recovery. No address or server error is copied.
 No new connection is made. The history still stores only family states.
 
+### When a number is reused
+
+[Core’s domain list](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/config_entries.py#L2353-L2375)
+can include entries at different stages of setup. The reader numbers only
+loaded entries. Removing the second of three loaded entries makes the third
+one number 2. A [reload](https://www.home-assistant.io/actions/homeassistant.reload_config_entry/)
+can also replace a client under the same entry. See the runtime assignments
+in [Matter](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/matter/__init__.py#L231)
+and [Z-Wave JS](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/zwave_js/__init__.py#L284-L289).
+Of the 1,576 integration files reviewed above, 889 contain the literal
+`.runtime_data` and 1,047 contain `async_unload_entry(`. These counts
+describe code patterns. Only the two named clients were exercised here.
+
+The optional `outage_revision` on a numbered, unavailable Matter or
+Z-Wave row is 16 random hexadecimal characters. Consecutive checks reuse
+the marker only for the same number, symptom, entry object and client
+object. Up to eight pairs of [weak references](https://docs.python.org/3/library/weakref.html)
+keep this comparison local without retaining a client after unload.
+Missing clients and objects that cannot be weakly referenced get a new
+marker at the next check. Expiry, recovery, a clock discontinuity or a
+fresh cache breaks the comparison. A disconnect and reconnect between
+checks can still go unseen. No marker is derived from a device or entry ID.
+It stays out of the history, rendered HTML and search text.
+
+The [Core exercise](../../../tests/mesh_ha_smoke.py) compares full,
+summary, power and survey snapshots with two disconnected Matter servers
+and an independent disconnected Z-Wave client. Removing the earlier
+Matter entry must change the marker for its number while preserving the
+Z-Wave marker. The [browser check](../../../tests/sidebar_browser.py)
+replaces just the marker behind the selected report at 320 and 1360 CSS
+pixels. The highlight must clear and Tab must reach the current reports.
+Older snapshots without markers retain the prior number and symptom match.
+
+### Connection checks
+
 Both pinned clients check whether the socket exists and is open. We
 verified these wheel contents against the SHA-256 values from PyPI.
 

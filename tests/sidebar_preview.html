@@ -743,6 +743,10 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'mesh-outages' && scenario.revision) {
+        scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.map(row =>
+          row.family === 'matter' ? { ...row, outage_revision: scenario.revision } : row) };
+      }
       if (mode === 'selected-sensors' && scenario.revision) {
         const rows = data.receiver_paths.rows;
         scoped.receiver_paths = { version: 1, signal_revision: scenario.revision, rows: [

@@ -456,6 +456,54 @@ class ReceiverPathTests(unittest.TestCase):
         ):
             self.assertNotIn("server_connected", project(family, source))
 
+    def test_only_numbered_server_outages_can_carry_a_temporary_revision(self):
+        marker = "fedcba9876543210"
+        row = dict(
+            family="matter",
+            source="Matter server 4",
+            state="unavailable",
+            outage_revision=marker,
+            at=NOW,
+        )
+
+        def project(**changes):
+            return next(
+                r
+                for r in result(mesh=({**row, **changes},))["rows"]
+                if r["kind"] == "mesh_cache"
+            )
+
+        self.assertEqual(project()["outage_revision"], marker)
+        controller = project(
+            family="zwave", source="Controller 1", server_connected=False
+        )
+        self.assertEqual(controller["outage_revision"], marker)
+        for state in (
+            "loaded",
+            "partial",
+            "stale",
+            "reported",
+            "no_data",
+            "not_loaded",
+        ):
+            self.assertNotIn("outage_revision", project(state=state))
+        for bad in (
+            None,
+            0,
+            [],
+            True,
+            "0123456789abcdeg",
+            "x" * 16,
+            marker.upper(),
+            marker + "0",
+            marker[:-1],
+        ):
+            self.assertNotIn("outage_revision", project(outage_revision=bad))
+        for bad in ("Controller 1", "Matter server 5", None, "private"):
+            self.assertNotIn("outage_revision", project(source=bad))
+        for family in ("matter_wifi", "thread_router", "zigbee", "zwave"):
+            self.assertNotIn("outage_revision", project(family=family))
+
     def test_mesh_limit_codes_are_scoped_and_expire_with_the_check(self):
         def view(code, family="matter", state="partial"):
             row = dict(family=family, state=state, cache_limit=code, at=NOW)

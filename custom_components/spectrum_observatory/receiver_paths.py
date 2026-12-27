@@ -410,13 +410,16 @@ def _mesh_path(row):
         for key in ("network_channel", "tx_power_dbm"):
             if key in row:
                 detail[key] = row[key]
-    if (
-        state == "unavailable"
-        and family in {"matter", "zwave"}
-        and source is not None
-        and row.get("server_connected") is False
-    ):
-        detail["server_connected"] = False
+    if state == "unavailable" and family in {"matter", "zwave"} and source is not None:
+        if row.get("server_connected") is False:
+            detail["server_connected"] = False
+        revision = row.get("outage_revision")
+        if (
+            type(revision) is str
+            and len(revision) == 16
+            and all(c in "0123456789abcdef" for c in revision)
+        ):
+            detail["outage_revision"] = revision
     if state == "reported" and family in {"matter_thread", "matter_wifi"}:
         for metric, counter in _MATTER_COUNTS:
             count = row.get(counter)

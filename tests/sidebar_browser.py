@@ -1778,6 +1778,63 @@ return root.activeElement === root.querySelectorAll('#mesh-outages button')[1] &
         },
     ):
         raise AssertionError(f"Return lost the original mesh shortcut at {width}")
+    changed = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {revision: '1111111111111111'};
+const root = loadFixture('mesh-outages', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  await document.fonts.ready;
+  await frame();
+  const [sibling, original] = get('mesh-outages').children;
+  original.focus();
+  original.click();
+  await frame();
+  const table = get('paths-table'), notice = get('mesh-change');
+  const selected = () => table.querySelector('[data-mesh-outage][aria-current]');
+  get('refresh').click();
+  await frame();
+  if (!notice.hidden || root.activeElement !== table || !selected() || !original.isConnected)
+    return 'Ordinary refresh lost the warning';
+  scenario.revision = '2222222222222222';
+  get('refresh').click();
+  await frame();
+  await frame();
+  const box = notice.getBoundingClientRect();
+  if (selected() || original.isConnected || !sibling.isConnected ||
+      root.activeElement !== notice || notice.hidden || !notice.innerText.includes('Matter server 2') ||
+      box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
+      box.bottom > Math.min(innerHeight, table.getBoundingClientRect().top) - 5 ||
+      box.left < 5 || box.right > innerWidth - 5 || notice.scrollWidth > notice.clientWidth + 1 ||
+      root.innerHTML.includes(scenario.revision))
+    return {box, focus:root.activeElement?.id, hidden:notice.hidden, selected:!!selected()};
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if changed != "ok":
+        raise AssertionError(f"Reused mesh warning at {width}px. {changed}")
+    if capture:
+        capture("mesh-warning-change")
+    press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('paths-table') &&
+  !root.querySelector('#coverage-rows [aria-current]');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Tab from changed warning missed the reports at {width}")
+    print(f"PASS: mesh warning replacement and keyboard review at {width} CSS pixels")
 
 
 def check_source_counts(post, width, capture=None):

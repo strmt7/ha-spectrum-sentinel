@@ -541,7 +541,8 @@
     const name = alias && row.family === 'zwave' ? 'Z-Wave JS · ' + alias : alias || meshIntegration.get(row.family);
     // Both the source and the symptom must still match after the next refresh.
     const key = row.family + ':' + alias + (closed ? ':connection' : ':cache');
-    return { key, name, alias, reason: closed ? 'No server connection' : 'Cache unavailable' };
+    const revision = alias && row.outage_revision !== undefined ? observationRevision(row.outage_revision) ?? null : undefined;
+    return { key, name, alias, revision, reason: closed ? 'No server connection' : 'Cache unavailable' };
   }
   function meshLimit(row) {
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
@@ -2130,7 +2131,8 @@
       #path-tips div { display: flex; flex-wrap: wrap; gap: 8px; }
       #path-tips button { flex: 1 1 9rem; min-width: 0; min-height: 44px; color: var(--wave); font-size: inherit; }
       #paths-note { margin-top: 6px; }
-      #signal-change {
+      #signal-change, #mesh-change {
+        display: block;
         margin-block: 10px; padding: 8px 12px; background: var(--wash);
         border-inline-start: 3px solid var(--wave); border-radius: 4px; text-wrap: pretty;
         scroll-margin-block-start: 4rem;
@@ -3170,6 +3172,7 @@
             </div>
           </div>
           <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check the list before comparing readings.</p>
+          <span class="subtle" id="mesh-change" role="status" tabindex="-1" hidden></span>
           <p class="muted subtle" id="paths-note" hidden></p>
           <div id="sensor-actions" hidden>
             <a class="wifi-settings sensor-action" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
@@ -7425,6 +7428,7 @@
     #channelIndex = [];
     #measurementIds = new WeakMap();
     #signalOrigin;
+    #outageRevisions = new WeakMap();
     #channelLists = new WeakMap();
     #channelSource;
     #channelSignature;
@@ -8884,6 +8888,7 @@
 
     #clearReportSelection() {
       this.$('coverage-rows').querySelector('[data-mesh-outage][aria-current]')?.removeAttribute('aria-current');
+      this.#clearMeshChange();
       this.#clearSignalRow();
     }
 
@@ -8992,11 +8997,56 @@
       }
     }
 
+    #clearMeshChange() {
+      const notice = this.$('mesh-change');
+      if (notice.hidden) return;
+      if (this.shadowRoot.activeElement === notice) {
+        this.$(this.$('page-sources').hidden ? 'go-sources' : 'coverage-title').focus({ preventScroll: true });
+      }
+      notice.hidden = true;
+      notice.textContent = '';
+      delete notice.dataset.issue;
+    }
+
+    #retireMeshWarning(button, issue) {
+      const table = this.$('paths-table');
+      const row = outageReport(table, issue.key);
+      const active = this.shadowRoot.activeElement;
+      const fromOverview = active === button || active?.closest('#setup-preview li')?.dataset.issue === issue.key;
+      const selected = row?.hasAttribute('aria-current');
+      const moveFocus = fromOverview || row?.contains(active) || (selected && active === table);
+      const visible = moveFocus && reportInView(active, table);
+      row?.removeAttribute('aria-current');
+      button.remove();
+      const notice = this.$('mesh-change');
+      if (!moveFocus && (!selected || active === notice)) return;
+      (fromOverview ? this.$('overview-mesh') : table).before(notice);
+      notice.dataset.issue = issue.key;
+      const device = issue.alias.startsWith('Controller') ? 'controller' : 'server';
+      notice.textContent = 'Check ' + issue.alias + ' again. This could be a new warning or a different ' + device + '.';
+      notice.hidden = false;
+      if (moveFocus) {
+        notice.focus({ preventScroll: true });
+        if (visible) notice.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
+    }
+
     #meshOutages(outages) {
       const list = this.$('mesh-outages');
+      const notice = this.$('mesh-change');
+      if (!notice.hidden && !outages.has(notice.dataset.issue)) this.#clearMeshChange();
       if (!list.childElementCount && !outages.size) return;
-      sourceButtons(list, outages.values(), this.$('go-sources'), (button, { name, reason }) => {
+      for (const button of Array.from(list.children)) {
+        const issue = outages.get(button.value);
+        // Two legacy snapshots can both omit the marker. Never match a
+        // malformed value or carry focus across an upgrade or downgrade.
+        if (issue && (issue.revision === null || issue.revision !== this.#outageRevisions.get(button))) {
+          this.#retireMeshWarning(button, issue);
+        }
+      }
+      sourceButtons(list, outages.values(), this.$('go-sources'), (button, { name, reason, revision }) => {
         if (button.firstChild) return;
+        this.#outageRevisions.set(button, revision);
         button.className = 'source-count';
         button.setAttribute('aria-controls', 'paths-table');
         button.setAttribute('aria-label', name + '. ' + reason + '. View report');
@@ -9029,6 +9079,8 @@
       list.replaceChildren(...rows.slice(0, 4).map(row => {
         const item = element('li', '');
         item.append(element('strong', meshNames.get(row.family)));
+        const outage = meshOutage(row);
+        if (outage) item.dataset.issue = outage.key;
         const controller = controllerSettings(this.#fmt, row);
         if (serverClosed(row) || controller.length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
@@ -9132,6 +9184,9 @@
       this.#wifiPreview(primary, model.inventory.all);
       this.#noisePreview(model.observers);
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
+      // Check focused warnings before the setup preview replaces its links.
+      const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
+      this.#meshOutages(status.outages);
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource || model.observers.radioSource;
       const missingSelection = model.selectedGaps.some(row => row.state === 'waiting' && row.waiting_reason === 'missing');
@@ -9258,7 +9313,6 @@
         connections.append(element('dt', 'Connection support'), element('dd', scanners.connections.value));
         if (scanners.connections.note) connections.append(element('dd', scanners.connections.note));
       }
-      const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
       const tracked = sensors.length + model.signalGaps;
       const selected = model.selectedGaps.length > 0 || sensors.some(selectedSensor);
       const disabled = online && !tracked && paths?.some(disabledSignal);
@@ -9298,7 +9352,6 @@
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : status.message;
       this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View all mesh reports', status.message);
-      this.#meshOutages(status.outages);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = showGaps

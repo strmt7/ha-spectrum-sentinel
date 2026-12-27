@@ -3,6 +3,7 @@
 import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock, patch
+from weakref import ref
 
 from matter_replay import replay
 
@@ -770,6 +771,115 @@ class MeshObservationTests(unittest.TestCase):
                     self.assertNotIn("server_connected", row)
         self.assertNotIn("server_connected", repr(cache.history(120)))
         self.assertNotIn("server_connected", repr(cache.rows(195)))
+
+    def test_numbered_outages_do_not_follow_reused_slots_or_missed_checks(self):
+        class Client:
+            connected = False
+
+        class Entry:
+            state = "loaded"
+
+            def __init__(self):
+                client = Client()
+                client.connection = Obj(connected=False)
+                self.runtime_data = Obj(
+                    client=client, adapter=Obj(matter_client=client)
+                )
+
+        servers = [Entry(), Entry(), Entry()]
+        controllers = [Entry(), Entry()]
+        entries = {"matter": servers, "zwave_js": controllers}
+        lookup = Mock(side_effect=lambda domain, **kw: entries.get(domain, []))
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+
+        def read(t):
+            cache.refresh(at=1000 + t, steady=t)
+            rows, history = cache.snapshot(t)
+            self.assertNotIn("outage_revision", repr(history))
+            revisions = {}
+            for row in rows:
+                if row["state"] == "unavailable":
+                    revisions[row["source"]] = row["outage_revision"]
+                    self.assertRegex(row["outage_revision"], r"^[0-9a-f]{16}$")
+                else:
+                    self.assertNotIn("outage_revision", row)
+            self.assertEqual(len(set(revisions.values())), len(revisions))
+            return revisions
+
+        with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
+            first = read(0)
+            self.assertEqual(len(first), 5)
+            self.assertEqual(read(29), first)
+            self.assertEqual(lookup.call_count, 4)
+            self.assertEqual(read(30), first)
+            servers[1].state = "setup_retry"
+            old_controller = ref(controllers[1])
+            controllers[1] = Entry()
+            self.assertIsNone(old_controller())
+            changed = read(60)
+            for name in ("Matter server 1", "Controller 1"):
+                self.assertEqual(changed[name], first[name])
+            self.assertNotIn("Matter server 3", changed)
+            self.assertNotIn(changed["Matter server 2"], first.values())
+            self.assertNotIn(changed["Controller 2"], first.values())
+            # A missed recovery or different symptom between two identical
+            # snapshots must not revive the original selection.
+            servers[0].runtime_data.client.connection.connected = True
+            controllers[0].runtime_data.client.connected = True
+            controllers[0].runtime_data.client.driver = Obj(controller=Obj(data={}))
+            interim = read(90)
+            self.assertNotEqual(interim["Matter server 1"], first["Matter server 1"])
+            self.assertNotIn("Controller 1", interim)
+            servers[0].runtime_data.client.connection.connected = False
+            controllers[0].runtime_data.client.connected = False
+            returned = read(120)
+            for name in ("Matter server 1", "Controller 1"):
+                self.assertNotIn(returned[name], first.values())
+            self.assertNotIn("outage_revision", repr(cache.snapshot(195)))
+            after_gap = read(195)
+            self.assertTrue(set(after_gap.values()).isdisjoint(returned.values()))
+            epoch.return_value = 2
+            self.assertNotIn("outage_revision", repr(cache.snapshot(196)))
+            resumed = read(225)
+            self.assertTrue(set(resumed.values()).isdisjoint(after_gap.values()))
+            old_client = ref(servers[0].runtime_data.client)
+            servers[0].runtime_data = Entry().runtime_data
+            self.assertIsNone(old_client())
+            replaced = read(255)
+            self.assertNotEqual(replaced["Matter server 1"], resumed["Matter server 1"])
+            self.assertEqual(replaced["Controller 1"], resumed["Controller 1"])
+            # The same client on a different entry also breaks continuity.
+            new = Entry()
+            new.runtime_data = controllers[0].runtime_data
+            controllers[0] = new
+            moved = read(285)
+            self.assertNotEqual(moved["Controller 1"], replaced["Controller 1"])
+            # A wall-clock jump separates the same observations just as it
+            # separates the history chart.
+            cache.refresh(at=1400, steady=315)
+            self.assertTrue(set(read(315).values()).isdisjoint(moved.values()))
+
+    def test_warning_without_a_referenceable_client_is_never_reused(self):
+        class Entry:
+            state = "loaded"
+            runtime_data = Obj(client=Obj(connected=False))
+
+        entry = Entry()
+
+        def lookup(domain, **kwargs):
+            return [entry] if domain == "zwave_js" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+        seen = set()
+        for t in (0, 30, 60, 90):
+            if t == 60:
+                del entry.runtime_data.client
+            cache.refresh(at=600 + t, steady=t)
+            [row] = [r for r in cache.rows(t) if r.get("source") == "Controller 1"]
+            self.assertEqual(row["state"], "unavailable")
+            self.assertEqual("server_connected" in row, t < 60)
+            seen.add(row["outage_revision"])
+        self.assertEqual(len(seen), 4)
 
     def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
         client = Obj(

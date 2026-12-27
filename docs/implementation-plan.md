@@ -1561,6 +1561,15 @@ hosted keyboard check follows the middle of three warnings and returns to
 it on desktop and phone. In UX-1, ask which server lost its connection
 and whether this explains the other missing readings.
 
+**When a server number is reused.** A [warning marker](evidence/mesh-setup/README.md#when-a-number-is-reused)
+prevents a replacement Matter server or Z-Wave controller from inheriting
+a selection. Preserve unrelated controls and the current search. On a
+replacement, [move focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+from a retired control to a short explanation. Check
+`mesh-warning-change-phone.png` in the matching browser run. In UX-1,
+ask whether the person would assume two warnings with the same number
+refer to the same hardware.
+
 **Returning from a report.** [Report navigation](../DESIGN.md#report-navigation)
 restores focus to a section shortcut, the originating Overview control or
 the link to a related Bluetooth or Wi-Fi report. Moving within Radio

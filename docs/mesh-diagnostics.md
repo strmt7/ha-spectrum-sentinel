@@ -110,6 +110,13 @@ Select **← Overview** to return to the same warning. If it has cleared,
 focus returns to the main Overview shortcut. Numbers refer to the current
 list of loaded entries and can change after a reload.
 
+If you see **Check Matter server 2 again**, the panel has cleared the
+highlight. The previous warning may have ended between updates, or
+another server may now use that number. Go back to **Overview** and
+select the warning again to review the current report. The same applies
+to numbered Z-Wave controllers. A search for a number still matches
+that number.
+
 If setup fails or the server disconnects, select **View ZHA**, **View
 Z-Wave JS**, **View Matter**, or **View OpenThread Border Router** next
 to the report. You can also find the integration under **Settings →

@@ -13015,6 +13015,118 @@ test('mesh outage shortcuts follow the selected symptom and server through filte
   assert.equal(requests.length, 4);
 });
 
+test('a later warning in the same slot cannot inherit the selected report or its return target', async t => {
+  const timers = controlTimers(t);
+  const issue = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'unavailable', server_connected: false };
+  const controller = { ...issue, family: 'zwave', source: 'Controller 3', outage_revision: '0123456789abcdef' };
+  const matter = { ...issue, family: 'matter', source: 'Matter server 2', outage_revision: 'aaaaaaaaaaaaaaaa' };
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView({ ...controller }, { ...matter }) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('mesh-outages'), table = get('paths-table'), notice = get('mesh-change');
+  const [first, second] = list.children;
+  const selected = () => table.querySelector('[data-mesh-outage][aria-current]');
+  second.click();
+  const field = get('path-filter');
+  field.value = 'Matter server 2';
+  field.dispatchEvent(new dom.window.Event('input'));
+  get('tab-overview').click();
+  second.click();
+  assert.ok(selected());
+  controller.outage_revision = 'bbbbbbbbbbbbbbbb';
+  await timers.advance(1);
+  assert.equal(first.isConnected, false);
+  assert.equal(list.lastElementChild, second);
+  assert.equal(root.activeElement, table);
+  assert.match(selected().textContent, /Matter server 2/);
+  assert.ok(notice.hidden);
+  const sibling = list.firstElementChild;
+  selected().querySelector('.mesh-action').focus();
+  matter.outage_revision = 'cccccccccccccccc';
+  await timers.advance(1);
+  assert.equal(selected(), null);
+  assert.equal(root.activeElement, notice);
+  assert.equal(notice.hidden, false);
+  assert.match(notice.textContent, /Matter server 2/);
+  assert.equal(field.value, 'Matter server 2');
+  assert.equal(list.firstElementChild, sibling);
+  assert.equal(second.isConnected, false);
+  assert.doesNotMatch(root.innerHTML, /aaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbb|cccccccccccccccc/);
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  get('coverage-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(notice.hidden);
+  sibling.focus();
+  controller.outage_revision = 'dddddddddddddddd';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.match(notice.textContent, /Controller 3/);
+  assert.ok(get('page-overview').contains(notice));
+  assert.ok(!sibling.isConnected);
+  list.firstElementChild.click();
+  assert.ok(notice.hidden);
+  assert.match(selected().textContent, /Controller 3/);
+  assert.equal(requests.length, 5);
+});
+
+test('a malformed or missing mesh marker cannot carry focus into another numbered warning', async t => {
+  const timers = controlTimers(t);
+  const issue = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', state: 'unavailable',
+    source: 'Controller 4', outage_revision: '1111111111111111' };
+  const { setViewer, root } = mount(t, () => ({ ...empty, receiver_paths: pathView({ ...issue }) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const notice = get('mesh-change'), list = get('mesh-outages');
+  for (const marker of [undefined, 'private-entry', 'private-entry', null, 2, '2222222222222222']) {
+    const old = list.firstElementChild;
+    old.focus();
+    issue.outage_revision = marker;
+    await timers.advance(1);
+    assert.ok(!old.isConnected);
+    assert.equal(root.activeElement, notice);
+    assert.ok(!notice.hidden);
+    assert.doesNotMatch(root.innerHTML, /private-entry/);
+  }
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(list.childElementCount, 0);
+  assert.ok(notice.hidden);
+  assert.equal(notice.textContent, '');
+  assert.equal(root.activeElement, get('signal-status'));
+  assert.equal(root.activeElement.textContent, 'Administrator access required');
+});
+
+test('a replaced setup warning retires its focused link and leaves unrelated controls alone', async t => {
+  const timers = controlTimers(t);
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable',
+    server_connected: false, source: 'Matter server 1', outage_revision: '1111111111111111' };
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView({ ...row }) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const notice = get('mesh-change');
+  const link = () => get('setup-preview').querySelector('.mesh-action');
+  link().focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, link());
+  row.outage_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(notice.hidden, false);
+  assert.ok(get('page-overview').contains(notice));
+  row.state = 'stale';
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(notice.hidden);
+  row.state = 'unavailable';
+  await timers.advance(1);
+  get('refresh').focus();
+  row.outage_revision = '3333333333333333';
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('refresh'));
+  assert.ok(notice.hidden);
+});
+
 test('mesh outage labels accept only known anonymous slots, with one setup error per integration', async t => {
   const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable', server_connected: false };
   const error = { ...row, state: 'reported', coverage: 'partial', eligible: 2, loaded: 1, entry_states: [['setup_error', 1]] };

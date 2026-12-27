@@ -8,6 +8,9 @@ from collections import Counter, deque
 from collections.abc import Mapping
 from inspect import getattr_static
 from itertools import islice
+from secrets import token_hex
+from typing import NamedTuple
+from weakref import ReferenceType, ref
 
 from . import observation_clock
 
@@ -416,49 +419,45 @@ def matter_rows(nodes):
     return tuple(rows) or (_row("matter", "no_data"),)
 
 
-def _read_zha(hass, entries):
+def _read_zha(check, entries):
     if len(entries) != 1:
         return (_row("zigbee", "partial", cache_limit="gateways"),)
     # A loaded ZHA integration already owns the gateway and these modules.
     from homeassistant.components.zha.const import DATA_ZHA
     from homeassistant.components.zha.helpers import get_zha_gateway
 
-    if DATA_ZHA not in hass.data:
+    if DATA_ZHA not in check.hass.data:
         return (_row("zigbee", "unavailable"),)
-    return (zha_row(get_zha_gateway(hass)),)
+    return (zha_row(get_zha_gateway(check.hass)),)
 
 
-def _read_zwave(_hass, entries):
+def _read_zwave(check, entries):
     for slot, entry in enumerate(entries, 1):
+        source = f"Controller {slot}"
+        client = None
         try:
             client = entry.runtime_data.client
             connected = client.connected
             if connected is False:
-                yield _row(
-                    "zwave",
-                    "unavailable",
-                    source=f"Controller {slot}",
-                    server_connected=False,
-                )
+                yield check.warning("zwave", source, entry, client, closed=True)
                 continue
             if connected is True and client.driver is not None:
                 yield zwave_row(client.driver.controller, slot)
                 continue
         except _ACCESS_ERRORS:
             pass  # A companion can be disconnected or replaced between checks.
-        yield _row("zwave", "unavailable", source=f"Controller {slot}")
+        yield check.warning("zwave", source, entry, client)
 
 
-def _read_matter(_hass, entries):
+def _read_matter(check, entries):
     for slot, entry in enumerate(entries, 1):
         source = f"Matter server {slot}"
+        client = None
         try:
             client = entry.runtime_data.adapter.matter_client
             connected = client.connection.connected
             if connected is False:
-                yield _row(
-                    "matter", "unavailable", source=source, server_connected=False
-                )
+                yield check.warning("matter", source, entry, client, closed=True)
                 continue
             if connected is True:
                 # matter-python-client 1.6.1 get_nodes() copies the entire map.
@@ -475,10 +474,10 @@ def _read_matter(_hass, entries):
                     continue
         except _ACCESS_ERRORS:
             pass
-        yield _row("matter", "unavailable", source=source)
+        yield check.warning("matter", source, entry, client)
 
 
-def _read_otbr(_hass, entries):
+def _read_otbr(_check, entries):
     # Config entry state is management visibility, not a router/radio probe.
     return (_row("thread_router", "loaded", routers=len(entries)),)
 
@@ -501,20 +500,49 @@ def _availability(rows):
     return next(iter(states), "unavailable")
 
 
-class MeshCache:
-    """Keep the latest diagnostics and a short history of provider states only."""
+class _Warning(NamedTuple):
+    entry: ReferenceType
+    client: ReferenceType
+    revision: str
 
-    def __init__(self, hass):
-        self._hass = hass
-        self._checked = None
-        self._epoch = None
-        self._rows = ()
-        self._history = deque(maxlen=HISTORY_LIMIT)
-        self._packed = None
 
-    def _read(self, domain, family, provider):
+class _MeshCheck:
+    """Stage one pass. Publish warning continuity only after all readers finish."""
+
+    def __init__(self, hass, previous):
+        self.hass = hass
+        self._previous = previous
+        self.outages: dict[tuple[str, bool], _Warning] = {}
+
+    def warning(self, family, source, entry, client, *, closed=False):
+        # A slot can acquire a different owner. Reloading an existing entry
+        # can also replace its client without changing the displayed number.
+        key = (source, closed)
+        prior = self._previous.get(key)
+        if (
+            prior
+            and client is not None
+            and prior.entry() is entry
+            and prior.client() is client
+        ):
+            self.outages[key] = prior
+            revision = prior.revision
+        else:
+            revision = token_hex(8)
+            try:
+                # Never keep a client alive or use its ID as the marker.
+                self.outages[key] = _Warning(ref(entry), ref(client), revision)
+            except TypeError:
+                # Missing or non-referenceable owner. Start fresh next time.
+                pass
+        row = _row(family, "unavailable", source=source, outage_revision=revision)
+        if closed:
+            row["server_connected"] = False
+        return row
+
+    def read(self, domain, family, provider):
         try:
-            entries = self._hass.config_entries.async_entries(
+            entries = self.hass.config_entries.async_entries(
                 domain, include_ignore=False
             )
             if not entries:
@@ -541,7 +569,7 @@ class MeshCache:
             pending = tuple((key, counts[key]) for key in ENTRY_STATES if key in counts)
             if not loaded:
                 return (_row(family, "not_loaded", entry_states=pending),)
-            rows = tuple(provider(self._hass, loaded))
+            rows = tuple(provider(self, loaded))
             if len(loaded) == len(entries):
                 return rows
             # Counts describe the provider, even if Matter emits several transports.
@@ -558,6 +586,19 @@ class MeshCache:
         except _ACCESS_ERRORS:
             return (_row(family, "unavailable"),)
 
+
+class MeshCache:
+    """Keep the latest diagnostics and a short history of provider states only."""
+
+    def __init__(self, hass):
+        self._hass = hass
+        self._checked = None
+        self._epoch = None
+        self._rows = ()
+        self._history = deque(maxlen=HISTORY_LIMIT)
+        self._packed = None
+        self._outages = {}
+
     def refresh(self, *, at, steady):
         if self._checked is not None and 0 <= steady - self._checked < CHECK_INTERVAL:
             return
@@ -565,10 +606,16 @@ class MeshCache:
         if self._epoch != epoch:
             self._history.clear()
             self._packed = None
+        if self._history:
+            last, previous = self._history[-1]
+            elapsed = steady - last
+            if not 0 < elapsed < CHECK_TTL or abs(at - previous["at"] - elapsed) > 2:
+                self._history.clear()
+        readers = _MeshCheck(self._hass, self._outages if self._history else {})
         rows = []
         check = {"at": at}
         for domain, family, provider in _PROVIDERS:
-            readings = self._read(domain, family, provider)
+            readings = readers.read(domain, family, provider)
             if observation_clock.suspend_epoch() != epoch:
                 # Discard the entire pass, including providers read before
                 # the interruption. The attempt still consumes its interval.
@@ -576,15 +623,12 @@ class MeshCache:
                 self._epoch = None
                 self._rows = ()
                 self._history.clear()
+                self._outages.clear()
                 self._packed = None
                 return
             rows.extend({**row, "at": at} for row in readings)
             check[family] = _availability(readings)
-        if self._history:
-            last, previous = self._history[-1]
-            elapsed = steady - last
-            if not 0 < elapsed < CHECK_TTL or abs(at - previous["at"] - elapsed) > 2:
-                self._history.clear()
+        self._outages = readers.outages
         while self._history and steady - self._history[0][0] >= HISTORY_SECONDS:
             self._history.popleft()
         if self._history or any(
