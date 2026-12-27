@@ -54,7 +54,10 @@ The panel keeps your search if it matches a missing reading.
 
 **Last valid report** shows when Home Assistant received the last usable reading.
 The gap may have started later. The bar returns with a new valid
-report. A comparison needs two recent reports after the gap.
+report. **Reporting again** means the observer saw an interruption,
+even if the sensor recovered before you saw the gap. A comparison
+needs two recent reports after the interruption. The first can repeat
+the value you saw before the gap.
 
 The count covers up to eight tracked sensors. A sensor only joins
 after a valid report. A new sensor can take the place of one without
@@ -115,6 +118,11 @@ The observer checks both report ages on each tick and snapshot.
 A forward clock correction can shorten either deadline. Setting the
 clock back cannot restore the lost time or revive an expired report.
 
+For example, suppose a sensor reports −64 dBm, becomes unavailable
+and returns at −58 dBm before the next check. You’ll see −58 dBm and
+**Reporting again**. If the next check finds a newer report at −60 dBm,
+the comparison reads **2 dB lower**. It starts with the −58 dBm report.
+
 If Home Assistant removes the sensor state, the observer retires its
 number immediately. This works even when the registry entry stays in
 place and the state returns before the next tick. A new write gets a
@@ -147,11 +155,26 @@ slots can be reclaimed for a new sensor. A rejected newcomer leaves those
 rows in place. The list shows a sample of the sensors Home Assistant knows
 about.
 
+A [filtered listener](https://developers.home-assistant.io/docs/integration_listen_events/)
+receives state changes only for the tracked IDs. A change to an unknown,
+unavailable, invalid, restored or incompatible value interrupts the pair.
+Valid readings still enter through the existing observer checks. The listener
+uses the event’s [update time](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/core.py#L1880-L1892)
+because a repeated write can change the report time on the same state
+object. If a delayed event falls between two checked reports, only the
+comparison is removed. The observer stores no event backlog and skips
+registry lookups on changes. A device outage that Home Assistant never
+reports can go unnoticed.
+
 The admin-only snapshot exposes an alias, report time, state and current
 dBm. A current row can also include `previous_report` with only `at` and
 `signal_dbm`. The comparison stays in memory. A panel cannot reconstruct a
 pair by matching aliases across snapshots. Home Assistant can reuse the
 numbers after a reload.
+
+A current row can carry `resumed_after_gap: true` in place of
+`previous_report`. This applies only to the first checked reading after
+the interruption under the same alias. A replacement gets a new alias.
 
 For an unavailable row, the optional `reading_issue` field distinguishes
 [Home Assistant’s two missing states](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/)

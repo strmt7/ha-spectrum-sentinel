@@ -1364,6 +1364,46 @@ test('sensor gaps remain reachable when all reports lapse and clear on loss of a
   assert.equal(root.querySelector('[data-signal-gap]'), null);
 });
 
+test('a returning sensor never compares across a gap in either view or a timestamp disclosure', async t => {
+  const timers = controlTimers(t);
+  const pair = signalPair(1, -58, -82);
+  let paths = pathView(pair);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const preview = get('sensor-readings'), table = get('coverage-rows');
+  const button = preview.querySelector('button');
+  assert.ok(preview.querySelector('.sensor-prior'));
+  button.click();
+  assert.equal(table.querySelectorAll('time').length, 2);
+  // The change can be shorter than a UI poll. Reject a contradictory prior too.
+  paths = pathView({ ...pair, resumed_after_gap: true });
+  await timers.advance(1);
+  for (const view of [preview, table]) {
+    assert.match(view.textContent, /Reporting again/);
+    assert.doesNotMatch(view.textContent, /-82|24 dB|Previous/);
+  }
+  assert.equal(table.querySelectorAll('time').length, 1);
+  assert.equal(preview.querySelector('.sensor-prior'), null);
+  assert.match(button.getAttribute('aria-label'), /Reporting again$/);
+  assert.match(preview.querySelector('meter').getAttribute('aria-valuetext'), /Reporting again$/);
+  assert.equal(get('sensor-key').textContent, '');
+  assert.equal(get('overview-sensors').textContent, '1 recent report');
+  assert.equal(get('sensor-gap-link').hidden, true);
+  paths = pathView(signalPair(1, -55, -58), { ...sensorGap(2, 'unknown'), resumed_after_gap: true });
+  await timers.advance(1);
+  assert.ok(preview.querySelector('.sensor-prior'));
+  assert.equal(table.querySelectorAll('time').length, 2);
+  for (const view of [preview, table]) {
+    assert.match(view.textContent, /3 dB higher/);
+    assert.doesNotMatch(view.textContent, /Reporting again|-82/);
+  }
+  paths = pathView({ ...pair, resumed_after_gap: 'private-value' });
+  await timers.advance(1);
+  assert.match(table.textContent, /24 dB higher/);
+  assert.doesNotMatch(table.textContent, /Reporting again|private-value/);
+});
+
 test('sensor comparisons distinguish higher, lower and equal reports and share a scale', async t => {
   const timers = controlTimers(t);
   const rows = [signalPair(1, -62, -68.25), signalPair(2, -84, -80), signalPair(3, 0, 0),

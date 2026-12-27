@@ -554,7 +554,9 @@ def describe_paths(
         )
         if row["state"] == "reported":
             path["signal_dbm"] = row["signal_dbm"]
-            if previous := row.get("previous_report"):
+            if row.get("resumed_after_gap") is True:
+                path["resumed_after_gap"] = True
+            elif previous := row.get("previous_report"):
                 path["previous_report"] = {
                     "at": previous["at"],
                     "signal_dbm": previous["signal_dbm"],

@@ -70,6 +70,22 @@ class _Report:
     signal_dbm: float | None
     previous: _Previous | None = None
     reading_issue: str | None = None
+    resumed_after_gap: bool = False
+
+    def interrupt(self, at, issue):
+        """Break a comparison even when an event arrives after the next tick."""
+        if at is not None and at < self.seen_at:
+            if self.previous is not None and self.previous.at < at:
+                self.previous = None
+                self.resumed_after_gap = True
+            return
+        self.signal_dbm = None
+        self.previous = None
+        self.resumed_after_gap = False
+        self.reading_issue = issue if at is not None else None
+        # Reject replays without assigning the outage time to a good value.
+        if at is not None:
+            self.seen_at = at
 
     def observe_clock(self, now, steady):
         """Apply forward jumps even between writes. Never extend either deadline."""
@@ -148,6 +164,19 @@ class SignalReports:
             report.deadline = float("-inf")
             report.previous = None
 
+    def observe_change(self, key, *, attributes, value, changed_at, now):
+        """A change can interrupt a tracked signal, never admit or renew one."""
+        report = self._reports.get(key)
+        if report is None:
+            return
+        eligible = _eligible(attributes)
+        if eligible and _signal_dbm(value) is not None:
+            return
+        at = changed_at if _valid_report_time(changed_at, now) else None
+        if at is not None and at <= self._resume_through:
+            return
+        report.interrupt(at, _reading_issue(value) if eligible else None)
+
     def consider(self, key, *, owner, attributes, value, report_at, now, steady):
         if not _eligible(attributes):
             self.forget(key)
@@ -169,14 +198,7 @@ class SignalReports:
             return
         if dbm is None:
             if old is not None:
-                if valid_time and report_at < old.seen_at:
-                    return
-                old.signal_dbm = None
-                old.previous = None
-                old.reading_issue = _reading_issue(value) if valid_time else None
-                # Block replays without dating the last good value to an outage.
-                if valid_time:
-                    old.seen_at = max(old.seen_at, report_at)
+                old.interrupt(report_at if valid_time else None, _reading_issue(value))
             elif valid_time and key in self._retired:
                 # A replacement owner's outage also supersedes earlier writes.
                 self._retired[key] = max(self._retired[key], report_at)
@@ -218,6 +240,7 @@ class SignalReports:
             reported_at=report_at,
             deadline=steady + remaining,
             signal_dbm=dbm,
+            resumed_after_gap=old is not None and old.signal_dbm is None,
             previous=old.previous_for(steady)
             if old is not None and remaining > 0
             else None,
@@ -236,6 +259,8 @@ class SignalReports:
             }
             if state == "reported":
                 row["signal_dbm"] = report.signal_dbm
+                if report.resumed_after_gap:
+                    row["resumed_after_gap"] = True
             elif state == "unavailable" and report.reading_issue:
                 row["reading_issue"] = report.reading_issue
             previous = report.previous

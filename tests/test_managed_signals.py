@@ -51,6 +51,104 @@ class SignalReportTests(unittest.TestCase):
         self.assertEqual(self.book.summary(STEADY + 110)[0]["signal_dbm"], -57)
         self.assertEqual(self.book.summary(STEADY + 120)[0]["state"], "stale")
 
+    def change(self, value, *, key=KEY, at=NOW - 3, attributes=ATTRS):
+        self.book.observe_change(
+            key, value=value, attributes=attributes, changed_at=at, now=NOW
+        )
+
+    def test_change_events_cannot_admit_renew_or_replace_a_current_reading(self):
+        self.change("-51")
+        self.assertEqual(self.book.ids(), ())
+        self.write(report_at=NOW - 20)
+        self.write(report_at=NOW - 10, value="-57")
+        before = self.book.summary(STEADY)
+        for value in ("0", "-40", "-57"):
+            self.change(value)
+        self.change("unknown", key="untracked")
+        self.change("unavailable", at=NOW - 21)
+        self.assertEqual(self.book.summary(STEADY), before)
+        self.assertEqual(self.book.summary(STEADY + 110)[0]["state"], "stale")
+
+    def test_brief_gaps_hide_both_values_until_the_next_checked_write(self):
+        for value, attrs, issue in (
+            ("unknown", ATTRS, "unknown"),
+            ("unavailable", ATTRS, "unavailable"),
+            ("private-value", ATTRS, "invalid"),
+            ("NaN", ATTRS, "invalid"),
+            ("-44", {**ATTRS, "restored": True}, None),
+            ("-44", {**ATTRS, "unit_of_measurement": "dB"}, None),
+        ):
+            with self.subTest(value=value, issue=issue):
+                self.book = SignalReports()
+                self.write(report_at=NOW - 8)
+                self.write(report_at=NOW - 4)
+                self.change(value, attributes=attrs)
+                self.change("-42", at=NOW - 2)
+                self.write(report_at=NOW - 3)
+                gap = {
+                    "source": "HA signal 1",
+                    "state": "unavailable",
+                    "reported_at": NOW - 4,
+                }
+                if issue:
+                    gap["reading_issue"] = issue
+                self.assertEqual(self.book.summary(STEADY), [gap])
+                self.write(report_at=NOW - 2, value="-42")
+                [first] = self.book.summary(STEADY)
+                self.assertEqual(
+                    first,
+                    {
+                        "source": "HA signal 1",
+                        "state": "reported",
+                        "reported_at": NOW - 2,
+                        "signal_dbm": -42,
+                        "resumed_after_gap": True,
+                    },
+                )
+                self.write(value="-42")
+                [second] = self.book.summary(STEADY)
+                self.assertNotIn("resumed_after_gap", second)
+                self.assertEqual(
+                    second["previous_report"], {"at": NOW - 2, "signal_dbm": -42}
+                )
+
+    def test_late_change_inside_a_pair_only_breaks_the_comparison(self):
+        self.write(report_at=NOW - 6, value="-70")
+        self.write(report_at=NOW - 1, value="-55")
+        self.change("unavailable")
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(
+            row,
+            {
+                "source": "HA signal 1",
+                "state": "reported",
+                "reported_at": NOW - 1,
+                "signal_dbm": -55,
+                "resumed_after_gap": True,
+            },
+        )
+        self.change("unknown", at=NOW - 5)
+        self.assertEqual(self.book.summary(STEADY), [row])
+        self.assertEqual(
+            self.book.summary(STEADY + 119),
+            [{"source": "HA signal 1", "state": "stale", "reported_at": NOW - 1}],
+        )
+
+    def test_delayed_change_cannot_cross_resume_or_retirement(self):
+        self.write(report_at=NOW - 6)
+        self.book.invalidate_through(NOW - 3)
+        self.change("unknown")
+        self.assertEqual(self.book.summary(STEADY)[0]["state"], "stale")
+        self.write(report_at=NOW - 1)
+        self.book.forget(KEY)
+        self.change("unavailable", at=NOW)
+        self.assertEqual(self.book.ids(), ())
+        self.write(owner="replacement")
+        self.change("unknown", at=NOW - 1)
+        [row] = self.book.summary(STEADY)
+        self.assertEqual(row["source"], "HA signal 2")
+        self.assertNotIn("resumed_after_gap", row)
+
     def test_previous_never_crosses_a_break_in_the_source(self):
         for gap in ("outage", "owner", "resume", "removal", "expired", "clock"):
             with self.subTest(gap=gap):
@@ -352,6 +450,7 @@ class SignalReportTests(unittest.TestCase):
                     "state": "reported",
                     "reported_at": NOW,
                     "signal_dbm": 0,
+                    "resumed_after_gap": True,
                 }
             ],
         )

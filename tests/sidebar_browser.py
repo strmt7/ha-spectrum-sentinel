@@ -2134,7 +2134,7 @@ def check_sensor_report(post, width, capture=None):
     )
 
 
-def check_sensor_gaps(post, width, capture=None):
+def check_sensor_gaps(post, width, capture=None, capture_overview=None):
     """Keep the matching gap visible when a keyboard user follows the shortcut."""
     ready = post(
         "/execute/async",
@@ -2144,6 +2144,32 @@ def check_sensor_gaps(post, width, capture=None):
               const root = loadFixture('sensor-gaps', true).shadowRoot;
               const get = id => root.getElementById(id);
               requestAnimationFrame(() => {
+                const list = get('sensor-readings'), item = list.lastElementChild;
+                const label = item?.querySelector('.sensor-difference');
+                if (list.querySelectorAll('meter').length !== 2 ||
+                    !label?.offsetHeight || label.textContent !== 'Reporting again' ||
+                    item.querySelector('.sensor-prior') || list.scrollWidth > list.clientWidth + 1 ||
+                    get('overview-sensors').textContent !== '2 of 6 reporting' ||
+                    get('overview-wifi').textContent !== 'Local monitoring is off')
+                  return done(false);
+                get('sensor-preview').scrollIntoView({block:'start'});
+                window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+                done(true);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing returning sensor at {width}px")
+    if capture_overview:
+        capture_overview()
+    ready = post(
+        "/execute/sync",
+        {
+            "script": """
+                const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                const get = id => root.getElementById(id);
                 get('tab-sources').click();
                 const field = get('path-filter');
                 field.value = 'HA signal 3';
@@ -2151,11 +2177,7 @@ def check_sensor_gaps(post, width, capture=None):
                 get('tab-overview').click();
                 const link = get('sensor-gap-link');
                 link.focus();
-                done(root.activeElement === link && link.offsetHeight >= 44 &&
-                  get('overview-sensors').textContent === '1 of 5 reporting' &&
-                  get('overview-wifi').textContent === 'Local monitoring is off' &&
-                  get('sensor-readings').querySelectorAll('meter').length === 1);
-              });
+                return root.activeElement === link && link.offsetHeight >= 44;
             """,
             "args": [],
         },
@@ -6523,6 +6545,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         320,
         lambda: save_capture(
             output / "sensor-gaps-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        lambda: save_capture(
+            output / "sensor-return-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     try:

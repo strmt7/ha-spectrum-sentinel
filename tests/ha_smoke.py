@@ -251,6 +251,70 @@ async def check_managed_budgets(hass, observer):
         lookup.assert_not_called()
 
 
+async def check_managed_change_scope(hass, observer_type):
+    """Use a separate observer with no timer so only Core events can reach it."""
+    registry = entity_registry.async_get(hass)
+    probe = observer_type(hass)
+    fixtures = []
+    probe.async_start()
+    try:
+        for i in range(9):
+            fixtures.append(signal_fixture(hass, f"fixture_change_scope_{i}"))
+        await hass.async_block_till_done()
+        book = probe._reports
+        assert book.ids() == tuple(fixtures[:8])
+        first, *others = book.summary(time.monotonic())
+        with patch.object(book, "observe_change", wraps=book.observe_change) as changed:
+            # Neither a busy ninth sensor nor an unchanged report should
+            # invoke this observer. Valid changes must not renew its sample.
+            for i in range(64):
+                hass.states.async_set(fixtures[-1], str(-i), HA_SIGNAL_ATTRS)
+            hass.states.async_set(fixtures[0], "-64", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            changed.assert_not_called()
+            hass.states.async_set(fixtures[0], "-61", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            changed.assert_called_once()
+            assert book.summary(time.monotonic()) == [first, *others]
+            hass.states.async_set(fixtures[0], "unknown", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            gap, *rest = book.summary(time.monotonic())
+            assert rest == others and gap == {
+                "state": "unavailable",
+                "source": first["source"],
+                "reported_at": first["reported_at"],
+                "reading_issue": "unknown",
+            }
+            # Admit a replacement into the interrupted slot, then prove that
+            # only the replacement receives further changes.
+            replacement = signal_fixture(hass, "fixture_change_replacement")
+            fixtures.append(replacement)
+            await hass.async_block_till_done()
+            assert book.ids() == (*fixtures[1:8], replacement)
+            changed.reset_mock()
+            hass.states.async_set(fixtures[0], "-44", HA_SIGNAL_ATTRS)
+            hass.states.async_set(replacement, "unavailable", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            changed.assert_called_once()
+            assert changed.call_args.args == (replacement,)
+            probe.async_stop()
+            probe.async_start()
+            changed.reset_mock()
+            hass.states.async_set(replacement, "-51", HA_SIGNAL_ATTRS)
+            await hass.async_block_till_done()
+            changed.assert_not_called()
+            assert not book.ids()
+    finally:
+        probe.async_stop()
+        for key in fixtures:
+            hass.states.async_remove(key)
+            registry.async_remove(key)
+        await hass.async_block_till_done()
+    print(
+        "PASS: sensor change tracking stayed within eight slots and detached on reuse and stop"
+    )
+
+
 async def check_managed_state_readdition(hass, admin, ids, observer):
     registry = entity_registry.async_get(hass)
     fixtures = []
@@ -326,6 +390,45 @@ async def check_managed_state_readdition(hass, admin, ids, observer):
         assert updated["at"] == hass.states.get(fixtures[0]).last_reported.timestamp()
         assert (
             updated["source"] != latest["source"] and "previous_report" not in updated
+        )
+        # A tracked sensor can disappear briefly without any removal event.
+        # Both writes precede the next observer tick. The second is already
+        # current when Core dispatches the first event from this callback.
+        key = fixtures[0]
+        for value, attrs in (
+            ("unknown", HA_SIGNAL_ATTRS),
+            ("unavailable", HA_SIGNAL_ATTRS),
+            ("invalid-fixture", HA_SIGNAL_ATTRS),
+            ("-35", {**HA_SIGNAL_ATTRS, "unit_of_measurement": "dB"}),
+        ):
+
+            @callback
+            def brief_gap(_event, value=value, attrs=attrs):
+                hass.states.async_set(key, value, attrs)
+                hass.states.async_set(key, "-48", HA_SIGNAL_ATTRS)
+
+            trigger = f"{DOMAIN}_fixture_brief_gap"
+            hass.bus.async_listen_once(trigger, brief_gap)
+            hass.bus.async_fire(trigger)
+            await hass.async_block_till_done()
+            observer.async_tick()
+            at = hass.states.get(key).last_reported.timestamp()
+            assert await read_rows() == [
+                *others,
+                {**updated, "at": at, "resumed_after_gap": True},
+            ]
+            hass.states.async_set(key, "-48", HA_SIGNAL_ATTRS)
+            observer.async_tick()
+            assert await read_rows() == [
+                *others,
+                {
+                    **updated,
+                    "at": hass.states.get(key).last_reported.timestamp(),
+                    "previous_report": {"at": at, "signal_dbm": -48},
+                },
+            ]
+        print(
+            "PASS: brief sensor gaps broke comparisons until two checked writes arrived"
         )
     finally:
         for entity_id in fixtures:
@@ -527,6 +630,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     [waiting] = managed_paths(cleared)
     assert waiting["state"] == "waiting" and waiting["source"] is None, waiting
     await check_managed_state_readdition(hass, admin, ids, observer)
+    await check_managed_change_scope(hass, type(observer))
     await check_managed_budgets(hass, runtime.managed_signals)
     await check_managed_registry_reassignment(hass, type(runtime.managed_signals))
     print(

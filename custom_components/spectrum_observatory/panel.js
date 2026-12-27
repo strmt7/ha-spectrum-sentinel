@@ -3197,10 +3197,12 @@
     };
   }
   const sensorValue = (fmt, value) => fmt.metricNumber(value === 0 ? 0 : value) + ' dBm';
-  const noComparison = 'No comparison';
+  const comparisonLabel = (row, comparisons) => row.resumed_after_gap === true
+    ? 'Reporting again' : comparisons.get(row)?.label ?? (comparisons.size ? 'No comparison' : '');
 
   // Only Core can pair writes by registry owner. Never join aliases across snapshots.
   function sensorComparison(fmt, row, now) {
+    if (row.resumed_after_gap === true) return;
     const prior = row.previous_report;
     if (!signalLevel(prior?.signal_dbm) || !Number.isFinite(prior.at) || !Number.isFinite(now) ||
         prior.at <= 0 || prior.at >= row.at || row.at > now || now - prior.at >= 120) return;
@@ -8911,8 +8913,9 @@
         meter.max = high;
         meter.value = row.signal_dbm;
         const comparison = comparisons.get(row);
-        if (comparisons.size) {
-          const difference = element('span', comparison?.label ?? noComparison);
+        const label = comparisonLabel(row, comparisons);
+        if (label) {
+          const difference = element('span', label);
           difference.className = 'sensor-difference';
           detail.append(difference);
         }
@@ -8928,7 +8931,7 @@
         } else tick?.remove();
         const reading = value + ', ' + received + (comparison
           ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
-          : comparisons.size ? ', ' + noComparison : '');
+          : label ? ', ' + label : '');
         button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
         meter.setAttribute('aria-label', row.source);
         meter.setAttribute('aria-valuetext', reading);
@@ -11035,11 +11038,12 @@
           if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
-        if (validSignal && comparisons.size) {
+        const change = validSignal && comparisonLabel(row, comparisons);
+        if (change) {
           const comparison = comparisons.get(row);
           const previous = element('div', '');
           previous.className = 'signal-comparison';
-          previous.append(element('span', comparison?.label ?? noComparison));
+          previous.append(element('span', change));
           if (comparison) {
             tr.dataset.previousAt = String(comparison.at);
             const report = element('div', '');

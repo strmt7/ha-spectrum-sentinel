@@ -66,6 +66,32 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("signal_dbm", stale)
         self.assertNotIn("private-fixture", json.dumps(paths))
 
+    def test_only_a_current_sensor_can_resume_and_never_with_a_prior(self):
+        sensor = {
+            "source": "HA signal 1",
+            "state": "reported",
+            "reported_at": NOW,
+            "signal_dbm": -70,
+            "resumed_after_gap": True,
+            "previous_report": {"at": NOW - 2, "signal_dbm": -55},
+        }
+        paths = result(
+            ha_signals=[
+                sensor,
+                {**sensor, "state": "stale"},
+                {**sensor, "state": "unavailable"},
+                {**sensor, "resumed_after_gap": "private"},
+            ]
+        )
+        current, stale, gap, other = [
+            r for r in paths["rows"] if r["kind"] == "ha_signal"
+        ]
+        self.assertIs(current["resumed_after_gap"], True)
+        self.assertNotIn("previous_report", current)
+        for row in (stale, gap, other):
+            self.assertNotIn("resumed_after_gap", row)
+        self.assertEqual(other["previous_report"], sensor["previous_report"])
+
     def test_signal_issue_codes_are_only_projected_for_known_outages(self):
         paths = result(
             ha_signals=[

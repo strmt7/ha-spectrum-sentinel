@@ -8,7 +8,9 @@ from time import monotonic, time
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers.event import (
+    TrackStates,
     async_track_state_added_domain,
+    async_track_state_change_filtered,
     async_track_state_removed_domain,
 )
 
@@ -31,6 +33,7 @@ class ManagedSignalSource:
         self._reports = SignalReports()
         self._epoch = observation_clock.suspend_epoch()
         self._listeners = None
+        self._changes = None
         self._next_discovery = None
         self._entries = None
         self._examined = 0
@@ -55,11 +58,16 @@ class ManagedSignalSource:
                     self._hass, "sensor", self._async_removed
                 )
             )
+            self._changes = async_track_state_change_filtered(
+                self._hass, self._tracked_states(), self._async_changed
+            )
+            listeners.callback(self._changes.async_remove)
             self._listeners = listeners.pop_all()
 
     @callback
     def async_stop(self):
         listeners, self._listeners = self._listeners, None
+        self._changes = None
         if listeners is not None:
             listeners.close()
         if self._drain is not None:
@@ -85,6 +93,33 @@ class ManagedSignalSource:
             self._check_resume()
         return self._reports.summary(steady, now=time() if now is None else now)
 
+    def _tracked_states(self):
+        return TrackStates(
+            all_states=False, entities=set(self._reports.ids()), domains=set()
+        )
+
+    def _watch_tracked(self):
+        # Core only replaces its keyed listener when the membership changes.
+        self._changes.async_update_listeners(self._tracked_states())
+
+    @callback
+    def _async_changed(self, event):
+        # Additions and removals have their own ordering and admission rules.
+        if not self.active or event.data["old_state"] is None:
+            return
+        state = event.data["new_state"]
+        if state is None:
+            return
+        # Later unchanged writes can advance last_reported on the same State.
+        # Inspect the transition itself even if HA already has a newer value.
+        self._reports.observe_change(
+            event.data["entity_id"],
+            attributes=state.attributes,
+            value=state.state,
+            changed_at=state.last_updated_timestamp,
+            now=time(),
+        )
+
     @callback
     def _async_removed(self, event):
         # A state can disappear and return under the same registry owner
@@ -97,6 +132,7 @@ class ManagedSignalSource:
                 self._reports.forget(
                     key, last_report_at=old.last_reported.timestamp(), now=time()
                 )
+                self._watch_tracked()
 
     @callback
     def _async_added(self, event):
@@ -120,6 +156,7 @@ class ManagedSignalSource:
             if not self._reports.can_admit(steady):
                 break
             self._consider(key, now=now, steady=steady)
+        self._watch_tracked()
 
     def _consider(self, entity_id, *, now, steady, entry=None):
         if entry is None:
@@ -157,6 +194,10 @@ class ManagedSignalSource:
         now, steady = time(), monotonic()
         for entity_id in self._reports.ids():
             self._consider(entity_id, now=now, steady=steady)
+        self._discover(now, steady)
+        self._watch_tracked()
+
+    def _discover(self, now, steady):
         if (
             self._next_discovery is not None and steady < self._next_discovery
         ) or not self._reports.can_admit(steady):

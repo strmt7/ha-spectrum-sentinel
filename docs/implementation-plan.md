@@ -1376,6 +1376,17 @@ ask which sensor stopped reporting and whether the time shows when
 it stopped. Also check that a cached Matter signal leaves the local
 Wi-Fi setting clear. The participant study remains open.
 
+**Recovery between checks.** A short outage can fit between two ten-second
+checks. Use [Core’s filtered change tracker](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/event.py#L593-L648)
+for the eight tracked sensors. Changes can break a comparison, never renew a
+value. [Reporting again](ha-signal-strength.md#which-reports-can-be-compared)
+appears on the first checked reading after a gap. The
+[Core test](../tests/ha_smoke.py) sends both changes from one callback,
+then verifies the first two checked reports. It also checks a busy ninth
+sensor, slot replacement and listener cleanup. The
+[panel test](../tests/panel.test.mjs) keeps the report open during recovery
+and checks that the old value, time and marker disappear together.
+
 The [cache tests](../tests/test_managed_signals.py) cover repeated values,
 retirement and owner changes. A [snapshot test](../tests/test_snapshot_views.py)
 checks that a clock correction can shorten either deadline, even between
