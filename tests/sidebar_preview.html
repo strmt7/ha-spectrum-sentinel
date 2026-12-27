@@ -828,6 +828,10 @@
         scoped.ble = {...data.ble,scanners:2};
         scoped.receiver_paths = {version:1,rows:data.receiver_paths.rows.slice(0,2)};
       }
+      if (mode === 'ble-slot-order' && scenario.occupied) {
+        scoped.receiver_paths = {version:1,rows:data.receiver_paths.rows.map(row =>
+          row.free_slots > 0 ? {...row,free_slots:0} : row)};
+      }
       if (mode === 'ble-groups' && (scenario.firstGroup || scenario.singleList)) {
         const [scanner,,marker] = data.receiver_paths.rows;
         const rows = Array.from({length:16},(_,i) => ({

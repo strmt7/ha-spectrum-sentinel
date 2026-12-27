@@ -64,6 +64,24 @@ even when it has one free slot. It also excludes relay names such as
 to narrow the results. The number refers to the current Home Assistant
 session and can be reused after a scanner leaves.
 
+To find a scanner with room for a Bluetooth connection, choose **All** or
+**Bluetooth**, then **Tips → Free slots**. The shortcuts reflect the latest
+reports. Each replaces the search text. You can also type a filter and
+leave it in place while the reports update.
+
+| Search | Matches at the last check |
+| --- | --- |
+| `free slots` | At least one free slot on that scanner |
+| `USB ≥ 2 slots` | A USB adapter with at least two free slots |
+| `slots full` | A scanner that reported zero free slots |
+| `no slot count` | A scanner that supports connections but supplied no usable count |
+| `advertisements only` | A scanner registered without connection support |
+
+Use one numeric limit per search. For example, `free slots < -70 dBm`
+also checks the selected report’s signal. A [slot count](bluetooth-scanner-paths.md#bluetooth-connection-slots)
+says nothing about whether a particular device is in range. A missing
+connection flag leaves a scanner out of all five searches.
+
 When [scanner groups](bluetooth-scanner-paths.md#scanner-groups) rotate,
 leave your search in place. It runs again on each update. An empty result
 in one group doesn’t tell you whether the scanner is online. If a number

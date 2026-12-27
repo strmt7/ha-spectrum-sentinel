@@ -379,6 +379,12 @@ could still accept at the time of the check. For example, **0 of 3**
 means all three slots were occupied. A scanner can still hear
 advertisements while all slots are in use.
 
+To compare scanners with room for another connection, open **Receiver
+reports → Tips → Free slots**. With two matches, choose **Compare scanners**.
+You can also [search for a minimum](receiver-paths.md#find-a-report).
+For example, `≥ 2 slots` finds a scanner with two free slots out of four.
+Two scanners with one free slot each won’t match.
+
 Each adapter or proxy has its own limit. A free slot doesn't guarantee
 that the scanner can reach your device. When only some scanners report
 counts, the summary shows how many supplied them. With a complete list

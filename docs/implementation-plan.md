@@ -2328,6 +2328,17 @@ activity flag. At 320 CSS pixels the **Scanners reporting** section puts
 each count beside its action. The accessible name spells out how many
 scanners supplied the reading.
 
+At `867bd21`, searching for `free slots` matched the field label even
+when the count was zero. [Home Assistant’s adapter page](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-adapter-info-page.ts#L309-L316)
+uses allocated and free slots per adapter. The [Bluetooth dashboard](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-config-dashboard.ts#L160-L167)
+also sums allocations. For [report filters](receiver-paths.md#find-a-report),
+compare free slots on one scanner at a time. [Proxy capacity](https://esphome.io/components/bluetooth_proxy/)
+and scanning mode are independent. Keep the [source filter](https://www.home-assistant.io/docs/organizing/tables)
+when choosing a shortcut. Panel tests cover missing flags, bad counts,
+rotating groups and a comparison held while a slot fills. The browser
+exercise at 320 and 1360 CSS pixels checks [focus recovery](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+when **Free slots** disappears from **Tips**.
+
 For rotating groups, **Reporting in this group** counts only the named
 scanners on screen. The phone test opens a proxy with two free slots
 in the second group using Enter. Panel tests check an incomplete list,

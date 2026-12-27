@@ -2209,6 +2209,86 @@ return root.activeElement === field && field.value === arguments[0] &&
             raise AssertionError(f"Unexpected results for {query!r} at {width}")
 
 
+def check_scanner_filters(post, width, capture):
+    """Find a scanner with capacity, then lose the last free slot during a search."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {};
+const root = loadFixture('ble-slot-order', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+get('refresh').addEventListener('click', () => { scenario.occupied = true; }, {capture:true,once:true});
+get('tab-sources').click();
+requestAnimationFrame(() => { get('path-tips-toggle').focus(); done(true); });
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    for _ in range(3):
+        press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+get('coverage-title').scrollIntoView({block:'start', behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+const buttons = [...get('path-connection-tips').querySelectorAll('button')];
+return buttons.map(el => el.innerText).join('|') === 'Free slots|Slots full|No slot count|Advertisements only' &&
+  root.activeElement === buttons[0] && buttons.every(el => el.offsetHeight >= 44 &&
+    el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().bottom <= innerHeight) &&
+  get('path-filter').getBoundingClientRect().bottom <= innerHeight &&
+  get('path-tools').scrollWidth <= get('path-tools').clientWidth + 1 &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Scanner connection filters did not fit at {width}")
+    capture()
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id), field = get('path-filter');
+const rows = root.querySelectorAll('#coverage-rows tr:not([hidden])');
+return field.value === 'free slots' && field.selectionStart === field.value.length &&
+  root.activeElement === field && get('path-tips').hidden && rows.length === 1 &&
+  rows[0].dataset.scannerAlias === 'BLE scanner 3' && rows[0].innerText.includes('2 of 3');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Free slots search missed the remote scanner at {width}")
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id), toggle = get('path-tips-toggle');
+toggle.click();
+const buttons = get('path-connection-tips'), free = buttons.querySelector('button');
+free.focus();
+get('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  done(!free.isConnected && !buttons.hidden && root.activeElement === toggle &&
+    !get('path-filter').value && buttons.querySelectorAll('button').length === 3 &&
+    buttons.querySelector('button').value === 'slots full');
+}));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Focus lost when the last free slot filled at {width}")
+    print(f"PASS: Bluetooth slot search and focus recovery at {width} CSS pixels")
+
+
 def check_path_filter(post, width, capture=None, capture_restore=None):
     """Type into the real field and follow an Overview link outside the results."""
     post(
@@ -6271,6 +6351,14 @@ def exercise(root, session, output):
             check_matter_channels(post, width)
             check_source_counts(post, width)
             check_signal_filter(post, width)
+            check_scanner_filters(
+                post,
+                width,
+                lambda width=width, height=height: save_capture(
+                    output / "scanner-filters-desktop.png",
+                    screenshot(root, session, width, height),
+                ),
+            )
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
@@ -8197,6 +8285,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         lambda: save_capture(
             output / "report-search-tips-phone.png",
             screenshot(root, session, 320, 1080),
+        ),
+    )
+    check_scanner_filters(
+        post,
+        320,
+        lambda: save_capture(
+            output / "scanner-filters-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_reload(

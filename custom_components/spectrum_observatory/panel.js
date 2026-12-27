@@ -2297,6 +2297,9 @@
       #path-tips p { margin: 0; }
       #path-tips div { display: flex; flex-wrap: wrap; gap: 8px; }
       #path-tips button { flex: 1 1 9rem; min-width: 0; min-height: 44px; color: var(--wave); font-size: inherit; }
+      #path-connection-tips { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+      #path-connection-tips div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+      #path-connection-tips h3 { font-size: inherit; margin: 0; }
       #paths-note { margin-top: 6px; }
       #signal-change, #mesh-change {
         display: block;
@@ -3368,6 +3371,11 @@
                 <button type="button" value="&lt; -70 dBm">Below −70 dBm</button>
                 <button type="button" value="≥ 10 dB">At least 10 dB</button>
               </div>
+              <section id="path-connection-tips" aria-labelledby="path-connection-title" hidden>
+                <h3 id="path-connection-title">Bluetooth connections</h3>
+                <div></div>
+                <p class="muted" hidden>Try <strong>≥ 2 slots</strong> to find scanners with at least two free slots at the last check.</p>
+              </section>
             </section>
             <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
               spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
@@ -3479,6 +3487,30 @@
     }
   }
 
+  const connectionChoices = ['Free slots', 'Slots full', 'No slot count', 'Advertisements only']
+    .map(label => ({ key: label.toLowerCase(), label }));
+  const connectionPhrase = /(?:^| )((?:no )?(?:free slots?|slots? free)|slots full|no slot count|advertisements only)(?= |$)/;
+
+  function setScannerFilters(tr, row, review) {
+    const readings = {};
+    const slots = scannerSlots(row);
+    if (slots) tr.dataset.scannerSlots = row.free_slots ? 'free' : 'full';
+    if (scannerSignal(row)) {
+      tr.dataset.scannerSignal = '';
+      readings.dbm = [row.selected_dbm];
+    }
+    if (review && row.source && row.scope === 'ha') {
+      tr.dataset.reviewScanner = '';
+      if (slots) {
+        readings.slots = [row.free_slots];
+        readings.connection = row.free_slots ? 'free slots' : 'slots full';
+      } else if (typeof row.connectable === 'boolean') {
+        readings.connection = row.connectable ? 'no slot count' : 'advertisements only';
+      }
+    }
+    if (readings.dbm || readings.connection) pathReadings.set(tr, readings);
+  }
+
   // Keep only measurements already validated for this rendered report.
   // Parsing cell text would also accept transmit power, noise and old values.
   const pathReadings = new WeakMap();
@@ -3498,15 +3530,31 @@
   }
 
   function pathQuery(text) {
-    let search = pathSearchText(text);
+    let search = pathSearchText(text).trim().replace(/\s+/g, ' ');
     let level;
     if (/[<>=≤≥]/.test(search)) {
-      const match = /(?:^|\s)(<=|>=|[<>=≤≥])\s*([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(dbm?)(?=\s|$)/.exec(search);
+      const match = /(?:^| )(<=|>=|[<>=≤≥]) *([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)) *(dbm?|(?:free )?slots?)(?= |$)/.exec(search);
       if (!match) return { terms: [], invalid: true };
       search = search.replace(match[0], ' ');
       if (/[<>=≤≥]/.test(search)) return { terms: [], invalid: true };
-      level = { operator: match[1], limit: Number(match[2].replace(',', '.')), unit: match[3] };
+      const slots = match[3].includes('slot');
+      const limit = Number(match[2].replace(',', '.'));
+      if (slots && (!/^\d+$/.test(match[2]) || !boundedInt(limit, 0, 0xffffffff))) {
+        return { terms: [], invalid: 'slots' };
+      }
+      level = { operator: match[1], limit, unit: slots ? 'slots' : match[3] };
     }
+    // Match the reading, not the "Free slots at last check" field label.
+    const phrase = connectionPhrase.exec(search);
+    if (!phrase) return reportTerms(search, level);
+    search = search.replace(phrase[0], ' ');
+    if (connectionPhrase.test(search)) return { terms: [], invalid: 'connection' };
+    const connection = !phrase[1].includes('free') ? phrase[1]
+      : phrase[1].startsWith('no ') ? 'slots full' : 'free slots';
+    return { ...reportTerms(search, level), connection };
+  }
+
+  function reportTerms(search, level) {
     // A channel is a numeric field. A server name, count or larger channel
     // number containing the same digits cannot establish a match.
     const channelPattern = /(?:^|\s)channel\s+(\d+)(?=\s|$)/;
@@ -3543,7 +3591,8 @@
   }
 
   function pathMatches(row, query) {
-    if (query.invalid || (query.channel !== undefined && !pathReadings.get(row)?.channels?.includes(query.channel)) ||
+    if (query.invalid || (query.connection && pathReadings.get(row)?.connection !== query.connection) ||
+        (query.channel !== undefined && !pathReadings.get(row)?.channels?.includes(query.channel)) ||
         (query.level && !levelMatches(row, query.level, query.channel))) return false;
     let { terms } = query;
     if (!terms.length) return true;
@@ -7940,11 +7989,13 @@
       toggleTips.addEventListener('click', () => this.#showPathTips(tips.hidden));
       tips.addEventListener('click', event => {
         const sample = event.target.closest('button');
-        if (!sample || tips.hidden) return;
+        if (!sample || sample.closest('[hidden]')) return;
+        const connection = sample.closest('#path-connection-tips');
         filter.value = sample.value;
         this.#filterPaths(true);
         filter.focus();
-        filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
+        if (connection) filter.setSelectionRange(filter.value.length, filter.value.length);
+        else filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
       });
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
@@ -11929,6 +11980,26 @@
       if (tips.hidden === !open) return;
       tips.hidden = !open;
       this.$('path-tips-toggle').setAttribute('aria-expanded', String(open));
+      if (open) this.#connectionTips();
+      else this.$('path-connection-tips').querySelector('div').replaceChildren();
+    }
+
+    #connectionTips() {
+      const tips = this.$('path-connection-tips');
+      const group = this.$('path-groups').querySelector(':checked').value;
+      const keys = new Set();
+      if (!group || group === 'Bluetooth') {
+        // A new search replaces the current terms, so include hidden matches.
+        for (const row of this.$('coverage-rows').querySelectorAll('[data-review-scanner]')) {
+          keys.add(pathReadings.get(row)?.connection);
+        }
+      }
+      const choices = connectionChoices.filter(item => keys.has(item.key));
+      sourceButtons(tips.querySelector('div'), choices, this.$('path-tips-toggle'), (button, item) => {
+        if (button.textContent !== item.label) button.textContent = item.label;
+      });
+      tips.hidden = !choices.length;
+      tips.querySelector('p').hidden = !keys.has('free slots') && !keys.has('slots full');
     }
 
     #filterPaths(resetScroll = false, previous, returnTo) {
@@ -11953,7 +12024,8 @@
       const kinds = pathGroups.get(selected);
       const query = pathQuery(filter.value);
       const { terms } = query;
-      const filtering = Boolean(terms.length || query.level || query.channel !== undefined || query.invalid);
+      const filtering = Boolean(terms.length || query.level || query.connection || query.channel !== undefined || query.invalid);
+      if (!this.$('path-tips').hidden) this.#connectionTips();
       const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
       let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
       const matches = filtering ? new Map() : this.#pathCounts;
@@ -11998,10 +12070,16 @@
       this.$('path-clear').hidden = !filter.value && !kinds;
       if (query.invalid) filter.setAttribute('aria-invalid', 'true');
       else filter.removeAttribute('aria-invalid');
+      const waitingForCapacity = rotating && !query.scanner && (query.connection || query.level?.unit === 'slots');
+      const waitingForGroup = !total && (waitingForScanner || waitingForCapacity);
+      const freeOnly = query.connection === 'free slots' && !terms.length && !query.level && query.channel === undefined;
       this.#text('path-count', !rows.length ? ''
         : query.invalid === 'channel' ? 'Search for one channel at a time, like channel 6.'
+        : query.invalid === 'slots' ? 'Use a whole number of free slots, like ≥ 2 slots.'
+        : query.invalid === 'connection' ? 'Choose one Bluetooth connection filter at a time.'
         : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
-        : !total && waitingForScanner ? 'No match in this group. Your search will check the next scanner group.'
+        : waitingForGroup ? 'No match in this group. Your search will check the next scanner group.'
+        : !total && freeOnly ? 'No scanner reported a free slot at the last check.'
         : !total ? 'No reports match. Try a different search.'
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
@@ -12016,7 +12094,9 @@
       if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
         notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');
       }
-      if (rotating && (count || !waitingForScanner)) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
+      if (rotating && !waitingForGroup) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
+      if (count && query.connection === 'no slot count') notes.push('Connection support is confirmed. The free slot count is unknown.');
+      if (count && query.level?.unit === 'slots') notes.push('The limit applies to free slots per scanner at the last check.');
       if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
@@ -12060,6 +12140,7 @@
 
     #receiverPaths({ paths, radio, comparisons, scanners }, now, online, reportVisible) {
       const { group, review } = online ? scanners : {};
+      const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -12152,14 +12233,9 @@
           if (mode) tr.dataset.scanMode = mode;
           detail = '';
           if (['reported', 'no_selected', 'partial'].includes(row.state)) {
-            if (review && row.source && row.scope === 'ha') tr.dataset.reviewScanner = '';
             if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
             if (scannerTx(row)) tr.dataset.scannerTx = '';
-            if (scannerSignal(row)) {
-              tr.dataset.scannerSignal = '';
-              pathReadings.set(tr, { dbm: [row.selected_dbm] });
-            }
-            if (scannerSlots(row)) tr.dataset.scannerSlots = row.free_slots ? 'free' : 'full';
+            setScannerFilters(tr, row, kind);
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
             else if (type) evidence.append(' · ' + type);
@@ -12278,7 +12354,6 @@
       const channelTip = this.$('path-channel-tip');
       channelTip.hidden = !hasChannels;
       channelTip.querySelector('span').hidden = !hasChannelSignals;
-      const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       // The live list can start or stop rotating while the user reads a snapshot.
       // Only a valid, complete registration list can confirm a change.
       if (!kind) this.#closeScannerReview();

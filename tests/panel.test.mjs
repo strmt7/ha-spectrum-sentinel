@@ -14183,6 +14183,147 @@ test('Bluetooth attempts need a current connectable scanner and no slot estimate
   assert.equal(rows.childElementCount,0);
 });
 
+function scannerCapacity(number, details) {
+  return {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner ' + number,
+    state:'reported',selected_age_s:2,scanner_type:'remote',connectable:true,...details};
+}
+
+test('Bluetooth slot searches use free capacity, never the label, total, attempts or relay name', async t => {
+  const timers = controlTimers(t);
+  const rows = [
+    scannerCapacity(1, {connection_slots:3,free_slots:0,connection_attempts:2}),
+    scannerCapacity(2, {connection_slots:4,free_slots:2,selected_dbm:-78}),
+    scannerCapacity(3, {scanner_type:'usb',connection_slots:2,free_slots:1,selected_dbm:-55}),
+    scannerCapacity(4, {connection_attempts:0}),
+    scannerCapacity(5, {connectable:false,connection_slots:3,free_slots:2}),
+    scannerCapacity(6, {connectable:undefined}),
+    scannerCapacity(7, {connection_slots:1,free_slots:2}),
+    scannerCapacity(8, {connection_slots:2,free_slots:false}),
+    scannerCapacity(9, {connection_slots:0,free_slots:0}),
+  ];
+  const snapshot = {...empty,ble:{state:'fresh',count:9,scanners:9},
+    receiver_paths:pathView(...rows,powerPath('free-slots',1))};
+  const {root, dom, requests} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const field = get('path-filter');
+  const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden).map(row => row.dataset.scannerAlias);
+  const find = value => {
+    field.value = value;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return visible();
+  };
+  for (const [query, expected] of [
+    ['free slots',[2,3]], ['Slots full',[1]], ['no free slots',[1]], ['no slot count',[4,7,8,9]],
+    ['no slots free',[1]], ['slots free',[2,3]], ['free slot',[2,3]],
+    ['advertisements only',[5]], ['Bluetooth USB free slots',[3]], ['scanner 2 FREE   SLOTS < -70 dBm',[2]],
+    ['scanner 1 free slots',[]], ['slots full < -30 dBm',[]],
+    ['≥ 2 slots',[2]], ['>0 slots',[2,3]], ['<= 1 SLOT',[1,3]], ['= 0 free slots',[1]],
+    ['< 1 slot',[1]], ['remote >= 2 slots',[2]], ['scanner 2 = 4 slots',[]],
+  ]) {
+    assert.deepEqual(find(query),expected.map(n => 'BLE scanner ' + n),query);
+    assert.ok(!field.hasAttribute('aria-invalid'),query);
+  }
+  for (const query of ['>= -1 slots','> 1.5 slots','>= 4294967296 slots','= 2 slots < -70 dBm','free slots slots full']) {
+    assert.deepEqual(find(query),[],query);
+    assert.equal(field.getAttribute('aria-invalid'),'true');
+  }
+  assert.equal(requests.length,1);
+  find('free slots');
+  get('scanner-review-open').click();
+  const comparison = get('scanner-review-rows').querySelector('table');
+  assert.match(comparison.textContent,/BLE scanner 2BLE scanner 3.*Free slots2 of 41 of 2/);
+  rows[1].free_slots = 0;
+  await timers.advance(1);
+  assert.match(comparison.textContent,/Free slots2 of 41 of 2/);
+  get('scanner-review-close').click();
+  assert.equal(field.value,'free slots');
+  assert.deepEqual(visible(),['BLE scanner 3']);
+  assert.equal(get('scanner-review-open').textContent,'Review scanner');
+  rows[2].free_slots = 0;
+  await timers.advance(1);
+  assert.equal(get('path-count').textContent,'No scanner reported a free slot at the last check.');
+  assert.ok(get('scanner-review-open').hidden);
+  root.querySelector('#path-groups input[value="Spectrum"]').click();
+  get('path-tips-toggle').click();
+  assert.ok(get('path-connection-tips').hidden);
+  get('path-tips-toggle').click();
+  root.querySelector('#path-groups input[value="Bluetooth"]').click();
+  get('path-tips-toggle').click();
+  assert.ok(!get('path-connection-tips').hidden);
+  find('No slot count');
+  assert.match(get('paths-note').textContent,/free slot count is unknown/);
+});
+
+test('Bluetooth connection tips follow current scanner readings without moving focus on every poll', async t => {
+  const timers = controlTimers(t);
+  const free = scannerCapacity(1, {connection_slots:2,free_slots:1});
+  const full = scannerCapacity(2, {connection_slots:1,free_slots:0});
+  const unknown = scannerCapacity(3, {});
+  const ads = scannerCapacity(4, {connectable:false});
+  const snapshot = {...empty,ble:{state:'fresh',count:4,scanners:4},
+    receiver_paths:pathView(ads,unknown,full,free)};
+  const {root, requests, setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id), field = get('path-filter'), toggle = get('path-tips-toggle');
+  const choices = () => [...root.querySelectorAll('#path-connection-tips button')];
+  const terms = ['free slots','slots full','no slot count','advertisements only'];
+  for (const [i, term] of terms.entries()) {
+    toggle.click();
+    assert.deepEqual(choices().map(b => b.value),terms);
+    choices()[i].click();
+    assert.ok(get('path-tips').hidden);
+    assert.equal(root.activeElement,field);
+    assert.equal(field.value,term);
+    assert.equal(field.selectionStart,term.length);
+    assert.equal(field.selectionEnd,term.length);
+    assert.equal(get('path-count').textContent,'1 of 4 reports');
+    assert.equal(root.querySelector('#coverage-rows tr:not([hidden])').dataset.scannerAlias,'BLE scanner ' + (i + 1));
+  }
+  assert.equal(requests.length,1);
+  toggle.click();
+  const first = choices()[0];
+  first.focus();
+  snapshot.receiver_paths = pathView(free,full,unknown,ads);
+  await timers.advance(1);
+  assert.equal(root.activeElement,first);
+  free.free_slots = 0;
+  await timers.advance(1);
+  assert.equal(root.activeElement,toggle);
+  assert.deepEqual(choices().map(b => b.value),terms.slice(1));
+  first.click();
+  assert.equal(field.value,terms[3]);
+  snapshot.ble.state = 'stale';
+  await timers.advance(1);
+  assert.ok(get('path-connection-tips').hidden && !choices().length);
+  assert.ok(get('paths-table').hidden);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(get('path-tools').hidden && !field.value && !choices().length);
+});
+
+test('Bluetooth slot searches follow rotating groups without treating missing counts as zero', async t => {
+  const timers = controlTimers(t);
+  let data = liveScannerList(18, 2);
+  Object.assign(data.receiver_paths.rows[0],{connectable:true,connection_slots:3,free_slots:0});
+  const {root, dom} = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id), field = get('path-filter');
+  field.focus();
+  field.value = '>= 2 slots';
+  field.dispatchEvent(new dom.window.Event('input'));
+  assert.match(get('path-count').textContent,/next scanner group/);
+  data = liveScannerList(18,1,16);
+  Object.assign(data.receiver_paths.rows[1],{connectable:true,connection_slots:3,free_slots:2});
+  await timers.advance(1);
+  assert.equal(root.activeElement,field);
+  assert.equal(get('path-count').textContent,'1 of 17 reports');
+  assert.equal(root.querySelector('#coverage-rows tr:not([hidden])').dataset.scannerAlias,'BLE scanner 2');
+  data.ble.scanner_identified = 15;
+  await timers.advance(1);
+  assert.ok(get('paths-table').hidden,'malformed group cannot prove capacity');
+});
+
 test('Bluetooth slot counts stay with the scanner and never imply shared capacity', async t => {
   const full = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',source:'BLE scanner 1',
     connectable:true,connection_slots:3,free_slots:0};
