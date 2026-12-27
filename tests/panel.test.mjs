@@ -1566,13 +1566,43 @@ test('selected sensors keep their numbers through missing reports and reset to a
   assert.equal(get('overview-sensors').textContent, '0 of 1 reporting');
   assert.equal(get('sensor-preview').hidden, true);
   assert.equal(get('go-sources').textContent, 'Check signal sensors');
+  assert.equal(get('sensor-outages').hidden, false);
+  assert.equal(get('sensor-outages').textContent, 'HA signal 2No reading yet');
+  assert.equal(get('signal-status').textContent, 'No recent signal readings');
+  assert.doesNotMatch(get('trend-empty-detail').textContent, /Bluetooth|Wi-Fi/);
   settings.focus();
   paths = pathView(signalPair(1, -60, -64));
   await timers.advance(1);
   assert.equal(settings.hidden, true);
+  assert.equal(get('sensor-outages').hidden, true);
+  assert.equal(get('sensor-outages').childElementCount, 0);
   assert.equal(root.activeElement, get('go-sources'));
   assert.match(get('sensor-names').textContent, /keep your sensor names private/);
   assert.doesNotMatch(get('paths-note').textContent, /order in your settings/);
+});
+
+test('a quiet selection explains each gap while keeping the main action and any activity history', async t => {
+  const timers = controlTimers(t);
+  const missing = [sensorGap(1, 'stale'), sensorGap(2, 'unknown'), sensorGap(3, 'unavailable')];
+  const paths = pathView(...missing.map(row => ({ ...row, selected: true })),
+    { kind: 'wifi_cache', scope: 'core', state: 'disabled', source: null });
+  let trends = [];
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths, trends, ble: { state: 'disabled' } }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('sensor-outages');
+  assert.equal(get('trend-title').textContent, 'Signal strength');
+  assert.equal(get('trend-empty').hidden, false);
+  assert.deepEqual([...list.querySelectorAll('dd')].map(el => el.textContent), ['Stale', 'Value unknown', 'Sensor unavailable']);
+  assert.equal(get('overview-wifi-settings').parentElement, get('overview-wifi').parentElement);
+  assert.equal(get('go-sources').dataset.target, 'sensor-gap');
+  assert.equal(requests.length, 1);
+  trends = [{ at: empty.at - 10, wifi: 2, ble: null }];
+  await timers.advance(1);
+  assert.equal(get('trend-empty').hidden, true);
+  assert.equal(list.hidden, true);
+  assert.equal(list.childElementCount, 0);
+  assert.equal(get('go-sources').dataset.target, 'sensor-gap');
 });
 
 test('relative sensor levels have no power scale and never stretch the dBm bars', async t => {

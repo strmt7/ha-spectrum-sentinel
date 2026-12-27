@@ -516,6 +516,17 @@
         { kind: 'ha_signal_db', scope: 'ha_entity', selected: true, source: 'HA signal 3', state: 'reported',
           basis: 'ha_report', at: now - 21, signal_db: 12.5 },
       );
+      if (scenario.quiet) {
+        data.ble = { state: 'disabled', count: null };
+        const signal = { kind: 'ha_signal', scope: 'ha_entity', selected: true, basis: 'ha_report' };
+        data.receiver_paths.rows = [
+          { ...signal, source: 'HA signal 1', state: 'stale', at: now - 150 },
+          data.receiver_paths.rows[1],
+          { ...signal, kind: 'ha_signal_db', source: 'HA signal 3', state: 'unavailable',
+            reading_issue: 'unavailable', at: now - 40 },
+          { kind: 'wifi_cache', scope: 'core', state: 'disabled', source: null },
+        ];
+      }
     }
     if (mode === 'mixed-units') {
       const relative = { kind: 'ha_signal_db', scope: 'ha_entity', state: 'reported', basis: 'ha_report' };

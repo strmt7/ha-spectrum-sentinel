@@ -1361,6 +1361,17 @@
       .plot-empty strong { font-size: 1.07rem; }
       #trend-empty[data-setup] { min-height: 0; margin-top: 8px; padding: 0; border: 0; background: none; }
       #trend-empty[data-setup] svg { display: none; }
+      #sensor-outages { width: 100%; margin: 0; font-size: var(--body); container: sensor-gaps / inline-size; }
+      #sensor-outages div {
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        gap: 2px 12px; padding-block: 9px; border-top: 1px solid var(--line);
+      }
+      #sensor-outages dt { font-weight: 620; }
+      #sensor-outages dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+      @container sensor-gaps (max-width: 20em) {
+        #sensor-outages div { flex-direction: column; align-items: start; }
+        #sensor-outages dd { font-size: var(--note); }
+      }
       .channel-plot[data-primary="true"] ~ .plot-empty {
         min-height: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none;
       }
@@ -2545,6 +2556,7 @@
             <div id="trend-empty" class="empty plot-empty">
               <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 5v22h22M11 21v-5m6 5V9m6 12v-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <strong id="trend-empty-title">No recent readings</strong><p id="trend-empty-detail" class="muted">The chart will fill in as readings arrive.</p>
+              <dl id="sensor-outages" hidden></dl>
             </div>
           </section>
           <aside class="source-roster" aria-labelledby="roster-title">
@@ -5645,12 +5657,16 @@
     const power = preferredPower(receivers);
     const hasPower = Boolean(power);
     const sensors = [];
+    const selectedGaps = [];
     let signalGaps = 0;
     // Both views use the exact same pairs from this snapshot, including after a locale change.
     const comparisons = new Map();
     for (const row of paths ?? []) {
       if (!currentSignal(row)) {
-        if (signalGap(row)) signalGaps++;
+        if (signalGap(row)) {
+          signalGaps++;
+          if (selectedSensor(row)) selectedGaps.push(row);
+        }
         continue;
       }
       if (sensors.length < MAX_SIGNAL_SENSORS) sensors.push(row);
@@ -5675,7 +5691,7 @@
     const queueOnly = !hasBands && !radioDetails && !antennaOnly && inventory.queues.length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, selectedGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -5829,6 +5845,7 @@
     }
     if (model.observers.settingsSource) return ['Wi-Fi transmit power available', 'The driver reports a transmit setting. It doesn’t measure nearby signals.', 'quiet'];
     if (model.hasInventory) return [adapterTitle, 'These settings don’t show channel activity or tell you where you can transmit.', 'quiet'];
+    if (model.selectedGaps.length) return ['No recent signal readings', 'Readings return when Home Assistant receives a fresh report.', 'quiet'];
     if (data.receiver_health?.state === 'disabled') {
       return ['Receiver reports paused', 'External reports are off. Your sender may still be running.', 'quiet'];
     }
@@ -8965,7 +8982,7 @@
       }
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       const tracked = sensors.length + model.signalGaps;
-      const selected = tracked > 0 && paths.some(row => selectedSensor(row) && (currentSignal(row) || signalGap(row)));
+      const selected = model.selectedGaps.length > 0 || sensors.some(selectedSensor);
       this.#text('overview-sensors', selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
         : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '');
@@ -9000,7 +9017,19 @@
       this.$('overview-sensor-row').hidden = !tracked;
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
-      const [activityTitle, activityDetail, offerSettings] = activityMessage(online, model, data.ble, cache);
+      const gaps = this.$('sensor-outages');
+      const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
+      gaps.hidden = !showGaps;
+      if (showGaps) {
+        gaps.replaceChildren(...model.selectedGaps.map(row => {
+          const pair = element('div', '');
+          pair.append(element('dt', row.source), element('dd', sensorGapDetail(row).status));
+          return pair;
+        }));
+      } else if (gaps.childElementCount) gaps.replaceChildren();
+      const [activityTitle, activityDetail, offerSettings] = showGaps
+        ? ['Signal strength', 'See Radio sources for details about each missing reading.']
+        : activityMessage(online, model, data.ble, cache);
       // Keep one settings link. When a chart or another preview fills the
       // activity area, the same action stays accessible in Sources.
       const inline = offerSettings && !hasChart && !shown.length && !setup.length && !model.radio.length;
@@ -11805,7 +11834,7 @@
         return this.#activity.clear();
       }
       const setupOnly = showPreview && !noiseOnly && !linkOnly && !wifiOnly &&
-        this.$('trend-empty').contains(this.$('overview-wifi-settings'));
+        (!this.$('sensor-outages').hidden || this.$('trend-empty').contains(this.$('overview-wifi-settings')));
       if (sensorOnly) this.$('trend-note').hidden = true;
       this.$('trend-empty').toggleAttribute('data-setup', setupOnly);
       this.$('trend-empty-title').hidden = setupOnly || linkOnly;

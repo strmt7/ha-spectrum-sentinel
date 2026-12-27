@@ -83,6 +83,11 @@ reports**. Select **Check missing readings** or, when it’s the main
 action, **Check signal sensors**.
 The panel keeps your search if it matches a missing reading.
 
+If none of your selected sensors has a current reading and there’s no
+other activity to show, Overview lists each sensor with its status.
+**Check signal sensors** opens the missing reports. You can leave
+Wi-Fi and Bluetooth off.
+
 | Status | What to check |
 | --- | --- |
 | No reading yet | Check that the selected sensor still exists, is enabled and has sent a recent reading in dBm or dB. |

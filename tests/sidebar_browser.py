@@ -2277,7 +2277,7 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
-def check_selected_sensors(post, width, capture=None):
+def check_selected_sensors(post, width, capture=None, capture_quiet=None):
     """Keep ordered positions readable, including a sensor with no report time."""
     ready = post(
         "/execute/async",
@@ -2295,7 +2295,8 @@ def check_selected_sensors(post, width, capture=None):
                     gap.offsetHeight < 44 || !settings.innerText.includes('Review sensor list'))
                   return done(false);
                 settings.focus();
-                row.scrollIntoView({block:'center'});
+                get('trend-title').scrollIntoView({block:'start'});
+                window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 22);
                 done(root.activeElement === settings);
               });
             """,
@@ -2323,6 +2324,41 @@ def check_selected_sensors(post, width, capture=None):
     )
     if not result:
         raise AssertionError(f"Unclear waiting sensor at {width}px")
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = loadFixture('selected-sensors', true, {quiet:true}).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                const list = get('sensor-outages'), action = get('go-sources');
+                const states = [...list.querySelectorAll('dd')].map(el => el.innerText);
+                const stacked = list.clientWidth <= 20 * parseFloat(getComputedStyle(list).fontSize);
+                for (const pair of list.children) {
+                  const [label, status] = [...pair.children].map(el => el.getBoundingClientRect());
+                  if (stacked ? status.top < label.bottom - 1 : status.left < label.right + 1)
+                    return done(false);
+                }
+                if (!list.offsetHeight || states.join('|') !== 'Stale|No reading yet|Sensor unavailable' ||
+                    get('overview-sensors').innerText !== '0 of 3 reporting' ||
+                    get('trend-title').innerText !== 'Signal strength' ||
+                    action.dataset.target !== 'sensor-gap' || list.scrollWidth > list.clientWidth + 1 ||
+                    !get('overview-wifi-settings').offsetHeight || get('trend-empty').innerText.includes('Wi-Fi'))
+                  return done(false);
+                action.focus();
+                action.closest('.intro').scrollIntoView({block:'start'});
+                window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+                done(root.activeElement === action);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing selected sensor status at {width}px")
+    if capture_quiet:
+        capture_quiet()
 
 
 def check_sensor_gaps(post, width, capture=None, capture_overview=None):
@@ -6865,6 +6901,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         320,
         lambda: save_capture(
             output / "selected-sensors-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        lambda: save_capture(
+            output / "quiet-sensors-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_gaps(

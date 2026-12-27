@@ -1383,6 +1383,10 @@ third selected sensor when the second has no reading. Check whether
 they can identify their sensor and return to automatic selection.
 The [phone and desktop checks](../tests/sidebar_browser.py) cover the
 panel shortcut and gap, separate from the participant task.
+If the whole list falls silent, keep any existing activity history.
+With no chart or other preview to show, use that space for each sensor's
+status and keep **Check signal sensors** as the main action. Compare
+`selected-sensors-phone.png` and `quiet-sensors-phone.png` at 125% text.
 
 **Looking up report times.** A user who starts in **Receiver reports**
 can now select a sensor's age to check both receipt times in the same row.
