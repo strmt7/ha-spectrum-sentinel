@@ -40,6 +40,15 @@ _DIRECT_STATES = frozenset(
     }
 )
 _POWER_REPORTING = frozenset({"learning", "observing", "candidate", "elevated"})
+_WAITING_REASONS = (
+    "missing",
+    "disabled",
+    "restored",
+    "incompatible",
+    "unknown",
+    "unavailable",
+    "invalid",
+)
 _MESH_FIELDS = {
     "mesh": (),
     "zigbee": ("rssi_dbm", "lqi", "rssi_reports", "lqi_reports"),
@@ -558,6 +567,20 @@ def describe_paths(
         )
         if row.get("selected") is True:
             path["selected"] = True
+            if (
+                row["state"] == "waiting"
+                and path["at"] is None
+                and row.get("waiting_reason") in _WAITING_REASONS
+            ):
+                path["waiting_reason"] = row["waiting_reason"]
+        elif (
+            row.get("disabled_signal") is True
+            and row["state"] == "waiting"
+            and path["source"] is None
+            and path["at"] is None
+            and not relative
+        ):
+            path["disabled_signal"] = True
         if row["state"] == "reported":
             path[field] = row[field]
             if row.get("resumed_after_gap") is True:

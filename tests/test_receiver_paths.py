@@ -48,6 +48,72 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_disabled_signal_hint_is_anonymous_and_never_a_reading(self):
+        def path(**changes):
+            hint = {
+                "state": "waiting",
+                "disabled_signal": True,
+                "owner": "private",
+                **changes,
+            }
+            paths = result(ha_signals=[hint])
+            return next(row for row in paths["rows"] if row["scope"] == "ha_entity")
+
+        self.assertEqual(
+            path(),
+            {
+                "kind": "ha_signal",
+                "scope": "ha_entity",
+                "state": "waiting",
+                "source": None,
+                "disabled_signal": True,
+                "at": None,
+                "basis": None,
+            },
+        )
+        for changes in (
+            {"selected": True},
+            {"source": "HA signal 1"},
+            {"reported_at": NOW},
+            {"unit": "dB"},
+            {"state": "disabled"},
+            {"disabled_signal": "1"},
+        ):
+            self.assertNotIn("disabled_signal", path(**changes))
+
+    def test_waiting_reason_is_fixed_and_requires_an_empty_selected_position(self):
+        waiting = {"source": "HA signal 1", "selected": True, "state": "waiting"}
+
+        def path(**changes):
+            paths = result(
+                ha_signals=[{**waiting, "waiting_reason": "missing", **changes}]
+            )
+            return index(paths)["ha_signal", "ha_entity", "HA signal 1"]
+
+        for reason in (
+            "missing",
+            "disabled",
+            "restored",
+            "incompatible",
+            "unknown",
+            "unavailable",
+            "invalid",
+        ):
+            row = path(waiting_reason=reason)
+            self.assertEqual(row["waiting_reason"], reason)
+            self.assertIsNone(row["at"])
+            self.assertIsNone(row["basis"])
+        for changes in (
+            {"waiting_reason": "private-id"},
+            {"waiting_reason": ["invalid"]},
+            {"selected": False},
+            {"selected": 1},
+            {"reported_at": NOW},
+            {"state": "reported", "reported_at": NOW, "signal_dbm": -63},
+            {"state": "unavailable", "reported_at": NOW},
+        ):
+            self.assertNotIn("waiting_reason", path(**changes))
+
     def test_missing_selection_has_neither_identity_nor_a_measurement(self):
         paths = result(
             ha_signals=[

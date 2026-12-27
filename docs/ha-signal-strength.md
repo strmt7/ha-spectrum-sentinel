@@ -64,10 +64,11 @@ the order you want. The first is **HA signal 1**. The panel uses those
 positions even after a restart or an entity rename.
 
 If you delete the second sensor, **HA signal 3** keeps its number and
-**HA signal 2** shows **No reading yet**. A replacement with the same
+**HA signal 2** shows **Sensor not found** after the next check. A replacement with the same
 entity name won't take its place. Only the remaining sensors appear
-in settings. Edit the list or select **Close gaps left by deleted sensors**
-to renumber them. If none remain, choose new sensors or select **Clear
+in the picker. **Close gaps in the panel** lists the missing numbers.
+Select it or edit the list to renumber the remaining sensors.
+If none remain, choose new sensors or select **Clear
 my list and choose automatically**. That option is also how to return
 to automatic selection at any time.
 
@@ -90,6 +91,10 @@ Wi-Fi and Bluetooth off.
 
 | Status | What to check |
 | --- | --- |
+| Sensor not found | Home Assistant no longer lists this sensor. Select **Review sensor list** to replace it or close the gap. |
+| Sensor disabled | Select **Open Entities** and filter by **Disabled**. The panel keeps the sensor's number. |
+| Waiting for setup | Home Assistant has [restored details](https://www.home-assistant.io/docs/configuration/state_object/) for this sensor. Check whether its integration has loaded. |
+| Check sensor type | Check that the selected sensor still reports signal strength in dBm or dB. |
 | No reading yet | Check that the selected sensor still exists, is enabled and has sent a recent reading in dBm or dB. |
 | Stale | The report expired or the host resumed from sleep. Some sensors only update when the value changes. |
 | Value unknown | Home Assistant has no value for this sensor. Check its next update. |
@@ -105,8 +110,7 @@ needs two recent reports after the interruption. The first can repeat
 the value you saw before the gap.
 
 With a saved list, the count includes every position. In automatic mode
-a sensor only joins
-after a valid report. A new sensor can take the place of one without
+a sensor only joins after a valid report. A new sensor can take the place of one without
 a recent reading, so the count can change even if the missing sensor
 hasn’t recovered.
 
@@ -116,6 +120,11 @@ hasn’t recovered.
 Home Assistant. It is enabled by default. To turn it off, clear **Signal
 strength from Home Assistant sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
+
+In automatic mode, **Disabled sensor found** means a recent check found
+at least one disabled entity marked as a signal strength sensor. Select
+**Open Entities** and filter by **Disabled**. This tells you there is
+an entry to investigate. Its unit and ability to report may still be unknown.
 
 If the row says **Waiting**, check **Settings → Devices & services →
 Entities**. Look under **Disabled** as well as **Enabled**. In the
@@ -186,9 +195,12 @@ The observer tracks up to eight sensors with local aliases. It refreshes those
 cached states on the existing ten-second tick. For a saved list it resolves
 only those registry entries and listens for changes to tracked states.
 The ordered references stay in Home Assistant's integration options.
-The panel receives only numbered positions and a `selected` flag.
+The panel identifies each choice with its number and a `selected` flag.
 A selected position with no usable report yet has `state: waiting`,
-no measurement and null time and basis.
+no measurement and null time and basis. The optional `waiting_reason`
+can be `missing`, `disabled`, `restored`, `incompatible`, `unknown`,
+`unavailable` or `invalid`. Without a known reason, the panel says
+**No reading yet**. Opening a report uses the last check.
 
 In automatic mode, when space is available it walks
 a registry values view in batches of 128, without copying every state or
@@ -196,6 +208,13 @@ storing a separate entity inventory.[3] Discovery pauses for 60 seconds after a
 complete pass. If registry changes invalidate the cursor, it resumes on the
 next tick by skipping up to 4,096 previously examined entries, or restarts if
 the skip would be larger.
+
+While looking for the first report, discovery can keep one local reference
+to a disabled signal strength sensor. The next ten-second check rechecks
+that registry entry only while no sensor occupies a slot. The reference
+is discarded on removal, enablement, a change of class, a tracked report,
+host resume or shutdown. Only `disabled_signal: true` can appear on the
+anonymous waiting row. No enabled state, sensor reading or count is implied.
 
 Automatic selection uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
 It accepts up to 32 addition events per tick interval. On the next event

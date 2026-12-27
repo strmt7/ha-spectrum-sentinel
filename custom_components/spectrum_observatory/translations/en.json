@@ -71,12 +71,12 @@
             "description": "Spectrum Observatory picks up to eight sensors automatically. Choose your own to keep the same numbers in the panel.",
             "data": {
               "signal_entities": "Sensors in panel order",
-              "remove_missing_signals": "Close gaps left by deleted sensors",
+              "remove_missing_signals": "Close gaps in the panel",
               "automatic_signals": "Clear my list and choose automatically"
             },
             "data_description": {
-              "signal_entities": "Choose up to eight sensors that report dBm or dB. A deleted sensor leaves a gap until you change the list.",
-              "remove_missing_signals": "Renumber the remaining sensors in the order shown above.",
+              "signal_entities": "Choose up to eight sensors that report dBm or dB. Changing the list renumbers the sensors in the order shown.",
+              "remove_missing_signals": "Home Assistant can’t find {missing_positions}. Close the gaps and renumber the remaining sensors.",
               "automatic_signals": "This ignores the list above. Turning off signal strength instead keeps your list for later."
             }
           },

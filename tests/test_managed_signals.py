@@ -31,7 +31,54 @@ class SignalReportTests(unittest.TestCase):
             "steady": STEADY,
             **changes,
         }
-        self.book.consider(key, **data)
+        return self.book.consider(key, **data)
+
+    def test_waiting_reasons_explain_only_a_selected_slot_without_a_valid_report(self):
+        private = "private-registry-owner"
+        for attrs, value, reason in (
+            ({**ATTRS, "restored": True}, "unavailable", "restored"),
+            ({**ATTRS, "device_class": "power"}, "-10", "incompatible"),
+            ({"unit_of_measurement": "private-unit"}, "unavailable", "unavailable"),
+            (ATTRS, "unknown", "unknown"),
+            (DB_ATTRS, "unavailable", "unavailable"),
+            (DB_ATTRS, "301", "invalid"),
+            (ATTRS, "private-value", "invalid"),
+        ):
+            with self.subTest(reason=reason):
+                self.book.clear()
+                issue = self.write(owner=private, attributes=attrs, value=value)
+                self.assertEqual(issue, reason)
+                self.assertEqual(self.book.summary(STEADY), [])
+                options = {"selected": (private,), "waiting": {private: issue}}
+                self.assertEqual(
+                    self.book.summary(STEADY, **options),
+                    [
+                        {
+                            "source": "HA signal 1",
+                            "selected": True,
+                            "state": "waiting",
+                            "waiting_reason": reason,
+                        }
+                    ],
+                )
+                self.write(owner=private, report_at=NOW + 1, now=NOW + 1)
+                current = self.book.summary(STEADY + 1, **options)[0]
+                self.assertEqual(current["state"], "reported")
+                self.assertNotIn("waiting_reason", current)
+                self.assertNotIn("previous_report", current)
+
+    def test_first_write_reasons_cannot_cross_suspend_or_use_a_future_write(self):
+        self.book.invalidate_through(NOW)
+        for attrs in (ATTRS, {}, {**ATTRS, "restored": True}):
+            for stamp in (NOW - 1, NOW, NOW + 2):
+                self.assertIsNone(
+                    self.write(
+                        attributes=attrs, value="unknown", report_at=stamp, now=NOW + 1
+                    )
+                )
+        self.assertEqual(
+            self.write(value="unknown", now=NOW + 1, report_at=NOW + 1), "unknown"
+        )
 
     def test_selected_positions_survive_gaps_without_admitting_another_owner(self):
         chosen = ("ratio", "missing", "power")

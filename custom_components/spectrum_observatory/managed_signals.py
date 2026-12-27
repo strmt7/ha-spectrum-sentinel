@@ -196,17 +196,27 @@ class SignalReports:
             unit_change=usable,
         )
 
-    def consider(self, key, *, owner, attributes, value, report_at, now, steady):
-        unit = signal_unit(attributes)
-        if unit is None:
-            self.forget(key)
-            return
-        old = self._reports.get(key)
+    def consider(
+        self, key, *, owner, attributes, value, report_at, now, steady
+    ) -> str | None:
+        """Check a cached write and explain a missing first report when possible."""
         valid_time = (
             _valid_report_time(report_at, now)
             and type(steady) in (int, float)
             and isfinite(steady)
         )
+        unit = signal_unit(attributes)
+        if unit is None:
+            self.forget(key)
+            if not valid_time or report_at <= self._resume_through:
+                return None
+            if isinstance(attributes, Mapping) and attributes.get("restored") is True:
+                return "restored"
+            issue = _reading_issue(value)
+            if issue != "invalid":
+                return issue
+            return "incompatible"
+        old = self._reports.get(key)
         if old is not None and old.owner != owner:
             self.forget(key)
             old = None
@@ -230,6 +240,8 @@ class SignalReports:
             elif valid_time and key in self._retired:
                 # A replacement owner's outage also supersedes earlier writes.
                 self._retired[key] = max(self._retired[key], report_at)
+            if old is None and valid_time:
+                return _reading_issue(value)
             return
         if not valid_time or (old is not None and report_at <= old.cutoff):
             return
@@ -275,7 +287,7 @@ class SignalReports:
             else None,
         )
 
-    def summary(self, steady, *, now=None, selected=()) -> list[dict]:
+    def summary(self, steady, *, now=None, selected=(), waiting=None) -> list[dict]:
         # A saved position identifies one registry owner, even while absent.
         # Keep the ordinary report cutoffs and comparison lifetimes underneath.
         reports = self._reports.values()
@@ -287,6 +299,8 @@ class SignalReports:
             if selected:
                 row = {"source": f"HA signal {position}", "selected": True}
                 if report is None:
+                    if waiting and (reason := waiting.get(selected[position - 1])):
+                        row["waiting_reason"] = reason
                     rows.append({**row, "state": "waiting"})
                     continue
             else:

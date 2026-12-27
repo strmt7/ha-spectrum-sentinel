@@ -252,6 +252,11 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
                 if (entry := registry.async_get(owner)) is not None
                 and entry.id == owner
             }
+            self._missing_positions = ", ".join(
+                f"HA signal {number}"
+                for number, owner in enumerate(saved, 1)
+                if owner not in self._opened_signals.values()
+            )
         elif self._opened_preferences is not current:
             return self.async_abort(reason="options_changed")
 
@@ -272,6 +277,7 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data=result)
         return self.async_show_form(
             step_id="init",
+            description_placeholders={"missing_positions": self._missing_positions},
             data_schema=_schema(
                 _shown(current, user_input),
                 expand_receiver=KEY in errors or EXPECTED_RECEIVERS in errors,

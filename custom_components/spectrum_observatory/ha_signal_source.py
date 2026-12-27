@@ -24,6 +24,17 @@ DISCOVERY_RESUME_LIMIT = 4096
 ADDED_PER_TICK = 32
 
 
+def _disabled_signal(entry):
+    """A registry hint only. Disabled entities need not have states or units."""
+    return (
+        entry is not None
+        and entry.domain == "sensor"
+        and entry.platform != DOMAIN
+        and entry.disabled
+        and (entry.device_class or entry.original_device_class) == "signal_strength"
+    )
+
+
 class ManagedSignalSource:
     """Track a fixed number of existing sensors without polling their devices."""
 
@@ -31,6 +42,8 @@ class ManagedSignalSource:
         if len(selected) > MAX_TRACKED or len(set(selected)) != len(selected):
             raise ValueError("Invalid signal sensor selection")
         self._selected = tuple(selected)
+        self._waiting: dict[str, str] = {}
+        self._disabled_id: str | None = None
         self._hass = hass
         self._registry = entity_registry.async_get(hass)
         self._reports = SignalReports()
@@ -80,6 +93,8 @@ class ManagedSignalSource:
             self._drain.cancel()
             self._drain = None
         self._pending.clear()
+        self._waiting.clear()
+        self._disabled_id = None
         self._reports.clear()
         self._next_discovery = None
         self._entries = None
@@ -92,16 +107,22 @@ class ManagedSignalSource:
             # HA timestamps writes in wall time. Neither the wake time nor
             # the age of an unseen cached state is known across a suspend.
             self._reports.invalidate_through(time())
+            self._waiting.clear()
+            self._disabled_id = None
             self._epoch = epoch
 
     def summary(self, steady, *, now=None):
         if self.active:
             self._check_resume()
-        return self._reports.summary(
+        rows = self._reports.summary(
             steady,
             now=time() if now is None else now,
             selected=self._selected if self.active else (),
+            waiting=self._waiting,
         )
+        if self.active and not rows and self._disabled_id is not None:
+            return [{"state": "waiting", "disabled_signal": True}]
+        return rows
 
     def _tracked_states(self):
         return TrackStates(
@@ -110,7 +131,10 @@ class ManagedSignalSource:
 
     def _watch_tracked(self):
         # Core only replaces its keyed listener when the membership changes.
-        self._changes.async_update_listeners(self._tracked_states())
+        states = self._tracked_states()
+        if states.entities:
+            self._disabled_id = None
+        self._changes.async_update_listeners(states)
 
     @callback
     def _async_changed(self, event):
@@ -175,21 +199,19 @@ class ManagedSignalSource:
     def _consider(self, entity_id, *, now, steady, entry=None):
         if entry is None:
             entry = self._registry.async_get(entity_id)
-        if (
-            entry is None
-            or entry.domain != "sensor"
-            or entry.disabled
-            or entry.platform == DOMAIN
-        ):
+        if entry is None or entry.domain != "sensor" or entry.platform == DOMAIN:
             self._reports.forget(entity_id)
-            return
+            return "incompatible"
+        if entry.disabled:
+            self._reports.forget(entity_id)
+            return "disabled"
         state = self._hass.states.get(entity_id)
         if state is None or state.last_reported < entry.created_at:
             # Ordinary registry edits can follow a valid write. Compare with
             # creation here; SignalReports fences a tracked change of owner.
             self._reports.forget(entity_id)
             return
-        self._reports.consider(
+        return self._reports.consider(
             entity_id,
             owner=entry.id,
             attributes=state.attributes,
@@ -209,7 +231,14 @@ class ManagedSignalSource:
         if self._selected:
             self._refresh_selected(now, steady)
         else:
-            for entity_id in self._reports.ids():
+            tracked = self._reports.ids()
+            # Recheck at most one registry hint, only when no report uses
+            # the lookup budget. Snapshots never resolve the reference.
+            if self._disabled_id is not None and not tracked:
+                entry = self._registry.async_get(self._disabled_id)
+                if not _disabled_signal(entry) or entry.id != self._disabled_id:
+                    self._disabled_id = None
+            for entity_id in tracked:
                 self._consider(entity_id, now=now, steady=steady)
             self._discover(now, steady)
         self._watch_tracked()
@@ -218,15 +247,19 @@ class ManagedSignalSource:
         # Registry IDs survive renames. Never follow a different sensor that
         # takes over the old entity ID or fill an empty slot by discovery.
         entries = {}
+        self._waiting.clear()
         for owner in self._selected:
             entry = self._registry.async_get(owner)
             if entry is not None and entry.id == owner:
                 entries[entry.entity_id] = entry
+            else:
+                self._waiting[owner] = "missing"
         for entity_id in self._reports.ids():
             if entity_id not in entries:
                 self._reports.forget(entity_id)
         for entity_id, entry in entries.items():
-            self._consider(entity_id, now=now, steady=steady, entry=entry)
+            if reason := self._consider(entity_id, now=now, steady=steady, entry=entry):
+                self._waiting[entry.id] = reason
 
     def _discover(self, now, steady):
         if (
@@ -254,6 +287,8 @@ class ManagedSignalSource:
                 break
             self._examined += 1
             if entry.domain == "sensor":
+                if self._disabled_id is None and _disabled_signal(entry):
+                    self._disabled_id = entry.id
                 self._consider(entry.entity_id, now=now, steady=steady, entry=entry)
             if not self._reports.can_admit(steady):
                 break

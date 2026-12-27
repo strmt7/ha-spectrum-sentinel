@@ -2277,7 +2277,9 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
-def check_selected_sensors(post, width, capture=None, capture_quiet=None):
+def check_selected_sensors(
+    post, width, capture=None, capture_quiet=None, capture_setup=None
+):
     """Keep ordered positions readable, including a sensor with no report time."""
     ready = post(
         "/execute/async",
@@ -2359,6 +2361,65 @@ def check_selected_sensors(post, width, capture=None, capture_quiet=None):
         raise AssertionError(f"Missing selected sensor status at {width}px")
     if capture_quiet:
         capture_quiet()
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = loadFixture('selected-sensors', true, {setup:true}).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                get('go-sources').click();
+                const list = get('sensor-list-link'), entities = get('sensor-entities-link');
+                const actions = get('sensor-actions'), table = get('paths-table');
+                const rows = [...table.querySelectorAll('[data-signal-gap]')];
+                const statuses = rows.map(row => row.cells[2].firstChild.textContent);
+                if (root.activeElement !== table || list.offsetHeight < 44 || entities.offsetHeight < 44 ||
+                    actions.scrollWidth > actions.clientWidth + 1 ||
+                    statuses.join('|') !== 'Sensor not found|Sensor disabled|Waiting for setup|Check sensor type' ||
+                    rows.some(row => row.scrollWidth > row.clientWidth + 1 || row.cells[3].textContent !== '—'))
+                  return done(false);
+                const search = get('path-filter');
+                for (const [query, visible, hidden] of [['HA signal 2', entities, list], ['HA signal 1', list, entities]]) {
+                  search.value = query;
+                  search.dispatchEvent(new Event('input'));
+                  if (visible.offsetHeight < 44 || hidden.offsetHeight) return done(false);
+                }
+                search.value = '';
+                search.dispatchEvent(new Event('input'));
+                list.focus();
+                get('paths-note').scrollIntoView({block:'start'});
+                window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+                done(root.activeElement === list && entities.offsetHeight >= 44);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Incorrect selected sensor setup links at {width}px")
+    if capture_setup:
+        capture_setup()
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], root = loadFixture('disabled-sensor', true).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                const row = get('overview-sensor-row'), link = get('sensor-disabled-link');
+                link.focus();
+                done(root.activeElement === link && link.offsetHeight >= 44 &&
+                  link.getAttribute('href') === '/config/entities' && row.scrollWidth <= row.clientWidth + 1 &&
+                  row.innerText.includes('Disabled sensor found') && !get('sensor-preview').offsetHeight &&
+                  !get('sensor-settings').offsetHeight && !get('sensor-gap-link').offsetHeight);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Unclear disabled sensor guidance at {width}px")
 
 
 def check_sensor_gaps(post, width, capture=None, capture_overview=None):
@@ -6904,6 +6965,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "quiet-sensors-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        lambda: save_capture(
+            output / "sensor-setup-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_gaps(

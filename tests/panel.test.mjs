@@ -1581,6 +1581,60 @@ test('selected sensors keep their numbers through missing reports and reset to a
   assert.doesNotMatch(get('paths-note').textContent, /order in your settings/);
 });
 
+test('selected sensor setup guidance follows the visible gaps and keyboard focus on recovery', async t => {
+  const timers = controlTimers(t);
+  const pending = ['missing', 'disabled', 'restored', 'incompatible', 'unknown', 'unavailable', 'invalid', 'private-reason']
+    .map((reason, i) => ({ kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal ' + (i + 1),
+      state: 'waiting', basis: null, at: null, waiting_reason: reason }));
+  let paths = pathView(...pending);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const labels = ['Sensor not found', 'Sensor disabled', 'Waiting for setup', 'Check sensor type',
+    'Value unknown', 'Sensor unavailable', 'Invalid reading', 'No reading yet'];
+  assert.deepEqual([...get('sensor-outages').querySelectorAll('dd')].map(el => el.textContent), labels);
+  assert.match(get('sensor-limit').textContent, /Missing sensors keep/);
+  const rows = [...get('coverage-rows').children];
+  assert.deepEqual(rows.map(row => row.cells[2].firstChild.textContent), labels);
+  assert.ok(rows.every(row => row.cells[3].textContent === '—' && !row.querySelector('time,meter')));
+  assert.doesNotMatch(get('coverage-rows').textContent, /private-reason/);
+  const entities = get('sensor-entities-link'), settings = get('sensor-list-link'), actions = get('sensor-actions');
+  assert.equal(entities.getAttribute('href'), '/config/entities');
+  assert.equal(settings.getAttribute('href'), get('settings-link').getAttribute('href'));
+  get('go-sources').click();
+  assert.equal(get('paths-table'), root.activeElement);
+  assert.equal(actions.querySelectorAll('a:not([hidden])').length, 2);
+  assert.match(get('paths-note').textContent, /Missing sensors keep/);
+  const field = get('path-filter');
+  const search = term => {
+    field.value = term;
+    field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'));
+  };
+  search('HA signal 3');
+  assert.equal(actions.hidden, true);
+  search('HA signal 2');
+  assert.equal(actions.hidden, false);
+  assert.equal(settings.hidden, true);
+  assert.equal(entities.hidden, false);
+  assert.equal(requests.length, 1);
+  entities.focus();
+  paths = pathView({ ...dbReport(2, 18), selected: true }, pending[0]);
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(actions.hidden, true);
+  assert.match(get('sensor-names').textContent, /skip missing/);
+  search('Sensor not found');
+  assert.equal(settings.hidden, false);
+  assert.equal(entities.hidden, true);
+  settings.focus();
+  paths = pathView({ ...signalPair(1, -60, -64), selected: true, waiting_reason: 'missing' });
+  await timers.advance(1);
+  assert.equal(root.activeElement, field);
+  assert.equal(actions.hidden, true);
+  assert.equal(field.value, 'Sensor not found');
+  assert.doesNotMatch(get('sensor-limit').textContent, /Missing/);
+});
+
 test('a quiet selection explains each gap while keeping the main action and any activity history', async t => {
   const timers = controlTimers(t);
   const missing = [sensorGap(1, 'stale'), sensorGap(2, 'unknown'), sensorGap(3, 'unavailable')];
@@ -13125,6 +13179,42 @@ test('receiver times distinguish the Home Assistant update, check and reading', 
   ]);
   assert.match(rows[2].textContent, /Report received 47 s ago/);
   assert.doesNotMatch(rows[3].textContent, /Report received/);
+});
+
+test('only confirmed disabled signal sensors offer Entities in automatic mode', async t => {
+  const timers = controlTimers(t);
+  const hint = { kind: 'ha_signal', scope: 'ha_entity', state: 'waiting', disabled_signal: true, source: null, at: null, basis: null };
+  let paths = pathView(hint);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const action = get('sensor-disabled-link');
+  assert.equal(get('overview-sensor-row').hidden, false);
+  assert.equal(get('overview-sensors').textContent, 'Disabled sensor found');
+  assert.match(get('sensor-limit').textContent, /Filter by Disabled/);
+  assert.equal(action.getAttribute('href'), '/config/entities');
+  assert.equal(action.hidden, false);
+  assert.equal(get('sensor-gap-link').hidden, true);
+  assert.equal(get('sensor-settings').hidden, true);
+  assert.equal(get('sensor-preview').hidden, true);
+  assert.equal(get('sensor-entities-link').hidden, false);
+  assert.equal(get('coverage-rows').firstElementChild.cells[2].textContent, 'Disabled sensor found');
+  assert.equal(requests.length, 1);
+  action.focus();
+  for (const change of [{ disabled_signal: 'yes' }, { selected: true }, { source: 'HA signal 1' },
+    { state: 'disabled' }, { kind: 'ha_signal_db' }, { at: empty.at }, { scope: 'relay' }]) {
+    paths = pathView({ ...hint, ...change });
+    await timers.advance(1);
+    assert.equal(get('overview-sensor-row').hidden, true);
+    assert.equal(get('sensor-actions').hidden, true);
+    assert.equal(action.hidden, true);
+    assert.doesNotMatch(get('coverage-rows').textContent, /Disabled sensor found/);
+  }
+  assert.equal(root.activeElement, get('go-sources'));
+  paths = pathView(signalPair(1, -60, -64));
+  await timers.advance(1);
+  assert.equal(action.hidden, true);
+  assert.equal(get('overview-sensors').textContent, '1 recent report');
 });
 
 test('waiting signal sensors give passive entity guidance without changing other reports or search results', async t => {

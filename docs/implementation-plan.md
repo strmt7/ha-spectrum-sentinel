@@ -1388,6 +1388,17 @@ With no chart or other preview to show, use that space for each sensor's
 status and keep **Check signal sensors** as the main action. Compare
 `selected-sensors-phone.png` and `quiet-sensors-phone.png` at 125% text.
 
+**Finding a sensor before the first reading.** A [review of Core sensor definitions](evidence/device-compatibility/signal-units.md#disabled-sensors)
+found signal diagnostics that start disabled across 82 integrations.
+Use the [registry](https://contributors.home-assistant.io/core/entities/registry/#disabled-entities)
+to show a positive hint in automatic mode. A saved sensor can instead be
+absent, disabled, awaiting setup or reporting an unusable state. Keep
+these [reasons](ha-signal-strength.md#why-did-a-reading-disappear)
+separate from a measurement. The Core check exercises the anonymous hint,
+the lookup budget and recovery. The browser check filters the visible
+actions in `sensor-setup-phone.png`. In UX-1 ask which sensor could still
+report under its existing number and where to investigate it.
+
 **Looking up report times.** A user who starts in **Receiver reports**
 can now select a sensor's age to check both receipt times in the same row.
 The [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)

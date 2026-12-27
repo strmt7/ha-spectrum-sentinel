@@ -1991,6 +1991,87 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     )
 
 
+async def check_disabled_signal_hint(hass, runtime, admin, ids):
+    """Discover disabled registry metadata without opening states or enabling entities."""
+    registry = entity_registry.async_get(hass)
+    disabled = entity_registry.RegistryEntryDisabler.USER
+    items = [
+        registry.async_get_or_create(
+            "sensor",
+            "fixture_radio",
+            f"hidden_fixture_{i}",
+            suggested_object_id=f"hidden_fixture_{i}",
+            original_device_class=device_class,
+            disabled_by=disabled,
+        )
+        for i, device_class in enumerate(("power", None, "signal_strength"))
+    ]
+    sensor = items[-1]
+    hint = [{"state": "waiting", "disabled_signal": True}]
+    probe = type(runtime.managed_signals)(hass)
+    probe.async_start()
+    try:
+        # Isolate a registry page from the other fixtures. All entries and
+        # subsequent registry lookups still use Core's real entity registry.
+        with patch.object(probe, "_registry", wraps=registry) as watched:
+            with patch.object(
+                type(hass.states),
+                "get",
+                side_effect=AssertionError("Disabled state read"),
+            ):
+                probe._entries = iter(items[:2])
+                probe.async_tick()
+                assert probe.summary(time.monotonic()) == []
+                probe._entries = iter(items)
+                probe._next_discovery = None
+                probe.async_tick()
+                assert probe.summary(time.monotonic()) == hint
+                watched.async_get.assert_not_called()
+                probe.async_tick()
+                assert probe.summary(time.monotonic()) == hint
+                watched.async_get.assert_called_once_with(sensor.id)
+        with patch.object(runtime, "managed_signals", probe):
+            snapshot = await ws_call(
+                admin, next(ids), DOMAIN + "/snapshot", view="summary"
+            )
+        assert managed_paths(snapshot) == [
+            {
+                "scope": "ha_entity",
+                "kind": "ha_signal",
+                "state": "waiting",
+                "disabled_signal": True,
+                "at": None,
+                "basis": None,
+                "source": None,
+            }
+        ]
+        wire = json.dumps(snapshot)
+        assert "hidden_fixture" not in wire and sensor.id not in wire
+        assert (
+            registry.async_get(sensor.id).disabled_by == disabled
+            and hass.states.get(sensor.entity_id) is None
+        )
+        registry.async_update_entity(sensor.entity_id, disabled_by=None)
+        probe.async_tick()
+        assert probe.summary(time.monotonic()) == []
+        again = registry.async_update_entity(sensor.entity_id, disabled_by=disabled)
+        probe._entries = iter([again])
+        probe._next_discovery = None
+        probe.async_tick()
+        assert probe.summary(time.monotonic()) == hint
+        registry.async_remove(sensor.entity_id)
+        probe.async_tick()
+        assert probe.summary(time.monotonic()) == []
+    finally:
+        probe.async_stop()
+        for item in items:
+            if registry.async_get(item.id) is not None:
+                registry.async_remove(item.entity_id)
+    print(
+        "PASS: automatic discovery reports disabled signal sensors without state reads or changes"
+    )
+
+
 async def check_signal_selection(hass, entry, admin, ids):
     """Pick a sensor beyond the automatic cap and exercise real registry changes."""
     registry = entity_registry.async_get(hass)
@@ -2081,7 +2162,35 @@ async def check_signal_selection(hass, entry, admin, ids):
     assert fields["signal_selection"]["signal_entities"] == [ratio, keys[0]]
     assert hass.states.async_remove(keys[0])
     await hass.async_block_till_done()
-    assert (await rows())[1]["state"] == "waiting"
+    empty = (await rows())[1]
+    assert empty["state"] == "waiting" and "waiting_reason" not in empty
+    registry.async_update_entity(
+        keys[0], disabled_by=entity_registry.RegistryEntryDisabler.USER
+    )
+    observer.async_tick()
+    assert (await rows())[1] == {**empty, "waiting_reason": "disabled"}
+    registry.async_update_entity(keys[0], disabled_by=None)
+    for value, attrs, reason in (
+        ("unavailable", {"restored": True}, "restored"),
+        ("unknown", {}, "unknown"),
+        ("unavailable", {}, "unavailable"),
+        ("private-first-value", {}, "invalid"),
+        ("11", {"unit_of_measurement": "private-unit"}, "incompatible"),
+    ):
+        hass.states.async_set(keys[0], value, {**HA_SIGNAL_ATTRS, **attrs})
+        with patch.object(observer, "_registry", wraps=registry) as watched:
+            observer.async_tick()
+            assert watched.async_get.call_count == len(owners)
+            assert observer.summary(time.monotonic())[1]["waiting_reason"] == reason
+            assert watched.async_get.call_count == len(owners)
+        assert (await rows())[1] == {**empty, "waiting_reason": reason}
+    hass.states.async_set(keys[0], "-54", HA_SIGNAL_ATTRS)
+    observer.async_tick()
+    recovered = (await rows())[1]
+    assert recovered["signal_dbm"] == -54
+    assert "waiting_reason" not in recovered and "previous_report" not in recovered
+    assert hass.states.async_remove(keys[0])
+    await hass.async_block_till_done()
     registry.async_remove(keys[0])
     replacement = registry.async_get_or_create(
         "sensor",
@@ -2103,6 +2212,7 @@ async def check_signal_selection(hass, entry, admin, ids):
     assert first["signal_db"] == 19 and "previous_report" not in first
     assert (
         second["state"] == "waiting"
+        and second["waiting_reason"] == "missing"
         and second["basis"] is None
         and second["at"] is None
     )
@@ -2115,6 +2225,10 @@ async def check_signal_selection(hass, entry, admin, ids):
 
     flow, fields = await open_options()
     assert fields["signal_selection"]["signal_entities"] == [renamed.entity_id]
+    assert flow["description_placeholders"] == {"missing_positions": "HA signal 2"}
+    print(
+        "PASS: missing, disabled and restored sensors are distinct without extra registry reads on snapshot"
+    )
     fields["use_ha_signal_strength"] = False
     await save(flow, fields)
     assert entry.options["signal_registry_ids"] == owners and not observer.active
@@ -2137,12 +2251,14 @@ async def check_signal_selection(hass, entry, admin, ids):
     )
     flow, fields = await open_options()
     assert fields["signal_selection"]["remove_missing_signals"] is False
+    assert flow["description_placeholders"]["missing_positions"] == "HA signal 2"
     fields["signal_selection"]["remove_missing_signals"] = True
     await save(flow, fields)
     assert entry.options["signal_registry_ids"] == owners[:1]
     assert len(await rows()) == 1
     flow, fields = await open_options()
     assert "remove_missing_signals" not in fields["signal_selection"]
+    assert not flow["description_placeholders"]["missing_positions"]
     fields["signal_selection"]["automatic_signals"] = True
     await save(flow, fields)
     assert dict(entry.options) == {**initial, "key_digest": ""}
@@ -2919,6 +3035,12 @@ async def run(config_dir):
                 == "Allow external receiver reports"
             )
             assert messages[f"{receiver_prefix}.data_description.collector_key"]
+            if category == "options":
+                signal_prefix = f"{prefix}.step.{step}.sections.signal_selection"
+                hint = messages[
+                    f"{signal_prefix}.data_description.remove_missing_signals"
+                ]
+                assert "{missing_positions}" in hint
         print("PASS: Core loads setup and options guidance for all three key errors")
         settings = {
             "use_bluetooth": True,
@@ -5242,6 +5364,9 @@ async def run(config_dir):
                         hass, entry, integration, admin, admin_ids
                     )
                     await check_signal_selection(hass, entry, admin, admin_ids)
+                    await check_disabled_signal_hint(
+                        hass, entry.runtime_data, admin, admin_ids
+                    )
                     assert await hass.config_entries.async_unload(entry.entry_id)
                     async with client.post(
                         endpoint, json=payload, headers=auth

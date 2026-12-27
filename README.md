@@ -48,6 +48,8 @@ Spectrum Observatory → Configure → Signal sensors**. Choose up to eight
 in the order you want. **HA signal 1** is the first sensor on your list.
 If it stops reporting, the others keep their numbers. Leave the list
 empty at first to use [automatic selection](docs/ha-signal-strength.md#choose-your-sensors).
+If you see **Disabled sensor found**, choose **Open Entities** and filter
+by **Disabled**. Spectrum Observatory leaves those sensors off.
 
 **Wi-Fi results by channel** shows up to three channels, starting with
 the one that has the most saved results. Expand a

@@ -82,3 +82,46 @@ has a unit mapping. Source inspection cannot show whether a particular
 device exposes a reading, how often it updates or whether it is accurate.
 The [isolated Core exercise](../../../tests/ha_smoke.py) uses synthetic
 registry sensors. No vendor hardware is qualified by this review.
+
+## Disabled sensors
+
+The same archive has 798 direct `components/<integration>/sensor.py`
+files, excluding sensor subpackages. Among them, 105 mention the
+signal class. In 97 integrations, 137 calls set that class explicitly.
+Of those calls, 100 in 82 integrations also set
+`entity_registry_enabled_default=False`. Examples include
+[Matter Wi-Fi RSSI](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/matter/sensor.py#L2039-L2046)
+and [iBeacon RSSI](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/ibeacon/sensor.py#L32-L38).
+This counts source declarations. A given installation may have none of
+these entities, and a user can change their activation.
+
+To reproduce the narrower check, continue with the same variables.
+
+```python
+direct = {p for p in sensors if re.fullmatch(r"[^/]+/sensor\.py", p)}
+mentions = direct.intersection(matches)
+declared, disabled = [], []
+with tarfile.open(archive, "r|gz", stream=True) as source:
+    for member in source:
+        path = member.name.removeprefix(prefix)
+        if path not in mentions:
+            continue
+        for node in ast.walk(ast.parse(source.extractfile(member).read())):
+            if not isinstance(node, ast.Call):
+                continue
+            args = {k.arg: ast.unparse(k.value) for k in node.keywords}
+            if args.get("device_class") == signal:
+                declared.append(path)
+                if args.get("entity_registry_enabled_default") == "False":
+                    disabled.append(path)
+print(len(direct), len(mentions))
+for group in (declared, disabled):
+    print(len(group), len(set(group)))
+```
+
+[Disabled entities](https://www.home-assistant.io/docs/organizing/tables/)
+have no state to search by device class in the Entities table. Use the
+activation filter. The observer checks only registry metadata for this
+hint, following [Core's class precedence](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/entity_registry.py#L500-L524).
+The same code shows why a restored placeholder can have a plausible
+class and unit while the integration has yet to supply a reading.

@@ -238,6 +238,7 @@
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
     if (row.state === 'waiting' && row.kind === 'ha_signal' && row.scope === 'ha_entity') {
+      if (disabledSignal(row)) return 'In Entities, filter by Disabled. A sensor needs to report dBm or dB to appear here.';
       return 'Look for signal sensors in Settings → Devices & services → Entities. Some are disabled by default. Reports can use dBm or dB.';
     }
     if (row.state === 'waiting') return 'The first update will appear here.';
@@ -2078,6 +2079,7 @@
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
       #paths-note { margin-top: 6px; }
+      #sensor-actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--field-edge); border-radius: 7px; background: var(--neutral-wash); font-size: var(--body); }
       @media (pointer: coarse) {
@@ -2569,6 +2571,7 @@
                   <div id="sensor-limit" hidden></div>
                   <button type="button" id="sensor-gap-link" hidden>Check missing readings</button>
                   <a class="wifi-settings" id="sensor-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose sensors</a>
+                  <a class="wifi-settings" id="sensor-disabled-link" href="/config/entities" hidden>Open Entities</a>
                 </dd>
               </div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
@@ -3091,6 +3094,10 @@
             </div>
           </div>
           <p class="muted subtle" id="paths-note" hidden></p>
+          <div id="sensor-actions" hidden>
+            <a class="wifi-settings" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
+            <a class="wifi-settings" id="sensor-entities-link" href="/config/entities" hidden>Open Entities</a>
+          </div>
           <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
           <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
             <table role="table">
@@ -3254,6 +3261,8 @@
   }
   const trackedSensor = row => sensorKind(row) && row.scope === 'ha_entity' && signalAlias(row.source);
   const selectedSensor = row => trackedSensor(row) && row.selected === true && /^HA signal [1-8]$/.test(row.source);
+  const disabledSignal = row => row.kind === 'ha_signal' && row.scope === 'ha_entity' && row.state === 'waiting' &&
+    row.disabled_signal === true && row.source === null && row.selected !== true && row.at === null && row.basis === null;
   const sensorReport = row => trackedSensor(row) && row.basis === 'ha_report' && Number.isFinite(row.at) && row.at > 0;
   const currentSignal = row => sensorReport(row) && row.state === 'reported' && sensorLevel(row) !== undefined;
   const signalGap = row => (sensorReport(row) && (row.state === 'stale' || row.state === 'unavailable')) ||
@@ -3263,9 +3272,19 @@
     ['unavailable', { status: 'Sensor unavailable', guide: 'Check the sensor’s integration in Devices & services.' }],
     ['invalid', { status: 'Invalid reading', guide: 'Expected a number from −200 to 100 dBm.' }],
   ]);
+  const waitingReasons = new Map([
+    ['missing', { status: 'Sensor not found', guide: 'Choose a replacement in Signal sensors or close the gap.', action: 'list' }],
+    ['disabled', { status: 'Sensor disabled', guide: 'In Entities, filter by Disabled to find this sensor.', action: 'entities' }],
+    ['restored', { status: 'Waiting for setup', guide: 'Home Assistant has saved details only. Check the sensor’s integration.' }],
+    ['incompatible', { status: 'Check sensor type', guide: 'Choose a signal strength sensor that reports dBm or dB.', action: 'list' }],
+    ['unknown', sensorIssues.get('unknown')],
+    ['unavailable', sensorIssues.get('unavailable')],
+    ['invalid', { status: 'Invalid reading', guide: 'Check that this sensor reports a number in dBm or dB.' }],
+  ]);
   function sensorGapDetail(row) {
     if (!signalGap(row)) return;
-    if (row.state === 'waiting') return { status: 'No reading yet', guide: 'Check that this sensor is enabled and reports dBm or dB.' };
+    if (row.state === 'waiting') return waitingReasons.get(row.waiting_reason) ??
+      { status: 'No reading yet', guide: 'Check that this sensor is enabled and reports dBm or dB.' };
     if (row.state === 'stale') return { status: 'Stale', guide: 'Some sensors report only when the value changes.' };
     if (isDbSensor(row) && row.reading_issue === 'invalid') {
       return { status: 'Invalid reading', guide: 'Expected a number from −300 to 300 dB.' };
@@ -8859,7 +8878,8 @@
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource || model.observers.radioSource;
-      this.#sensorPreview(sensors, model.comparisons, data.at);
+      const missingSelection = model.selectedGaps.some(row => row.state === 'waiting' && row.waiting_reason === 'missing');
+      this.#sensorPreview(sensors, model.comparisons, data.at, missingSelection);
       const hasChart = sensors.length || data.trends.some(hasActivity);
       this.#radio(model.reports, model.radio, !hasChart);
       const shown = hasChart || model.radio.length ? [] : mesh;
@@ -8983,17 +9003,20 @@
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
       const tracked = sensors.length + model.signalGaps;
       const selected = model.selectedGaps.length > 0 || sensors.some(selectedSensor);
-      this.#text('overview-sensors', selected || model.signalGaps
+      const disabled = online && !tracked && paths?.some(disabledSignal);
+      this.#text('overview-sensors', disabled ? 'Disabled sensor found' : selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
         : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '');
-      this.$('sensor-limit').hidden = !selected && tracked !== MAX_SIGNAL_SENSORS;
-      this.#text('sensor-limit', selected ? 'Numbers match your list in settings.' : tracked === MAX_SIGNAL_SENSORS
+      this.$('sensor-limit').hidden = !disabled && !selected && tracked !== MAX_SIGNAL_SENSORS;
+      this.#text('sensor-limit', disabled ? 'Filter by Disabled in Entities.' : missingSelection ? 'Missing sensors keep their numbers.'
+        : selected ? 'Numbers match your list in settings.' : tracked === MAX_SIGNAL_SENSORS
         ? 'Up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors are tracked at a time.' : '');
       this.#text('sensor-settings', selected ? 'Review sensor list' : 'Choose sensors');
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
         ['sensor-gap-link', model.signalGaps && target !== 'sensor-gap'],
         ['sensor-settings', selected || tracked === MAX_SIGNAL_SENSORS],
+        ['sensor-disabled-link', disabled],
         ['overview-wifi-settings', online && cache === 'disabled'],
         ['ble-count-link', showCount],
         ['ble-activity-link', Boolean(scanners.stopped)],
@@ -9014,7 +9037,7 @@
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
         link.hidden = !visible;
       }
-      this.$('overview-sensor-row').hidden = !tracked;
+      this.$('overview-sensor-row').hidden = !tracked && !disabled;
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
       const gaps = this.$('sensor-outages');
@@ -9065,7 +9088,7 @@
       return button ?? this.$('go-sources');
     }
 
-    #sensorPreview(rows, comparisons, now) {
+    #sensorPreview(rows, comparisons, now, missingSelection) {
       const active = this.shadowRoot.activeElement;
       const focused = active?.dataset.sensor;
       const wasVisible = focused && reportInView(active);
@@ -9080,7 +9103,7 @@
       const low = Math.min(-100, Math.floor(Math.min(...levels) / 10) * 10);
       const high = Math.max(0, Math.ceil(Math.max(...levels) / 10) * 10);
       this.$('sensor-preview').hidden = !rows.length;
-      this.#text('sensor-names', rows.some(selectedSensor)
+      this.#text('sensor-names', missingSelection ? 'Numbers skip missing sensors until you change your list.' : rows.some(selectedSensor)
         ? 'Numbers follow the order in your Signal sensors list.' : 'Temporary numbers keep your sensor names private.');
       if (!rows.length) this.$('sensor-guide').open = false;
       const scale = 'Bars show ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm.';
@@ -11111,7 +11134,10 @@
       const hasSignals = !!table.querySelector('[data-current-signal]:not([hidden])');
       const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden]):not([data-current-signal])');
       table.toggleAttribute('data-signals-only', signalsOnly);
-      if (table.querySelector('[data-selected-sensor]:not([hidden])')) notes.push('Sensor numbers follow the order in your settings.');
+      if (table.querySelector('[data-selected-sensor]:not([hidden])')) {
+        notes.push(table.querySelector('[data-missing-sensor]') ? 'Missing sensors keep their numbers until you change your list.'
+          : 'Sensor numbers follow the order in your settings.');
+      }
       if (hasSignals) {
         if (signalsOnly) notes.push('Times show when Home Assistant received each report.');
         if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) notes.push(relativeGuide);
@@ -11121,6 +11147,16 @@
       this.$('paths-note').hidden = !notes.length;
       this.#meshActions(table);
       table.hidden = !count;
+      const actions = this.$('sensor-actions');
+      for (const action of ['list', 'entities']) {
+        const link = this.$('sensor-' + action + '-link');
+        const show = table.querySelector('[data-sensor-action="' + action + '"]:not([hidden])');
+        if (!show && this.shadowRoot.activeElement === link) {
+          (count ? table : rows.length ? filter : this.$('paths-empty')).focus({ preventScroll: true });
+        }
+        link.hidden = !show;
+      }
+      actions.hidden = !actions.querySelector('a:not([hidden])');
       const available = this.#scannerReviewKind && count ? this.#visibleScanners().size : 0;
       this.$('scanner-review-open').hidden = !available;
       this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
@@ -11154,6 +11190,9 @@
         const validSignal = currentSignal(row);
         const gap = sensorGapDetail(row);
         if (gap) tr.dataset.signalGap = '';
+        if (gap?.action) tr.dataset.sensorAction = gap.action;
+        if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
+        if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
         if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
         const label = sensorKind(row) && !signalAlias(row.source) ? null : row.source;
         if (sensorKind(row) && label) tr.dataset.signalAlias = label;
@@ -11276,7 +11315,8 @@
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
         const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
           : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
-        const status = element('td', invalidSignal ? 'Reading unavailable' : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
+        const status = element('td', invalidSignal ? 'Reading unavailable' : disabledSignal(row) ? 'Disabled sensor found'
+          : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
         if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
         if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
           status.textContent = group.label;

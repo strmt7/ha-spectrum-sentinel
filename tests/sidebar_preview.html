@@ -494,7 +494,7 @@
         beacons: {received:487, received_delta:196, loss_events:3, loss_events_delta:1, window_s:20},
       }];
     }
-    if (['sensors', 'many-sensors', 'sensor-gaps', 'mixed-units', 'selected-sensors'].includes(mode)) {
+    if (['sensors', 'many-sensors', 'sensor-gaps', 'mixed-units', 'selected-sensors', 'disabled-sensor'].includes(mode)) {
       const levels = mode === 'many-sensors' ? [-62, -84, -51, -105, -78, -55, -66, -94]
         : mode === 'sensors' ? [-62, -84, -51] : [-62];
       const prior = [-68, -80, -51, -92, -110, null, -55.25, -98];
@@ -508,6 +508,11 @@
           ...(prior[i] == null ? {} : { previous_report: { at: now - ages[i] - 20, signal_dbm: prior[i] } }),
         })) },
       });
+    }
+    if (mode === 'disabled-sensor') {
+      data.receiver_paths.rows = [
+        { kind: 'ha_signal', scope: 'ha_entity', state: 'waiting', disabled_signal: true, source: null, basis: null, at: null },
+      ];
     }
     if (mode === 'selected-sensors') {
       data.receiver_paths.rows[0].selected = true;
@@ -526,6 +531,12 @@
             reading_issue: 'unavailable', at: now - 40 },
           { kind: 'wifi_cache', scope: 'core', state: 'disabled', source: null },
         ];
+      }
+      if (scenario.setup) {
+        data.receiver_paths.rows = ['missing', 'disabled', 'restored', 'incompatible'].map((reason, i) => ({
+          kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal ' + (i + 1),
+          state: 'waiting', basis: null, at: null, waiting_reason: reason,
+        }));
       }
     }
     if (mode === 'mixed-units') {
