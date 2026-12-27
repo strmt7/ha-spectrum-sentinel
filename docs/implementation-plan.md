@@ -1544,6 +1544,10 @@ channel counts gets a direct Wi-Fi shortcut. Mesh and sensor counts
 open a temporary group, including any gaps. Following [Power BI's guidance on returning](https://learn.microsoft.com/en-us/power-bi/guidance/report-drillthrough),
 the heading offers a way back. The keyboard exercise checks focus,
 filter restoration and all three destinations at 320 and 1360 CSS pixels.
+With a partial mesh report the check measures the [focus outline](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
+and requires two extra pixels between it and the adjacent text. The
+[44 pixel targets](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+stay full width when the labels wrap.
 In UX-1 ask someone to find a missing sensor and return to a Wi-Fi search.
 
 **Returning from a report.** [Report navigation](../DESIGN.md#report-navigation)

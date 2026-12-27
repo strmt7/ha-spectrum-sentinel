@@ -1723,10 +1723,22 @@ requestAnimationFrame(() => {
   link.focus();
   get('roster-title').scrollIntoView({block:'start', behavior:'instant'});
   window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+  if (source === 'mesh') {
+    const box = link.getBoundingClientRect();
+    const style = getComputedStyle(link);
+    const outline = parseFloat(style.outlineWidth);
+    const ring = parseFloat(style.outlineOffset) + outline;
+    const label = link.closest('dd').previousElementSibling.getBoundingClientRect();
+    const warning = get('mesh-summary').getBoundingClientRect();
+    const gaps = [box.top - label.bottom, warning.top - box.bottom,
+      get('mesh-entry-link').getBoundingClientRect().top - warning.bottom];
+    if (outline < 2 || gaps.some(gap => gap < ring + 2))
+      return done({outline, ring, gaps});
+  }
   done(root.activeElement === link && link.getAttribute('aria-label').startsWith(link.innerText) &&
     [...root.querySelectorAll('.source-count:not([hidden])')].every(button => {
       const box = button.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && box.height >= 44 &&
+      return box.left >= 0 && box.right <= innerWidth && box.width >= 44 && box.height >= 44 &&
         button.scrollWidth <= button.clientWidth + 1;
     }));
 });
@@ -1734,8 +1746,10 @@ requestAnimationFrame(() => {
                 "args": [mode, source],
             },
         )
-        if not opened:
-            raise AssertionError(f"Missing or clipped {source} count at {width}")
+        if opened is not True:
+            raise AssertionError(
+                f"Missing or clipped {source} count at {width}: {opened}"
+            )
         if capture and source == "mesh":
             capture("source-counts")
         press_key(post, "\ue007")

@@ -1303,6 +1303,14 @@
       .roster dt:has(+ dd #overview-wifi) .nav-icon { color: var(--wave); }
       .roster dt:has(+ dd #overview-ble) .nav-icon { color: var(--ble); }
       .roster dd { font-size: var(--note); margin: 2px 0 0; margin-inline-start: 29px; color: var(--muted); }
+      .roster dd:has(.source-count:not([hidden])) { margin-block-start: 6px; }
+      .roster :is(button, a, summary):focus-visible { outline-offset: 1px; }
+      .roster dd > :is(button, a), .roster .ble-setup a {
+        margin-block-start: 6px; font-size: inherit; text-wrap: balance;
+      }
+      #mesh-summary:not(:empty), #sensor-limit { display: block; text-wrap: balance; }
+      #mesh-count-link:not([hidden]) + #mesh-summary:not(:empty),
+      #overview-sensors:has(.source-count:not([hidden])) + #sensor-limit { margin-block-start: 6px; }
       .roster .source-count {
         display: flex; width: 100%; gap: 12px; justify-content: space-between;
         color: var(--wave); background: transparent; padding: 5px 4px 5px 0; border: 0;
