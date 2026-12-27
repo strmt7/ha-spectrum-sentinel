@@ -4497,6 +4497,145 @@ test('Wi-Fi results reconcile by adapter and open the exact source even after re
   assert.equal(get('overview-wifi').textContent, '8 saved Wi-Fi results');
 });
 
+function fullWifiRoster() {
+  const [sample] = live.wifi_sources[0].interfaces;
+  return Array.from({length:9}, (_, host) => ({
+    id: host ? 'relay-' + host : 'Home Assistant', backend:'nl80211', state:'fresh', count:8,
+    interfaces: Array.from({length:4}, (_, i) => ({
+      ...sample, name:'radio-' + (i + 1), interface_revision:1,
+      survey:[{frequency_mhz:2412, busy_pct:host * 4 + i, noise_dbm:-90}],
+    })),
+  }));
+}
+
+for (const kind of ['count', 'survey']) {
+  test('Wi-Fi comparison pages reach all 36 interfaces and follow the return button across polls: ' + kind, async t => {
+    const timers = controlTimers(t);
+    const sources = fullWifiRoster();
+    const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:sources}));
+    await tick();
+    const get = id => root.getElementById(id);
+    const list = get('wifi-' + kind + '-rows');
+    const title = get('wifi-' + kind + '-title');
+    const details = list.closest('details');
+    details.open = true;
+    assert.equal(list.childElementCount, 3, 'a long comparison opens with one page');
+    const control = part => get('overview-' + kind + '-' + part);
+    const back = control('back'), next = control('next'), range = control('range');
+    const all = get('wifi-' + kind + '-all');
+    assert.equal(all.getAttribute('aria-controls'), list.id);
+    assert.equal(all.getAttribute('aria-expanded'), 'false');
+    assert.equal(all.textContent, 'Show all 36');
+    assert.equal(all.getAttribute('aria-label'), kind === 'count' ? 'Show all 36 Wi-Fi sources' : 'Show all 36 Wi-Fi readings');
+    assert.equal(next.getAttribute('aria-controls'), list.id);
+    assert.deepEqual([...range.htmlFor], [back.id, next.id]);
+    assert.equal(range.textContent, 'Rows 1–3 of 36');
+    assert.equal(back.getAttribute('aria-disabled'), 'true');
+    const visited = new Set();
+    for (let page = 0; page < 12; page++) {
+      for (const button of list.children) visited.add(button.dataset.observer);
+      next.click();
+    }
+    assert.equal(visited.size, 36);
+    assert.equal(range.textContent, 'Rows 34–36 of 36');
+    assert.equal(next.getAttribute('aria-disabled'), 'true');
+    const other = kind === 'count' ? 'survey' : 'count';
+    assert.equal(get('overview-' + other + '-range').textContent, 'Rows 1–3 of 36');
+    assert.equal(requests.length, 1);
+    const last = list.lastElementChild;
+    assert.equal(last.dataset.observer, 'relay-8:radio-4');
+    last.click();
+    assert.equal(get('wifi-select').value, last.dataset.observer);
+    assert.equal(root.activeElement, get('wifi-title'));
+    sources.reverse();
+    await timers.advance(1);
+    root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    assert.equal(root.activeElement, last);
+    assert.equal(range.textContent, 'Rows 4–6 of 36');
+    sources[0].interfaces.reverse();
+    await timers.advance(1);
+    assert.equal(range.textContent, 'Rows 1–3 of 36');
+    assert.equal(root.activeElement, last);
+    sources[0].interfaces[0].interface_revision++;
+    await timers.advance(1);
+    assert.equal(root.activeElement, title);
+    assert.ok(!last.isConnected);
+    last.click();
+    assert.ok(get('page-sources').hidden);
+    next.click();
+    all.focus();
+    all.click();
+    assert.equal(list.childElementCount, 36);
+    assert.equal(all.getAttribute('aria-expanded'), 'true');
+    assert.equal(all.textContent, 'Show 3 at a time');
+    assert.ok(control('pages').hidden);
+    assert.equal(root.activeElement, all);
+    all.click();
+    assert.equal(list.childElementCount, 3);
+    assert.equal(range.textContent, 'Rows 4–6 of 36');
+    assert.equal(requests.length, 4);
+    sources.splice(1);
+    await timers.advance(1);
+    assert.equal(range.textContent, 'Row 4 of 4');
+    next.focus();
+    sources[0].interfaces.pop();
+    sources[0].count = 6;
+    await timers.advance(1);
+    assert.equal(root.activeElement, title);
+    assert.ok(control('pages').hidden && all.hidden);
+    assert.equal(range.textContent, '');
+    assert.equal(list.childElementCount, 3);
+    sources.push(fullWifiRoster()[2]);
+    await timers.advance(1);
+    all.click();
+    assert.equal(list.childElementCount, 7);
+    setViewer(adminViewer, false);
+    await tick();
+    assert.ok(details.hidden && !details.open);
+    assert.equal(list.childElementCount, 0);
+    assert.equal(all.getAttribute('aria-expanded'), 'false');
+    assert.equal(all.textContent, '');
+    assert.equal(all.getAttribute('aria-label'), null);
+    assert.equal(range.textContent, '');
+    setViewer(adminViewer);
+    await tick();
+    assert.equal(range.textContent, 'Rows 1–3 of 7');
+    assert.equal(list.childElementCount, 3);
+  });
+}
+
+test('Wi-Fi comparison pages ignore closed controls and reject overdue snapshots', async t => {
+  const timers = controlTimers(t);
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const data = {...empty, wifi_sources:fullWifiRoster().slice(0, 2)};
+  const {root, requests} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const range = get('overview-survey-range');
+  const next = get('overview-survey-next');
+  const all = get('wifi-survey-all');
+  const list = get('wifi-survey-rows');
+  next.click();
+  all.click();
+  assert.equal(range.textContent, 'Rows 1–3 of 8');
+  assert.equal(list.childElementCount, 3);
+  get('wifi-surveys').open = true;
+  for (const button of [next, all, list.firstElementChild]) {
+    wall += 8000;
+    button.focus();
+    const before = requests.length;
+    button.click();
+    assert.ok(get('readings').hidden && get('page-sources').hidden);
+    assert.equal(root.activeElement, get('tab-overview'));
+    assert.equal(requests.length, before);
+    await timers.advance(1);
+    assert.ok(!get('readings').hidden);
+    assert.equal(range.textContent, 'Rows 1–3 of 8');
+    assert.equal(list.childElementCount, 3);
+  }
+});
+
 test('Wi-Fi comparisons distinguish matching interface names on different hosts', async t => {
   const timers = controlTimers(t);
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };
@@ -5282,7 +5421,7 @@ test('Overview adapter comparison keeps channel groups separate and rejects ambi
   await timers.advance(1);
   assert.ok(!compare.hidden);
   compare.open = true;
-  const button = compare.querySelector('button:last-child');
+  const button = compare.querySelector('#wifi-survey-rows button:last-child');
   assert.equal(button.getAttribute('aria-label'), 'loft / radio-1, 2 channels, Busy time, By channel, Noise, By channel');
   assert.doesNotMatch(button.textContent, /0%|-90 dBm/);
   button.focus();
@@ -5292,7 +5431,8 @@ test('Overview adapter comparison keeps channel groups separate and rejects ambi
   loft.interfaces.push({...radio, survey:[], busy_by_channel:undefined, noise_by_channel:undefined});
   await timers.advance(1);
   assert.ok(compare.hidden);
-  assert.equal(compare.querySelector('button'), null);
+  assert.equal(compare.querySelector('#wifi-survey-rows button'), null);
+  assert.ok(compare.querySelector('.wifi-page-tools').hidden);
 });
 
 test('Overview Wi-Fi measurements keep focus for new values but never retarget a focused shortcut', async t => {

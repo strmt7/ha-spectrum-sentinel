@@ -106,6 +106,14 @@ them. Keep each frequency with its source as the panel narrows. A changed
 frequency or interface revision retires that row, even if its name stays
 the same.
 
+The saved result counts and the busy time and noise comparison each
+have their own page. Use the same three-row controls as the noise list
+and offer **Show all** so users can compare distant rows. Derive totals
+and shared labels from the complete report. A refresh follows the focused
+row or the row that opened the inspector across page boundaries. If the
+list shrinks to one page, move focus from a retired control to the
+comparison heading.
+
 When the driver inventory is the only Wi-Fi evidence and no reading or
 setup action takes priority, the overview leads to the band list. It keeps
 configuration separate from channel activity. An unloaded mesh entry has

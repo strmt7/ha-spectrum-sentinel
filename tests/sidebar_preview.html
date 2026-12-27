@@ -226,6 +226,19 @@
       data.wifi_sources = [{ ...source, count, interfaces: [{ ...source.interfaces[0], channels }] }];
       data.trends = [...trends.slice(0, -1), { at: now, wifi: count, ble: 14 }];
     }
+    if (mode === 'wifi-pages') {
+      const hosts = ['Home Assistant', 'studio-upstairs', 'kitchen', 'loft', 'workshop', 'garage', 'office', 'hall', 'garden'];
+      const channels = observations.slice(0, 4);
+      const count = channels.reduce((total, row) => total + row.count, 0);
+      data.wifi_sources = hosts.map((id, host) => ({
+        id, count, backend:'nl80211', state:'fresh', measured_at:now - 3,
+        interfaces:channels.map((row, i) => ({
+          name:'radio-' + (i + 1), state:'fresh', channels:[row],
+          survey:[{frequency_mhz:row.frequency_mhz, busy_pct:host * 4 + i, noise_dbm:-90 - i}],
+        })),
+      }));
+      data.trends = [...trends.slice(0, -1), {at:now, wifi:hosts.length * count, ble:14}];
+    }
     if (mode === 'wifi-counts') {
       const [source] = overview.wifi_sources;
       const extra = { name: 'Radio 2', state: 'fresh', channels: [observations[4]], survey: [] };

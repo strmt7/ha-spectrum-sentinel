@@ -183,6 +183,11 @@ opens each signal report and returns to the value that opened it. Expand
 **Compare Wi-Fi readings** and check column alignment across the same
 widths. Use Tab, Enter and Escape to inspect the third interface and
 return. Its frequency differs from the second by 1 kHz.
+The 36-interface fixture adds 28 more embedded layouts. For each Wi-Fi
+comparison, check the page range, [44-pixel controls](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+and row bounds. The keyboard exercise expands the full list, restores
+page two and opens the same relay on phone and desktop. See
+`wifi-count-pages-phone.png` and `wifi-survey-pages-phone.png`.
 The job also verifies the fixture URL and title and checks Chrome's console
 for warnings and errors. It opens the [six first-use exercises](evidence/ux-1/README.md#interactive-exercises-for-the-moderator)
 as standalone files. The sensor comparison exercise checks that keyboard

@@ -4890,6 +4890,12 @@ async function measure() {
     slider.dispatchEvent(new Event('input'));
   }
   if (mode === 'measurements') get('wifi-surveys').open = true;
+  if (mode === 'wifi-pages') {
+    for (const kind of ['count', 'survey']) {
+      get('wifi-' + kind + 's').open = true;
+      get('overview-' + kind + '-next').click();
+    }
+  }
   for (const width of widths) {
     panel.style.width = width + 'px';
     panel.narrow = width < 600;
@@ -4993,6 +4999,24 @@ async function measure() {
       if (width <= 760 ? b.top < a.bottom : width >= 1080 && Math.abs(a.top - b.top) > 1)
         issue('columns failed to reflow');
     }
+    if (mode === 'wifi-pages') {
+      for (const kind of ['count', 'survey']) {
+        const group = get('wifi-' + kind + 's'), box = bounds(group);
+        const range = get('overview-' + kind + '-range');
+        const list = get('wifi-' + kind + '-rows');
+        const buttons = [...group.querySelectorAll('button')];
+        if (range.innerText !== 'Rows 4–6 of 36' || list.childElementCount !== 3 ||
+            list.children[1].dataset.observer !== 'studio-upstairs:radio-1' || buttons.length !== 6)
+          issue('wrong comparison page ' + kind);
+        if (buttons.some(button => {
+          const b = bounds(button);
+          return b.height < 44 || b.width < 44 || b.left < box.left - 1 || b.right > box.right + 1 ||
+            b.bottom > box.bottom + 1 || button.scrollWidth > button.clientWidth + 1;
+        }) || bounds(range).left < bounds(buttons[0]).right || bounds(range).right > bounds(buttons[1]).left ||
+            bounds(buttons[2]).bottom > bounds(list).top || box.bottom > bounds(group.closest('.sheet')).bottom)
+          issue('clipped comparison controls ' + kind);
+      }
+    }
     if (mode === 'measurements') {
       const list = get('measurements'), card = bounds(list.closest('.sheet'));
       const rows = [...list.querySelectorAll('div:not([hidden])')];
@@ -5004,7 +5028,8 @@ async function measure() {
             box.top < row.top - 1 || box.bottom > row.bottom + 1 || button.scrollWidth > button.clientWidth + 1)
           issue('clipped measurement ' + button.parentElement.id);
       }
-      const comparison = get('wifi-surveys'), buttons = [...comparison.querySelectorAll('button')];
+      const comparison = get('wifi-surveys'), buttons = [...get('wifi-survey-rows').children];
+      if (!comparison.querySelector('.wifi-page-tools').hidden) issue('unnecessary controls for three rows');
       const statistic = get('measure-link-stat'), range = document.createRange();
       range.selectNodeContents(statistic);
       if (statistic.innerText !== 'Last packet' || range.getClientRects().length !== 1 ||
@@ -5076,6 +5101,7 @@ def check_panel_widths(post):
     views = (
         ("activity", "overview", False),
         ("measurements", "overview", False),
+        ("wifi-pages", "overview", False),
         ("live", "spectrum", False),
         ("empty", "spectrum", False),
         ("survey", "surveys", False),
@@ -5296,6 +5322,7 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
                 raise AssertionError(f"Escape did not restore {key} at {width}px")
         print(f"PASS: four signal sources in Measurements at {width} CSS pixels")
         check_adapter_comparison(root, session, post, output, name, width)
+        check_comparison_pages(root, session, post, output, name, width)
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
 
@@ -5349,6 +5376,74 @@ return root.activeElement === get('wifi-title') && get('wifi-observer').innerTex
     if not check("return details.open && root.activeElement === row;"):
         raise AssertionError(f"Lost the adapter on return at {width}px")
     print(f"PASS: three Wi-Fi adapters in Measurements at {width} CSS pixels")
+
+
+def check_comparison_pages(root, session, post, output, name, width):
+    """Open the second page, compare all rows, then return to the same interface."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0];
+loadFixture('wifi-pages', true);
+document.fonts.ready.then(() => requestAnimationFrame(() => done(null)));
+""",
+            "args": [],
+        },
+    )
+    tab, enter, escape = "\ue004", "\ue007", "\ue00c"
+    for kind in ("count", "survey"):
+
+        def verify(expression, kind=kind):
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const prefix = 'wifi-' + arguments[0], list = get(prefix + '-rows'), title = get(prefix + '-title');
+const all = get(prefix + '-all'), details = title.parentElement;
+const next = get('overview-' + arguments[0] + '-next');
+"""
+                    + expression,
+                    "args": [kind],
+                },
+            ):
+                raise AssertionError(
+                    f"Comparison {kind} at {width}px failed {expression}"
+                )
+
+        verify("title.focus(); return !details.open && root.activeElement === title;")
+        for key in (enter, tab, tab, enter):
+            press_key(post, key)
+        verify(
+            "return root.activeElement === next && list.children[1].dataset.observer === 'studio-upstairs:radio-1';"
+        )
+        press_key(post, tab)
+        press_key(post, enter)
+        verify(
+            "return root.activeElement === all && list.childElementCount === 36 && all.getAttribute('aria-expanded') === 'true';"
+        )
+        for key in (enter, tab, tab):
+            press_key(post, key)
+        verify("""
+details.scrollIntoView({block:'center', behavior:'instant'});
+const box = details.getBoundingClientRect();
+return list.childElementCount === 3 && root.activeElement === list.children[1] &&
+  root.activeElement.dataset.observer === 'studio-upstairs:radio-1' &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight;
+""")
+        save_capture(
+            output / f"wifi-{kind}-pages-{name}.png",
+            screenshot(root, session, width, 1080),
+        )
+        press_key(post, enter)
+        verify(
+            "return root.activeElement === get('wifi-title') && get('wifi-select').value === 'studio-upstairs:radio-1';"
+        )
+        press_key(post, escape)
+        verify("return details.open && root.activeElement === list.children[1];")
+    print(f"PASS: both Wi-Fi comparisons with 36 interfaces at {width} CSS pixels")
 
 
 def check_overview_channel(root, session, post, output, name, width):

@@ -1575,6 +1575,13 @@
       .overview-pages .nav-icon { margin: 0; }
       .overview-pages:dir(rtl) .nav-icon { transform: scaleX(-1); }
       .overview-pages output { font-size: var(--note); text-align: center; font-variant-numeric: tabular-nums; }
+      .wifi-page-tools {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+        column-gap: 12px; margin-block: 4px 8px;
+      }
+      .wifi-page-tools .overview-pages { flex: 1 1 13rem; min-width: 0; margin: 0; }
+      .wifi-page-tools > button { padding: 0 4px; background: transparent; color: var(--wave); border: 0; }
+      .wifi-page-tools > button:hover { text-decoration: underline; }
       #receiver-other, #rf-empty, #capture-summary, #sweep-other, #sweep-empty, #sweep-time { overflow-wrap: anywhere; min-width: 0; }
       .receiver-empty p { margin-top: 6px; }
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
@@ -2778,6 +2785,10 @@
                   <summary id="wifi-count-title"></summary>
                   <p>If two sources see the same access point, both results count.</p>
                   <strong id="wifi-count-host" hidden></strong>
+                  <div class="wifi-page-tools" hidden>
+                    <div class="overview-pages" id="overview-count-pages" role="group" aria-label="Saved Wi-Fi results by source" hidden></div>
+                    <button id="wifi-count-all" type="button" aria-controls="wifi-count-rows" aria-expanded="false" hidden></button>
+                  </div>
                   <div id="wifi-count-rows"></div>
                 </details>
                 <button id="wifi-tx-link" type="button" hidden></button>
@@ -2807,6 +2818,10 @@
             <details class="reading-guide" id="wifi-surveys" hidden>
               <summary id="wifi-survey-title">Compare Wi-Fi readings</summary>
               <p class="muted">Readings can cover different time periods.</p>
+              <div class="wifi-page-tools" hidden>
+                <div class="overview-pages" id="overview-survey-pages" role="group" aria-label="Wi-Fi busy time and noise" hidden></div>
+                <button id="wifi-survey-all" type="button" aria-controls="wifi-survey-rows" aria-expanded="false" hidden></button>
+              </div>
               <div id="wifi-survey-rows"></div>
             </details>
             </div>
@@ -3397,13 +3412,14 @@
     const existing = new Map(Array.from(list.children, button => [button.value, button]));
     let index = 0;
     for (const item of items) {
-      let button = existing.get(item.key);
+      const identity = item.identity ?? item.key;
+      let button = existing.get(identity);
       if (!button) {
         button = element('button', '');
         button.type = 'button';
-        button.value = item.key;
+        button.value = identity;
       }
-      existing.delete(item.key);
+      existing.delete(identity);
       render(button, item);
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
       index++;
@@ -5471,7 +5487,8 @@
     // The inspector selects by source and interface, even when revisions differ.
     if (new Set(adapters.map(row => row.key)).size !== adapters.length) return [];
     return adapters.filter(row => row.busyLabel || row.noiseLabel).map(row => ({
-      key: JSON.stringify([wifiInterfaceKey(row), row.surveyReading?.frequency_mhz ?? row.surveyFrequencies]),
+      key: row.key,
+      identity: JSON.stringify([wifiInterfaceKey(row), row.surveyReading?.frequency_mhz ?? row.surveyFrequencies]),
       row,
     }));
   }
@@ -5483,7 +5500,8 @@
     const remaining = new Map(sources.map(node => [node.id, node.count]));
     if (remaining.size !== sources.length || new Set(adapters.map(item => item.key)).size !== adapters.length) return [];
     const rows = [];
-    for (const { key, sourceId, label, name, channels } of adapters) {
+    for (const adapter of adapters) {
+      const { key, sourceId, label, name, channels } = adapter;
       if (!remaining.has(sourceId) || !channels.length) continue;
       let count = 0;
       for (const row of channels) {
@@ -5491,7 +5509,7 @@
         count += row.count;
       }
       remaining.set(sourceId, remaining.get(sourceId) - count);
-      rows.push({ key, sourceId, label, name, count });
+      rows.push({ key, sourceId, label, name, count, identity: wifiInterfaceKey(adapter) });
     }
     return [...remaining.values()].every(value => value === 0) ? rows : [];
   }
@@ -7386,6 +7404,10 @@
       report.back.hidden = false;
     }
 
+    origin(id) {
+      return this.#reports.get(id)?.origin;
+    }
+
     forget(id) {
       const report = this.#reports.get(id);
       if (!report?.origin) return;
@@ -7653,7 +7675,9 @@
     #wifiPhy = '';
     #removedPhy = '';
     #wifiBand = '';
-    #previewPage = { band: 0, mesh: 0, noise: 0 };
+    #previewPage = {};
+    #compareCounts;
+    #compareSurveys;
     #bandChoice;
     #localWifiInterfaces;
     #wifiRows = new Map();
@@ -7758,16 +7782,10 @@
         row.querySelector('summary').focus({ preventScroll: true });
         row.scrollIntoView?.({ block: 'center' });
       });
-      this.$('wifi-count-rows').addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value, button);
-      });
-      this.$('wifi-survey-rows').addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (!button || !this.$('wifi-surveys').open) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
-        this.#inspectWifi(button.dataset.observer, button);
-      });
+      this.#compareCounts = this.#bindWifiComparison('count', 'Wi-Fi sources', (button, item) =>
+        this.#countButton(button, item));
+      this.#compareSurveys = this.#bindWifiComparison('survey', 'Wi-Fi readings', (button, item) =>
+        this.#surveyButton(button, item.row));
       for (const [id, target] of [
         ['ble-count-link', 'ble-title'], ['ble-tx-link', 'scanner-tx'], ['ble-group-link', 'scanner-group'],
         ['ble-reported-link', 'scanner-activity'], ['ble-slots-link', 'scanner-slots'],
@@ -8277,7 +8295,7 @@
         this.$('wifi-adapter-queues').open = false;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = '';
-        this.#previewPage = { band: 0, mesh: 0, noise: 0 };
+        this.#previewPage = {};
         this.#bandChoice = undefined;
         this.#lastSource = undefined;
       }
@@ -8939,63 +8957,95 @@
       this.#text(kind + '-summary', action ? note : text);
     }
 
-    #compareSurveys(rows) {
-      const details = this.$('wifi-surveys');
-      const list = this.$('wifi-survey-rows');
-      if (!rows.length) {
-        if (details.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
-        details.hidden = true;
-        details.open = false;
-        if (list.childElementCount) list.replaceChildren();
-        return;
-      }
-      details.hidden = false;
+    // Page the already validated rows. A poll can move a focused source
+    // or the return destination of the open inspector to a different page.
+    #bindWifiComparison(kind, label, render) {
+      const prefix = 'wifi-' + kind;
+      const title = this.$(prefix + '-title');
+      const details = title.parentElement;
+      const list = this.$(prefix + '-rows');
+      const all = this.$(prefix + '-all');
+      const tools = all.parentElement;
+      let rows = [];
+      const draw = () => {
+        const active = this.shadowRoot.activeElement;
+        const origin = list.contains(active) ? active : this.#sourceNav.origin('wifi-title');
+        const match = list.contains(origin) ? rows.findIndex(item => item.identity === origin.value) : -1;
+        const multiple = rows.length > PREVIEW_SIZE;
+        const expanded = multiple && all.getAttribute('aria-expanded') === 'true';
+        if (!multiple && tools.contains(active)) title.focus({ preventScroll: true });
+        tools.hidden = all.hidden = !multiple;
+        all.setAttribute('aria-expanded', String(expanded));
+        const action = expanded ? 'Show ' + this.#fmt.num(PREVIEW_SIZE) + ' at a time' : 'Show all ' + this.#fmt.num(rows.length);
+        this.#text(all.id, multiple ? action : '');
+        if (multiple) all.setAttribute('aria-label', action + (expanded ? ', ' : ' ') + label);
+        else all.removeAttribute('aria-label');
+        const shown = this.#previewRows(kind, rows, match, expanded);
+        sourceButtons(list, shown, title, (button, item) => {
+          if (button.dataset.observer !== item.key) button.dataset.observer = item.key;
+          render(button, item);
+        });
+      };
+      this.#bindPreviewPages(kind, list.id, label, draw);
+      all.addEventListener('click', () => {
+        if (all.hidden || !details.open) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        if (list.contains(this.shadowRoot.activeElement)) all.focus({ preventScroll: true });
+        all.setAttribute('aria-expanded', String(all.getAttribute('aria-expanded') !== 'true'));
+        draw();
+      });
+      list.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || !details.open) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        this.#inspectWifi(button.dataset.observer, button);
+      });
+      return items => {
+        if (items.length < 2 && details.hidden) return;
+        rows = items.length > 1 ? items : [];
+        if (!rows.length) {
+          if (details.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
+          details.open = false;
+        }
+        details.hidden = !rows.length;
+        draw();
+      };
+    }
+
+    #surveyButton(button, row) {
+      const frequency = row.surveyReading ? this.#fmt.fine(row.surveyReading.frequency_mhz) + ' MHz'
+        : this.#fmt.num(row.surveyFrequencies.length) + ' channels';
+      const label = [row.label, frequency, 'Busy time', row.busyLabel ?? 'No report',
+        'Noise', row.noiseLabel ?? 'No report'].join(', ');
+      if (button.getAttribute('aria-label') === label) return;
+      button.setAttribute('aria-label', label);
+      const name = element('span', '');
+      name.append(element('bdi', row.label), element('small', frequency));
       const metric = (title, reading) => {
         const value = element('span', reading ?? 'No report');
         if (reading == null) value.className = 'muted';
         value.prepend(element('small', title));
         return value;
       };
-      sourceButtons(list, rows, this.$('wifi-survey-title'), (button, { row }) => {
-        const frequency = row.surveyReading ? this.#fmt.fine(row.surveyReading.frequency_mhz) + ' MHz'
-          : this.#fmt.num(row.surveyFrequencies.length) + ' channels';
-        const label = [row.label, frequency, 'Busy time', row.busyLabel ?? 'No report',
-          'Noise', row.noiseLabel ?? 'No report'].join(', ');
-        if (button.getAttribute('aria-label') === label) return;
-        button.dataset.observer = row.key;
-        button.setAttribute('aria-label', label);
-        const name = element('span', '');
-        name.append(element('bdi', row.label), element('small', frequency));
-        button.replaceChildren(name, metric('Busy time', row.busyLabel), metric('Noise', row.noiseLabel));
-      });
+      button.replaceChildren(name, metric('Busy time', row.busyLabel), metric('Noise', row.noiseLabel));
     }
 
     #wifiCounts(rows) {
-      const details = this.$('wifi-counts');
-      const list = this.$('wifi-count-rows');
-      const focused = this.shadowRoot.activeElement;
       const host = rows.length > 1 && rows.every(row => row.name && row.sourceId === rows[0].sourceId)
         ? rows[0].sourceId : '';
       this.#text('wifi-count-host', host);
       this.$('wifi-count-host').hidden = !host;
-      if (rows.length < 2) {
-        if (details.contains(focused)) this.$('go-sources').focus({ preventScroll: true });
-        details.hidden = true;
-        details.open = false;
-        if (list.childElementCount) list.replaceChildren();
-        this.#text('wifi-count-title', '');
-        return;
+      this.#text('wifi-count-title', rows.length > 1 ? 'Compare ' + this.#fmt.num(rows.length) + ' sources' : '');
+      this.#compareCounts(rows);
+    }
+
+    #countButton(button, { label, name, count }) {
+      const heading = this.$('wifi-count-host').hidden ? label : name;
+      const value = this.#fmt.num(count);
+      if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== heading) {
+        button.replaceChildren(element('span', heading), element('strong', value));
+        button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
       }
-      details.hidden = false;
-      this.#text('wifi-count-title', 'Compare ' + this.#fmt.num(rows.length) + ' sources');
-      sourceButtons(list, rows, this.$('wifi-count-title'), (button, { label, name, count }) => {
-        const heading = host ? name : label;
-        const value = this.#fmt.num(count);
-        if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== heading) {
-          button.replaceChildren(element('span', heading), element('strong', value));
-          button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
-        }
-      });
     }
 
     #wifiTarget(id, candidates) {
@@ -10404,7 +10454,8 @@
         button.setAttribute('aria-controls', listId);
         button.setAttribute('aria-label', action + ' ' + label);
         button.addEventListener('click', () => {
-          if (button.closest('[hidden]') || button.getAttribute('aria-disabled') === 'true') return;
+          if (button.closest('[hidden], details:not([open])') || button.getAttribute('aria-disabled') === 'true') return;
+          if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
           if (this.$(listId).contains(this.shadowRoot.activeElement)) button.focus({ preventScroll: true });
           this.#previewPage[kind] += step;
           render();
@@ -10412,9 +10463,9 @@
       }
     }
 
-    #previewRows(kind, rows, focusedIndex = -1) {
+    #previewRows(kind, rows, focusedIndex = -1, showAll = false) {
       const id = 'overview-' + kind + '-';
-      const page = focusedIndex >= 0 ? Math.floor(focusedIndex / PREVIEW_SIZE) : this.#previewPage[kind];
+      const page = focusedIndex >= 0 ? Math.floor(focusedIndex / PREVIEW_SIZE) : this.#previewPage[kind] ?? 0;
       this.#previewPage[kind] = Math.max(0, Math.min(page, Math.ceil(rows.length / PREVIEW_SIZE) - 1));
       const start = this.#previewPage[kind] * PREVIEW_SIZE;
       const end = Math.min(start + PREVIEW_SIZE, rows.length);
@@ -10424,8 +10475,8 @@
       this.#text(id + 'range', rows.length > PREVIEW_SIZE ? range + ' of ' + num(rows.length) : '');
       this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));
       this.$(id + 'next').setAttribute('aria-disabled', String(end === rows.length));
-      this.$(id + 'pages').hidden = rows.length <= PREVIEW_SIZE;
-      return rows.slice(start, end);
+      this.$(id + 'pages').hidden = showAll || rows.length <= PREVIEW_SIZE;
+      return showAll ? rows : rows.slice(start, end);
     }
 
     #bandPreview(inventory) {

@@ -56,6 +56,12 @@ interface. Select it to see the report. Two interfaces can share a radio,
 and their readings may cover different times. When Overview already lists
 all the noise readings and there’s no busy time, use that list instead.
 
+The Wi-Fi comparisons under **Sources** and **Measurements** show three
+rows at a time. Use the arrows to browse or **Show all** to compare
+interfaces from different pages. Each list remembers its own page.
+Select a row to open its report. Press Escape at the report heading
+to return to that row while it’s still available.
+
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, Overview shows up to three

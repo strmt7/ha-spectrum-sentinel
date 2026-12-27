@@ -1592,6 +1592,21 @@ second line of the Wi-Fi link label. Let the statistic
 at caption size. The embedded panel checks also distinguish the colour
 of **No report** from a measured zero in the comparison.
 
+**Long Wi-Fi comparisons.** At `77b5e95` both lists rendered 36 buttons
+in the [full-roster test](../tests/panel.test.mjs). That’s four interfaces
+each on the [local host and eight relays](../custom_components/spectrum_observatory/snapshots.py).
+Reuse the three-row preview for saved results and for busy time and noise.
+Keep the [page range](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/output)
+with the controls. **Show all** lets someone compare distant rows
+without paging back and forth. Neither action asks for a new snapshot.
+
+The tests traverse both lists, change an interface revision and reorder
+the reports while the inspector is open. Keep
+[keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#discernibleandpredictablekeyboardfocus)
+with the original row if it survives. Drop the page and the full list
+when the connection ends. In UX-1 ask someone to compare the home
+interface and the last relay, open one report and return.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)
