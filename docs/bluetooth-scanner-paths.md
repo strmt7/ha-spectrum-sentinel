@@ -104,12 +104,16 @@ The timestamp tells you when Home Assistant supplied the snapshot.
 **Report age at capture** tells you how old a selected report was then.
 A slot that was free at that time may be occupied now.
 
-If you see **The live list changed**, the readings still belong to the
-snapshot. Return to live reports and check the adapter type before
-comparing again. Spectrum Observatory can reuse a number. The notice
-stays even if the number returns. It also appears when Home Assistant
-reports a different scanner under the same number and adapter type. A
-hardware swap that keeps the same registration can go unnoticed.
+If you see **The live list changed**, your comparison still shows the
+original readings. For example, if the count drops from 18 to 16, the
+live reports fit on one list again. You can finish comparing scanners
+17 and 18. An incomplete list alone won’t trigger this notice.
+
+The notice describes the first confirmed change. It stays even if the
+count returns to 18. Scanner numbers can be reused, so check the adapter
+type when you return to live reports. The panel can also flag a different
+registration under the same number and adapter type. A hardware swap
+that keeps the same registration can go unnoticed.
 
 Choose **Back to live reports** or press Escape to return to the latest
 group with your filter intact. If your scanner is in another group, the

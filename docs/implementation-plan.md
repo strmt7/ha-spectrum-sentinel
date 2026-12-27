@@ -2415,6 +2415,16 @@ The phone exercise removes a remote scanner while its menu has focus,
 checks the held comparison and exits to the remaining two scanners. Panel
 tests cover a returning number, incomplete lists and loss of all scanners.
 
+At `0c2355c` the review closed when the live list crossed 16 scanners.
+The [Home Assistant monitor](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-advertisement-monitor.ts#L76-L82)
+subscribes to advertisements and scanner details separately. As in
+[Grafana’s log review](https://grafana.com/docs/grafana/latest/visualizations/explore/logs-integration/),
+let people finish reading a snapshot. Keep polling and preserve
+[keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+on the selected pair. Panel tests reproduce both directions and a filtered
+review across incomplete lists. The phone exercise checks the first
+confirmed change from 18 to 16 and uses Escape to reach the new list.
+
 An optional [list revision](https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions)
 lets the panel recognize replacements when both the count and displayed
 adapter types stay the same. Treat the [version label](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/ETag)

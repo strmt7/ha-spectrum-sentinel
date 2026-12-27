@@ -828,13 +828,18 @@
         scoped.ble = {...data.ble,scanners:2};
         scoped.receiver_paths = {version:1,rows:data.receiver_paths.rows.slice(0,2)};
       }
-      if (mode === 'ble-groups' && scenario.firstGroup) {
-        scoped.ble = {...data.ble,scanner_group:1};
+      if (mode === 'ble-groups' && (scenario.firstGroup || scenario.singleList)) {
         const [scanner,,marker] = data.receiver_paths.rows;
-        scoped.receiver_paths = {version:1,rows:[
-          ...Array.from({length:16},(_,i) => ({...scanner,source:'BLE scanner '+(i+1),state:'no_selected',selected_age_s:undefined})),
-          marker,
-        ]};
+        const rows = Array.from({length:16},(_,i) => ({
+          ...scanner,source:'BLE scanner '+(i+1),state:'no_selected',selected_age_s:undefined,
+        }));
+        if (scenario.singleList) {
+          scoped.ble = {state:'fresh',count:0,scanners:16};
+        } else {
+          scoped.ble = {...data.ble,scanner_group:1};
+          rows.push(marker);
+        }
+        scoped.receiver_paths = {version:1,rows};
       }
       if (mode === 'wifi-eht') {
         scoped.wifi_hardware = { state: 'reported', checked_at: now - 4, bands: [

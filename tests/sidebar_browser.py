@@ -9522,6 +9522,66 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     print(
         "PASS: held scanner review survived rotation and returned to live reports by keyboard"
     )
+    boundary = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const scenario = {};
+      const root = loadFixture('ble-groups', true, scenario).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          get('scanner-review-open').click();
+          const table = get('scanner-review-rows').querySelector('table');
+          const readings = table?.innerText;
+          scenario.singleList = true;
+          get('refresh').click();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const review = get('scanner-review');
+            review.scrollIntoView({block:'center', behavior:'instant'});
+            const box = review.getBoundingClientRect();
+            done({
+              focus: root.activeElement === get('scanner-review-close'),
+              stable: !!table?.isConnected && table.innerText === readings && readings.includes('BLE scanner 17'),
+              changed: get('scanner-review-change').innerText.includes('18 to 16 scanners'),
+              live: get('ble-group').hidden && get('path-live').hidden,
+              top: box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom,
+              bottom: box.bottom <= innerHeight,
+              width: review.scrollWidth <= review.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
+            });
+          }));
+        });
+      });
+    """,
+            "args": [],
+        },
+    )
+    if not boundary or not all(boundary.values()):
+        raise AssertionError(f"Scanner comparison lost when groups ended: {boundary}")
+    save_capture(
+        output / "scanner-list-boundary-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const rows = root.querySelectorAll('#coverage-rows [data-review-scanner]:not([hidden])');
+      return root.activeElement === get('scanner-review-open') && !get('path-live').hidden &&
+        !get('scanner-review-rows').childElementCount && !get('scanner-review-change').textContent &&
+        rows.length === 16 && rows[15].dataset.scannerAlias === 'BLE scanner 16';
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Escape did not return to the single live scanner list")
+    print(
+        "PASS: scanner comparison stayed open when the live list shrank from 18 to 16"
+    )
     if not post(
         "/execute/async",
         {

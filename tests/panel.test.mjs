@@ -13324,6 +13324,110 @@ test('a scanner pair stays with the filtered snapshot through live rotation and 
   assert.ok(toggle.hidden && get('scanner-review').hidden);
 });
 
+function liveScannerList(count, group = 1, identified) {
+  const marker = {kind:'ble_scanner', scope:'ha', basis:'check', source:null, state:'partial'};
+  const rows = Array.from({length:identified ?? count}, (_, i) => ({
+    ...marker, source:'BLE scanner ' + (i + 1), state:'no_selected', scanner_type:i === 16 ? 'remote' : 'usb',
+  }));
+  const ble = {state:'fresh', count:0, scanners:count};
+  if (count > 16 && identified === undefined) {
+    ble.scanner_group = group;
+    ble.scanner_groups = Math.ceil(count / 16);
+  } else if (count > 16) {
+    ble.scanner_identified = identified;
+    ble.scanner_partial_group = group;
+  }
+  const shown = rows.slice((group - 1) * 16, group * 16);
+  if (count > 16 || identified !== undefined) shown.push(marker);
+  return {...empty, ble, receiver_paths:pathView(...shown)};
+}
+
+for (const [from, to] of [[16, 17], [17, 16]]) {
+  test('scanner review keeps the chosen pair across the group boundary ' + from + ' to ' + to, async t => {
+    const timers = controlTimers(t);
+    let data = liveScannerList(from);
+    const {root, dom, requests, setViewer} = mount(t, () => data, {}, false, 'sources');
+    const get = id => root.getElementById(id);
+    await tick();
+    const before = requests.length;
+    get('scanner-review-open').click();
+    get('scanner-pair-toggle').click();
+    const select = get('scanner-first'), review = get('scanner-review'), note = get('scanner-review-change');
+    select.focus();
+    select.selectedIndex = 15;
+    select.dispatchEvent(new dom.window.Event('change'));
+    const table = get('scanner-pair-result').querySelector('table');
+    const held = table.textContent;
+    assert.match(held, /BLE scanner 16BLE scanner 2/);
+    data = liveScannerList(to, to > 16 ? 2 : 1);
+    await timers.advance(1);
+    assert.ok(!review.hidden, 'a valid list changing size does not release the review');
+    assert.equal(root.activeElement, select);
+    assert.equal(select.value, 'BLE scanner 16');
+    assert.equal(note.textContent, 'The live list changed from ' + from + ' to ' + to + ' scanners. Scanner numbers can be reused.');
+    const message = note.firstChild;
+    data = liveScannerList(from);
+    await timers.advance(1);
+    assert.equal(note.firstChild, message, 'announce only the first change');
+    assert.equal(get('scanner-pair-result').querySelector('table'), table);
+    assert.equal(table.textContent, held);
+    assert.equal(requests.length, before + 2);
+    setViewer({id:'limited', is_admin:false});
+    await tick();
+    assert.ok(review.hidden && !note.textContent && !select.options.length && !table.isConnected);
+  });
+}
+
+test('scanner review keeps a filtered result across partial lists without inferring removal', async t => {
+  const timers = controlTimers(t);
+  let data = liveScannerList(18, 2);
+  const {root, dom} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const filter = get('path-filter'), note = get('scanner-review-change'), close = get('scanner-review-close');
+  filter.value = 'scanner 17';
+  filter.dispatchEvent(new dom.window.Event('input'));
+  get('scanner-review-open').click();
+  const card = get('scanner-review-rows').firstElementChild;
+  assert.match(card.textContent, /BLE scanner 17/);
+  for (const partial of [liveScannerList(19, 1, 16), liveScannerList(16, 1, 15), liveScannerList(18, 1)]) {
+    data = partial;
+    await timers.advance(1);
+    assert.equal(root.activeElement, close);
+    assert.equal(note.textContent, '');
+    assert.equal(get('scanner-review-rows').firstElementChild, card);
+  }
+  data = liveScannerList(16);
+  await timers.advance(1);
+  assert.match(note.textContent, /18 to 16 scanners/);
+  assert.equal(get('scanner-review-title').textContent, 'Scanner review · Group 2 of 2');
+  close.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal(root.activeElement, filter);
+  assert.equal(filter.value, 'scanner 17');
+  assert.equal(get('path-count').textContent, 'No reports match. Try a different search.');
+  assert.ok(!card.isConnected && !note.textContent);
+});
+
+test('a review started with an incomplete scanner list keeps its label until the data goes stale', async t => {
+  const timers = controlTimers(t);
+  let data = liveScannerList(17, 1, 2);
+  const {root} = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  get('scanner-review-open').click();
+  const held = get('scanner-review-rows').querySelector('table');
+  assert.ok(held);
+  data = liveScannerList(16);
+  await timers.advance(1);
+  assert.ok(held.isConnected);
+  assert.match(get('scanner-review-time').textContent, /Incomplete scanner list/);
+  assert.equal(get('scanner-review-change').textContent, '');
+  data.ble.state = 'stale';
+  await timers.advance(1);
+  assert.ok(!held.isConnected && get('scanner-review').hidden);
+  assert.equal(get('scanner-review-time').textContent, '');
+});
+
 test('a scanner leaving and returning does not relabel or resume a held pair', async t => {
   const timers = controlTimers(t);
   const rows = ['uart','usb','remote'].map((scanner_type,i) => ({kind:'ble_scanner',scope:'ha',basis:'check',

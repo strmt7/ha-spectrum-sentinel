@@ -2011,7 +2011,7 @@
       .source-page .coverage { margin-top: 16px; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
-      #scanner-review-change { color: var(--alert); font-size: var(--note); }
+      #scanner-review-change { color: var(--alert); font-size: var(--note); text-wrap: pretty; }
       #scanner-review-change:not(:empty) {
         margin-block: 0 12px; border-inline-start: 2px solid currentColor; padding-inline-start: 10px;
       }
@@ -11852,7 +11852,8 @@
       const current = new Map(rows.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source)
         .map(row => [row.source, scannerTypes.get(row.scanner_type)]));
       const revision = observationRevision(this.#data.ble.scanner_revision);
-      const changed = held.count !== this.#data.ble.scanners ||
+      const count = this.#data.ble.scanners;
+      const changed = held.count !== count ||
         (held.revision && revision && held.revision !== revision) ||
         held.entries.some(({ source, type }) => {
           if (!current.has(source)) return !group;
@@ -11862,7 +11863,9 @@
       if (!changed) return;
       // A returning number may now belong to another scanner. Announce once per review.
       this.#reviewRoster = undefined;
-      this.#text('scanner-review-change', 'The live list changed. Scanner numbers can be reused.');
+      const detail = count === held.count ? '' : ' from ' + this.#fmt.num(held.count) +
+        ' to ' + this.#fmt.num(count) + (count === 1 ? ' scanner' : ' scanners');
+      this.#text('scanner-review-change', 'The live list changed' + detail + '. Scanner numbers can be reused.');
     }
 
     #closeScannerReview(restoreFocus = false) {
@@ -12276,11 +12279,10 @@
       channelTip.hidden = !hasChannels;
       channelTip.querySelector('span').hidden = !hasChannelSignals;
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
-      if (!kind || kind !== this.#scannerReviewKind || group?.rotating !== this.#pathScannerGroup?.rotating) {
-        this.#closeScannerReview();
-      } else {
-        this.#checkReviewRoster(rows, group);
-      }
+      // The live list can start or stop rotating while the user reads a snapshot.
+      // Only a valid, complete registration list can confirm a change.
+      if (!kind) this.#closeScannerReview();
+      else if (kind !== 'partial') this.#checkReviewRoster(rows, group);
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
       this.#pathCounts.clear();
