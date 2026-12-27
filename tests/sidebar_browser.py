@@ -5005,12 +5005,21 @@ async function measure() {
           issue('clipped measurement ' + button.parentElement.id);
       }
       const comparison = get('wifi-surveys'), buttons = [...comparison.querySelectorAll('button')];
+      const statistic = get('measure-link-stat'), range = document.createRange();
+      range.selectNodeContents(statistic);
+      if (statistic.innerText !== 'Last packet' || range.getClientRects().length !== 1 ||
+          size(statistic) !== size(get('measure-link-source')) || size(statistic) >= size(get('measure-link-label')))
+        issue('split or oversized link statistic');
       if (comparison.hidden || !comparison.open || buttons.length !== 3 ||
           bounds(comparison).bottom > card.bottom || bounds(get('wifi-survey-title')).height < 44)
         issue('missing or clipped adapter comparison');
       const reference = [...(buttons[0]?.children ?? [])].map(bounds);
       for (const button of buttons) {
         const box = bounds(button), cells = [...button.children];
+        for (const cell of cells.slice(1)) {
+          const subdued = getComputedStyle(cell).color === getComputedStyle(cell.firstElementChild).color;
+          if (subdued !== cell.innerText.includes('No report')) issue('missing value looks like a reading');
+        }
         if (box.height < 44 || box.width < 44 || box.left < card.left || box.right > card.right ||
             cells.length !== 3 || cells.some((cell, i) => cell.scrollWidth > cell.clientWidth + 1 ||
               !reference[i] || Math.abs(bounds(cell).right - reference[i].right) > 1 || bounds(cell).bottom > box.bottom))

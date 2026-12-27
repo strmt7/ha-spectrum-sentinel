@@ -1361,7 +1361,8 @@
         gap: 10px; align-items: center; min-height: 44px; overflow-wrap: anywhere;
       }
       #measurements dt { padding-block: .45rem; }
-      #measure-link-label { text-wrap: balance; }
+      #measure-link-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5em; }
+      #measure-link-stat { font-size: var(--caption); color: var(--muted); }
       .measurement-source {
         display: block; margin-top: .15rem; color: var(--muted); text-wrap: pretty;
         font-size: var(--caption); line-height: 1.4; font-variant-numeric: tabular-nums;
@@ -2798,7 +2799,7 @@
               <div><dt><span id="measure-noise-label">Wi-Fi noise</span><span class="measurement-source" id="measure-noise-source"></span></dt><dd id="measure-noise"></dd></div>
               <div><dt><span id="measure-signal-label">Signal strength</span><span class="measurement-source" id="measure-signal-source"></span></dt><dd id="measure-signal"></dd></div>
               <div hidden><dt><span id="measure-channel-label"></span><span class="measurement-source" id="measure-channel-source"></span></dt><dd id="measure-channel"></dd></div>
-              <div hidden><dt><span id="measure-link-label"></span><span class="measurement-source" id="measure-link-source"></span></dt><dd id="measure-link"></dd></div>
+              <div hidden><dt><span id="measure-link-label">Wi-Fi link signal <small id="measure-link-stat"></small></span><span class="measurement-source" id="measure-link-source"></span></dt><dd id="measure-link"></dd></div>
               <div hidden><dt><span id="measure-scanner-label">Bluetooth scanner signal</span><span class="measurement-source" id="measure-scanner-source"></span></dt><dd id="measure-scanner"></dd></div>
               <div><dt><span id="measure-power-label">Live RF power</span><span class="measurement-source" id="measure-power-source"></span></dt><dd id="measure-power"></dd></div>
             </dl>
@@ -5968,7 +5969,7 @@
       const chains = kind === 'chain' && source.signals.length > 1;
       return {
         identity: ['link', link, chains ? 'chains' : name], label: linkLabel(link), target: 'wifi-link-table',
-        title: chains ? 'Wi-Fi link signal' : 'Wi-Fi link signal · ' + name,
+        statistic: chains ? '' : name,
         reading: chains ? 'By chain' : fmt.dbm(level),
       };
     }
@@ -8864,7 +8865,8 @@
         const value = this.$(id);
         const destination = online && source ? measurementTarget(this.#fmt, key, source, this.#data.ble) : null;
         const identity = destination && JSON.stringify(destination.identity);
-        if (key === 'signal' || key === 'channel' || key === 'link') {
+        if (key === 'link') this.#text('measure-link-stat', destination?.statistic ?? '');
+        if (key === 'signal' || key === 'channel') {
           this.#text(id + '-label', destination?.title ?? (key === 'signal' ? 'Signal strength' : ''));
         }
         const caption = this.$(id + '-source');
@@ -8910,7 +8912,7 @@
         }
         const { reading } = destination;
         if (button.textContent !== reading) button.textContent = reading;
-        const label = [this.$(id + '-label').textContent, reading, description].filter(Boolean).join(', ');
+        const label = [this.$(id + '-label').textContent.trimEnd(), reading, description].filter(Boolean).join(', ');
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
       this.$('measurements').hidden = online && missing.length === categories.length;
@@ -8949,21 +8951,22 @@
       }
       details.hidden = false;
       const metric = (title, reading) => {
-        const value = element('span', reading);
+        const value = element('span', reading ?? 'No report');
+        if (reading == null) value.className = 'muted';
         value.prepend(element('small', title));
         return value;
       };
       sourceButtons(list, rows, this.$('wifi-survey-title'), (button, { row }) => {
         const frequency = row.surveyReading ? this.#fmt.fine(row.surveyReading.frequency_mhz) + ' MHz'
           : this.#fmt.num(row.surveyFrequencies.length) + ' channels';
-        const busy = row.busyLabel ?? 'No report', noise = row.noiseLabel ?? 'No report';
-        const label = [row.label, frequency, 'Busy time', busy, 'Noise', noise].join(', ');
+        const label = [row.label, frequency, 'Busy time', row.busyLabel ?? 'No report',
+          'Noise', row.noiseLabel ?? 'No report'].join(', ');
         if (button.getAttribute('aria-label') === label) return;
         button.dataset.observer = row.key;
         button.setAttribute('aria-label', label);
         const name = element('span', '');
         name.append(element('bdi', row.label), element('small', frequency));
-        button.replaceChildren(name, metric('Busy time', busy), metric('Noise', noise));
+        button.replaceChildren(name, metric('Busy time', row.busyLabel), metric('Noise', row.noiseLabel));
       });
     }
 

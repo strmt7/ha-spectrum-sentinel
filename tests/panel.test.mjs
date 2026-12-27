@@ -4984,6 +4984,8 @@ test('Overview measurements keep sensor, access point, link and scanner readings
   assert.match(buttons[0].getAttribute('aria-label'), /Relative level, 0 dB, HA signal 2/);
   assert.match(buttons[1].getAttribute('aria-label'), /Median access point signal, -60 dBm, loft \/ wifi0.*2,412 MHz/);
   assert.match(buttons[2].getAttribute('aria-label'), /Wi-Fi link signal.*Last packet.*-70 dBm.*radio-2/);
+  assert.equal(get('measure-link-label').textContent, 'Wi-Fi link signal Last packet');
+  assert.equal(get('measure-link-stat').textContent, 'Last packet');
   assert.match(buttons[3].getAttribute('aria-label'), /Bluetooth scanner signal, -55 dBm, BLE scanner 1/);
   for (const [i, id] of ['paths-table', 'wifi-title', 'wifi-link-table', 'paths-table'].entries()) {
     buttons[i].click();
@@ -5217,6 +5219,7 @@ test('Overview adapter comparison keeps simultaneous surveys reachable without a
   const [first, second, third] = list.children;
   assert.equal(first.getAttribute('aria-label'), 'Home Assistant / radio-1, 2,412 MHz, Busy time, 0%, Noise, No report');
   assert.equal(second.getAttribute('aria-label'), 'loft / radio-1, 5,180.005 MHz, Busy time, No report, Noise, -94 dBm');
+  assert.deepEqual([...list.querySelectorAll('span.muted')], [first.children[2], second.children[1]]);
   assert.match(third.textContent, /studio \/ radio-1.*5,180.006 MHz.*25%.*-87.5 dBm/);
   third.focus();
   reading.busy_pct = 51;
@@ -17646,6 +17649,7 @@ test('sparse chain signals link to the right local driver row and disappear on e
   assert.match(get('signal-status').textContent, /Local Wi-Fi signal/);
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-link').textContent, 'By chain');
+  assert.equal(get('measure-link-stat').textContent, '');
   get('measure-link').querySelector('button').click();
   assert.equal(root.activeElement, get('wifi-link-table'));
   const selected = root.querySelector('[data-link-signal]');

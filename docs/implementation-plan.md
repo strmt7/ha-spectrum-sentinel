@@ -1586,6 +1586,12 @@ without [WebDriver’s argument list](https://www.w3.org/TR/webdriver2/#executin
 Send an empty list for these checks. Layout alone cannot verify the
 round trip.
 
+At `42f5cfc` the 320-pixel preview put a separator at the start of the
+second line of the Wi-Fi link label. Let the statistic
+[wrap as a unit](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items)
+at caption size. The embedded panel checks also distinguish the colour
+of **No report** from a measured zero in the comparison.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)
