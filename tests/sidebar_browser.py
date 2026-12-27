@@ -5008,6 +5008,16 @@ async function measure() {
         if (range.innerText !== 'Rows 4–6 of 36' || list.childElementCount !== 3 ||
             list.children[1].dataset.observer !== 'studio-upstairs:radio-1' || buttons.length !== 6)
           issue('wrong comparison page ' + kind);
+        if (kind === 'count') {
+          for (const button of list.children) {
+            const names = button.querySelectorAll('bdi');
+            const range = document.createRange();
+            if (names.length !== 2 || [...names].some(node => {
+              range.selectNodeContents(node);
+              return range.getClientRects().length !== 1 || bounds(node).right > bounds(button.lastElementChild).left;
+            })) issue('split host or interface name');
+          }
+        }
         if (buttons.some(button => {
           const b = bounds(button);
           return b.height < 44 || b.width < 44 || b.left < box.left - 1 || b.right > box.right + 1 ||
@@ -5429,7 +5439,9 @@ const next = get('overview-' + arguments[0] + '-next');
         verify("""
 details.scrollIntoView({block:'center', behavior:'instant'});
 const box = details.getBoundingClientRect();
-return list.childElementCount === 3 && root.activeElement === list.children[1] &&
+const ring = getComputedStyle(list.children[1]);
+return parseFloat(ring.outlineWidth) >= 2 && Number(ring.zIndex) > 0 &&
+  list.childElementCount === 3 && root.activeElement === list.children[1] &&
   root.activeElement.dataset.observer === 'studio-upstairs:radio-1' &&
   box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight;
 """)

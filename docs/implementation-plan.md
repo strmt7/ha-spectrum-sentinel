@@ -1607,6 +1607,13 @@ with the original row if it survives. Drop the page and the full list
 when the connection ends. In UX-1 ask someone to compare the home
 interface and the last relay, open one report and return.
 
+The [first phone capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52130896230)
+split the last digit of `radio-4` onto its own line next to a count of
+four. Group the host and interface as [separate names](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/bdi).
+Stack them in narrow columns. Keep the [focus outline](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
+above the next row in both lists. The browser checks measure each name
+and check the outline on a middle row.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)

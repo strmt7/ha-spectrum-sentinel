@@ -2226,12 +2226,25 @@
       #radio-help[open] summary { margin-bottom: 8px; }
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
       #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
+      #wifi-count-rows { container: wifi-counts / inline-size; }
       #wifi-count-rows button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
-      #wifi-count-rows button span { text-decoration: underline; text-underline-offset: 3px; }
+      #wifi-count-rows bdi {
+        display: inline-block; max-inline-size: 100%; vertical-align: top;
+        text-decoration: underline; text-underline-offset: 3px;
+      }
+      #wifi-count-rows strong { color: var(--ink); font-size: var(--body); font-variant-numeric: tabular-nums; }
+      @container wifi-counts (max-width: 20rem) {
+        #wifi-count-rows .wifi-divider { display: none; }
+        #wifi-count-rows .wifi-divider + bdi {
+          display: block; color: var(--muted); font-size: var(--caption); font-weight: 400; text-decoration: none;
+        }
+      }
+      /* Keep the lower edge of the focus outline above the following row. */
+      :is(#wifi-count-rows, #wifi-survey-rows) button:focus-visible { position: relative; z-index: 1; }
       .ble-setup a, .wifi-settings, #rf-setup a, .mesh-action {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: var(--body); font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
@@ -9039,11 +9052,19 @@
       this.#compareCounts(rows);
     }
 
-    #countButton(button, { label, name, count }) {
-      const heading = this.$('wifi-count-host').hidden ? label : name;
+    #countButton(button, { label, name, sourceId, count }) {
+      const showHost = this.$('wifi-count-host').hidden;
+      const heading = showHost ? label : name;
       const value = this.#fmt.num(count);
       if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== heading) {
-        button.replaceChildren(element('span', heading), element('strong', value));
+        const title = element('span', '');
+        if (showHost) {
+          const divider = element('span', ' / ');
+          divider.className = 'wifi-divider';
+          title.append(element('bdi', sourceId), divider);
+        }
+        title.append(element('bdi', name));
+        button.replaceChildren(title, element('strong', value));
         button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
       }
     }

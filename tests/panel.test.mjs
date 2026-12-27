@@ -4650,6 +4650,10 @@ test('Wi-Fi comparisons distinguish matching interface names on different hosts'
   assert.ok(get('wifi-count-host').hidden);
   assert.deepEqual(Array.from(list.children, button => button.firstElementChild.textContent),
     ['Home Assistant / wifi0', 'kitchen / wifi0']);
+  const parts = button => [...button.querySelectorAll('bdi')].map(node => node.textContent);
+  assert.deepEqual(parts(list.firstElementChild), ['Home Assistant', 'wifi0']);
+  assert.deepEqual(parts(list.lastElementChild), ['kitchen', 'wifi0']);
+  assert.equal(list.lastElementChild.lastElementChild.textContent, '2');
   list.lastElementChild.click();
   assert.equal(get('wifi-select').value, 'kitchen:wifi0');
   get('tab-overview').click();
@@ -4658,6 +4662,10 @@ test('Wi-Fi comparisons distinguish matching interface names on different hosts'
   assert.ok(details.hidden);
   assert.equal(list.childElementCount, 0);
   assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
+  snapshot.wifi_sources = [{...local, count:4, interfaces:[local.interfaces[0], {...local.interfaces[0],name:'wifi1'}]}];
+  await timers.advance(1);
+  assert.deepEqual(parts(list.firstElementChild), ['wifi0']);
+  assert.equal(get('wifi-count-host').textContent, 'Home Assistant');
 });
 
 test('Wi-Fi coverage separates omitted interfaces from failed reads and expires per source', async t => {
