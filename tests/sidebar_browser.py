@@ -5274,6 +5274,11 @@ async function measure() {
       if (rows.length !== 2 || get('ble-signal-gap-link').hidden) issue('missing scanner signal counts');
       for (const [i,row] of rows.entries()) {
         const details = row.querySelector('.scanner-details');
+        const earlier = details.querySelector('.scanner-earlier');
+        if (i ? earlier : !earlier || !earlier.textContent.includes('-61 dBm') ||
+            !earlier.textContent.includes('13 s ago') || earlier.scrollWidth > earlier.clientWidth + 1 ||
+            size(earlier.lastElementChild) >= size(earlier.querySelector('dd')))
+          issue('wrong or clipped earlier scanner signal');
         const pairs = [...details.children].slice(0,2);
         const values = pairs.map(pair => pair.querySelector('dd'));
         if (values.map(el => el.textContent).join('|') !== (i ? '2|1' : '2,046|2,045'))
@@ -10068,6 +10073,65 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080),
     )
     print("PASS: scanner signal coverage kept earlier readings separate at 320px")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-signal-coverage', true, {earlierSignal:true}).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          get('ble-signal-gap-link').click();
+          const details = get('coverage-rows').querySelector('.scanner-details');
+          const earlier = details.querySelector('.scanner-earlier');
+          const latest = details.querySelector('.report-age');
+          const open = get('scanner-review-open');
+          open.focus({preventScroll:true});
+          get('coverage-title').scrollIntoView({block:'start',behavior:'instant'});
+          window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+          done(root.activeElement === open && latest.innerText.includes('3 s ago') &&
+            latest.nextElementSibling.innerText.includes('Missing from latest report') &&
+            !latest.nextElementSibling.innerText.includes('dBm') &&
+            earlier?.innerText.includes('-61 dBm') && earlier.innerText.includes('13 s ago') &&
+            earlier.innerText.includes('different device') &&
+            earlier.getBoundingClientRect().bottom <= Math.min(innerHeight,get('paths-table').getBoundingClientRect().bottom) &&
+            details.scrollWidth <= details.clientWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Earlier Bluetooth signal replaced the newest report or lost its age"
+        )
+    save_capture(
+        output / "scanner-earlier-signal-phone.png",
+        screenshot(root, session, 320, 1080),
+    )
+    press_key(post, "\ue007")
+    if not check_link("""
+      const review = get('scanner-review-rows');
+      const table = review.querySelector('table');
+      const readings = Object.fromEntries([...table.tBodies[0].rows].map(row =>
+        [row.cells[0].textContent,[...row.cells].slice(1).map(cell => cell.textContent).join('|')]));
+      return root.activeElement === get('scanner-review-close') &&
+        readings['Report age at capture'] === '3 s|3 s' && readings['Received signal'] === '—|-55 dBm' &&
+        readings['Earlier signal'] === '-61 dBm|—' && readings['Earlier report age'] === '13 s|—' &&
+        !review.innerText.includes('ago') && table.getBoundingClientRect().bottom <= innerHeight &&
+        [...table.querySelectorAll('th,td')].every(cell => cell.scrollWidth <= cell.clientWidth + 1) &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """):
+        raise AssertionError("Scanner comparison mixed the latest and earlier signal")
+    save_capture(
+        output / "scanner-earlier-comparison-phone.png",
+        screenshot(root, session, 320, 1080),
+    )
+    print(
+        "PASS: earlier scanner signal and age stayed separate in live and compared reports"
+    )
     if not post(
         "/execute/async",
         {

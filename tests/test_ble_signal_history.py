@@ -269,6 +269,18 @@ class SignalHistoryTests(unittest.TestCase):
             self.assertEqual(self.cache.snapshot(now).get("unmatched_count"), expected)
         self.assertEqual(self.cache.scanner_paths(120)[1]["state"], "no_selected")
         self.cache.record(
+            [old, info(124, 127)],
+            scanners=2,
+            scanner_inventory=[old, local],
+            at=1125,
+            steady=125,
+        )
+        returned = self.cache.scanner_paths(125)[1]
+        self.assertEqual(returned["selected_count"], 1)
+        self.assertEqual(returned["selected_signal_count"], 0)
+        self.assertNotIn("earlier_signal_dbm", returned)
+        self.assertNotIn("earlier_signal_age_s", returned)
+        self.cache.record(
             [info(129, -54)],
             scanners=2,
             scanner_inventory=[old, local],

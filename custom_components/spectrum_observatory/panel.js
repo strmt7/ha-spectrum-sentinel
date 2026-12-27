@@ -313,6 +313,11 @@
 
   function scannerReadings(fmt, row, review, coverage) {
     const measured = scannerSignalCount(row, coverage);
+    const latest = scannerSignal(row);
+    const earlier = measured > 0 && !('selected_dbm' in row) && validScannerDbm(row.earlier_signal_dbm) &&
+      Number.isFinite(row.earlier_signal_age_s) && row.earlier_signal_age_s > row.selected_age_s &&
+      row.earlier_signal_age_s <= 60;
+    const reportAge = seconds => review ? fmt.duration(seconds) : age(0, seconds);
     return {
       requested: bleModes.get(row.requested_mode),
       mode: bleModes.get(row.mode),
@@ -324,10 +329,11 @@
       chosen: scannerCount(row) ? fmt.num(row.selected_count) : undefined,
       withSignal: measured !== undefined ? fmt.num(measured) : undefined,
       signalGap: measured !== undefined && measured < row.selected_count,
-      earlierSignal: measured > 0 && !scannerSignal(row),
-      received: selectedScanner(row)
-        ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
-      signal: scannerSignal(row) ? fmt.metricNumber(row.selected_dbm) + ' dBm' : undefined,
+      missingLatest: measured > 0 && !latest,
+      received: selectedScanner(row) ? reportAge(row.selected_age_s) : undefined,
+      signal: latest ? fmt.metricNumber(row.selected_dbm) + ' dBm' : undefined,
+      earlierSignal: earlier ? fmt.metricNumber(row.earlier_signal_dbm) + ' dBm' : undefined,
+      earlierAge: earlier ? reportAge(row.earlier_signal_age_s) : undefined,
       tx: scannerTx(row) ? fmt.dbm(row.cached_tx_dbm) : undefined,
     };
   }
@@ -346,10 +352,16 @@
     count('With signal strength', values.withSignal);
     if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
     if (values.signal) field('Received signal', element('strong', values.signal));
-    else if (values.earlierSignal) field('Received signal', 'Missing from latest report');
+    else if (values.missingLatest) field('Received signal', 'Missing from latest report');
     if (values.tx) {
       const tx = field('Device TX power', values.tx);
       tx.append(' ', element('dd', 'This saved value may be older than the report.'));
+    }
+    if (values.earlierSignal) {
+      const earlier = field('Earlier signal', values.earlierSignal);
+      earlier.className = 'scanner-earlier';
+      const when = values.earlierAge + (review ? ' at capture' : '');
+      earlier.append(' ', element('dd', when + ' · May be from a different device.'));
     }
     return list;
   }
@@ -440,18 +452,21 @@
       showCounts ? ['chosen', 'Reports chosen'] : ['status', 'Report chosen'],
       ...(showCounts ? [['withSignal', 'With signal strength']] : []),
       ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
+      ['earlierSignal', 'Earlier signal'], ['earlierAge', 'Earlier report age'],
     ]);
     table.setAttribute('aria-labelledby', 'scanner-review-title');
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
     if (showCounts) notes.push('Home Assistant chose one report per address in the last minute.');
-    if (columns.some(column => column.earlierSignal)) notes.push('The latest report can lack a signal reading even when earlier reports had one.');
+    if (columns.some(column => column.missingLatest)) notes.push('The latest report can lack a signal reading even when earlier reports had one.');
     if (columns.some(column => column.uncertainField)) notes.push('Unknown means the check couldn’t confirm a report.');
     if (columns.some(column => column.mode) && columns.every(column => !column.activity)) {
       notes.push('Neither scanner reported whether it was scanning.');
     }
     if (columns.some(column => column.paused)) notes.push('Scanning paused while connecting.');
-    if (columns.every(values => values.received)) notes.push('Reports may come from different devices.');
+    if (columns.every(values => values.received) || columns.some(values => values.earlierSignal)) {
+      notes.push('Reports may come from different devices.');
+    }
     if (columns.some(values => values.tx)) notes.push('Saved TX power may be older than the report.');
     const comparison = element('div', '');
     comparison.className = 'scanner-comparison reading-comparison';
@@ -2449,7 +2464,8 @@
       #wifi-link-guide[open] summary, .reading-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: var(--body); }
-      .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
+      .scanner-details :is(.report-age, .scanner-earlier) { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
+      .scanner-details .scanner-earlier dd + dd { font-size: var(--note); text-wrap: pretty; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary, #context-review summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
@@ -3672,7 +3688,7 @@
       for (const node of cell.childNodes) {
         if (node.classList?.contains('path-guide') || node.classList?.contains('signal-comparison')) continue;
         if (node.classList?.contains('scanner-details')) {
-          for (const field of node.querySelectorAll('dt, div:not(.report-age) > dd:first-of-type')) {
+          for (const field of node.querySelectorAll('dt, div:not(.report-age, .scanner-earlier) > dd:first-of-type')) {
             fields.push(field.textContent);
           }
         } else fields.push(node.textContent);
@@ -5974,7 +5990,8 @@
   const scannerCount = row => selectedScanner(row) ? boundedInt(row.selected_count, 1, 2048)
     : row.kind === 'ble_scanner' && row.scope === 'ha' && row.source && row.state === 'no_selected' && row.selected_count === 0;
   const scannerTx = row => selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126);
-  const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
+  const validScannerDbm = value => Number.isFinite(value) && value > -127 && value <= 20 && value !== 0;
+  const scannerSignal = row => selectedScanner(row) && validScannerDbm(row.selected_dbm);
 
   function scannerCoverage(ble, kind, group) {
     if ((kind === 'list' || (kind === 'group' && !group?.partial)) &&

@@ -822,6 +822,52 @@ class ReceiverPathTests(unittest.TestCase):
         for state in ("partial", "stale"):
             self.assertIsNone(project(state=state))
 
+    def test_earlier_signal_requires_a_distinct_in_window_measured_report(self):
+        base = dict(
+            source="BLE scanner 1",
+            state="reported",
+            at=NOW,
+            check_age_s=0,
+            selected_age_s=3,
+            selected_count=2,
+            selected_signal_count=1,
+            earlier_signal_dbm=-63.5,
+            earlier_signal_age_s=60,
+            cached_tx_dbm=0,
+        )
+
+        def project(**changes):
+            rows = index(result(ble_scanners=({**base, **changes},)))
+            return rows["ble_scanner", "ha", "BLE scanner 1"]
+
+        row = project()
+        self.assertEqual(row.get("earlier_signal_dbm"), -63.5)
+        self.assertEqual(row["earlier_signal_age_s"], 60)
+        self.assertEqual(row["cached_tx_dbm"], 0)
+        self.assertNotIn("selected_dbm", row)
+        for invalid in (
+            {"selected_dbm": -42},
+            {"selected_dbm": 127},
+            {"selected_count": 1},
+            {"selected_signal_count": 0},
+            {"selected_signal_count": True},
+            {"state": "no_selected"},
+            {"state": "partial"},
+            {"state": "stale"},
+            *(
+                {"earlier_signal_age_s": x}
+                for x in (None, "5", False, 2, 3, 60.01, float("nan"))
+            ),
+            *(
+                {"earlier_signal_dbm": x}
+                for x in (None, "private", True, -127, 0, 21, 127, float("nan"))
+            ),
+        ):
+            with self.subTest(invalid=invalid):
+                row = project(**invalid)
+                self.assertNotIn("earlier_signal_dbm", row)
+                self.assertNotIn("earlier_signal_age_s", row)
+
     def test_selected_scanner_signal_needs_a_current_record(self):
         base = {
             "source": "BLE scanner 1",

@@ -2396,12 +2396,24 @@ show why addresses cannot establish a device total.
 At `00c0154` an older measurement disappeared from the scanner details
 when the latest report lacked RSSI. The [Home Assistant advertisement monitor](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-advertisement-monitor.ts#L179-L195)
 shows RSSI per record. Keep the panel anonymous by counting selected
-reports **With signal strength** per scanner and reserving dBm for the
-latest timestamp. [Cache tests](../tests/test_observations.py) compare
+reports **With signal strength** per scanner and reserving **Received
+signal** for the latest timestamp. [Cache tests](../tests/test_observations.py) compare
 the two counts with a direct filter at 320 times across 2,048 records
 and 16 scanners. The [Core fixture](../tests/ha_smoke.py) checks three
 views from one cache read. The [phone check](../tests/sidebar_browser.py)
 follows the shortcut from a partial signal count to the affected scanner.
+
+At `5986714` the count could show that a signal was available without
+showing its value or age. [Home Assistant’s Bluetooth cache](https://contributors.home-assistant.io/core/integrations/bluetooth/)
+holds [selected records by address](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L1716-L1726).
+Like [Grafana’s last and last non-null readings](https://grafana.com/docs/grafana/latest/panels-visualizations/query-transform-data/calculation-types/),
+the latest report and the latest usable reading answer different questions.
+[Earlier signal](bluetooth-scanner-paths.md#signal-at-the-newest-selected-time)
+shows the second with its own age. The adapter can be the same even when
+the advertiser differs. Keep the value out of current signal searches.
+Check the one-minute boundary, tied timestamps, a returning proxy and
+the frozen comparison. For UX-1, ask which report supplied the dBm value
+and whether the two reports identify the same device.
 
 In the 320px capture at `4855295`, the total dropped below its label
 on the left while the number with a reading stayed on the right.

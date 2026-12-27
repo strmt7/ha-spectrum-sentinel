@@ -14418,6 +14418,78 @@ test('Bluetooth scanner signal coverage opens a matching report and stays frozen
   assert.ok(link.hidden);
 });
 
+test('Bluetooth earlier signal has its own age and never satisfies a latest signal search', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'reported',selected_age_s:2,selected_count:3,selected_signal_count:2,
+    earlier_signal_dbm:-81,earlier_signal_age_s:13,cached_tx_dbm:0};
+  const b = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 2',
+    state:'reported',selected_age_s:4,selected_count:1,selected_signal_count:1,selected_dbm:-55};
+  const snapshot = {...empty,ble:{state:'fresh',count:4,signal_count:3,scanners:2},receiver_paths:pathView(a,b)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const details = () => get('coverage-rows').querySelector('.scanner-details');
+  assert.match(details().textContent,/Report received 2 s ago.*Missing from latest report.*Device TX power 0 dBm.*Earlier signal -81 dBm.*13 s ago/s);
+  assert.match(details().textContent,/different device/);
+  const field = get('path-filter');
+  const find = value => {
+    field.value = value;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return [...get('coverage-rows').querySelectorAll('tr:not([hidden])')].map(row => row.dataset.scannerAlias);
+  };
+  for (const query of ['< -70 dBm', '-81 dBm', '13 s ago']) assert.deepEqual(find(query), [], query);
+  assert.deepEqual(find('>= -60 dBm'), ['BLE scanner 2']);
+  assert.deepEqual(find('earlier signal'), ['BLE scanner 1']);
+  get('scanner-review-open').click();
+  const held = get('scanner-review-rows');
+  assert.match(held.textContent.replaceAll('\u00a0',' '),/Earlier signal -81 dBm.*13 s at capture/s);
+  assert.doesNotMatch(held.textContent,/ago/);
+  get('scanner-review-close').click();
+  find('');
+  get('scanner-review-open').click();
+  const readings = () => Object.fromEntries([...held.querySelectorAll('tbody tr')].map(row =>
+    [row.cells[0].textContent,[...row.cells].slice(1).map(cell => cell.textContent)]));
+  assert.deepEqual(readings()['Received signal'], ['—','-55 dBm']);
+  assert.deepEqual(readings()['Device TX power'], ['0 dBm','—']);
+  assert.deepEqual(readings()['Earlier signal'], ['-81 dBm','—']);
+  assert.deepEqual(readings()['Earlier report age'], ['13 s','—']);
+  assert.equal(requests.length,1);
+  a.selected_dbm = -44;
+  await timers.advance(1);
+  assert.deepEqual(readings()['Earlier signal'], ['-81 dBm','—']);
+  get('scanner-review-close').click();
+  assert.doesNotMatch(details().textContent,/Earlier signal|-81 dBm/);
+  assert.match(details().textContent,/Received signal -44 dBm/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(held.textContent+get('coverage-rows').textContent,'');
+});
+
+test('Bluetooth earlier signal requires a coherent pair and a complete registration group', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 17',state:'reported',selected_age_s:1,
+    selected_count:2,selected_signal_count:1,earlier_signal_dbm:-63,earlier_signal_age_s:60};
+  const ble = {state:'fresh',count:4,signal_count:2,scanners:17,scanner_group:2,scanner_groups:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  await tick();
+  const details = () => root.getElementById('coverage-rows').textContent;
+  assert.match(details(),/Earlier signal -63 dBm/);
+  for (const change of [{selected_dbm:0},{selected_dbm:-42},{selected_signal_count:0},{selected_count:1},
+    ...[undefined,null,true,0,-127,127,'private'].map(earlier_signal_dbm=>({earlier_signal_dbm})),
+    ...[undefined,null,true,1,0,60.1,'12'].map(earlier_signal_age_s=>({earlier_signal_age_s}))]) {
+    snapshot.receiver_paths = pathView({...row,...change},marker);
+    await timers.advance(1);
+    assert.doesNotMatch(details(), /Earlier signal|private/);
+  }
+  snapshot.receiver_paths = pathView(row,marker);
+  snapshot.ble = {...ble,state:'partial'};
+  await timers.advance(1);
+  assert.doesNotMatch(details(), /Earlier signal/);
+});
+
 test('Bluetooth scanner signal counts require coherent reports in the current group', async t => {
   const timers = controlTimers(t);
   const row = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 17',

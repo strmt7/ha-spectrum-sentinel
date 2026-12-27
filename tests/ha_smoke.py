@@ -990,6 +990,11 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
                 assert row["selected_count"] == mixed["ble"]["count"] == 2
                 assert row["selected_signal_count"] == mixed["ble"]["signal_count"] == 1
                 assert "selected_dbm" not in row and row["cached_tx_dbm"] == -8
+                assert row["earlier_signal_dbm"] == -61
+                assert (
+                    abs(row["earlier_signal_age_s"] - row["selected_age_s"] - 2) < 0.001
+                )
+                assert "earlier_signal_dbm" not in mixed["ble"]
                 assert "selected_signal_count" not in mixed["ble"]
                 assert origin not in json.dumps(
                     mixed

@@ -1137,23 +1137,28 @@ class _ReportCounts:
 
 @dataclass(slots=True)
 class _Selection:
-    """One scanner's anonymous report totals and newest selected reading."""
+    """Track the newest chosen report and newest usable signal independently."""
 
     seen: float = -inf
-    dbm: float | None = None
     tx_dbm: int | None = None
+    signal_seen: float = -inf
+    signal_dbm: float | None = None
     reports: _ReportCounts = field(default_factory=_ReportCounts)
 
     def include(self, seen, value, tx_dbm, expiry):
         self.reports.add(value, expiry)
         if seen > self.seen:
-            self.seen, self.dbm, self.tx_dbm = seen, value, tx_dbm
+            self.seen, self.tx_dbm = seen, tx_dbm
         elif seen == self.seen:
             # Several advertisers can share a timestamp. Never pair one
             # advertiser's TX metadata with another's received signal.
             self.tx_dbm = None
-            if value is not None and (self.dbm is None or value > self.dbm):
-                self.dbm = value
+        if value is not None and (
+            self.signal_dbm is None
+            or seen > self.signal_seen
+            or (seen == self.signal_seen and value > self.signal_dbm)
+        ):
+            self.signal_seen, self.signal_dbm = seen, value
 
 
 @dataclass(frozen=True, slots=True)
@@ -1765,8 +1770,14 @@ class BluetoothCache:
                 ):
                     row.update(state="reported", selected_age_s=steady - selection.seen)
                     if not incomplete:
-                        if selection.dbm is not None:
-                            row["selected_dbm"] = selection.dbm
+                        if selection.signal_seen == selection.seen:
+                            row["selected_dbm"] = selection.signal_dbm
+                        elif (
+                            counts_known and selection.signal_seen >= steady - BLE_AGE_S
+                        ):
+                            # A different advertiser may have supplied this reading.
+                            row["earlier_signal_dbm"] = selection.signal_dbm
+                            row["earlier_signal_age_s"] = steady - selection.signal_seen
                         if selection.tx_dbm is not None and self._scanner_state is None:
                             row["cached_tx_dbm"] = selection.tx_dbm
                 else:

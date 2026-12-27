@@ -220,6 +220,10 @@ def _power_paths(sources, health, enabled):
             yield _path("rf_power", "relay", _state(row["state"]), source=row["id"])
 
 
+def _valid_ble_signal(value):
+    return type(value) in (int, float) and -127 < value <= 20 and value != 0
+
+
 def _ble_scanner_path(row):
     state = _state(row["state"])
     detail = {"check_age_s": row["check_age_s"]}
@@ -261,7 +265,7 @@ def _ble_scanner_path(row):
         if row["source"] and type(age) in (int, float) and 0 <= age <= BLE_AGE_S:
             if type(count) is int and 1 <= count <= MAX_BLE_RECORDS:
                 detail["selected_count"] = count
-            if type(signal) in (int, float) and -127 < signal <= 20 and signal != 0:
+            if _valid_ble_signal(signal):
                 detail["selected_dbm"] = signal
             if "selected_count" in detail and type(signals) is int:
                 # The newest report is part of the same minute. If it has
@@ -269,6 +273,16 @@ def _ble_scanner_path(row):
                 bounds = (1, count) if "selected_dbm" in detail else (0, count - 1)
                 if bounds[0] <= signals <= bounds[1]:
                     detail["selected_signal_count"] = signals
+            if "selected_dbm" not in row and detail.get("selected_signal_count"):
+                earlier = row.get("earlier_signal_dbm")
+                earlier_age = row.get("earlier_signal_age_s")
+                if (
+                    _valid_ble_signal(earlier)
+                    and type(earlier_age) in (int, float)
+                    and age < earlier_age <= BLE_AGE_S
+                ):
+                    detail["earlier_signal_dbm"] = earlier
+                    detail["earlier_signal_age_s"] = earlier_age
             if valid_cached_tx(tx := row.get("cached_tx_dbm")):
                 detail["cached_tx_dbm"] = tx
     return _path(

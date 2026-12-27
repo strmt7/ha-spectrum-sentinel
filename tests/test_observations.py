@@ -356,10 +356,74 @@ class BluetoothCheckTests(unittest.TestCase):
                 )
                 self.assertNotIn("selected_dbm", rows[0])
                 self.assertEqual(rows[1]["selected_dbm"], -60)
+                if now <= 130:
+                    self.assertEqual(rows[0].get("earlier_signal_dbm"), -47)
+                    self.assertEqual(rows[0]["earlier_signal_age_s"], now - 70)
+                else:
+                    self.assertNotIn("earlier_signal_dbm", rows[0])
+                    self.assertNotIn("earlier_signal_age_s", rows[0])
+                self.assertNotIn("earlier_signal_dbm", rows[1])
                 self.assertNotIn("private-", repr(rows))
         self.assertTrue(
             all("selected_signal_count" not in row for row in cache.scanner_paths(140))
         )
+
+    def test_earlier_signal_uses_latest_measured_time_and_never_replaces_selected(self):
+        roster = [SimpleNamespace(source="private-proxy")]
+        records = [
+            SimpleNamespace(source=roster[0].source, time=t, rssi=rssi, tx_power=tx)
+            for t, rssi, tx in (
+                (98, 127, 0),
+                (97, 0, 7),
+                (95, -64, 2),
+                (95, -72, 4),
+                (90, -35, 8),
+            )
+        ]
+        for sequence in (records, reversed(records)):
+            cache = BluetoothCache(enabled=True)
+            cache.record(
+                sequence, scanners=1, at=1000, steady=100, scanner_inventory=roster
+            )
+            [row] = cache.scanner_paths(105)
+            self.assertEqual(row.get("earlier_signal_dbm"), -64)
+            self.assertEqual(row["earlier_signal_age_s"], 10)
+            self.assertEqual(row["selected_age_s"], 7)
+            self.assertEqual(row["cached_tx_dbm"], 0)
+            self.assertNotIn("selected_dbm", row)
+            self.assertNotIn("private", json.dumps(row))
+            for now in (99, 140):
+                [stale] = cache.scanner_paths(now)
+                self.assertNotIn("earlier_signal_dbm", stale)
+                self.assertNotIn("earlier_signal_age_s", stale)
+            cache.record(
+                records[:2], scanners=1, at=1006, steady=106, scanner_inventory=roster
+            )
+            [current] = cache.scanner_paths(106)
+            self.assertNotIn("earlier_signal_dbm", current)
+            self.assertNotIn("earlier_signal_age_s", current)
+
+    def test_earlier_signal_needs_a_complete_attributable_minute(self):
+        scanner = SimpleNamespace(source="private-proxy")
+        older = SimpleNamespace(source=scanner.source, time=90, rssi=-55)
+        latest = SimpleNamespace(source=scanner.source, time=99, rssi=None)
+        for scanners, extra in (
+            (2, []),
+            (1, [SimpleNamespace(time=80, rssi=-41)]),
+            (1, [older] * observations.MAX_BLE_RECORDS),
+        ):
+            cache = BluetoothCache(enabled=True)
+            cache.record(
+                [older, latest, *extra],
+                scanners=scanners,
+                at=1000,
+                steady=100,
+                scanner_inventory=[scanner],
+            )
+            row = cache.scanner_paths(100)[0]
+            self.assertNotIn("earlier_signal_dbm", row)
+            self.assertNotIn("earlier_signal_age_s", row)
+            self.assertNotIn("selected_dbm", row)
 
     def test_scanner_signal_counts_match_direct_filter_at_record_limit(self):
         roster = [SimpleNamespace(source=f"private-{i}") for i in range(16)]
@@ -382,19 +446,40 @@ class BluetoothCheckTests(unittest.TestCase):
         for step in range(320):
             now = 100 + step / 8
             expected = {item.source: [0, 0] for item in roster}
+            newest = {}
+            measured = {}
             for record in records:
                 if now - record.time <= 60:
                     pair = expected[record.source]
                     pair[0] += 1
                     pair[1] += record.rssi in (-81, -55, -65)
+                    newest[record.source] = max(
+                        newest.get(record.source, 0), record.time
+                    )
+                    if record.rssi in (-81, -55, -65):
+                        measured[record.source] = max(
+                            measured.get(record.source, (0, 0)),
+                            (record.time, record.rssi),
+                        )
+            rows = cache.scanner_paths(now)
             self.assertEqual(
                 [
                     [row["selected_count"], row.get("selected_signal_count")]
-                    for row in cache.scanner_paths(now)
+                    for row in rows
                 ],
                 list(expected.values()),
                 now,
             )
+            for row, scanner in zip(rows, roster, strict=True):
+                stamp, value = measured.get(scanner.source, (None, None))
+                earlier = stamp is not None and stamp < newest[scanner.source]
+                self.assertEqual(row.get("selected_dbm"), None if earlier else value)
+                self.assertEqual(
+                    row.get("earlier_signal_dbm"), value if earlier else None
+                )
+                self.assertEqual(
+                    row.get("earlier_signal_age_s"), now - stamp if earlier else None
+                )
 
     def test_scanner_counts_expire_between_checks_including_tied_records(self):
         cache = BluetoothCache(enabled=True)

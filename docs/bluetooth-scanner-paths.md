@@ -98,7 +98,18 @@ so the count can also exceed the number of devices.
 reading. For example, if two of three reports have readings, the latest
 one might be the one without a reading. In that case **Received signal**
 says **Missing from latest report**. The comparison shows a dash for
-that reading. The earlier reports still count.
+that reading.
+
+**Earlier signal** shows the most recent usable reading from the same
+scanner in the last minute. For example, the latest report arrived
+3 seconds ago with no reading. Another arrived 13 seconds ago at −61 dBm.
+The panel shows −61 dBm with the older report’s age. A different device
+may have sent it. You can’t tell whether one device got closer or compare
+that reading with the latest device’s TX power.
+
+Search for `earlier signal` to find these rows. A search for `-61 dBm`
+or a limit such as `< -60 dBm` skips the earlier value. A saved comparison
+shows both report ages as they were when you opened it.
 
 In **Bluetooth nearby**, choose **View affected scanner** to see a
 scanner with missing readings. The shortcut prefers a match in your
@@ -635,10 +646,10 @@ This can exclude real readings at those values.
 In **Receiver reports**, an administrator can see the RSSI in dBm next to the
 age of a scanner's newest eligible Home Assistant record. If multiple
 selected records have that same timestamp, the strongest usable value
-wins regardless of iteration order. A newer placeholder (0, −127 or 127)
-supersedes older values. The panel omits the signal when only placeholders
-remain at the newest timestamp, attribution is incomplete, the cache pass
-is truncated, the record ages past 60 seconds or the check expires.
+wins regardless of iteration order. If only placeholders (0, −127 or 127)
+remain at that timestamp, **Received signal** stays empty. The panel also
+withholds the value for incomplete attribution, a truncated cache pass,
+a record older than 60 seconds or an expired check.
 
 The optional `selected_dbm` field uses the same anonymous scanner alias
 and `selected_age_s` as the existing diagnostic. It adds one value per
@@ -647,6 +658,15 @@ history is retained. The value can refer to a different advertiser at each
 check. It cannot rank scanner sensitivity or estimate distance. When
 there is no sensor or Wi-Fi signal to inspect, the Overview signal link
 opens the first qualifying scanner row.
+
+When `selected_dbm` is absent, a complete count with at least one measured
+report can supply `earlier_signal_dbm` and `earlier_signal_age_s` together.
+The age must exceed `selected_age_s` and be at most 60 seconds. Ties use
+the strongest reading at the most recent measured time. The existing
+cache pass keeps one extra timestamp per displayed scanner. It never
+carries a signal over from a previous check. Clients that lack either
+field can still display the counts. The earlier reading does not supply
+the Overview signal shortcut or fill a gap in history.
 
 The [Home Assistant API](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 supplies cached records across [adapters and proxies](https://www.home-assistant.io/connectivity/bluetooth/).
