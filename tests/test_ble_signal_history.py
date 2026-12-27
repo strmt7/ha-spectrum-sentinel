@@ -184,6 +184,129 @@ class SignalHistoryTests(unittest.TestCase):
         self.assertNotIn("unmatched_reports", known)
         self.assertNotIn("private-", repr(vars(self.cache)))
 
+    def test_unmatched_minute_counts_reports_across_groups_and_expires_ties(self):
+        roster = [SimpleNamespace(source=f"private-{i}") for i in range(17)]
+        records = [
+            SimpleNamespace(time=at, source=source, rssi=dbm)
+            for at, source, dbm in (
+                (40, "private-gone", -33),
+                (45, "private-gone", -61),
+                (45, "private-gone", 127),
+                (65, "private-other", None),
+                (99, roster[0].source, -55),
+                (99, roster[-1].source, -47),
+            )
+        ]
+        for group in (1, 2):
+            self.cache.record(
+                iter(records),
+                scanners=17,
+                scanner_inventory=roster,
+                at=1100,
+                steady=100,
+            )
+            for now, expected in (
+                (100, (6, 4, 4, 2)),
+                (100.01, (5, 3, 3, 1)),
+                (105, (5, 3, 3, 1)),
+                (105.01, (3, 2, 1, 0)),
+                (125, (3, 2, 1, 0)),
+                (125.01, (2, 2, None, None)),
+            ):
+                report = self.cache.snapshot(now)
+                self.assertEqual(report["scanner_group"], group)
+                self.assertEqual(
+                    (
+                        report["count"],
+                        report["signal_count"],
+                        report.get("unmatched_count"),
+                        report.get("unmatched_signal_count"),
+                    ),
+                    expected,
+                )
+                self.assertEqual(
+                    sum(
+                        r.get("selected_count", 0)
+                        for r in self.cache.scanner_paths(now)
+                    ),
+                    1,
+                )
+            self.assertNotIn("unmatched_count", self.cache.snapshot(140))
+            self.assertNotIn("private-", repr(vars(self.cache)))
+
+    def test_unidentified_source_stops_obscuring_readings_when_its_report_expires(self):
+        scanner = info(99, -61)
+        self.cache.record(
+            [scanner, SimpleNamespace(time=45, rssi=None)],
+            scanners=1,
+            scanner_inventory=[scanner],
+            at=1100,
+            steady=100,
+        )
+        self.assertEqual(self.cache.snapshot(105).get("unmatched_count"), 1)
+        self.assertNotIn("selected_count", self.cache.scanner_paths(105)[0])
+        self.assertNotIn("unmatched_count", self.cache.snapshot(105.01))
+        [selected] = self.cache.scanner_paths(105.01)
+        self.assertEqual(selected["selected_count"], 1)
+        self.assertEqual(selected["selected_dbm"], -61)
+        self.assertNotIn("selected_dbm", self.cache.scanner_paths(105)[0])
+
+    def test_returning_scanner_cannot_claim_old_reports_in_the_minute(self):
+        old = info(99, -52)
+        local = SimpleNamespace(source="private-local")
+        for now, roster, expected in (
+            (100, [local, old], None),
+            (110, [local], 1),
+            (120, [local, old], 1),
+        ):
+            self.cache.record(
+                [old],
+                scanners=len(roster),
+                scanner_inventory=roster,
+                at=now + 1000,
+                steady=now,
+            )
+            self.assertEqual(self.cache.snapshot(now).get("unmatched_count"), expected)
+        self.assertEqual(self.cache.scanner_paths(120)[1]["state"], "no_selected")
+        self.cache.record(
+            [info(129, -54)],
+            scanners=2,
+            scanner_inventory=[old, local],
+            at=1130,
+            steady=130,
+        )
+        self.assertNotIn("unmatched_count", self.cache.snapshot(130))
+        self.assertEqual(self.cache.signal_history(130)[-1]["contributing_scanners"], 1)
+
+    def test_unknown_minute_coverage_never_becomes_a_scanner_mismatch(self):
+        local = SimpleNamespace(source="private-local")
+        for roster, size in (
+            (None, 1),
+            ([], 1),
+            ([local, local], 1),
+            ([local], MAX_BLE_RECORDS + 1),
+        ):
+            self.cache.record(
+                [info(99, -46)] * MAX_BLE_RECORDS,
+                scanners=1,
+                scanner_inventory=[local],
+                at=1100,
+                steady=100,
+            )
+            self.assertEqual(
+                self.cache.snapshot(100).get("unmatched_count"), MAX_BLE_RECORDS
+            )
+            self.cache.record(
+                [info(109, -46)] * size,
+                scanners=1,
+                scanner_inventory=roster,
+                at=1110,
+                steady=110,
+            )
+            for key in ("unmatched_count", "unmatched_signal_count"):
+                self.assertNotIn(key, self.cache.snapshot(110))
+            self.cache.clear()
+
     def test_complete_roster_detects_changes_beyond_the_visible_group(self):
         roster = [SimpleNamespace(source=f"private-{i}") for i in range(MAX_BLE_ROSTER)]
 
@@ -412,9 +535,16 @@ class SignalHistoryTests(unittest.TestCase):
             )
             for i in range(MAX_BLE_RECORDS)
         ]
+        scanner = SimpleNamespace(source="private-present")
         for i, record in enumerate(records):
+            if i % 3 == 0:
+                record.source = scanner.source
             if record.time < 79 and i % 3:
                 record.tx_power = i % 53 - 26
+        attributed = BluetoothCache(enabled=True)
+        attributed.record(
+            iter(records), scanners=1, at=1100, steady=100, scanner_inventory=[scanner]
+        )
         self.check(90, [])
         history = self.check(100, iter(records))
         for step in range(320):
@@ -425,6 +555,25 @@ class SignalHistoryTests(unittest.TestCase):
                 actual = self.cache.snapshot(now)
                 self.assertEqual(actual["count"], len(current))
                 self.assertEqual(actual["signal_count"], len(signals))
+                unmatched = [
+                    r.rssi
+                    for r in records
+                    if r.time >= now - 60 and r.source != scanner.source
+                ]
+                with_roster = attributed.snapshot(now)
+                self.assertEqual(with_roster["unmatched_count"], len(unmatched))
+                self.assertEqual(
+                    with_roster["unmatched_signal_count"],
+                    sum(v not in (0, -127, 127) for v in unmatched),
+                )
+                self.assertEqual(
+                    attributed.activity_counts(now),
+                    {"ble": len(current), "ble_signals": len(signals)},
+                )
+                self.assertEqual(
+                    attributed.count_update(now), self.cache.count_update(now)
+                )
+                self.assertNotIn("unmatched_count", actual)
                 self.assertEqual(actual["median_dbm"], round(median(signals), 2))
                 self.assertEqual(actual["strongest_dbm"], max(signals))
                 levels = [
@@ -444,6 +593,7 @@ class SignalHistoryTests(unittest.TestCase):
                 else:
                     self.assertNotIn("advertiser_tx", actual)
         self.assertEqual(self.cache.signal_history(139.99), history)
+        self.assertNotIn("private", repr(vars(attributed)))
         self.assertNotIn("private", repr(vars(self.cache)))
         self.cache.unavailable(1140, 140)
         self.assertEqual(self.cache.snapshot(142)["state"], "unavailable")

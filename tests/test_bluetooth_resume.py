@@ -83,6 +83,18 @@ class BluetoothResumeTests(unittest.TestCase):
         self.assertEqual(point["count"], 1)
         self.assertEqual(point["strongest_dbm"], -73)
 
+    def test_unmatched_totals_wait_for_a_complete_minute_after_resume(self):
+        self.record(100)
+        self.resume(105)
+        unknown = SimpleNamespace(time=109, source="private-other", rssi=-50)
+        report = self.record(110, unknown)
+        self.assertTrue(report["window_reset"])
+        self.assertNotIn("unmatched_count", report)
+        self.assertNotIn("unmatched_signal_count", report)
+        self.assertEqual(self.record(166, unknown).get("unmatched_count"), 1)
+        self.cache.unavailable(1167, 167)
+        self.assertNotIn("unmatched_count", self.cache.snapshot(167))
+
     def test_cutoff_survives_clear_recreation_unavailable_and_second_resume(self):
         self.record(100, info(99))
         self.resume(105)

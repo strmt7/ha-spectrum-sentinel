@@ -402,6 +402,19 @@
         {...base,source:'BLE scanner 3',scanner_type:'remote',selected_dbm:-68},
       ]};
     }
+    if (mode === 'ble-unmatched') {
+      const selected = scenario.dense ? 1024 : 3;
+      const unmatched = scenario.dense ? 1024 : 2;
+      data.ble = {state:'fresh',scanners:1,count:selected+unmatched,signal_count:selected+unmatched-1,
+        median_dbm:-55,strongest_dbm:-40,scanner_revision:'0123456789abcdef',
+        unmatched_count:unmatched,unmatched_signal_count:unmatched-1};
+      data.ble_signal_history = [{at:now,count:2,median_dbm:-60,strongest_dbm:-55,contributing_scanners:1}];
+      data.receiver_paths = {version:1,rows:[
+        {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',source:'BLE scanner 1',
+          at:now-1,check_age_s:1,selected_age_s:3,scanner_type:'usb',scan_state:'scanning',selected_dbm:-55,
+          selected_count:selected,selected_signal_count:selected},
+      ]};
+    }
     if (mode === 'ble-signal-coverage') {
       const selected = scenario.dense ? 2046 : 3;
       data.ble = {state:'fresh',scanners:2,count:selected+2,signal_count:selected,median_dbm:-55,strongest_dbm:-40};

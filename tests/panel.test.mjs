@@ -14116,6 +14116,103 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
 });
 
+test('Bluetooth unmatched reports cover the minute across rotation without counting off-page scanners', async t => {
+  const timers = controlTimers(t);
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const row = {...marker,source:'BLE scanner 17',state:'reported',selected_age_s:2,
+    selected_count:1,selected_signal_count:1,selected_dbm:-55};
+  const idle = i => ({...marker,source:'BLE scanner '+i,state:'no_selected',selected_count:0,selected_signal_count:0});
+  const ble = {state:'fresh',count:5,signal_count:4,scanners:17,scanner_revision:'0123456789abcdef',
+    scanner_group:2,scanner_groups:2,unmatched_count:2,unmatched_signal_count:1};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root,requests,setViewer} = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('overview-ble').textContent,/Showing 1 of 17 scanners.*No matching scanner for 2 reports/);
+  const before = requests.length;
+  get('ble-count-link').click();
+  const note = get('ble-unmatched');
+  assert.equal(note.hidden,false);
+  assert.equal(get('ble-unmatched-count').textContent,'2 of 5');
+  assert.match(note.textContent,/1 included signal strength.*disconnects/);
+  assert.ok(get('ble-signal-gap-link').hidden);
+  assert.equal(requests.length,before);
+  get('scanner-review-open').click();
+  snapshot.ble = {...ble,scanner_group:1};
+  snapshot.receiver_paths = pathView({...row,source:'BLE scanner 1',selected_count:2,selected_signal_count:2},
+    ...Array.from({length:15},(_,i)=>idle(i+2)),marker);
+  await timers.advance(1);
+  assert.ok(!note.hidden && !get('scanner-review').hidden);
+  assert.equal(get('ble-unmatched-count').textContent,'2 of 5');
+  assert.equal(get('scanner-review-change').textContent,'');
+  assert.match(get('scanner-review-rows').textContent,/BLE scanner 17/);
+  snapshot.ble = {...snapshot.ble,count:4,signal_count:3,unmatched_count:1,unmatched_signal_count:0};
+  await timers.advance(1);
+  assert.match(get('overview-ble').textContent,/No matching scanner for 1 report$/);
+  assert.equal(get('ble-unmatched-count').textContent,'1 of 4');
+  assert.match(note.textContent,/No signal reading/);
+  snapshot.ble = {...snapshot.ble,count:3,unmatched_count:undefined,unmatched_signal_count:undefined};
+  await timers.advance(1);
+  assert.ok(note.hidden);
+  assert.equal(get('ble-unmatched-count').textContent+get('ble-unmatched-note').textContent,'');
+  assert.doesNotMatch(get('overview-ble').textContent,/No matching scanner/);
+  snapshot.ble = ble;
+  snapshot.receiver_paths = pathView(row,marker);
+  await timers.advance(1);
+  assert.equal(note.hidden,false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.ok(note.hidden);
+  assert.equal(get('ble-unmatched-count').textContent+get('ble-unmatched-note').textContent,'');
+  assert.doesNotMatch(get('overview-ble').textContent,/No matching scanner/);
+});
+
+test('Bluetooth unmatched reports need consistent totals and a complete current scanner list', async t => {
+  const timers = controlTimers(t);
+  const scanner = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'no_selected',selected_count:0,selected_signal_count:0};
+  const ble = {state:'fresh',scanners:1,count:3,signal_count:3,unmatched_count:3,unmatched_signal_count:3,
+    scanner_revision:'0123456789abcdef'};
+  const snapshot = {...empty,ble,receiver_paths:pathView(scanner)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const note = get('ble-unmatched');
+  await tick();
+  assert.equal(note.hidden,false);
+  assert.match(note.textContent,/All 3 included signal strength/);
+  assert.doesNotMatch(get('overview-ble').textContent,/0 of 1 scanner/);
+  const expectHidden = async () => {
+    await timers.advance(1);
+    assert.ok(note.hidden);
+    assert.equal(get('ble-unmatched-count').textContent+get('ble-unmatched-note').textContent,'');
+    assert.doesNotMatch(get('overview-ble').textContent,/No matching scanner|private/);
+  };
+  for (const change of [{state:'stale'},{state:'partial'},{window_reset:true},{scanner_revision:undefined},
+    {scanners:2},{signal_count:2},{unmatched_count:2,unmatched_signal_count:2},
+    ...[null,undefined,true,0,-1,'private',1.5,4].flatMap(n=>[{unmatched_count:n},{unmatched_signal_count:n}])]) {
+    snapshot.ble = {...ble,...change};
+    await expectHidden();
+  }
+  snapshot.ble = ble;
+  snapshot.receiver_paths = pathView({...scanner,state:'reported',selected_age_s:1,selected_count:1,selected_dbm:-45,selected_signal_count:1});
+  await expectHidden();
+  snapshot.receiver_paths = pathView(scanner,{...scanner,source:null,state:'partial'});
+  await expectHidden();
+  snapshot.receiver_paths = pathView({...scanner,state:'partial',selected_count:undefined,selected_signal_count:undefined});
+  await timers.advance(1);
+  assert.equal(note.hidden,false);
+  assert.equal(get('ble-unmatched-count').textContent,'3 of 3');
+  assert.doesNotMatch(get('overview-ble').textContent,/couldn’t match/);
+  snapshot.receiver_paths = pathView({...scanner,state:'reported',selected_age_s:1,
+    selected_count:undefined,selected_signal_count:undefined});
+  snapshot.ble = {...ble,unmatched_count:2,unmatched_signal_count:1};
+  await expectHidden();
+  snapshot.ble = {...ble,unmatched_count:2,unmatched_signal_count:2,signal_count:2};
+  await timers.advance(1);
+  assert.equal(note.hidden,false);
+  assert.match(note.textContent,/Both included signal strength/);
+});
+
 test('Bluetooth scanner signal coverage opens a matching report and stays frozen in a comparison', async t => {
   const timers = controlTimers(t);
   const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',

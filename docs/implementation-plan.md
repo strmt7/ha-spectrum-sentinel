@@ -2515,6 +2515,19 @@ a point with unmatched signals carries `unmatched_reports` in place of
 and roster reads. Two of three readings lose their match and all three
 still contribute to the signal statistics.
 
+At `a962807` the panel could show a positive last-minute count and zero
+matches for every scanner without explaining the difference. Core exposes
+[discoveries and current scanners separately](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/bluetooth/api.py#L79-L99).
+[A discovery can outlive a registration](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L1352-L1357).
+Use the [whole-minute mismatch count](bluetooth-scanner-paths.md#selected-reports-per-scanner)
+from the same read. Check all registrations, including other groups.
+The [Core exercise](../tests/ha_smoke.py) distinguishes earlier reports
+from the two new signals. The [expiry test](../tests/test_ble_signal_history.py)
+checks 640 instants over 2,048 reports and preserves the advertiser sensor
+deadline. In `bluetooth-unmatched-phone.png`, follow the address count
+from Overview to see how many reports lack a match. Ask a new user
+whether that number can tell them how many scanners disconnected.
+
 Both lines show unmatched intervals as isolated diamonds with
 [explanatory text](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
 **Previous change** remains reserved for changes reported by the backend.

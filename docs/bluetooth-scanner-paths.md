@@ -96,8 +96,9 @@ current search. If it needs to clear the search, you can restore it.
 The shortcut only appears when the displayed group includes a match.
 
 When either scanner lacks a **Reports chosen** total, **Report chosen**
-shows whether Home Assistant selected a recent report from each scanner. A positive match
-can survive an interrupted check even when the total is unknown.
+shows whether Home Assistant selected a recent report from each scanner.
+A positive match can survive an interrupted check even when the total is
+unknown.
 
 **Unknown** means a report had no scanner ID or the check reached its
 limit before reading every report. You can still compare adapter settings,
@@ -200,8 +201,8 @@ the count without the addresses. The **Recent Bluetooth advertisers** sensor
 keeps its existing name and reports the same count.
 
 In **Radio sources → Bluetooth nearby**, the numbers above the chart describe
-Home Assistant's selected records from the last minute. The chart asks a
-narrower question: **How strong were the new reports since the last check?**
+Home Assistant's selected records from the last minute. The chart answers
+**How strong were the new reports since the last check?**
 Use **Previous change** to find an earlier change in scanner coverage.
 The slider lands on the first reading after the change. Press Left to
 compare it with the previous reading. The button appears only when the
@@ -214,7 +215,15 @@ scanners. A scanner can supply more than one report. The count includes
 scanners outside the group on screen. It describes the time you selected,
 so it can differ from the number connected now.
 
-**2 without a matching scanner** means two reports couldn’t be linked
+**Reports with no scanner match** above the chart counts reports from the
+whole minute, including those without a signal reading. For example, if
+you see **2 of 5**, three reports matched current scanners and two didn’t.
+Those two still count toward the five addresses. A scanner can disconnect
+while its reports remain in Home Assistant. A missing scanner ID can also
+prevent a match. Scanners in another group still qualify as matches.
+
+On the chart, **2 without a matching scanner** means two new signal
+reports couldn’t be linked
 to a registered scanner. Both could have come from the same adapter.
 For example, a proxy can disconnect between the discovery check and
 the [scanner list check](https://contributors.home-assistant.io/core/integrations/bluetooth/#inspect-scanners).
@@ -585,11 +594,22 @@ current group and uses binary search between checks. There are at most
 one of two lists depending on whether the report had usable RSSI.
 
 Only complete checks with a complete scanner list can supply a count.
-An unidentified source, a clock reset window or a stale check hides it.
-Only a scanner with no match has a `selected_count` of zero. The counts in a group
-can add up to less than the overall address count. Other groups and
+An unidentified source hides per-scanner counts and readings until its
+report expires. A clock reset window or a stale check also hides counts.
+Only a scanner with no match has a `selected_count` of zero. The counts in
+a group can add up to less than the overall address count. Other groups and
 records from scanners that have since left can account for the difference.
 A held review keeps the values from the original snapshot.
+
+The administrator snapshot adds `ble.unmatched_count` and
+`ble.unmatched_signal_count` only when a complete check finds at least one
+unmatched report. Both use the same expiry rules as the scanner rows.
+The second counts usable signal readings within the first. Registration
+checks cover all groups. When a scanner returns, reports from at or before
+its last confirmed absence stay unmatched. The exact reconnect time
+between checks is unknown. A missing or incomplete list, a
+truncated read, a reset window or an expired check omits both fields.
+Their absence alone cannot confirm that every report matched.
 
 The optional `selected_signal_count` uses the same window and eligibility
 rules. Zero means none of the chosen reports included usable RSSI.

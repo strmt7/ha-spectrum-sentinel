@@ -2005,8 +2005,8 @@
       #ble-tx-summary dd { margin: 0; }
       #ble-tx-value { font-weight: 650; }
       #ble-tx-note { flex-basis: 100%; font-size: var(--note); }
-      #scanner-summary { margin: 12px 0 0; font-size: var(--body); }
-      #scanner-summary > div {
+      #scanner-summary, #ble-unmatched { margin: 12px 0 0; font-size: var(--body); }
+      :is(#scanner-summary, #ble-unmatched) > div {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
         border-top: 1px solid var(--line); padding-block: 7px;
       }
@@ -2015,8 +2015,10 @@
         min-height: 44px; padding: 0; border: 0; color: var(--wave);
         text-decoration: underline; text-underline-offset: 3px; font-size: var(--body);
       }
-      #scanner-summary dd { margin: 0; font-weight: 650; }
-      #scanner-summary dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: var(--note); }
+      :is(#scanner-summary, #ble-unmatched) dd { margin: 0; font-weight: 650; }
+      :is(#scanner-summary, #ble-unmatched) dd + dd { grid-column: 1 / -1; color: var(--muted); font-weight: 400; font-size: var(--note); }
+      #ble-unmatched dt { text-wrap: balance; }
+      #ble-unmatched-note { text-wrap: pretty; }
       .source-page .coverage { margin-top: 16px; }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
@@ -2876,7 +2878,7 @@
                 <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-unmatched-summary"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span><span id="mesh-outages"></span></span>
                 <button id="mesh-limit-link" type="button" hidden>See what was skipped</button>
                 <button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button>
@@ -3287,6 +3289,9 @@
             </dl>
             <p class="muted capture-note" id="ble-signal-coverage" hidden></p>
             <button type="button" id="ble-signal-gap-link" aria-controls="paths-table" aria-describedby="ble-signal-coverage" hidden>View affected scanner</button>
+            <dl id="ble-unmatched" class="numeric" hidden>
+              <div><dt>Reports with no scanner match</dt><dd id="ble-unmatched-count"></dd><dd id="ble-unmatched-note"></dd></div>
+            </dl>
             <p class="muted capture-note" id="ble-group" hidden></p>
             <button type="button" id="ble-group-link" aria-controls="paths-table" hidden>View this group</button>
             <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
@@ -6126,6 +6131,43 @@
     return summary;
   }
 
+  function unmatchedScannerReports(fmt, ble, scanners, paths) {
+    const { unmatched_count: count, unmatched_signal_count: signals } = ble;
+    if (count === undefined || !observationRevision(ble.scanner_revision) ||
+        !scannerCoverage(ble, scanners.review, scanners.group) || ble.state !== 'fresh' ||
+        !boundedInt(count, 1, ble.count) || !boundedInt(signals, 0, count)) return;
+    // A rotating group is a subset. Never infer a missing scanner by subtracting
+    // its totals from the full cache. Only check the supplied breakdown fits.
+    let remaining = ble.count - count, measured = ble.signal_count - signals;
+    let uncountedScanners = 0;
+    for (const row of paths) {
+      if (row.kind !== 'ble_scanner' || row.scope !== 'ha' || !row.source) continue;
+      const withSignal = scannerSignalCount(row, ble);
+      if (withSignal === undefined) {
+        if (row.selected_count !== undefined || row.selected_signal_count !== undefined) return;
+        // An unidentified source can hide the per-scanner counts while the
+        // list itself is complete. A positive match still needs one report.
+        if (row.state === 'reported') uncountedScanners++;
+      } else {
+        remaining -= row.selected_count;
+        measured -= withSignal;
+      }
+    }
+    if (measured < 0 || measured > remaining || remaining < uncountedScanners) return;
+    if (!scanners.group && !uncountedScanners && remaining) return;
+    const amount = fmt.num(count);
+    const signalNote = !signals ? (count === 1 ? 'No signal reading.' : 'None included signal strength.')
+      : count === 1 ? 'This report included signal strength.'
+      : count === 2 && signals === 2 ? 'Both included signal strength.'
+      : (signals === count ? 'All ' : '') + fmt.num(signals) + ' included signal strength.';
+    return {
+      all: count === ble.count,
+      summary: 'No matching scanner for ' + amount + (count === 1 ? ' report' : ' reports'),
+      value: amount + ' of ' + fmt.num(ble.count),
+      note: signalNote + ' Reports can still count after a scanner disconnects.',
+    };
+  }
+
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
   // A relay's state does not describe the local setting. Older snapshots
@@ -6248,6 +6290,7 @@
     const queueOnly = !hasBands && !radioDetails && !antennaOnly && inventory.queues.length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
+    scanners.unmatched = unmatchedScannerReports(fmt, data.ble, scanners, paths);
     return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, selectedGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
@@ -9923,7 +9966,13 @@
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
       this.#sourceCount('ble', online ? bleMessage : 'Unavailable', showCount && 'View Bluetooth readings');
-      this.#text('ble-selection', scanners.selection || '');
+      const { unmatched } = scanners;
+      const redundant = unmatched && !scanners.group && (unmatched.all || scanners.incomplete);
+      this.#text('ble-selection', redundant ? '' : scanners.selection || '');
+      this.#text('ble-unmatched-summary', unmatched?.summary || '');
+      this.$('ble-unmatched').hidden = !unmatched;
+      this.#text('ble-unmatched-count', unmatched?.value || '');
+      this.#text('ble-unmatched-note', unmatched?.note || '');
       this.#text('ble-stopped', scanners.stopped || '');
       const group = scanners.group;
       this.$('ble-group-link').hidden = !group;

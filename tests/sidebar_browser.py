@@ -4976,7 +4976,7 @@ const [mode, tab, hostDark, font, widths, review, done] = arguments;
 const html = document.documentElement;
 const prior = html.style.fontSize;
 html.style.fontSize = font;
-const panel = loadFixture(mode, hostDark, {dense:mode === 'ble-signal-coverage'});
+const panel = loadFixture(mode, hostDark, {dense:['ble-signal-coverage','ble-unmatched'].includes(mode)});
 const root = panel.shadowRoot;
 const get = id => root.getElementById(id);
 const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -5234,6 +5234,17 @@ async function measure() {
           issue('clipped or misaligned adapter comparison');
       }
     }
+    if (mode === 'ble-unmatched') {
+      const list = get('ble-unmatched'), total = get('ble-unmatched-count'), note = get('ble-unmatched-note');
+      const label = total.previousElementSibling;
+      const range = document.createRange();
+      range.selectNodeContents(total);
+      if (list.hidden || total.textContent !== '1,024 of 2,048' || range.getClientRects().length !== 1 ||
+          bounds(label).right + 5 > bounds(total).left || Math.abs(bounds(total).right - bounds(list).right) > 1 ||
+          bounds(note).top < bounds(label).bottom || size(note) >= size(total) ||
+          [list,label,note].some(el => el.scrollWidth > el.clientWidth + 1))
+        issue('clipped or misaligned unmatched Bluetooth count');
+    }
     if (mode === 'ble-signal-coverage') {
       const rows = [...get('coverage-rows').querySelectorAll('[data-scanner-gap]')];
       if (rows.length !== 2 || get('ble-signal-gap-link').hidden) issue('missing scanner signal counts');
@@ -5330,6 +5341,7 @@ def check_panel_widths(post):
         ("activity", "sources", False),
         ("ble-slot-order", "sources", False),
         ("ble-signal-coverage", "sources", False),
+        ("ble-unmatched", "sources", False),
         ("review", "events", False),
         ("review", "events", True),
     )
@@ -6718,6 +6730,48 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "bluetooth-no-strength-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Bluetooth without RSSI kept TX power and a single explanation")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const next = arguments[arguments.length - 1];
+      const root = loadFixture('ble-unmatched', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        const link = get('ble-count-link');
+        link.focus();
+        const summary = get('ble-unmatched-summary');
+        next(root.activeElement === link && summary.textContent === 'No matching scanner for 2 reports' &&
+          summary.clientWidth > 0 && summary.scrollWidth <= summary.clientWidth + 1);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Overview lost the unmatched reports")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const list = get('ble-unmatched'), box = list.getBoundingClientRect();
+      return root.activeElement === get('ble-title') && !list.hidden &&
+        get('ble-unmatched-count').textContent === '2 of 5' &&
+        get('ble-unmatched-note').textContent.includes('1 included signal strength') &&
+        get('ble-signal-coverage').textContent.includes('4 of 5 addresses') &&
+        get('ble-signal-gap-link').hidden && box.top >= 40 && box.bottom <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Unmatched Bluetooth reports obscured the selected minute")
+    save_capture(
+        output / "bluetooth-unmatched-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: unmatched Bluetooth reports from Overview at 320px")
     if not post(
         "/execute/async",
         {

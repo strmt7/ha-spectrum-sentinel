@@ -1301,6 +1301,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     (None, "partial"),
                 ]
                 assert partial["ble"]["count"] == 1 and partial["ble"]["scanners"] == 3
+                assert "unmatched_count" not in partial["ble"]
                 assert newcomer_id not in json.dumps(partial)
             runtime._read_bluetooth_cache()
             restored = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
@@ -1411,6 +1412,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 and selected["state"] == "reported"
             )
             assert switched["ble"]["count"] == 1
+            assert "unmatched_count" not in switched["ble"]
             assert selected["selected_dbm"] == -37
             print("PASS: newest Bluetooth signal followed selected scanner replacement")
             assert switched["ble_signal_history"][-1] == {
@@ -1608,6 +1610,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 snap = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
                 point = snap["ble_signal_history"][-1]
                 assert point["count"] == point["contributing_scanners"] == 17, point
+                assert "unmatched_count" not in snap["ble"]
                 assert point.get("scanner_changed", False) == (batch == 1), point
                 assert "02:00:00:00:" not in json.dumps(snap)
             print(
@@ -1659,6 +1662,15 @@ async def check_scanner_selection(hass, admin, ids, entry):
             assert removed["ble"]["scanner_revision"] != revision
             point = removed["ble_signal_history"][-1]
             assert point["count"] == 3 and point["unmatched_reports"] == 2, point
+            # The minute also includes earlier discoveries from the removed proxy.
+            expected = sum(record.source == extra.source for record in discoveries)
+            assert expected > point["unmatched_reports"]
+            assert removed["ble"]["unmatched_count"] == expected
+            assert removed["ble"]["unmatched_signal_count"] == expected
+            assert "unmatched_count" not in point
+            print(
+                "PASS: the Bluetooth minute distinguished earlier unmatched reports from new signals"
+            )
             assert point["median_dbm"] == -63 and point["strongest_dbm"] == -53, point
             assert "contributing_scanners" not in point
             assert "02:00:00:00:" not in json.dumps(removed)
