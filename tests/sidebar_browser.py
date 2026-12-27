@@ -3722,27 +3722,59 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 MATTER_CHANNELS = """
 const next = arguments[arguments.length - 1];
-const root = loadFixture('matter-channels', true).shadowRoot;
+const [width, reports] = arguments;
+const root = reports ? document.querySelector('spectrum-observatory-panel').shadowRoot :
+  loadFixture('matter-channels', true).shadowRoot;
+if (reports) root.getElementById('go-sources').click();
 document.fonts.ready.then(() => requestAnimationFrame(() => {
-  const preview = root.querySelector('#mesh-preview');
-  preview.scrollIntoView({block:'start', behavior:'instant'});
-  window.scrollBy({top:-45, behavior:'instant'});
-  const meters = [...preview.querySelectorAll('.matter-channels meter')];
+  const view = root.getElementById(reports ? 'coverage-rows' : 'mesh-preview');
+  if (!reports) {
+    view.scrollIntoView({block:'start', behavior:'instant'});
+    window.scrollBy({top:-45, behavior:'instant'});
+  } else if (root.activeElement?.id !== 'paths-table') return next('Lost focus on receiver reports');
+  const meters = [...view.querySelectorAll('.matter-channels meter')];
   const values = view => [...view.querySelectorAll('.matter-channels meter')]
     .map(m => m.value + '/' + m.max).sort().join(' ');
   const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
-  if (innerWidth !== 320 || parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 ||
-      !fits(document.documentElement) || !fits(preview) ||
-      !preview.textContent.includes('A node can appear') ||
-      values(preview) !== '1/5 1/5 1/8 2/8 3/5 6/8' ||
-      values(root.querySelector('#coverage-rows')) !== values(preview) ||
+  if (innerWidth !== width || (width === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) < 20) ||
+      !fits(document.documentElement) || !fits(reports ? root.getElementById('paths-table') : view) ||
+      !view.textContent.includes('A node can appear') ||
+      values(view) !== '1/5 1/5 1/8 2/8 3/5 6/8' ||
       meters.some(m => m.min !== 0 || !fits(m.parentElement) || m.clientWidth < 40 ||
         m.previousElementSibling.getBoundingClientRect().right > m.getBoundingClientRect().left ||
         m.nextElementSibling.getBoundingClientRect().left < m.getBoundingClientRect().right))
     return next('Incorrect or clipped Matter channel bars');
+  const lines = [...view.querySelectorAll('.channel-signal')];
+  const captions = lines.map(line => line.parentElement.firstElementChild.textContent + ' ' + line.textContent);
+  if (captions.join('|') !== 'Channel 1 -71 to -64 dBm 2 nodes|Channel 6 -61 to -53 dBm 3 of 6 nodes|Channel 11 No matching signal reading')
+    return next('Wrong Matter channel or signal ' + captions.join('|'));
+  for (const line of lines) {
+    const box = line.getBoundingClientRect();
+    if (!fits(line) || box.left < 0 || box.right > innerWidth + 1 ||
+        box.top < line.parentElement.querySelector('meter').getBoundingClientRect().bottom)
+      return next('Clipped or overlapping signal ' + line.textContent);
+    if (!line.children.length) continue;
+    const [range, count] = [...line.children].map(el => el.getBoundingClientRect());
+    if (range.left < box.left - 1 || count.right > box.right + 1 ||
+        (range.right > count.left && range.bottom > count.top))
+      return next('Overlapping Matter signal and count ' + line.textContent);
+  }
   next('ok');
 }));
 """
+
+
+def check_matter_channels(post, width, capture=None):
+    for reports in (False, True):
+        result = post(
+            "/execute/async", {"script": MATTER_CHANNELS, "args": [width, reports]}
+        )
+        if result != "ok":
+            raise AssertionError(f"{width} px, reports={reports}: {result}")
+        if capture:
+            capture("matter-channel-signals" if reports else "matter-channels")
+    print(f"PASS: Matter Wi-Fi channel signal ranges at {width} CSS pixels")
+
 
 DIAGNOSTICS = """
 const next = arguments[arguments.length - 1];
@@ -5612,6 +5644,7 @@ def exercise(root, session, output):
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
             check_mesh_outages(post, width)
+            check_matter_channels(post, width)
             check_source_counts(post, width)
             check_signal_filter(post, width)
             check_sensor_reload(post, width)
@@ -9537,11 +9570,12 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     print(
         "PASS: cached Matter diagnostics and source focus at 320 CSS pixels and 125% text"
     )
-    result = post("/execute/async", {"script": MATTER_CHANNELS, "args": []})
-    if result != "ok":
-        raise AssertionError(result)
-    save_capture(
-        output / "matter-channels-phone.png", screenshot(root, session, 320, 1080)
+    check_matter_channels(
+        post,
+        320,
+        lambda name: save_capture(
+            output / f"{name}-phone.png", screenshot(root, session, 320, 1080)
+        ),
     )
     print("PASS: Matter channel bars at 320 CSS pixels and 125% text")
     if not post(

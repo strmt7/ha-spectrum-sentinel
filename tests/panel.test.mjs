@@ -1001,6 +1001,81 @@ test('Matter channels count each node once per channel in both views', async t =
   for (const view of views) assert.equal(view.querySelector('.matter-channels'), null);
 });
 
+test('Matter Wi-Fi keeps each signal range with its channel in both views and search', async t => {
+  const wifi = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_wifi', state:'reported', source:'Matter server 1',
+    channels:[1,6,11], channel_nodes:[[1,2],[6,6],[11,1]], channel_reports:8, rssi_dbm:[-71,-53], rssi_reports:5,
+    channel_rssi_dbm:[[1,2,-71,-64],[6,3,-61,-53]]};
+  let paths = pathView(wifi);
+  const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const views = [get('mesh-preview'),get('coverage-rows')];
+  const refresh = async changes => {
+    paths = pathView({...wifi, ...changes});
+    get('refresh').click();
+    await tick();
+  };
+  const visible = term => {
+    const field = get('path-filter');
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return !!get('coverage-rows').querySelector('tr:not([hidden])');
+  };
+  for (const view of views) {
+    assert.deepEqual([...view.querySelectorAll('.channel-signal')].map(line => line.textContent),
+      ['-71 to -64 dBm 2 nodes','-61 to -53 dBm 3 of 6 nodes','No matching signal reading']);
+    assert.match(view.textContent, /Signal -71 to -53 dBm 5 nodes/);
+  }
+  assert.match(get('matter-guide').textContent, /same endpoint/);
+  for (const term of ['= -61 dBm','channel 6 = −61 dBm','<= -64 dBm channel 1','channel 6 > -54 dBm']) {
+    assert.equal(visible(term), true, term);
+  }
+  for (const term of ['= -60 dBm','channel 1 = -61 dBm','channel 6 < -62 dBm','channel 11 > -100 dBm']) {
+    assert.equal(visible(term), false, term);
+  }
+  visible('');
+  await refresh({channel_rssi_dbm:[]});
+  for (const view of views) assert.match(view.textContent, /No signal readings match these channels/);
+  assert.equal(visible('channel 1 = -71 dBm'), false);
+  assert.equal(visible('= -71 dBm'), true);
+  visible('');
+  const single = {channels:[1], channel_reports:2, channel_nodes:undefined, channel_rssi_dbm:[[1,2,-71,-64]]};
+  await refresh(single);
+  for (const view of views) assert.equal(view.querySelector('.channel-signal').textContent, '-71 to -64 dBm 2 nodes');
+  await refresh({...single, rssi_reports:2, rssi_dbm:[-71,-64]});
+  for (const view of views) {
+    assert.equal(view.querySelector('.channel-signal'), null);
+    assert.equal(view.textContent.match(/-71 to -64 dBm/g).length, 1);
+  }
+  assert.equal(visible('channel 1 = -64 dBm'), true);
+  visible('');
+  for (const channel_rssi_dbm of [null, undefined, [[1,1,-71]], [[1,1,-71,-64],[1,1,-70,-64]],
+    [[6,3,-53,-61]], [[1,3,-71,-64]], [[11,1,-80,-70]], [[2,1,-71,-64]], [[1,true,-71,-64]],
+    [[1,2,-71,-64],[6,5,-61,-53]], [[6,1,-61,'private-fixture']]]) {
+    await refresh({channel_rssi_dbm});
+    for (const view of views) {
+      assert.equal(view.querySelector('.channel-signal'), null);
+      assert.equal(view.querySelectorAll('.matter-channels meter').length, 3);
+      assert.doesNotMatch(view.textContent, /private-fixture|No signal readings match/);
+    }
+    assert.equal(visible('channel 6 = -53 dBm'), false);
+    visible('');
+  }
+  for (const changes of [{state:'stale'}, {scope:'relay'}, {rssi_reports:0}, {channels_truncated:true}]) {
+    await refresh(changes);
+    for (const view of views) assert.equal(view.querySelector('.channel-signal'), null);
+  }
+  const channels = Array.from({length:16}, (_, i) => i+1);
+  await refresh({channels, channels_truncated:true, channel_reports:17, channel_nodes:channels.map(ch => [ch,1]),
+    channel_rssi_dbm:[[16,1,-61,-61]]});
+  assert.equal(visible('channel 16 = -61 dBm'), true);
+  assert.equal(visible('channel 1 = -61 dBm'), false);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  for (const view of views) assert.equal(view.querySelector('.channel-signal'), null);
+  assert.doesNotMatch(get('matter-guide').textContent, /same endpoint/);
+});
+
 test('Matter Thread roles require current channel evidence and administrator access', async t => {
   const labels = ['Unassigned', 'Sleepy end device', 'End device', 'Router-eligible end device', 'Router', 'Leader'];
   const thread = {kind:'mesh_cache', scope:'ha_mesh', family:'matter_thread', state:'reported',

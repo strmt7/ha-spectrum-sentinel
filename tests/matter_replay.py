@@ -97,6 +97,8 @@ def expected(attrs):
         if rssi is not None:
             row["rssi_reports"] = 1
             row["rssi_dbm"] = (rssi, rssi)
+            if wifi is not None:
+                row["channel_rssi_dbm"] = ((wifi, 1, rssi, rssi),)
         if lost is not None:
             row["beacons_lost_reports"] = 1
             row["beacons_lost"] = (lost, lost)
@@ -159,6 +161,13 @@ def _check_profiles(profiles, read, combined, *, extended, roles=False):
     ) == (26, 26, 1)
     assert thread["channel_nodes"] == ((11, 2), (15, 8), (20, 1), (25, 31))
     assert wifi["channel_nodes"] == ((1, 5), (3, 1), (6, 11), (10, 1), (11, 8))
+    assert wifi["channel_rssi_dbm"] == (
+        (1, 5, -73, -36),
+        (3, 1, -56, -56),
+        (6, 11, -88, -45),
+        (10, 1, -85, -85),
+        (11, 8, -66, -41),
+    )
     assert "beacons_received_reports" not in wifi
     if roles:
         assert thread["thread_roles"] == ((2, 18), (3, 1), (4, 7), (5, 16))

@@ -702,13 +702,44 @@
     }
     return pairs;
   }
+  function matterChannelSignals(row, pairs, truncated, total) {
+    const groups = row.channel_rssi_dbm, range = row.rssi_dbm, reports = row.rssi_reports;
+    if (row.family !== 'matter_wifi' || row.scope !== 'ha_mesh' || !Array.isArray(groups) ||
+        groups.length > pairs.length || !boundedInt(reports, 1, 256) ||
+        !Array.isArray(range) || range.length !== 2 ||
+        !boundedInt(range[0], -120, 0) || !boundedInt(range[1], range[0], 0)) return;
+    const counts = new Map(pairs);
+    const signals = new Map();
+    let previous = 0, paired = 0;
+    for (const group of groups) {
+      if (!Array.isArray(group) || group.length !== 4) return;
+      const [ch, count, low, high] = group;
+      if (!counts.has(ch) || ch <= previous || !boundedInt(count, 1, Math.min(counts.get(ch), reports)) ||
+          !boundedInt(low, range[0], range[1]) || !boundedInt(high, low, range[1])) return;
+      signals.set(ch, { count, range: [low, high] });
+      paired += count;
+      previous = ch;
+    }
+    if (!truncated && paired > reports + pairs.reduce((sum, pair) => sum + pair[1], 0) - total) return;
+    return signals;
+  }
   function channelDistribution(row, channels) {
     const pairs = row.channel_nodes;
     const total = row.channel_reports;
     const truncated = row.channels_truncated === true;
-    if (!Array.isArray(pairs) || channels.length < 2 || channels.length !== row.channels.length ||
-        pairs.length !== channels.length || !boundedInt(total, 1, 256) ||
+    if (channels.length !== row.channels.length || !boundedInt(total, 1, 256) ||
         (truncated && (row.family !== 'matter_wifi' || channels.length !== 16))) return;
+    if (channels.length === 1) {
+      const channel = channels[0];
+      const signals = matterChannelSignals(row, [[channel, total]], false, total);
+      if (!signals) return;
+      const match = signals.get(channel);
+      // The usual single-channel report already shows the exact same values.
+      const compact = match && match.count === row.rssi_reports && match.count === total &&
+        match.range.every((value, i) => value === row.rssi_dbm[i]);
+      return { single: true, compact, total, signals, pairs: [[channel, total]] };
+    }
+    if (!Array.isArray(pairs) || pairs.length !== channels.length) return;
     let sum = 0;
     for (const [i, pair] of pairs.entries()) {
       if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== channels[i] ||
@@ -716,7 +747,7 @@
       sum += pair[1];
     }
     if (truncated ? sum >= 4096 : sum < total || sum > 4096) return;
-    return { pairs, total, truncated, overlap: sum > total };
+    return { pairs, total, truncated, overlap: sum > total, signals: matterChannelSignals(row, pairs, truncated, total) };
   }
   const meshMeasurements = (fmt, row) => {
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${fmt.num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
@@ -758,24 +789,44 @@
     }
     return values;
   };
-  function appendChannelBars(parent, fmt, { pairs, total, truncated, overlap }, nodes) {
+  function channelSignalLine(fmt, match, count) {
+    const line = element('small', '');
+    line.className = 'channel-signal';
+    if (!match) {
+      line.textContent = 'No matching signal reading';
+      return line;
+    }
+    const { range, count: contributors } = match;
+    const share = (contributors < count ? fmt.num(contributors) + ' of ' : '') +
+      fmt.num(count) + (count === 1 ? ' node' : ' nodes');
+    line.append(element('span', rangeText(fmt, range, -120, 0) + ' dBm'), ' ', element('span', share));
+    return line;
+  }
+  function appendChannelBars(parent, fmt, { pairs, total, truncated, overlap, signals, single }, nodes) {
+    if (single) {
+      parent.append(channelSignalLine(fmt, signals.get(pairs[0][0]), total));
+      return;
+    }
     const bars = element('ul', '');
     bars.className = 'bar-list matter-channels';
     bars.setAttribute('aria-label', 'Nodes by channel');
     for (const [channel, count] of pairs) {
       const bar = meterRow('Channel ' + fmt.num(channel), count, total, fmt.num(count));
       bar.querySelector('meter').setAttribute('aria-valuetext', fmt.num(count) + ' of ' + nodes);
+      if (signals?.size) bar.append(channelSignalLine(fmt, signals.get(channel), count));
       bars.append(bar);
     }
     parent.append(bars);
+    if (signals && !signals.size) parent.append(element('small', 'No signal readings match these channels.'));
     if (truncated) parent.append(element('small', 'Only the first 16 channels are shown.'));
     if (overlap) parent.append(element('small', 'A node can appear on more than one channel.'));
   }
   function appendMeshReadings(parent, fmt, readings, terms) {
     for (const { text, nodes, term, distribution } of readings) {
-      const wrap = distribution && parent.localName === 'ul';
+      const wrap = distribution && !distribution.compact && parent.localName === 'ul';
       const target = wrap ? element('li', '') : parent;
-      const reading = element(target.localName === 'ul' ? 'li' : 'span', distribution ? 'By channel' : text);
+      const reading = element(target.localName === 'ul' ? 'li' : 'span', distribution && !distribution.single ? 'By channel' : text);
+      if (distribution?.signals) terms?.add('channelSignal');
       if (term) terms?.add(term);
       if (nodes) {
         terms?.add('nodes');
@@ -783,7 +834,7 @@
         reading.append(element('small', ' ' + nodes));
       }
       target.append(reading);
-      if (distribution) appendChannelBars(target, fmt, distribution, nodes);
+      if (distribution && !distribution.compact) appendChannelBars(target, fmt, distribution, nodes);
       if (wrap) parent.append(target);
     }
   }
@@ -808,6 +859,7 @@
     const { list, field } = measurementList('link-terms');
     if (terms.has('nodes')) field('Node counts', 'Each line counts the nodes that supplied that reading. A bridge can report several values and count once. Don’t add the counts together.');
     if (terms.has('channel')) field('Channel', 'A channel number alone may not identify the frequency band.');
+    if (terms.has('channelSignal')) field('Signal by channel', 'A signal appears under a channel only when the same endpoint reported both. They can update at different times. The overall signal range also includes readings without a matching channel.');
     if (terms.has('signal')) field('Signal', 'On the same radio, −60 dBm is stronger than −80 dBm.');
     if (terms.has('beacons')) field('Beacons', 'Wi-Fi access points send regular announcements. Devices count how many they received or missed.');
     if (terms.has('standard')) field('Wi-Fi standard', 'The 802.11 version a device reported. It may support others too.');
@@ -1166,6 +1218,13 @@
       #mesh-preview .bar-list { grid-template-columns: minmax(0, 1.4fr) minmax(2rem, 1fr) auto; margin: 0; }
       #mesh-preview .matter-channels, .mesh-readings .matter-channels { grid-template-columns: minmax(0, max-content) minmax(2rem, 1fr) auto; margin: 0; }
       .mesh-readings .matter-channels ~ small { display: block; color: var(--muted); }
+      .channel-signal {
+        display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        gap: 2px .5rem; margin-top: .2rem; color: var(--muted); font-size: var(--note);
+        line-height: 1.4; font-variant-numeric: tabular-nums;
+      }
+      .channel-signal span:first-child { color: var(--ink); }
+      .channel-signal span { text-wrap: nowrap; }
       #mesh-preview > li { display: grid; gap: .3rem; padding: .8rem 0; }
       #mesh-preview > li + li { border-top: 1px solid var(--line); }
       #mesh-preview strong { color: var(--wave); }
@@ -3274,8 +3333,10 @@
   // Keep only measurements already validated for this rendered report.
   // Parsing cell text would also accept transmit power, noise and old values.
   const pathLevels = new WeakMap();
-  function levelMatches(row, { unit, operator, limit }) {
-    return pathLevels.get(row)?.[unit]?.some(value => {
+  function levelMatches(row, { unit, operator, limit, channel }) {
+    const levels = pathLevels.get(row);
+    const values = channel === undefined ? levels?.[unit] : levels?.channels?.get(channel)?.range;
+    return values?.some(value => {
       switch (operator) {
         case '<': return value < limit;
         case '>': return value > limit;
@@ -3295,6 +3356,9 @@
       search = search.replace(match[0], ' ');
       if (/[<>=≤≥]/.test(search)) return { terms: [], invalid: true };
       level = { operator: match[1], limit: Number(match[2].replace(',', '.')), unit: match[3] };
+      // Never match a channel using a different endpoint's signal on another channel.
+      const channel = /(?:^|\s)channel\s+([1-9]\d*)(?=\s|$)/.exec(search);
+      if (channel && level.unit === 'dbm') level.channel = Number(channel[1]);
     }
     const terms = search.split(/\s+/).filter(Boolean);
     // Typing a number can narrow a sensor list. The full label is an exact match.
@@ -11506,6 +11570,7 @@
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
       if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
+      if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
       const hasSignals = !!table.querySelector('[data-current-signal]:not([hidden])');
       const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden], [data-current-signal], [data-signal-gap])');
       table.toggleAttribute('data-signals-only', signalsOnly);
@@ -11663,7 +11728,10 @@
           } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
             if (row.scope === 'ha_mesh' && readings.some(item => item.term === 'signal')) {
-              pathLevels.set(tr, { dbm: [...row.rssi_dbm] });
+              const dbm = [...row.rssi_dbm];
+              const channels = readings.find(item => item.term === 'channel')?.distribution?.signals;
+              for (const match of channels?.values() ?? []) dbm.push(...match.range);
+              pathLevels.set(tr, { dbm, channels });
             }
             if (readings.length) {
               const list = element('ul', '');

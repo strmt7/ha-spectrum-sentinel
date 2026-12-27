@@ -1059,6 +1059,13 @@ The [phone check](../tests/sidebar_browser.py) compares both views at
 user which channel has the most reports and what that tells them about
 traffic. The counts alone say nothing about airtime.
 
+For [Wi-Fi signal by channel](evidence/matter-replay/README.md#wi-fi-signal-by-channel),
+pair cached readings on the same Matter endpoint. Keep unmatched signals
+in the overall range. Check whether a new user can tell how many nodes
+reported a channel and how many also supplied a signal.
+The [search example](mesh-diagnostics.md) should lead to that channel
+even when another channel has a weaker reading.
+
 Overview now pages through cached device diagnostics three reports at a
 time. [Home Assistant can have several Thread networks](https://www.home-assistant.io/integrations/thread/).
 Keep each reading with its reporting source. A common channel or a server

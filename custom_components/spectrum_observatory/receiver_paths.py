@@ -360,6 +360,53 @@ def _channel_nodes(values, channels, reports, truncated):
     return values if reports <= total <= MAX_SERVER_ENDPOINTS else ()
 
 
+def _channel_signals(values, channels, detail):
+    """A sparse, ordered subset of the displayed Wi-Fi channel counts."""
+    if type(values) is not tuple or len(values) > len(channels):
+        return None
+    rssi = detail.get("rssi_dbm")
+    reports = detail.get("rssi_reports")
+    total = detail.get("channel_reports")
+    if (
+        not reports
+        or not total
+        or type(rssi) is not tuple
+        or len(rssi) != 2
+        or not all(type(v) is int for v in rssi)
+        or not -120 <= rssi[0] <= rssi[1] <= 0
+    ):
+        return None
+    counts = dict(detail.get("channel_nodes", ()))
+    if len(channels) == 1 and not detail.get("channels_truncated"):
+        counts[channels[0]] = total
+    if len(counts) != len(channels):
+        return None
+    previous = paired = 0
+    for group in values:
+        if (
+            type(group) is not tuple
+            or len(group) != 4
+            or not all(type(v) is int for v in group)
+        ):
+            return None
+        ch, count, low, high = group
+        if (
+            ch <= previous
+            or not 1 <= count <= min(counts.get(ch, 0), reports)
+            or not rssi[0] <= low <= high <= rssi[1]
+        ):
+            return None
+        previous = ch
+        paired += count
+    # Only nodes contributing to several bars can be counted more than once.
+    if (
+        not detail.get("channels_truncated")
+        and paired > reports + sum(counts.values()) - total
+    ):
+        return None
+    return values
+
+
 def _zigbee_roles(row, detail):
     """Count the union of the two sets of devices, without identifiers."""
     roles = row.get("device_roles")
@@ -443,6 +490,12 @@ def _mesh_path(row):
             )
             if distribution:
                 detail["channel_nodes"] = distribution
+            if family == "matter_wifi":
+                signals = _channel_signals(
+                    row.get("channel_rssi_dbm"), channels, detail
+                )
+                if signals is not None:
+                    detail["channel_rssi_dbm"] = signals
             counts = _channel_counts(
                 row.get(key), detail.get("channel_reports"), minimum
             )

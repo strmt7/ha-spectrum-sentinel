@@ -217,6 +217,42 @@ even when only the lowest 16 Wi-Fi channels fit. Each
 gives the count and total in words for screen readers. Older reports
 keep their channel list. No additional attribute reads are required.
 
+## Wi-Fi signal by channel
+
+The [Matter Wi-Fi Diagnostics schema](https://github.com/project-chip/connectedhomeip/blob/8f6d27359df5de799ecdf4ff287028dd1c7a59af/src/app/zap-templates/zcl/data-model/chip/wifi-network-diagnostics-cluster.xml#L81-L82)
+allows both channel and RSSI to be null. [Attributes can update independently](https://developers.home.google.com/matter/primer/interaction-model-reading).
+The reader pairs `54/3` and `54/4` only within the same endpoint during one
+cache check. That gives the channel context of a cached reading, without
+establishing the channel at the instant the signal was measured.
+
+The [Core 2026.12.3 fixture directory](https://github.com/home-assistant/core/tree/88cf139e2cae5a6b00e7c4ee747b0cf28178b572/tests/components/matter/fixtures/nodes)
+has the same Git tree as the pinned inputs above. All three projections
+give the following results for the same 26 available inputs with a pair.
+
+| Wi-Fi channel | Inputs with a pair | RSSI in dBm |
+| ---: | ---: | ---: |
+| 1 | 5 | −73 to −36 |
+| 3 | 1 | −56 |
+| 6 | 11 | −88 to −45 |
+| 10 | 1 | −85 |
+| 11 | 8 | −66 to −41 |
+
+On a current administrator row, `channel_rssi_dbm` contains ordered groups
+of channel number, contributing nodes, minimum dBm and maximum dBm.
+A bridge can extend a range several times but adds one node per channel.
+Only the lowest 16 displayed channels qualify. With both fields present,
+an empty list means no pairs on those channels. An absent list supplies
+no pairing evidence, including on older servers. The overall range still
+includes signals without a channel. Neither history nor the administrator
+row receives endpoint identifiers.
+
+The [UniFi Environment view](https://help.ui.com/hc/en-us/articles/32064585817495-WiFi-Troubleshooting-Guide)
+also keeps channels and signals together. We keep the original dBm values
+because [percentage conversions vary](https://www.intuitibits.com/2016/03/23/dbm-to-percent-conversion/).
+We left out [CurrentMaxRate](https://github.com/project-chip/connectedhomeip/blob/8f6d27359df5de799ecdf4ff287028dd1c7a59af/src/app/zap-templates/zcl/data-model/chip/wifi-network-diagnostics-cluster.xml#L122).
+Of the 136 available inputs, 118 omit `0/54/11` and 18 have null there.
+Those inputs give no numeric rate to validate.
+
 ## Large bridges
 
 [Home Assistant](https://www.home-assistant.io/integrations/matter/#using-a-matter-bridge)

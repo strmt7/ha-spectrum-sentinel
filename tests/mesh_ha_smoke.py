@@ -384,6 +384,9 @@ def check_models(hass, entries, module):
     )
     print("PASS: combined Matter node counts for all 137 Core fixtures")
     print(
+        "PASS: five Wi-Fi signal ranges by channel across all three Matter projections"
+    )
+    print(
         "PASS: native Matter replay of 52 baseline, 53 version and 58 role profiles from 137 Core fixtures"
     )
     # The client can retain endpoint objects after their attributes disappear.
@@ -413,6 +416,16 @@ def check_models(hass, entries, module):
         client._nodes = None
         [row] = module._read_matter(check, [matter])
         assert row["state"] == "unavailable"
+        assert "outage_revision" in row
+        client._nodes = {
+            **original_nodes,
+            5: SimpleNamespace(
+                available=True, endpoints=None, node_data=SimpleNamespace(attributes={})
+            ),
+        }
+        [unreadable] = module._read_matter(check, [matter])
+        assert unreadable["state"] == "unavailable" and "outage_revision" in unreadable
+        assert "channel_rssi_dbm" not in unreadable
     finally:
         client._nodes = original_nodes
 
@@ -675,6 +688,12 @@ async def exercise(hass):
                 assert rows["matter_thread"]["fcs_errors"] == [3, 3]
                 assert rows["matter_wifi"]["channels"] == [1, 6]
                 assert rows["matter_wifi"]["channel_nodes"] == [[1, 1], [6, 1]]
+                assert rows["matter_wifi"]["channel_rssi_dbm"] == [[6, 1, -57, -57]]
+                assert "channel_rssi_dbm" not in rows["matter_thread"]
+                assert "channel_rssi_dbm" not in json.dumps(snapshot["mesh_history"])
+                print(
+                    "PASS: Matter endpoint signal stays on its own Wi-Fi channel in Core"
+                )
                 print("PASS: Matter channel counts across bridge endpoints")
                 assert rows["matter_wifi"]["wifi_versions"] == [[5, 1]]
                 assert rows["matter_wifi"]["beacons_lost"] == [0, 0]
@@ -852,6 +871,7 @@ async def exercise(hass):
                                     "thread_roles",
                                     "wifi_versions",
                                     "channel_nodes",
+                                    "channel_rssi_dbm",
                                     "rx",
                                     "rssi_dbm",
                                     "background_dbm",

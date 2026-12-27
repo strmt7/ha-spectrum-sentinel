@@ -614,6 +614,81 @@ class MeshObservationTests(unittest.TestCase):
             self.assertEqual(row["thread_roles"], ((2, 2), (4, 1)))
             self.assertEqual(row["channel_reports"], 2)
 
+    def test_matter_channel_signals_require_both_values_on_the_same_endpoint(self):
+        class Once(dict):
+            def get(self, key, default=None):
+                if key in seen:
+                    raise AssertionError(f"Second read of {key}")
+                seen.add(key)
+                return super().get(key, default)
+
+        bridge = endpoint_record(
+            Once(
+                {
+                    "0/54/3": 6,
+                    "0/54/4": -75,
+                    "1/54/3": 6,
+                    "1/54/4": -52,
+                    "2/54/3": 44,
+                    "2/54/4": -120,
+                    "3/54/3": 1,
+                    "3/54/4": True,
+                    "4/54/4": 0,
+                    "4/54/3": None,
+                    "5/54/3": 65535,
+                    "5/54/4": -22,
+                }
+            )
+        )
+        bridge.endpoints = dict.fromkeys(range(6))
+        peer = endpoint_record({"0/54/3": 6, "0/54/4": -84})
+        unavailable = endpoint_record({"0/54/3": 6, "0/54/4": -94}, available=False)
+        for records in ([bridge, peer, unavailable], [peer, unavailable, bridge]):
+            seen = set()
+            [row] = matter_rows(records)
+            self.assertEqual(row["rssi_dbm"], (-120, 0))
+            self.assertEqual(row["channel_nodes"], ((1, 1), (6, 2), (44, 1)))
+            self.assertEqual(
+                row["channel_rssi_dbm"], ((6, 2, -84, -52), (44, 1, -120, -120))
+            )
+            self.assertEqual(row["rssi_reports"], 2)
+            self.assertEqual(len([k for k in seen if k.endswith("/54/4")]), 6)
+        for channel, rssi in ((1, 0), (65534, -120), (11, -51)):
+            [row] = matter_rows([endpoint_record({"0/54/3": channel, "0/54/4": rssi})])
+            self.assertEqual(row["channel_rssi_dbm"], ((channel, 1, rssi, rssi),))
+        for invalid in (None, -121, 1, True, "-81", -80.5):
+            bridge = endpoint_record({"0/54/3": 1, "0/54/4": invalid, "1/54/4": -61})
+            bridge.endpoints = {0: None, 1: None}
+            [row] = matter_rows([bridge])
+            self.assertEqual(row["channel_rssi_dbm"], ())
+            self.assertEqual(row["rssi_dbm"], (-61, -61))
+
+    def test_matter_channel_signals_follow_visible_channels_in_both_orders(self):
+        attrs = {}
+        for ep in range(4096):
+            attrs[f"{ep}/54/3"] = ep + 1
+            if ep != 1:
+                attrs[f"{ep}/54/4"] = -ep % 120 - 120
+        bridge = endpoint_record(attrs)
+        for order in (range(4096), reversed(range(4096))):
+            bridge.endpoints = dict.fromkeys(order)
+            [row] = matter_rows([bridge])
+            self.assertEqual(row["channels"], tuple(range(1, 17)))
+            self.assertEqual(row["rssi_reports"], 1)
+            self.assertEqual(
+                row["channel_rssi_dbm"],
+                tuple(
+                    (ep + 1, 1, attrs[f"{ep}/54/4"], attrs[f"{ep}/54/4"])
+                    for ep in range(16)
+                    if ep != 1
+                ),
+            )
+            bridge.endpoints[4096] = None
+            self.assertEqual(
+                matter_rows([bridge]),
+                (dict(family="matter", state="partial", cache_limit="endpoints"),),
+            )
+
     def test_matter_versions_require_a_channel_on_the_same_endpoint(self):
         for code in range(256):
             node = endpoint_record({"0/54/2": code, "0/54/3": 6})
@@ -880,6 +955,39 @@ class MeshObservationTests(unittest.TestCase):
             self.assertEqual("server_connected" in row, t < 60)
             seen.add(row["outage_revision"])
         self.assertEqual(len(seen), 4)
+
+    def test_matter_invalid_endpoint_cache_tracks_the_numbered_warning(self):
+        class Client:
+            connection = Obj(connected=True)
+            _nodes = {1: endpoint_record({"0/54/3": 11, "0/54/4": -67})}
+
+        class Entry:
+            state = "loaded"
+            runtime_data = Obj(adapter=Obj(matter_client=Client()))
+
+        entry = Entry()
+
+        def lookup(domain, **kwargs):
+            return [entry] if domain == "matter" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+
+        def read(t):
+            cache.refresh(at=600 + t, steady=t)
+            [row] = [r for r in cache.rows(t) if r.get("source") == "Matter server 1"]
+            return row
+
+        self.assertIn("channel_rssi_dbm", read(0))
+        Client._nodes[1].endpoints = None
+        failed = read(30)
+        self.assertEqual(failed["state"], "unavailable")
+        self.assertNotIn("server_connected", failed)
+        self.assertNotIn("channel_rssi_dbm", failed)
+        self.assertEqual(read(60)["outage_revision"], failed["outage_revision"])
+        entry.runtime_data.adapter.matter_client = Client()
+        self.assertNotEqual(read(90)["outage_revision"], failed["outage_revision"])
+        Client._nodes[1].endpoints = {0: None}
+        self.assertNotIn("outage_revision", read(120))
 
     def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
         client = Obj(

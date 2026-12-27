@@ -63,6 +63,7 @@ _THREAD_ROLE = "53/1"
 _UINT32 = (1 << 32) - 1
 _WIFI_VERSION = "54/2"
 _WIFI_CHANNEL = "54/3"
+_WIFI_RSSI = "54/4"
 MAX_MATTER_CHANNELS = 16
 _THREAD_RANGES = (
     ("53/36", "cca_errors", "cca_reports", 0, _UINT32),
@@ -70,7 +71,6 @@ _THREAD_RANGES = (
     ("53/54", "fcs_errors", "fcs_reports", 0, _UINT32),
 )
 _WIFI_RANGES = (
-    ("54/4", "rssi_dbm", "rssi_reports", -120, 0),
     # Nullable unsigned counters reserve the all-ones value.
     ("54/5", "beacons_lost", "beacons_lost_reports", 0, _UINT32 - 1),
     ("54/6", "beacons_received", "beacons_received_reports", 0, _UINT32 - 1),
@@ -295,14 +295,36 @@ def zwave_row(controller, slot):
     )
 
 
+def _extend_range(row, key, value):
+    lower, upper = row.get(key, (value, value))
+    row[key] = (min(lower, value), max(upper, value))
+
+
 def _merge_ranges(row, fields, attributes, endpoint, contributed):
     """Retain every valid endpoint value but count each node once per field."""
     for path, key, counter, low, high in fields:
         value = _integer(attributes.get(f"{endpoint}/{path}"), low, high)
         if value is not None:
-            lower, upper = row.get(key, (value, value))
-            row[key] = (min(lower, value), max(upper, value))
+            _extend_range(row, key, value)
             contributed.add(counter)
+
+
+def _channel_signal(groups, channel, rssi, node_index):
+    """Keep only the lowest displayable channels, regardless of iteration order."""
+    if channel not in groups and len(groups) == MAX_MATTER_CHANNELS:
+        highest = max(groups)
+        if channel > highest:
+            return
+        del groups[highest]
+    # Each node's endpoints are contiguous. Only the first on this
+    # channel increments its count, but all extend the observed range.
+    last, count, low, high = groups.get(channel, (None, 0, rssi, rssi))
+    groups[channel] = (
+        node_index,
+        count + (last != node_index),
+        min(low, rssi),
+        max(high, rssi),
+    )
 
 
 def _add_channels(row, counts):
@@ -338,11 +360,12 @@ def matter_rows(nodes):
         caches.append((endpoints, attributes, size))
 
     thread_channels, wifi_channels = Counter(), Counter()
+    channel_signals = {}
     thread, wifi = {}, {}
     role_counts = [0] * 7  # RoutingRoleEnum, excluding unspecified (0)
     version_counts = [0] * 7  # WiFiVersionEnum a, b, g, n, ac, ax, ah
     wired_reports = 0
-    for endpoints, attributes, size in caches:
+    for node_index, (endpoints, attributes, size) in enumerate(caches):
         thread_fields, wifi_fields = set(), set()
         node_thread, node_wifi = set(), set()
         roles = set()
@@ -364,10 +387,16 @@ def matter_rows(nodes):
                     roles.add(role)
             _merge_ranges(thread, _THREAD_RANGES, attributes, endpoint, thread_fields)
             _merge_ranges(wifi, _WIFI_RANGES, attributes, endpoint, wifi_fields)
+            rssi = _integer(attributes.get(f"{endpoint}/{_WIFI_RSSI}"), -120, 0)
+            if rssi is not None:
+                _extend_range(wifi, "rssi_dbm", rssi)
+                wifi_fields.add("rssi_reports")
             channel = _integer(attributes.get(f"{endpoint}/{_WIFI_CHANNEL}"), 1, 65534)
             if channel is not None:
                 node_wifi.add(channel)
                 wifi_fields.add("channel_reports")
+                if rssi is not None:
+                    _channel_signal(channel_signals, channel, rssi, node_index)
                 # Some caches report a version alongside a null channel.
                 # Never borrow a channel from another endpoint on the bridge.
                 version = _integer(
@@ -408,6 +437,14 @@ def matter_rows(nodes):
         rows.append(_row("matter_thread", "reported", **thread))
     if wifi_channels:
         _add_channels(wifi, wifi_channels)
+        if "rssi_dbm" in wifi:
+            # Empty means both fields exist but no displayed channel has
+            # a matching signal. Older snapshots omit this field entirely.
+            wifi["channel_rssi_dbm"] = tuple(
+                (ch, *channel_signals[ch][1:])
+                for ch in wifi["channels"]
+                if ch in channel_signals
+            )
         if any(version_counts):
             wifi["wifi_versions"] = tuple(
                 (v, n) for v, n in enumerate(version_counts) if n
@@ -470,7 +507,10 @@ def _read_matter(check, entries):
                         )
                     else:
                         for row in matter_rows(nodes.values()):
-                            yield {**row, "source": source}
+                            if row["state"] == "unavailable":
+                                yield check.warning("matter", source, entry, client)
+                            else:
+                                yield {**row, "source": source}
                     continue
         except _ACCESS_ERRORS:
             pass

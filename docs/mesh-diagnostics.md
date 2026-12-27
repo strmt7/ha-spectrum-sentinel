@@ -69,6 +69,16 @@ in the total. The longest bar shows where the most nodes reported.
 You can't tell how busy a channel is from the number of nodes on it.
 For Wi-Fi, the panel lists up to 16 channel numbers in ascending order.
 
+Look below a Wi-Fi channel for its signal range. **3 of 6 nodes** means
+six nodes reported that channel and three also supplied a signal on the
+same endpoint. The two readings can update at different times. **Signal**
+includes all readings, even those without a matching channel.
+
+In **Receiver reports**, search for `channel 6 < -70 dBm` to find reports
+with a signal below −70 dBm on channel 6. An exact search like
+`channel 6 = -65 dBm` checks the displayed ends of the range. It can’t
+tell you whether a node reported a value in between.
+
 A failed channel check means a Thread radio found the channel busy before
 sending. The radio may try again. A busy channel error means it couldn't
 send. A frame check failure happens at the receiving end when a frame

@@ -272,6 +272,81 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("channels", stale)
         self.assertNotIn("cca_reports", stale)
 
+    def test_matter_signal_groups_need_matching_counts_ranges_and_channels(self):
+        readings = ((1, 2, -81, -51), (11, 1, -57, -57))
+
+        def project(**changes):
+            row = dict(
+                family="matter_wifi",
+                state="reported",
+                source="Matter server 1",
+                channels=(1, 11),
+                channel_nodes=((1, 2), (11, 1)),
+                channel_reports=3,
+                rssi_dbm=(-82, -51),
+                rssi_reports=3,
+                channel_rssi_dbm=readings,
+            )
+            row.update(changes)
+            return next(
+                r for r in result(mesh=(row,))["rows"] if r["kind"] == "mesh_cache"
+            )
+
+        self.assertEqual(project()["channel_rssi_dbm"], readings)
+        self.assertEqual(
+            project(channel_reports=2, rssi_reports=2)["channel_rssi_dbm"], readings
+        )
+        self.assertEqual(project(channel_rssi_dbm=())["channel_rssi_dbm"], ())
+        self.assertEqual(
+            project(
+                channels=(1,),
+                channel_reports=2,
+                channel_nodes=None,
+                channel_rssi_dbm=readings[:1],
+            )["channel_rssi_dbm"],
+            readings[:1],
+        )
+        for groups in (
+            None,
+            [readings[0]],
+            (list(readings[0]),),
+            ((1, 1, -50),),
+            readings[::-1],
+            readings * 2,
+            (readings[0], readings[0]),
+            ((True, 1, -75, -75),),
+            ((11, 2, -80, -71),),
+            ((1, 0, -75, -75),),
+            ((1, True, -75, -75),),
+            ((6, 1, -74, -71),),
+            ((1, 1, -70, -75),),
+            ((1, 1, -83, -51),),
+            ((1, 1, -81, -49),),
+            ((1, 1, "private", -51),),
+            ((1, 1, -60, -53.1),),
+        ):
+            row = project(channel_rssi_dbm=groups)
+            self.assertNotIn("channel_rssi_dbm", row, groups)
+            self.assertEqual(row["rssi_dbm"], (-82, -51))
+            self.assertEqual(row["channel_nodes"], ((1, 2), (11, 1)))
+        for change in (
+            dict(family="matter_thread"),
+            dict(family="zigbee"),
+            dict(state="stale"),
+            dict(state="unavailable"),
+            dict(state="partial"),
+            dict(channel_reports=None),
+            dict(channel_nodes=None),
+            dict(channels_truncated=True),
+            dict(rssi_reports=2),
+            dict(rssi_dbm=(0, -120)),
+            dict(rssi_dbm=(-121, 0)),
+            dict(rssi_dbm=(-82, True)),
+            dict(rssi_reports=257),
+            dict(rssi_dbm=None),
+        ):
+            self.assertNotIn("channel_rssi_dbm", project(**change), change)
+
     def test_matter_channel_counts_match_the_visible_channels(self):
         def project(**changes):
             row = dict(
