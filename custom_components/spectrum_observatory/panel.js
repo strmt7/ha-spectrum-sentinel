@@ -1339,7 +1339,7 @@
         .source-roster .sheet:has(#measurements) {
           display: flex; flex-direction: column; min-block-size: min-content; max-block-size: 26rem;
         }
-        .source-roster .sheet:has(#measurements > div[hidden]) { align-self: start; }
+        .source-roster .sheet:has(#measurement-note:not([hidden])) { align-self: start; }
         #measurements { flex: auto; display: grid; }
       }
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
@@ -2775,6 +2775,9 @@
               <div><dt><span id="measure-busy-label">Wi-Fi busy time</span><span class="measurement-source" id="measure-busy-source"></span></dt><dd id="measure-busy"></dd></div>
               <div><dt><span id="measure-noise-label">Wi-Fi noise</span><span class="measurement-source" id="measure-noise-source"></span></dt><dd id="measure-noise"></dd></div>
               <div><dt><span id="measure-signal-label">Signal strength</span><span class="measurement-source" id="measure-signal-source"></span></dt><dd id="measure-signal"></dd></div>
+              <div hidden><dt><span id="measure-channel-label"></span><span class="measurement-source" id="measure-channel-source"></span></dt><dd id="measure-channel"></dd></div>
+              <div hidden><dt><span id="measure-link-label"></span><span class="measurement-source" id="measure-link-source"></span></dt><dd id="measure-link"></dd></div>
+              <div hidden><dt><span id="measure-scanner-label">Bluetooth scanner signal</span><span class="measurement-source" id="measure-scanner-source"></span></dt><dd id="measure-scanner"></dd></div>
               <div><dt><span id="measure-power-label">Live RF power</span><span class="measurement-source" id="measure-power-source"></span></dt><dd id="measure-power"></dd></div>
             </dl>
             <p id="measurement-note" class="muted"></p>
@@ -5900,24 +5903,50 @@
   const measurementNames = { busy: 'Wi-Fi busy time', noise: 'Wi-Fi noise', signal: 'signal strength', power: 'live RF power' };
   const missingMeasurements = new Intl.ListFormat('en', { type: 'disjunction' });
 
-  function measurementTarget(fmt, key, source, linkSignal, ble) {
-    if (key === 'power') return { identity: ['power', source.id], label: source.id, target: 'spectrum' };
-    if (source === linkSignal) {
+  // A channel median only describes one unit at one frequency. Otherwise
+  // lead to the separate distributions in the adapter inspector.
+  function channelMeasurement(fmt, source) {
+    const channel = source.channels.length === 1 && source.channels[0];
+    if (!channel || !surveyFrequency(channel.frequency_mhz)) {
+      return { title: 'Access point signal', reading: 'By channel' };
+    }
+    const frequency = channel.frequency_mhz;
+    const { relative, absolute } = channelLevels(channel);
+    if (relative && absolute) return { frequency, title: 'Access point signal', reading: 'dBm and score' };
+    if (relative) return { frequency, title: 'Median adapter score', reading: fmt.num(relative.median) + '/100' };
+    const median = Number.isFinite(channel.median_dbm);
+    const reading = fmt.metricNumber(median ? channel.median_dbm : channel.strongest_dbm) + ' dBm';
+    return { frequency, title: median ? 'Median access point signal' : 'Strongest access point signal', reading };
+  }
+
+  function measurementTarget(fmt, key, source, ble) {
+    if (key === 'power') return { identity: ['power', source.id], label: source.id, target: 'spectrum', reading: 'View spectrum' };
+    if (key === 'link') {
       const link = linkKey(source);
-      return { identity: ['link', link], label: linkLabel(link), target: 'wifi-link-table' };
+      const [name, level, kind] = source.signals[0];
+      const chains = kind === 'chain' && source.signals.length > 1;
+      return {
+        identity: ['link', link, chains ? 'chains' : name], label: linkLabel(link), target: 'wifi-link-table',
+        title: chains ? 'Wi-Fi link signal' : 'Wi-Fi link signal · ' + name,
+        reading: chains ? 'By chain' : fmt.dbm(level),
+      };
     }
-    if (currentSignal(source)) {
-      return { identity: [source.kind, source.source], label: source.source, target: 'paths-table' };
+    if (key === 'signal') {
+      return { identity: [source.kind, source.source], label: source.source, target: 'paths-table',
+        title: isDbSensor(source) ? 'Relative level' : 'Sensor signal', reading: sensorValue(fmt, source, sensorLevel(source)) };
     }
-    if (scannerSignal(source)) {
+    if (key === 'scanner') {
       return { identity: [source.kind, source.source, ble.scanners, observationRevision(ble.scanner_revision)],
-        label: source.source, target: 'scanner-signal' };
+        label: source.source, target: 'scanner-signal', reading: fmt.metricNumber(source.selected_dbm) + ' dBm' };
     }
-    const frequency = key !== 'signal' && source.surveyReading?.frequency_mhz;
-    const context = key === 'signal' ? source.channel_revision : frequency || source.surveyFrequencies;
+    const channel = key === 'channel' ? channelMeasurement(fmt, source) : null;
+    const frequency = channel ? channel.frequency : source.surveyReading?.frequency_mhz;
+    const context = channel ? [source.channel_revision, frequency, channel.title] : frequency || source.surveyFrequencies;
     return {
       identity: ['wifi', wifiInterfaceKey(source), context],
       label: source.label,
+      title: channel?.title,
+      reading: channel ? channel.reading : key === 'busy' ? source.measuredBusy?.label ?? 'By channel' : source.noiseLabel,
       frequency: frequency ? '(' + fmt.fine(frequency) + ' MHz)' : '',
       target: 'wifi-title',
     };
@@ -5958,9 +5987,9 @@
     const station = stationModel(data);
     const linkSignal = station.signal;
     const measurements = {
-      busy, noise,
-      signal: sensors[0] ?? adapters.find(adapter => adapter.state === 'fresh' &&
-        adapter.channels?.some(channelLevels)) ?? linkSignal ?? paths?.find(scannerSignal),
+      busy, noise, signal: sensors[0],
+      channel: adapters.find(adapter => adapter.state === 'fresh' && adapter.channels.some(channelLevels)),
+      link: linkSignal, scanner: paths?.find(scannerSignal),
       power,
     };
     const inventory = adapterInventory(fmt, data.wifi_hardware);
@@ -7244,9 +7273,10 @@
           this.#expand(false);
           this.toggle.focus();
         } else {
-          // Leave Escape to search, comparison and other controls inside a report.
+          // Measurements can focus the report's table directly. Nested controls
+          // and the table's own search restoration still get Escape first.
           const report = this.#report(event.target);
-          if (!report?.origin || (event.target !== report.heading && event.target !== report.back)) return;
+          if (!report?.origin || ![report.heading, report.back, report.region].includes(event.target)) return;
           this.#return(report);
         }
         event.preventDefault();
@@ -7306,6 +7336,7 @@
       const label = menu ? 'Sections' : from?.heading.id === 'ble-title' ? 'Bluetooth'
         : from ? from.heading.textContent : 'Overview';
       report.origin = origin;
+      report.region = origin.closest('#measurements') && target.matches('[role="region"]') ? target : undefined;
       report.source = origin.dataset.interface ?? origin.dataset.observer;
       report.back.textContent = label;
       report.back.toggleAttribute('data-menu', menu);
@@ -7316,7 +7347,7 @@
     forget(id) {
       const report = this.#reports.get(id);
       if (!report?.origin) return;
-      report.origin = report.source = undefined;
+      report.origin = report.source = report.region = undefined;
       report.back.hidden = true;
       report.back.removeAttribute('data-menu');
       report.back.textContent = '';
@@ -8774,19 +8805,21 @@
     }
 
     #coverageLinks(model, online) {
-      const entries = Object.entries(model.measurements);
-      const missing = entries.filter(([, source]) => !source)
-        .map(([key]) => key === 'noise' && !model.measurements.busy ? 'noise' : measurementNames[key]);
-      const compact = online && missing.length >= 2 && missing.length < entries.length;
-      for (const [key, source] of entries) {
+      const { measurements } = model;
+      // Independent shortcuts share one missing-signal message.
+      const hasSignal = measurements.signal || measurements.channel || measurements.link || measurements.scanner;
+      const categories = Object.keys(measurementNames);
+      const missing = categories.filter(key => !(key === 'signal' ? hasSignal : measurements[key]))
+        .map(key => key === 'noise' && !measurements.busy ? 'noise' : measurementNames[key]);
+      const compact = online && missing.length >= 2 && missing.length < categories.length;
+      for (const [key, source] of Object.entries(measurements)) {
         const id = 'measure-' + key;
         const value = this.$(id);
-        const destination = online && source ? measurementTarget(this.#fmt, key, source, model.linkSignal, this.#data.ble) : null;
+        const destination = online && source ? measurementTarget(this.#fmt, key, source, this.#data.ble) : null;
         const identity = destination && JSON.stringify(destination.identity);
-        if (key === 'signal') this.#text(id + '-label', source && scannerSignal(source)
-          ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
-          : isDbSensor(source) ? 'Relative level'
-          : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength');
+        if (key === 'signal' || key === 'channel' || key === 'link') {
+          this.#text(id + '-label', destination?.title ?? (key === 'signal' ? 'Signal strength' : ''));
+        }
         const caption = this.$(id + '-source');
         const name = destination?.label ?? '';
         const frequency = destination?.frequency;
@@ -8796,7 +8829,8 @@
           else caption.textContent = name;
         }
         value.dataset.present = String(Boolean(destination));
-        value.parentElement.hidden = compact && !destination;
+        const optional = !categories.includes(key) || (key === 'signal' && hasSignal && !source);
+        value.parentElement.hidden = !destination && (compact || optional);
         let button = value.querySelector('button');
         if (button && this.#measurementIds.get(button) !== identity) {
           if (button === this.shadowRoot.activeElement) this.$('go-sources').focus();
@@ -8806,7 +8840,7 @@
           button = null;
         }
         if (!destination) {
-          this.#text(id, online ? 'No report' : 'Unavailable');
+          this.#text(id, optional ? '' : online ? 'No report' : 'Unavailable');
           continue;
         }
         if (!button) {
@@ -8827,13 +8861,12 @@
           };
           value.replaceChildren(button);
         }
-        const reading = key === 'busy' ? source.measuredBusy?.label ?? 'By channel' : key === 'noise' ? source.noiseLabel
-          : key === 'power' ? 'View spectrum' : 'View signal';
+        const { reading } = destination;
         if (button.textContent !== reading) button.textContent = reading;
         const label = [this.$(id + '-label').textContent, reading, description].filter(Boolean).join(', ');
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
-      this.$('measurements').hidden = online && missing.length === entries.length;
+      this.$('measurements').hidden = online && missing.length === categories.length;
       const note = this.$('measurement-note');
       const show = online && missing.length >= 2;
       if (!show) {

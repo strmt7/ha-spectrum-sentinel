@@ -582,7 +582,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       root.querySelector('#ble-count').getBoundingClientRect().bottom > innerHeight)
     return next('Bluetooth shortcut missed the count');
   root.querySelector('#tab-overview').click();
-  root.querySelector('#measure-signal button').click();
+  root.querySelector('#measure-scanner button').click();
   await frame();
   const reading = root.querySelector('[data-scanner-signal]');
   if (root.activeElement?.id !== 'paths-table' || !reading?.textContent.includes('BLE scanner 1') ||
@@ -684,7 +684,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   await document.fonts.ready;
   await frame();
-  root.querySelector('#measure-signal button').click();
+  root.querySelector('#measure-link button').click();
   await frame();
   const region = root.querySelector('#wifi-link-table');
   const row = region.querySelector('[data-link-signal]');
@@ -2650,7 +2650,7 @@ def check_sensor_report(post, width, capture=None):
             const box = shortcut.getBoundingClientRect();
             return active === shortcut && !shortcut.closest('[hidden]') &&
               rows.length === 1 && rows[0].contains(shortcut) && source.innerText === 'HA signal 1' &&
-              shortcut.innerText === 'View signal' && [source, shortcut, note].every(fits) &&
+              shortcut.innerText === '-62 dBm' && [source, shortcut, note].every(fits) &&
               box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
               box.left >= 0 && box.right <= innerWidth && note.getBoundingClientRect().top >= box.bottom &&
               ['wi-fi busy time', 'noise', 'live rf power'].every(name => note.innerText.toLowerCase().includes(name)) &&
@@ -4992,6 +4992,18 @@ async function measure() {
       if (width <= 760 ? b.top < a.bottom : width >= 1080 && Math.abs(a.top - b.top) > 1)
         issue('columns failed to reflow');
     }
+    if (mode === 'measurements') {
+      const list = get('measurements'), card = bounds(list.closest('.sheet'));
+      const rows = [...list.querySelectorAll('div:not([hidden])')];
+      if (rows.length !== 7 || bounds(list).bottom > card.bottom || card.bottom > bounds(page.querySelector('.next-step')).top)
+        issue('missing or clipped measurement rows');
+      for (const button of list.querySelectorAll('button')) {
+        const row = bounds(button.closest('div')), box = bounds(button);
+        if (box.height < 44 || box.width < 44 || box.left < row.left - 1 || box.right > row.right + 1 ||
+            box.top < row.top - 1 || box.bottom > row.bottom + 1 || button.scrollWidth > button.clientWidth + 1)
+          issue('clipped measurement ' + button.parentElement.id);
+      }
+    }
     if (tab === 'sources') {
       const list = get('source-sections');
       for (const shortcut of list.querySelectorAll('button:not([hidden])')) {
@@ -5041,6 +5053,7 @@ def check_panel_widths(post):
     )
     views = (
         ("activity", "overview", False),
+        ("measurements", "overview", False),
         ("live", "spectrum", False),
         ("empty", "spectrum", False),
         ("survey", "surveys", False),
@@ -5099,7 +5112,24 @@ def check_missing_measurements(post, width):
 
 
 def check_measurements(root, session, post, output):
-    """Follow two adapters with one alias, then inspect an Overview channel."""
+    """Follow two adapters with one alias and four simultaneous signal reports."""
+
+    def focused(key):
+        return post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const button = root.querySelector('#measure-' + arguments[0] + ' button');
+const box = button.getBoundingClientRect();
+return root.activeElement === button && !button.closest('[hidden]') &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+  box.bottom <= innerHeight && parseFloat(getComputedStyle(button).outlineWidth) > 0;
+""",
+                "args": [key],
+            },
+        )
+
     readings = [
         ("busy", "Home Assistant", "2,412 MHz", "0%"),
         ("noise", "studio-upstairs", "5,180.005 MHz", "-94 dBm"),
@@ -5132,6 +5162,27 @@ def check_measurements(root, session, post, output):
                 if (innerWidth !== width || html.scrollWidth > width + 1 ||
                     (width === 320 && parseFloat(getComputedStyle(html).fontSize) < 20))
                   return done('Wrong viewport, overflow or text scale');
+                const signals = [
+                  ['signal', 'HA signal 1', '0 dB'], ['channel', 'Home Assistant / radio-1', 'By channel'],
+                  ['link', 'radio-1 · Home Assistant', '-69 dBm'], ['scanner', 'BLE scanner 1', '-54 dBm'],
+                ];
+                for (const [key, name, value] of signals) {
+                  const cell = root.getElementById('measure-' + key);
+                  const label = root.getElementById('measure-' + key + '-label');
+                  const source = root.getElementById('measure-' + key + '-source');
+                  const button = cell?.querySelector('button');
+                  if (!button || button.innerText !== value || source.innerText !== name ||
+                      !button.getAttribute('aria-label')?.includes(value + ', ' + name))
+                    return done('Wrong reading or source for ' + key);
+                  const box = button.getBoundingClientRect(), text = document.createRange();
+                  text.selectNodeContents(button);
+                  const line = text.getBoundingClientRect();
+                  if (text.getClientRects().length !== 1 || box.width < 44 || box.height < 44 ||
+                      box.top < top || box.bottom > innerHeight || label.getBoundingClientRect().right > box.left ||
+                      Math.abs(line.right - list.getBoundingClientRect().right) > 1 ||
+                      [button, source, label].some(node => node.scrollWidth > node.clientWidth + 1))
+                    return done(['Clipped or misplaced signal', key, box, line, list.getBoundingClientRect()]);
+                }
                 for (const [key, source, frequency, value] of readings) {
                   const cell = root.getElementById('measure-' + key);
                   const label = cell.parentElement.querySelector('.measurement-source');
@@ -5169,18 +5220,7 @@ def check_measurements(root, session, post, output):
             raise AssertionError(f"Overview measurements at {width}px: {result}")
         for key, source, frequency, value in readings:
             press_key(post, "\ue004", shift=key == "busy")
-            check_focus = {
-                "script": """
-                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-                  const button = root.querySelector('#measure-' + arguments[0] + ' button');
-                  const box = button.getBoundingClientRect();
-                  return root.activeElement === button && !button.closest('[hidden]') &&
-                    box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
-                    box.bottom <= innerHeight && parseFloat(getComputedStyle(button).outlineWidth) > 0;
-                """,
-                "args": [key],
-            }
-            if not post("/execute/sync", check_focus):
+            if not focused(key):
                 raise AssertionError(f"Tab missed {key} at {width}px")
             if key == "busy":
                 save_capture(
@@ -5206,8 +5246,33 @@ def check_measurements(root, session, post, output):
             ):
                 raise AssertionError(f"Wrong Wi-Fi report for {key} at {width}px")
             press_key(post, "\ue00c")
-            if not post("/execute/sync", check_focus):
+            if not focused(key):
                 raise AssertionError(f"Escape did not restore {key} at {width}px")
+        for key, target in (
+            ("signal", '[data-current-signal="HA signal 1"]'),
+            ("channel", "#wifi-title"),
+            ("link", "#wifi-link-table"),
+            ("scanner", "#paths-table"),
+        ):
+            press_key(post, "\ue004")
+            if not focused(key):
+                raise AssertionError(f"Tab missed {key} at {width}px")
+            press_key(post, "\ue007")
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-sources').hidden;
+""",
+                    "args": [target],
+                },
+            ):
+                raise AssertionError(f"Wrong signal report for {key} at {width}px")
+            press_key(post, "\ue00c")
+            if not focused(key):
+                raise AssertionError(f"Escape did not restore {key} at {width}px")
+        print(f"PASS: four signal sources in Measurements at {width} CSS pixels")
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
 
@@ -6817,7 +6882,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
       const done = arguments[arguments.length - 1];
       const root = loadFixture('link-airtime', true).shadowRoot;
       requestAnimationFrame(() => {
-        root.querySelector('#measure-signal button').click();
+        root.querySelector('#measure-link button').click();
         requestAnimationFrame(() => {
           const table = root.getElementById('wifi-link-table');
           const reading = table.querySelector('[data-link-signal] .link-airtime');
@@ -6852,7 +6917,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
       const done = arguments[arguments.length - 1];
       const root = loadFixture('link-receive', true).shadowRoot;
       requestAnimationFrame(() => {
-        root.querySelector('#measure-signal button').click();
+        root.querySelector('#measure-link button').click();
         requestAnimationFrame(() => {
           const region = root.getElementById('wifi-link-table');
           const [table, beacons] = region.querySelectorAll('[data-link-signal] .link-receive');

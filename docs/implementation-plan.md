@@ -1537,6 +1537,30 @@ recycled scanner numbers, ranking changes and centers 1 kHz apart.
 An alias alone cannot detect hardware replacement if the provider sends
 no change in identity or revision.
 
+At `fea368d`, a [sensor](ha-signal-strength.md) hid the access point,
+[Wi-Fi link](local-wifi-links.md#station-activity-and-frame-signals) and
+[scanner](bluetooth-scanner-paths.md) shortcuts. The four-source
+[panel test](../tests/panel.test.mjs) reproduced a single **View signal**
+action. Each kind now has a separate row when available, with up to
+seven measurements in all. The rows use the same validated snapshot as
+the reports. Following all four shortcuts leaves the request count at one.
+
+Keep the [sensor’s reported unit](evidence/device-compatibility/signal-units.md).
+For a single access point frequency, show the median in dBm or the
+median adapter score out of 100. If the driver supplies only a strongest
+dBm value, name it explicitly. A mixed distribution opens both scales.
+For a Wi-Fi link the first available field in report order is the last
+packet, average, beacon average, last ACK, average ACK or a chain value.
+If only chain readings exist and there are several, open them together.
+The scanner value is received signal strength. Advertised transmit power
+cannot fill it in. These readings can have different ages.
+
+The [browser checks](../tests/sidebar_browser.py) follow all four values
+and return with Escape at 320 and 1,360 CSS pixels. See
+`measurements-phone.png` and `measurements-desktop.png`. In UX-1, ask
+which radio provided the noise reading and whether the Bluetooth
+reading describes a received signal or a transmit setting.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)

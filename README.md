@@ -34,13 +34,20 @@ to compare two counts. The dashed line shows all addresses seen in the
 last minute. The solid line shows how many had a signal reading.
 With only Bluetooth history, the comparison opens automatically.
 
-**Measurements** names the source of each reading. Busy time and noise
-can come from different radios. Check the frequency, then select a
-value to open its report. If you see **By channel**, compare the frequencies
-that one driver marked in use. Each percentage shows how much of the
-time on that frequency the adapter sensed activity. A reading of 0%
-means it sensed none. **No reading** in the noise list means the
-driver supplied no usable noise level for that frequency.
+**Measurements** names the source of each reading. Select a value to
+open its report. A Home Assistant sensor, a saved access point reading,
+a Wi-Fi link and a Bluetooth scanner can each have a row. If several
+sources of the same kind report, the row shows the first with a usable
+reading. Open **Radio sources** for the others.
+
+**By channel** opens the adapter’s results by frequency. **dBm and score**
+means that the adapter reported two different scales for one frequency.
+**By chain** opens the Wi-Fi link’s individual receive chains.
+
+Busy time and noise can come from different radios. Each percentage
+shows how much of the measured time the adapter sensed activity on
+that frequency. A reading of 0% means it sensed none. **No reading** in
+the noise list means the driver supplied no usable noise level there.
 **No report** means there’s no current reading available to you.
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 

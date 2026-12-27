@@ -38,8 +38,9 @@ at large text sizes without [covering a focused control](https://www.w3.org/WAI/
 
 Keep each report's return destination independent. For instance, a user
 can follow a scanner report back to Bluetooth and then return to the
-section list. Search, filters and comparisons retain their own Escape
-behavior. If an adapter changes while a report is open, return to a
+section list. When a measurement opens a table directly, Escape on
+the table returns to the original value. Search, filters and comparisons
+handle Escape first. If an adapter changes while a report is open, return to a
 visible heading or the main action on Overview. See the guidance on
 [in-page navigation](https://designsystem.digital.gov/components/in-page-navigation/)
 and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
@@ -89,6 +90,14 @@ Each reported field points to one supporting source, even if a different
 adapter is selected. Keyboard focus survives refresh or returns to the
 overview action when the reading expires. Bars share column tracks so
 digit counts cannot change the comparison scale. No extra polling is needed.
+
+Give the first available sensor, access point, Wi-Fi link and Bluetooth
+scanner readings separate rows in **Measurements**. Each shortcut names
+its source, value and unit. Name the statistic when it matters. Link to
+the separate readings when showing a single number would combine channels,
+scales or receive chains. If all four are absent, mention signal strength
+once. Follow the [Home Assistant entities card](https://contributors.home-assistant.io/design/dashboards/entities-card/)
+layout and include the [visible value in the button name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
 
 When the driver inventory is the only Wi-Fi evidence and no reading or
 setup action takes priority, the overview leads to the band list. It keeps

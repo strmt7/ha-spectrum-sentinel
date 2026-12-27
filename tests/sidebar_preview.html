@@ -137,6 +137,15 @@
     if (mode === 'measurements') {
       // The relay reuses the local alias but measures a different channel.
       const [home] = overview.wifi_sources;
+      data.wifi_link = { state: 'checked', checked_at: now, links: [
+        { id:'radio-1', state:'reported', signal_dbm:-69, ack_avg_dbm:-71 },
+      ] };
+      data.receiver_paths = { version: 1, rows: [
+        ...overview.receiver_paths.rows.map(row => row.state === 'reported' && row.kind === 'ble_scanner'
+          ? { ...row, selected_dbm: -54, cached_tx_dbm: 4 } : row),
+        { kind:'ha_signal_db', scope:'ha_entity', state:'reported', basis:'ha_report',
+          source:'HA signal 1', at:now - 8, signal_db:0 },
+      ] };
       data.wifi_sources = [
         { ...home, interfaces: [{ ...home.interfaces[0], name: 'radio-1',
           survey: [{ frequency_mhz: 2412, busy_pct: 0, busy_ms: 0, active_ms: 2000 }] }] },
