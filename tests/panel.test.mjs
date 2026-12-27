@@ -1298,7 +1298,9 @@ test('sensor gaps show why a reading is missing and preserve a matching search t
   const gaps = [...rows.querySelectorAll('[data-signal-gap]')];
   assert.deepEqual(gaps.map(row => row.cells[2].firstChild.textContent), ['Stale', 'Value unknown',
     'Sensor unavailable', 'Invalid reading', 'Reading unavailable', 'Reading unavailable']);
-  assert.equal(gaps[1].cells[3].textContent, 'Last valid reading received 36 s ago');
+  assert.equal(gaps[1].cells[3].textContent, 'Last valid report 36 s ago');
+  assert.equal(gaps[0].querySelector('.signal-gap-age').textContent, '2 min 6 s ago');
+  assert.equal(gaps[0].querySelector('.signal-current-age'), null);
   assert.match(gaps[0].textContent, /only when the value changes/);
   assert.match(gaps[3].textContent, /−200 to 100 dBm/);
   assert.doesNotMatch(rows.textContent, /private-fixture/);

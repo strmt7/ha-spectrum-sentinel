@@ -1367,7 +1367,9 @@ matching gap. The [status and next step](ha-signal-strength.md#why-did-a-reading
 distinguish expired reports, [unknown and unavailable states](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/)
 and unusable values. Keep the [status update](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 separate from the action. The [browser exercise](../tests/sidebar_browser.py)
-follows a filtered gap by keyboard at 320 and 1360 CSS pixels.
+follows a filtered gap by keyboard at 320 and 1360 CSS pixels. It also
+measures each elapsed time as a [number with its unit](https://developers.google.com/style/units-of-measure).
+The label and age can stack at narrow widths without splitting “43 s ago”.
 The [Core exercise](../tests/ha_smoke.py) checks both snapshot views
 for private text and retained report times. In the usability follow-up,
 ask which sensor stopped reporting and whether the time shows when

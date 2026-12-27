@@ -52,7 +52,7 @@ The panel keeps your search if it matches a missing reading.
 | Invalid reading | The sensor reported a value the observer could not use. Check for a number between −200 and 100 dBm. |
 | Reading unavailable | The panel has no further details. Check the sensor’s state in Home Assistant. |
 
-**Last valid reading received** refers to the last usable report.
+**Last valid report** shows when Home Assistant received the last usable reading.
 The gap may have started later. The bar returns with a new valid
 report. A comparison needs two recent reports after the gap.
 

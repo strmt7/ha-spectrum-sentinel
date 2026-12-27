@@ -1162,9 +1162,11 @@
       @media (forced-colors: active) {
         .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
       }
-      .signal-prior-value, .signal-prior-age, .signal-current-age {
+      .signal-prior-value, .signal-prior-age, .signal-current-age, .signal-gap-age {
         display: inline-block; max-width: 100%;
       }
+      .signal-gap-age { font-variant-numeric: tabular-nums; text-wrap: balance; }
+      #coverage-rows [data-signal-gap] .path-guide { font-size: var(--note); text-wrap: pretty; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -2249,7 +2251,10 @@
           color: var(--muted); font-size: var(--note); text-align: end;
         }
         #coverage-rows [data-signal-gap] :is(td[headers="path-state"],td[headers="path-time"]) { grid-column: 1 / -1; }
-        #coverage-rows [data-signal-gap] td[headers="path-time"] { color: var(--muted); font-size: var(--note); }
+        #coverage-rows [data-signal-gap] td[headers="path-time"] {
+          display: flex; flex-wrap: wrap; column-gap: .4rem; justify-content: space-between;
+          color: var(--muted); font-size: var(--note);
+        }
         #coverage-rows [data-current-signal] .sensor-at,
         #coverage-rows [data-current-signal] .sensor-back { margin-inline-start: calc(-1 * var(--label-width)); }
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
@@ -3180,13 +3185,13 @@
   const currentSignal = row => sensorReport(row) && row.state === 'reported' && signalLevel(row.signal_dbm);
   const signalGap = row => sensorReport(row) && (row.state === 'stale' || row.state === 'unavailable');
   const sensorIssues = new Map([
-    ['unknown', { status: 'Value unknown', guide: 'Home Assistant has no value for this sensor. Check its next update.' }],
-    ['unavailable', { status: 'Sensor unavailable', guide: 'Home Assistant marked this sensor unavailable. Check its integration.' }],
+    ['unknown', { status: 'Value unknown', guide: 'Wait for the sensor’s next update.' }],
+    ['unavailable', { status: 'Sensor unavailable', guide: 'Check the sensor’s integration in Devices & services.' }],
     ['invalid', { status: 'Invalid reading', guide: 'Expected a number from −200 to 100 dBm.' }],
   ]);
   function sensorGapDetail(row) {
     if (!signalGap(row)) return;
-    if (row.state === 'stale') return { status: 'Stale', guide: 'No recent update. Some sensors report only when the value changes.' };
+    if (row.state === 'stale') return { status: 'Stale', guide: 'Some sensors report only when the value changes.' };
     return sensorIssues.get(row.reading_issue) ?? {
       status: 'Reading unavailable', guide: 'Check the sensor’s latest state in Home Assistant.',
     };
@@ -11052,7 +11057,7 @@
           evidence.append(previous);
         }
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
-        const basis = invalidSignal ? null : gap ? 'Last valid reading received' : pathTime.get(row.basis);
+        const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis);
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
         const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
           : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
@@ -11076,11 +11081,11 @@
           }
         }
         const time = element('td', when);
-        if (validSignal && when.startsWith(basis + ' ')) {
+        if ((validSignal || gap) && when.startsWith(basis + ' ')) {
           const prefix = element('span', basis + ' ');
           prefix.className = 'signal-received';
           const elapsed = element('span', when.slice(basis.length + 1));
-          elapsed.className = 'signal-current-age';
+          elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
           time.replaceChildren(prefix, elapsed);
         }
         tr.append(source, evidence, status, time);

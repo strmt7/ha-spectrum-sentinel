@@ -2175,7 +2175,7 @@ def check_sensor_gaps(post, width, capture=None):
               if (matches.length !== 1 || field.value !== 'HA signal 3' ||
                   root.activeElement !== table || row.dataset.signalAlias !== field.value ||
                   row.cells[2].firstChild.textContent !== 'Value unknown' ||
-                  row.cells[3].textContent !== 'Last valid reading received 43 s ago')
+                  row.cells[3].textContent !== 'Last valid report 43 s ago')
                 return 'Filter, status, focus or last valid time changed';
               const box = table.getBoundingClientRect(), bounds = row.getBoundingClientRect();
               const top = Math.max(box.top + table.querySelector('thead').offsetHeight,
@@ -2186,6 +2186,14 @@ def check_sensor_gaps(post, width, capture=None):
               field.dispatchEvent(new Event('input'));
               row.scrollIntoView({block:'center'});
               const gaps = [...table.querySelectorAll('[data-signal-gap]')];
+              for (const gap of gaps) {
+                const age = gap.querySelector('.signal-gap-age');
+                if (!age) return 'Missing elapsed time';
+                const range = document.createRange();
+                range.selectNodeContents(age);
+                if (range.getClientRects().length !== 1)
+                  return 'Split number or unit in ' + age.textContent;
+              }
               if (gaps.length !== 4 || gaps.some(item => item.querySelector('button,.signal-comparison') ||
                   item.cells[1].textContent !== 'Signal strength' ||
                   !item.querySelector('.path-guide')?.offsetHeight || !item.cells[3].offsetHeight ||
