@@ -48,6 +48,33 @@ def index(report):
 
 
 class ReceiverPathTests(unittest.TestCase):
+    def test_missing_selection_has_neither_identity_nor_a_measurement(self):
+        paths = result(
+            ha_signals=[
+                {
+                    "source": "HA signal 1",
+                    "state": "waiting",
+                    "selected": True,
+                    "owner": "private-fixture",
+                    "entity_id": "sensor.private",
+                    "signal_dbm": -42,
+                }
+            ]
+        )
+        row = index(paths)["ha_signal", "ha_entity", "HA signal 1"]
+        self.assertEqual(
+            row,
+            {
+                "kind": "ha_signal",
+                "scope": "ha_entity",
+                "source": "HA signal 1",
+                "state": "waiting",
+                "selected": True,
+                "basis": None,
+                "at": None,
+            },
+        )
+
     def test_previous_sensor_report_projects_only_the_pair_for_a_current_sensor(self):
         prior = {"at": NOW - 10, "signal_dbm": -71.5}
         sensor = {

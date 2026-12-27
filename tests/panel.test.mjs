@@ -1417,6 +1417,8 @@ test('sensor gaps show why a reading is missing and preserve a matching search t
   const link = get('sensor-gap-link'), filter = get('path-filter'), rows = get('coverage-rows');
   assert.equal(get('overview-sensors').textContent, '2 of 8 reporting');
   assert.equal(get('sensor-limit').hidden, false);
+  assert.equal(get('sensor-settings').hidden, false);
+  assert.equal(get('sensor-settings').textContent, 'Choose sensors');
   assert.equal(link.hidden, false);
   assert.equal(get('go-sources').textContent, 'View signal sensors');
   assert.equal(get('sensor-readings').querySelectorAll('meter').length, 2);
@@ -1456,6 +1458,7 @@ test('sensor gaps show why a reading is missing and preserve a matching search t
   assert.equal(root.activeElement, get('go-sources'));
   assert.equal(link.hidden, true);
   assert.equal(get('sensor-limit').hidden, true);
+  assert.equal(get('sensor-settings').hidden, true);
   assert.equal(get('overview-sensors').textContent, '2 recent reports');
   assert.equal(rows.querySelector('[data-signal-gap]'), null);
 });
@@ -1534,6 +1537,43 @@ function dbReport(index, latest, previous) {
     source: 'HA signal ' + index, signal_db: latest, at: empty.at - 7,
     ...(previous === undefined ? {} : { previous_report: { at: empty.at - 29, signal_db: previous } }) };
 }
+
+test('selected sensors keep their numbers through missing reports and reset to automatic', async t => {
+  const timers = controlTimers(t);
+  const gap = { kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal 2',
+    state: 'waiting', basis: null, at: null };
+  const ratio = { ...dbReport(1, 15), selected: true };
+  const power = { ...signalPair(3, -58, -66), selected: true };
+  let paths = pathView(ratio, gap, power);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('overview-sensors').textContent, '2 of 3 reporting');
+  assert.match(get('sensor-names').textContent, /order in your Signal sensors list/);
+  assert.deepEqual([...get('sensor-readings').querySelectorAll('button[data-sensor]')].map(b => b.dataset.sensor),
+    ['HA signal 1', 'HA signal 3']);
+  const settings = get('sensor-settings');
+  assert.equal(settings.textContent, 'Review sensor list');
+  assert.equal(settings.getAttribute('href'), '/config/integrations/integration/spectrum_observatory');
+  const missing = get('coverage-rows').querySelector('[data-signal-gap]');
+  assert.match(missing.cells[2].textContent, /No reading yet/);
+  assert.equal(missing.cells[3].textContent, '—');
+  assert.equal(missing.querySelector('.signal-gap-age'), null);
+  assert.match(get('paths-note').textContent, /order in your settings/);
+  assert.equal(requests.length, 1);
+  paths = pathView(gap, { ...gap, source: 'HA signal 9' }, { ...gap, source: 'HA signal 4', selected: false });
+  await timers.advance(1);
+  assert.equal(get('overview-sensors').textContent, '0 of 1 reporting');
+  assert.equal(get('sensor-preview').hidden, true);
+  assert.equal(get('go-sources').textContent, 'Check signal sensors');
+  settings.focus();
+  paths = pathView(signalPair(1, -60, -64));
+  await timers.advance(1);
+  assert.equal(settings.hidden, true);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.match(get('sensor-names').textContent, /keep your sensor names private/);
+  assert.doesNotMatch(get('paths-note').textContent, /order in your settings/);
+});
 
 test('relative sensor levels have no power scale and never stretch the dBm bars', async t => {
   const timers = controlTimers(t);

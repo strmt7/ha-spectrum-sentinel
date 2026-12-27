@@ -9,7 +9,7 @@ MAX_TRACKED = 8
 REPORT_TTL_S = 120
 
 
-def _signal_unit(attributes):
+def signal_unit(attributes):
     if not isinstance(attributes, Mapping) or attributes.get("restored"):
         return None
     device_class = attributes.get("device_class")
@@ -183,7 +183,7 @@ class SignalReports:
         report = self._reports.get(key)
         if report is None:
             return
-        unit = _signal_unit(attributes)
+        unit = signal_unit(attributes)
         usable = unit is not None and _signal_level(value, unit) is not None
         if usable and unit == report.unit:
             return
@@ -197,7 +197,7 @@ class SignalReports:
         )
 
     def consider(self, key, *, owner, attributes, value, report_at, now, steady):
-        unit = _signal_unit(attributes)
+        unit = signal_unit(attributes)
         if unit is None:
             self.forget(key)
             return
@@ -275,17 +275,27 @@ class SignalReports:
             else None,
         )
 
-    def summary(self, steady, *, now=None) -> list[dict]:
+    def summary(self, steady, *, now=None, selected=()) -> list[dict]:
+        # A saved position identifies one registry owner, even while absent.
+        # Keep the ordinary report cutoffs and comparison lifetimes underneath.
+        reports = self._reports.values()
+        if selected:
+            by_owner = {report.owner: report for report in reports}
+            reports = [by_owner.get(owner) for owner in selected]
         rows = []
-        for report in self._reports.values():
+        for position, report in enumerate(reports, 1):
+            if selected:
+                row = {"source": f"HA signal {position}", "selected": True}
+                if report is None:
+                    rows.append({**row, "state": "waiting"})
+                    continue
+            else:
+                row = {"source": report.source}
             if now is not None:
                 report.observe_clock(now, steady)
             state = report.state(steady)
-            row = {
-                "source": report.source,
-                "state": state,
-                "reported_at": report.reported_at,
-            }
+            row["state"] = state
+            row["reported_at"] = report.reported_at
             field = "signal_dbm"
             if report.unit == "dB":
                 row["unit"] = "dB"

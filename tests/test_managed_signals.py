@@ -33,6 +33,30 @@ class SignalReportTests(unittest.TestCase):
         }
         self.book.consider(key, **data)
 
+    def test_selected_positions_survive_gaps_without_admitting_another_owner(self):
+        chosen = ("ratio", "missing", "power")
+        self.write(owner="power")
+        self.write("sensor.other", owner="ratio", attributes=DB_ATTRS, value="12")
+        self.write("sensor.unrelated", owner="other")
+        rows = self.book.summary(STEADY, selected=chosen)
+        self.assertEqual(
+            [row["source"] for row in rows],
+            ["HA signal 1", "HA signal 2", "HA signal 3"],
+        )
+        self.assertTrue(all(row["selected"] is True for row in rows))
+        self.assertEqual(rows[0]["signal_db"], 12)
+        self.assertEqual(
+            rows[1], {"source": "HA signal 2", "selected": True, "state": "waiting"}
+        )
+        self.assertEqual(rows[2]["signal_dbm"], -61.5)
+        self.book.forget(KEY)
+        self.write(owner="replacement")
+        rows = self.book.summary(STEADY, selected=chosen)
+        self.assertEqual(
+            rows[2], {"source": "HA signal 3", "selected": True, "state": "waiting"}
+        )
+        self.assertFalse(any("selected" in row for row in self.book.summary(STEADY)))
+
     def test_previous_is_one_fresh_observed_write_even_when_values_match(self):
         self.write(report_at=NOW - 20)
         self.write(report_at=NOW - 10, value="-57")

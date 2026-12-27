@@ -556,6 +556,8 @@ def describe_paths(
             at=row.get("reported_at"),
             basis="ha_report",
         )
+        if row.get("selected") is True:
+            path["selected"] = True
         if row["state"] == "reported":
             path[field] = row[field]
             if row.get("resumed_after_gap") is True:

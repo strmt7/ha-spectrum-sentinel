@@ -2277,6 +2277,54 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
+def check_selected_sensors(post, width, capture=None):
+    """Keep ordered positions readable, including a sensor with no report time."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], root = loadFixture('selected-sensors', true).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                const list = get('sensor-readings'), settings = get('sensor-settings');
+                const gap = get('sensor-gap-link'), row = get('overview-sensor-row');
+                const aliases = [...list.querySelectorAll('button[data-sensor]')].map(b => b.dataset.sensor);
+                if (aliases.join('|') !== 'HA signal 1|HA signal 3' ||
+                    get('overview-sensors').textContent !== '2 of 3 reporting' ||
+                    row.scrollWidth > row.clientWidth + 1 || settings.offsetHeight < 44 ||
+                    gap.offsetHeight < 44 || !settings.innerText.includes('Review sensor list'))
+                  return done(false);
+                settings.focus();
+                row.scrollIntoView({block:'center'});
+                done(root.activeElement === settings);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing sensor selection controls at {width}px")
+    if capture:
+        capture()
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const get = id => root.getElementById(id);
+              get('sensor-gap-link').click();
+              const table = get('paths-table'), row = table.querySelector('[data-signal-gap]');
+              return root.activeElement === table && row.dataset.signalAlias === 'HA signal 2' &&
+                row.cells[2].innerText.includes('No reading yet') && row.cells[3].textContent === '—' &&
+                row.scrollWidth <= row.clientWidth + 1 && get('paths-note').innerText.includes('order in your settings');
+            """,
+            "args": [],
+        },
+    )
+    if not result:
+        raise AssertionError(f"Unclear waiting sensor at {width}px")
+
+
 def check_sensor_gaps(post, width, capture=None, capture_overview=None):
     """Keep the matching gap visible when a keyboard user follows the shortcut."""
     ready = post(
@@ -5002,6 +5050,7 @@ def exercise(root, session, output):
             check_sensor_report(post, width)
             check_sensor_times(post, width)
             check_sensor_units(post, width)
+            check_selected_sensors(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
@@ -6809,6 +6858,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "sensor-guide-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_selected_sensors(
+        post,
+        320,
+        lambda: save_capture(
+            output / "selected-sensors-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_gaps(

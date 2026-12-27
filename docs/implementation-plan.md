@@ -1368,6 +1368,22 @@ outline. Compare `sensor-units-phone.png` and `sensor-guide-phone.png` at
 320 CSS pixels and 125% text. Ask whether the reader can tell what the
 time means before opening the guide.
 
+**Choosing sensors.** An eighth active sensor can keep a ninth out of
+automatic discovery indefinitely. The optional [ordered list](ha-signal-strength.md#choose-your-sensors)
+uses Home Assistant's [entity picker](https://www.home-assistant.io/docs/blueprint/selectors/#entity-selector)
+and [registry lookup](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/entity_registry.py#L1409-L1417).
+Of 1,023 component `config_flow.py` files in the [Core 2026.12.3 source](https://pypi.org/project/homeassistant/2026.12.3/#files),
+46 contain the literal `EntitySelector(`. These are code examples in one
+release. The [selector](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/selector.py#L1127-L1201)
+accepts entity IDs or registry IDs, so the options flow checks the saved
+owner, sensor class, unit and eight-sensor limit before accepting edits.
+The [Core exercise](../tests/ha_smoke.py) covers rename, replacement,
+opt-out, gap removal and reset. In UX-1, ask a participant to find the
+third selected sensor when the second has no reading. Check whether
+they can identify their sensor and return to automatic selection.
+The [phone and desktop checks](../tests/sidebar_browser.py) cover the
+panel shortcut and gap, separate from the participant task.
+
 **Looking up report times.** A user who starts in **Receiver reports**
 can now select a sensor's age to check both receipt times in the same row.
 The [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)

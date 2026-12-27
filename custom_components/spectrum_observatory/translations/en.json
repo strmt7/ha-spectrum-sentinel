@@ -66,6 +66,20 @@
           "use_mesh_diagnostics": "See available readings from Zigbee, Z-Wave, Thread and Matter."
         },
         "sections": {
+          "signal_selection": {
+            "name": "Signal sensors",
+            "description": "Spectrum Observatory picks up to eight sensors automatically. Choose your own to keep the same numbers in the panel.",
+            "data": {
+              "signal_entities": "Sensors in panel order",
+              "remove_missing_signals": "Close gaps left by deleted sensors",
+              "automatic_signals": "Clear my list and choose automatically"
+            },
+            "data_description": {
+              "signal_entities": "Choose up to eight sensors that report dBm or dB. A deleted sensor leaves a gap until you change the list.",
+              "remove_missing_signals": "Renumber the remaining sensors in the order shown above.",
+              "automatic_signals": "This ignores the list above. Turning off signal strength instead keeps your list for later."
+            }
+          },
           "external_receivers": {
             "name": "External receivers (optional)",
             "description": "Turning off reports revokes the access key for every sender. To stop a sender, turn it off on the device where it runs.",
@@ -93,7 +107,11 @@
       "too_many_receivers": "Enter up to eight receiver IDs.",
       "empty_receiver_id": "Enter the missing receiver ID or remove the extra comma.",
       "invalid_receiver_id": "Use 1–32 characters per ID. Start with an English letter or digit. You can also use underscores and hyphens after the first character.",
-      "duplicate_receiver_id": "Enter each receiver ID only once."
+      "duplicate_receiver_id": "Enter each receiver ID only once.",
+      "choose_automatic": "Choose a sensor or select “Clear my list and choose automatically”.",
+      "too_many_signals": "Choose up to eight signal sensors.",
+      "duplicate_signal": "Choose each signal sensor only once.",
+      "invalid_signal": "Check that each sensor is enabled and reports signal strength in dBm or dB. If a sensor changed, reopen settings and choose it again."
     },
     "abort": {
       "options_changed": "These settings changed while the form was open. Your edits weren’t saved. Reopen the settings to review the changes and try again."

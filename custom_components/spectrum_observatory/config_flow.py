@@ -8,18 +8,27 @@ import probatio
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
 )
 
+from .managed_signals import MAX_TRACKED, signal_unit
 from .measurements import DOMAIN
 from .receiver_health import EXPECTED_RECEIVERS, ReceiverListError, parse_receiver_ids
 
 NAME = "Spectrum Observatory"
 BLE = "use_bluetooth"
 HA_SIGNAL = "use_ha_signal_strength"
+SIGNAL_IDS = "signal_registry_ids"
+SELECTION = "signal_selection"
+SENSORS = "signal_entities"
+AUTOMATIC = "automatic_signals"
+COMPACT = "remove_missing_signals"
 MESH = "use_mesh_diagnostics"
 WIFI = "use_local_wifi"
 ENABLE_FEED = "collector_enabled"
@@ -34,7 +43,78 @@ def preferences(entry):
     return entry.options or entry.data
 
 
-def _schema(current, *, expand_receiver=False, can_clear=False):
+def _signal_fields(current, opened):
+    edits = current.get(SELECTION, {})
+    fields = {
+        probatio.Optional(
+            SENSORS, default=edits.get(SENSORS, list(opened))
+        ): EntitySelector(
+            EntitySelectorConfig(
+                multiple=True,
+                reorder=True,
+                filter={
+                    "domain": "sensor",
+                    "device_class": "signal_strength",
+                    "unit_of_measurement": ["dBm", "dB"],
+                },
+            )
+        )
+    }
+    if opened and len(opened) < len(current[SIGNAL_IDS]):
+        fields[probatio.Optional(COMPACT, default=False)] = bool
+    if current.get(SIGNAL_IDS):
+        reset = (
+            probatio.Optional(AUTOMATIC, description={"suggested_value": True})
+            if edits.get(AUTOMATIC)
+            else probatio.Optional(AUTOMATIC, default=False)
+        )
+        fields[reset] = bool
+    return probatio.Schema(fields)
+
+
+def _resolve_signals(hass, edits, saved, opened):
+    if edits.get(AUTOMATIC):
+        return [], None
+    picked = edits.get(SENSORS)
+    if picked is None or picked == list(opened):
+        # An untouched form must keep missing slots and never follow a
+        # replacement that has taken a saved sensor's old entity ID.
+        if edits.get(COMPACT) and opened:
+            return list(opened.values()), None
+        return saved, None
+    if not picked:
+        return saved, "choose_automatic"
+    if len(picked) > MAX_TRACKED:
+        return saved, "too_many_signals"
+    registry = entity_registry.async_get(hass)
+    owners = []
+    for key in picked:
+        entry = registry.async_get(key)
+        if (
+            entry is None
+            or entry.domain != "sensor"
+            or entry.disabled
+            or entry.platform == DOMAIN
+            or (key in opened and opened[key] != entry.id)
+            or (state := hass.states.get(entry.entity_id)) is None
+            or state.last_reported < entry.created_at
+            or signal_unit(state.attributes) is None
+        ):
+            return saved, "invalid_signal"
+        if entry.id in owners:
+            return saved, "duplicate_signal"
+        owners.append(entry.id)
+    return owners, None
+
+
+def _schema(
+    current,
+    *,
+    expand_receiver=False,
+    can_clear=False,
+    opened=None,
+    expand_signals=False,
+):
     expected = current.get(EXPECTED_RECEIVERS, ())
     if not isinstance(expected, str):
         expected = ", ".join(expected)
@@ -56,20 +136,22 @@ def _schema(current, *, expand_receiver=False, can_clear=False):
             else probatio.Optional(CLEAR_WATCH, default=False)
         )
         receiver_fields[clear] = bool
-    return probatio.Schema(
-        {
-            probatio.Required(BLE, default=current.get(BLE, True)): bool,
-            probatio.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
-            probatio.Optional(MESH, default=current.get(MESH, True)): bool,
-            probatio.Required(
-                WIFI, default=current.get(WIFI, sys.platform == "linux")
-            ): bool,
-            probatio.Optional(EXTERNAL, default=dict): section(
-                probatio.Schema(receiver_fields),
-                {"collapsed": not expand_receiver},
-            ),
-        }
+    fields = {
+        probatio.Required(BLE, default=current.get(BLE, True)): bool,
+        probatio.Optional(HA_SIGNAL, default=current.get(HA_SIGNAL, True)): bool,
+        probatio.Optional(MESH, default=current.get(MESH, True)): bool,
+        probatio.Required(
+            WIFI, default=current.get(WIFI, sys.platform == "linux")
+        ): bool,
+    }
+    if opened is not None:
+        fields[probatio.Optional(SELECTION, default=dict)] = section(
+            _signal_fields(current, opened), {"collapsed": not expand_signals}
+        )
+    fields[probatio.Optional(EXTERNAL, default=dict)] = section(
+        probatio.Schema(receiver_fields), {"collapsed": not expand_receiver}
     )
+    return probatio.Schema(fields)
 
 
 def _validate(user_input, current):
@@ -158,24 +240,44 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
         current = preferences(self.config_entry)
+        saved = current.get(SIGNAL_IDS, [])
         # Core replaces the mapping on change, even if a later edit restores
         # the same values. Keep the original across validation retries.
         if self._opened_preferences is None:
             self._opened_preferences = current
+            registry = entity_registry.async_get(self.hass)
+            self._opened_signals = {
+                entry.entity_id: owner
+                for owner in saved
+                if (entry := registry.async_get(owner)) is not None
+                and entry.id == owner
+            }
         elif self._opened_preferences is not current:
             return self.async_abort(reason="options_changed")
 
         errors = {}
+        signal_error = None
         if user_input is not None:
             result, errors = _validate(user_input, current)
+            selected, signal_error = _resolve_signals(
+                self.hass, user_input.get(SELECTION, {}), saved, self._opened_signals
+            )
+            # Invalid sensor edits must not block revoking an existing key.
+            if signal_error and not (current.get(DIGEST) and not result[DIGEST]):
+                errors[SENSORS] = signal_error
+                errors.setdefault("base", signal_error)
+            if selected:
+                result[SIGNAL_IDS] = selected
             if not errors:
                 return self.async_create_entry(title="", data=result)
         return self.async_show_form(
             step_id="init",
             data_schema=_schema(
                 _shown(current, user_input),
-                expand_receiver=bool(errors),
+                expand_receiver=KEY in errors or EXPECTED_RECEIVERS in errors,
                 can_clear=bool(current.get(EXPECTED_RECEIVERS)),
+                opened=self._opened_signals,
+                expand_signals=bool(signal_error),
             ),
             errors=errors,
         )

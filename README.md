@@ -43,6 +43,12 @@ previous value in numbers because a larger number can mean more gain
 or more loss. Select a sensor to check both reports and their ages.
 Home Assistant can receive the same reading again.
 
+To follow specific sensors, open **Settings → Devices & services →
+Spectrum Observatory → Configure → Signal sensors**. Choose up to eight
+in the order you want. **HA signal 1** is the first sensor on your list.
+If it stops reporting, the others keep their numbers. Leave the list
+empty at first to use [automatic selection](docs/ha-signal-strength.md#choose-your-sensors).
+
 **Wi-Fi results by channel** shows up to three channels, starting with
 the one that has the most saved results. Expand a
 channel to see its frequency, median signal and strongest signal.

@@ -20,7 +20,16 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_track_time_interval
 
 from . import observation_clock
-from .config_flow import BLE, DIGEST, HA_SIGNAL, MESH, NAME, WIFI, preferences
+from .config_flow import (
+    BLE,
+    DIGEST,
+    HA_SIGNAL,
+    MESH,
+    NAME,
+    SIGNAL_IDS,
+    WIFI,
+    preferences,
+)
 from .ha_signal_source import ManagedSignalSource
 from .measurements import DOMAIN
 from .mesh_observations import MeshCache
@@ -83,7 +92,9 @@ class Runtime:
         self.remote_wifi = RemoteWifiFeed()
         self.radio_telemetry = RadioTelemetry()
         self.managed_signals = (
-            ManagedSignalSource(hass) if self.options.get(HA_SIGNAL, True) else None
+            ManagedSignalSource(hass, self.options.get(SIGNAL_IDS, ()))
+            if self.options.get(HA_SIGNAL, True)
+            else None
         )
         self.mesh = MeshCache(hass) if self.options.get(MESH, True) else None
         self.wifi = None

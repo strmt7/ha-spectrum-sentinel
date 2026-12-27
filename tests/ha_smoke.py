@@ -1991,6 +1991,167 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     )
 
 
+async def check_signal_selection(hass, entry, admin, ids):
+    """Pick a sensor beyond the automatic cap and exercise real registry changes."""
+    registry = entity_registry.async_get(hass)
+    keys = [signal_fixture(hass, f"chosen_fixture_{i}") for i in range(8)]
+    ratio = signal_fixture(
+        hass, "chosen_fixture_8", "17", extras={"unit_of_measurement": "dB"}
+    )
+    keys.append(ratio)
+    owners = [registry.async_get(key).id for key in (ratio, keys[0])]
+    initial = dict(entry.options)
+    assert initial["key_digest"] and initial["use_ha_signal_strength"]
+
+    async def open_options():
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        return flow, flow["data_schema"]({})
+
+    async def save(flow, fields):
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], fields
+        )
+        assert result["type"] == "create_entry", result.get("errors")
+        await asyncio.wait_for(hass.async_block_till_done(), 5)
+
+    async def rows():
+        snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        paths = snapshot["receiver_paths"]["rows"]
+        wire = json.dumps(paths)
+        assert "chosen_fixture" not in wire and all(
+            owner not in wire for owner in owners
+        )
+        return [r for r in paths if r["kind"] in {"ha_signal", "ha_signal_db"}]
+
+    flow, fields = await open_options()
+    assert fields["signal_selection"] == {"signal_entities": []}
+    for bad, code in [
+        (keys, "too_many_signals"),
+        ([keys[0], keys[0]], "duplicate_signal"),
+        ([keys[0], registry.async_get(keys[0]).id], "duplicate_signal"),
+        *[
+            ([f"sensor.fixture_{name}"], "invalid_signal")
+            for name in (
+                "wrong_unit",
+                "disabled",
+                "restored",
+                "before_registry_owner",
+                "unregistered",
+            )
+        ],
+    ]:
+        fields["signal_selection"]["signal_entities"] = bad
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], fields
+        )
+        assert flow["type"] == "form" and flow["errors"]["base"] == code
+        sections = probatio.to_field_list(
+            flow["data_schema"], custom_serializer=cv.custom_serializer
+        )
+        picker = next(
+            field for field in sections if field["name"] == "signal_selection"
+        )
+        assert (
+            picker["expanded"]
+            and flow["data_schema"]({})["signal_selection"]["signal_entities"] == bad
+        )
+        assert dict(entry.options) == initial
+
+    fields["signal_selection"]["signal_entities"] = [ratio, keys[0]]
+    await save(flow, fields)
+    assert dict(entry.options) == {**initial, "signal_registry_ids": owners}
+    observer = entry.runtime_data.managed_signals
+    with patch.object(
+        observer, "_discover", side_effect=AssertionError("Unexpected discovery")
+    ):
+        observer.async_tick()
+    first, second = await rows()
+    assert (
+        first["selected"]
+        and first["source"] == "HA signal 1"
+        and first["signal_db"] == 17
+    )
+    assert (
+        second["selected"]
+        and second["source"] == "HA signal 2"
+        and second["signal_dbm"] == -64
+    )
+
+    flow, fields = await open_options()
+    assert fields["signal_selection"]["signal_entities"] == [ratio, keys[0]]
+    assert hass.states.async_remove(keys[0])
+    await hass.async_block_till_done()
+    assert (await rows())[1]["state"] == "waiting"
+    registry.async_remove(keys[0])
+    replacement = registry.async_get_or_create(
+        "sensor",
+        "fixture_radio",
+        "replacement",
+        suggested_object_id=keys[0].split(".", 1)[1],
+    )
+    assert replacement.entity_id == keys[0] and replacement.id != owners[1]
+    hass.states.async_set(keys[0], "-44", HA_SIGNAL_ATTRS)
+    renamed = registry.async_update_entity(
+        ratio, new_entity_id="sensor.chosen_fixture_renamed"
+    )
+    hass.states.async_set(
+        renamed.entity_id, "19", {**HA_SIGNAL_ATTRS, "unit_of_measurement": "dB"}
+    )
+    await hass.async_block_till_done()
+    observer.async_tick()
+    first, second = await rows()
+    assert first["signal_db"] == 19 and "previous_report" not in first
+    assert (
+        second["state"] == "waiting"
+        and second["basis"] is None
+        and second["at"] is None
+    )
+    fields["signal_selection"]["signal_entities"] = [keys[0], renamed.entity_id]
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], fields)
+    assert flow["errors"]["base"] == "invalid_signal"
+    fields["signal_selection"]["signal_entities"] = [ratio, keys[0]]
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == owners
+
+    flow, fields = await open_options()
+    assert fields["signal_selection"]["signal_entities"] == [renamed.entity_id]
+    fields["use_ha_signal_strength"] = False
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == owners and not observer.active
+    assert entry.runtime_data.managed_signals is None
+    flow, fields = await open_options()
+    fields["use_ha_signal_strength"] = True
+    fields.pop("signal_selection")
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == owners
+    assert (await rows())[1]["state"] == "waiting"
+
+    flow, fields = await open_options()
+    fields["signal_selection"]["signal_entities"] = []
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], fields)
+    assert flow["errors"]["base"] == "choose_automatic"
+    fields["external_receivers"]["collector_enabled"] = False
+    await save(flow, fields)
+    assert (
+        not entry.runtime_data.digest and entry.options["signal_registry_ids"] == owners
+    )
+    flow, fields = await open_options()
+    assert fields["signal_selection"]["remove_missing_signals"] is False
+    fields["signal_selection"]["remove_missing_signals"] = True
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == owners[:1]
+    assert len(await rows()) == 1
+    flow, fields = await open_options()
+    assert "remove_missing_signals" not in fields["signal_selection"]
+    fields["signal_selection"]["automatic_signals"] = True
+    await save(flow, fields)
+    assert dict(entry.options) == {**initial, "key_digest": ""}
+    assert not any(row.get("selected") for row in await rows())
+    print(
+        "PASS: selected signal sensors keep private positions across rename, replacement, opt-out and reset"
+    )
+
+
 async def check_rf_suspend(
     hass,
     runtime,
@@ -5080,6 +5241,7 @@ async def run(config_dir):
                     await check_rapid_options(
                         hass, entry, integration, admin, admin_ids
                     )
+                    await check_signal_selection(hass, entry, admin, admin_ids)
                     assert await hass.config_entries.async_unload(entry.entry_id)
                     async with client.post(
                         endpoint, json=payload, headers=auth

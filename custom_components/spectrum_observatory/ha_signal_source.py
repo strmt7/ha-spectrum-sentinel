@@ -15,7 +15,7 @@ from homeassistant.helpers.event import (
 )
 
 from . import observation_clock
-from .managed_signals import SignalReports
+from .managed_signals import MAX_TRACKED, SignalReports
 from .measurements import DOMAIN
 
 DISCOVERY_INTERVAL_S = 60
@@ -27,7 +27,10 @@ ADDED_PER_TICK = 32
 class ManagedSignalSource:
     """Track a fixed number of existing sensors without polling their devices."""
 
-    def __init__(self, hass):
+    def __init__(self, hass, selected=()):
+        if len(selected) > MAX_TRACKED or len(set(selected)) != len(selected):
+            raise ValueError("Invalid signal sensor selection")
+        self._selected = tuple(selected)
         self._hass = hass
         self._registry = entity_registry.async_get(hass)
         self._reports = SignalReports()
@@ -50,14 +53,17 @@ class ManagedSignalSource:
         if self.active:
             return
         with ExitStack() as listeners:
-            listeners.callback(
-                async_track_state_added_domain(self._hass, "sensor", self._async_added)
-            )
-            listeners.callback(
-                async_track_state_removed_domain(
-                    self._hass, "sensor", self._async_removed
+            if not self._selected:
+                listeners.callback(
+                    async_track_state_added_domain(
+                        self._hass, "sensor", self._async_added
+                    )
                 )
-            )
+                listeners.callback(
+                    async_track_state_removed_domain(
+                        self._hass, "sensor", self._async_removed
+                    )
+                )
             self._changes = async_track_state_change_filtered(
                 self._hass, self._tracked_states(), self._async_changed
             )
@@ -91,7 +97,11 @@ class ManagedSignalSource:
     def summary(self, steady, *, now=None):
         if self.active:
             self._check_resume()
-        return self._reports.summary(steady, now=time() if now is None else now)
+        return self._reports.summary(
+            steady,
+            now=time() if now is None else now,
+            selected=self._selected if self.active else (),
+        )
 
     def _tracked_states(self):
         return TrackStates(
@@ -104,11 +114,14 @@ class ManagedSignalSource:
 
     @callback
     def _async_changed(self, event):
-        # Additions and removals have their own ordering and admission rules.
+        # Auto discovery has its own removal listener. With a selection we
+        # listen only to tracked keys and pick up additions on the next tick.
         if not self.active or event.data["old_state"] is None:
             return
         state = event.data["new_state"]
         if state is None:
+            if self._selected:
+                self._async_removed(event)
             return
         # Later unchanged writes can advance last_reported on the same State.
         # Inspect the transition itself even if HA already has a newer value.
@@ -193,10 +206,27 @@ class ManagedSignalSource:
         self._added_budget = ADDED_PER_TICK - len(self._pending)
         self._check_resume()
         now, steady = time(), monotonic()
-        for entity_id in self._reports.ids():
-            self._consider(entity_id, now=now, steady=steady)
-        self._discover(now, steady)
+        if self._selected:
+            self._refresh_selected(now, steady)
+        else:
+            for entity_id in self._reports.ids():
+                self._consider(entity_id, now=now, steady=steady)
+            self._discover(now, steady)
         self._watch_tracked()
+
+    def _refresh_selected(self, now, steady):
+        # Registry IDs survive renames. Never follow a different sensor that
+        # takes over the old entity ID or fill an empty slot by discovery.
+        entries = {}
+        for owner in self._selected:
+            entry = self._registry.async_get(owner)
+            if entry is not None and entry.id == owner:
+                entries[entry.entity_id] = entry
+        for entity_id in self._reports.ids():
+            if entity_id not in entries:
+                self._reports.forget(entity_id)
+        for entity_id, entry in entries.items():
+            self._consider(entity_id, now=now, steady=steady, entry=entry)
 
     def _discover(self, now, steady):
         if (

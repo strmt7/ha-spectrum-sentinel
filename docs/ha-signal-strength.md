@@ -3,8 +3,7 @@
 **Overview** shows up to three recent reports at first. If more are available,
 select **Show all** to compare up to eight sensors. Expanding the list keeps
 the same scale. The numbers in labels such as **HA signal 1** match those
-in **Radio sources** while the observer is running. They are temporary
-labels that keep your entity names private.
+in **Radio sources**. The panel keeps entity names private.
 
 Times show when Home Assistant received each report. A sensor can repeat
 an older reading. Open **About these readings** below the sensors for
@@ -55,6 +54,26 @@ the panel clears the filter to show the row. Choose **Restore previous
 filter** to return to the search. **View signal sensors** opens the
 first current match when your search already includes a sensor.
 
+## Choose your sensors
+
+By default, the observer follows up to eight sensors. If all eight keep
+reporting, another sensor can stay out of view. To choose which ones
+to follow, open **Settings → Devices & services → Spectrum Observatory
+→ Configure → Signal sensors**. Pick up to eight and drag them into
+the order you want. The first is **HA signal 1**. The panel uses those
+positions even after a restart or an entity rename.
+
+If you delete the second sensor, **HA signal 3** keeps its number and
+**HA signal 2** shows **No reading yet**. A replacement with the same
+entity name won't take its place. Only the remaining sensors appear
+in settings. Edit the list or select **Close gaps left by deleted sensors**
+to renumber them. If none remain, choose new sensors or select **Clear
+my list and choose automatically**. That option is also how to return
+to automatic selection at any time.
+
+To pause observation and keep your choices, turn off **Signal strength
+from Home Assistant sensors**. The list alone won't turn it back on.
+
 ## Why did a reading disappear?
 
 **Sources → Signal sensors** shows how many tracked sensors have a
@@ -66,6 +85,7 @@ The panel keeps your search if it matches a missing reading.
 
 | Status | What to check |
 | --- | --- |
+| No reading yet | Check that the selected sensor still exists, is enabled and has sent a recent reading in dBm or dB. |
 | Stale | The report expired or the host resumed from sleep. Some sensors only update when the value changes. |
 | Value unknown | Home Assistant has no value for this sensor. Check its next update. |
 | Sensor unavailable | Home Assistant marked the sensor unavailable. Check the integration that provides it. |
@@ -79,7 +99,8 @@ even if the sensor recovered before you saw the gap. A comparison
 needs two recent reports after the interruption. The first can repeat
 the value you saw before the gap.
 
-The count covers up to eight tracked sensors. A sensor only joins
+With a saved list, the count includes every position. In automatic mode
+a sensor only joins
 after a valid report. A new sensor can take the place of one without
 a recent reading, so the count can change even if the missing sensor
 hasn’t recovered.
@@ -128,7 +149,8 @@ sources. After a backward clock correction this can delay their admission.
 
 Both reports must be less than 120 seconds old and belong to the same
 registry owner and unit. A checked change from dBm to dB or back starts
-a new alias. A brief switch between checks interrupts the comparison even
+a new comparison history and, in automatic mode, a new number.
+A brief switch between checks interrupts the comparison even
 if the original unit returns. The new report must have a later Home Assistant write
 time. Reading the same cached state twice leaves the tick where it was.
 The observer can miss writes between checks. Some integrations only
@@ -147,22 +169,30 @@ and returns at −58 dBm before the next check. You’ll see −58 dBm and
 **Reporting again**. If the next check finds a newer report at −60 dBm,
 the comparison reads **2 dB lower**. It starts with the −58 dBm report.
 
-If Home Assistant removes the sensor state, the observer retires its
-number immediately. This works even when the registry entry stays in
-place and the state returns before the next tick. A new write gets a
-new number. The next fresh write can be compared with it.
+If Home Assistant removes the sensor state, the observer drops its
+comparison immediately. This works even when the registry entry stays
+in place and the state returns before the next tick. A new write gets
+a new number in automatic mode. A saved sensor keeps its position.
+Both need another fresh write before showing a comparison.
 
 ## Scope and privacy
 
 The observer tracks up to eight sensors with local aliases. It refreshes those
-cached states on the existing ten-second tick. When space is available it walks
+cached states on the existing ten-second tick. For a saved list it resolves
+only those registry entries and listens for changes to tracked states.
+The ordered references stay in Home Assistant's integration options.
+The panel receives only numbered positions and a `selected` flag.
+A selected position with no usable report yet has `state: waiting`,
+no measurement and null time and basis.
+
+In automatic mode, when space is available it walks
 a registry values view in batches of 128, without copying every state or
 storing a separate entity inventory.[3] Discovery pauses for 60 seconds after a
 complete pass. If registry changes invalidate the cursor, it resumes on the
 next tick by skipping up to 4,096 previously examined entries, or restarts if
 the skip would be larger.
 
-The observer uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
+Automatic selection uses Home Assistant's [state addition and removal listeners](https://developers.home-assistant.io/docs/integration_listen_events/).
 It accepts up to 32 addition events per tick interval. On the next event
 loop turn it reads each pending entity at most once, in arrival order,
 while a slot is available. A sensor can return as unavailable and then supply a reading
@@ -201,7 +231,8 @@ numbers after a reload.
 
 A current row can carry `resumed_after_gap: true` in place of
 `previous_report`. This applies only to the first checked reading after
-the interruption under the same alias. A replacement gets a new alias.
+the interruption under the same alias. Automatic selection gives a
+replacement a new alias. A saved list excludes the replacement.
 
 For an unavailable row, the optional `reading_issue` field distinguishes
 [Home Assistant’s two missing states](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/)
