@@ -74,9 +74,16 @@ six nodes reported that channel and three also supplied a signal on the
 same endpoint. The two readings can update at different times. **Signal**
 includes all readings, even those without a matching channel.
 
-In **Receiver reports**, search for `channel 6 < -70 dBm` to find reports
-with a signal below −70 dBm on channel 6. An exact search like
-`channel 6 = -65 dBm` checks the displayed ends of the range. It can’t
+In **Receiver reports**, search for `channel 1` to find that channel.
+Channel 11 and a server named Matter server 1 won’t match on their own.
+This works for displayed Matter channels, Zigbee network settings and
+numbered Z-Wave background readings. Add a name like `Thread` to narrow
+the results. A channel number can mean different things on each network.
+
+For Matter Wi-Fi, try `channel 6 < -70 dBm` to find reports with a signal
+below −70 dBm on channel 6. Only a signal paired with that channel can
+match. An exact search like `channel 6 = -65 dBm` checks the displayed
+ends of the range. It can’t
 tell you whether a node reported a value in between.
 
 A failed channel check means a Thread radio found the channel busy before

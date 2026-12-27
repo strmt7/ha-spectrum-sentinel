@@ -3759,6 +3759,13 @@ document.fonts.ready.then(() => requestAnimationFrame(() => {
         (range.right > count.left && range.bottom > count.top))
       return next('Overlapping Matter signal and count ' + line.textContent);
   }
+  const total = [...view.querySelectorAll('.node-reading')].find(el => el.textContent.startsWith('Signal '));
+  if (!total || total.textContent !== 'Signal -71 to -53 dBm 5 nodes') return next('Missing overall signal');
+  const range = document.createRange();
+  range.selectNodeContents(total.firstChild);
+  if (range.getClientRects().length !== 1 || !fits(total) ||
+      range.getBoundingClientRect().right > total.querySelector('small').getBoundingClientRect().left)
+    return next('Split or crowded overall signal');
   next('ok');
 }));
 """
@@ -3773,6 +3780,35 @@ def check_matter_channels(post, width, capture=None):
             raise AssertionError(f"{width} px, reports={reports}: {result}")
         if capture:
             capture("matter-channel-signals" if reports else "matter-channels")
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+get('path-tips-toggle').click();
+const hint = get('path-channel-tip');
+if (!hint.offsetHeight || hint.scrollWidth > hint.clientWidth + 1 ||
+    !hint.innerText.includes('channel 6 < -70 dBm')) return 'Missing or clipped channel search tip';
+const field = get('path-filter');
+field.focus();
+const search = query => {
+  field.value = query;
+  field.dispatchEvent(new Event('input'));
+  return [...get('coverage-rows').querySelectorAll('tr:not([hidden])')].map(tr => tr.cells[1].firstChild.textContent).join();
+};
+if (search('channel 1') !== 'Matter · Wi-Fi' || search('channel 15') !== 'Matter · Thread' ||
+    search('channel 5') || search('channel 6 < -70 dBm') || search('channel 1 < -70 dBm') !== 'Matter · Wi-Fi' ||
+    root.activeElement !== field || !get('path-tips').hidden)
+  return 'Incorrect channel match or focus';
+return 'ok';
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"{width} px: {result}")
+    print(f"PASS: Exact mesh channel search at {width} CSS pixels")
     print(f"PASS: Matter Wi-Fi channel signal ranges at {width} CSS pixels")
 
 

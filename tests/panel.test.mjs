@@ -1027,6 +1027,7 @@ test('Matter Wi-Fi keeps each signal range with its channel in both views and se
     assert.match(view.textContent, /Signal -71 to -53 dBm 5 nodes/);
   }
   assert.match(get('matter-guide').textContent, /same endpoint/);
+  assert.ok(!get('path-channel-tip').hidden && !get('path-channel-tip').querySelector('span').hidden);
   for (const term of ['= -61 dBm','channel 6 = −61 dBm','<= -64 dBm channel 1','channel 6 > -54 dBm']) {
     assert.equal(visible(term), true, term);
   }
@@ -1035,6 +1036,7 @@ test('Matter Wi-Fi keeps each signal range with its channel in both views and se
   }
   visible('');
   await refresh({channel_rssi_dbm:[]});
+  assert.ok(!get('path-channel-tip').hidden && get('path-channel-tip').querySelector('span').hidden);
   for (const view of views) assert.match(view.textContent, /No signal readings match these channels/);
   assert.equal(visible('channel 1 = -71 dBm'), false);
   assert.equal(visible('= -71 dBm'), true);
@@ -1074,6 +1076,50 @@ test('Matter Wi-Fi keeps each signal range with its channel in both views and se
   await tick();
   for (const view of views) assert.equal(view.querySelector('.channel-signal'), null);
   assert.doesNotMatch(get('matter-guide').textContent, /same endpoint/);
+  assert.ok(get('path-channel-tip').hidden);
+});
+
+test('receiver searches use the exact displayed mesh channel, including zero and older reports', async t => {
+  const mesh = {kind:'mesh_cache', scope:'ha_mesh', state:'reported'};
+  const wifi = {...mesh, family:'matter_wifi', source:'Matter server 1', channels:[11,65534],
+    rssi_dbm:[-81,-55], rssi_reports:2};
+  const bridge = {...mesh, family:'matter_thread', source:'Matter server 2', channels:[11,15],
+    channel_reports:3, channel_nodes:[[11,1],[15,2]]};
+  const controller = {...mesh, family:'zwave', source:'Controller 1',
+    background_dbm:[[0,-90]], background_status:[[2,'saturated']]};
+  const zigbee = {...mesh, family:'zigbee', state:'no_data', network_channel:15, tx_power_dbm:1};
+  let paths = pathView(wifi,bridge,controller,zigbee);
+  const {root, requests} = mount(t, () => ({...empty, receiver_paths:paths}), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const field = get('path-filter');
+  const results = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return [...get('coverage-rows').querySelectorAll('tr:not([hidden])')].map(tr => tr.cells[0].firstChild.textContent);
+  };
+  assert.deepEqual(results('channel 1'), []);
+  assert.deepEqual(results('Channel 11'), ['Matter server 1','Matter server 2']);
+  assert.deepEqual(results('channel 65534'), ['Matter server 1']);
+  assert.deepEqual(results('Thread channel 15'), ['Matter server 2']);
+  assert.equal(results('channel 15').length, 2);
+  assert.deepEqual(results('channel 0'), ['Controller 1']);
+  assert.deepEqual(results('channel 2'), ['Controller 1']);
+  assert.deepEqual(results('channel 0 < -80 dBm'), []);
+  assert.deepEqual(results('channel 11 < -70 dBm'), []);
+  assert.deepEqual(results('channel 11 channel 15'), []);
+  assert.match(get('path-count').textContent, /one channel/);
+  assert.deepEqual(results('channel 11'), ['Matter server 1','Matter server 2']);
+  assert.equal(requests.length, 1);
+  paths = pathView({...wifi, state:'stale'}, {...bridge,channels:[15]}, {...controller, state:'unavailable'},
+    {...zigbee, network_channel:5});
+  get('refresh').click();
+  await tick();
+  assert.equal(field.value, 'channel 11');
+  assert.equal(get('coverage-rows').querySelectorAll('tr:not([hidden])').length, 0);
+  assert.deepEqual(results('channel 5'), []);
+  assert.deepEqual(results('channel 2'), []);
+  assert.deepEqual(results('channel 15'), ['Matter server 2']);
 });
 
 test('Matter Thread roles require current channel evidence and administrator access', async t => {

@@ -1066,6 +1066,16 @@ reported a channel and how many also supplied a signal.
 The [search example](mesh-diagnostics.md) should lead to that channel
 even when another channel has a weaker reading.
 
+Like [Home Assistant table filters](https://www.home-assistant.io/docs/organizing/tables/),
+the channel filter uses a specific field. It checks the displayed Matter,
+Zigbee and Z-Wave channels. A text search used to match digits in
+unrelated fields. Keep channel numbers separate from radio frequencies and
+restrict signal comparisons by channel to paired Matter Wi-Fi values.
+The [browser test](../tests/sidebar_browser.py) checks keyboard focus,
+the search tip and signal range alignment at 320 and 1,360 CSS pixels.
+The [narrow view](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+uses the panel’s smaller text size for readings, scaled with the user’s font.
+
 Overview now pages through cached device diagnostics three reports at a
 time. [Home Assistant can have several Thread networks](https://www.home-assistant.io/integrations/thread/).
 Keep each reading with its reporting source. A common channel or a server

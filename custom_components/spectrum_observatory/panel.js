@@ -614,12 +614,14 @@
     const radio = channelPairs(row.background_dbm, n => boundedInt(n, -128, 124));
     const averages = channelPairs(row.background_average_dbm, n => Number.isFinite(n) && n >= -128 && n <= 124);
     const statuses = channelPairs(row.background_status, code => backgroundStatus.has(code));
-    const channels = [];
+    const channels = [], slots = [];
     for (let slot = 0; slot < 4; slot++) {
+      if (!statuses.has(slot) && !radio.has(slot)) continue;
+      slots.push(slot);
       const label = 'Channel ' + fmt.num(slot);
       if (statuses.has(slot)) {
         channels.push([label, backgroundStatus.get(statuses.get(slot))]);
-      } else if (radio.has(slot)) {
+      } else {
         const estimate = averages.has(slot) ? 'Estimated average ' + fmt.num(averages.get(slot)) + ' dBm' : '';
         channels.push([label, fmt.num(radio.get(slot)) + ' dBm', estimate]);
       }
@@ -627,7 +629,7 @@
     if (channels.length) {
       const updated = boundedInt(row.background_updated_ms, 1e12, 1e13 - 1)
         ? 'Driver update ' + fmt.stamp(row.background_updated_ms / 1000) : '';
-      groups.push({ kind: 'background', title: 'Saved background signal', pairs: channels, updated });
+      groups.push({ kind: 'background', title: 'Saved background signal', pairs: channels, slots, updated });
     }
     counts('Controller messages', [
       ['rx', 'Received'], ['tx', 'Sent'], ['dropped_rx', 'Dropped on receipt'], ['dropped_tx', 'Couldn’t send'],
@@ -657,10 +659,13 @@
     if (settings.length) parent.append(element('small', 'Saved controller settings'));
     appendControllerSettings(parent, settings);
   }
+  const zigbeeNetworkChannel = row => row.family === 'zigbee' && ['reported', 'no_data'].includes(row.state) &&
+    boundedInt(row.network_channel, 11, 26) ? row.network_channel : undefined;
   function zigbeeSettings(fmt, row) {
     if (row.family !== 'zigbee' || !['reported', 'no_data'].includes(row.state)) return [];
     const settings = [];
-    if (boundedInt(row.network_channel, 11, 26)) settings.push('Network channel ' + fmt.num(row.network_channel));
+    const channel = zigbeeNetworkChannel(row);
+    if (channel !== undefined) settings.push('Network channel ' + fmt.num(channel));
     if (boundedInt(row.tx_power_dbm, -10, 20)) settings.push('Transmit setting ' + fmt.num(row.tx_power_dbm) + ' dBm');
     return settings;
   }
@@ -753,16 +758,16 @@
     if (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) return [{ text: `${fmt.num(row.routers)} loaded OTBR ${row.routers === 1 ? 'entry' : 'entries'}` }];
     if (row.state !== 'reported') return [];
     const values = [];
-    function add(text, count, term, distribution) {
+    function add(text, count, term, channels) {
       const unit = row.family === 'zigbee' ? 'device' : 'node';
       const nodes = boundedInt(count, 1, 256) ? fmt.num(count) + ' ' + unit + (count === 1 ? '' : 's') : '';
-      values.push({ text, nodes, term, distribution });
+      values.push({ text, nodes, term, channels, distribution: channels && channelDistribution(row, channels) });
     }
     if (['matter_thread', 'matter_wifi'].includes(row.family) && Array.isArray(row.channels)) {
       const wifi = row.family === 'matter_wifi';
       const channels = row.channels.slice(0, 16).filter(ch => wifi ? boundedInt(ch, 1, 65534) : boundedInt(ch, 11, 26));
       const more = wifi && row.channels_truncated === true ? ' and more' : '';
-      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports, 'channel', channelDistribution(row, channels));
+      if (channels.length) add(`${channels.length === 1 ? 'Channel' : 'Channels'} ${channels.map(fmt.num).join(', ')}${more}`, row.channel_reports, 'channel', channels);
     }
     if (['zigbee', 'matter_wifi'].includes(row.family)) {
       const rssi = rangeText(fmt, row.rssi_dbm, row.family === 'zigbee' ? -128 : -120, 0);
@@ -2532,6 +2537,7 @@
       }
       @container (max-width: 24rem) {
         #path-groups { display: grid; grid-template-columns: auto auto; }
+        .mesh-readings .node-reading { font-size: var(--note); }
         #path-tools #path-groups label { min-width: 0; gap: 4px; padding-inline: 5px;
           font-size: var(--note); overflow-wrap: anywhere; }
         #sensor-readings li { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 4px 8px; }
@@ -3215,6 +3221,7 @@
             <section id="path-tips" aria-label="Search tips" hidden>
               <p>Search by name or combine words with a limit, like <strong>Bluetooth &lt; -70 dBm</strong>.</p>
               <p class="muted">Use dBm for power and dB for relative readings like signal-to-noise ratio.</p>
+              <p id="path-channel-tip" hidden>Use <strong>channel 6</strong> to find that channel in mesh reports.<span hidden> For Matter Wi-Fi, try <strong>channel 6 &lt; -70 dBm</strong> to check just its signal.</span></p>
               <p>Try a search, then edit the number.</p>
               <div>
                 <button type="button" value="&lt; -70 dBm">Below −70 dBm</button>
@@ -3332,11 +3339,12 @@
 
   // Keep only measurements already validated for this rendered report.
   // Parsing cell text would also accept transmit power, noise and old values.
-  const pathLevels = new WeakMap();
-  function levelMatches(row, { unit, operator, limit, channel }) {
-    const levels = pathLevels.get(row);
-    const values = channel === undefined ? levels?.[unit] : levels?.channels?.get(channel)?.range;
-    return values?.some(value => {
+  const pathReadings = new WeakMap();
+  function levelMatches(row, { unit, operator, limit }, channel) {
+    const readings = pathReadings.get(row);
+    const values = channel === undefined ? readings?.[unit] :
+      unit === 'dbm' && readings?.signals?.get(channel)?.range;
+    return Array.isArray(values) && values.some(value => {
       switch (operator) {
         case '<': return value < limit;
         case '>': return value > limit;
@@ -3356,9 +3364,15 @@
       search = search.replace(match[0], ' ');
       if (/[<>=≤≥]/.test(search)) return { terms: [], invalid: true };
       level = { operator: match[1], limit: Number(match[2].replace(',', '.')), unit: match[3] };
-      // Never match a channel using a different endpoint's signal on another channel.
-      const channel = /(?:^|\s)channel\s+([1-9]\d*)(?=\s|$)/.exec(search);
-      if (channel && level.unit === 'dbm') level.channel = Number(channel[1]);
+    }
+    // A channel is a numeric field. A server name, count or larger channel
+    // number containing the same digits cannot establish a match.
+    const channelPattern = /(?:^|\s)channel\s+(\d+)(?=\s|$)/;
+    const channel = channelPattern.exec(search);
+    if (channel) {
+      search = search.replace(channel[0], ' ');
+      if (channelPattern.test(search)) return { terms: [], invalid: 'channel' };
+      return { terms: search.split(/\s+/).filter(Boolean), level, channel: Number(channel[1]) };
     }
     const terms = search.split(/\s+/).filter(Boolean);
     // Typing a number can narrow a sensor list. The full label is an exact match.
@@ -3387,7 +3401,8 @@
   }
 
   function pathMatches(row, query) {
-    if (query.invalid || (query.level && !levelMatches(row, query.level))) return false;
+    if (query.invalid || (query.channel !== undefined && !pathReadings.get(row)?.channels?.includes(query.channel)) ||
+        (query.level && !levelMatches(row, query.level, query.channel))) return false;
     let { terms } = query;
     if (!terms.length) return true;
     if (query.signal) {
@@ -11503,7 +11518,7 @@
       const kinds = pathGroups.get(selected);
       const query = pathQuery(filter.value);
       const { terms } = query;
-      const filtering = Boolean(terms.length || query.level || query.invalid);
+      const filtering = Boolean(terms.length || query.level || query.channel !== undefined || query.invalid);
       const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
       let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
       const matches = filtering ? new Map() : this.#pathCounts;
@@ -11549,6 +11564,7 @@
       if (query.invalid) filter.setAttribute('aria-invalid', 'true');
       else filter.removeAttribute('aria-invalid');
       this.#text('path-count', !rows.length ? ''
+        : query.invalid === 'channel' ? 'Search for one channel at a time, like channel 6.'
         : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
         : !total && waitingForScanner ? 'No match in this group. Your search will check the next scanner group.'
         : !total ? 'No reports match. Try a different search.'
@@ -11632,6 +11648,7 @@
       // Preserve the actual links, including disabled settings in the
       // offline exercises, across a full rebuild of the report rows.
       for (const link of table.querySelectorAll('.sensor-action')) this.$('sensor-actions').append(link);
+      let hasChannels = false, hasChannelSignals = false;
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         tr.dataset.pathKind = row.kind;
@@ -11659,7 +11676,7 @@
             if (key === 'rssi_dbm') levels.dbm = [value];
             if (key === 'snr_db') levels.db = [value];
           }
-          pathLevels.set(tr, levels);
+          pathReadings.set(tr, levels);
           const facts = element('div', '');
           facts.className = 'radio-facts';
           const values = [...match.channel, ...match.readings.map(reading => reading.text)];
@@ -11684,7 +11701,7 @@
           }
         }
         if (validSignal) {
-          pathLevels.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
+          pathReadings.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
           evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
           tr.dataset.currentSignal = row.source;
           tr.setAttribute('aria-describedby', 'paths-note');
@@ -11705,7 +11722,7 @@
             if (scannerTx(row)) tr.dataset.scannerTx = '';
             if (scannerSignal(row)) {
               tr.dataset.scannerSignal = '';
-              pathLevels.set(tr, { dbm: [row.selected_dbm] });
+              pathReadings.set(tr, { dbm: [row.selected_dbm] });
             }
             if (scannerSlots(row)) tr.dataset.scannerSlots = row.free_slots ? 'free' : 'full';
             const type = bleTypes.get(row.scanner_type);
@@ -11725,13 +11742,18 @@
           if (row.family === 'zwave') {
             evidence.classList.add('controller-report', 'mesh-evidence');
             appendControllerReport(evidence, this.#fmt, row, controller);
+            const channels = controller.find(group => group.kind === 'background')?.slots;
+            if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
           } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
-            if (row.scope === 'ha_mesh' && readings.some(item => item.term === 'signal')) {
-              const dbm = [...row.rssi_dbm];
-              const channels = readings.find(item => item.term === 'channel')?.distribution?.signals;
-              for (const match of channels?.values() ?? []) dbm.push(...match.range);
-              pathLevels.set(tr, { dbm, channels });
+            if (row.scope === 'ha_mesh') {
+              const matter = readings.find(item => item.term === 'channel');
+              const zigbee = zigbeeNetworkChannel(row);
+              const channels = zigbee === undefined ? matter?.channels : [zigbee];
+              const signals = matter?.distribution?.signals;
+              const dbm = readings.some(item => item.term === 'signal') ? [...row.rssi_dbm] : undefined;
+              for (const match of signals?.values() ?? []) dbm.push(...match.range);
+              if (channels || dbm) pathReadings.set(tr, { dbm, channels, signals });
             }
             if (readings.length) {
               const list = element('ul', '');
@@ -11745,6 +11767,9 @@
               detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
             }
           } else detail = meshReadings(this.#fmt, row).join(' · ');
+          const measurements = pathReadings.get(tr);
+          if (measurements?.channels) hasChannels = true;
+          if (measurements?.signals?.size) hasChannelSignals = true;
         }
         if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
           detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
@@ -11815,6 +11840,9 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      const channelTip = this.$('path-channel-tip');
+      channelTip.hidden = !hasChannels;
+      channelTip.querySelector('span').hidden = !hasChannelSignals;
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       if (!kind || kind !== this.#scannerReviewKind || group?.rotating !== this.#pathScannerGroup?.rotating) {
         this.#closeScannerReview();
