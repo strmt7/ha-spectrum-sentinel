@@ -1700,6 +1700,84 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
+def check_source_counts(post, width, capture=None):
+    """Open the source behind a count and return to it with a search intact."""
+    for mode, source, heading, group, expected in (
+        ("coverage", "wifi", "wifi-title", "", 0),
+        ("coverage", "mesh", "coverage-title", "Mesh", 1),
+        ("sensor-gaps", "sensor", "coverage-title", "Sensors", 6),
+    ):
+        opened = post(
+            "/execute/async",
+            {
+                "script": """
+const [mode, source, done] = arguments;
+const root = loadFixture(mode, true).shadowRoot;
+const get = id => root.getElementById(id);
+requestAnimationFrame(() => {
+  get('tab-sources').click();
+  get('path-filter').value = 'wifi';
+  get('path-filter').dispatchEvent(new Event('input'));
+  get('tab-overview').click();
+  const link = get(source + '-count-link');
+  link.focus();
+  get('roster-title').scrollIntoView({block:'start', behavior:'instant'});
+  window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+  done(root.activeElement === link && link.getAttribute('aria-label').startsWith(link.innerText) &&
+    [...root.querySelectorAll('.source-count:not([hidden])')].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.height >= 44 &&
+        button.scrollWidth <= button.clientWidth + 1;
+    }));
+});
+""",
+                "args": [mode, source],
+            },
+        )
+        if not opened:
+            raise AssertionError(f"Missing or clipped {source} count at {width}")
+        if capture and source == "mesh":
+            capture("source-counts")
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const [heading, group, expected] = arguments;
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id), title = get(heading);
+if (root.activeElement !== title || title.nextElementSibling.hidden ||
+    title.getBoundingClientRect().top < document.querySelector('.fixture').offsetHeight ||
+    document.documentElement.scrollWidth > innerWidth + 1) return false;
+if (!group) return get('wifi-observer').textContent.includes('Radio 1');
+return get('path-groups').querySelector(':checked').value === group &&
+  !get('path-filter').value && !get('path-restore').hidden &&
+  root.querySelectorAll('#coverage-rows tr:not([hidden])').length === expected;
+""",
+                "args": [heading, group, expected],
+            },
+        ):
+            raise AssertionError(f"Wrong destination from {source} count at {width}")
+        if capture and source == "sensor":
+            capture("sensor-group")
+        press_key(post, "\ue00c")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const link = get(arguments[0] + '-count-link'), box = link.getBoundingClientRect();
+return root.activeElement === link && box.top >= document.querySelector('.fixture').offsetHeight &&
+  box.bottom <= innerHeight && get('path-filter').value === 'wifi' &&
+  get('path-groups').querySelector(':checked').value === '' && get('path-restore').hidden;
+""",
+                "args": [source],
+            },
+        ):
+            raise AssertionError(f"Lost {source} count or previous search at {width}")
+
+
 def check_signal_filter(post, width, capture=None):
     """Use a limit, replace just its number and clear the search by keyboard."""
     post(
@@ -5375,6 +5453,7 @@ def exercise(root, session, output):
             check_sensor_times(post, width)
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
+            check_source_counts(post, width)
             check_signal_filter(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
@@ -7197,6 +7276,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "sensor-setup-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_source_counts(
+        post,
+        320,
+        lambda name: save_capture(
+            output / f"{name}-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_signal_filter(

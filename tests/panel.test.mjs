@@ -3958,6 +3958,141 @@ test('coverage opens a current receiver even if a stale receiver was listed firs
   assert.equal(root.activeElement.id, 'tab-spectrum');
 });
 
+test('a Wi-Fi source count opens only the interface that accounts for all results', async t => {
+  const timers = controlTimers(t);
+  const [adapter] = live.wifi_sources[0].interfaces;
+  const other = { ...adapter, name: 'wifi1', channels: [], state: 'unavailable' };
+  const host = { ...live.wifi_sources[0], id: 'Home Assistant', interfaces: [other, adapter] };
+  const data = { ...empty, wifi_sources: [host] };
+  const { root, requests } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('wifi-count-link'), title = get('wifi-title');
+  assert.equal(link.textContent, '2 saved Wi-Fi results');
+  assert.match(link.getAttribute('aria-label'), /^2 saved Wi-Fi results.*Home Assistant \/ wifi0/);
+  get('wifi-cache-link').click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi1');
+  get('tab-overview').click();
+  link.click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
+  assert.equal(root.activeElement, title);
+  assert.equal(requests.length, 1);
+  title.nextElementSibling.click();
+  assert.equal(root.activeElement, link);
+  host.interfaces = [adapter];
+  await timers.advance(1);
+  assert.equal(root.activeElement, link);
+  host.interfaces = [{ ...adapter, name: 'new-radio' }];
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  link.click();
+  host.interfaces = [adapter];
+  await timers.advance(1);
+  title.nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  for (const sources of [
+    [{ ...host, count: 3 }], [{ ...host, interfaces: [adapter, { ...other, name: adapter.name }] }],
+    [{ ...host, count: 4, interfaces: [adapter, { ...adapter, name: 'wifi1' }] }],
+    [host, host], [{ ...host, state: 'stale' }], [{ ...host, interfaces: [] }],
+  ]) {
+    data.wifi_sources = sources;
+    await timers.advance(1);
+    assert.ok(link.hidden && !link.dataset.observer && !link.textContent);
+    assert.equal(link.getAttribute('aria-label'), '');
+    assert.ok(get('wifi-summary').textContent);
+    link.click();
+    assert.ok(get('page-sources').hidden);
+  }
+});
+
+test('mesh and sensor source counts temporarily show their full group and restore searches on return', async t => {
+  const timers = controlTimers(t);
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported', rssi_dbm: [-79, -54] };
+  const offline = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable',
+    source: 'Matter server 1', server_connected: false };
+  let paths = pathView(mesh, offline, signalPair(1, -60, -65), sensorGap(2, 'stale'));
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const heading = get('coverage-title'), back = heading.nextElementSibling;
+  const group = () => get('path-groups').querySelector(':checked').value;
+  const field = get('path-filter'), restore = get('path-restore');
+  const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden).map(row => row.dataset.pathKind);
+  const diagnostic = get('mesh-count-link'), sensors = get('sensor-count-link');
+  const escape = el => el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(diagnostic.textContent, '1 diagnostic report');
+  assert.match(get('mesh-summary').textContent, /Partial coverage/);
+  assert.equal(sensors.textContent, '1 of 2 reporting');
+  assert.ok(sensors.getAttribute('aria-label').startsWith(sensors.textContent));
+  field.value = '< -70 dBm';
+  field.dispatchEvent(new dom.window.Event('input'));
+  assert.deepEqual(visible(), ['mesh_cache']);
+  for (const [link, name, kind] of [[diagnostic, 'Mesh', 'mesh_cache'], [sensors, 'Sensors', 'ha_signal']]) {
+    get('tab-overview').click();
+    link.click();
+    assert.equal(root.activeElement, heading);
+    assert.equal(group(), name);
+    assert.deepEqual(visible(), [kind, kind]);
+    assert.equal(field.value, '');
+    assert.ok(!restore.hidden);
+    assert.equal(back.textContent, 'Overview');
+    escape(heading);
+    assert.equal(root.activeElement, link);
+    assert.equal(group(), '');
+    assert.equal(field.value, '< -70 dBm');
+    assert.deepEqual(visible(), ['mesh_cache']);
+  }
+  assert.equal(requests.length, 1);
+  sensors.click();
+  paths = pathView(signalPair(1, -81, -60), offline, mesh);
+  await timers.advance(1);
+  assert.equal(group(), 'Sensors');
+  assert.deepEqual(visible(), ['ha_signal']);
+  back.click();
+  assert.equal(root.activeElement, sensors);
+  assert.deepEqual(visible(), ['ha_signal', 'mesh_cache']);
+  diagnostic.click();
+  field.value = 'Zigbee';
+  field.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(restore.hidden);
+  get('tab-overview').click();
+  assert.equal(group(), 'Mesh');
+  assert.equal(field.value, 'Zigbee');
+  sensors.click();
+  restore.click();
+  assert.equal(root.activeElement, field);
+  assert.equal(group(), 'Mesh');
+  assert.equal(field.value, 'Zigbee');
+  get('tab-overview').click();
+  sensors.click();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.ok(diagnostic.hidden && sensors.hidden && restore.hidden);
+  assert.equal(diagnostic.getAttribute('aria-label'), '');
+  assert.equal(sensors.getAttribute('aria-label'), '');
+  get('tab-overview').click();
+  assert.equal(field.value, '');
+  assert.equal(group(), '');
+});
+
+test('a group shortcut clears its temporary selection when the last report leaves', async t => {
+  const timers = controlTimers(t);
+  let paths = pathView(sensorGap(1, 'stale'), { kind: 'wifi_cache', scope: 'core', state: 'reported' });
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('sensor-count-link');
+  link.click();
+  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.ok(get('path-restore').hidden);
+  paths = pathView(paths.rows[1]);
+  await timers.advance(1);
+  assert.match(get('path-count').textContent, /No results for Sensors/);
+  get('coverage-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(get('path-clear').hidden);
+  assert.equal(get('path-count').textContent, '1 report');
+});
+
 test('Wi-Fi results reconcile by adapter and open the exact source even after reordering', async t => {
   const timers = controlTimers(t);
   const local = { ...live.wifi_sources[0], id: 'Home Assistant' };

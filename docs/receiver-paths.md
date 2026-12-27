@@ -6,6 +6,23 @@ For example, one Wi-Fi adapter can report both connection statistics and
 a channel survey. The Bluetooth summary combines saved reports from Home
 Assistant. It can’t tell you how many adapters are plugged in.
 
+## Open a count from Overview
+
+In **Sources**, counts with a chevron open more detail.
+
+- **Wi-Fi** opens the channels for the interface that accounts for
+  the total. If several interfaces contribute, use **Compare sources**
+  to choose one. When the channel counts don’t add up, the total stays
+  plain text.
+- **Bluetooth** opens recent activity and scanner details.
+- **Signal sensors** and **Mesh networks** open all reports in that
+  group. Missing readings and setup problems appear alongside current
+  readings, so you may see more rows than the count of current reports.
+
+Select **← Overview** or press Escape on the report heading to go back.
+Leaving a group brings back the search you had before opening it. If you
+edit the search or choose a source type, the panel keeps your new filter.
+
 ## Find a report
 
 Search by name, reading or status. For example, `ZHA failed` finds
@@ -83,7 +100,7 @@ search terms and puts the cursor in the search box.
 The results reflect the latest readings. For example, a Bluetooth
 proxy you unplugged might no longer appear.
 
-The panel keeps one previous filter in memory. Editing the filter,
+The panel keeps the previous filter in memory. Editing the filter,
 losing access or receiving an empty list clears it. Search terms stay
 in the panel and never go to Home Assistant.
 

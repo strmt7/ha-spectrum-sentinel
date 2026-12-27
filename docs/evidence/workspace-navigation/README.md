@@ -41,3 +41,20 @@ for name, component, role in files:
     if component or role:
         print(name)
 ```
+
+## Opening a count
+
+The [integration entry row](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/ha-config-entry-row.ts#L158-L167)
+links an entity count to a list filtered by the entry. Its
+[device action](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/ha-config-entry-row.ts#L255-L264)
+distinguishes one device from several. To locate related paths, search
+the 1,437 panel files above for the literal `historyBack=1`. It occurs
+in 22 files, including nine with `/config/entities?historyBack=1` and
+seven with `/config/devices/dashboard?historyBack=1`. These counts
+describe code references. They don't demonstrate runtime behavior.
+
+[Overview](../../receiver-paths.md#open-a-count-from-overview) uses
+buttons for navigation within the open panel. The filter and source
+stay in the panel. No search terms or interface names enter the URL.
+The [hosted browser test](../../../tests/sidebar_browser.py) uses Enter
+to follow a count and Escape to return to the same button.

@@ -838,13 +838,13 @@
     if (failed) gaps.push(...failures);
     else if (pending) gaps.push('some entries have not loaded');
     const reports = count ? fmt.num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
-    let message = reports || 'No readings reported';
+    let message = reports ? '' : 'No readings reported';
     if (gaps.length) {
       const prefix = reports || limited || paths.some(partialMesh) ? 'Partial coverage' : '';
-      message = [reports, prefix, ...gaps].filter(Boolean).join(' · ');
+      message = [prefix, ...gaps].filter(Boolean).join(' · ');
       if (!prefix) message = message.charAt(0).toUpperCase() + message.slice(1);
     }
-    return { message, limited, pending, failed, unavailable: unavailable.length > 0 };
+    return { reports, message, limited, pending, failed, unavailable: unavailable.length > 0 };
   }
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm', -180, 50], ['snr_db', 'SNR', ' dB', -100, 150],
@@ -1303,6 +1303,15 @@
       .roster dt:has(+ dd #overview-wifi) .nav-icon { color: var(--wave); }
       .roster dt:has(+ dd #overview-ble) .nav-icon { color: var(--ble); }
       .roster dd { font-size: var(--note); margin: 2px 0 0; margin-inline-start: 29px; color: var(--muted); }
+      .roster .source-count {
+        display: flex; width: 100%; gap: 12px; justify-content: space-between;
+        color: var(--wave); background: transparent; padding: 5px 4px 5px 0; border: 0;
+        text-align: start; font-size: inherit; font-weight: 600;
+      }
+      .source-count::after {
+        content: ''; flex: none; width: .5rem; height: .5rem; margin-inline-end: 2px;
+        border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg);
+      }
       .next-step {
         margin-top: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
         gap: 12px 16px; align-items: center; padding-block: 12px;
@@ -2024,7 +2033,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: var(--body); font-weight: 600; }
       #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -2584,14 +2593,14 @@
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt id="overview-sensor-label"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt>
-                <dd><span id="overview-sensors" role="status" aria-labelledby="overview-sensor-label" aria-atomic="true"></span>
+                <dd><span id="overview-sensors" role="status" aria-labelledby="overview-sensor-label" aria-atomic="true"><button class="source-count" id="sensor-count-link" type="button" aria-controls="page-sources" hidden></button><span id="sensor-summary"></span></span>
                   <div id="sensor-limit" hidden></div>
                   <button type="button" id="sensor-gap-link" hidden>Check missing readings</button>
                   <a class="wifi-settings" id="sensor-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose sensors</a>
                   <a class="wifi-settings" id="sensor-disabled-link" href="/config/entities" hidden>Open Entities</a>
                 </dd>
               </div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi"><button class="source-count" id="wifi-count-link" type="button" aria-controls="page-sources" hidden></button><span id="wifi-summary">Waiting for an update</span></span>
                 <div id="overview-wifi-limit" hidden></div>
                 <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
                 <details id="wifi-counts" hidden>
@@ -2605,8 +2614,8 @@
                 <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true">Waiting for an update</span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span></span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
             </div>
             <div class="sheet">
@@ -5231,8 +5240,9 @@
   // Only offer a breakdown when the channels explain each source's total.
   // Never infer a missing adapter's count by subtracting other adapters.
   function wifiContributions(sources, adapters) {
-    if (adapters.length < 2) return [];
+    if (!sources.length) return [];
     const remaining = new Map(sources.map(node => [node.id, node.count]));
+    if (remaining.size !== sources.length || new Set(adapters.map(item => item.key)).size !== adapters.length) return [];
     const rows = [];
     for (const { key, sourceId, label, name, channels } of adapters) {
       if (!remaining.has(sourceId) || !channels.length) continue;
@@ -7305,6 +7315,7 @@
     #reviewRoster;
     #scannerPair;
     #previousPathFilter;
+    #temporaryPathGroup;
     #radioOrigin;
     #fmt = new PanelFormat();
     #data;
@@ -7476,7 +7487,12 @@
           if (!currentTarget.closest('[hidden]')) this.#inspectSource(target, currentTarget);
         });
       }
-      for (const id of ['wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-queue-link', 'wifi-stale-link']) {
+      for (const [id, group] of [['mesh-count-link', 'Mesh'], ['sensor-count-link', 'Sensors']]) {
+        this.$(id).addEventListener('click', ({ currentTarget }) => {
+          if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
+        });
+      }
+      for (const id of ['wifi-count-link', 'wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-queue-link', 'wifi-stale-link']) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
           const key = currentTarget.dataset.observer;
           if (key) this.#inspectWifi(key, currentTarget);
@@ -7850,6 +7866,7 @@
       this.#sourceNav.refresh(false);
       this.#showPathTips(false);
       this.#closeScannerReview();
+      if (this.#temporaryPathGroup) this.#applyPathFilter(this.#temporaryPathGroup);
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
       this.#clearSignalRow();
@@ -8595,6 +8612,16 @@
       note.hidden = !show;
     }
 
+    #sourceCount(kind, text, action, note = '') {
+      const link = this.$(kind + '-count-link');
+      if (!action && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
+      this.#text(link.id, action ? text : '');
+      const label = action ? text + '. ' + action : '';
+      if (link.getAttribute('aria-label') !== label) link.setAttribute('aria-label', label);
+      link.hidden = !action;
+      this.#text(kind + '-summary', action ? note : text);
+    }
+
     #wifiCounts(rows) {
       const details = this.$('wifi-counts');
       const list = this.$('wifi-count-rows');
@@ -8896,7 +8923,9 @@
         if (clipped > 0) target.scrollTop -= Math.ceil(clipped);
       }
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
-      if (id === 'ble-title' || id === 'wifi-hardware-title') target.scrollIntoView?.({ block: 'start' });
+      if (id === 'ble-title' || id === 'wifi-hardware-title' || origin?.id === 'wifi-count-link') {
+        target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      }
     }
 
     #appendMeshAction(parent, row) {
@@ -9084,8 +9113,12 @@
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
-      this.#text('overview-wifi', online ? wifiMessage : 'Unavailable');
       const omitted = online ? model.observers.omitted : 0;
+      // Only a fully reconciled count can take the reader to a particular interface.
+      const single = online && !omitted && wifi.length === 1 && model.contributions.length === 1;
+      const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : []);
+      this.#sourceCount('wifi', online ? wifiMessage : 'Unavailable',
+        channelSource && 'View channels for ' + channelSource.label);
       this.$('overview-wifi-limit').hidden = !omitted;
       this.#text('overview-wifi-limit', omitted ? this.#fmt.num(omitted) +
         (omitted === 1 ? ' interface not shown' : ' interfaces not shown') : '');
@@ -9121,9 +9154,7 @@
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
-      this.#text('ble-count-link', showCount ? bleMessage : '');
-      this.$('ble-count-link').setAttribute('aria-label', showCount ? bleMessage + '. View Bluetooth readings' : '');
-      this.#text('ble-summary', showCount ? '' : online ? bleMessage : 'Unavailable');
+      this.#sourceCount('ble', online ? bleMessage : 'Unavailable', showCount && 'View Bluetooth readings');
       this.#text('ble-selection', scanners.selection || '');
       this.#text('ble-stopped', scanners.stopped || '');
       const group = scanners.group;
@@ -9149,13 +9180,14 @@
         connections.append(element('dt', 'Connection support'), element('dd', scanners.connections.value));
         if (scanners.connections.note) connections.append(element('dd', scanners.connections.note));
       }
-      const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
+      const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
       const tracked = sensors.length + model.signalGaps;
       const selected = model.selectedGaps.length > 0 || sensors.some(selectedSensor);
       const disabled = online && !tracked && paths?.some(disabledSignal);
-      this.#text('overview-sensors', disabled ? 'Disabled sensor found' : selected || model.signalGaps
+      const sensorSummary = disabled ? 'Disabled sensor found' : selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
-        : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '');
+        : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '';
+      this.#sourceCount('sensor', sensorSummary, online && tracked && 'View all signal sensor reports');
       this.$('sensor-limit').hidden = !disabled && !selected && tracked !== MAX_SIGNAL_SENSORS;
       this.#text('sensor-limit', disabled ? 'Filter by Disabled in Entities.' : missingSelection ? 'Missing sensors keep their numbers.'
         : selected ? 'Numbers match your list in settings.' : tracked === MAX_SIGNAL_SENSORS
@@ -9167,7 +9199,6 @@
         ['sensor-settings', selected || tracked === MAX_SIGNAL_SENSORS],
         ['sensor-disabled-link', disabled],
         ['overview-wifi-settings', online && cache === 'disabled'],
-        ['ble-count-link', showCount],
         ['ble-activity-link', Boolean(scanners.stopped)],
         ['wifi-cache-link', missing.length > 0],
         ['wifi-stale-link', staleCount > 0],
@@ -9187,8 +9218,9 @@
         link.hidden = !visible;
       }
       this.$('overview-sensor-row').hidden = !tracked && !disabled;
-      this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
-        !online || !paths ? 'Unavailable' : status.message);
+      const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
+        : !online || !paths ? 'Unavailable' : status.message;
+      this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View all mesh reports', status.message);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = showGaps
@@ -11192,24 +11224,39 @@
       if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
     }
 
+    #pathFilter() {
+      return { group: this.$('path-groups').querySelector(':checked'), query: this.$('path-filter').value };
+    }
+
+    #applyPathFilter({ group, query, previous }, returnTo) {
+      group.checked = true;
+      this.$('path-filter').value = query;
+      this.#filterPaths(true, previous, returnTo);
+    }
+
+    #inspectPathGroup(name, origin) {
+      const group = [...this.$('path-groups').querySelectorAll('input')].find(input => input.value === name);
+      if (!group || group.disabled) return;
+      this.#inspectSource('coverage-title', origin);
+      const saved = this.#pathFilter();
+      if (saved.group !== group || saved.query) {
+        // A count opens the entire group. Leave the prior search intact until the reader edits.
+        const previous = this.$('path-clear').hidden ? this.#previousPathFilter : saved;
+        const original = { ...saved, previous: this.#previousPathFilter };
+        this.#applyPathFilter({ group, query: '', previous }, original);
+      }
+      this.$('coverage-title').scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
+
     #clearPathFilter(remember = false) {
-      const groups = this.$('path-groups');
-      const filter = this.$('path-filter');
-      const previous = remember && !this.$('path-clear').hidden
-        ? { group: groups.querySelector(':checked'), query: filter.value } : undefined;
-      groups.querySelector('input').checked = true;
-      filter.value = '';
-      this.#filterPaths(true, previous);
+      const previous = remember && !this.$('path-clear').hidden ? this.#pathFilter() : undefined;
+      this.#applyPathFilter({ group: this.$('path-groups').querySelector('input'), query: '', previous });
     }
 
     #restorePathFilter() {
       if (!this.#previousPathFilter) return;
-      const { group, query } = this.#previousPathFilter;
-      group.checked = true;
-      const filter = this.$('path-filter');
-      filter.value = query;
-      this.#filterPaths(true);
-      filter.focus();
+      this.#applyPathFilter(this.#previousPathFilter);
+      this.$('path-filter').focus();
     }
 
     #showPathTips(open) {
@@ -11219,7 +11266,7 @@
       this.$('path-tips-toggle').setAttribute('aria-expanded', String(open));
     }
 
-    #filterPaths(resetScroll = false, previous) {
+    #filterPaths(resetScroll = false, previous, returnTo) {
       if (resetScroll) this.#clearSignalRow();
       if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
       const table = this.$('paths-table');
@@ -11229,6 +11276,7 @@
       // Keep one displaced search only until the next edit or loss of reports.
       if (resetScroll || !rows.length) {
         this.#showPathTips(false);
+        this.#temporaryPathGroup = rows.length ? returnTo : undefined;
         this.#previousPathFilter = rows.length ? previous : undefined;
       }
       this.$('path-restore').hidden = !this.#previousPathFilter;
@@ -11295,7 +11343,9 @@
       if (query.level?.unit === 'dbm' && table.querySelector('[data-current-mesh]:not([hidden])')) {
         notes.push('A range matches if either end meets the limit.');
       }
-      if (this.#previousPathFilter) notes.push('Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
+      if (this.#previousPathFilter) notes.push(this.#temporaryPathGroup && !this.#temporaryPathGroup.previous
+        ? 'Back to Overview restores your filter.'
+        : 'Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
       const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
       if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
         notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');

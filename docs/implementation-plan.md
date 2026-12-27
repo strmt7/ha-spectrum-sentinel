@@ -1535,6 +1535,17 @@ its shortcut has focus, focus returns to the button. Tests cover a held
 link, access changes and keyboard navigation at 320 px with enlarged text.
 The shortcuts reuse the open page without a new Home Assistant request.
 
+**Opening counts from Overview.** Home Assistant's
+[integration rows](evidence/workspace-navigation/README.md#opening-a-count)
+link counts to the corresponding list. The [Sources shortcuts](receiver-paths.md#open-a-count-from-overview)
+keep the destination inside the panel. As with [Grafana data links](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/configure-data-links/),
+the source matters. Only a single matching interface with reconciled
+channel counts gets a direct Wi-Fi shortcut. Mesh and sensor counts
+open a temporary group, including any gaps. Following [Power BI's guidance on returning](https://learn.microsoft.com/en-us/power-bi/guidance/report-drillthrough),
+the heading offers a way back. The keyboard exercise checks focus,
+filter restoration and all three destinations at 320 and 1360 CSS pixels.
+In UX-1 ask someone to find a missing sensor and return to a Wi-Fi search.
+
 **Returning from a report.** [Report navigation](../DESIGN.md#report-navigation)
 restores focus to a section shortcut, the originating Overview control or
 the link to a related Bluetooth or Wi-Fi report. Moving within Radio
