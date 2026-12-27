@@ -1550,6 +1550,17 @@ and requires two extra pixels between it and the adjacent text. The
 stay full width when the labels wrap.
 In UX-1 ask someone to find a missing sensor and return to a Wi-Fi search.
 
+**Finding a missing mesh report.** [Z-Wave JS](https://www.home-assistant.io/integrations/zwave_js/)
+can use separate servers for multiple adapters. Each [mesh warning](mesh-diagnostics.md#find-the-report-behind-a-warning)
+names the affected integration or anonymous slot and opens the row with
+that symptom. The layout follows [Carbon's inline notification guidance](https://carbondesignsystem.com/components/notification/usage/).
+The [Core test](evidence/mesh-setup/README.md#when-a-cache-is-unavailable)
+combines setup, connection and cache problems with working Matter reports.
+Panel tests cover reordering, access changes, filters and recovery. The
+hosted keyboard check follows the middle of three warnings and returns to
+it on desktop and phone. In UX-1, ask which server lost its connection
+and whether this explains the other missing readings.
+
 **Returning from a report.** [Report navigation](../DESIGN.md#report-navigation)
 restores focus to a section shortcut, the originating Overview control or
 the link to a related Bluetooth or Wi-Fi report. Moving within Radio

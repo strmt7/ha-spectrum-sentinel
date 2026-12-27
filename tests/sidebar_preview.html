@@ -584,7 +584,7 @@
         source: report.id, at: report.measured_at, basis: 'sample', medium: report.medium,
       }));
     }
-    if (mode === 'mesh-limit' || mode === 'mesh-connection') {
+    if (['mesh-limit', 'mesh-connection', 'mesh-outages'].includes(mode)) {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };
       data.receiver_paths = { version: 1, rows: [
         { ...row, family: 'matter_wifi', state: 'reported', source: 'Matter server 1', rssi_dbm: [-62, -62] },
@@ -592,6 +592,10 @@
           ? { ...row, family: 'matter', state: 'partial', source: 'Matter server 2', cache_limit: 'endpoints' }
           : { ...row, family: 'matter', state: 'unavailable', source: 'Matter server 2', server_connected: false },
       ] };
+      if (mode === 'mesh-outages') {
+        data.receiver_paths.rows.unshift({ ...row, family: 'zwave', source: 'Controller 1', state: 'unavailable' });
+        data.receiver_paths.rows.push({ ...row, family: 'thread_router', state: 'unavailable' });
+      }
     }
     if (mode === 'thread-setup') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };

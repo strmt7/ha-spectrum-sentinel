@@ -435,6 +435,81 @@ def check_models(hass, entries, module):
     )
 
 
+async def check_mixed_matter(hass, session, admin, ids, runtime, module):
+    """Keep simultaneous faults separate from working transports in a Core snapshot."""
+    cache = seed_matter(hass, session)
+    closed = seed_matter(hass, session)
+    failed = seeded_entry(
+        hass, "matter", None, state=config_entries.ConfigEntryState.SETUP_ERROR
+    )
+    client = cache.runtime_data.adapter.matter_client
+    nodes = client._nodes
+    socket = closed.runtime_data.adapter.matter_client.connection._ws_client
+
+    async def read():
+        runtime.mesh = module.MeshCache(hass)
+        runtime.mesh.refresh(at=1800000002, steady=time.monotonic())
+        data = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot", view="summary")
+        assert data["alarm"] is None
+        rows = [
+            row
+            for row in data["receiver_paths"]["rows"]
+            if row.get("family", "").startswith("matter")
+        ]
+        return rows, data["mesh_history"]["matter"]
+
+    try:
+        # One native client stays connected with an unreadable model. Only
+        # the other reports a closed socket. Neither can supply signal data.
+        client._nodes = None
+        socket.closed = True
+        assert client.connection.connected is True
+        rows, history = await read()
+        assert history == [[0, "partial"]]
+        assert len(rows) == 5
+        assert all(
+            (row["loaded"], row["eligible"]) == (3, 4)
+            and row["entry_states"] == [["setup_error", 1]]
+            for row in rows
+        )
+        good = [row for row in rows if row["source"] == "Matter server 1"]
+        transports = {"matter_wifi", "matter_thread", "matter_ethernet"}
+        assert {row["family"] for row in good} == transports
+        assert all(row["state"] == "reported" for row in good)
+        missing = {row["source"]: row for row in rows if row["state"] == "unavailable"}
+        assert set(missing) == {"Matter server 2", "Matter server 3"}
+        assert "server_connected" not in missing["Matter server 2"]
+        assert missing["Matter server 3"]["server_connected"] is False
+        assert all(
+            row["family"] == "matter" and not {"channels", "rssi_dbm"} & row.keys()
+            for row in missing.values()
+        )
+        client._nodes = nodes
+        socket.closed = False
+        del hass.config_entries._entries[failed.entry_id]
+        restored, history = await read()
+        assert history == [[0, "reported"]]
+        assert len(restored) == 9
+        assert {(r["source"], r["family"]) for r in restored} == {
+            (f"Matter server {slot}", family)
+            for slot in (1, 2, 3)
+            for family in transports
+        }
+        assert all(
+            r["state"] == "reported"
+            and not {"entry_states", "coverage", "server_connected"} & r.keys()
+            for r in restored
+        )
+        print("PASS: concurrent Matter cache, connection and setup faults and recovery")
+    finally:
+        client._nodes = nodes
+        socket.closed = False
+        for extra in (cache, closed, failed):
+            if extra.entry_id in hass.config_entries._entries:
+                del hass.config_entries._entries[extra.entry_id]
+        runtime.mesh = module.MeshCache(hass)
+
+
 async def exercise(hass):
     for package, expected in (
         ("zha", "2.5.2"),
@@ -678,6 +753,7 @@ async def exercise(hass):
                 print(
                     "PASS: mixed companion coverage and recovery preserved loaded caches"
                 )
+                await check_mixed_matter(hass, client, admin, ids, runtime, module)
                 matter_client = fixture_entries[2].runtime_data.adapter.matter_client
                 zwave_client = fixture_entries[1].runtime_data.client
                 sockets = (matter_client.connection._ws_client, zwave_client._client)

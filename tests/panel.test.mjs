@@ -12920,12 +12920,13 @@ test('closed server links stay visible alongside usable Matter reports and clear
   const {root, setViewer} = mount(t, () => ({...empty, receiver_paths:paths}));
   await tick();
   const get = id => root.getElementById(id);
-  assert.match(get('overview-mesh').textContent, /2 diagnostic reports.*Partial coverage.*no server connection/);
+  assert.match(get('overview-mesh').textContent, /2 diagnostic reports.*Partial coverage.*Matter server 2.*No server connection/);
   assert.match(get('mesh-preview').textContent, /-66/);
-  const link = get('mesh-unavailable-link');
+  const outages = get('mesh-outages');
+  const link = outages.firstElementChild;
   assert.equal(link.hidden, false);
   link.click();
-  const target = root.querySelector('[data-mesh-unavailable]');
+  const target = root.querySelector('[data-mesh-outage][aria-current]');
   assert.equal(root.activeElement.id, 'paths-table');
   assert.match(target.textContent, /Matter server 2.*No server connection/);
   get('tab-overview').click();
@@ -12934,22 +12935,108 @@ test('closed server links stay visible alongside usable Matter reports and clear
   assert.match(get('setup-preview').textContent, /Controller 1.*No server connection/);
   assert.doesNotMatch(get('overview-mesh').textContent, /Partial coverage|No readings/);
   await change(base, {...base, family:'zigbee', source:null});
-  assert.equal(get('overview-mesh').textContent, 'No server connection · cache unavailable');
+  assert.deepEqual([...outages.children].map(button => button.getAttribute('aria-label')), [
+    'Matter server 2. No server connection. View report', 'ZHA. Cache unavailable. View report',
+  ]);
+  assert.ok(!link.isConnected);
   for (const server_connected of [undefined, 0, true, 'false']) {
     await change({...base, server_connected});
-    assert.match(get('overview-mesh').textContent, /cache unavailable/i);
+    assert.equal(outages.childElementCount, 1);
+    assert.equal(outages.firstElementChild.getAttribute('aria-label'), 'Matter server 2. Cache unavailable. View report');
     assert.doesNotMatch(get('coverage-rows').textContent, /no server connection/i);
   }
-  link.focus();
+  outages.firstElementChild.focus();
   await change(wifi, thread, {...base,state:'stale'});
   assert.equal(root.activeElement.id, 'go-sources');
-  assert.equal(link.hidden, true);
+  assert.equal(outages.childElementCount, 0);
   assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
   await change(base);
+  assert.equal(outages.childElementCount, 1);
   setViewer({id:'limited',is_admin:false});
   await tick();
-  assert.equal(link.hidden, true);
+  assert.equal(outages.childElementCount, 0);
   assert.doesNotMatch(get('setup-preview').textContent, /no server connection/i);
+});
+
+test('mesh outage shortcuts follow the selected symptom and server through filters and refreshes', async t => {
+  const timers = controlTimers(t);
+  const base = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable' };
+  const cache = { ...base, source: 'Matter server 1' };
+  const closed = { ...base, source: 'Matter server 2', server_connected: false };
+  const controller = { ...closed, family: 'zwave', source: 'Controller 3' };
+  let paths = pathView(cache, closed, controller);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const choices = get('mesh-outages');
+  const [unreadable, disconnected, zwave] = choices.children;
+  const table = get('paths-table'), field = get('path-filter'), back = get('coverage-title').nextElementSibling;
+  const selected = () => table.querySelector('[data-mesh-outage][aria-current]');
+  const search = text => {
+    field.value = text;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  search('Cache unavailable');
+  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  get('tab-overview').click();
+  disconnected.querySelector('small').click();
+  assert.equal(root.activeElement, table);
+  assert.equal(field.value, '');
+  assert.equal(selected(), get('coverage-rows').children[1]);
+  assert.match(selected().textContent, /Matter server 2.*No server connection/);
+  assert.equal(requests.length, 1);
+  paths = pathView(closed, controller, cache);
+  await timers.advance(1);
+  assert.equal(selected(), get('coverage-rows').firstElementChild);
+  assert.equal(choices.firstElementChild, disconnected);
+  get('path-restore').click();
+  assert.equal(field.value, 'Cache unavailable');
+  assert.equal(selected(), null);
+  back.click();
+  assert.equal(root.activeElement, disconnected);
+  paths = pathView(controller, cache, closed);
+  await timers.advance(1);
+  assert.equal(root.activeElement, disconnected);
+  unreadable.click();
+  assert.equal(field.value, 'Cache unavailable');
+  assert.equal(selected().cells[2].textContent, 'Cache unavailable');
+  assert.equal(selected().querySelector('.mesh-action'), null);
+  back.click();
+  assert.equal(root.activeElement, unreadable);
+  zwave.click();
+  assert.match(selected().textContent, /Controller 3.*No server connection/);
+  assert.equal(selected().querySelector('.mesh-action').textContent, 'View Z-Wave JS');
+  paths = pathView({ ...controller, server_connected: true }, cache, closed);
+  await timers.advance(1);
+  assert.ok(!zwave.isConnected);
+  assert.equal(selected(), null);
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(requests.length, 4);
+});
+
+test('mesh outage labels accept only known anonymous slots, with one setup error per integration', async t => {
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable', server_connected: false };
+  const error = { ...row, state: 'reported', coverage: 'partial', eligible: 2, loaded: 1, entry_states: [['setup_error', 1]] };
+  const paths = pathView(
+    { ...row, source: 'private-server' }, { ...row, family: 'zwave', source: 'Controller 5' },
+    { ...row, family: 'thread_router', source: 'Matter server 2' },
+    { ...row, family: 'zigbee', state: 'stale' }, { ...row, scope: 'relay' },
+    { ...error, family: 'matter_thread', channels: [18] },
+    { ...error, family: 'matter_wifi', rssi_dbm: [-81, -63] },
+    { ...error, family: 'zigbee', eligible: 3, entry_states: [['setup_error', 2]], rssi_dbm: [-67, -60] },
+  );
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const status = root.getElementById('overview-mesh');
+  assert.equal(root.getElementById('mesh-summary').textContent,
+    'Partial coverage. Matter setup failed for 1 entry. ZHA setup failed for 2 entries.');
+  assert.deepEqual([...status.querySelectorAll('#mesh-outages button')].map(button => button.getAttribute('aria-label')), [
+    'Matter. Cache unavailable. View report', 'Z-Wave JS. Cache unavailable. View report',
+    'OpenThread Border Router. Cache unavailable. View report',
+  ]);
+  assert.doesNotMatch(status.innerHTML, /private-server|Controller 5|Matter server 2|No server connection/);
+  assert.doesNotMatch(root.getElementById('coverage-rows').textContent, /private-server|Controller 5|Matter server 2|No server connection/);
 });
 
 test('mesh limits retain other reports and link to the affected server until recovery', async t => {

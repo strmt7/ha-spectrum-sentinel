@@ -476,9 +476,15 @@
   ]);
   const meshEntryGap = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
     (row.state === 'not_loaded' || partialMesh(row));
+  // Setup belongs to the integration. Matter can repeat it on several transports.
+  const meshIntegration = new Map([
+    ['zigbee', 'ZHA'], ['zwave', 'Z-Wave JS'], ['thread_router', 'OpenThread Border Router'],
+    ['matter', 'Matter'], ['matter_wifi', 'Matter'], ['matter_thread', 'Matter'], ['matter_ethernet', 'Matter'],
+  ]);
   const entryErrors = new Map([
-    ['setup_error', 'setup failed'], ['migration_error', 'migration failed'],
-    ['failed_unload', 'Home Assistant couldn’t unload an entry'],
+    ['setup_error', (name, entries) => name + ' setup failed for ' + entries + '.'],
+    ['migration_error', (name, entries) => name + ' migration failed for ' + entries + '.'],
+    ['failed_unload', (name, entries) => 'Home Assistant couldn’t unload ' + entries + ' for ' + name + '.'],
   ]);
   function entryStates(row) {
     const pairs = row.entry_states;
@@ -518,13 +524,24 @@
   }
   const entryLabel = (fmt, [key, count]) => entryLabels.get(key) + ' (' + fmt.num(count) + ')';
   const entrySummary = (fmt, row) => entryStates(row).map(entry => entryLabel(fmt, entry)).join(' · ');
-  const entryFailures = row => entryStates(row).map(([name]) => entryErrors.get(name)).filter(Boolean);
   const meshUnavailable = row => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'unavailable' && ['matter', 'zwave', 'zigbee', 'thread_router'].includes(row.family);
-  function serverClosed(row) {
-    if (!meshUnavailable(row) || row.server_connected !== false || typeof row.source !== 'string') return false;
+  function meshServerAlias(row) {
+    if (typeof row.source !== 'string') return '';
     return (row.family === 'matter' && /^Matter server [1-4]$/.test(row.source)) ||
-      (row.family === 'zwave' && /^Controller [1-4]$/.test(row.source));
+      (row.family === 'zwave' && /^Controller [1-4]$/.test(row.source)) ? row.source : '';
+  }
+  function serverClosed(row) {
+    return meshUnavailable(row) && row.server_connected === false && Boolean(meshServerAlias(row));
+  }
+  function meshOutage(row) {
+    if (!meshUnavailable(row)) return null;
+    const alias = meshServerAlias(row);
+    const closed = serverClosed(row);
+    const name = alias && row.family === 'zwave' ? 'Z-Wave JS · ' + alias : alias || meshIntegration.get(row.family);
+    // Both the source and the symptom must still match after the next refresh.
+    const key = row.family + ':' + alias + (closed ? ':connection' : ':cache');
+    return { key, name, alias, reason: closed ? 'No server connection' : 'Cache unavailable' };
   }
   function meshLimit(row) {
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
@@ -825,26 +842,31 @@
     entrySummary(fmt, row),
   ].filter(Boolean).join(' · ');
   function meshStatus(fmt, paths, count) {
-    const limited = paths.some(meshLimit);
-    const unavailable = paths.filter(meshUnavailable);
-    const closed = unavailable.filter(serverClosed).length;
+    const outages = new Map();
+    const failures = new Set();
+    let limited = false, pending = false, partial = false;
+    for (const row of paths) {
+      if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh') continue;
+      const outage = meshOutage(row);
+      if (outage) outages.set(outage.key, outage);
+      if (meshLimit(row)) limited = true;
+      if (!meshEntryGap(row)) continue;
+      pending = true;
+      if (partialMesh(row)) partial = true;
+      for (const [key, n] of entryStates(row)) {
+        const describe = entryErrors.get(key);
+        if (describe) failures.add(describe(meshIntegration.get(row.family), fmt.num(n) + (n === 1 ? ' entry' : ' entries')));
+      }
+    }
     const gaps = [];
-    if (closed) gaps.push('no server connection');
-    if (closed < unavailable.length) gaps.push('cache unavailable');
-    if (limited) gaps.push('cache limit exceeded');
-    const pending = paths.some(meshEntryGap);
-    const failures = new Set(paths.flatMap(entryFailures));
+    if (limited) gaps.push('Mesh cache limit exceeded.');
     const failed = failures.size > 0;
     if (failed) gaps.push(...failures);
-    else if (pending) gaps.push('some entries have not loaded');
+    else if (pending) gaps.push('Some entries have not loaded.');
     const reports = count ? fmt.num(count) + (count === 1 ? ' diagnostic report' : ' diagnostic reports') : '';
-    let message = reports ? '' : 'No readings reported';
-    if (gaps.length) {
-      const prefix = reports || limited || paths.some(partialMesh) ? 'Partial coverage' : '';
-      message = [prefix, ...gaps].filter(Boolean).join(' · ');
-      if (!prefix) message = message.charAt(0).toUpperCase() + message.slice(1);
-    }
-    return { reports, message, limited, pending, failed, unavailable: unavailable.length > 0 };
+    if ((gaps.length || outages.size) && (reports || limited || partial)) gaps.unshift('Partial coverage.');
+    const message = gaps.join(' ') || (reports || outages.size ? '' : 'No readings reported');
+    return { reports, message, limited, pending, failed, outages };
   }
   const radioMetrics = [
     ['rssi_dbm', 'RSSI', ' dBm', -180, 50], ['snr_db', 'SNR', ' dB', -100, 150],
@@ -1320,6 +1342,11 @@
         content: ''; flex: none; width: .5rem; height: .5rem; margin-inline-end: 2px;
         border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg);
       }
+      #mesh-outages:not(:empty) { display: grid; gap: 8px; margin-block-start: 8px; }
+      #mesh-outages button { padding: 8px 10px; background: var(--neutral-wash); border: 1px solid var(--line); }
+      #mesh-outages button:hover { background: var(--wash); }
+      #mesh-outages button span { display: grid; min-width: 0; gap: 2px; }
+      #mesh-outages small { font-size: inherit; color: var(--alert); font-weight: 500; }
       .next-step {
         margin-top: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
         gap: 12px 16px; align-items: center; padding-block: 12px;
@@ -2041,7 +2068,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: var(--body); font-weight: 600; }
       #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -2623,7 +2650,10 @@
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span></span><button id="mesh-limit-link" type="button" hidden>See what was skipped</button><button id="mesh-unavailable-link" type="button" hidden>Check missing data</button><button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button><button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span><span id="mesh-outages"></span></span>
+                <button id="mesh-limit-link" type="button" hidden>See what was skipped</button>
+                <button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button>
+                <button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
             </div>
             <div class="sheet">
@@ -3208,6 +3238,34 @@
   const pathSearchText = text => text.toLowerCase().replace(/wi[-‑ ]fi/g, 'wifi').replace(/−/g, '-');
   function preferredReport(table, selector) {
     return table.querySelector(selector + ':not([hidden])') ?? table.querySelector(selector);
+  }
+  function outageReport(table, key) {
+    return [...table.querySelectorAll('[data-mesh-outage]')].find(row => row.dataset.meshOutage === key);
+  }
+
+  // Updates can reorder the list. Keep the actual button and keyboard focus with its source.
+  function sourceButtons(list, items, fallback, render) {
+    const root = list.getRootNode();
+    const focused = root.activeElement;
+    const hadFocus = list.contains(focused);
+    const existing = new Map(Array.from(list.children, button => [button.value, button]));
+    let index = 0;
+    for (const item of items) {
+      let button = existing.get(item.key);
+      if (!button) {
+        button = element('button', '');
+        button.type = 'button';
+        button.value = item.key;
+      }
+      existing.delete(item.key);
+      render(button, item);
+      if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
+      index++;
+    }
+    for (const button of existing.values()) button.remove();
+    if (hadFocus && root.activeElement !== focused) {
+      (list.contains(focused) ? focused : fallback).focus({ preventScroll: true });
+    }
   }
 
   // Keep only measurements already validated for this rendered report.
@@ -7400,7 +7458,7 @@
       }
       this.#sourceNav = new SourceNavigation(this.shadowRoot, () => this.#showPage('overview'), id => {
         if (id === 'radio-title') this.#clearRadioOrigin();
-        if (id === 'coverage-title') this.#clearSignalRow();
+        if (id === 'coverage-title') this.#clearReportSelection();
       });
       this.#views = new WorkspaceNavigation(this.shadowRoot, (page, focus) => this.#showPage(page, focus));
       this.$('radio-toggle').addEventListener('click', ({ currentTarget }) => {
@@ -7487,7 +7545,7 @@
         ['ble-reported-link', 'scanner-activity'], ['ble-slots-link', 'scanner-slots'],
         ['ble-active', 'scanner-active'], ['ble-passive', 'scanner-passive'], ['ble-activity-link', 'scanner-stopped'],
         ['mesh-history-link', 'mesh-cursor'], ['mesh-entry-link', 'mesh-entry'],
-        ['mesh-unavailable-link', 'mesh-unavailable'], ['mesh-limit-link', 'mesh-limit'],
+        ['mesh-limit-link', 'mesh-limit'],
         ['sensor-gap-link', 'sensor-gap'],
         ['wifi-detail-link', 'wifi-link-detail'],
       ]) {
@@ -7495,6 +7553,10 @@
           if (!currentTarget.closest('[hidden]')) this.#inspectSource(target, currentTarget);
         });
       }
+      this.$('mesh-outages').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button && !button.closest('[hidden]')) this.#inspectSource('mesh-outage', button);
+      });
       for (const [id, group] of [['mesh-count-link', 'Mesh'], ['sensor-count-link', 'Sensors']]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
           if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
@@ -7877,7 +7939,7 @@
       if (this.#temporaryPathGroup) this.#applyPathFilter(this.#temporaryPathGroup);
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
-      this.#clearSignalRow();
+      this.#clearReportSelection();
       this.#views.select(name, focus);
       this.#showStatus();
       if (name === 'sources' && this.$('wifi-tids').open) this.#showTraffic();
@@ -8648,26 +8710,14 @@
       }
       details.hidden = false;
       this.#text('wifi-count-title', 'Compare ' + this.#fmt.num(rows.length) + ' sources');
-      const hadFocus = list.contains(focused);
-      const existing = new Map(Array.from(list.children, button => [button.value, button]));
-      for (const [index, { key, label, name, count }] of rows.entries()) {
+      sourceButtons(list, rows, this.$('wifi-count-title'), (button, { label, name, count }) => {
         const heading = host ? name : label;
-        const button = existing.get(key) ?? element('button', '');
-        existing.delete(key);
-        button.type = 'button';
-        button.value = key;
         const value = this.#fmt.num(count);
         if (button.lastElementChild?.textContent !== value || button.firstElementChild?.textContent !== heading) {
           button.replaceChildren(element('span', heading), element('strong', value));
           button.setAttribute('aria-label', label + ', ' + wifiResultCount(this.#fmt, count) + '. View channels');
         }
-        if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
-      }
-      for (const button of existing.values()) button.remove();
-      if (hadFocus) {
-        const target = list.contains(focused) ? focused : this.$('wifi-count-title');
-        if (this.shadowRoot.activeElement !== target) target.focus({ preventScroll: true });
-      }
+      });
     }
 
     #wifiTarget(id, candidates) {
@@ -8832,6 +8882,11 @@
       toggle?.setAttribute('aria-describedby', stamp.id);
     }
 
+    #clearReportSelection() {
+      this.$('coverage-rows').querySelector('[data-mesh-outage][aria-current]')?.removeAttribute('aria-current');
+      this.#clearSignalRow();
+    }
+
     #clearSignalRow() {
       this.$('signal-change').hidden = true;
       this.#signalOrigin = undefined;
@@ -8888,12 +8943,12 @@
       }
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin.id);
-      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
+      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-outage', 'mesh-entry'].includes(id);
       const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
       const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner || id === 'sensor-gap' ? 'paths-table' : id);
       if (target.id === 'paths-table') {
         this.#closeScannerReview();
-        this.#clearSignalRow();
+        this.#clearReportSelection();
       }
       if (!signalRow && id !== 'radio-table') this.#sourceNav.remember(target, origin);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
@@ -8909,7 +8964,7 @@
         : id === 'wifi-link-detail' ? target.querySelector('[data-link-detail]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-entry]')
-        : id === 'mesh-unavailable' ? preferredReport(target, '[data-mesh-unavailable]')
+        : id === 'mesh-outage' ? outageReport(target, origin.value)
         : id === 'mesh-limit' ? preferredReport(target, '[data-mesh-limit]')
         : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-setup]')
         : mesh && !this.$('overview-mesh-pages').hidden
@@ -8917,6 +8972,7 @@
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && preferredReport(target, '[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
+      if (id === 'mesh-outage' && row) row.setAttribute('aria-current', 'true');
       if (signalRow) {
         if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
         this.#markSignalRow(signalRow);
@@ -8936,8 +8992,22 @@
       }
     }
 
+    #meshOutages(outages) {
+      const list = this.$('mesh-outages');
+      if (!list.childElementCount && !outages.size) return;
+      sourceButtons(list, outages.values(), this.$('go-sources'), (button, { name, reason }) => {
+        if (button.firstChild) return;
+        button.className = 'source-count';
+        button.setAttribute('aria-controls', 'paths-table');
+        button.setAttribute('aria-label', name + '. ' + reason + '. View report');
+        const label = element('span', name);
+        label.append(element('small', reason));
+        button.append(label);
+      });
+    }
+
     #appendMeshAction(parent, row) {
-      if (!entryFailures(row).length && !serverClosed(row)) return;
+      if (!serverClosed(row) && !entryStates(row).some(([key]) => entryErrors.has(key))) return;
       const link = Array.from(this.$('mesh-destinations').children)
         .find(item => item.dataset.families.split(' ').includes(row.family));
       if (link) parent.append(link.cloneNode(true));
@@ -9219,7 +9289,6 @@
         ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
-        ['mesh-unavailable-link', status.unavailable],
       ]) {
         const link = this.$(id);
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
@@ -9229,6 +9298,7 @@
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : status.message;
       this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View all mesh reports', status.message);
+      this.#meshOutages(status.outages);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = showGaps
@@ -11275,7 +11345,7 @@
     }
 
     #filterPaths(resetScroll = false, previous, returnTo) {
-      if (resetScroll) this.#clearSignalRow();
+      if (resetScroll) this.#clearReportSelection();
       if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
       const table = this.$('paths-table');
       const filter = this.$('path-filter');
@@ -11408,6 +11478,7 @@
       const sensorAction = table.contains(active) && active.classList.contains('sensor-action');
       const actionSource = sensorAction && active.closest('tr').dataset.signalAlias;
       const selected = table.querySelector('[data-signal-alias][aria-current]');
+      const selectedOutage = table.querySelector('[data-mesh-outage][aria-current]')?.dataset.meshOutage;
       const restoreSignal = !sensorAction && selected?.contains(active);
       const timeFocus = table.contains(active) && active.classList.contains('signal-time-toggle')
         ? active.closest('tr').dataset.currentSignal : null;
@@ -11426,6 +11497,7 @@
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         tr.dataset.pathKind = row.kind;
+        const outage = meshOutage(row);
         const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
         const validSignal = currentSignal(row);
         const gap = sensorGapDetail(row);
@@ -11434,7 +11506,7 @@
         if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
         if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
         if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
-        const label = sensorKind(row) && !signalAlias(row.source) ? null : row.source;
+        const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
         if (sensorKind(row) && label) tr.dataset.signalAlias = label;
         const source = element('td', label ?? pathScope.get(row.scope));
         // A shared alias alone cannot identify a radio sample in this snapshot.
@@ -11510,7 +11582,7 @@
           if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
           if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
           if (meshLimit(row)) tr.dataset.meshLimit = '';
-          if (meshUnavailable(row)) tr.dataset.meshUnavailable = '';
+          if (outage) tr.dataset.meshOutage = outage.key;
           if (meshEntryGap(row)) tr.dataset.meshEntry = '';
           if (row.family === 'zwave') {
             evidence.classList.add('controller-report', 'mesh-evidence');
@@ -11576,7 +11648,7 @@
         }
         if (row.kind === 'mesh_cache') {
           if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
-          if (serverClosed(row)) status.append(element('div', 'No server connection'));
+          if (outage) status.textContent = outage.reason;
           if (meshLimit(row)) status.append(element('div', meshLimit(row)));
           if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
           for (const pair of entryStates(row)) {
@@ -11614,6 +11686,10 @@
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
       const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
+      if (selectedOutage) {
+        const same = outageReport(table, selectedOutage);
+        if (same && !same.hidden) same.setAttribute('aria-current', 'true');
+      }
       // Rebuild open details only from the latest visible reports. Aliases never supply readings.
       for (const previous of expanded) {
         const row = this.#signalRow(previous.dataset.currentSignal);

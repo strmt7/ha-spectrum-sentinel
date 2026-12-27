@@ -1700,6 +1700,86 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
+def check_mesh_outages(post, width, capture=None):
+    """Choose one of three missing sources and follow its own report."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = loadFixture('mesh-outages', true).shadowRoot;
+requestAnimationFrame(() => {
+  const links = [...root.querySelectorAll('#mesh-outages button')];
+  if (links.length !== 3) return done(false);
+  links[1].focus();
+  root.getElementById('overview-mesh').closest('dd').previousElementSibling
+    .scrollIntoView({block:'start', behavior:'instant'});
+  window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+  done(links.every((link, index) => {
+    const box = link.getBoundingClientRect();
+    const reason = index === 1 ? 'No server connection' : 'Cache unavailable';
+    const label = ['Controller 1', 'Matter server 2', 'OpenThread Border Router'][index];
+    return link.innerText.includes(label) && link.querySelector('small').innerText === reason &&
+      box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth &&
+      link.scrollWidth <= link.clientWidth + 1 &&
+      (!index || box.top >= links[index - 1].getBoundingClientRect().bottom + 6);
+  }));
+});
+""",
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing, clipped or ambiguous mesh shortcuts at {width}")
+    if capture:
+        capture("mesh-outages")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const selected = root.querySelectorAll('#coverage-rows [aria-current]');
+const table = root.getElementById('paths-table');
+if (selected.length !== 1 || root.activeElement !== table || selected[0].hidden) return false;
+const tr = selected[0], rect = tr.cells[0].getBoundingClientRect();
+return tr.cells[0].innerText.includes('Matter server 2') &&
+  tr.cells[2].innerText.includes('No server connection') &&
+  tr.querySelector('.mesh-action')?.innerText === 'View Matter' &&
+  rect.top >= Math.max(document.querySelector('.fixture').offsetHeight,
+    table.getBoundingClientRect().top + table.querySelector('thead').offsetHeight) - 1 &&
+  rect.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Wrong or obscured mesh report at {width}")
+    if capture:
+        capture("mesh-outage-report")
+    post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('coverage-title').nextElementSibling.focus();
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.querySelectorAll('#mesh-outages button')[1] &&
+  !root.querySelector('#coverage-rows [aria-current]');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Return lost the original mesh shortcut at {width}")
+
+
 def check_source_counts(post, width, capture=None):
     """Open the source behind a count and return to it with a search intact."""
     for mode, source, heading, group, expected in (
@@ -3689,7 +3769,7 @@ MESH_GAP = """
 const [mode, shortcut, expectedStatus, expectedDetail, next] = arguments;
 const root = loadFixture(mode, false).shadowRoot;
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  const link = root.querySelector('#mesh-' + shortcut + '-link');
+  const link = root.querySelector(shortcut === 'outage' ? '#mesh-outages button' : '#mesh-' + shortcut + '-link');
   const status = root.querySelector('#overview-mesh');
   if (link.hidden || !status.textContent.includes('1 diagnostic report') ||
       !status.textContent.includes(expectedStatus) ||
@@ -5467,6 +5547,7 @@ def exercise(root, session, output):
             check_sensor_times(post, width)
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
+            check_mesh_outages(post, width)
             check_source_counts(post, width)
             check_signal_filter(post, width)
             check_sensor_reload(post, width)
@@ -7290,6 +7371,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "sensor-setup-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_mesh_outages(
+        post,
+        320,
+        lambda name: save_capture(
+            output / f"{name}-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_source_counts(
@@ -9643,8 +9731,8 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         ("mesh-limit", "limit", "cache limit exceeded", "4,096 endpoints"),
         (
             "mesh-connection",
-            "unavailable",
-            "no server connection",
+            "outage",
+            "No server connection",
             "No server connection",
         ),
     ):

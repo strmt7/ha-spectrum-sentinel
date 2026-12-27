@@ -1,6 +1,6 @@
 # Companion integration status
 
-**Check setup** leads to the first relevant Receiver paths entry when
+**Check setup** leads to the first relevant Receiver reports entry when
 no Wi-Fi, Bluetooth, signal sensor or mesh report takes priority. The
 overview can show up to four integration status rows when there is no
 activity chart, sensor preview or mesh reading. The separate diagnostics
@@ -33,13 +33,32 @@ and [unload transitions](https://contributors.home-assistant.io/blog/2025/02/19/
 Where failure and retry coexist, guidance prioritizes the failed entry.
 The counts describe the last check. They are not a live countdown.
 
+The [Core 2026.12.3 enum](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/config_entries.py#L156-L170)
+defines eight states. In the [verified source archive](../device-compatibility/signal-units.md#reproduce-the-source-review),
+1,576 files match `homeassistant/components/<domain>/__init__.py`. A
+case-sensitive literal search in those files found `ConfigEntryNotReady`
+in 439 files and `ConfigEntryError` in 213. These searches include imports
+and miss logic in other modules. Use the actual entry state to distinguish
+a scheduled retry from a failure. The [Core exercise](../../../tests/mesh_ha_smoke.py)
+checks all eight states on a synthetic OpenThread Border Router entry.
+
 ## When a cache is unavailable
 
-**Inspect unavailable cache** opens the first affected row in Receiver
-paths. A working server can still contribute several diagnostic reports.
+Each [warning](../../mesh-diagnostics.md#find-the-report-behind-a-warning)
+opens the row for that source and symptom. A working server can still
+contribute several diagnostic reports.
 If a second server has no connection, Overview shows partial coverage
 alongside those reports. If a reader skips an oversized cache as well,
 the separate limit shortcut remains available.
+
+The [isolated Core exercise](../../../tests/mesh_ha_smoke.py) uses three
+loaded Matter entries and a fourth that failed setup. One supplies three
+transports, one has an unreadable cache and one has a closed connection.
+The admin snapshot must keep all five rows distinct. The single setup
+error applies to the integration and is repeated on each row. After the
+two clients recover and the failed entry is removed, all nine transport
+reports must be current, with no residual errors. This tests the client
+models and Home Assistant projection without opening a device connection.
 
 - **No server connection** means the Home Assistant client reported no
   open WebSocket at the last cache check. Review the integration in
@@ -84,7 +103,7 @@ attribution below applies.
 
 ## When a cache check is skipped
 
-Choose **Inspect mesh limit** under **Mesh networks** to jump to the first
+Choose **See what was skipped** under **Mesh networks** to jump to the first
 affected row in Receiver paths. Other rows can still report diagnostics.
 A limit describes what Observatory can read in one check. It says nothing
 about whether a device is online. You can continue to use the companion

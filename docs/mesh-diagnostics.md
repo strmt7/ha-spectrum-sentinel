@@ -92,7 +92,23 @@ setup, migration or unload problem over a scheduled retry.
 **Evidence** shows the readings that are still available. **State** tells
 you how many entries loaded and what happened to the rest. Home Assistant
 handles a scheduled retry automatically. An unload failure means the
-integration may still be running.
+integration may still be running. When several Matter reports describe
+the same setup failure, Overview shows the affected entry count once.
+
+### Find the report behind a warning
+
+In **Overview → Sources → Mesh networks**, select the source with the
+warning. For example, **Matter server 2** might show **No server
+connection** while **Z-Wave JS · Controller 1** shows **Cache unavailable**.
+The first means Home Assistant reported a closed connection. The second
+means Spectrum Observatory couldn’t read the saved diagnostics. Neither
+warning tells you whether a physical device has stopped working.
+
+The panel highlights the matching row in **Receiver reports**. If your
+search hid it, **Restore previous filter** brings your search back.
+Select **← Overview** to return to the same warning. If it has cleared,
+focus returns to the main Overview shortcut. Numbers refer to the current
+list of loaded entries and can change after a reload.
 
 If setup fails or the server disconnects, select **View ZHA**, **View
 Z-Wave JS**, **View Matter**, or **View OpenThread Border Router** next
