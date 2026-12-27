@@ -773,6 +773,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             sample,
             {"at": fresh["ble"]["measured_at"]},
         ]
+        assert fresh["trends"][-1]["ble"] == fresh["trends"][-1]["ble_signals"] == 1
         assert fresh["alarm"] is None and origin not in json.dumps(fresh)
         assert hass.states.get(sensor).state == "1"
         measured = fresh["ble"]["measured_at"]
@@ -899,6 +900,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             missing_signal["ble"]["count"] == 1 and hass.states.get(sensor).state == "1"
         )
         assert missing_signal["ble"]["signal_count"] == 0
+        assert missing_signal["trends"][-1]["ble_signals"] == 0
         assert missing_signal["ble"]["median_dbm"] is None
         assert missing_signal["ble"]["strongest_dbm"] is None
         assert set(missing_signal["ble_signal_history"][-1]) == {"at"}
@@ -940,6 +942,20 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         assert hass.states.get(sensor).state == "1"
         assert unmeasured["ble"]["count"] == 1
         assert unmeasured["ble"]["signal_count"] == 0
+        for view in (None, "summary", "power", "survey"):
+            current = (
+                unmeasured
+                if view is None
+                else await ws_call(admin, next(ids), DOMAIN + "/snapshot", view=view)
+            )
+            point = current["trends"][-1]
+            assert point["ble"] == 1 and point["ble_signals"] == 0
+            assert set(point) <= {"at", "wifi", "wifi_changed", "ble", "ble_signals"}
+            assert origin not in json.dumps(current["trends"])
+        assert cache_reads == ["discovery", "count"] * 7
+        print(
+            "PASS: Bluetooth window counts across all views without another discovery read"
+        )
         assert set(unmeasured["ble_signal_history"][-1]) == {"at"}
         [scanner] = [
             row
@@ -980,6 +996,8 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
                 assert status["state"] == "unavailable"
             else:
                 assert failed["ble"]["state"] == "unavailable"
+                assert failed["trends"][-1]["ble"] is None
+                assert "ble_signals" not in failed["trends"][-1]
                 assert (
                     failed["ble"]["count"] is None and not failed["ble_signal_history"]
                 )
@@ -1420,6 +1438,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert (
                     len(waiting["trends"]) == 1 and waiting["trends"][0]["ble"] is None
                 )
+                assert waiting["trends"][0]["ble_reset"] is True
+                assert "ble_signals" not in waiting["trends"][0]
                 assert hass.states.get(sensor).state == "unavailable"
                 other._async_on_advertisement(
                     address,
@@ -1433,9 +1453,14 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     time.monotonic(),
                 )
                 runtime._read_bluetooth_cache()
+                runtime._record_trend()
                 runtime.async_publish()
                 awake = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
                 assert awake["ble"]["count"] == 1 and awake["ble"]["window_reset"]
+                restored = awake["trends"][-1]
+                assert restored["ble"] == restored["ble_signals"] == 1
+                assert restored["ble_reset"] is True
+                print("PASS: Bluetooth activity kept the shorter window after resume")
                 assert scanner_rows(awake)[0]["state"] == "reported"
                 assert hass.states.get(sensor).state == "1"
                 [point] = awake["ble_signal_history"]

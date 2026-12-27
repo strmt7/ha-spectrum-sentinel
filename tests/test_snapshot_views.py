@@ -71,6 +71,18 @@ class SnapshotTests(unittest.TestCase):
                             self.assertLessEqual(cost[0] * 5, baseline[0])
                 self.assertEqual(measure(runtime), (full, baseline))
 
+    def test_activity_counts_stay_paired_in_all_views(self):
+        runtime = fixture("passive")
+        for view in (None, "summary", "power", "survey"):
+            with self.subTest(view=view):
+                rows = measure(runtime, view)[0]["trends"]
+                self.assertEqual(len(rows), 120)
+                for row in rows:
+                    self.assertEqual(
+                        row, {"at": row["at"], "ble": 1, "ble_signals": 1, "wifi": None}
+                    )
+                self.assertEqual(measure(fixture("empty"), view)[0]["trends"], [])
+
     def test_signal_revision_only_accompanies_numbered_sensors_in_every_view(self):
         runtime = fixture("empty")
         revision = "1234567890abcdef"

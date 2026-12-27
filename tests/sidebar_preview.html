@@ -225,6 +225,15 @@
         count: null, interfaces: [], measured_at: now - 61,
       }];
     }
+    if (mode === 'activity-coverage') {
+      data.ble = { ...data.ble, signal_count: 9 };
+      data.trends = trends.map((row, i) => {
+        if (i === 45) return row;
+        if (i === trends.length - 1) return { ...row, ble_signals: data.ble.signal_count };
+        const fraction = Math.min(1, i / 12) * (.7 + .13 * Math.sin((i - 46) / 8));
+        return { ...row, ble_signals: Math.round(row.ble * fraction) };
+      });
+    }
     if (mode === 'partial-cache') {
       data.trends = trends.map((row, i) => i === 70 ? { ...row, wifi_changed: true } : row);
       const [source] = overview.wifi_sources;

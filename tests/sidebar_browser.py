@@ -1440,15 +1440,15 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
-def check_activity_lines(post, width, capture=None):
-    """Isolate a line at a Wi-Fi gap and restore the original time and scale."""
+def check_activity_lines(post, width, capture=None, *, coverage=False):
+    """Isolate Bluetooth at a Wi-Fi gap and check signal coverage or switch back."""
     position = post(
         "/execute/async",
         {
             "script": """
-const [width, done] = arguments;
+const [width, coverage, done] = arguments;
 if (width === 320) document.documentElement.style.fontSize = '125%';
-const root = loadFixture('activity', true).shadowRoot;
+const root = loadFixture(coverage ? 'activity-coverage' : 'activity', true).shadowRoot;
 const get = id => root.getElementById(id);
 document.fonts.ready.then(() => requestAnimationFrame(() => {
   const lines = get('trend-lines');
@@ -1458,6 +1458,8 @@ document.fonts.ready.then(() => requestAnimationFrame(() => {
   get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
   window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
   const labels = [...lines.querySelectorAll('label')];
+  if (coverage && (get('trend-coverage').hidden || !get('trend-coverage').textContent.includes('7 of 10')))
+    return done('Missing Bluetooth comparison hint');
   if (innerWidth !== width || labels.length !== 3 || lines.querySelector(':checked')?.value !== 'both' ||
       labels.some(label => {
         const box = label.getBoundingClientRect();
@@ -1470,7 +1472,7 @@ document.fonts.ready.then(() => requestAnimationFrame(() => {
   done([Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]);
 }));
 """,
-            "args": [width],
+            "args": [width, coverage],
         },
     )
     if not isinstance(position, list):
@@ -1483,32 +1485,73 @@ document.fonts.ready.then(() => requestAnimationFrame(() => {
             "/execute/sync",
             {
                 "script": """
-const [choice, maximum] = arguments;
+const [choice, maximum, coverage] = arguments;
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 const input = get('trend-lines').querySelector(':checked');
 if (choice === 'ble' && input) input.focus({preventScroll:true});
 const chart = get('trend'), slider = get('trend-cursor');
 const wifi = choice !== 'ble', ble = choice !== 'wifi';
+const compare = coverage && choice === 'ble';
 const speech = slider.getAttribute('aria-valuetext');
 if (!input || input.value !== choice || root.activeElement !== input || slider.value !== '46' ||
     chart.querySelectorAll('text')[4]?.textContent !== maximum ||
     !!chart.querySelector('.trend-wifi') !== wifi || !!chart.querySelector('.trend-ble') !== ble ||
     speech.includes('Wi-Fi: no reading') !== wifi || speech.includes('Bluetooth addresses: 10') !== ble ||
-    chart.querySelectorAll('.trend-point').length !== Number(ble))
+    !!chart.querySelector('.trend-strength') !== compare ||
+    speech.includes('With signal strength: 7') !== compare ||
+    get('trend-strength-value').textContent !== (compare ? '7' : '') ||
+    !get('trend-coverage').hidden !== (coverage && choice === 'both') ||
+    chart.querySelectorAll('.trend-point').length !== Number(ble) + Number(compare))
   return [input?.value, slider.value, speech, chart.textContent];
 for (const el of [get('trend-body'), get('trend-lines'), ...root.querySelectorAll('.trend-series:not([hidden])')]) {
   if (el.scrollWidth > el.clientWidth + 1) return 'Overflow in ' + (el.id || el.className);
 }
 return 'ok';
 """,
-                "args": [choice, maximum],
+                "args": [choice, maximum, coverage],
             },
         )
         if result != "ok":
             raise AssertionError(f"Activity {choice} at {width}px: {result}")
         if capture and choice == "ble":
             capture()
+        if coverage and choice == "ble":
+            press_key(post, "\ue004")  # Tab to the time slider
+            press_key(post, "\ue012")
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const slider = root.getElementById('trend-cursor');
+return root.activeElement === slider && slider.value === '45' &&
+  slider.getAttribute('aria-valuetext').includes('With signal strength: no reading') &&
+  root.querySelectorAll('#trend .trend-point').length === 1 &&
+  !!root.querySelector('#trend .trend-point.ble');
+""",
+                    "args": [],
+                },
+            ):
+                raise AssertionError(f"Missing signal count at {width}px was filled in")
+            press_key(post, "\ue011")  # Home selects a measured zero
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.getElementById('trend-cursor').value === '0' &&
+  root.getElementById('trend-strength-value').textContent === '0' &&
+  !!root.querySelector('#trend .trend-point.strength');
+""",
+                    "args": [],
+                },
+            ):
+                raise AssertionError(f"Measured zero at {width}px was lost")
+            print(
+                f"PASS: activity coverage by {pointer} and keyboard at {width} CSS pixels"
+            )
+            return
     press_key(post, "\ue004")
     if not post(
         "/execute/sync",
@@ -5777,6 +5820,7 @@ def exercise(root, session, output):
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
             check_activity_lines(post, width)
+            check_activity_lines(post, width, coverage=True)
         result = post(
             "/execute/async",
             {"script": CHECK, "args": [mode, dark, page, width, height, width < 700]},
@@ -9470,6 +9514,14 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         lambda: save_capture(
             output / "activity-line-phone.png", screenshot(root, session, 320, 1080)
         ),
+    )
+    check_activity_lines(
+        post,
+        320,
+        lambda: save_capture(
+            output / "activity-coverage-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        coverage=True,
     )
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":

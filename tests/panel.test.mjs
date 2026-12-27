@@ -3868,6 +3868,107 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.equal(requests.length, 2);
 });
 
+test('activity compares signal coverage in the same Bluetooth window, including zero and reset', async t => {
+  const { advance } = controlTimers(t);
+  const trends = [
+    { at: empty.at - 40, wifi: 201, ble: null, ble_reset: true },
+    { at: empty.at - 30, wifi: 201, ble: 2, ble_signals: 0, ble_reset: true },
+    { at: empty.at - 20, wifi: 105, ble: 3, ble_signals: 3 },
+    { at: empty.at - 10, wifi: 105, ble: 0, ble_signals: 0 },
+    { at: empty.at, wifi: 104, ble: 3, ble_signals: 1 },
+  ];
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, trends: [...trends] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const chart = get('trend'), slider = get('trend-cursor'), context = get('trend-coverage');
+  const select = name => get('trend-lines').querySelector('[value="' + name + '"]').click();
+  const speech = () => slider.getAttribute('aria-valuetext');
+  const pick = i => {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+  };
+  assert.match(context.textContent, /1 of 3 Bluetooth addresses.*Choose Bluetooth/);
+  assert.ok(speech().includes(context.textContent));
+  assert.equal(chart.querySelectorAll('path.current').length, 2);
+  assert.equal(chart.querySelector('.trend-strength'), null);
+  select('ble');
+  assert.ok(context.hidden && !context.textContent);
+  assert.equal(chart.querySelectorAll('path.current').length, 2);
+  assert.equal(chart.querySelector('.trend-wifi'), null);
+  assert.ok(chart.querySelector('.trend-strength'));
+  assert.match(speech(), /Bluetooth addresses: 3.*With signal strength: 1/);
+  assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
+  pick(0);
+  assert.match(speech(), /no reading.*no reading.*resumed/);
+  assert.equal(chart.querySelectorAll('.trend-point').length, 0);
+  pick(1);
+  assert.match(speech(), /addresses: 2.*With signal strength: 0.*resumed/);
+  assert.match(context.textContent, /resumed/);
+  assert.equal(chart.querySelectorAll('.trend-point').length, 2);
+  assert.equal(get('trend-strength-value').textContent, '0');
+  select('wifi');
+  assert.ok(context.hidden && !context.textContent);
+  assert.doesNotMatch(speech(), /Bluetooth|signal|resumed/);
+  assert.equal(get('trend-strength-value').textContent, '');
+  select('ble');
+  pick(2);
+  assert.match(speech(), /addresses: 3.*With signal strength: 3/);
+  pick(3);
+  assert.match(speech(), /addresses: 0.*With signal strength: 0/);
+  assert.equal(requests.length, 1);
+  trends.shift();
+  trends.push({ at: empty.at + 10, wifi: 99, ble: null });
+  await advance(1);
+  assert.equal(slider.value, '2');
+  assert.match(speech(), /addresses: 0.*With signal strength: 0/);
+  get('trend-latest').click();
+  assert.equal(get('trend-latest').textContent, 'Last reading');
+  get('trend-latest').click();
+  assert.match(speech(), /addresses: 3.*With signal strength: 1/);
+  select('both');
+  assert.ok(!context.hidden);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(context.textContent, '');
+  assert.equal(get('trend-strength-value').textContent, '');
+  assert.equal(slider.getAttribute('aria-valuetext'), null);
+});
+
+test('Bluetooth-only activity compares automatically and leaves invalid or older coverage blank', async t => {
+  const { advance } = controlTimers(t);
+  const invalid = [undefined, null, false, '0', 0.5, -1, 2000];
+  const trends = invalid.map((ble_signals, i) => ({
+    at: empty.at - 90 + 10 * i, wifi: null, ble: 3, ble_signals,
+  }));
+  trends.push({ at: empty.at - 20, wifi: null, ble: 3, ble_signals: 1 },
+    { at: empty.at - 10, wifi: null, ble: 2, ble_signals: 1 },
+    { at: empty.at, wifi: null, ble: null, ble_signals: 1 });
+  const { root } = mount(t, () => ({ ...empty, trends: [...trends] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const chart = get('trend'), slider = get('trend-cursor');
+  assert.ok(get('trend-lines').hidden);
+  assert.equal(chart.querySelector('.trend-wifi'), null);
+  assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
+  assert.equal(chart.querySelectorAll('.trend-point').length, 0);
+  assert.equal(get('trend-latest').textContent, 'Last reading');
+  for (const i of invalid.keys()) {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(get('trend-strength-value').textContent, 'no reading');
+    assert.equal(chart.querySelectorAll('.trend-point').length, 1);
+    assert.match(slider.getAttribute('aria-valuetext'), /addresses: 3.*With signal strength: no reading/);
+  }
+  assert.equal(trends[invalid.length - 1].ble_signals, 2000);
+  trends.splice(-3, 3, { at: empty.at, wifi: 7, ble: 2, ble_signals: 2 });
+  await advance(1);
+  get('trend-lines').querySelector('[value="ble"]').click();
+  assert.equal(chart.querySelectorAll('path.current').length, 1);
+  assert.ok(get('trend-coverage').hidden);
+  get('trend-latest').click();
+  assert.match(get('trend-coverage').textContent, /Every address/);
+  assert.equal(chart.querySelector('.trend-strength'), null);
+});
+
 test('activity last reading uses the visible lines and never fills in the latest gap', async t => {
   const { root } = mount(t, () => ({ ...empty, trends: [
     { at:empty.at - 33, wifi:1, ble:0 }, { at:empty.at - 27, wifi:0, ble:null },

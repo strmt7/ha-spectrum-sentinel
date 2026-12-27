@@ -29,7 +29,9 @@ def fixture(case):
                 steady=t,
             )
             if i > -120:
-                trends.append({"at": NOW + i * 10, "ble": 1, "wifi": None})
+                trends.append(
+                    {"at": NOW + i * 10, **ble.activity_counts(t), "wifi": None}
+                )
     if case in ("power", "multiple", "combined"):
         for source in ["a", "b"] if case == "multiple" else ["a"]:
             for i in range(-47, 1):

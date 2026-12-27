@@ -1450,6 +1450,7 @@
       .trend-series strong { font-size: max(1.75rem, var(--heading)); line-height: 1.2; letter-spacing: -.025em; color: var(--wave); }
       .trend-series strong[data-missing] { font-size: 1rem; line-height: 1.98; color: var(--muted); }
       #trend-ble-value:not([data-missing]) { color: var(--ble); }
+      #trend-strength-value:not([data-missing]) { color: var(--ref); }
       .trend-series .line-key { flex: 0 0 18px; border-width: 3px; }
       .trend-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
       #trend-readout { flex: 1 1 auto; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
@@ -1469,8 +1470,8 @@
         grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
         border: 0; padding: 0;
       }
-      #trend-body[data-single="ble"] .activity-cursor { stroke: var(--ble); }
-      #trend-body[data-single="ble"] #trend-cursor { accent-color: var(--ble); }
+      #trend-body[data-bluetooth] .activity-cursor { stroke: var(--ble); }
+      #trend-body[data-bluetooth] #trend-cursor { accent-color: var(--ble); }
       @container activity (max-width: 28rem) {
         #trend-lines { width: 100%; }
       }
@@ -1479,7 +1480,7 @@
       }
       @container activity (min-width: 34rem) {
         .trend-series { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-        .trend-series + .trend-series { border-inline-start: 1px solid var(--edge-color); padding-inline-start: 20px; }
+        .trend-series:not([hidden]) + .trend-series { border-inline-start: 1px solid var(--edge-color); padding-inline-start: 20px; }
       }
       @container activity (max-width: 17rem) {
         #trend-body figcaption { grid-template-columns: minmax(0, 1fr); }
@@ -1599,6 +1600,7 @@
       .cursor, .activity-cursor { stroke: var(--wave); stroke-width: 1.2; stroke-dasharray: 3 3; }
       .hot { stroke: var(--alert); stroke-width: 1.5; stroke-dasharray: 3 4; }
       .trend-ble { stroke: var(--ble); stroke-dasharray: 6 4; }
+      .trend-strength { stroke: var(--ref); }
       .trend-point { stroke: var(--panel); stroke-width: 2; fill: var(--wave); }
       .trend-point.ble { fill: var(--ble); }
       .reading { display: grid; grid-template-columns: minmax(120px,1fr) minmax(0,1fr); align-items: center; gap: 5px 14px; padding: 9px 4px 2px; font-size: var(--body); }
@@ -1653,6 +1655,7 @@
       .line-key { width: 19px; border-bottom: 2px solid var(--wave); }
       .baseline-key { border-color: var(--ref); border-bottom-style: dashed; }
       .ble-key { border-color: var(--ble); border-bottom-style: dashed; }
+      .strength-key { border-color: var(--ref); }
       .ble-typical { stroke: var(--ble); }
       .signal-key { border-color: var(--ble); }
       #ble-signal-title { width: 100%; margin-bottom: 4px; }
@@ -1670,7 +1673,7 @@
       }
       #ble-readout span:first-child { flex-basis: 100%; color: var(--muted); }
       #ble-history .activity-cursor { stroke: var(--ble); }
-      .trend-point.strongest { fill: var(--ref); }
+      .trend-point.strongest, .trend-point.strength { fill: var(--ref); }
       #ble-history-note { margin: 12px 0 0; }
       .heat-key { display: inline-flex; gap: 1px; }
       .heat-key i { display: inline-block; width: 9px; height: 9px; }
@@ -2681,6 +2684,7 @@
                 </div>
                 <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Saved Wi-Fi results</span></span>
                 <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth addresses</span></span>
+                <span class="trend-series" hidden><strong id="trend-strength-value" class="numeric"></strong><span class="legend"><span class="line-key strength-key"></span>With signal strength</span></span>
               </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Nearby activity over time"></svg>
               <div id="trend-time" class="history-time">
@@ -2688,6 +2692,7 @@
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
+              <p id="trend-coverage" class="muted section-note" hidden></p>
             </figure>
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
@@ -6828,10 +6833,27 @@
     };
   }
 
-  const activitySeries = [
-    { key: 'wifi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' },
-    { key: 'ble', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' },
-  ];
+  const wifiActivity = { key: 'wifi', label: 'Wi-Fi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' };
+  const bleActivity = { key: 'ble', label: 'Bluetooth addresses', style: 'current trend-ble', marker: 'ble', color: 'var(--ble)' };
+  const signalActivity = { key: 'ble_signals', label: 'With signal strength', style: 'current trend-strength', marker: 'strength', color: 'var(--ref)' };
+  const activityReadings = [wifiActivity, bleActivity, signalActivity];
+  const validCoverage = row => boundedInt(row.ble, 0, 2048) && boundedInt(row.ble_signals, 0, row.ble);
+  const partialCoverage = row => validCoverage(row) && row.ble_signals < row.ble;
+
+  function activityContext(row, series, canChoose, count) {
+    if (!series.includes(bleActivity)) return '';
+    const notes = [];
+    if (partialCoverage(row) && !series.includes(signalActivity)) {
+      notes.push(row.ble === 1 ? 'The Bluetooth address had no signal reading.' :
+        `Signal strength was available for ${count(row.ble_signals)} of ${count(row.ble)} Bluetooth addresses.`);
+      if (canChoose) notes.push('Choose Bluetooth to compare.');
+    } else if (series.length === 1 && validCoverage(row) && row.ble > 0) {
+      notes.push('Every address had a signal reading.');
+    }
+    if (row.ble_reset === true) notes.push('Bluetooth counts only include reports since monitoring resumed.');
+    return notes.join(' ');
+  }
+
   function unmatchedSignal(row) {
     return row?.contributing_scanners === undefined && boundedInt(row?.unmatched_reports, 1, row?.count);
   }
@@ -7009,7 +7031,8 @@
       const { series } = this.#plot;
       const detail = this.describe(row, series);
       if (this.renderValues) {
-        this.renderValues(row, series);
+        const context = this.renderValues(row, series);
+        if (context) detail.push(context);
         const change = row.wifi_changed === true && series.some(item => item.key === 'wifi');
         this.output.textContent = change ? time + ' · New Wi-Fi series' : time;
       } else {
@@ -7793,18 +7816,22 @@
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'), previous: this.$('trend-previous'),
         hasReading: (row, series) => series.some(({ key }) => Number.isFinite(row[key])),
-        describe: (row, series) => series.map(({ key }) => key === 'wifi'
-          ? `Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (new series)' : ''}`
-          : `Bluetooth addresses: ${count(row.ble)}`),
+        describe: (row, series) => activityReadings.filter(item => series.includes(item))
+          .map(({ key, label }) => label + ': ' + count(row[key]) +
+            (key === 'wifi' && row.wifi_changed === true ? ' (new series)' : '')),
         renderValues: (row, series = []) => {
-          for (const item of activitySeries) {
-            const { key } = item;
-            const value = this.$('trend-' + key + '-value');
+          for (const item of activityReadings) {
+            const { key, marker } = item;
+            const value = this.$('trend-' + marker + '-value');
             const visible = series.includes(item);
             value.parentElement.hidden = !visible;
             value.textContent = visible ? count(row[key]) : '';
             value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
           }
+          const context = activityContext(row, series, !this.$('trend-lines').hidden, count);
+          this.#text('trend-coverage', context);
+          this.$('trend-coverage').hidden = !context;
+          return context;
         },
       });
       this.#signals = new HistoryPlot({
@@ -12386,14 +12413,20 @@
       const lines = this.$('trend-lines');
       const body = this.$('trend-body');
       const chart = this.$('trend');
-      const canChoose = rows.length > 1 && activitySeries.every(({ key }) => rows.some(row => Number.isFinite(row[key])));
+      const wifi = rows.some(row => Number.isFinite(row.wifi));
+      const canChoose = rows.length > 1 && wifi && rows.some(row => Number.isFinite(row.ble));
       lines.hidden = !canChoose;
       if (!canChoose) lines.querySelector('[value="both"]').checked = true;
       const choice = lines.querySelector(':checked').value;
-      const series = choice === 'both' ? activitySeries : activitySeries.filter(item => item.key === choice);
-      if (choice === 'both') delete body.dataset.single;
-      else body.dataset.single = choice;
-      const name = choice === 'both' ? 'Wi-Fi and Bluetooth observation counts' :
+      const compare = (choice === 'ble' || !wifi) && rows.some(partialCoverage);
+      // Draw the dashed total on top so equal counts still show both patterns.
+      const series = compare ? [signalActivity, bleActivity] :
+        choice === 'both' ? [wifiActivity, bleActivity] : [choice === 'wifi' ? wifiActivity : bleActivity];
+      if (series.length === 1) body.dataset.single = choice;
+      else delete body.dataset.single;
+      body.toggleAttribute('data-bluetooth', !series.includes(wifiActivity));
+      const name = compare ? 'Bluetooth addresses and addresses with signal strength' :
+        choice === 'both' ? 'Wi-Fi and Bluetooth observation counts' :
         choice === 'wifi' ? 'Saved Wi-Fi result counts' : 'Bluetooth address counts';
       chart.setAttribute('aria-label', name + ' over time. Gaps mark missing readings.');
       const mesh = this.$('mesh-preview');
@@ -12444,16 +12477,18 @@
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? '' : 'Up to 20 minutes. Gaps mark missing readings.' +
-        (choice !== 'ble' && rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
+        (compare ? ' Each check looks back up to a minute.' : '') +
+        (series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       body.hidden = !valid;
       if (!valid) return this.#activity.clear();
       // Keep every check on the time axis, including gaps in the selected line.
+      const plotted = compare ? rows.map(row => validCoverage(row) ? row : { ...row, ble_signals: null }) : rows;
       let peak = 4;
       for (const { key } of series) {
-        for (const row of rows) if (Number.isFinite(row[key])) peak = Math.max(peak, row[key]);
+        for (const row of plotted) if (Number.isFinite(row[key])) peak = Math.max(peak, row[key]);
       }
-      this.#activity.draw(rows, 0, Math.ceil(peak / 4) * 4, chart.clientWidth < 400 ? 208 : 252, series, this.#data.at);
+      this.#activity.draw(plotted, 0, Math.ceil(peak / 4) * 4, chart.clientWidth < 400 ? 208 : 252, series, this.#data.at);
     }
 
     #bluetoothStats(ble) {

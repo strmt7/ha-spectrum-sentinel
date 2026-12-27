@@ -373,7 +373,7 @@ class Runtime:
         point = {
             "at": time.time(),
             "wifi": wifi,
-            "ble": self.ble.snapshot(steady)["count"],
+            **self.ble.activity_counts(steady),
         }
         contributors = None
         if wifi is not None:

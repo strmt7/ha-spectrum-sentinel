@@ -2332,6 +2332,25 @@ switch lines at a Wi-Fi gap with touch, mouse and arrow keys. See
 ask a participant to find the Bluetooth count during a Wi-Fi gap and
 return to both lines. Check whether they notice the change of scale.
 
+**Bluetooth** can also compare the address total with the number that
+had [signal readings in the same minute](bluetooth-scanner-paths.md#address-counts-in-nearby-activity).
+The second line appears if the counts differ at any check. It uses a
+[distinct line pattern](https://www.w3.org/WAI/WCAG22/Techniques/general/G111)
+and [leaves gaps](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)
+when the count is missing. In UX-1, ask how many of the ten addresses
+had signal readings at the selected check in `activity-coverage-phone.png`.
+The [browser fixture](../tests/sidebar_preview.html) gives seven and omits
+the preceding signal count. At the first check the signal count is zero.
+Check that the participant can tell the difference.
+
+The [Core checks](../tests/ha_smoke.py) exercise partial readings, resume
+and all four views without another discovery read. The [passive fixture](../benchmarks/snapshot_fixtures.py)
+has 120 checks with one address and one signal reading each. Removing
+only `ble_signals` from its summary reduces compact JSON from 15,676
+to 13,756 bytes. Both encoded to 1,227 bytes locally using the same zlib
+level 6 as the [snapshot tests](../tests/test_snapshot_views.py). Live message sizes
+depend on the counts, other fields and WebSocket compression.
+
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
 When an earlier change is available, **Previous change** selects the first

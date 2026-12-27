@@ -29,6 +29,11 @@ A gap means there was no reading at that time. A zero is a reading.
 If the newest check is a gap, **Last reading** takes you to the most
 recent value on the chart. **Show latest** resumes live updates.
 
+If some Bluetooth addresses lack signal readings, choose **Bluetooth**
+to compare two counts. The dashed line shows all addresses seen in the
+last minute. The solid line shows how many had a signal reading.
+With only Bluetooth history, the comparison opens automatically.
+
 **Measurements** names the source of each reading. Busy time and noise
 can come from different radios. Check the frequency, then select a
 value to open its report. If you see **By channel**, compare the frequencies

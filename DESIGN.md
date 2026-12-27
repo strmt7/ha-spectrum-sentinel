@@ -119,11 +119,16 @@ later cannot explain what was known at detection.
   midpoint. If even the two ends are too close, give them separate lines.
   Keep the original precision and the same drawing area for picking a bin.
 
-- The overview uses exact observed counts. Missing samples break the trace;
-  zero is used only when reported. The cursor stays on a recorded check
-  when the reader switches between both lines and one line. Keep the
+- The overview uses exact observed counts. Missing samples break the trace.
+  Use zero only when reported. Keep the cursor on the same recorded check
+  when the reader changes which counts to show. Keep the
   full time window and a zero baseline. Scale the vertical axis to the
   visible counts. Wi-Fi totals can include duplicates across sources.
+- Keep at most two lines in Nearby activity. In the Bluetooth view, show
+  addresses with signal readings alongside the total if any check shows
+  a difference. Draw the dashed total over the solid line so both patterns
+  remain visible when counts match. Give each count its own text label
+  and include both values in the slider's spoken description.
 - Overview shows up to three saved channel counts. Keep each channel
   number with its label. Expand a row to compare signal readings at the
   exact frequency. Use separate columns for dBm and adapter scores when

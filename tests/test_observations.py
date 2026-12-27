@@ -161,6 +161,73 @@ class ObservationsTests(unittest.TestCase):
                 for key in ("median_dbm", "strongest_dbm"):
                     self.assertEqual(reading[key], dbm if measured else None)
 
+    def test_bluetooth_activity_pairs_signal_coverage_at_each_expiry(self):
+        cache = BluetoothCache(enabled=True)
+        private = dict(source="private-adapter", address="private-address", tx_power=4)
+        records = [
+            SimpleNamespace(time=40, rssi=-61, **private),
+            SimpleNamespace(time=43, rssi=127, **private),
+            SimpleNamespace(time=43, rssi=-74, **private),
+            SimpleNamespace(time=49, **private),
+            SimpleNamespace(time=101, rssi=-57, **private),
+        ]
+        cache.record(records, scanners=2, at=900, steady=100)
+        retained = cache.activity_counts(100)
+        self.assertEqual(retained, {"ble": 4, "ble_signals": 2})
+        for steady, addresses, signals in (
+            (100.01, 3, 1),
+            (103, 3, 1),
+            (103.01, 1, 0),
+            (109, 1, 0),
+            (109.01, 0, 0),
+        ):
+            with (
+                self.subTest(steady=steady),
+                patch.object(cache, "snapshot", wraps=cache.snapshot) as snapshot,
+            ):
+                self.assertEqual(
+                    cache.activity_counts(steady),
+                    {"ble": addresses, "ble_signals": signals},
+                )
+                snapshot.assert_called_once_with(steady)
+        self.assertEqual(cache.activity_counts(140), {"ble": None})
+        cache.record(records[:4], scanners=2, at=910, steady=110)
+        self.assertEqual(cache.activity_counts(110), {"ble": 0, "ble_signals": 0})
+        self.assertEqual(retained, {"ble": 4, "ble_signals": 2})
+
+    def test_bluetooth_activity_uses_window_counts_even_without_new_packets(self):
+        cache = BluetoothCache(enabled=True)
+        missing = [
+            SimpleNamespace(time=100, rssi=rssi) for rssi in (127, 0, None, -127)
+        ]
+        measured = [SimpleNamespace(time=100, rssi=-61)]
+        for steady in (100, 110):
+            cache.record(missing + measured, scanners=1, at=steady + 800, steady=steady)
+            self.assertEqual(
+                cache.activity_counts(steady), {"ble": 5, "ble_signals": 1}
+            )
+        self.assertEqual(cache.signal_history(110), [{"at": 910}])
+        cache.record(
+            measured * observations.MAX_BLE_RECORDS, scanners=1, at=920, steady=120
+        )
+        self.assertEqual(cache.activity_counts(120), {"ble": 2048, "ble_signals": 2048})
+        cache.record(
+            measured * (observations.MAX_BLE_RECORDS + 1),
+            scanners=1,
+            at=930,
+            steady=130,
+        )
+        self.assertEqual(cache.activity_counts(130), {"ble": None})
+        cache.unavailable(at=940, steady=140)
+        self.assertEqual(cache.activity_counts(140), {"ble": None})
+        cache.record([], scanners=0, at=950, steady=150)
+        self.assertEqual(cache.activity_counts(150), {"ble": None})
+        cache.clear()
+        self.assertEqual(cache.activity_counts(150), {"ble": None})
+        self.assertEqual(
+            BluetoothCache(enabled=False).activity_counts(150), {"ble": None}
+        )
+
     def test_bluetooth_rejects_stale_entries_and_invalid_rssi(self):
         infos = [
             SimpleNamespace(time=99, rssi=-40, address="private-1"),

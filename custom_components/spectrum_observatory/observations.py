@@ -1775,6 +1775,16 @@ class BluetoothCache:
                     deadline = min(deadline, nextafter(last.seen + BLE_AGE_S, inf))
         return count, deadline
 
+    def activity_counts(self, steady):
+        """Take both anonymous counts from the same expiring address window."""
+        report = self.snapshot(steady)
+        point = {"ble": report["count"]}
+        if report["count"] is not None:
+            point["ble_signals"] = report["signal_count"]
+        if report.get("window_reset"):
+            point["ble_reset"] = True
+        return point
+
     def snapshot(self, steady):
         if self._checked is not None and not self._current(steady):
             return {

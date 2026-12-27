@@ -236,7 +236,9 @@ If Home Assistant saw 14 addresses and only nine had signal strength,
 **Bluetooth nearby** shows both numbers. The median and strongest values
 use those nine readings. The address count still includes all 14. These
 counts cover the same time window and can change between checks as
-older reports expire. The chart below uses only new readings.
+older reports expire. In **Overview → Nearby activity**, choose **Bluetooth**
+to compare these counts across checks. **Bluetooth nearby** has a separate
+signal chart that uses only new readings.
 
 [BlueZ marks RSSI as optional](https://bluez.readthedocs.io/en/latest/device-api/).
 The integration reads the [Home Assistant discovery cache](https://contributors.home-assistant.io/core/integrations/bluetooth/).
@@ -244,7 +246,26 @@ A current record with absent, null or temporarily unreadable RSSI still
 counts. A malformed or out-of-range value rejects that record. The
 snapshot's `ble.signal_count` counts usable signal values on complete
 checks. Older snapshots can omit it. The panel only shows the extra
-explanation when the address count exceeds the number of usable values.
+explanation in **Bluetooth nearby** when the address count exceeds the
+number of usable values.
+
+### Address counts in Nearby activity
+
+Each check takes `trends[].ble` and `ble_signals` from one cache snapshot.
+They count addresses seen in the preceding minute and those with a
+usable signal reading in that same window. Transmit power alone doesn't
+qualify. One reading can count at several checks until it expires. A
+check can therefore show nine addresses with signal readings even when
+no new reading arrived in the last ten seconds.
+
+All snapshot views share these anonymous counts. A known zero stays
+zero. An unknown total omits `ble_signals`. The panel leaves missing or
+inconsistent signal counts blank, including on earlier snapshots without
+that field. When `ble_reset` is true the window only includes reports
+since monitoring resumed. The chart marks this shorter window at the
+selected check.
+
+### New readings in Bluetooth nearby
 
 - Normal checks are ten seconds apart. A check with no new usable reading,
   or an interval longer than 20 seconds, leaves a gap. A gap does not mean
