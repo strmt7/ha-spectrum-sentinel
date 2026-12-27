@@ -84,8 +84,19 @@ If two scanners heard the same device, one can show zero even though
 both are working. [Some devices change addresses](https://www.home-assistant.io/integrations/private_ble_device/),
 so the count can also exceed the number of devices.
 
-When either count is missing, **Report chosen** shows whether Home
-Assistant selected a recent report from each scanner. A positive match
+**With signal strength** counts the chosen reports that include a usable
+reading. For example, if two of three reports have readings, the latest
+one might be the one without a reading. In that case **Received signal**
+says **Missing from latest report**. The comparison shows a dash for
+that reading. The earlier reports still count.
+
+In **Bluetooth nearby**, choose **View affected scanner** to see a
+scanner with missing readings. The shortcut prefers a match in your
+current search. If it needs to clear the search, you can restore it.
+The shortcut only appears when the displayed group includes a match.
+
+When either scanner lacks a **Reports chosen** total, **Report chosen**
+shows whether Home Assistant selected a recent report from each scanner. A positive match
 can survive an interrupted check even when the total is unknown.
 
 **Unknown** means a report had no scanner ID or the check reached its
@@ -570,14 +581,24 @@ The optional administrator field `selected_count` covers the same
 including those without usable RSSI. The reader counts matches during
 the existing cache pass. It sorts anonymous expiry times once for the
 current group and uses binary search between checks. There are at most
-2,048 expiry entries across all visible scanners.
+2,048 expiry entries across all visible scanners. Each entry belongs to
+one of two lists depending on whether the report had usable RSSI.
 
 Only complete checks with a complete scanner list can supply a count.
 An unidentified source, a clock reset window or a stale check hides it.
-Zero belongs only to a scanner with no match. The counts in a group
+Only a scanner with no match has a `selected_count` of zero. The counts in a group
 can add up to less than the overall address count. Other groups and
 records from scanners that have since left can account for the difference.
 A held review keeps the values from the original snapshot.
+
+The optional `selected_signal_count` uses the same window and eligibility
+rules. Zero means none of the chosen reports included usable RSSI.
+An older snapshot without this field leaves the breakdown blank.
+The [Bluetooth HCI specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v6.3/out/en/host-controller-interface/host-controller-interface-functional-specification.html)
+reserves 127 for unavailable RSSI. [Zephyr](https://docs.zephyrproject.org/latest/doxygen/html/structbt__le__scan__recv__info.html)
+documents a range of −127 to +20 dBm. Spectrum Observatory already treats
+0 and −127 as possible placeholders when reading the Home Assistant cache.
+This can exclude real readings at those values.
 
 ## Signal at the newest selected time
 

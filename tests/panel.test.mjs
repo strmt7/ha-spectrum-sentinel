@@ -14116,6 +14116,101 @@ test('mixed Bluetooth reporting opens only known activity and slot readings with
   assert.ok(!slots.hasAttribute('aria-label') && !activity.hasAttribute('aria-label'));
 });
 
+test('Bluetooth scanner signal coverage opens a matching report and stays frozen in a comparison', async t => {
+  const timers = controlTimers(t);
+  const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',
+    state:'reported',selected_age_s:2,selected_count:3,selected_signal_count:2};
+  const b = {...a,source:'BLE scanner 2',selected_count:2,selected_signal_count:1,selected_dbm:-55};
+  const snapshot = {...empty,ble:{state:'fresh',count:5,signal_count:3,scanners:2},receiver_paths:pathView(a,b)};
+  const {root,dom,requests,setViewer} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('ble-signal-gap-link'), search = get('path-filter');
+  const rows = [...get('coverage-rows').children], destinations = [];
+  for (const row of rows) row.scrollIntoView = () => destinations.push(row);
+  assert.match(rows[0].textContent,/Reports chosen in the last minute 3.*With signal strength 2.*Missing from latest report/s);
+  assert.doesNotMatch(rows[0].textContent,/dBm/);
+  assert.match(rows[1].textContent,/With signal strength 1.*Received signal -55 dBm/s);
+  assert.equal(link.hidden,false);
+  const before = requests.length;
+  const find = value => {
+    search.value = value;
+    search.dispatchEvent(new dom.window.Event('input'));
+  };
+  find('-55 dBm');
+  link.click();
+  assert.equal(root.activeElement,get('paths-table'));
+  assert.equal(destinations.at(-1),rows[1]);
+  assert.equal(search.value,'-55 dBm');
+  find('scanner 3');
+  link.click();
+  assert.equal(destinations.at(-1),rows[0]);
+  assert.equal(search.value,'');
+  get('path-restore').click();
+  assert.equal(search.value,'scanner 3');
+  find('');
+  get('scanner-review-open').click();
+  assert.equal(requests.length,before);
+  const held = () => get('scanner-review-rows').textContent;
+  assert.match(held(),/Reports chosen32With signal strength21/);
+  assert.match(held(),/Received signal—-55 dBm/);
+  a.selected_dbm = -66;
+  a.selected_signal_count = 3;
+  snapshot.ble.signal_count = 4;
+  await timers.advance(1);
+  assert.match(held(),/With signal strength21/);
+  get('scanner-review-close').click();
+  assert.match(get('coverage-rows').textContent,/With signal strength 3.*Received signal -66 dBm/s);
+  link.focus();
+  b.selected_signal_count = 2;
+  snapshot.ble.signal_count = 5;
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  assert.equal(root.activeElement,get('ble-title'));
+  get('scanner-review-open').click();
+  assert.match(held(),/With signal strength32/);
+  setViewer({id:'limited',is_admin:false});
+  await tick();
+  assert.equal(held()+get('coverage-rows').textContent,'');
+  assert.ok(link.hidden);
+});
+
+test('Bluetooth scanner signal counts require coherent reports in the current group', async t => {
+  const timers = controlTimers(t);
+  const row = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 17',
+    state:'reported',selected_age_s:60,selected_count:2,selected_signal_count:0};
+  const marker = {kind:'ble_scanner',scope:'ha',basis:'check',state:'partial',source:null};
+  const ble = {state:'fresh',count:4,signal_count:2,scanners:17,scanner_group:2,scanner_groups:2};
+  const snapshot = {...empty,ble,receiver_paths:pathView(row,marker)};
+  const {root} = mount(t, () => snapshot, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('ble-signal-gap-link'), rows = get('coverage-rows');
+  assert.equal(link.hidden,false);
+  assert.match(rows.textContent,/With signal strength 0/);
+  for (const change of [{selected_age_s:61},{selected_count:undefined},{state:'partial'},
+    {selected_dbm:-42},{state:'no_selected',selected_count:0,selected_signal_count:1},
+    ...[undefined,true,-1,2,3,'private',1.5].map(selected_signal_count=>({selected_signal_count}))]) {
+    snapshot.receiver_paths = pathView({...row,...change},marker);
+    await timers.advance(1);
+    assert.ok(link.hidden);
+    assert.doesNotMatch(rows.textContent,/With signal strength|private/);
+  }
+  snapshot.receiver_paths = pathView({...row,selected_signal_count:2,selected_dbm:-42},marker);
+  await timers.advance(1);
+  assert.ok(link.hidden);
+  assert.match(rows.textContent,/With signal strength 2/);
+  snapshot.receiver_paths = pathView(row,marker);
+  for (const change of [{window_reset:true},{state:'stale'},{state:'partial'},{scanner_group:1},
+    {signal_count:3},{signal_count:undefined},{signal_count:'private'},
+    {scanner_group:undefined,scanner_groups:undefined,scanner_identified:1,scanner_partial_group:1}]) {
+    snapshot.ble = {...ble,...change};
+    await timers.advance(1);
+    assert.ok(link.hidden);
+    assert.doesNotMatch(rows.textContent,/With signal strength/);
+  }
+});
+
 test('Scanner counts belong to the selected minute and stay frozen in a comparison', async t => {
   const timers = controlTimers(t);
   const a = {kind:'ble_scanner',scope:'ha',basis:'check',source:'BLE scanner 1',

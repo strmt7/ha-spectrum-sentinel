@@ -963,6 +963,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             if row["kind"] == "ble_scanner"
         ]
         assert scanner["cached_tx_dbm"] == -8 and "selected_dbm" not in scanner
+        assert scanner["selected_count"] == 1 and scanner["selected_signal_count"] == 0
         assert unmeasured["ble"]["advertiser_tx"] == {
             "count": 1,
             "min_dbm": -8,
@@ -971,6 +972,31 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
         assert origin not in json.dumps(unmeasured)
         print(
             "PASS: LE unavailable RSSI kept the address sensor and advertiser TX power"
+        )
+        earlier = SimpleNamespace(
+            time=fixture.time - 2, source=origin, address="private-older", rssi=-61
+        )
+        with patch.object(
+            fake, "async_discovered_service_info", return_value=[fixture, earlier]
+        ) as read:
+            await refresh()
+            for view in ("summary", "power", "survey"):
+                mixed = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view=view)
+                [row] = [
+                    item
+                    for item in mixed["receiver_paths"]["rows"]
+                    if item["kind"] == "ble_scanner"
+                ]
+                assert row["selected_count"] == mixed["ble"]["count"] == 2
+                assert row["selected_signal_count"] == mixed["ble"]["signal_count"] == 1
+                assert "selected_dbm" not in row and row["cached_tx_dbm"] == -8
+                assert "selected_signal_count" not in mixed["ble"]
+                assert origin not in json.dumps(
+                    mixed
+                ) and earlier.address not in json.dumps(mixed)
+            read.assert_called_once()
+        print(
+            "PASS: scanner signal counts kept older readings separate from the newest report"
         )
         fixture.rssi = -63
         del fixture.tx_power
@@ -1167,6 +1193,8 @@ async def check_scanner_selection(hass, admin, ids, entry):
             )
             assert 0 <= seen["selected_age_s"] <= 10
             assert seen["selected_count"] == 1 and not_selected["selected_count"] == 0
+            assert seen["selected_signal_count"] == 1
+            assert not_selected["selected_signal_count"] == 0
             assert "selected_count" not in measured["ble"]
             assert seen["selected_dbm"] == -42 and "selected_dbm" not in not_selected
             assert seen["cached_tx_dbm"] == 0 and "cached_tx_dbm" not in not_selected
@@ -1421,6 +1449,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert scanner_rows(stale)[0]["state"] == "stale"
                 assert all("free_slots" not in row for row in scanner_rows(stale))
                 assert "connectable" not in scanner_rows(stale)[0]
+                assert "selected_signal_count" not in scanner_rows(stale)[0]
                 assert "scan_state" not in scanner_rows(stale)[0]
                 assert "requested_mode" not in scanner_rows(stale)[0]
                 assert hass.states.get(sensor).state == "unavailable"
@@ -1462,6 +1491,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 assert restored["ble_reset"] is True
                 print("PASS: Bluetooth activity kept the shorter window after resume")
                 assert scanner_rows(awake)[0]["state"] == "reported"
+                assert "selected_signal_count" not in scanner_rows(awake)[0]
                 assert hass.states.get(sensor).state == "1"
                 [point] = awake["ble_signal_history"]
                 assert point["count"] == 1 and point["median_dbm"] == -49
@@ -1599,6 +1629,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
                     rows = scanner_rows(snap)
                     assert rows[-1]["source"] is None and rows[-1]["state"] == "partial"
                     assert all("cached_tx_dbm" not in row for row in rows)
+                    assert all("selected_signal_count" not in row for row in rows)
                     partial_labels.update(row["source"] for row in rows[:-1])
             assert len(partial_labels) == 17
             runtime._read_bluetooth_cache()

@@ -311,7 +311,8 @@
       boundedInt(row.connection_slots, 1, 0xffffffff) && boundedInt(row.free_slots, 0, row.connection_slots);
   }
 
-  function scannerReadings(fmt, row, review) {
+  function scannerReadings(fmt, row, review, coverage) {
+    const measured = scannerSignalCount(row, coverage);
     return {
       requested: bleModes.get(row.requested_mode),
       mode: bleModes.get(row.mode),
@@ -321,6 +322,9 @@
       attempts: connectableScanner(row) && boundedInt(row.connection_attempts, 0, 0xffffffff)
         ? fmt.num(row.connection_attempts) : undefined,
       chosen: scannerCount(row) ? fmt.num(row.selected_count) : undefined,
+      withSignal: measured !== undefined ? fmt.num(measured) : undefined,
+      signalGap: measured !== undefined && measured < row.selected_count,
+      earlierSignal: measured > 0 && !scannerSignal(row),
       received: selectedScanner(row)
         ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
       signal: scannerSignal(row) ? fmt.metricNumber(row.selected_dbm) + ' dBm' : undefined,
@@ -338,8 +342,10 @@
     field('Free slots at last check', values.slots);
     field('Connection attempts in progress', values.attempts);
     field('Reports chosen in the last minute', values.chosen);
+    field('With signal strength', values.withSignal);
     if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
     if (values.signal) field('Received signal', element('strong', values.signal));
+    else if (values.earlierSignal) field('Received signal', 'Missing from latest report');
     if (values.tx) {
       const tx = field('Device TX power', values.tx);
       tx.append(' ', element('dd', 'This saved value may be older than the report.'));
@@ -431,12 +437,14 @@
       ['activity', 'Scanning'], ['connections', 'Can connect'], ['slots', 'Free slots'],
       ['attempts', 'Attempts in progress'],
       showCounts ? ['chosen', 'Reports chosen'] : ['status', 'Report chosen'],
+      ...(showCounts ? [['withSignal', 'With signal strength']] : []),
       ['received', 'Report age at capture'], ['signal', 'Received signal'], ['tx', 'Device TX power'],
     ]);
     table.setAttribute('aria-labelledby', 'scanner-review-title');
     const notes = [];
     if (missing) notes.push('A dash means no reading.');
     if (showCounts) notes.push('Home Assistant chose one report per address in the last minute.');
+    if (columns.some(column => column.earlierSignal)) notes.push('The latest report can lack a signal reading even when earlier reports had one.');
     if (columns.some(column => column.uncertainField)) notes.push('Unknown means the check couldn’t confirm a report.');
     if (columns.some(column => column.mode) && columns.every(column => !column.activity)) {
       notes.push('Neither scanner reported whether it was scanning.');
@@ -2217,7 +2225,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #sensor-gap-link, #ble-signal-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: var(--body); font-weight: 600; }
       #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -3273,6 +3281,7 @@
               <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
             </dl>
             <p class="muted capture-note" id="ble-signal-coverage" hidden></p>
+            <button type="button" id="ble-signal-gap-link" aria-controls="paths-table" aria-describedby="ble-signal-coverage" hidden>View affected scanner</button>
             <p class="muted capture-note" id="ble-group" hidden></p>
             <button type="button" id="ble-group-link" aria-controls="paths-table" hidden>View this group</button>
             <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
@@ -5939,6 +5948,22 @@
   const scannerTx = row => selectedScanner(row) && boundedInt(row.cached_tx_dbm, -126, 126);
   const scannerSignal = row => selectedScanner(row) && Number.isFinite(row.selected_dbm) && row.selected_dbm > -127 && row.selected_dbm <= 20 && row.selected_dbm !== 0;
 
+  function scannerCoverage(ble, kind, group) {
+    if ((kind === 'list' || (kind === 'group' && !group?.partial)) &&
+        ['fresh', 'waiting'].includes(ble.state) && !rebuildingBluetooth(ble) &&
+        boundedInt(ble.count, 0, 2048) && boundedInt(ble.signal_count, 0, ble.count)) return ble;
+  }
+
+  function scannerSignalCount(row, coverage) {
+    if (!coverage || !scannerCount(row)) return;
+    const count = row.selected_signal_count;
+    const latest = scannerSignal(row);
+    // Both the measured and missing reports must fit the same minute.
+    const max = row.selected_count - (row.state === 'reported' && !latest ? 1 : 0);
+    if (boundedInt(count, latest ? 1 : 0, max) && count <= coverage.signal_count &&
+        row.selected_count - count <= coverage.count - coverage.signal_count) return count;
+  }
+
   const scannerActivity = row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source &&
     ['reported', 'no_selected', 'partial'].includes(row.state) && scanStates.has(row.scan_state);
   const scannerStopped = row => scannerActivity(row) && row.scan_state !== 'scanning';
@@ -7963,6 +7988,7 @@
         this.#surveyButton(button, item.row));
       for (const [id, target] of [
         ['ble-count-link', 'ble-title'], ['ble-tx-link', 'scanner-tx'], ['ble-group-link', 'scanner-group'],
+        ['ble-signal-gap-link', 'scanner-gap'],
         ['ble-reported-link', 'scanner-activity'], ['ble-slots-link', 'scanner-slots'],
         ['ble-active', 'scanner-active'], ['ble-passive', 'scanner-passive'], ['ble-activity-link', 'scanner-stopped'],
         ['mesh-history-link', 'mesh-cursor'], ['mesh-entry-link', 'mesh-entry'],
@@ -8911,7 +8937,7 @@
     #readingFocusTarget(focused) {
       if (this.$('source-sections').contains(focused) || focused.classList.contains('source-back')) return this.$('source-nav-toggle');
       if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
-      if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
+      if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link', 'ble-signal-gap-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
       if (focused.closest('.reading-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
@@ -9553,7 +9579,7 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin.id);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-outage', 'mesh-entry'].includes(id);
-      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
+      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx', 'scanner-gap'].includes(id);
       const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner || id === 'sensor-gap' ? 'paths-table' : id);
       if (target.id === 'paths-table') {
         this.#closeScannerReview();
@@ -9568,6 +9594,7 @@
         : id === 'scanner-stopped' ? preferredReport(target, '[data-scanner-stopped]')
         : id === 'scanner-activity' ? preferredReport(target, '[data-scanner-stopped]') ?? preferredReport(target, '[data-scanner-activity]')
         : id === 'scanner-tx' ? preferredReport(target, '[data-scanner-tx]')
+        : id === 'scanner-gap' ? preferredReport(target, '[data-scanner-gap]')
         : id === 'scanner-group' ? preferredReport(target, '[data-scanner-group]')
         : id === 'scanner-slots' ? preferredReport(target, '[data-scanner-slots="free"]') ?? preferredReport(target, '[data-scanner-slots]')
         : id === 'wifi-link-detail' ? target.querySelector('[data-link-detail]')
@@ -11844,7 +11871,8 @@
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
       if (!rows?.length || rows.length > 16) return;
       // Keep formatted readings from one check. The live group can rotate.
-      const readings = rows.map(row => scannerReadings(this.#fmt, row, true));
+      const coverage = scannerCoverage(this.#data.ble, this.#scannerReviewKind, group);
+      const readings = rows.map(row => scannerReadings(this.#fmt, row, true, coverage));
       if (rows.length > 2) {
         const items = rows.map((row, index) => {
           const values = readings[index];
@@ -12162,6 +12190,7 @@
     #receiverPaths({ paths, radio, comparisons, scanners }, now, online, reportVisible) {
       const { group, review } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
+      const coverage = scannerCoverage(this.#data.ble, kind, group);
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -12260,7 +12289,9 @@
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
             else if (type) evidence.append(' · ' + type);
-            const details = scannerDetails(row, scannerReadings(this.#fmt, row, false));
+            const readings = scannerReadings(this.#fmt, row, false, coverage);
+            if (readings.signalGap) tr.dataset.scannerGap = '';
+            const details = scannerDetails(row, readings);
             if (details.childElementCount) evidence.append(details);
           }
         }
@@ -12372,6 +12403,7 @@
         labelTableRow(tr, headers);
         return tr;
       }));
+      this.$('ble-signal-gap-link').hidden = this.$('ble-signal-coverage').hidden || !table.querySelector('[data-scanner-gap]');
       const channelTip = this.$('path-channel-tip');
       channelTip.hidden = !hasChannels;
       channelTip.querySelector('span').hidden = !hasChannelSignals;

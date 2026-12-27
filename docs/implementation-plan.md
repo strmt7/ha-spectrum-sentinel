@@ -2363,6 +2363,16 @@ snapshots. The manager fixture checks one address heard by two scanners.
 The phone fixture compares 14 with zero. [Device examples](https://espresense.com/devices/)
 show why addresses cannot establish a device total.
 
+At `00c0154` an older measurement disappeared from the scanner details
+when the latest report lacked RSSI. The [Home Assistant advertisement monitor](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-advertisement-monitor.ts#L179-L195)
+shows RSSI per record. Keep the panel anonymous by counting selected
+reports **With signal strength** per scanner and reserving dBm for the
+latest timestamp. [Cache tests](../tests/test_observations.py) compare
+the two counts with a direct filter at 320 times across 2,048 records
+and 16 scanners. The [Core fixture](../tests/ha_smoke.py) checks three
+views from one cache read. The [phone check](../tests/sidebar_browser.py)
+follows the shortcut from a partial signal count to the affected scanner.
+
 For [scan modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes),
 pair the reported mode with activity from the same check. Count only
 running scanners with a known mode. Keep paused scanners and unknown
@@ -3034,10 +3044,11 @@ scorer; no running HA behavior should have changed in this phase.
 
 **Benchmark owner, after EVAL-1 and EVAL-2 for corresponding claims.** The
 [existing comparison](comparative-evidence.md) asks a narrow Bluetooth
-question about selected records per scanner, their age and signal.
+question about selected records per scanner, how many include signal
+strength, and the age and signal of the newest match.
 At 2,048 synthetic records the compact Core response was 477,185 bytes
-versus 1,395 bytes for receiver paths, 342.07× in that workload.
-The compressed sizes were 14,247 and 293 bytes.
+versus 1,505 bytes for receiver paths, 317.07× in that workload.
+The compressed sizes were 14,247 and 308 bytes.
 This is not the whole snapshot, an accuracy improvement or a ranking of
 projects. A narrower answer than either response could be smaller still.
 

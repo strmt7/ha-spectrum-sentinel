@@ -77,6 +77,7 @@ class BluetoothResumeTests(unittest.TestCase):
             (selected["source"], selected["selected_age_s"]), ("BLE scanner 1", 1)
         )
         self.assertNotIn("selected_count", selected)
+        self.assertNotIn("selected_signal_count", selected)
         self.assertNotIn(SCANNER.source, repr(selected))
         [point] = self.cache.signal_history(120)
         self.assertEqual(point["count"], 1)

@@ -249,8 +249,11 @@ def _ble_scanner_path(row):
         ):
             detail["scan_state"] = activity
     count = row.get("selected_count")
+    signals = row.get("selected_signal_count")
     if row["source"] and state == "no_selected" and type(count) is int and count == 0:
         detail["selected_count"] = 0
+        if type(signals) is int and signals == 0:
+            detail["selected_signal_count"] = 0
     if state == "reported" and "selected_age_s" in row:
         detail["selected_age_s"] = row["selected_age_s"]
         signal = row.get("selected_dbm")
@@ -260,6 +263,12 @@ def _ble_scanner_path(row):
                 detail["selected_count"] = count
             if type(signal) in (int, float) and -127 < signal <= 20 and signal != 0:
                 detail["selected_dbm"] = signal
+            if "selected_count" in detail and type(signals) is int:
+                # The newest report is part of the same minute. If it has
+                # no RSSI, at least one of the chosen reports lacks a reading.
+                bounds = (1, count) if "selected_dbm" in detail else (0, count - 1)
+                if bounds[0] <= signals <= bounds[1]:
+                    detail["selected_signal_count"] = signals
             if valid_cached_tx(tx := row.get("cached_tx_dbm")):
                 detail["cached_tx_dbm"] = tx
     return _path(

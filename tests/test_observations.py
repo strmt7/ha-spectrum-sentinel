@@ -317,6 +317,85 @@ class BluetoothCheckTests(unittest.TestCase):
         self.assertNotIn("cached_tx_dbm", row)
         self.assertEqual(row["selected_dbm"], -58)
 
+    def test_scanner_signal_coverage_survives_a_newer_unmeasured_report(self):
+        roster = [SimpleNamespace(source=f"private-{i}") for i in range(3)]
+        records = [
+            SimpleNamespace(source=roster[index].source, time=stamp, rssi=signal)
+            for index, stamp, signal in (
+                (0, 40, -85),
+                (0, 70, 127),
+                (0, 70, -47),
+                (0, 99, None),
+                (1, 41, -127),
+                (1, 88, 0),
+                (1, 88, -60),
+            )
+        ]
+        cache = BluetoothCache(enabled=True)
+        cache.record(
+            iter(records), scanners=3, at=1000, steady=100, scanner_inventory=roster
+        )
+        for now, expected in (
+            (100, [(4, 2), (3, 1), (0, 0)]),
+            (100.01, [(3, 1), (3, 1), (0, 0)]),
+            (101.01, [(3, 1), (2, 1), (0, 0)]),
+            (130, [(3, 1), (2, 1), (0, 0)]),
+            (130.01, [(1, 0), (2, 1), (0, 0)]),
+        ):
+            with self.subTest(now=now):
+                rows = cache.scanner_paths(now)
+                self.assertEqual(
+                    [
+                        (r["selected_count"], r.get("selected_signal_count"))
+                        for r in rows
+                    ],
+                    expected,
+                )
+                self.assertEqual(
+                    cache.snapshot(now)["signal_count"], sum(n for _, n in expected)
+                )
+                self.assertNotIn("selected_dbm", rows[0])
+                self.assertEqual(rows[1]["selected_dbm"], -60)
+                self.assertNotIn("private-", repr(rows))
+        self.assertTrue(
+            all("selected_signal_count" not in row for row in cache.scanner_paths(140))
+        )
+
+    def test_scanner_signal_counts_match_direct_filter_at_record_limit(self):
+        roster = [SimpleNamespace(source=f"private-{i}") for i in range(16)]
+        records = [
+            SimpleNamespace(
+                source=roster[i % 16].source,
+                time=40 + (i * 13 % 241) / 4,
+                rssi=(None, -127, -81, 127, 0, -55, -65)[i % 7],
+            )
+            for i in range(observations.MAX_BLE_RECORDS)
+        ]
+        cache = BluetoothCache(enabled=True)
+        cache.record(
+            iter(records),
+            scanners=len(roster),
+            at=1000,
+            steady=100,
+            scanner_inventory=roster,
+        )
+        for step in range(320):
+            now = 100 + step / 8
+            expected = {item.source: [0, 0] for item in roster}
+            for record in records:
+                if now - record.time <= 60:
+                    pair = expected[record.source]
+                    pair[0] += 1
+                    pair[1] += record.rssi in (-81, -55, -65)
+            self.assertEqual(
+                [
+                    [row["selected_count"], row.get("selected_signal_count")]
+                    for row in cache.scanner_paths(now)
+                ],
+                list(expected.values()),
+                now,
+            )
+
     def test_scanner_counts_expire_between_checks_including_tied_records(self):
         cache = BluetoothCache(enabled=True)
         a, b = roster = [SimpleNamespace(source=f"private-{i}") for i in range(2)]
@@ -377,8 +456,10 @@ class BluetoothCheckTests(unittest.TestCase):
             row = cache.scanner_paths(100)[0]
             if len(records) in (0, observations.MAX_BLE_RECORDS):
                 self.assertEqual(row["selected_count"], len(records))
+                self.assertEqual(row["selected_signal_count"], len(records))
             else:
                 self.assertNotIn("selected_count", row)
+                self.assertNotIn("selected_signal_count", row)
                 self.assertEqual(row["state"], "reported")
 
     def test_scanner_paths_use_only_selected_cache_times_and_safe_metadata(self):
@@ -416,6 +497,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "check_age_s": 0,
                 "selected_age_s": 58,
                 "selected_count": 1,
+                "selected_signal_count": 1,
                 "selected_dbm": -56,
                 "cached_tx_dbm": 4,
                 "mode": "active",
@@ -429,6 +511,7 @@ class BluetoothCheckTests(unittest.TestCase):
                 "source": "BLE scanner 2",
                 "state": "no_selected",
                 "selected_count": 0,
+                "selected_signal_count": 0,
                 "at": wall,
                 "check_age_s": 0,
                 "scanner_type": "remote",
@@ -601,6 +684,11 @@ class BluetoothCheckTests(unittest.TestCase):
                 [int(i == 32) for i in expected],
             )
             self.assertNotIn("selected_count", rows[-1])
+            self.assertEqual(
+                [r["selected_signal_count"] for r in rows[:-1]],
+                [int(i == 32) for i in expected],
+            )
+            self.assertNotIn("selected_signal_count", rows[-1])
             self.assertEqual(
                 [(r["source"], r["free_slots"], r["state"]) for r in rows[:-1]],
                 [

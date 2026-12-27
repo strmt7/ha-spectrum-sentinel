@@ -52,12 +52,16 @@ def _answer(rows, scanners):
     """Reconstruct the same registered-source decision from full device records."""
     newest = {s.source: None for s in scanners}
     counts = dict.fromkeys(newest, 0)
+    measured = dict.fromkeys(newest, 0)
     for record in rows:
         age = WALL - record["time"]
-        if 0 <= age <= BLE_AGE_S and -127 <= record["rssi"] <= 20:
+        signal = record["rssi"]
+        if 0 <= age <= BLE_AGE_S and (signal in (None, 127) or -127 <= signal <= 20):
             source = record["source"]
             if source in newest:
                 counts[source] += 1
+                if signal not in (None, 0, -127, 127):
+                    measured[source] += 1
                 if newest[source] is None or age < newest[source]:
                     newest[source] = age
     # Reconstruct ties from the decoded reference after fixing the newest age.
@@ -68,6 +72,7 @@ def _answer(rows, scanners):
                 for r in rows
                 if r["source"] == source
                 and WALL - r["time"] == age
+                and r["rssi"] is not None
                 and -127 < r["rssi"] <= 20
                 and r["rssi"] != 0
             ),
@@ -75,7 +80,12 @@ def _answer(rows, scanners):
         )
         for source, age in newest.items()
     ]
-    return list(newest.values()), signals, list(counts.values())
+    return (
+        list(newest.values()),
+        signals,
+        list(counts.values()),
+        list(measured.values()),
+    )
 
 
 def measure(count):
@@ -126,7 +136,7 @@ def measure(count):
     ]
     decoded_records = json.loads(reference_wire)
     stale = sum(WALL - r["time"] > BLE_AGE_S for r in decoded_records)
-    expected, signals, counts = _answer(decoded_records, scanners)
+    expected, signals, counts, measured = _answer(decoded_records, scanners)
     if (
         not 0 < stale < count
         or len(candidates) != len(scanners)
@@ -134,6 +144,7 @@ def measure(count):
         or [r.get("selected_age_s") for r in candidates] != expected
         or sum(counts) != count - stale
         or [r.get("selected_count") for r in candidates] != counts
+        or [r.get("selected_signal_count") for r in candidates] != measured
         or signals != [-50, -51, -52, None]
         or [r.get("selected_dbm") for r in candidates] != signals
         or [r["state"] for r in candidates] != ["reported"] * 3 + ["no_selected"]
@@ -159,6 +170,7 @@ def measure(count):
         "ages_only_bytes": len(_json(expected)),
         "ages_and_signals_bytes": len(_json([expected, signals])),
         "ages_signals_and_counts_bytes": len(_json([expected, signals, counts])),
+        "with_signal_counts_bytes": len(_json([expected, signals, counts, measured])),
     }
 
 
@@ -179,7 +191,7 @@ def main():
         )
     print(
         json.dumps(
-            {"schema": 3, "core": home_assistant, "synthetic": True, "cases": cases},
+            {"schema": 4, "core": home_assistant, "synthetic": True, "cases": cases},
             indent=2,
             sort_keys=True,
         )

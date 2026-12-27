@@ -1106,18 +1106,26 @@ def _cached_tx(info):
 
 @dataclass(slots=True)
 class _Selection:
-    """One scanner's anonymous count and newest selected reading."""
+    """One scanner's anonymous report totals and newest selected reading."""
 
     seen: float = -inf
     dbm: float | None = None
     tx_dbm: int | None = None
     count: int = 0
-    expiring: list[float] = field(default_factory=list)
+    signal_count: int = 0
+    expiring_signals: list[float] = field(default_factory=list)
+    expiring_unmeasured: list[float] = field(default_factory=list)
 
     def include(self, seen, value, tx_dbm, expiry):
         self.count += 1
+        if value is not None:
+            self.signal_count += 1
         if expiry is not None:
-            self.expiring.append(expiry)
+            # One expiry per record, even when timestamps tie across buckets.
+            if value is None:
+                self.expiring_unmeasured.append(expiry)
+            else:
+                self.expiring_signals.append(expiry)
         if seen > self.seen:
             self.seen, self.dbm, self.tx_dbm = seen, value, tx_dbm
         elif seen == self.seen:
@@ -1126,6 +1134,12 @@ class _Selection:
             self.tx_dbm = None
             if value is not None and (self.dbm is None or value > self.dbm):
                 self.dbm = value
+
+    def counts(self, cutoff):
+        """Include reports at the cutoff without walking either list again."""
+        signals = bisect_left(self.expiring_signals, cutoff)
+        missing = bisect_left(self.expiring_unmeasured, cutoff)
+        return self.count - signals - missing, self.signal_count - signals
 
 
 @dataclass(frozen=True, slots=True)
@@ -1606,7 +1620,8 @@ class BluetoothCache:
         # Reuse the aggregate's expiry boundaries. At most MAX_BLE_RECORDS
         # timestamps across the whole group, sorted once for all viewers.
         for selection in latest.values():
-            selection.expiring.sort()
+            selection.expiring_signals.sort()
+            selection.expiring_unmeasured.sort()
         self._scanners = sorted(
             (
                 (row, latest.get(source))
@@ -1724,11 +1739,10 @@ class BluetoothCache:
                         "partial" if self._incomplete_selection else "no_selected"
                     )
                 if counts_known:
-                    row["selected_count"] = (
-                        selection.count
-                        - bisect_left(selection.expiring, steady - BLE_AGE_S)
+                    row["selected_count"], row["selected_signal_count"] = (
+                        selection.counts(steady - BLE_AGE_S)
                         if selection is not None
-                        else 0
+                        else (0, 0)
                     )
                 status = scanner.status
                 if status.mode is not None:

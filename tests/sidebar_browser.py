@@ -9792,6 +9792,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         readings.Adapter === 'UART|USB' && readings['Free slots'] === '0 of 3|—' &&
         readings['Attempts in progress'] === '1|—' &&
         readings.Scanning === 'Yes|Yes' && readings['Reports chosen'] === '14|0' &&
+        readings['With signal strength'] === '9|0' &&
         !('Report chosen' in readings) && get('scanner-review-rows').textContent.includes('one report per address') &&
         readings['Device TX power'] === '0 dBm|—' && readings['Received signal'] === '-55 dBm|—' &&
         [...table.querySelectorAll('th,td')].every(cell => {
@@ -9817,6 +9818,48 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     print(
         "PASS: UART and USB scanner comparison kept zeros and missing measurements distinct"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('ble-signal-coverage', false).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-sources').click();
+        requestAnimationFrame(() => {
+          const link = get('ble-signal-gap-link');
+          link.focus();
+          link.scrollIntoView({block:'center',behavior:'instant'});
+          done(root.activeElement === link && link.getBoundingClientRect().height >= 44 &&
+            link.scrollWidth <= link.clientWidth + 1 &&
+            get(link.getAttribute('aria-describedby')).textContent.includes('3 of 5 addresses'));
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth signal coverage shortcut missing or clipped")
+    press_key(post, "\ue007")
+    if not check_link("""
+      const reports = get('paths-table');
+      const first = reports.querySelector('[data-scanner-gap]');
+      const details = first.querySelector('.scanner-details');
+      const box = details.getBoundingClientRect(), bounds = reports.getBoundingClientRect();
+      return root.activeElement === reports && first.dataset.scannerAlias === 'BLE scanner 1' &&
+        details.textContent.includes('Reports chosen in the last minute 3') &&
+        details.textContent.includes('With signal strength 2') &&
+        details.textContent.includes('Missing from latest report') && !details.textContent.includes('dBm') &&
+        box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
+        details.scrollWidth <= details.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+    """):
+        raise AssertionError("Scanner signal coverage shortcut lost the latest report")
+    save_capture(
+        output / "scanner-signal-coverage-phone.png",
+        screenshot(root, session, 320, 1080),
+    )
+    print("PASS: scanner signal coverage kept earlier readings separate at 320px")
     if not post(
         "/execute/async",
         {

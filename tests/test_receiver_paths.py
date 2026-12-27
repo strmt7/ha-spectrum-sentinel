@@ -787,6 +787,41 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertIsNone(project(selected_age_s=61))
         self.assertIsNone(project(state="no_selected", selected_count=False))
 
+    def test_scanner_signal_count_agrees_with_selection_and_newest_reading(self):
+        base = {
+            "source": "BLE scanner 1",
+            "state": "reported",
+            "at": NOW,
+            "check_age_s": 0,
+            "selected_age_s": 60,
+            "selected_count": 3,
+            "selected_signal_count": 2,
+        }
+
+        def project(**changes):
+            rows = index(result(ble_scanners=({**base, **changes},)))
+            return rows["ble_scanner", "ha", "BLE scanner 1"].get(
+                "selected_signal_count"
+            )
+
+        self.assertEqual(project(), 2)
+        self.assertEqual(project(selected_signal_count=0), 0)
+        self.assertEqual(project(selected_dbm=-60, selected_signal_count=3), 3)
+        self.assertEqual(
+            project(state="no_selected", selected_count=0, selected_signal_count=0), 0
+        )
+        for invalid in (None, False, True, 1.5, "1", -1, 3, 4):
+            self.assertIsNone(project(selected_signal_count=invalid))
+        self.assertIsNone(project(selected_dbm=-60, selected_signal_count=0))
+        self.assertIsNone(project(state="no_selected", selected_count=0))
+        self.assertIsNone(
+            project(state="no_selected", selected_count=0, selected_signal_count=False)
+        )
+        self.assertIsNone(project(selected_count=None))
+        self.assertIsNone(project(selected_age_s=61))
+        for state in ("partial", "stale"):
+            self.assertIsNone(project(state=state))
+
     def test_selected_scanner_signal_needs_a_current_record(self):
         base = {
             "source": "BLE scanner 1",
