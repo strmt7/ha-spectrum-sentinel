@@ -1398,7 +1398,10 @@ separate from a measurement. The Core check exercises the anonymous hint,
 the lookup budget and recovery. The browser check filters the visible
 actions in `sensor-setup-phone.png`. Keep each settings link beside the
 first visible explanation that needs it. On refresh, preserve keyboard
-focus only if the link still belongs to the same position. In UX-1 ask which sensor could still
+focus only if the link still belongs to the same position. The hosted
+keyboard check measures the focus outline on both settings links and
+the return button against the text, sticky header and scroll area.
+In UX-1 ask which sensor could still
 report under its existing number and where to investigate it.
 
 **Looking up report times.** A user who starts in **Receiver reports**

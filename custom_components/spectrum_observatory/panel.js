@@ -2080,6 +2080,11 @@
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
       #paths-note { margin-top: 6px; }
       #coverage-rows .sensor-action { margin-block: 6px 3px; }
+      /* Text links use the cell gutter for focus. Insetting the ring
+         would paint over the first and last letters on unpadded links. */
+      #coverage-rows :is(.sensor-action, .sensor-back, .mesh-action, button[data-radio-key]):focus-visible {
+        outline-offset: 2px; border-radius: 3px;
+      }
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--field-edge); border-radius: 7px; background: var(--neutral-wash); font-size: var(--body); }
       @media (pointer: coarse) {

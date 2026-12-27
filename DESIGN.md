@@ -44,6 +44,10 @@ visible heading or the main action on Overview. See the guidance on
 [in-page navigation](https://designsystem.digital.gov/components/in-page-navigation/)
 and [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
 
+In Receiver reports, use the cell gutter for a visible focus outline
+around unpadded links. Keep two pixels between the text and the ring.
+Check both edges of the scroll area and the space below the sticky header.
+
 ## Workspaces
 
 | View | Primary question | Primary output |

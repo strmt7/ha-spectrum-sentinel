@@ -2076,12 +2076,47 @@ def check_sensor_return(post):
         raise AssertionError("Sensor comparison lost keyboard focus on return")
 
 
+def check_report_link_focus(post, selector, width):
+    """Measure both the text clearance and the visible scroll area on keyboard focus."""
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const table = root.getElementById('paths-table'), target = root.activeElement;
+              if (!target?.matches(arguments[0]) || !target.matches(':focus-visible') || !table.contains(target))
+                return 'Keyboard focus missed the action';
+              const style = getComputedStyle(target), offset = parseFloat(style.outlineOffset);
+              const stroke = parseFloat(style.outlineWidth), ring = stroke + offset;
+              const box = target.getBoundingClientRect(), viewport = table.getBoundingClientRect();
+              const left = viewport.left + table.clientLeft, right = left + table.clientWidth;
+              const top = Math.max(document.querySelector('.fixture').getBoundingClientRect().bottom,
+                viewport.top + table.clientTop + table.querySelector('thead').offsetHeight);
+              const bottom = Math.min(innerHeight, viewport.top + table.clientTop + table.clientHeight);
+              const text = document.createRange();
+              text.selectNodeContents(target);
+              const glyphs = text.getBoundingClientRect();
+              if (stroke < 2 || offset < 2 || box.height < 44 ||
+                  glyphs.left < box.left - 1 || glyphs.right > box.right + 1 ||
+                  box.left - ring < left - 1 || box.right + ring > right + 1 ||
+                  box.top - ring < top - 1 || box.bottom + ring > bottom + 1)
+                return JSON.stringify({box, glyphs, left, right, top, bottom, stroke, offset});
+              return 'ok';
+            """,
+            "args": [selector],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Report focus {selector} at {width}px: {result}")
+
+
 def check_sensor_report(post, width, capture=None):
     """Follow a non-leading bar, then return to the expanded comparison."""
     check_fourth_sensor(post, enlarged_phone=width == 320)
     if capture:
         capture()
     press_key(post, "\ue004")
+    check_report_link_focus(post, ".sensor-back", width)
     press_key(post, "\ue00c" if width == 320 else "\ue007")
     check_sensor_return(post)
     print(f"PASS: keyboard sensor report and return at {width} CSS pixels")
@@ -2390,10 +2425,10 @@ def check_selected_sensors(
                 }
                 search.value = '';
                 search.dispatchEvent(new Event('input'));
-                list.focus();
+                table.focus();
                 get('paths-note').scrollIntoView({block:'start'});
                 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
-                done(root.activeElement === list && entities.offsetHeight >= 44);
+                done(root.activeElement === table && entities.offsetHeight >= 44);
               });
             """,
             "args": [],
@@ -2401,8 +2436,12 @@ def check_selected_sensors(
     )
     if not ready:
         raise AssertionError(f"Incorrect selected sensor setup links at {width}px")
+    press_key(post, "\ue004")
+    check_report_link_focus(post, "#sensor-list-link", width)
     if capture_setup:
         capture_setup()
+    press_key(post, "\ue004")
+    check_report_link_focus(post, "#sensor-entities-link", width)
     ready = post(
         "/execute/async",
         {
